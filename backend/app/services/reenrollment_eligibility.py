@@ -16,8 +16,10 @@ from typing import Any, Optional
 
 from sqlalchemy.orm import Session, joinedload
 
+from app.models.academic_management import AcademicSubject
 from app.models.academic_records import CurriculumPlan, CurriculumSubject, Student, StudentSubjectRecord
-from app.services import academic_records_service
+from app.models.student_portal import ReenrollmentWindow
+from app.services import academic_records_service, curriculum_prerequisites, reenrollment_electives
 from app.services.academic_records_queries import term_sort_key
 
 REGULAR_KINDS = ("I", "II")
@@ -44,7 +46,10 @@ def _code(record: StudentSubjectRecord) -> str:
     return SUBJECT_EQUIVALENCES.get(record.subject.code, record.subject.code)
 
 
-def _item(slot: CurriculumSubject) -> dict[str, Any]:
+def _item(slot: CurriculumSubject, elective: Optional[AcademicSubject] = None) -> dict[str, Any]:
+    """A curriculum slot as the student sees it; an elective slot shows the subject the admin fixed for it."""
+    if elective is not None:
+        return {"code": elective.code, "name": elective.name, "semester": slot.semester, "is_elective": True}
     return {
         "code": slot.subject.code if slot.subject else None, "name": slot.slot_name,
         "semester": slot.semester, "is_elective": slot.is_elective,
@@ -67,7 +72,8 @@ def _scholarship(records: list[StudentSubjectRecord], graded: list[StudentSubjec
     }
 
 
-def evaluate(db: Session, student: Student) -> dict[str, Any]:
+def evaluate(db: Session, student: Student, window: Optional[ReenrollmentWindow] = None) -> dict[str, Any]:
+    """What the student takes next term; with a window, elective slots show the subject fixed for it."""
     records = (
         db.query(StudentSubjectRecord)
         .options(joinedload(StudentSubjectRecord.term), joinedload(StudentSubjectRecord.subject))
@@ -104,23 +110,39 @@ def evaluate(db: Session, student: Student) -> dict[str, Any]:
     failed = {code for code, seen in statuses.items() if "reprobado" in seen} - approved - in_progress
     approved_electives = sum(1 for code in approved if code.startswith(ELECTIVE_PREFIX))
 
-    regular, recursado, pending = [], [], []
+    fixed_electives = reenrollment_electives.assigned_subjects(db, window.id) if window is not None else {}
+    requirements = curriculum_prerequisites.requirements(db, plan)
+
+    def missing(code: Optional[str]) -> list[str]:
+        return [r for r in requirements.get(code, []) if SUBJECT_EQUIVALENCES.get(r, r) not in approved]
+
+    regular, recursado, pending, blocked = [], [], [], []
+
+    def offer(bucket: list[dict[str, Any]], item: dict[str, Any]) -> None:
+        # A subject whose prerequisites are not all approved is not offered: it is listed as blocked instead.
+        absent = missing(item["code"])
+        if absent:
+            blocked.append({"code": item["code"], "name": item["name"], "semester": item["semester"],
+                            "missing": absent})
+        else:
+            bucket.append(item)
+
     elective_slots_seen = 0
     for slot in slots:
         code = slot.subject.code if slot.subject else None
         if slot.is_elective and code is None:
             elective_slots_seen += 1
             if target is not None and slot.semester == target and elective_slots_seen > approved_electives:
-                regular.append(_item(slot))
+                regular.append(_item(slot, fixed_electives.get(slot.id)))
             continue
         if code in failed:
-            recursado.append(_item(slot))
+            offer(recursado, _item(slot))
         elif code in approved or code in in_progress or target is None:
             continue
         elif slot.semester == target:
-            regular.append(_item(slot))
+            offer(regular, _item(slot))
         elif slot.semester < target and statuses.get(code) == {"retirado"}:
-            pending.append(_item(slot))
+            offer(pending, _item(slot))
 
     graded = [r for r in records if graded_term is not None and r.term_id == graded_term.id]
     charged = min(len(recursado), RECURSADO_CHARGED_MAX)
@@ -132,6 +154,7 @@ def evaluate(db: Session, student: Student) -> dict[str, Any]:
         "regular": regular,
         "recursado": recursado,
         "pending": pending,
+        "blocked": blocked,
         "scholarship": _scholarship(records, graded),
         "recursado_fee": {
             "per_subject": RECURSADO_FEE, "subjects": len(recursado), "charged_subjects": charged,

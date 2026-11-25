@@ -8,8 +8,8 @@ from sqlalchemy import JSON, Boolean, CheckConstraint, Date, DateTime, ForeignKe
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
-from app.models.academic_management import AcademicGroup, TimestampedCatalog
-from app.models.academic_records import Student
+from app.models.academic_management import AcademicGroup, AcademicSubject, TimestampedCatalog
+from app.models.academic_records import CurriculumSubject, Student
 
 
 class StudentAccount(TimestampedCatalog, Base):
@@ -53,6 +53,25 @@ class ReenrollmentWindow(TimestampedCatalog, Base):
     starts_on: Mapped[date] = mapped_column(Date, nullable=False)
     ends_on: Mapped[date] = mapped_column(Date, nullable=False)
     created_by: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+
+
+class ReenrollmentWindowElective(TimestampedCatalog, Base):
+    """The subject the admin fixed for one elective slot of the curriculum in a window."""
+
+    __tablename__ = "reenrollment_window_electives"
+    __table_args__ = (UniqueConstraint("window_id", "curriculum_subject_id", name="uq_reenrollment_window_elective"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    window_id: Mapped[int] = mapped_column(
+        ForeignKey("reenrollment_windows.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    curriculum_subject_id: Mapped[int] = mapped_column(
+        ForeignKey("curriculum_subjects.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    subject_id: Mapped[int] = mapped_column(ForeignKey("academic_subjects.id", ondelete="RESTRICT"), nullable=False)
+
+    slot: Mapped[CurriculumSubject] = relationship()
+    subject: Mapped[AcademicSubject] = relationship()
 
 
 class ReenrollmentRequest(TimestampedCatalog, Base):

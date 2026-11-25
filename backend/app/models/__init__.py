@@ -44,6 +44,7 @@ from app.models.academic_records import (
     AcademicHistoryImport,
     AcademicTerm,
     CurriculumPlan,
+    CurriculumPrerequisite,
     CurriculumSubject,
     Student,
     StudentSubjectRecord,
@@ -54,6 +55,7 @@ from app.models.student_portal import (
     ReenrollmentRequest,
     ReenrollmentRequestItem,
     ReenrollmentWindow,
+    ReenrollmentWindowElective,
     StudentAccount,
 )
 
@@ -66,6 +68,7 @@ __all__ = [
     "ReenrollmentRequest",
     "ReenrollmentRequestItem",
     "ReenrollmentWindow",
+    "ReenrollmentWindowElective",
     "StudentAccount",
     "TeacherCiAlias",
     "ContractCiCorrection",

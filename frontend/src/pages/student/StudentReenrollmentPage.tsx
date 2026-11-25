@@ -5,6 +5,7 @@ import { useCancelReenrollment, useStudentMe, useStudentReenrollment, useSubmitR
 import { ConfirmAlertDialog } from '@/components/shared/ConfirmAlertDialog'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { Eyebrow, PrintReceipt, Sheet, ThermalLoader } from '@/components/student'
+import { BlockedSubjects } from '@/components/student/reenrollment/BlockedSubjects'
 import { GroupCards } from '@/components/student/reenrollment/GroupCards'
 import { RecursadoPicker } from '@/components/student/reenrollment/RecursadoPicker'
 import { RmSection } from '@/components/student/reenrollment/RmSection'
@@ -50,6 +51,8 @@ function Form({ view }: { view: StudentReenrollment }) {
   const hasPending = eligibility.pending.length > 0
   const pendingStep = hasRecursado ? 3 : 2
   const chipsStep = pendingStep + (hasPending ? 1 : 0)
+  const blocked = eligibility.blocked ?? []
+  const blockedStep = chipsStep + (eligibility.regular.length > 0 ? 1 : 0)
   const chosenExtra = [...eligibility.recursado, ...eligibility.pending].filter((subject) => subject.code && choices[subject.code]).length
 
   return (
@@ -82,6 +85,12 @@ function Form({ view }: { view: StudentReenrollment }) {
             <RmSection step={chipsStep} id="rm-regular" title={`Materias del semestre (${eligibility.regular.length})`}
               description="Van incluidas con tu grupo. Pasá el cursor o tocá una para ver el detalle.">
               <SubjectChips subjects={eligibility.regular} />
+            </RmSection>
+          )}
+          {blocked.length > 0 && (
+            <RmSection step={blockedStep} id="rm-blocked" title={`Materias bloqueadas (${blocked.length})`}
+              description="No podés cursarlas todavía: te falta aprobar sus requisitos.">
+              <BlockedSubjects subjects={blocked} />
             </RmSection>
           )}
         </div>

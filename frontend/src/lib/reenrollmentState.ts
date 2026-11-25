@@ -34,6 +34,49 @@ export interface CurriculumItem {
   is_elective: boolean
 }
 
+/** A subject the student cannot take yet because some prerequisites are not approved. */
+export interface BlockedSubject {
+  code: string
+  name: string
+  semester: number
+  /** Codes of the prerequisites still to approve. */
+  missing: string[]
+}
+
+/** "Requiere aprobar MRF 0100, LIN 0130" */
+export function blockedRequirement(subject: Pick<BlockedSubject, 'missing'>): string {
+  return `Requiere aprobar ${subject.missing.join(', ')}`
+}
+
+/** An elective slot of the curriculum with the subject the admin fixed for a window (null when none). */
+export interface ElectiveSlot {
+  slot_id: number
+  plan_id: number
+  name: string
+  semester: number
+  subject: { id: number; code: string; name: string } | null
+}
+
+export interface UnassignedElective {
+  slot_id: number
+  name: string
+  semester: number
+}
+
+/** "Electiva I (semestre 8)" */
+export function electiveSlotLabel(slot: Pick<UnassignedElective, 'name' | 'semester'>): string {
+  return `${slot.name} (semestre ${slot.semester})`
+}
+
+/** The headline of the elective section: how many slots still have no subject. */
+export function electivesSummary(slots: Pick<ElectiveSlot, 'subject'>[]): string {
+  if (slots.length === 0) return 'La malla no tiene electivas.'
+  const missing = slots.filter((slot) => slot.subject === null).length
+  return missing === 0
+    ? `Las ${slots.length} electiva(s) tienen materia asignada.`
+    : `${missing} de ${slots.length} electiva(s) sin materia asignada.`
+}
+
 export interface Scholarship {
   category: 'fundador' | 'desafio' | 'sin_beca'
   label: string
@@ -59,6 +102,8 @@ export interface Eligibility {
   regular: CurriculumItem[]
   recursado: CurriculumItem[]
   pending: CurriculumItem[]
+  /** Subjects held back by unapproved prerequisites; empty when none are loaded. */
+  blocked?: BlockedSubject[]
   scholarship: Scholarship
   recursado_fee: RecursadoFee
 }

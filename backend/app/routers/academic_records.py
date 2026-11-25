@@ -14,7 +14,7 @@ from app.schemas.academic_records import CurriculumPlanResponse, CurriculumPlanS
 from app.services import academic_history_import as importer
 from app.services import academic_records_queries as records_queries
 from app.services import academic_records_service as service
-from app.services import curriculum_editing
+from app.services import curriculum_editing, curriculum_prerequisites
 from app.services import student_accounts
 from app.services.activity_logger import log_activity
 from app.utils.auth import require_admin
@@ -148,6 +148,65 @@ def remove_curriculum_semester(plan_id: int, semester: int, request: Request, db
     plan = curriculum_editing.get_plan(db, plan_id)
     curriculum_editing.remove_semester(db, plan, semester)
     return _curriculum_changed(db, request, admin, plan, "remove_semester", after={"total_semesters": plan.total_semesters})
+
+
+# ── Curriculum prerequisites ─────────────────────────────────────────────────
+
+MAX_PREREQUISITES_BYTES = 2 * 1024 * 1024
+
+
+async def _read_prerequisites_upload(file: UploadFile) -> bytes:
+    content = await file.read(MAX_PREREQUISITES_BYTES + 1)
+    if not content:
+        raise HTTPException(400, detail="El archivo está vacío")
+    if len(content) > MAX_PREREQUISITES_BYTES:
+        raise HTTPException(413, detail="El archivo supera el límite de 2 MB")
+    return content
+
+
+@router.get("/curricula/{plan_id}/prerequisites")
+def list_curriculum_prerequisites(plan_id: int, db: Session = Depends(get_db), _admin: User = Depends(require_admin)):
+    plan = curriculum_editing.get_plan(db, plan_id)
+    items = curriculum_prerequisites.list_for_plan(db, plan)
+    return {"plan_id": plan.id, "count": len(items), "items": items}
+
+
+@router.post("/curricula/{plan_id}/prerequisites/preview")
+async def preview_curriculum_prerequisites(
+    plan_id: int, file: UploadFile = File(...), db: Session = Depends(get_db), _admin: User = Depends(require_admin)
+):
+    plan = curriculum_editing.get_plan(db, plan_id)
+    content = await _read_prerequisites_upload(file)
+    try:
+        return curriculum_prerequisites.preview(db, plan, content)
+    except curriculum_prerequisites.PrerequisiteFileError as exc:
+        raise HTTPException(422, detail=str(exc)) from exc
+
+
+@router.post("/curricula/{plan_id}/prerequisites/apply")
+async def apply_curriculum_prerequisites(
+    plan_id: int,
+    request: Request,
+    file: UploadFile = File(...),
+    expected_sha256: str = Form(..., pattern=r"^[0-9a-f]{64}$"),
+    db: Session = Depends(get_db),
+    admin: User = Depends(require_admin),
+):
+    plan = curriculum_editing.get_plan(db, plan_id)
+    content = await _read_prerequisites_upload(file)
+    try:
+        result = curriculum_prerequisites.apply(db, plan, content, expected_sha256)
+    except curriculum_prerequisites.PrerequisiteFileError as exc:
+        raise HTTPException(422, detail=str(exc)) from exc
+    log_activity(
+        db, action="apply_curriculum_prerequisites", category=CATEGORY,
+        description=f"Cargó las correlatividades de la malla {plan.name} desde {file.filename or 'archivo'}",
+        user=admin, request=request,
+        details={"plan_id": plan.id, "file_sha256": result["file_sha256"], "count": result["count"],
+                 "removed": result["removed"]},
+    )
+    db.commit()
+    return result
 
 
 # ── Legacy academic history import ───────────────────────────────────────────

@@ -4,7 +4,10 @@ import test from 'node:test'
 import {
   OBSERVATION_REASONS,
   accountStatus,
+  blockedRequirement,
   credentialsCsv,
+  electiveSlotLabel,
+  electivesSummary,
   formatBs,
   inboxQueryParams,
   requestStatus,
@@ -68,4 +71,20 @@ test('a window is open, scheduled or closed relative to today', () => {
   assert.deepEqual(windowState(window, '2026-12-10'), { label: 'Abierta', variant: 'success' })
   assert.deepEqual(windowState({ ...window, is_open: false }, '2026-11-30'), { label: 'Programada', variant: 'info' })
   assert.deepEqual(windowState({ ...window, is_open: false }, '2026-12-21'), { label: 'Cerrada', variant: 'outline' })
+})
+
+test('a blocked subject names the prerequisites still to approve', () => {
+  assert.equal(blockedRequirement({ missing: ['MRF 0100'] }), 'Requiere aprobar MRF 0100')
+  assert.equal(blockedRequirement({ missing: ['MRF 0100', 'LIN 0130'] }), 'Requiere aprobar MRF 0100, LIN 0130')
+})
+
+test('an elective slot is labelled with its semester', () => {
+  assert.equal(electiveSlotLabel({ name: 'Electiva I', semester: 8 }), 'Electiva I (semestre 8)')
+})
+
+test('the elective summary counts the slots without a subject', () => {
+  const subject = { id: 1, code: 'ELE 0690', name: 'Medicina del Deporte' }
+  assert.equal(electivesSummary([]), 'La malla no tiene electivas.')
+  assert.equal(electivesSummary([{ subject }, { subject: null }, { subject: null }]), '2 de 3 electiva(s) sin materia asignada.')
+  assert.equal(electivesSummary([{ subject }, { subject }]), 'Las 2 electiva(s) tienen materia asignada.')
 })

@@ -20,6 +20,7 @@ from app.models.student_portal import (
 )
 from app.models.user import User
 from app.services import migration_documents
+from app.services import curriculum_prerequisites, reenrollment_electives
 from app.services import reenrollment_eligibility as eligibility
 from app.services.reenrollment_clashes import Block, clash_message, first_clash, sort_key
 
@@ -137,6 +138,7 @@ def window_readiness(db: Session, window: ReenrollmentWindow) -> dict[str, Any]:
     return {
         "window_id": window.id, "term_code": window.term_code,
         "ready_groups": sum(1 for _group, reasons in readiness if not reasons),
+        "unassigned_electives": reenrollment_electives.unassigned(db, window),
         "not_ready": [
             {"group_id": group.id, "code": group.code, "semester": group.semester, "shift": group.shift,
              "reasons": reasons}
@@ -256,7 +258,7 @@ def _request_for(db: Session, student_id: int, window: ReenrollmentWindow) -> Op
 
 def student_view(db: Session, account: StudentAccount) -> dict[str, Any]:
     window = current_window(db)
-    result = eligibility.evaluate(db, account.student)
+    result = eligibility.evaluate(db, account.student, window)
     request = _request_for(db, account.student_id, window) if window else None
     main_groups: list[dict[str, Any]] = []
     other_groups: dict[int, list[dict[str, Any]]] = {}
@@ -319,14 +321,20 @@ def submit(db: Session, account: StudentAccount, main_group_id: int, items: list
     existing = _request_for(db, account.student_id, window)
     if existing is not None and existing.status == "realizada":
         raise HTTPException(status_code=409, detail="Tu rematrícula ya fue realizada")
-    result = eligibility.evaluate(db, account.student)
+    result = eligibility.evaluate(db, account.student, window)
     if result["target_semester"] is None:
         raise HTTPException(status_code=422, detail="No encontramos tu historial; acercate a Registro")
     offered = {s["code"]: ("recursado", s) for s in result["recursado"]}
     offered.update({s["code"]: ("pendiente", s) for s in result["pending"]})
 
+    blocked = {entry["code"]: entry["missing"] for entry in result["blocked"]}
     chosen: dict[str, int] = {}
     for item in items:
+        if item["subject_code"] in blocked:
+            raise HTTPException(
+                status_code=422,
+                detail=curriculum_prerequisites.missing_message(item["subject_code"], blocked[item["subject_code"]]),
+            )
         if item["subject_code"] not in offered:
             raise HTTPException(status_code=422, detail=f"{item['subject_code']} no está entre tus materias a recursar")
         chosen[item["subject_code"]] = item["group_id"]

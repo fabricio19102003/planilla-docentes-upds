@@ -1,8 +1,11 @@
-import { BookOpen, CalendarPlus, Clock, GraduationCap, Pencil, Plus, Sparkles, Trash2 } from 'lucide-react'
+import { BookOpen, CalendarPlus, Clock, GitBranch, GraduationCap, Pencil, Plus, Sparkles, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 
 import { useCurricula, useCurriculum, useEditCurriculum, useLoadDefaultCurriculum, type CurriculumChange } from '@/api/hooks/useAcademicRecords'
+import { usePrerequisites } from '@/api/hooks/usePrerequisites'
 import { OfferingsDialog } from '@/components/curriculum/OfferingsDialog'
+import { PrerequisitesDialog } from '@/components/curriculum/PrerequisitesDialog'
+import { prerequisitesLabel } from '@/components/curriculum/prerequisites-view'
 import { SemesterColumn } from '@/components/curriculum/SemesterColumn'
 import { SlotDialog } from '@/components/curriculum/SlotDialog'
 import { SubjectCard } from '@/components/curriculum/SubjectCard'
@@ -36,6 +39,8 @@ export function CurriculumPage() {
   const edit = useEditCurriculum(planId)
   const [editing, setEditing] = useState(false)
   const [offeringsOpen, setOfferingsOpen] = useState(false)
+  const [prerequisitesOpen, setPrerequisitesOpen] = useState(false)
+  const prerequisites = usePrerequisites(planId)
   const [dialog, setDialog] = useState<{ form: SlotForm; slotId?: number } | null>(null)
   const [confirm, setConfirm] = useState<{ summary: ConfirmAlertSummary; change: CurriculumChange } | null>(null)
   const lastSemester = plan.data?.semesters.at(-1)
@@ -56,6 +61,9 @@ export function CurriculumPage() {
         description={plan.data ? `${plan.data.name} · ${plan.data.total_semesters} semestres` : 'Materias de cada semestre con su carga horaria y créditos.'}
         actions={plan.data && (
           <>
+            <Button variant="outline" onClick={() => setPrerequisitesOpen(true)}>
+              <GitBranch aria-hidden="true" />{prerequisitesLabel(prerequisites.data?.count)}
+            </Button>
             {editing && (
               <Button variant="outline" onClick={() => setOfferingsOpen(true)}>
                 <CalendarPlus aria-hidden="true" />Generar ofertas
@@ -179,6 +187,7 @@ export function CurriculumPage() {
       )}
 
       {plan.data && <OfferingsDialog planId={plan.data.id} open={offeringsOpen} onOpenChange={setOfferingsOpen} />}
+      {plan.data && <PrerequisitesDialog planId={plan.data.id} open={prerequisitesOpen} onOpenChange={setPrerequisitesOpen} />}
 
       <SlotDialog
         initial={dialog?.form ?? null}
