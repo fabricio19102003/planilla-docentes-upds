@@ -92,6 +92,24 @@ export function useSubmitReenrollment() {
   })
 }
 
+/** Download the server PDF receipt of the student's own request (needs the student session, so not `downloadApiBlob`). */
+export async function downloadStudentReceipt(): Promise<void> {
+  const response = await studentApi.get('/reenrollment/receipt.pdf', { responseType: 'blob' })
+  const url = window.URL.createObjectURL(new Blob([response.data as BlobPart]))
+  const link = document.createElement('a')
+  link.href = url
+  const disposition = response.headers['content-disposition'] as string | undefined
+  link.download = disposition?.match(/filename="?([^";]+)"?/i)?.[1] ?? 'comprobante_rematricula.pdf'
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+  window.URL.revokeObjectURL(url)
+}
+
+export function useDownloadReceipt() {
+  return useMutation({ mutationFn: downloadStudentReceipt })
+}
+
 export function useCancelReenrollment() {
   const queryClient = useQueryClient()
   return useMutation({

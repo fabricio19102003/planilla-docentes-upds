@@ -1,7 +1,7 @@
-import { CalendarPlus, Inbox as InboxIcon } from 'lucide-react'
+import { CalendarPlus, Download, Inbox as InboxIcon } from 'lucide-react'
 import { useState } from 'react'
 
-import { useInbox, useReenrollmentWindows, useSaveWindow, useWindowReadiness } from '@/api/hooks/useReenrollment'
+import { useExportRequests, useInbox, useReenrollmentWindows, useSaveWindow, useWindowReadiness } from '@/api/hooks/useReenrollment'
 import { ElectivesCard } from '@/components/reenrollment/ElectivesCard'
 import { PaymentCard } from '@/components/reenrollment/PaymentCard'
 import { RequestSheet } from '@/components/reenrollment/RequestSheet'
@@ -157,6 +157,7 @@ export function ReenrollmentPage() {
   const activeId = windowId ?? (list.find((w) => w.is_open) ?? list[0])?.id
   const activeWindow = list.find((w) => w.id === activeId)
   const inbox = useInbox(activeId, filters)
+  const exportRequests = useExportRequests()
   const update = (patch: Partial<InboxFilters>) => setFilters((current) => ({ ...current, page: 1, ...patch }))
   const total = inbox.data?.total ?? 0
   const pages = Math.max(1, Math.ceil(total / INBOX_PAGE_SIZE))
@@ -202,6 +203,13 @@ export function ReenrollmentPage() {
               <Label htmlFor="inbox-search">Buscar</Label>
               <Input id="inbox-search" type="search" value={filters.search} placeholder="Nombre o documento" onChange={(event) => update({ search: event.target.value })} />
             </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-end gap-3">
+            {exportRequests.isError && <p role="alert" className="text-sm text-destructive-foreground">No se pudo exportar las solicitudes.</p>}
+            <Button variant="outline" disabled={exportRequests.isPending} onClick={() => exportRequests.mutate({ windowId: activeId, filters })}>
+              <Download aria-hidden="true" />Exportar Excel
+            </Button>
           </div>
 
           {inbox.isError && <Alert variant="error" role="alert"><AlertTitle>{apiErrorMessage(inbox.error, 'No se pudieron cargar las solicitudes.')}</AlertTitle></Alert>}

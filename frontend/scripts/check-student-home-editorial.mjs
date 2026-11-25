@@ -9,8 +9,13 @@ import {
   careerSemesters,
   classProgress,
   countdownParts,
+  NOTICE_STORAGE_KEY,
   dataValue,
+  dismissNotice,
+  readDismissedNotice,
   requestFlow,
+  requestNotice,
+  requestNoticeKey,
   requestStepNotes,
 } from '../src/components/student/home/home-state.ts'
 
@@ -188,8 +193,9 @@ test('copy and behaviour guarantees stay: loading, errors, empty states and the 
     'Cargando tu rematrícula', 'Documentos migratorios', 'Mis datos', 'Si algo está mal, avisá en Registro.',
     'Presentalos en Registro para poder completar tu rematrícula.',
   ]) assert.ok(homeTsx.includes(text), `keeps "${text}"`)
-  assert.match(page, /request\?\.status === 'observada'/)
-  assert.match(page, /<Alert variant="error" role="alert">/)
+  assert.match(page, /<RequestNotice\b/, 'the observada alert is unified into the dismissible notice')
+  assert.doesNotMatch(page, /request\?\.status === 'observada'/, 'no second observada alert on the page')
+  assert.match(homeSources['RequestNotice.tsx'], /<Alert variant=\{notice\.tone\} role=\{notice\.tone === 'error' \? 'alert' : 'status'\}>/)
   assert.match(page, /import \{ Skeleton \} from '@\/components\/ui\/skeleton'/)
   assert.match(page, /<Skeleton\b/)
   assert.match(homeSources['HomeSkeleton.tsx'], /role="status"/)
@@ -262,4 +268,77 @@ test('the shell has icon nav with heavier type, a tipped theme toggle and a glas
   assert.ok(layout.includes('Cambiar contraseña') && layout.includes('Salir'))
   assert.match(layout, /className="student-scope[^"]*\bfont-student\b/)
   assert.match(layout, /<NotchTabBar\b/)
+})
+
+// --- S6 portal notice (observada / realizada), dismissible until the request changes ------------------------------
+
+const noticeRequest = (over = {}) => ({
+  id: 7, status: 'observada', handled_at: '2026-12-09T16:30:00', term_code: 'I/2027',
+  observation_label: 'Pago pendiente', observation_message: 'Falta la cuota 1.', ...over,
+})
+
+test('the notice key is request id + status + handled_at, and only observed or done requests have one', () => {
+  assert.equal(requestNoticeKey(noticeRequest()), '7:observada:2026-12-09T16:30:00')
+  assert.equal(requestNoticeKey(noticeRequest({ status: 'realizada', handled_at: '2026-12-10T10:00:00' })), '7:realizada:2026-12-10T10:00:00')
+  assert.equal(requestNoticeKey(noticeRequest({ handled_at: null })), '7:observada:')
+  for (const status of ['pendiente', 'anulada']) assert.equal(requestNoticeKey(noticeRequest({ status })), null)
+  assert.equal(requestNoticeKey(null), null)
+  assert.equal(requestNoticeKey(undefined), null)
+})
+
+test('an observed request shows its reason and message with a link to fix it', () => {
+  assert.deepEqual(requestNotice(noticeRequest(), null), {
+    key: '7:observada:2026-12-09T16:30:00', tone: 'error',
+    title: 'Tu solicitud de rematrícula tiene una observación: Pago pendiente',
+    message: 'Falta la cuota 1. Corregila desde Rematrícula o acercate a Registro.',
+    link: { to: '/estudiante/rematricula', label: 'Ir a Rematrícula' },
+  })
+})
+
+test('a done request says it was completed and links to Mi horario', () => {
+  assert.deepEqual(requestNotice(noticeRequest({ status: 'realizada', observation_label: null, observation_message: null }), null), {
+    key: '7:realizada:2026-12-09T16:30:00', tone: 'success',
+    title: 'Tu rematrícula I/2027 fue realizada',
+    message: 'Registro completó tu solicitud. Ya podés ver tu horario en «Mi horario».',
+    link: { to: '/estudiante/horario', label: 'Mi horario' },
+  })
+})
+
+test('pending, cancelled or missing requests show no notice', () => {
+  assert.equal(requestNotice(noticeRequest({ status: 'pendiente' }), null), null)
+  assert.equal(requestNotice(noticeRequest({ status: 'anulada' }), null), null)
+  assert.equal(requestNotice(null, null), null)
+})
+
+test('a dismissed notice stays hidden until the request changes again', () => {
+  const dismissed = requestNoticeKey(noticeRequest())
+  assert.equal(requestNotice(noticeRequest(), dismissed), null)
+  // Observed again later: a new handled_at brings it back.
+  assert.notEqual(requestNotice(noticeRequest({ handled_at: '2026-12-11T09:00:00' }), dismissed), null)
+  // Done after the observation: a new status brings it back.
+  assert.notEqual(requestNotice(noticeRequest({ status: 'realizada' }), dismissed), null)
+  // Another request (new window) is a new notice.
+  assert.notEqual(requestNotice(noticeRequest({ id: 8 }), dismissed), null)
+})
+
+test('the dismissal is kept in localStorage and a broken storage never throws', () => {
+  const data = new Map()
+  const storage = { getItem: (key) => data.get(key) ?? null, setItem: (key, value) => data.set(key, value) }
+  assert.equal(readDismissedNotice(storage), null)
+  dismissNotice(storage, '7:observada:x')
+  assert.equal(data.get(NOTICE_STORAGE_KEY), '7:observada:x')
+  assert.equal(readDismissedNotice(storage), '7:observada:x')
+  const broken = { getItem: () => { throw new Error('denied') }, setItem: () => { throw new Error('full') } }
+  assert.equal(readDismissedNotice(broken), null)
+  assert.doesNotThrow(() => dismissNotice(broken, 'k'))
+  assert.equal(readDismissedNotice(undefined), null)
+})
+
+test('the notice is dismissible, announced and persists through the pure helpers', () => {
+  const notice = homeSources['RequestNotice.tsx']
+  assert.match(notice, /requestNotice\(/)
+  assert.match(notice, /dismissNotice\(/)
+  assert.match(notice, /readDismissedNotice\(/)
+  assert.match(notice, /aria-label="Cerrar aviso"/)
+  assert.match(notice, /<LinkButton\b/)
 })

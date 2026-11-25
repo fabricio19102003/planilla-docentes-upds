@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Request
+from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
@@ -9,7 +10,9 @@ from app.database import get_db
 from app.models.student_portal import StudentAccount
 from app.schemas.auth import PasswordChange
 from app.services import academic_records_queries as records_queries
-from app.services import intensive_courses, migration_documents, reenrollment, student_accounts, student_schedule
+from app.services import (
+    intensive_courses, migration_documents, reenrollment, reenrollment_receipt_pdf, student_accounts, student_schedule,
+)
 from app.services.activity_logger import log_activity
 from app.utils.student_auth import require_student, require_student_session
 
@@ -88,6 +91,24 @@ def submit_reenrollment(
     )
     db.commit()
     return reenrollment.serialize_request(submitted)
+
+
+@router.get("/reenrollment/receipt.pdf")
+def reenrollment_receipt(request: Request, db: Session = Depends(get_db),
+                         account: StudentAccount = Depends(require_student)):
+    """PDF receipt of the student's own request in the current window."""
+    own = reenrollment.own_request(db, account)
+    content = reenrollment_receipt_pdf.generate_receipt_pdf(own)
+    log_activity(
+        db, action="download_reenrollment_receipt", category="reenrollment",
+        description=f"Descargó el comprobante de su rematrícula para {own.window.term_code}",
+        details={"request_id": own.id, "student_id": account.student_id}, request=request,
+    )
+    db.commit()
+    return Response(content=content, media_type="application/pdf", headers={
+        "Content-Disposition": f'attachment; filename="{reenrollment_receipt_pdf.receipt_filename(own)}"',
+        "X-Content-Type-Options": "nosniff",
+    })
 
 
 @router.post("/reenrollment/request/cancel")
