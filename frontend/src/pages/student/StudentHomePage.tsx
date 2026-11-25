@@ -120,6 +120,12 @@ export function StudentHomePage() {
           <AlertDescription>{request.observation_message} Corregila desde Rematrícula o acercate a Registro.</AlertDescription>
         </Alert>
       )}
+      {request?.status === 'anulada' && (
+        <Alert variant="info">
+          <AlertTitle>Anulaste tu solicitud de rematrícula.</AlertTitle>
+          <AlertDescription>{data?.window?.is_open ? 'Podés enviarla de nuevo desde Rematrícula mientras esté abierta.' : 'La rematrícula no está abierta en este momento.'}</AlertDescription>
+        </Alert>
+      )}
       {view.isError && (
         <Alert variant="error" role="alert">
           <TriangleAlert />

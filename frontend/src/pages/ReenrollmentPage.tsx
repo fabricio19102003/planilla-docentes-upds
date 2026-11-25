@@ -1,7 +1,7 @@
 import { CalendarPlus, Inbox as InboxIcon } from 'lucide-react'
 import { useState } from 'react'
 
-import { useInbox, useReenrollmentWindows, useSaveWindow } from '@/api/hooks/useReenrollment'
+import { useInbox, useReenrollmentWindows, useSaveWindow, useWindowReadiness } from '@/api/hooks/useReenrollment'
 import { RequestSheet } from '@/components/reenrollment/RequestSheet'
 import { EmptyState } from '@/components/shared/EmptyState'
 import { PageHeader } from '@/components/shared/PageHeader'
@@ -86,7 +86,7 @@ function WindowsCard({ windows, selectedId, onSelect }: {
                   <p className="flex items-center gap-2 font-medium text-foreground">{window.term_code} <Badge variant={state.variant} size="sm">{state.label}</Badge></p>
                   <p className="text-xs text-muted-foreground">
                     {formatDateInBolivia(window.starts_on)} al {formatDateInBolivia(window.ends_on)}
-                    {window.requests && ` · ${window.requests.pendiente} pendiente(s) · ${window.requests.observada} observada(s) · ${window.requests.realizada} realizada(s)`}
+                    {window.requests && ` · ${window.requests.pendiente} pendiente(s) · ${window.requests.observada} observada(s) · ${window.requests.realizada} realizada(s) · ${window.requests.anulada} anulada(s)`}
                   </p>
                 </button>
                 <Button size="sm" variant="outline" onClick={() => setEditing({ id: window.id, term_code: window.term_code, starts_on: window.starts_on, ends_on: window.ends_on })}>
@@ -97,6 +97,39 @@ function WindowsCard({ windows, selectedId, onSelect }: {
           })}
         </ul>
       </CardContent>
+    </Card>
+  )
+}
+
+/** The groups of the selected window's term that students cannot choose yet, and why. */
+function ReadinessCard({ windowId }: { windowId: number }) {
+  const readiness = useWindowReadiness(windowId)
+  if (readiness.isError) return <Alert variant="error" role="alert"><AlertTitle>{apiErrorMessage(readiness.error, 'No se pudo cargar el estado de los grupos.')}</AlertTitle></Alert>
+  if (!readiness.data) return null
+  const { term_code, ready_groups, not_ready } = readiness.data
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="text-base">Grupos de {term_code} para el estudiante</CardTitle>
+        <CardDescription>
+          El estudiante solo ve grupos activos, con cupo definido y horario publicado. {ready_groups} grupo(s) listos
+          {not_ready.length > 0 ? ` · ${not_ready.length} sin habilitar.` : '.'}
+        </CardDescription>
+      </CardHeader>
+      {not_ready.length > 0 && (
+        <CardContent>
+          <ul className="divide-y rounded-lg border" aria-label="Grupos sin habilitar">
+            {not_ready.map((group) => (
+              <li key={group.group_id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 text-sm">
+                <span className="font-medium text-foreground">{group.code} · Semestre {group.semester} · {group.shift}</span>
+                <span className="flex flex-wrap gap-1">
+                  {group.reasons.map((reason) => <Badge key={reason} variant="warning" size="sm">{reason}</Badge>)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </CardContent>
+      )}
     </Card>
   )
 }
@@ -121,6 +154,7 @@ export function ReenrollmentPage() {
 
       {activeId !== undefined && (
         <>
+          <ReadinessCard windowId={activeId} />
           <div className="grid gap-3 rounded-lg border p-4 sm:grid-cols-2 lg:grid-cols-4" role="search">
             <div>
               <Label htmlFor="inbox-status">Estado</Label>
@@ -129,6 +163,7 @@ export function ReenrollmentPage() {
                 <option value="pendiente">Pendientes</option>
                 <option value="observada">Observadas</option>
                 <option value="realizada">Realizadas</option>
+                <option value="anulada">Anuladas</option>
               </select>
             </div>
             <div>

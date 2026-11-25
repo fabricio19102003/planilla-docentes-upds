@@ -14,7 +14,7 @@ from app.models.intensive_courses import IntensiveCourse, IntensiveEnrollment
 from app.models.student_portal import ReenrollmentRequest
 from app.models.teacher import Teacher
 from app.services import reenrollment
-from tests.test_reenrollment_api import _group, _student_token, _window
+from tests.test_reenrollment_api import _drop_ready, _group, _ready, _student_token, _window
 from tests.test_reenrollment_eligibility import I_2026, _load
 from tests.test_student_accounts import _as
 
@@ -58,7 +58,7 @@ def world(client, db_session):
         "S1-N-01": _group(db_session, 1, "N-01", shift="N"),
         "OLD": _group(db_session, 3, "M-09", period="II/2026"),
     }
-    db_session.flush()
+    _ready(db_session, groups["M-01"], groups["N-01"], groups["S1-M-01"], groups["S1-N-01"])
     _window(client, starts="2027-01-25", ends="2027-02-20")
     return {"good": good, "other": other, "failing": failing, "groups": groups}
 
@@ -78,6 +78,7 @@ def _block(group, code, name, weekday="monday", start="08:00", end="09:30", room
 
 def _publish(db_session, blocks, *, period="I/2027", effective_from=TODAY, sequence=1):
     program_id = _program_id(db_session)
+    _drop_ready(db_session, program_id, period)  # what made the groups ready gives way to the real publication
     n = next(_sequence)
     draft = AcademicScheduleDraft(program_id=program_id, academic_period=period, name=f"d{n}",
                                   normalized_name=f"d{n}", status="published")
@@ -182,6 +183,7 @@ def test_a_done_request_without_a_publication_says_the_term_is_not_published(cli
     groups = world["groups"]
     token, request = _submit(client, world["good"], groups["M-01"])
     _complete(client, request["id"])
+    _drop_ready(db_session, _program_id(db_session), "I/2027")
     # Another term's publication does not count.
     _publish(db_session, [_block(groups["OLD"], "FUN 0300", "Bioquímica III")], period="II/2026",
              effective_from=date(2026, 8, 1))
@@ -255,6 +257,7 @@ def test_a_pending_item_is_labelled_pendiente(client, db_session, world):
         ("Caso Básico Clínico Integrador II CBC-0200", "Retirado", 0, I_2026),
     ])
     group = _group(db_session, 2, "M-01")
+    _ready(db_session, group)
     token, request = _submit(client, retired, groups["M-01"], [("CBC 0200", group)])
     _publish(db_session, [_block(group, "CBC 0200", "Caso Básico II", weekday="wednesday")])
     _complete(client, request["id"])
@@ -484,6 +487,7 @@ def test_the_term_schedule_stays_while_the_next_window_is_created_and_opened(cli
     token, request = _submit(client, world["good"], groups["M-01"])
     _publish(db_session, [_block(groups["M-01"], "FUN 0300", "Bioquímica III")], effective_from=date(2027, 2, 1))
     _complete(client, request["id"])
+    _ready(db_session, _group(db_session, 3, "M-01", period="II/2027"))
     monkeypatch.setattr(reenrollment, "bolivia_today", lambda: date(2027, 3, 15))
     assert _view(client, token)["status"]["code"] == "ok"
 
@@ -505,8 +509,9 @@ def test_the_next_term_replaces_the_current_one_once_it_is_done_and_published(cl
     token, request = _submit(client, world["good"], groups["M-01"])
     _publish(db_session, [_block(groups["M-01"], "FUN 0300", "Bioquímica III")], effective_from=date(2027, 2, 1))
     _complete(client, request["id"])
-    client.post(f"{ADMIN}/windows", json={"term_code": "II/2027", "starts_on": "2027-07-01", "ends_on": "2027-07-20"})
     next_group = _group(db_session, 3, "M-01", period="II/2027")
+    _ready(db_session, next_group)
+    client.post(f"{ADMIN}/windows", json={"term_code": "II/2027", "starts_on": "2027-07-01", "ends_on": "2027-07-20"})
     monkeypatch.setattr(reenrollment, "bolivia_today", lambda: date(2027, 7, 5))
     second = client.post(f"{PORTAL}/reenrollment/request", headers=_as(token),
                          json={"main_group_id": next_group.id, "items": []})

@@ -1,7 +1,8 @@
 import { CheckCircle2, Info, TriangleAlert } from 'lucide-react'
 import { useState } from 'react'
 
-import { useStudentMe, useStudentReenrollment, useSubmitReenrollment, type StudentReenrollment } from '@/api/hooks/useStudentPortal'
+import { useCancelReenrollment, useStudentMe, useStudentReenrollment, useSubmitReenrollment, type StudentReenrollment } from '@/api/hooks/useStudentPortal'
+import { ConfirmAlertDialog } from '@/components/shared/ConfirmAlertDialog'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { Eyebrow, PrintReceipt, Sheet, ThermalLoader } from '@/components/student'
 import { GroupCards } from '@/components/student/reenrollment/GroupCards'
@@ -11,8 +12,9 @@ import { StatusFlow, StatusPill } from '@/components/student/reenrollment/Status
 import { SubjectChips } from '@/components/student/reenrollment/SubjectChips'
 import { SubmitBar } from '@/components/student/reenrollment/SubmitBar'
 import { SummarySheet } from '@/components/student/reenrollment/SummarySheet'
-import { chosenSummary, requestFlow } from '@/components/student/reenrollment/reenrollment-view'
+import { canCancelRequest, chosenSummary, requestFlow } from '@/components/student/reenrollment/reenrollment-view'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { formatDateInBolivia } from '@/lib/boliviaDates'
 import { formatBs } from '@/lib/reenrollmentState'
@@ -111,7 +113,7 @@ function Form({ view }: { view: StudentReenrollment }) {
         <SubmitBar state={request ? `Solicitud ${requestFlow(request.status).label.toLowerCase()}` : 'Solicitud nueva'}
           summary={chosenSummary(view.main_groups.find((group) => group.id === mainGroup), chosenExtra)}
           total={formatBs(amounts.cuotasTotal + amounts.recursadoTotal)} problem={problem} loading={submit.isPending}
-          label={request ? 'Guardar cambios' : 'Enviar solicitud'} />
+          label={request && request.status !== 'anulada' ? 'Guardar cambios' : 'Enviar solicitud'} />
       )}
     </form>
   )
@@ -147,6 +149,38 @@ export function StudentReenrollmentPage() {
   )
 }
 
+function CancelRequest({ view }: { view: StudentReenrollment }) {
+  const cancel = useCancelReenrollment()
+  const [confirming, setConfirming] = useState(false)
+  const { request, window } = view
+  if (!request) return null
+  return (
+    <>
+      {canCancelRequest(request.status, window?.is_open ?? false) && (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="text-sm text-muted-foreground">¿Ya no vas a rematricularte? Anulá tu solicitud y liberás tus cupos.</p>
+          <Button type="button" variant="outline" onClick={() => { cancel.reset(); setConfirming(true) }}>Anular solicitud</Button>
+        </div>
+      )}
+      {cancel.isError && <Alert variant="error" role="alert"><AlertTitle>{apiErrorMessage(cancel.error, 'No se pudo anular tu solicitud.')}</AlertTitle></Alert>}
+      <ConfirmAlertDialog
+        summary={confirming ? {
+          title: 'Anular solicitud', confirmLabel: 'Anular solicitud', tone: 'destructive',
+          rows: [
+            { label: 'Período', value: request.term_code },
+            { label: 'Grupo', value: request.main_group.code },
+          ],
+          consequence: 'Liberás tus cupos. Mientras la rematrícula siga abierta podés enviar la solicitud de nuevo, si hay lugar.',
+        } : null}
+        pending={cancel.isPending}
+        cancelLabel="Volver"
+        onConfirm={() => cancel.mutate(undefined, { onSettled: () => setConfirming(false) })}
+        onCancel={() => setConfirming(false)}
+      />
+    </>
+  )
+}
+
 function ReenrollmentContent({ view }: { view: StudentReenrollment }) {
   const { window, request, eligibility } = view
   return (
@@ -154,6 +188,10 @@ function ReenrollmentContent({ view }: { view: StudentReenrollment }) {
       {!window && <Alert variant="info"><AlertTitle>Todavía no hay una rematrícula programada.</AlertTitle></Alert>}
       {window && !window.is_open && <Alert variant="info"><AlertTitle>La rematrícula no está abierta en este momento.</AlertTitle></Alert>}
       {request && <StatusFlow request={request} window={window} />}
+      <CancelRequest view={view} />
+      {request?.status === 'anulada' && (
+        <Alert variant="info"><AlertTitle>Anulaste tu solicitud.{window?.is_open ? ' Podés enviarla de nuevo cuando quieras.' : ''}</AlertTitle></Alert>
+      )}
       {request?.status === 'realizada' && (
         <Alert variant="success"><AlertTitle>Tu rematrícula fue realizada por Registro.</AlertTitle></Alert>
       )}

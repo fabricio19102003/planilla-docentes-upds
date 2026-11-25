@@ -59,6 +59,30 @@ export function useReenrollmentWindows() {
   })
 }
 
+export interface NotReadyGroup {
+  group_id: number
+  code: string
+  semester: number
+  shift: string
+  /** "Inactivo", "Sin cupo definido", "Sin horario publicado". */
+  reasons: string[]
+}
+
+export interface WindowReadiness {
+  window_id: number
+  term_code: string
+  ready_groups: number
+  not_ready: NotReadyGroup[]
+}
+
+export function useWindowReadiness(windowId: number | undefined) {
+  return useQuery({
+    queryKey: [...key, 'readiness', windowId],
+    queryFn: async () => (await api.get<WindowReadiness>(`${root}/windows/${windowId}/readiness`)).data,
+    enabled: windowId !== undefined,
+  })
+}
+
 export function useSaveWindow() {
   const invalidate = useInvalidate([...key])
   return useMutation({

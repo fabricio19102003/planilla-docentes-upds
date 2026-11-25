@@ -1,11 +1,13 @@
 """Re-enrollment windows, student requests with group capacity, and the staff inbox (S2, S4, S5, S7-S9)."""
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, time
 
 import pytest
 
-from app.models.academic_management import AcademicGroup
+from app.models.academic_management import (
+    AcademicGroup, AcademicScheduleDraft, AcademicSchedulePublication, AcademicSchedulePublishedBlock,
+)
 from app.models.academic_records import CurriculumPlan
 from app.models.activity_log import ActivityLog
 from app.models.student_portal import ReenrollmentRequest
@@ -40,6 +42,48 @@ def _group(db_session, semester, code, shift="M", capacity=None, period="I/2027"
     return group
 
 
+def _ready(db_session, *groups, capacity=30):
+    """Make groups ready for re-enrollment: a size and a block in their program's published schedule."""
+    for group in groups:
+        if group.expected_size is None:
+            group.expected_size = capacity
+        publication = (
+            db_session.query(AcademicSchedulePublication)
+            .filter_by(program_id=group.program_id, academic_period=group.academic_period, sequence=1).first()
+        )
+        if publication is None:
+            draft = AcademicScheduleDraft(
+                program_id=group.program_id, academic_period=group.academic_period,
+                name=f"ready-{group.academic_period}", normalized_name=f"ready-{group.academic_period}",
+                status="published",
+            )
+            db_session.add(draft)
+            db_session.flush()
+            publication = AcademicSchedulePublication(
+                program_id=group.program_id, academic_period=group.academic_period,
+                effective_from=date(2026, 1, 1), sequence=1, content_digest="0" * 64, source_draft_id=draft.id,
+            )
+            db_session.add(publication)
+            db_session.flush()
+        db_session.add(AcademicSchedulePublishedBlock(
+            publication_id=publication.id, source_block_id=900_000 + group.id, source_offering_id=1,
+            source_subject_id=0, source_group_id=group.id, source_classroom_id=1, subject_code="RDY 0000",
+            subject_name="Materia", group_code=group.code, semester=group.semester, classroom_code="A-1",
+            classroom_name="Aula 1", activity_type="theory", weekday="monday", start_time=time(8, 0),
+            end_time=time(9, 30),
+        ))
+    db_session.flush()
+
+
+def _drop_ready(db_session, program_id, period):
+    """Remove the schedule publication that ``_ready`` made for the program and term."""
+    for publication in db_session.query(AcademicSchedulePublication).filter_by(
+        program_id=program_id, academic_period=period, sequence=1, effective_from=date(2026, 1, 1),
+    ):
+        db_session.delete(publication)
+    db_session.flush()
+
+
 def _window(client, starts="2026-12-01", ends="2026-12-20", term="I/2027"):
     response = client.post(f"{ADMIN}/windows", json={"term_code": term, "starts_on": starts, "ends_on": ends})
     assert response.status_code == 201, response.text
@@ -63,12 +107,13 @@ def world(client, db_session):
         "S1-M-01": _group(db_session, 1, "M-01"),
         "OLD": _group(db_session, 3, "M-09", period="II/2026"),
     }
+    _ready(db_session, groups["M-01"], groups["N-01"], groups["S1-M-01"])
     return {"good": good, "failing": failing, "groups": groups}
 
 
 # ── Windows ──────────────────────────────────────────────────────────────────
 
-def test_windows_are_created_validated_and_listed(client):
+def test_windows_are_created_validated_and_listed(client, world):
     window = _window(client)
     assert (window["term_code"], window["is_open"]) == ("I/2027", True)
 
@@ -96,7 +141,7 @@ def test_the_portal_shows_the_window_eligibility_and_groups(client, db_session, 
     assert (body["window"]["term_code"], body["window"]["is_open"]) == ("I/2027", True)
     assert body["eligibility"]["target_semester"] == 3
     assert [(g["code"], g["capacity"], g["free"], g["is_full"]) for g in body["main_groups"]] == [
-        ("M-01", 1, 1, False), ("N-01", None, None, False),
+        ("M-01", 1, 1, False), ("N-01", 30, 30, False),
     ]
     assert body["request"] is None
 
@@ -126,7 +171,7 @@ def test_a_request_takes_a_place_and_a_full_group_is_blocked(client, db_session,
     full = client.post(f"{PORTAL}/reenrollment/request", headers=_as(failing), json={"main_group_id": m01, "items": []})
     assert (full.status_code, full.json()["detail"]) == (409, "El grupo M-01 ya no tiene cupos")
     groups = client.get(f"{PORTAL}/reenrollment", headers=_as(failing)).json()["main_groups"]
-    assert [(g["code"], g["free"], g["is_full"]) for g in groups] == [("M-01", 0, True), ("N-01", None, False)]
+    assert [(g["code"], g["free"], g["is_full"]) for g in groups] == [("M-01", 0, True), ("N-01", 30, False)]
     # Editing one's own request does not count one's own place twice.
     again = client.post(f"{PORTAL}/reenrollment/request", headers=_as(good), json={"main_group_id": m01, "items": []})
     assert again.status_code == 200
@@ -282,8 +327,9 @@ def test_a_student_takes_one_place_per_group_even_with_a_retake_there(client, db
         ("Bioquímica II FUN-0200", "Aprobado", 70, I_2026),
         ("Farmacología I FUN-0300", "Reprobado", 30, I_2026),
     ])
-    _window(client)
     group = _group(db_session, 3, "M-01", capacity=1)
+    _ready(db_session, group)
+    _window(client)
     token = _student_token(client, student)
 
     response = client.post(f"{PORTAL}/reenrollment/request", headers=_as(token), json={
@@ -299,8 +345,9 @@ def test_four_recursado_chosen_are_charged_for_three(client, db_session):
         "Inglés Técnico I LIN-0130", "Anatomía Humana I MRF-0100", "Embriología Humana I MRF-0110",
         "Caso Básico Clínico I CBC-0100")] + [(name, "Aprobado", 75, I_2026) for name in (
         "Anatomía Humana II MRF-0200", "Bioquímica II FUN-0200", "Embriología Humana II MRF-0210")])
-    _window(client)
     main, retakes = _group(db_session, 2, "N-01"), _group(db_session, 1, "M-01")
+    _ready(db_session, main, retakes)
+    _window(client)
     token = _student_token(client, student)
 
     response = client.post(f"{PORTAL}/reenrollment/request", headers=_as(token), json={
