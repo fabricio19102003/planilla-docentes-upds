@@ -63,6 +63,15 @@ export interface Eligibility {
   recursado_fee: RecursadoFee
 }
 
+/** One published class block a student would take in a group (weekday in English, times as "HH:MM"). */
+export interface GroupBlock {
+  subject_code: string
+  subject_name: string
+  weekday: string
+  start_time: string
+  end_time: string
+}
+
 export interface GroupOption {
   id: number
   code: string
@@ -72,6 +81,7 @@ export interface GroupOption {
   taken: number
   free: number | null
   is_full: boolean
+  blocks: GroupBlock[]
 }
 
 export interface GroupRef { id: number; code: string; shift: string }

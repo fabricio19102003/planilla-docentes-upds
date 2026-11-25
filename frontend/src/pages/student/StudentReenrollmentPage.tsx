@@ -12,7 +12,7 @@ import { StatusFlow, StatusPill } from '@/components/student/reenrollment/Status
 import { SubjectChips } from '@/components/student/reenrollment/SubjectChips'
 import { SubmitBar } from '@/components/student/reenrollment/SubmitBar'
 import { SummarySheet } from '@/components/student/reenrollment/SummarySheet'
-import { canCancelRequest, chosenSummary, requestFlow } from '@/components/student/reenrollment/reenrollment-view'
+import { canCancelRequest, chosenSummary, firstChoiceClash, requestFlow } from '@/components/student/reenrollment/reenrollment-view'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -45,6 +45,7 @@ function Form({ view }: { view: StudentReenrollment }) {
   })
   const amounts = estimateAmounts(eligibility, choices)
   const problem = submissionProblem(view, mainGroup)
+  const clash = locked ? null : firstChoiceClash(view.main_groups.find((group) => group.id === mainGroup), choices, view.groups_by_semester)
   const hasRecursado = eligibility.recursado.length > 0
   const hasPending = eligibility.pending.length > 0
   const pendingStep = hasRecursado ? 3 : 2
@@ -91,6 +92,7 @@ function Form({ view }: { view: StudentReenrollment }) {
         </aside>
       </div>
 
+      {clash && <Alert variant="error" role="alert"><AlertTitle>{clash}</AlertTitle></Alert>}
       {submit.isError && <Alert variant="error" role="alert"><AlertTitle>{apiErrorMessage(submit.error, 'No se pudo enviar tu solicitud.')}</AlertTitle></Alert>}
       {submit.isSuccess && (
         <Alert variant="success" role="status">
@@ -112,7 +114,7 @@ function Form({ view }: { view: StudentReenrollment }) {
       {!locked && (
         <SubmitBar state={request ? `Solicitud ${requestFlow(request.status).label.toLowerCase()}` : 'Solicitud nueva'}
           summary={chosenSummary(view.main_groups.find((group) => group.id === mainGroup), chosenExtra)}
-          total={formatBs(amounts.cuotasTotal + amounts.recursadoTotal)} problem={problem} loading={submit.isPending}
+          total={formatBs(amounts.cuotasTotal + amounts.recursadoTotal)} problem={problem ?? clash} loading={submit.isPending}
           label={request && request.status !== 'anulada' ? 'Guardar cambios' : 'Enviar solicitud'} />
       )}
     </form>
