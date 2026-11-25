@@ -11,6 +11,7 @@ from app.models.activity_log import ActivityLog
 from app.models.student_portal import ReenrollmentRequest, ReenrollmentWindowElective
 from app.services import reenrollment
 from app.services import reenrollment_eligibility as eligibility
+from tests.payments_support import pay
 from tests.test_reenrollment_api import ADMIN, PORTAL, TODAY, _group, _ready, _student_token, _window
 from tests.test_reenrollment_clashes import _add_block
 from tests.test_reenrollment_eligibility import I_2026, _load
@@ -216,6 +217,7 @@ def test_the_assigned_code_reaches_the_snapshot_and_my_schedule(client, db_sessi
     sent = client.post(f"{PORTAL}/reenrollment/request", headers=_as(token),
                        json={"main_group_id": world["main"].id, "items": []})
     assert sent.status_code == 200, sent.text
+    pay(client, sent.json()["id"])
     client.post(f"{ADMIN}/requests/{sent.json()['id']}/complete")
 
     schedule = client.get(f"{PORTAL}/schedule", headers=_as(token)).json()

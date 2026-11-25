@@ -50,6 +50,7 @@ from app.models.academic_records import (
     StudentSubjectRecord,
 )
 from app.models.intensive_courses import IntensiveCourse, IntensiveCourseSettings, IntensiveEnrollment
+from app.models.payment_portal import PaymentPortalImport, PaymentPortalInstallment
 from app.models.migration_documents import MigrationDocumentType, StudentMigrationDocument
 from app.models.student_portal import (
     ReenrollmentRequest,

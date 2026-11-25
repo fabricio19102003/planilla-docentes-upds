@@ -5,7 +5,7 @@ import type { StudentDetail } from '@/lib/academicRecordsState'
 import type { PendingDocuments } from '@/lib/migrationDocumentsState'
 import type { StudentIntensiveView } from '@/lib/intensiveCoursesState'
 import type { StudentScheduleView } from '@/lib/studentScheduleState'
-import type { Eligibility, GroupOption, ReenrollmentRequest, ReenrollmentWindow } from '@/lib/reenrollmentState'
+import type { Eligibility, GroupOption, PaymentSummary, ReenrollmentRequest, ReenrollmentWindow } from '@/lib/reenrollmentState'
 
 const key = ['student-portal'] as const
 
@@ -17,6 +17,7 @@ export interface StudentReenrollment {
   main_groups: GroupOption[]
   groups_by_semester: Record<string, GroupOption[]>
   request: ReenrollmentRequest | null
+  payment: PaymentSummary
 }
 
 function useSession() {

@@ -14,6 +14,7 @@ from app.models.intensive_courses import IntensiveCourse, IntensiveEnrollment
 from app.models.student_portal import ReenrollmentRequest
 from app.models.teacher import Teacher
 from app.services import reenrollment
+from tests.payments_support import pay
 from tests.test_reenrollment_api import _drop_ready, _group, _ready, _student_token, _window
 from tests.test_reenrollment_eligibility import I_2026, _load
 from tests.test_student_accounts import _as
@@ -123,6 +124,7 @@ def _submit(client, student, main_group, items=()):
 
 
 def _complete(client, request_id):
+    pay(client, request_id)
     response = client.post(f"{ADMIN}/requests/{request_id}/complete")
     assert response.status_code == 200, response.text
 

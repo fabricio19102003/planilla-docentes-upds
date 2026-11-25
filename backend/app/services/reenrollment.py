@@ -20,7 +20,7 @@ from app.models.student_portal import (
 )
 from app.models.user import User
 from app.services import migration_documents
-from app.services import curriculum_prerequisites, reenrollment_electives
+from app.services import curriculum_prerequisites, reenrollment_electives, reenrollment_payments
 from app.services import reenrollment_eligibility as eligibility
 from app.services.reenrollment_clashes import Block, clash_message, first_clash, sort_key
 
@@ -59,7 +59,8 @@ def list_windows(db: Session) -> list[dict[str, Any]]:
         ).group_by(ReenrollmentRequest.window_id, ReenrollmentRequest.status)
     }
     return [
-        {**window_payload(w), "requests": {s: counts.get((w.id, s), 0) for s in REQUEST_STATUSES}}
+        {**window_payload(w), "payment_config": reenrollment_payments.window_config(w),
+         "requests": {s: counts.get((w.id, s), 0) for s in REQUEST_STATUSES}}
         for w in windows
     ]
 
@@ -291,6 +292,7 @@ def student_view(db: Session, account: StudentAccount) -> dict[str, Any]:
     return {
         "window": window_payload(window), "eligibility": result, "main_groups": main_groups,
         "groups_by_semester": other_groups, "request": serialize_request(request),
+        "payment": reenrollment_payments.status_for_students(db, window, [account.student])[account.student_id],
     }
 
 
@@ -449,6 +451,7 @@ def inbox(db: Session, *, window_id: Optional[int], status: Optional[str], semes
         .offset((page - 1) * page_size).limit(page_size).all()
     )
     migration = migration_documents.statuses(db, [r.student for r in rows], bolivia_today())
+    payments = reenrollment_payments.status_for_students(db, window, [r.student for r in rows])
     items = [
         {
             "id": r.id, "student_id": r.student_id, "document_number": r.student.document_number,
@@ -459,7 +462,7 @@ def inbox(db: Session, *, window_id: Optional[int], status: Optional[str], semes
             "recursado_count": sum(1 for i in r.items if i.kind == "recursado"),
             "pending_count": sum(1 for i in r.items if i.kind == "pendiente"),
             "scholarship_label": (r.snapshot.get("scholarship") or {}).get("label"),
-            "submitted_at": r.submitted_at,
+            "submitted_at": r.submitted_at, "payment": payments[r.student_id],
         }
         for r in rows
     ]
@@ -473,6 +476,19 @@ def get_request(db: Session, request_id: int) -> ReenrollmentRequest:
     return request
 
 
+def _ensure_paid(db: Session, request: ReenrollmentRequest) -> None:
+    """Completing needs the window's payment configured and the student al día in the payment-portal report."""
+    window = request.window
+    if not window.new_plantilla:
+        raise HTTPException(
+            status_code=409,
+            detail="Configurá la plantilla de pago de la ventana antes de completar rematrículas",
+        )
+    payment = reenrollment_payments.status_for_students(db, window, [request.student])[request.student_id]
+    if payment["status"] != "al_dia":
+        raise HTTPException(status_code=409, detail=f"No se puede completar: {'; '.join(payment['reasons'])}")
+
+
 def handle(db: Session, request: ReenrollmentRequest, actor: User, status: str,
            reason: Optional[str] = None, message: Optional[str] = None) -> ReenrollmentRequest:
     if request.status == "anulada":
@@ -483,6 +499,8 @@ def handle(db: Session, request: ReenrollmentRequest, actor: User, status: str,
         documents = migration_documents.status(db, request.student, bolivia_today())
         if not documents["regularizado"]:
             raise HTTPException(status_code=409, detail=migration_documents.blocked_detail(documents))
+    if status == "realizada":
+        _ensure_paid(db, request)
     if status in HOLDING_STATUSES and request.status not in HOLDING_STATUSES:
         # An observed request gave its places back; taking them again must fit like a new request.
         group_ids = {request.main_group_id, *(item.group_id for item in request.items)}

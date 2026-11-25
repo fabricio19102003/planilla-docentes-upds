@@ -3,6 +3,7 @@ import { useState } from 'react'
 
 import { useInbox, useReenrollmentWindows, useSaveWindow, useWindowReadiness } from '@/api/hooks/useReenrollment'
 import { ElectivesCard } from '@/components/reenrollment/ElectivesCard'
+import { PaymentCard } from '@/components/reenrollment/PaymentCard'
 import { RequestSheet } from '@/components/reenrollment/RequestSheet'
 import { EmptyState } from '@/components/shared/EmptyState'
 import { PageHeader } from '@/components/shared/PageHeader'
@@ -18,6 +19,7 @@ import { formatDateInBolivia, formatShortDateInBolivia, getTodayInBolivia } from
 import {
   INBOX_PAGE_SIZE,
   electiveSlotLabel,
+  paymentBadge,
   requestStatus,
   windowState,
   type InboxFilters,
@@ -153,6 +155,7 @@ export function ReenrollmentPage() {
   const [openRequest, setOpenRequest] = useState<number | null>(null)
   const list = windows.data ?? []
   const activeId = windowId ?? (list.find((w) => w.is_open) ?? list[0])?.id
+  const activeWindow = list.find((w) => w.id === activeId)
   const inbox = useInbox(activeId, filters)
   const update = (patch: Partial<InboxFilters>) => setFilters((current) => ({ ...current, page: 1, ...patch }))
   const total = inbox.data?.total ?? 0
@@ -168,6 +171,7 @@ export function ReenrollmentPage() {
         <>
           <ReadinessCard windowId={activeId} />
           <ElectivesCard windowId={activeId} />
+          {activeWindow && <PaymentCard window={activeWindow} />}
           <div className="grid gap-3 rounded-lg border p-4 sm:grid-cols-2 lg:grid-cols-4" role="search">
             <div>
               <Label htmlFor="inbox-status">Estado</Label>
@@ -205,7 +209,7 @@ export function ReenrollmentPage() {
             <EmptyState illustration="empty-inbox" icon={InboxIcon} title="No hay solicitudes con estos filtros" description="Las solicitudes aparecen acá apenas el estudiante las envía desde su portal." />
           ) : (
             <TableCard
-              tableClassName="min-w-[860px]"
+              tableClassName="min-w-[960px]"
               footer={(
                 <div className="flex items-center justify-between gap-2 text-sm text-muted-foreground">
                   <span>{total} solicitud(es) · página {filters.page} de {pages}</span>
@@ -224,14 +228,16 @@ export function ReenrollmentPage() {
                   <TableHead className="px-4">Recursado</TableHead>
                   <TableHead className="px-4">Beca</TableHead>
                   <TableHead className="px-4">Estado</TableHead>
+                  <TableHead className="px-4">Pago</TableHead>
                   <TableHead className="px-4">Enviada</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {!inbox.data && <TableRow><TableCell colSpan={7} role="status" className="px-4 py-10 text-center text-muted-foreground">Cargando solicitudes…</TableCell></TableRow>}
+                {!inbox.data && <TableRow><TableCell colSpan={8} role="status" className="px-4 py-10 text-center text-muted-foreground">Cargando solicitudes…</TableCell></TableRow>}
                 {inbox.data?.items.map((row) => {
                   const status = requestStatus(row.status)
                   const migration = inboxRegularizadoBadge(row.migration_regularizado)
+                  const payment = paymentBadge(row.payment.status)
                   return (
                     <TableRow key={row.id} className="cursor-pointer" onClick={() => setOpenRequest(row.id)}>
                       <TableCell className="px-4 py-3">
@@ -243,6 +249,10 @@ export function ReenrollmentPage() {
                       <TableCell className="px-4 py-3">{row.recursado_count > 0 ? <Badge variant="error" size="sm">{row.recursado_count} materia(s)</Badge> : '—'}</TableCell>
                       <TableCell className="px-4 py-3">{row.scholarship_label ?? '—'}</TableCell>
                       <TableCell className="px-4 py-3"><Badge variant={status.variant}>{status.label}</Badge></TableCell>
+                      <TableCell className="px-4 py-3">
+                        <Badge variant={payment.variant} size="sm" title={row.payment.reasons.join('; ') || undefined}>{payment.label}</Badge>
+                        {row.payment.manual_review.length > 0 && <p className="mt-1 text-xs text-muted-foreground">Revisión manual</p>}
+                      </TableCell>
                       <TableCell className="px-4 py-3">{formatShortDateInBolivia(row.submitted_at)}</TableCell>
                     </TableRow>
                   )

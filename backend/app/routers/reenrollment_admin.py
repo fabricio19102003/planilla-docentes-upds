@@ -4,20 +4,23 @@ from __future__ import annotations
 from datetime import date
 from typing import Literal, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, model_validator
 from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models.user import User
 from app.services import academic_records_queries as records_queries
-from app.services import migration_documents, reenrollment, reenrollment_electives
+from app.services import migration_documents, reenrollment, reenrollment_electives, reenrollment_payments
+from app.services.payment_portal_report import ReportError
 from app.services.activity_logger import log_activity
 from app.utils.auth import require_admin
 
 router = APIRouter(prefix="/api/admin/reenrollment", tags=["reenrollment"])
 
 CATEGORY = "reenrollment"
+MAX_REPORT_BYTES = 10 * 1024 * 1024
 
 
 class WindowDates(BaseModel):
@@ -38,6 +41,17 @@ class WindowCreate(WindowDates):
 class ElectiveAssignment(BaseModel):
     slot_id: int
     subject_id: Optional[int] = None  # none clears the slot
+
+
+class PaymentConfig(BaseModel):
+    new_plantilla: Optional[str] = Field(None, max_length=reenrollment_payments.MAX_NAME)
+    previous_plantillas: list[str] = Field(default_factory=list, max_length=20)
+
+    @model_validator(mode="after")
+    def _short_names(self):
+        if any(len(name.strip()) > reenrollment_payments.MAX_NAME for name in self.previous_plantillas):
+            raise ValueError("Cada plantilla admite hasta 80 caracteres")
+        return self
 
 
 class Observation(BaseModel):
@@ -95,6 +109,42 @@ def assign_elective(window_id: int, payload: ElectiveAssignment, request: Reques
             "slots": reenrollment_electives.list_for_window(db, window)}
 
 
+@router.put("/windows/{window_id}/payment-config")
+def update_payment_config(window_id: int, payload: PaymentConfig, request: Request, db: Session = Depends(get_db),
+                          admin: User = Depends(require_admin)):
+    window = reenrollment.get_window(db, window_id)
+    reenrollment_payments.set_config(window, payload.new_plantilla, payload.previous_plantillas)
+    config = reenrollment_payments.window_config(window)
+    _log(db, request, admin, "update_reenrollment_payment_config",
+         f"Cambió las plantillas de pago de la rematrícula de {window.term_code}", {"window_id": window.id, **config})
+    db.commit()
+    return {**reenrollment.window_payload(window), "payment_config": config}
+
+
+@router.post("/payments/import")
+async def import_payments(request: Request, file: UploadFile = File(...), db: Session = Depends(get_db),
+                          admin: User = Depends(require_admin)):
+    content = await file.read(MAX_REPORT_BYTES + 1)
+    if len(content) > MAX_REPORT_BYTES:
+        raise HTTPException(status_code=413, detail="El archivo supera el límite de 10 MB")
+    try:
+        result = reenrollment_payments.import_report(db, content, file.filename, admin)
+    except ReportError as exc:  # nothing was written
+        return JSONResponse(status_code=422, content={"message": exc.message, "errors": exc.errors})
+    _log(db, request, admin, "import_reenrollment_payments",
+         f"Importó el reporte de pagos {file.filename or 'sin nombre'}",
+         {"file_name": file.filename, **{k: result[k] for k in ("filas_leidas", "nuevas", "actualizadas", "pagadas_nuevas")},
+          "alertas": len(result["alertas"]), "documentos_no_reconocidos": len(result["documentos_no_reconocidos"])})
+    db.commit()
+    return result
+
+
+@router.get("/payments/imports")
+def list_payment_imports(limit: int = Query(20, ge=1, le=100), db: Session = Depends(get_db),
+                         _admin: User = Depends(require_admin)):
+    return reenrollment_payments.list_imports(db, limit)
+
+
 @router.put("/windows/{window_id}")
 def update_window(window_id: int, payload: WindowDates, request: Request, db: Session = Depends(get_db),
                   admin: User = Depends(require_admin)):
@@ -128,7 +178,8 @@ def get_request(request_id: int, db: Session = Depends(get_db), _admin: User = D
     found = reenrollment.get_request(db, request_id)
     detail = records_queries.student_detail(db, found.student)
     migration = migration_documents.status(db, found.student, reenrollment.bolivia_today())
-    return {**reenrollment.serialize_request(found), **detail, "migration": migration}
+    payment = reenrollment_payments.status_for_students(db, found.window, [found.student])[found.student_id]
+    return {**reenrollment.serialize_request(found), **detail, "migration": migration, "payment": payment}
 
 
 def _transition(db: Session, request: Request, admin: User, request_id: int, status: str, action: str,
