@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { DragDropProvider, DragOverlay, useDraggable, useDroppable } from '@dnd-kit/react'
 import type { DragEndEvent, DragStartEvent } from '@dnd-kit/react'
 import { Archive, CalendarDays, Clock, GripVertical, History, MoreVertical, Pencil, Plus, Trash2, TriangleAlert, UserRoundPlus, Users, UserX, LayoutGrid } from 'lucide-react'
 
 import { useAcademicCollection } from '@/api/hooks/useAcademicManagement'
+import { useScheduleConflicts } from '@/api/hooks/useScheduleConflicts'
 import {
   useArchiveScheduleDraft,
   useCloneSchedulePublication,
@@ -28,6 +29,7 @@ import { apiErrorText } from '@/lib/teacherChangeState'
 import type {
   AcademicScheduleAssignment,
   AcademicScheduleBlock,
+  ClashKind,
   ScheduleActivityType,
   ScheduleWeekday,
   SubjectOffering,
@@ -59,6 +61,9 @@ import {
   blockTimeError,
   cellForStart,
   blockDurationMinutes,
+  blockLayout,
+  clashesByBlock,
+  conflictsLink,
   defaultAcademicHours,
   EMPTY_SCHEDULE_BLOCK,
   legacyPaidHours,
@@ -71,10 +76,12 @@ import {
   SCHEDULE_WEEKDAYS,
 } from '@/lib/schedulePlannerState'
 import { semesterTone } from '@/lib/academicTones'
+import { getTodayInBolivia } from '@/lib/boliviaDates'
+import { clashDescription, clashLabel } from '@/lib/scheduleConflictsState'
 import { formatHours } from '@/lib/displayFormat'
 import { blockTone, draftStatusTone, plannerKpis, workloadSegments } from '@/lib/schedulePlannerView'
 import { cn } from '@/lib/utils'
-import type { ScheduleBlockForm } from '@/lib/schedulePlannerState'
+import type { BlockLayout, ScheduleBlockForm } from '@/lib/schedulePlannerState'
 
 const errorMessage = (error: unknown) => {
   const detail = (error as { response?: { data?: { detail?: string | Array<{ msg: string }> } } })?.response?.data?.detail
@@ -86,6 +93,9 @@ const errorMessage = (error: unknown) => {
 
 // One look for every native <select> in the planner, so the draft picker and the dialog fields match.
 const SELECT_CLASS = 'h-10 w-full rounded-md border bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-info/32'
+
+// Height of one 30-minute drop cell (h-12); blocks are positioned against it.
+const CELL_HEIGHT_PX = 48
 
 type OfferingDragData = { offeringId: number; activityType: ScheduleActivityType; label: string }
 
@@ -136,6 +146,8 @@ function ScheduleCell({
   blocks,
   disabled,
   currentAssignments,
+  layouts,
+  clashKinds,
   onEdit,
   onDelete,
   onAssign,
@@ -146,6 +158,8 @@ function ScheduleCell({
   blocks: AcademicScheduleBlock[]
   disabled: boolean
   currentAssignments: Record<number, AcademicScheduleAssignment | null>
+  layouts: Record<number, BlockLayout>
+  clashKinds: Record<number, ClashKind[]>
   onEdit: (block: AcademicScheduleBlock) => void
   onDelete: (block: AcademicScheduleBlock) => void
   onAssign: (block: AcademicScheduleBlock) => void
@@ -155,20 +169,29 @@ function ScheduleCell({
   return (
     <td
       ref={ref}
-      className={`h-12 min-w-40 border-l border-t p-1 align-top transition-colors ${isDropTarget ? 'bg-info/8 ring-2 ring-inset ring-info/32' : 'bg-card'}`}
+      className={`relative h-12 min-w-40 border-l border-t p-1 align-top transition-colors ${isDropTarget ? 'bg-info/8 ring-2 ring-inset ring-info/32' : 'bg-card'}`}
       aria-label={`${SCHEDULE_WEEKDAYS.find((day) => day.value === weekday)?.label}, ${time}`}
     >
       {blocks.map((block) => {
         const { tone, dashed } = blockTone(block)
         const teacherName = currentAssignments[block.id]?.teacher_name
+        const kinds = clashKinds[block.id] ?? []
+        const { offsetMinutes, durationMinutes, lane, lanes } = layouts[block.id] ?? { offsetMinutes: 0, durationMinutes: 30, lane: 0, lanes: 1 }
         return (
           <div
             key={block.id}
+            style={{
+              top: `${(offsetMinutes / 30) * CELL_HEIGHT_PX}px`,
+              height: `${Math.max((durationMinutes / 30) * CELL_HEIGHT_PX - 2, 20)}px`,
+              left: `calc(${(lane / lanes) * 100}% + 2px)`,
+              width: `calc(${100 / lanes}% - 4px)`,
+            }}
             className={cn(
-              'relative overflow-hidden rounded-md border py-1.5 pl-3 pr-1 text-xs text-foreground',
+              'absolute z-[1] overflow-hidden rounded-md border py-1.5 pl-3 pr-1 text-xs text-foreground',
               TONE_CHIP[tone],
               'text-foreground',
               dashed ? 'border-dashed border-foreground/40' : 'border-solid border-foreground/15',
+              kinds.length > 0 && 'ring-2 ring-destructive',
             )}
           >
             <span aria-hidden="true" className={cn('absolute inset-y-0 left-0 w-1', TONE_DOT[tone])} />
@@ -214,6 +237,7 @@ function ScheduleCell({
               {teacherName
                 ? <span className="min-w-0 truncate font-medium">{teacherName}</span>
                 : <StatusBadge tone="warning">Sin docente</StatusBadge>}
+              {kinds.length > 0 && <StatusBadge tone="destructive">Choque: {kinds.map(clashLabel).join(', ')}</StatusBadge>}
             </div>
           </div>
         )
@@ -240,8 +264,14 @@ export function SchedulePlannerPage() {
   const assignmentHistories = useScheduleAssignmentHistories(effectiveDraftId, blockIds)
   const saveBlock = useSaveScheduleBlock(effectiveDraftId)
   const deleteBlock = useDeleteScheduleBlock(effectiveDraftId)
-  const [referenceDate, setReferenceDate] = useState(() => new Date().toISOString().slice(0, 10))
+  const [referenceDate, setReferenceDate] = useState(() => getTodayInBolivia())
   const workload = useScheduleWorkload(effectiveDraftId, referenceDate)
+  const conflicts = useScheduleConflicts({
+    period: selectedDraft?.academic_period ?? '', source: 'draft', draftId: effectiveDraftId, date: referenceDate, threshold: 40,
+  })
+  const draftClashes = useMemo(() => conflicts.data?.clashes ?? [], [conflicts.data])
+  const clashKinds = useMemo(() => clashesByBlock(draftClashes), [draftClashes])
+  const layouts = useMemo(() => blockLayout(blocks.data ?? []), [blocks.data])
   const publications = useSchedulePublications()
   const previewPublication = usePreviewSchedulePublication(effectiveDraftId)
   const simulatePayroll = useSimulatePublicationPayroll(effectiveDraftId)
@@ -268,7 +298,7 @@ export function SchedulePlannerPage() {
   const [publicationOpen, setPublicationOpen] = useState(false)
   const [publicationHistoryOpen, setPublicationHistoryOpen] = useState(false)
   const [publicationEffectiveFrom, setPublicationEffectiveFrom] = useState(
-    () => new Date().toISOString().slice(0, 10),
+    () => getTodayInBolivia(),
   )
   const [selectedPublicationId, setSelectedPublicationId] = useState<number | null>(null)
   const [cloneName, setCloneName] = useState('')
@@ -620,6 +650,20 @@ export function SchedulePlannerPage() {
               )}
               {selectedDraft && !blocks.isLoading ? (
                 <div className="flex flex-col gap-3">
+                {selectedDraft && draftClashes.length > 0 && (
+                  <Alert variant="error">
+                    <TriangleAlert aria-hidden="true" />
+                    <AlertTitle>{draftClashes.length === 1 ? '1 choque en este borrador' : `${draftClashes.length} choques en este borrador`}</AlertTitle>
+                    <AlertDescription>
+                      <ul className="list-disc pl-4">
+                        {draftClashes.slice(0, 3).map((clash) => <li key={`${clash.kind}-${clash.keys.join('-')}`}>{clashDescription(clash)}</li>)}
+                      </ul>
+                      <Link className="mt-1 inline-block font-medium underline underline-offset-2" to={conflictsLink(selectedDraft.id, selectedDraft.academic_period)}>
+                        Ver choques de este borrador
+                      </Link>
+                    </AlertDescription>
+                  </Alert>
+                )}
                 <ScheduleLegend semesters={legendSemesters} />
                 <div className="max-h-[70vh] overflow-auto rounded-xl border bg-card">
                   <table className="w-full border-collapse text-left text-sm">
@@ -629,7 +673,7 @@ export function SchedulePlannerPage() {
                     <tbody>
                       {SCHEDULE_TIMES.map((time) => <tr key={time}>
                         <th scope="row" className="border-t bg-muted/40 px-2 py-1 align-top text-xs tabular-nums font-medium text-muted-foreground">{time}</th>
-                        {SCHEDULE_WEEKDAYS.map((day) => <ScheduleCell key={day.value} weekday={day.value} time={time} disabled={!editable} blocks={blocks.data?.filter((block) => block.weekday === day.value && cellForStart(block.start_time.slice(0, 5)) === time) ?? []} currentAssignments={currentAssignments} onAssign={openAssignment} onHistory={openHistory} onEdit={editBlock} onDelete={(block) => void removeBlock(block)} />)}
+                        {SCHEDULE_WEEKDAYS.map((day) => <ScheduleCell key={day.value} weekday={day.value} time={time} disabled={!editable} blocks={blocks.data?.filter((block) => block.weekday === day.value && cellForStart(block.start_time.slice(0, 5)) === time) ?? []} currentAssignments={currentAssignments} layouts={layouts} clashKinds={clashKinds} onAssign={openAssignment} onHistory={openHistory} onEdit={editBlock} onDelete={(block) => void removeBlock(block)} />)}
                       </tr>)}
                     </tbody>
                   </table>

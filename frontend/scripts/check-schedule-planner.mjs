@@ -5,9 +5,12 @@ import test from 'node:test'
 
 import {
   addMinutes,
+  blockLayout,
   blockTimeError,
   BLOCK_DURATION_PRESETS,
   cellForStart,
+  clashesByBlock,
+  conflictsLink,
   defaultAcademicHours,
   blockDurationMinutes,
   legacyPaidHours,
@@ -114,4 +117,102 @@ test('blocks without stored hours keep the previous rule when edited', () => {
   assert.equal(blockDurationMinutes('08:05', '09:35'), 90)
   assert.match(page, /legacyPaidHours/)
   assert.match(page, /mantiene lo que paga hoy/)
+})
+
+const layoutBlock = (id, weekday, start_time, end_time) => ({ id, weekday, start_time, end_time })
+
+test('a lone block gets its offset inside the 30-minute cell and its exact duration', () => {
+  assert.deepEqual(blockLayout([layoutBlock(1, 'monday', '08:05', '09:35')]), {
+    1: { offsetMinutes: 5, durationMinutes: 90, lane: 0, lanes: 1 },
+  })
+  assert.deepEqual(blockLayout([layoutBlock(2, 'monday', '09:30:00', '10:15:00')])[2], {
+    offsetMinutes: 0, durationMinutes: 45, lane: 0, lanes: 1,
+  })
+  assert.deepEqual(blockLayout([]), {})
+})
+
+test('blocks that overlap in time on the same day sit in separate lanes', () => {
+  const layout = blockLayout([
+    layoutBlock(2, 'monday', '08:30', '10:00'),
+    layoutBlock(1, 'monday', '08:00', '09:00'),
+  ])
+  assert.deepEqual([layout[1].lane, layout[1].lanes], [0, 2])
+  assert.deepEqual([layout[2].lane, layout[2].lanes], [1, 2])
+})
+
+test('adjacent blocks do not overlap', () => {
+  const layout = blockLayout([
+    layoutBlock(1, 'monday', '08:00', '09:00'),
+    layoutBlock(2, 'monday', '09:00', '10:00'),
+  ])
+  assert.deepEqual([layout[1].lane, layout[1].lanes], [0, 1])
+  assert.deepEqual([layout[2].lane, layout[2].lanes], [0, 1])
+})
+
+test('a chain A-B, B-C shares one cluster and C reuses the first lane', () => {
+  const layout = blockLayout([
+    layoutBlock(1, 'tuesday', '08:00', '09:00'),
+    layoutBlock(2, 'tuesday', '08:30', '09:30'),
+    layoutBlock(3, 'tuesday', '09:15', '10:00'),
+  ])
+  assert.deepEqual([layout[1].lane, layout[1].lanes], [0, 2])
+  assert.deepEqual([layout[2].lane, layout[2].lanes], [1, 2])
+  assert.deepEqual([layout[3].lane, layout[3].lanes], [0, 2])
+})
+
+test('clusters and lanes are independent per weekday and per cluster', () => {
+  const layout = blockLayout([
+    layoutBlock(1, 'monday', '08:00', '09:00'),
+    layoutBlock(2, 'tuesday', '08:00', '09:00'),
+    layoutBlock(3, 'monday', '08:30', '09:30'),
+    layoutBlock(4, 'monday', '11:00', '12:00'),
+  ])
+  assert.deepEqual([layout[1].lane, layout[1].lanes], [0, 2])
+  assert.deepEqual([layout[3].lane, layout[3].lanes], [1, 2])
+  assert.deepEqual([layout[2].lane, layout[2].lanes], [0, 1])
+  assert.deepEqual([layout[4].lane, layout[4].lanes], [0, 1])
+})
+
+const clashOf = (kind, keys, blocks = keys) => ({
+  kind, severity: 'conflict', weekday: 'lunes', start_time: '08:00', end_time: '09:00', overlap_minutes: 60,
+  teacher_ci: null, group_code: null, semester: null, classroom_code: null,
+  keys, blocks: blocks.map((key) => ({ key })),
+})
+
+test('maps draft clashes to the unique kinds of every block involved', () => {
+  assert.deepEqual(clashesByBlock([]), {})
+  const result = clashesByBlock([
+    clashOf('teacher', ['draft:1', 'draft:2']),
+    clashOf('teacher', ['draft:1', 'draft:3']),
+    clashOf('classroom', ['draft:2', 'draft:3'], ['draft:2', 'draft:4']),
+    clashOf('group', ['block:9', 'draft:5']),
+  ])
+  assert.deepEqual(result[1], ['teacher'])
+  assert.deepEqual([...result[2]].sort(), ['classroom', 'teacher'])
+  assert.deepEqual([...result[3]].sort(), ['classroom', 'teacher'])
+  assert.deepEqual(result[4], ['classroom'])
+  assert.deepEqual(result[5], ['group'])
+  assert.equal(result[9], undefined)
+  assert.deepEqual(Object.keys(result).sort(), ['1', '2', '3', '4', '5'])
+})
+
+test('builds the link to the conflicts tab of the draft', () => {
+  assert.equal(
+    conflictsLink(7, 'II/2026'),
+    '/academic-management?tab=conflicts&source=draft&draft=7&period=II%2F2026',
+  )
+})
+
+test('the planner uses the Bolivia date and wires clashes and block layout', () => {
+  assert.doesNotMatch(page, /toISOString\(\)\.slice\(0, 10\)/)
+  assert.match(page, /getTodayInBolivia\(\)/)
+  assert.match(page, /useScheduleConflicts/)
+  assert.match(page, /blockLayout/)
+  assert.match(page, /clashesByBlock/)
+  assert.match(page, /Ver choques de este borrador/)
+  assert.match(page, /conflictsLink/)
+})
+
+test('block mutations refresh the clash report', () => {
+  assert.match(hooks, /'schedule-conflicts'/)
 })

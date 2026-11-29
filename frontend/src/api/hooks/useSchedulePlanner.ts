@@ -13,6 +13,7 @@ import type {
 
 const root = '/admin/academic-management/schedule-drafts'
 const publicationsRoot = '/admin/academic-management/schedule-publications'
+const conflictsKey = ['academic-management', 'schedule-conflicts']
 
 export function useScheduleDrafts() {
   return useQuery({
@@ -57,9 +58,10 @@ export function useSaveScheduleBlock(draftId: number | null) {
         : await api.post<AcademicScheduleBlock>(`${root}/${draftId}/blocks`, payload)
       ).data
     },
-    onSuccess: () => void client.invalidateQueries({
-      queryKey: ['academic-management', 'schedule-drafts', draftId, 'blocks'],
-    }),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: ['academic-management', 'schedule-drafts', draftId, 'blocks'] })
+      void client.invalidateQueries({ queryKey: conflictsKey })
+    },
   })
 }
 
@@ -70,9 +72,10 @@ export function useDeleteScheduleBlock(draftId: number | null) {
       if (draftId === null) throw new Error('Debe seleccionar un borrador.')
       await api.delete(`${root}/${draftId}/blocks/${id}`)
     },
-    onSuccess: () => void client.invalidateQueries({
-      queryKey: ['academic-management', 'schedule-drafts', draftId, 'blocks'],
-    }),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: ['academic-management', 'schedule-drafts', draftId, 'blocks'] })
+      void client.invalidateQueries({ queryKey: conflictsKey })
+    },
   })
 }
 
@@ -127,6 +130,7 @@ export function useSaveScheduleAssignment(draftId: number | null, blockId: numbe
       })
       void client.invalidateQueries({ queryKey: ['academic-management', 'schedule-workload', draftId] })
       void client.invalidateQueries({ queryKey: ['academic-management', 'compatible-schedule-teachers'] })
+      void client.invalidateQueries({ queryKey: conflictsKey })
     },
   })
 }
@@ -140,9 +144,12 @@ export function useCorrectScheduleAssignment(draftId: number | null, blockId: nu
         `${root}/${draftId}/blocks/${blockId}/assignments/${id}`, payload,
       )).data
     },
-    onSuccess: () => void client.invalidateQueries({
-      queryKey: ['academic-management', 'schedule-drafts', draftId, 'blocks', blockId, 'assignments'],
-    }),
+    onSuccess: () => {
+      void client.invalidateQueries({
+        queryKey: ['academic-management', 'schedule-drafts', draftId, 'blocks', blockId, 'assignments'],
+      })
+      void client.invalidateQueries({ queryKey: conflictsKey })
+    },
   })
 }
 
@@ -158,6 +165,7 @@ export function useDeleteScheduleAssignment(draftId: number | null, blockId: num
         queryKey: ['academic-management', 'schedule-drafts', draftId, 'blocks', blockId, 'assignments'],
       })
       void client.invalidateQueries({ queryKey: ['academic-management', 'schedule-workload', draftId] })
+      void client.invalidateQueries({ queryKey: conflictsKey })
     },
   })
 }
