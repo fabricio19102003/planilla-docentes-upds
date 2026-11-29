@@ -1,4 +1,4 @@
-import type { DesignationChangeTeacherImpact, TeacherDesignationSummary } from '@/api/types'
+import type { DesignationChangeBlocker, DesignationChangeItem, DesignationChangeTeacherImpact, TeacherDesignationSummary } from '@/api/types'
 
 export interface TeacherChangeForm {
   period: string
@@ -64,4 +64,43 @@ export function apiErrorText(error: unknown, fallback: string) {
     return [String(message), ...reasons].join(' ')
   }
   return fallback
+}
+
+const PERIOD_FORMAT = /^(I{1,2})\/(\d{4})$/
+
+/** Sort key of a "II/2026" period: year then semester, or null when the format is unknown. */
+function periodRank(period: string) {
+  const match = PERIOD_FORMAT.exec(period)
+  return match ? Number(match[2]) * 10 + match[1].length : null
+}
+
+/** Periods to pick from: the active one first, then the other draft periods newest first. */
+export function periodOptions(activePeriod: string | undefined, draftPeriods: string[]) {
+  const others = [...new Set(draftPeriods.filter(Boolean))].filter((period) => period !== activePeriod)
+  others.sort((a, b) => {
+    const rankA = periodRank(a)
+    const rankB = periodRank(b)
+    if (rankA !== null && rankB !== null) return rankB - rankA
+    if (rankA !== null) return -1
+    if (rankB !== null) return 1
+    return a.localeCompare(b)
+  })
+  return activePeriod ? [activePeriod, ...others] : others
+}
+
+/** Blockers under their designation (items order, then unknown ones), with the payroll-level ones last under "General". */
+export function groupBlockers(blockers: DesignationChangeBlocker[], items: DesignationChangeItem[]) {
+  const titles = new Map(items.map((item) => [item.designation_id, `${item.subject} · Sem. ${item.semester} · ${item.group_code}`]))
+  const groups = new Map<number, string[]>(items.map((item) => [item.designation_id, []]))
+  const general: string[] = []
+  for (const blocker of blockers) {
+    if (blocker.designation_id === null) general.push(blocker.message)
+    else groups.set(blocker.designation_id, [...(groups.get(blocker.designation_id) ?? []), blocker.message])
+  }
+  const result: Array<{ key: string; title: string; messages: string[] }> = []
+  for (const [id, messages] of groups) {
+    if (messages.length) result.push({ key: String(id), title: titles.get(id) ?? `Designación #${id}`, messages })
+  }
+  if (general.length) result.push({ key: 'general', title: 'General', messages: general })
+  return result
 }
