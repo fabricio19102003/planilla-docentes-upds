@@ -21,6 +21,7 @@ from app.models.planilla import PlanillaOutput
 from app.models.practice_attendance import PracticeAttendanceLog
 from app.models.practice_planilla import PracticePlanillaOutput
 from app.models.teacher import Teacher
+from app.models.user import User
 from app.schemas.designation_change import (
     DesignationChangeBlocker,
     DesignationChangeImpact,
@@ -31,7 +32,7 @@ from app.schemas.designation_change import (
     DesignationChangeResult,
     DesignationChangeTeacherImpact,
 )
-from app.services import app_settings_service
+from app.services import app_settings_service, teacher_change_history_service
 from app.services.payroll_schedule_source_service import payroll_schedule_sources
 from app.services.payroll_simulation_service import hours_by_teacher, month_bounds, teacher_impacts
 
@@ -201,13 +202,19 @@ def _payroll_checks(
     return blockers, regenerate
 
 
-def _mutate(db: Session, plan: _Plan) -> tuple[list[int], list[int]]:
-    ended: list[int] = []
+@dataclass
+class _Mutation:
+    ended_designations: list[dict]
+    created_designation_ids: list[int]
+
+
+def _mutate(db: Session, plan: _Plan) -> _Mutation:
+    ended: list[dict] = []
     created: list[Designation] = []
     for item in plan.designations:
         original_end = item.contract_end_date
         item.contract_end_date = plan.effective_from - timedelta(days=1)
-        ended.append(item.id)
+        ended.append({"id": item.id, "contract_end_date": original_end.isoformat() if original_end else None})
         created.append(Designation(
             teacher_ci=plan.incoming.ci,
             subject=item.subject,
@@ -227,7 +234,7 @@ def _mutate(db: Session, plan: _Plan) -> tuple[list[int], list[int]]:
         ))
     db.add_all(created)
     db.flush()
-    return ended, [item.id for item in created]
+    return _Mutation(ended, [item.id for item in created])
 
 
 def _activities(plan: _Plan) -> set[str]:
@@ -306,14 +313,30 @@ def preview_change(db: Session, request: DesignationChangeRequest) -> Designatio
     return preview
 
 
-def apply_change(db: Session, request: DesignationChangeRequest) -> DesignationChangeResult:
+def apply_change(db: Session, request: DesignationChangeRequest, user: User | None = None) -> DesignationChangeResult:
     plan, preview = _evaluate(db, request)
     if not preview.can_apply:
         raise DesignationChangeBlocked(preview)
-    ended, created = _mutate(db, plan)
+    mutation = _mutate(db, plan)
+    change = teacher_change_history_service.record_change(
+        db,
+        academic_period=plan.period,
+        effective_from=plan.effective_from,
+        outgoing_teacher_ci=plan.designations[0].teacher_ci,
+        incoming_teacher_ci=plan.incoming.ci,
+        scope=request.scope,
+        reason=request.reason,
+        note=request.note,
+        created_by=user.id if user else None,
+        ended_designations=mutation.ended_designations,
+        created_designation_ids=mutation.created_designation_ids,
+        ended_assignments=[],
+        created_assignment_ids=[],
+    )
     return DesignationChangeResult(
-        ended_designation_ids=ended,
-        created_designation_ids=created,
+        change_id=change.id,
+        ended_designation_ids=[item["id"] for item in mutation.ended_designations],
+        created_designation_ids=mutation.created_designation_ids,
         regenerate=preview.regenerate,
         impact=preview.impact,
     )

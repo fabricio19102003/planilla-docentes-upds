@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime
 from typing import Literal
 
 from pydantic import BaseModel, Field, model_validator
@@ -15,9 +15,14 @@ class DesignationChangeRequest(BaseModel):
     scope: Literal["designation", "teacher"] = "designation"
     designation_id: int | None = None
     outgoing_teacher_ci: str | None = Field(default=None, max_length=20)
+    reason: Literal["renuncia", "licencia", "reasignacion", "otro"]
+    note: str | None = Field(default=None, max_length=500)
 
     @model_validator(mode="after")
     def _scope_identifier(self) -> "DesignationChangeRequest":
+        self.note = (self.note or "").strip() or None
+        if self.reason == "otro" and self.note is None:
+            raise ValueError("note es obligatorio cuando el motivo es 'otro'")
         if self.scope == "designation" and self.designation_id is None:
             raise ValueError("designation_id es obligatorio para cambiar una designación")
         if self.scope == "teacher" and not self.outgoing_teacher_ci:
@@ -78,6 +83,7 @@ class DesignationChangePreview(BaseModel):
 
 
 class DesignationChangeResult(BaseModel):
+    change_id: int
     ended_designation_ids: list[int]
     created_designation_ids: list[int]
     regenerate: list[DesignationChangeRegeneration]
@@ -112,3 +118,24 @@ class TeacherDesignationSummary(BaseModel):
     schedule_raw: str | None
     contract_start_date: date | None
     contract_end_date: date | None
+
+
+class TeacherChangeHistoryItem(BaseModel):
+    id: int
+    created_at: datetime
+    created_by_name: str | None
+    academic_period: str
+    effective_from: date
+    outgoing_teacher_ci: str
+    outgoing_teacher_name: str
+    incoming_teacher_ci: str
+    incoming_teacher_name: str
+    scope: Literal["designation", "teacher"]
+    reason: Literal["renuncia", "licencia", "reasignacion", "otro"]
+    note: str | None
+    designation_count: int
+    block_count: int
+    status: Literal["applied", "reverted"]
+    reverted_at: datetime | None
+    can_undo: bool
+    undo_blocked_reason: str | None
