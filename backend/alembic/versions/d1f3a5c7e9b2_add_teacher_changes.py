@@ -5,7 +5,7 @@ Revises: c8d0e2f4a6b9
 
 History of "Cambiar docente" operations (reason, note, who and when) with the ids and previous dates needed to
 undo each one. Additive: no existing table changes and no row is backfilled (past changes only live in the
-activity log).
+activity log). The teacher CIs are plain values, not foreign keys, so the history never blocks a teacher CI change.
 """
 from typing import Sequence, Union
 
@@ -25,10 +25,8 @@ def upgrade() -> None:
         sa.Column("id", sa.Integer(), primary_key=True),
         sa.Column("academic_period", sa.String(30), nullable=False),
         sa.Column("effective_from", sa.Date(), nullable=False),
-        sa.Column("outgoing_teacher_ci", sa.String(20), sa.ForeignKey("teachers.ci", ondelete="RESTRICT"),
-                  nullable=False),
-        sa.Column("incoming_teacher_ci", sa.String(20), sa.ForeignKey("teachers.ci", ondelete="RESTRICT"),
-                  nullable=False),
+        sa.Column("outgoing_teacher_ci", sa.String(20), nullable=False),
+        sa.Column("incoming_teacher_ci", sa.String(20), nullable=False),
         sa.Column("scope", sa.String(12), nullable=False),
         sa.Column("reason", sa.String(20), nullable=False),
         sa.Column("note", sa.Text(), nullable=True),

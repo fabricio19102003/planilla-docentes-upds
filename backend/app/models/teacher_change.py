@@ -16,7 +16,9 @@ class TeacherChange(Base):
 
     ``ended_designations`` is ``[{"id", "contract_end_date"}]`` (the end date before the change, ISO or null);
     ``ended_assignments`` is ``[{"id", "effective_to"}]`` for published assignments that were cut. The created
-    rows are plain id lists. Ids are not foreign keys: an undo deletes the created rows.
+    rows are plain id lists. Ids are not foreign keys: an undo deletes the created rows. The teacher CIs are
+    plain values too (not foreign keys to ``teachers``): the history is a record, so it must not block a teacher
+    CI change or deletion, which only repoint the live schedule tables.
     """
 
     __tablename__ = "teacher_changes"
@@ -31,12 +33,8 @@ class TeacherChange(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     academic_period: Mapped[str] = mapped_column(String(30), nullable=False, index=True)
     effective_from: Mapped[date] = mapped_column(Date, nullable=False)
-    outgoing_teacher_ci: Mapped[str] = mapped_column(
-        String(20), ForeignKey("teachers.ci", ondelete="RESTRICT"), nullable=False, index=True
-    )
-    incoming_teacher_ci: Mapped[str] = mapped_column(
-        String(20), ForeignKey("teachers.ci", ondelete="RESTRICT"), nullable=False, index=True
-    )
+    outgoing_teacher_ci: Mapped[str] = mapped_column(String(20), nullable=False, index=True)
+    incoming_teacher_ci: Mapped[str] = mapped_column(String(20), nullable=False, index=True)
     scope: Mapped[str] = mapped_column(String(12), nullable=False)
     reason: Mapped[str] = mapped_column(String(20), nullable=False)
     note: Mapped[Optional[str]] = mapped_column(Text)

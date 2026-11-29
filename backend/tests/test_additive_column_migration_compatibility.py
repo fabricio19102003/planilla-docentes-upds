@@ -532,6 +532,7 @@ def test_teacher_changes_migration_creates_the_history_table_and_refuses_downgra
     with engine.begin() as connection:
         connection.execute(insert, row)
         assert connection.scalar(sa.text("SELECT created_at FROM teacher_changes")) is not None
+    assert {key["referred_table"] for key in inspector.get_foreign_keys("teacher_changes")} == {"users"}
     for bad in ({"reason": "vacaciones"}, {"scope": "all"}, {"status": "deleted"}):
         with pytest.raises(sa.exc.IntegrityError):
             with engine.begin() as connection:
