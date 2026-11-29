@@ -560,6 +560,26 @@ export function previewCopies(entries: CopyEntry[], context: PlannerContext): Co
   })
 }
 
+/** The first classroom where copies on those days would not collide with another block, or null when every room is busy. */
+export function firstFreeClassroom(options: {
+  source: AcademicScheduleBlock
+  weekdays: ScheduleWeekday[]
+  groupId: number
+  classrooms: Array<{ id: number; code: string }>
+  groups: Array<{ id: number; code: string }>
+  context: PlannerContext
+}) {
+  const { source, weekdays, groupId, classrooms, groups, context } = options
+  const free = classrooms.find((room) => {
+    const entries = buildCopyEntries({
+      sources: [source], mode: { kind: 'days', weekdays, groupId, classroomId: room.id }, keepTeacher: false,
+      assignmentsByBlock: context.assignmentsByBlock, referenceDate: context.referenceDate, groups, classrooms,
+    })
+    return previewCopies(entries, context).every((check) => check.problems.every((problem) => problem.kind !== 'classroom'))
+  })
+  return free?.id ?? null
+}
+
 const itemFor = (items: BatchBlockItem[], position: number) => items.find((item) => item.index === position) ?? items[position]
 
 /** Copies that failed with a teacher are tried again without: the teacher may be the only problem. */
@@ -578,20 +598,61 @@ export interface CopyResolution {
   message: string | null
 }
 
+const WITHOUT_TEACHER_LEAD = 'pero sin docente: '
+
+/** "Se creó X, pero sin docente: <motivo>" → "<motivo>"; any other message is already the reason. */
+export function withoutTeacherReason(message: string) {
+  const at = message.indexOf(WITHOUT_TEACHER_LEAD)
+  return at === -1 ? message : message.slice(at + WITHOUT_TEACHER_LEAD.length)
+}
+
+/** The server created the block but not the assignment: it says so in the message of an "ok" create. */
+const madeWithoutTeacher = (entry: CopyEntry, item: BatchBlockItem) => (
+  Boolean(entry.teacher) && item.ok && Boolean(item.message)
+)
+
 export function resolveCopyChecks(
   entries: CopyEntry[],
   first: BatchBlocksResult,
   retry?: { indexes: number[]; result: BatchBlocksResult },
+  /** The instant client-side check of the same entries: a teacher clash found there is never erased by a server "ok". */
+  clientChecks?: CopyPreview[],
 ): CopyResolution[] {
   return entries.map((entry, index) => {
     const item = itemFor(first.items, index)
     const resolution = (status: CopyStatus, message: string | null): CopyResolution => ({ key: entry.key, entry, status, message })
-    if (!item || item.ok) return resolution('ok', null)
+    if (!item) return resolution('ok', null)
+    if (item.ok) {
+      if (madeWithoutTeacher(entry, item)) return resolution('ok_without_teacher', item.message)
+      const clash = entry.teacher ? clientChecks?.[index]?.problems.filter((problem) => problem.kind === 'teacher') : undefined
+      return clash?.length ? resolution('ok_without_teacher', clash.map((problem) => problem.message).join(' ')) : resolution('ok', null)
+    }
     if (!entry.teacher) return resolution('failed', item.message)
     if (!retry) return resolution('checking', null)
     const again = itemFor(retry.result.items, retry.indexes.indexOf(index))
     return again?.ok ? resolution('ok_without_teacher', item.message) : resolution('failed', again?.message ?? item.message)
   })
+}
+
+/** After creating: the copies that asked for a teacher and were made without one (assignment missing), with the reason. */
+export function copiesWithoutTeacher(entries: CopyEntry[], result: BatchBlocksResult) {
+  return entries.flatMap((entry, index) => {
+    const item = itemFor(result.items, index)
+    return item && item.kind === 'create' && entry.teacher && item.ok && item.assignment_id == null
+      ? [{ entry, reason: withoutTeacherReason(item.message ?? `${entry.teacher.teacher_name} no puede dar esta copia.`) }]
+      : []
+  })
+}
+
+/** "day hour" of a copy, as the result lists them. */
+export const copyDayLabel = (entry: Pick<CopyEntry, 'weekday' | 'start_time'>) => `${WEEKDAY_NAMES[entry.weekday]} ${entry.start_time}`
+
+/** The toast title after copying; a copy made without its teacher says why right there. */
+export function copyToastTitle(count: number, withoutTeacherReasons: string[]) {
+  const made = count === 1 ? 'Se creó 1 copia' : `Se crearon ${count} copias`
+  if (!withoutTeacherReasons.length) return `${made}.`
+  if (count === 1) return `${made} sin docente: ${withoutTeacherReasons[0]}`
+  return `${made}, ${withoutTeacherReasons.length} sin docente.`
 }
 
 /** What will really be created: the copies that passed, without the teacher where it could not be kept. */
@@ -652,10 +713,22 @@ export function inverseReplace(result: BulkReplaceResult): BulkRevertRequest | n
   return ids.length ? { created_assignment_ids: ids } : null
 }
 
+/** Resizing moves only the end: the same day and start with another end. */
+const isResize = (preview: BlockPreview, block: AcademicScheduleBlock | undefined) => (
+  Boolean(block) && preview.target.weekday === block?.weekday && preview.target.start_time === block?.start_time.slice(0, 5)
+  && preview.target.end_time !== block?.end_time.slice(0, 5)
+)
+
+/** What did not happen when a change is refused: a resized block keeps its duration, a dropped one stays where it was. */
+export function refusalLead(previews: BlockPreview[], blocks: AcademicScheduleBlock[] = []) {
+  const resizing = previews.length === 1 && isResize(previews[0], blocks.find((item) => item.id === previews[0].blockId))
+  return resizing ? 'No se cambió la duración' : 'No se movió'
+}
+
 /** Why a drop was refused (nothing was sent) and what to do next. */
-export function moveRefusal(previews: BlockPreview[]) {
+export function moveRefusal(previews: BlockPreview[], blocks: AcademicScheduleBlock[] = []) {
   const reasons = unique(previews.flatMap((preview) => preview.problems.map((problem) => problem.message)))
-  return `No se movió. ${reasons.join(' ')} Probá con otro horario o usá “Mover o cambiar horario” del menú del bloque.`
+  return `${refusalLead(previews, blocks)}. ${reasons.join(' ')} Probá con otro horario o usá “Mover o cambiar horario” del menú del bloque.`
 }
 
 /** A resized block keeps the hours it pays; say so, so nobody wonders. */
@@ -678,6 +751,41 @@ export function describeMove(previews: BlockPreview[], blocks: AcademicScheduleB
     return `Cambiaste la duración de ${name} a ${formatMinutes(timeToMinutes(preview.target.end_time) - timeToMinutes(preview.target.start_time))}.`
   }
   return `Moviste ${name} al ${WEEKDAY_NAMES[preview.target.weekday]} de ${preview.target.start_time} a ${preview.target.end_time}.`
+}
+
+// --- What an undo says (its own words, never the original sentence) ----------------------
+
+const countBlocks = (count: number) => (count === 1 ? 'el bloque' : `los ${count} bloques`)
+
+export const undoCopySentence = (count: number) => (
+  count === 1 ? 'Listo: se deshizo la copia.' : `Listo: se deshicieron las ${count} copias.`
+)
+
+export function undoReplaceSentence(count: number, previousTeachers: string[]) {
+  const names = unique(previousTeachers)
+  const back = count === 1 ? 'vuelve' : 'vuelven'
+  return names.length === 1
+    ? `Listo: ${countBlocks(count)} ${back} a ${names[0]}.`
+    : `Listo: ${countBlocks(count)} ${back} a ${count === 1 ? 'su docente anterior' : 'sus docentes anteriores'}.`
+}
+
+/** `blocks` are the blocks as they were before the change. */
+export function undoMoveSentence(previews: BlockPreview[], blocks: AcademicScheduleBlock[]) {
+  const block = previews.length === 1 ? blocks.find((item) => item.id === previews[0].blockId) : undefined
+  if (!block) return `Listo: ${countBlocks(previews.length)} volvieron a su lugar.`
+  return `Listo: el bloque volvió al ${WEEKDAY_NAMES[block.weekday]} ${block.start_time.slice(0, 5)}–${block.end_time.slice(0, 5)}.`
+}
+
+export function undoClassroomSentence(blocks: AcademicScheduleBlock[]) {
+  if (blocks.length !== 1) return `Listo: el aula de ${countBlocks(blocks.length)} volvió a la de antes.`
+  const code = blocks[0].classroom.code
+  return `Listo: el bloque volvió al ${/^aula\b/i.test(code) ? code : `aula ${code}`}.`
+}
+
+/** Why an undo failed: the server's reason, and that the change is still there, asking to fix it by hand only once. */
+export function undoFailureMessage(error: unknown) {
+  const reason = plannerErrorMessage(error)
+  return /a mano/i.test(reason) ? `${reason} El cambio sigue aplicado.` : `${reason} El cambio sigue aplicado: revisá el horario y corregilo a mano.`
 }
 
 // --- Teacher replace review ---------------------------------------------------------------

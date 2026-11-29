@@ -33,13 +33,16 @@ import {
   buildReplaceReview,
   bulkBodyFromError,
   clickSelection,
+  copiesWithoutTeacher,
   copyAvailability,
   copyCreates,
   copyTargetGroups,
+  copyToastTitle,
   defaultCheckedIds,
   describeMove,
   dragShift,
   entriesToCreate,
+  firstFreeClassroom,
   formatDmy,
   formatMinutes,
   hoursLeft,
@@ -63,6 +66,12 @@ import {
   snapMinutes,
   teachersWithBlocks,
   toggleSelection,
+  undoClassroomSentence,
+  undoCopySentence,
+  undoFailureMessage,
+  undoMoveSentence,
+  undoReplaceSentence,
+  withoutTeacherReason,
 } from '../src/lib/schedulePlannerBulk.ts'
 
 const root = resolve(import.meta.dirname, '..')
@@ -582,9 +591,10 @@ test('copy checks: a copy that cannot keep the teacher is retried without them, 
   ]
   const first = {
     items: [
-      { kind: 'create', index: 0, block_id: null, ok: true, message: null },
-      { kind: 'create', index: 1, block_id: null, ok: false, message: 'Dra. Lucía Fernández Rojas no declaró disponibilidad el jueves.' },
-      { kind: 'create', index: 2, block_id: null, ok: false, message: 'El aula A-101 ya está ocupada el viernes.' },
+      // A dry run never creates an assignment, so a clean "ok" carries no assignment and no message.
+      { kind: 'create', index: 0, block_id: null, assignment_id: null, ok: true, message: null },
+      { kind: 'create', index: 1, block_id: null, assignment_id: null, ok: false, message: 'Dra. Lucía Fernández Rojas no declaró disponibilidad el jueves.' },
+      { kind: 'create', index: 2, block_id: null, assignment_id: null, ok: false, message: 'El aula A-101 ya está ocupada el viernes.' },
     ],
     blocks: [],
   }
@@ -593,7 +603,7 @@ test('copy checks: a copy that cannot keep the teacher is retried without them, 
   assert.equal(retry.entries[0].teacher, null)
   assert.equal(entries[1].teacher?.teacher_ci, 'T-L')
   assert.deepEqual(resolveCopyChecks(entries, first).map((item) => item.status), ['ok', 'checking', 'failed'])
-  const resolved = resolveCopyChecks(entries, first, { indexes: retry.indexes, result: { items: [{ kind: 'create', index: 0, block_id: null, ok: true, message: null }], blocks: [] } })
+  const resolved = resolveCopyChecks(entries, first, { indexes: retry.indexes, result: { items: [{ kind: 'create', index: 0, block_id: null, assignment_id: null, ok: true, message: null }], blocks: [] } })
   assert.deepEqual(resolved.map((item) => item.status), ['ok', 'ok_without_teacher', 'failed'])
   assert.equal(resolved[1].message, 'Dra. Lucía Fernández Rojas no declaró disponibilidad el jueves.')
   assert.equal(resolved[2].message, 'El aula A-101 ya está ocupada el viernes.')
@@ -602,6 +612,123 @@ test('copy checks: a copy that cannot keep the teacher is retried without them, 
   assert.equal(failedRetry[1].message, 'El grupo M-1 ya tiene otro bloque.')
   const create = entriesToCreate(resolved)
   assert.deepEqual(create.map((entry) => [entry.weekday, entry.teacher?.teacher_ci ?? null]), [['tuesday', 'T-L'], ['thursday', null]])
+})
+
+test('copy checks: an "ok" create that carries a message was made without the teacher, and the dialog must say so (S4)', () => {
+  const source = mk(1)
+  const byBlock = groupAssignmentsByBlock([asg(1, 1, ...LUCIA, '2026-01-01')])
+  const entries = buildCopyEntries({ sources: [source], mode: { kind: 'days', weekdays: ['saturday'] }, keepTeacher: true, assignmentsByBlock: byBlock, referenceDate: REF, ...copyWorld })
+  const first = { items: [{ kind: 'create', index: 0, block_id: null, assignment_id: null, ok: true,
+    message: 'Se creó Anatomía Humana I · M-1 (sábado 07:00–09:00), pero sin docente: Dra. Lucía Fernández Rojas no tiene disponibilidad en ese horario.' }], blocks: [] }
+  const resolved = resolveCopyChecks(entries, first)
+  assert.equal(resolved[0].status, 'ok_without_teacher')
+  assert.match(resolved[0].message ?? '', /sin docente/)
+  assert.equal(entriesToCreate(resolved)[0].teacher, null)
+})
+
+test('copy checks: the reason is told without the "Se creó …" lead, and a copy that never asked for a teacher stays plain ok', () => {
+  assert.equal(
+    withoutTeacherReason('Se creó Anatomía Humana I · M-1 (sábado 07:00–09:00), pero sin docente: Dra. Lucía Fernández Rojas no tiene disponibilidad en ese horario.'),
+    'Dra. Lucía Fernández Rojas no tiene disponibilidad en ese horario.',
+  )
+  assert.equal(withoutTeacherReason('El aula A-101 ya está ocupada el viernes.'), 'El aula A-101 ya está ocupada el viernes.')
+  const source = mk(1)
+  const plain = buildCopyEntries({ sources: [source], mode: { kind: 'days', weekdays: ['saturday'] }, keepTeacher: false, assignmentsByBlock: {}, referenceDate: REF, ...copyWorld })
+  const item = { kind: 'create', index: 0, block_id: null, assignment_id: null, ok: true, message: null }
+  assert.equal(resolveCopyChecks(plain, { items: [item], blocks: [] })[0].status, 'ok')
+})
+
+test('copy checks: a server "ok" never erases a teacher clash the client already found', () => {
+  const source = mk(1)
+  const other = mk(2, { group: 101, room: 201, day: 'saturday' })
+  const assignments = [asg(1, 1, ...LUCIA, '2026-01-01'), asg(2, 2, ...LUCIA, '2026-01-01')]
+  const byBlock = groupAssignmentsByBlock(assignments)
+  const entries = buildCopyEntries({ sources: [source], mode: { kind: 'days', weekdays: ['saturday'] }, keepTeacher: true, assignmentsByBlock: byBlock, referenceDate: REF, ...copyWorld })
+  const clientChecks = previewCopies(entries, ctxOf([source, other], assignments))
+  assert.deepEqual(clientChecks[0].problems.map((item) => item.kind), ['teacher'])
+  const first = { items: [{ kind: 'create', index: 0, block_id: null, assignment_id: null, ok: true, message: null }], blocks: [] }
+  assert.equal(resolveCopyChecks(entries, first)[0].status, 'ok')
+  const resolved = resolveCopyChecks(entries, first, undefined, clientChecks)
+  assert.equal(resolved[0].status, 'ok_without_teacher')
+  assert.match(resolved[0].message ?? '', /Dra\. Lucía Fernández Rojas ya da Anatomía Humana I · M-2/)
+  assert.equal(entriesToCreate(resolved)[0].teacher, null)
+})
+
+test('copy result: what was created without the teacher is said in the toast title, with the reason', () => {
+  assert.equal(copyToastTitle(1, []), 'Se creó 1 copia.')
+  assert.equal(copyToastTitle(2, []), 'Se crearon 2 copias.')
+  assert.equal(copyToastTitle(1, ['Dra. Lucía Fernández Rojas no tiene disponibilidad en ese horario.']), 'Se creó 1 copia sin docente: Dra. Lucía Fernández Rojas no tiene disponibilidad en ese horario.')
+  assert.equal(copyToastTitle(3, ['a.']), 'Se crearon 3 copias, 1 sin docente.')
+  assert.equal(copyToastTitle(3, ['a.', 'b.']), 'Se crearon 3 copias, 2 sin docente.')
+  const source = mk(1)
+  const byBlock = groupAssignmentsByBlock([asg(1, 1, ...LUCIA, '2026-01-01')])
+  const entries = buildCopyEntries({ sources: [source], mode: { kind: 'days', weekdays: ['tuesday', 'saturday'] }, keepTeacher: true, assignmentsByBlock: byBlock, referenceDate: REF, ...copyWorld })
+  const result = { items: [
+    { kind: 'create', index: 0, block_id: 31, assignment_id: 71, ok: true, message: null },
+    { kind: 'create', index: 1, block_id: 32, assignment_id: null, ok: true, message: 'Se creó Anatomía Humana I · M-1 (sábado 07:00–08:30), pero sin docente: Dra. Lucía Fernández Rojas no tiene disponibilidad en ese horario.' },
+  ], blocks: [] }
+  const missed = copiesWithoutTeacher(entries, result)
+  assert.deepEqual(missed.map((item) => [item.entry.weekday, item.reason]), [['saturday', 'Dra. Lucía Fernández Rojas no tiene disponibilidad en ese horario.']])
+  const asked = entries.map((entry) => ({ ...entry, teacher: null }))
+  assert.deepEqual(copiesWithoutTeacher(asked, result), [])
+})
+
+test('undo toasts say what was undone in their own words', () => {
+  const [a, b] = [mk(1), mk(2, { day: 'tuesday', room: 201 })]
+  assert.equal(undoCopySentence(1), 'Listo: se deshizo la copia.')
+  assert.equal(undoCopySentence(2), 'Listo: se deshicieron las 2 copias.')
+  assert.equal(undoReplaceSentence(2, ['Dr. Juan Carlos Mamani Quispe']), 'Listo: los 2 bloques vuelven a Dr. Juan Carlos Mamani Quispe.')
+  assert.equal(undoReplaceSentence(1, ['Dr. Juan Carlos Mamani Quispe']), 'Listo: el bloque vuelve a Dr. Juan Carlos Mamani Quispe.')
+  assert.equal(undoReplaceSentence(3, ['Dr. Juan Carlos Mamani Quispe', ...LUCIA.slice(1)]), 'Listo: los 3 bloques vuelven a sus docentes anteriores.')
+  const moved = previewMove(a, slot('wednesday', '09:00', '10:30'), ctxOf([a, b]))
+  assert.equal(undoMoveSentence([moved], [a, b]), 'Listo: el bloque volvió al lunes 07:00–08:30.')
+  const both = previewMoves([{ block: a, target: slot('wednesday', '09:00', '10:30') }, { block: b, target: slot('thursday', '09:00', '10:30') }], ctxOf([a, b]))
+  assert.equal(undoMoveSentence(both, [a, b]), 'Listo: los 2 bloques volvieron a su lugar.')
+  assert.equal(undoClassroomSentence([a]), 'Listo: el bloque volvió al aula A-101.')
+  assert.equal(undoClassroomSentence([b]), 'Listo: el bloque volvió al Aula 20.')
+  assert.equal(undoClassroomSentence([a, b]), 'Listo: el aula de los 2 bloques volvió a la de antes.')
+  assert.doesNotMatch(read(`${plannerFolder}/useBulkActions.ts`), /Deshiciste/)
+})
+
+test('an undo that fails says "corregilo a mano" once, whoever wrote it', () => {
+  const own = undoFailureMessage(new Error('Hay un choque.'))
+  assert.equal(own, 'Hay un choque. El cambio sigue aplicado: revisá el horario y corregilo a mano.')
+  const server = { response: { status: 409, data: { detail: 'No se puede deshacer el cambio en Anatomía Humana I: el docente de ese bloque se modificó después. Revisá el historial del bloque y corregilo a mano.' } } }
+  const text = undoFailureMessage(server)
+  assert.equal(text.match(/a mano/g).length, 1)
+  assert.match(text, /El cambio sigue aplicado\.$/)
+})
+
+test('a refused resize says the duration did not change; a refused drop says it did not move', () => {
+  const first = mk(1, { start: '07:00', end: '08:30', room: 201 })
+  const moving = mk(2, { day: 'tuesday' })
+  const blocks = [first, moving]
+  const drop = previewMove(moving, slot('monday', '08:00', '09:30'), ctxOf(blocks))
+  assert.match(moveRefusal([drop], blocks), /^No se movió\. /)
+  const resize = previewMove(moving, slot('tuesday', '07:00', '09:30'), ctxOf([...blocks, mk(3, { day: 'tuesday', start: '09:00', end: '10:00', room: 201 })]))
+  assert.equal(resize.ok, false)
+  assert.match(moveRefusal([resize], blocks), /^No se cambió la duración\. /)
+  assert.doesNotMatch(moveRefusal([resize], blocks), /No se movió/)
+  assert.match(moveRefusal([resize], blocks), /Probá con otro horario/)
+})
+
+test('copy to another group on the same day defaults to the first classroom that is free in that slot', () => {
+  const source = mk(1)
+  const classrooms = [{ id: 200, code: 'A-101' }, { id: 201, code: 'Aula 20' }]
+  const groups = copyWorld.groups
+  const pick = (blocks) => firstFreeClassroom({ source, weekdays: ['monday'], groupId: 101, classrooms, groups, context: ctxOf(blocks) })
+  assert.equal(pick([source]), 201)
+  const busy = mk(2, { group: 102, room: 201 })
+  assert.equal(pick([source, busy]), null)
+  assert.equal(firstFreeClassroom({ source, weekdays: ['tuesday'], groupId: 101, classrooms, groups, context: ctxOf([source]) }), 200)
+})
+
+test('the dialogs say what they cannot check: another-group room, and the teacher availability on moves', () => {
+  assert.match(read(`${plannerFolder}/CopyBlocksDialog.tsx`), /Elegí un aula libre/)
+  assert.match(read(`${plannerFolder}/CopyBlocksDialog.tsx`), /firstFreeClassroom/)
+  assert.match(read(`${plannerFolder}/MovePreviewStatus.tsx`), /Sin choques de horario\. Al guardar se revisa la disponibilidad del docente\./)
+  assert.match(read(`${plannerFolder}/MoveBlocksDialog.tsx`), /Sin choques de horario\. Al guardar se revisa la disponibilidad del docente\./)
+  assert.doesNotMatch(folder, /Sin choques(?! de horario)/)
 })
 
 test('undo of block edits: the inverse restores the original slot, room and hours in one request', () => {

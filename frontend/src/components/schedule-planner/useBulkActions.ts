@@ -2,15 +2,23 @@ import { useBatchScheduleBlocks, useBulkReplaceAssignments, useBulkRevertAssignm
 import { toastManager } from '@/components/ui/toast'
 import {
   buildBatchFromPreviews,
+  copiesWithoutTeacher,
   copyBatch,
+  copyDayLabel,
+  copyToastTitle,
   describeMove,
   inverseBatch,
   inverseReplace,
   moveNote,
-  plannerErrorMessage,
   replaceSentence,
+  undoClassroomSentence,
+  undoCopySentence,
+  undoFailureMessage,
+  undoMoveSentence,
+  undoReplaceSentence,
 } from '@/lib/schedulePlannerBulk'
 import type { BlockPreview, CopyEntry } from '@/lib/schedulePlannerBulk'
+import { assignmentForReferenceDate } from '@/lib/schedulePlannerState'
 
 import { UNDO_TOAST_MS } from './plannerUi'
 import type { PlannerData } from './plannerUi'
@@ -28,27 +36,23 @@ export function useBulkActions(data: PlannerData | null) {
   const replace = useBulkReplaceAssignments(draftId)
   const revert = useBulkRevertAssignments(draftId)
 
-  const runUndo = async (undo: () => Promise<unknown>, what: string) => {
+  // The confirmation says what was undone in its own words; repeating the original sentence would read as the opposite.
+  const runUndo = async (undo: () => Promise<unknown>, undone: string) => {
     try {
       await undo()
-      toastManager.add({ type: 'success', title: 'Deshiciste el cambio', description: what, timeout: 5000 })
+      toastManager.add({ type: 'success', title: undone, timeout: 5000 })
     } catch (caught) {
-      toastManager.add({
-        type: 'error',
-        title: 'No se pudo deshacer',
-        description: `${plannerErrorMessage(caught)} El cambio sigue aplicado: revisá el horario y corregilo a mano.`,
-        timeout: 10000,
-      })
+      toastManager.add({ type: 'error', title: 'No se pudo deshacer', description: undoFailureMessage(caught), timeout: 10000 })
     }
   }
 
-  const notify = (title: string, description: string | undefined, undo: (() => Promise<unknown>) | null) => {
+  const notify = (title: string, description: string | undefined, undo: (() => Promise<unknown>) | null, undone: string) => {
     const id = toastManager.add({
       type: 'success',
       title,
       description,
       timeout: UNDO_TOAST_MS,
-      actionProps: undo ? { children: 'Deshacer', onClick: () => { toastManager.close(id); void runUndo(undo, title) } } : undefined,
+      actionProps: undo ? { children: 'Deshacer', onClick: () => { toastManager.close(id); void runUndo(undo, undone) } } : undefined,
     })
   }
 
@@ -63,7 +67,7 @@ export function useBulkActions(data: PlannerData | null) {
       if (!request.updates.length) return
       const result = await batch.mutateAsync(request)
       const inverse = inverseBatch(request, result, data.blocks)
-      notify(describeMove(changed, data.blocks), moveNote(changed, data.blocks), inverse && (() => batch.mutateAsync(inverse)))
+      notify(describeMove(changed, data.blocks), moveNote(changed, data.blocks), inverse && (() => batch.mutateAsync(inverse)), undoMoveSentence(changed, data.blocks))
     },
 
     async changeClassroom(previews: BlockPreview[], classroomCode: string) {
@@ -73,16 +77,31 @@ export function useBulkActions(data: PlannerData | null) {
       const result = await batch.mutateAsync(request)
       const inverse = inverseBatch(request, result, data.blocks)
       const count = request.updates.length
-      notify(`${classroomCode} asignada a ${count === 1 ? '1 bloque' : `${count} bloques`}.`, undefined, inverse && (() => batch.mutateAsync(inverse)))
+      const changed = data.blocks.filter((block) => request.updates.some((update) => update.id === block.id))
+      notify(
+        `${classroomCode} asignada a ${count === 1 ? '1 bloque' : `${count} bloques`}.`, undefined,
+        inverse && (() => batch.mutateAsync(inverse)), undoClassroomSentence(changed),
+      )
     },
 
-    /** Creates the copies (already checked by the dry run). `description` says per day what was and was not created. */
-    async copyBlocks(entries: CopyEntry[], description: string | undefined) {
+    /**
+     * Creates the copies (already checked by the dry run). `description` says per day what was and was not created;
+     * `withoutTeacher` are the reasons of the copies the dialog already knew would be made without their teacher.
+     */
+    async copyBlocks(entries: CopyEntry[], description: string | undefined, withoutTeacher: string[] = []) {
       if (!data) throw new Error(NO_DRAFT)
       const request = copyBatch(entries, data.referenceDate, false)
       const result = await batch.mutateAsync(request)
       const inverse = inverseBatch(request, result, data.blocks)
-      notify(entries.length === 1 ? 'Se creó 1 copia.' : `Se crearon ${entries.length} copias.`, description, inverse && (() => batch.mutateAsync(inverse)))
+      // The server may still leave a copy without its teacher (something changed since the check): say so too.
+      const late = copiesWithoutTeacher(entries, result)
+      const details = [description, late.length ? `Sin docente: ${late.map((item) => `${copyDayLabel(item.entry)} (${item.reason})`).join('; ')}.` : '']
+      notify(
+        copyToastTitle(entries.length, [...withoutTeacher, ...late.map((item) => item.reason)]),
+        details.filter(Boolean).join(' ') || undefined,
+        inverse && (() => batch.mutateAsync(inverse)),
+        undoCopySentence(entries.length),
+      )
     },
 
     /** Replaces the teacher in the chosen blocks from a date, in one transaction. */
@@ -91,11 +110,16 @@ export function useBulkActions(data: PlannerData | null) {
         effective_from: options.effectiveFrom, to_teacher_ci: options.toTeacherCi, block_ids: options.blockIds, dry_run: false,
       })
       const inverse = inverseReplace(result)
+      const previousTeachers = options.blockIds.flatMap((id) => {
+        const before = assignmentForReferenceDate(data?.assignmentsByBlock[id] ?? [], options.effectiveFrom)
+        return before ? [before.teacher_name] : []
+      })
       const skipped = options.skipped === 1 ? '1 bloque con problemas quedó sin cambios.' : `${options.skipped} bloques con problemas quedaron sin cambios.`
       notify(
         replaceSentence({ effectiveFrom: options.effectiveFrom, teacherName: options.toTeacherName, count: options.blockIds.length }),
         options.skipped ? skipped : undefined,
         inverse && (() => revert.mutateAsync(inverse)),
+        undoReplaceSentence(options.blockIds.length, previousTeachers),
       )
     },
   }
