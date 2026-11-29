@@ -427,7 +427,7 @@ def _validate_schedule_block(
     if scheduled_minutes + end_minutes - start_minutes > configured_hours * 60:
         raise HTTPException(409, detail="El bloque excede las horas configuradas para la actividad.")
 
-    overlap = db.query(AcademicScheduleBlock.id).filter(
+    overlap = db.query(AcademicScheduleBlock).filter(
         AcademicScheduleBlock.draft_id == draft.id,
         AcademicScheduleBlock.weekday == values["weekday"],
         AcademicScheduleBlock.start_time < end,
@@ -439,8 +439,31 @@ def _validate_schedule_block(
     )
     if exclude_id is not None:
         overlap = overlap.filter(AcademicScheduleBlock.id != exclude_id)
-    if overlap.first():
-        raise HTTPException(409, detail="El grupo o el aula ya tiene un bloque superpuesto. Los bloques adyacentes sí están permitidos.")
+    clash = overlap.order_by(AcademicScheduleBlock.start_time, AcademicScheduleBlock.id).first()
+    if clash is not None:
+        raise HTTPException(409, detail=_overlap_message(clash, group.id, classroom.id))
+
+
+_WEEKDAY_NAMES = {
+    "monday": "lunes", "tuesday": "martes", "wednesday": "miércoles",
+    "thursday": "jueves", "friday": "viernes", "saturday": "sábado",
+}
+
+
+def _overlap_message(clash: AcademicScheduleBlock, group_id: int, classroom_id: int) -> str:
+    """Names the block a new block collides with and which shared resource causes it."""
+    shared = [
+        label for label, same in (
+            ("el mismo grupo", clash.group_id == group_id),
+            ("la misma aula", clash.classroom_id == classroom_id),
+        ) if same
+    ]
+    span = f"{clash.start_time.strftime('%H:%M')}–{clash.end_time.strftime('%H:%M')}"
+    return (
+        f"Se superpone con {clash.offering.subject.code} · {clash.group.code}, aula {clash.classroom.code} "
+        f"({_WEEKDAY_NAMES.get(clash.weekday, clash.weekday)} {span}), que usa {' y '.join(shared)}. "
+        "Los bloques adyacentes sí están permitidos."
+    )
 
 
 def save_schedule_block(
