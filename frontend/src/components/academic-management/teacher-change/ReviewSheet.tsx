@@ -21,6 +21,7 @@ import {
   timeRange,
   undoHelp,
   weekdayLabel,
+  blockerHints,
 } from '@/lib/teacherChangeState'
 
 import { ImpactTable } from './ImpactTable'
@@ -115,7 +116,7 @@ function Checks({ context }: { context: ReviewContext }) {
           <AlertTitle>Bloqueos · impiden aplicar ({preview.blockers.length})</AlertTitle>
           <AlertDescription>
             <CheckGroups groups={blockers} tone="blocker" />
-            <p className="text-xs text-foreground">Cómo resolverlo: cambiá el alcance para dejar afuera esa designación, o liberá el bloque en el Planificador.</p>
+            <ul className="list-disc pl-4 text-xs text-foreground" aria-label="Cómo resolverlo">{blockerHints(preview.blockers).map((hint) => <li key={hint}>{hint}</li>)}</ul>
           </AlertDescription>
         </Alert>
       ) : (

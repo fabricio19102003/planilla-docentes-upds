@@ -5,7 +5,7 @@ import type { DesignationChangeHistoryItem } from '@/api/types'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogDescription, DialogFooter, DialogHeader, DialogPanel, DialogPopup, DialogTitle } from '@/components/ui/dialog'
-import { apiErrorText } from '@/lib/teacherChangeState'
+import { undoRefusalText } from '@/lib/teacherChangeState'
 
 /** Confirms an undo; a refusal from the server (409 with blockers) stays visible in the dialog. */
 export function UndoChangeDialog({
@@ -40,7 +40,7 @@ export function UndoChangeDialog({
         <DialogPanel className="flex flex-col gap-3 text-sm text-muted-foreground">
           {undo.isError && (
             <Alert variant="error">
-              <AlertDescription className="text-destructive-foreground">{apiErrorText(undo.error, 'No se pudo deshacer el cambio.')}</AlertDescription>
+              <AlertDescription className="text-destructive-foreground">{undoRefusalText(undo.error, 'No se pudo deshacer el cambio.')}</AlertDescription>
             </Alert>
           )}
         </DialogPanel>
