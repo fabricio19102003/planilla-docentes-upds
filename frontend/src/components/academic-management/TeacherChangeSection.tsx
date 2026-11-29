@@ -1,7 +1,10 @@
 import { useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { ArrowRightLeft, CheckCircle2, TriangleAlert } from 'lucide-react'
 
+import { useAppSettings } from '@/api/hooks/useAppSettings'
 import { useAcademicTeacherSearch } from '@/api/hooks/useAcademicManagement'
+import { useScheduleDrafts } from '@/api/hooks/useSchedulePlanner'
 import { useApplyTeacherChange, usePreviewTeacherChange, useTeacherDesignations } from '@/api/hooks/useTeacherChange'
 import type { DesignationChangePreview, DesignationChangeResult, DesignationChangeTeacherImpact } from '@/api/types'
 import { TeacherCombobox } from '@/components/academic-management/TeacherCombobox'
@@ -15,7 +18,7 @@ import { Label } from '@/components/ui/label'
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { getTodayInBolivia } from '@/lib/boliviaDates'
 import { TEACHER_SEARCH_PAGE_SIZE } from '@/lib/academicManagementState'
-import { activeDesignations, apiErrorText, changeRequestBody, formatBs, impactRows, impactTotals, outgoingUntil } from '@/lib/teacherChangeState'
+import { activeDesignations, apiErrorText, changeRequestBody, formatBs, groupBlockers, impactRows, impactTotals, outgoingUntil, periodOptions } from '@/lib/teacherChangeState'
 
 const selectClass = 'h-10 w-full rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50'
 const ALL = 'all'
@@ -34,7 +37,8 @@ export function ImpactTable({ teachers, caption }: { teachers: DesignationChange
   const totals = impactTotals(teachers)
   if (!rows.length) return <p className="text-sm text-muted-foreground">No cambia lo que cobra ningún docente en ese mes.</p>
   return (
-    <Table>
+    // The base Table already scrolls horizontally; the min width makes it scroll instead of squeezing.
+    <Table className="min-w-[40rem]">
       <caption className="sr-only">{caption}</caption>
       <TableHeader>
         <TableRow>
@@ -82,9 +86,16 @@ function PreviewResult({ preview }: { preview: DesignationChangePreview }) {
           <TriangleAlert aria-hidden="true" />
           <AlertTitle>El cambio no se puede aplicar</AlertTitle>
           <AlertDescription>
-            <ul className="list-disc pl-4">
-              {preview.blockers.map((item, index) => <li key={`${item.code}-${index}`}>{item.message}</li>)}
-            </ul>
+            <div className="flex flex-col gap-2">
+              {groupBlockers(preview.blockers, preview.items).map((group) => (
+                <section key={group.key} aria-label={group.title}>
+                  <h4 className="font-medium">{group.title}</h4>
+                  <ul className="list-disc pl-4">
+                    {group.messages.map((message, index) => <li key={`${message}-${index}`}>{message}</li>)}
+                  </ul>
+                </section>
+              ))}
+            </div>
           </AlertDescription>
         </Alert>
       )}
@@ -129,7 +140,7 @@ function PreviewResult({ preview }: { preview: DesignationChangePreview }) {
 }
 
 export function TeacherChangeSection() {
-  const [period, setPeriod] = useState('II/2026')
+  const [chosenPeriod, setChosenPeriod] = useState('')
   const [effectiveFrom, setEffectiveFrom] = useState(getTodayInBolivia())
   const [outgoingCi, setOutgoingCi] = useState('')
   const [incomingCi, setIncomingCi] = useState('')
@@ -137,6 +148,13 @@ export function TeacherChangeSection() {
   const [previewedKey, setPreviewedKey] = useState<string | null>(null)
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [applied, setApplied] = useState<DesignationChangeResult | null>(null)
+  const settings = useAppSettings()
+  const drafts = useScheduleDrafts()
+  const periods = useMemo(
+    () => periodOptions(settings.data?.active_academic_period, (drafts.data ?? []).map((draft) => draft.academic_period)),
+    [settings.data?.active_academic_period, drafts.data],
+  )
+  const period = chosenPeriod || settings.data?.active_academic_period || periods[0] || ''
   const outgoing = useTeacherPicker()
   const incoming = useTeacherPicker()
   const designations = useTeacherDesignations(period, outgoingCi)
@@ -182,7 +200,15 @@ export function TeacherChangeSection() {
         <div className="grid gap-4 md:grid-cols-2">
           <div>
             <Label htmlFor="teacher-change-period">Período académico</Label>
-            <Input id="teacher-change-period" value={period} onChange={(event) => { setPeriod(event.target.value.trim()); setSelection(ALL); resetPreview() }} placeholder="II/2026" />
+            <select
+              id="teacher-change-period"
+              className={selectClass}
+              value={period}
+              disabled={settings.isLoading}
+              onChange={(event) => { setChosenPeriod(event.target.value); setSelection(ALL); resetPreview() }}
+            >
+              {periods.map((item) => <option key={item} value={item}>{item}</option>)}
+            </select>
           </div>
           <div>
             <Label htmlFor="teacher-change-date">Fecha del cambio</Label>
@@ -263,6 +289,10 @@ export function TeacherChangeSection() {
             <AlertDescription>
               {applied.ended_designation_ids.length} designación(es) terminan el {outgoingUntil(effectiveFrom)} y se crearon {applied.created_designation_ids.length} para el docente entrante.
               {applied.regenerate.length > 0 && ` Regenerá: ${applied.regenerate.map((item) => `${PLANILLA_LABEL[item.planilla]} ${item.month}/${item.year}`).join(', ')}.`}
+              <span className="mt-2 flex flex-wrap gap-2">
+                <Button variant="outline" size="sm" render={<Link to="/planilla" />}>Ir a Planilla</Button>
+                <Button variant="outline" size="sm" render={<Link to="/schedule-planner" />}>Ir al planificador</Button>
+              </span>
             </AlertDescription>
           </Alert>
         )}

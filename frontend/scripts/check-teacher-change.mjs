@@ -8,9 +8,11 @@ import {
   apiErrorText,
   changeRequestBody,
   formatBs,
+  groupBlockers,
   impactRows,
   impactTotals,
   outgoingUntil,
+  periodOptions,
 } from '../src/lib/teacherChangeState.ts'
 
 const root = resolve(import.meta.dirname, '..')
@@ -85,4 +87,46 @@ test('error text shows the server reason and every blocker', () => {
   assert.equal(apiErrorText(new Error('network'), 'No se pudo.'), 'No se pudo.')
   const planner = read('src/pages/SchedulePlannerPage.tsx')
   assert.match(planner, /apiErrorText\(simulatePayroll\.error/)
+})
+
+test('period options list the active period first, then draft periods newest first', () => {
+  assert.deepEqual(periodOptions('II/2026', ['I/2026', 'II/2026', '', 'I/2027', 'I/2026']), ['II/2026', 'I/2027', 'I/2026'])
+  assert.deepEqual(periodOptions(undefined, ['I/2026', 'II/2026', 'II/2025']), ['II/2026', 'I/2026', 'II/2025'])
+  assert.deepEqual(periodOptions('I/2026', ['Verano', 'II/2026', 'Invierno']), ['I/2026', 'II/2026', 'Invierno', 'Verano'])
+  assert.deepEqual(periodOptions('', []), [])
+})
+
+test('blockers are grouped by designation in item order with a final General group', () => {
+  const items = [
+    { designation_id: 7, subject: 'Anatomia', semester: '1', group_code: 'M-1' },
+    { designation_id: 3, subject: 'Fisiologia', semester: '2', group_code: 'T-2' },
+  ]
+  const blockers = [
+    { code: 'a', message: 'Payroll cerrada.', designation_id: null, dates: [] },
+    { code: 'b', message: 'Choque 1.', designation_id: 3, dates: [] },
+    { code: 'c', message: 'Choque 2.', designation_id: 7, dates: [] },
+    { code: 'd', message: 'Choque 3.', designation_id: 3, dates: [] },
+    { code: 'e', message: 'Desconocida.', designation_id: 99, dates: [] },
+  ]
+  assert.deepEqual(groupBlockers(blockers, items), [
+    { key: '7', title: 'Anatomia · Sem. 1 · M-1', messages: ['Choque 2.'] },
+    { key: '3', title: 'Fisiologia · Sem. 2 · T-2', messages: ['Choque 1.', 'Choque 3.'] },
+    { key: '99', title: 'Designación #99', messages: ['Desconocida.'] },
+    { key: 'general', title: 'General', messages: ['Payroll cerrada.'] },
+  ])
+  assert.deepEqual(groupBlockers([], items), [])
+})
+
+test('wizard picks the period from a list, links follow-ups and scrolls the impact table', () => {
+  const wizard = read('src/components/academic-management/TeacherChangeSection.tsx')
+  assert.doesNotMatch(wizard, /useState\('II\/2026'\)/)
+  assert.match(wizard, /<select\s+id="teacher-change-period"/)
+  assert.match(wizard, /useAppSettings\(\)/)
+  assert.match(wizard, /useScheduleDrafts\(\)/)
+  assert.match(wizard, /<Link to="\/planilla"/)
+  assert.match(wizard, /<Link to="\/schedule-planner"/)
+  assert.ok(wizard.includes('Ir a Planilla') && wizard.includes('Ir al planificador'))
+  assert.match(read('src/components/ui/table.tsx'), /overflow-x-auto/)
+  assert.match(wizard, /<Table className="min-w-\[40rem\]">/)
+  assert.match(wizard, /groupBlockers\(/)
 })

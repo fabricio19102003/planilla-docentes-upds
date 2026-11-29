@@ -1,6 +1,8 @@
 import type {
   AcademicScheduleAssignment,
+  ClashKind,
   ScheduleActivityType,
+  ScheduleClash,
   SchedulePublicationDiff,
   ScheduleWeekday,
 } from '@/api/types'
@@ -33,9 +35,82 @@ export function cellForStart(start: string) {
   return clock(Math.floor(minutesOf(start) / 30) * 30)
 }
 
+export interface BlockLayout {
+  /** Minutes between the start of the 30-minute cell and the start of the block. */
+  offsetMinutes: number
+  durationMinutes: number
+  /** Side-by-side column inside the cluster of overlapping blocks. */
+  lane: number
+  lanes: number
+}
+
+/**
+ * Where each block is drawn: offset inside its cell, exact duration, and a lane when it overlaps others
+ * of the same weekday. Blocks that merely touch (end == start) do not overlap.
+ */
+export function blockLayout(
+  blocks: Array<{ id: number; weekday: ScheduleWeekday; start_time: string; end_time: string }>,
+): Record<number, BlockLayout> {
+  const layout: Record<number, BlockLayout> = {}
+  const byDay = new Map<ScheduleWeekday, Array<{ id: number; start: number; end: number }>>()
+  for (const block of blocks) {
+    const list = byDay.get(block.weekday) ?? []
+    list.push({ id: block.id, start: minutesOf(block.start_time), end: minutesOf(block.end_time) })
+    byDay.set(block.weekday, list)
+  }
+  for (const items of byDay.values()) {
+    items.sort((a, b) => a.start - b.start || a.id - b.id)
+    let cluster: typeof items = []
+    let laneEnds: number[] = []
+    let clusterEnd = -1
+    const flush = () => {
+      for (const item of cluster) layout[item.id].lanes = laneEnds.length
+      cluster = []
+      laneEnds = []
+    }
+    for (const item of items) {
+      if (cluster.length && item.start >= clusterEnd) flush()
+      let lane = laneEnds.findIndex((end) => end <= item.start)
+      if (lane === -1) lane = laneEnds.length
+      laneEnds[lane] = item.end
+      clusterEnd = cluster.length ? Math.max(clusterEnd, item.end) : item.end
+      cluster.push(item)
+      layout[item.id] = {
+        offsetMinutes: item.start - minutesOf(cellForStart(clock(item.start))),
+        durationMinutes: item.end - item.start,
+        lane,
+        lanes: 1,
+      }
+    }
+    flush()
+  }
+  return layout
+}
+
+/** The draft blocks involved in each clash, with the unique clash kinds per block id. */
+export function clashesByBlock(clashes: ScheduleClash[]): Record<number, ClashKind[]> {
+  const result: Record<number, ClashKind[]> = {}
+  for (const clash of clashes) {
+    const keys = new Set([...clash.keys, ...clash.blocks.map((block) => block.key)])
+    for (const key of keys) {
+      const match = /^draft:(\d+)$/.exec(key)
+      if (!match) continue
+      const id = Number(match[1])
+      const kinds = result[id] ?? (result[id] = [])
+      if (!kinds.includes(clash.kind)) kinds.push(clash.kind)
+    }
+  }
+  return result
+}
+
+/** Opens the conflicts tab of Gestión académica on one draft. */
+export function conflictsLink(draftId: number, period: string) {
+  return `/academic-management?tab=conflicts&source=draft&draft=${draftId}&period=${encodeURIComponent(period)}`
+}
+
 /** Client-side mirror of the backend block time rules; '' means valid. */
 export function blockTimeError(start: string, end: string) {
-  if (!/^\d{2}:\d{2}$/.test(start) || !/^\d{2}:\d{2}$/.test(end)) return 'Indique la hora de inicio y de fin.'
+  if (!/^\d{2}:\d{2}$/.test(start) || !/^\d{2}:\d{2}$/.test(end)) return 'Indicá la hora de inicio y de fin.'
   const startMinutes = minutesOf(start)
   const endMinutes = minutesOf(end)
   if (startMinutes >= endMinutes) return 'La hora de inicio debe ser anterior a la hora de fin.'

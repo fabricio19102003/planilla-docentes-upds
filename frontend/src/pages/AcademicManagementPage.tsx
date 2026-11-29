@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { AlertCircle, Pencil, Plus, Power } from 'lucide-react'
 
 import {
@@ -404,7 +405,19 @@ function CatalogPeriodField({ value, onChange }: { value: string; onChange: (val
   )
 }
 
+const ACADEMIC_TABS = [
+  'schedules', 'teacher-change', 'conflicts', 'designation-load', 'programs', 'subjects', 'offerings', 'groups', 'classrooms', 'availability',
+]
+
 export function AcademicManagementPage() {
+  const [searchParams, setSearchParams] = useSearchParams()
+  const tabParam = searchParams.get('tab') ?? ''
+  const activeTab = ACADEMIC_TABS.includes(tabParam) ? tabParam : 'schedules'
+  const changeTab = (value: unknown) => setSearchParams((current) => {
+    const next = new URLSearchParams(current)
+    next.set('tab', String(value))
+    return next
+  }, { replace: true })
   const programs = useAcademicCollection('programs')
   const subjects = useAcademicCollection('subjects')
   const offerings = useAcademicCollection('offerings')
@@ -433,7 +446,7 @@ export function AcademicManagementPage() {
         title="Gestión académica"
         description="Horarios por semestre y grupo, malla curricular, catálogos y disponibilidad docente."
       />
-      <Tabs defaultValue="schedules" className="flex flex-col gap-5">
+      <Tabs value={activeTab} onValueChange={changeTab} className="flex flex-col gap-5">
         <TabsList className="h-auto flex-wrap justify-start">
           <TabsTrigger value="schedules">Horarios</TabsTrigger><TabsTrigger value="teacher-change">Cambiar docente</TabsTrigger><TabsTrigger value="conflicts">Conflictos y huecos</TabsTrigger><TabsTrigger value="designation-load">Cargar designación</TabsTrigger><TabsTrigger value="programs">Programas</TabsTrigger><TabsTrigger value="subjects">Asignaturas</TabsTrigger><TabsTrigger value="offerings">Ofertas</TabsTrigger><TabsTrigger value="groups">Grupos</TabsTrigger><TabsTrigger value="classrooms">Aulas</TabsTrigger><TabsTrigger value="availability">Disponibilidad docente</TabsTrigger>
         </TabsList>
