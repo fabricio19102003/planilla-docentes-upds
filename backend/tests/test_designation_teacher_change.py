@@ -47,7 +47,8 @@ def _designation(db, teacher_ci="CHG-T1", *, subject="Anatomia", group="M-1", ki
 
 
 def _body(designation_id=None, **extra):
-    body = {"academic_period": PERIOD, "effective_from": "2026-05-18", "incoming_teacher_ci": "CHG-T2"}
+    body = {"academic_period": PERIOD, "effective_from": "2026-05-18", "incoming_teacher_ci": "CHG-T2",
+            "reason": "reasignacion"}
     if designation_id is not None:
         body.update({"scope": "designation", "designation_id": designation_id})
     body.update(extra)
