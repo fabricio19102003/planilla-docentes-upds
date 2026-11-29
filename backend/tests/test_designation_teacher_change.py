@@ -47,7 +47,8 @@ def _designation(db, teacher_ci="CHG-T1", *, subject="Anatomia", group="M-1", ki
 
 
 def _body(designation_id=None, **extra):
-    body = {"academic_period": PERIOD, "effective_from": "2026-05-18", "incoming_teacher_ci": "CHG-T2"}
+    body = {"academic_period": PERIOD, "effective_from": "2026-05-18", "incoming_teacher_ci": "CHG-T2",
+            "reason": "reasignacion"}
     if designation_id is not None:
         body.update({"scope": "designation", "designation_id": designation_id})
     body.update(extra)
@@ -209,6 +210,10 @@ def test_outgoing_attendance_after_change_blocks_and_lists_dates(client, seeded)
     blockers = _assert_blocked(client, seeded, _body(old.id), "outgoing_attendance_after_change")
     item = next(b for b in blockers if b["code"] == "outgoing_attendance_after_change")
     assert item["dates"] == ["2026-05-25"]
+    assert item["message"] == (
+        "Anatomia (M-1): el docente saliente tiene asistencia registrada desde la fecha del cambio "
+        "(25 de mayo de 2026). Revisá la fecha del cambio."
+    )
 
 
 @pytest.mark.parametrize(
@@ -228,6 +233,19 @@ def test_invalid_changes_are_blocked(client, seeded, setup, incoming, effective_
         client, seeded,
         _body(old.id, incoming_teacher_ci=incoming, effective_from=effective_from), code,
     )
+
+
+def test_contract_date_blockers_say_the_dates_in_words(client, seeded):
+    starting = _designation(seeded, start=date(2026, 5, 18))
+    ended = _designation(seeded, subject="Fisiologia", end=date(2026, 5, 10))
+    before = _assert_blocked(client, seeded, _body(starting.id), "before_contract_start")
+    after = _assert_blocked(client, seeded, _body(ended.id), "after_contract_end")
+    assert [b["message"] for b in before if b["code"] == "before_contract_start"] == [
+        "Anatomia (M-1): la designación empieza el 18 de mayo de 2026; el cambio debe ser posterior a esa fecha."
+    ]
+    assert [b["message"] for b in after if b["code"] == "after_contract_end"] == [
+        "Fisiologia (M-1): la designación terminó el 10 de mayo de 2026."
+    ]
 
 
 def test_unknown_teacher_and_designation_are_404(client, seeded):

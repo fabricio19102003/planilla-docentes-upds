@@ -291,7 +291,7 @@ def test_teacher_change_keeps_the_classroom_on_the_replacement_designation(clien
     applied = client.post(
         "/api/admin/academic-management/designation-changes/apply",
         json={"academic_period": PERIOD, "effective_from": "2026-05-18", "incoming_teacher_ci": "ADM-T2",
-              "scope": "designation", "designation_id": old.id},
+              "scope": "designation", "designation_id": old.id, "reason": "reasignacion"},
     )
 
     assert applied.status_code == 201, applied.text

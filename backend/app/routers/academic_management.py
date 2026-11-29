@@ -100,10 +100,15 @@ from app.schemas.designation_change import (
     DesignationChangeResult,
     PublicationPayrollSimulation,
     PublicationPayrollSimulationRequest,
+    TeacherChangeHistoryItem,
     TeacherDesignationSummary,
 )
-from app.services import classroom_catalog_service, designation_change_service, payroll_simulation_service
-from app.services.designation_change_service import DesignationChangeBlocked, DesignationChangeNotFound
+from app.services import (
+    app_settings_service, classroom_catalog_service, designation_change_service, payroll_simulation_service,
+)
+from app.services.designation_change_service import (
+    DesignationChangeBlocked, DesignationChangeNotFound, DesignationUndoBlocked,
+)
 from app.utils.auth import require_admin
 
 router = APIRouter(
@@ -1050,6 +1055,15 @@ def list_designations_for_change(
     ]
 
 
+@router.get("/designation-changes", response_model=list[TeacherChangeHistoryItem])
+def list_designation_changes(
+    academic_period: str | None = Query(default=None, min_length=1, max_length=20),
+    db: Session = Depends(get_db),
+):
+    period = academic_period or app_settings_service.get_active_academic_period(db)
+    return designation_change_service.list_changes(db, period)
+
+
 @router.post("/designation-changes/preview", response_model=DesignationChangePreview)
 def preview_designation_change(payload: DesignationChangeRequest, db: Session = Depends(get_db)):
     try:
@@ -1066,7 +1080,7 @@ def apply_designation_change(
     db: Session = Depends(get_db),
 ):
     try:
-        result = designation_change_service.apply_change(db, payload)
+        result = designation_change_service.apply_change(db, payload, user)
     # Both refusals happen before any write (the preview runs inside a discarded savepoint).
     except DesignationChangeNotFound as exc:
         raise HTTPException(404, detail=str(exc)) from exc
@@ -1098,10 +1112,57 @@ def apply_designation_change(
             "effective_from": payload.effective_from.isoformat(),
             "scope": payload.scope,
             "incoming_teacher_ci": payload.incoming_teacher_ci,
+            "change_id": result.change_id,
+            "reason": payload.reason,
+            "note": payload.note,
             "ended_designation_ids": result.ended_designation_ids,
             "created_designation_ids": result.created_designation_ids,
+            "reassigned_assignment_ids": result.reassigned_assignment_ids,
         },
         request=request,
     )
     db.commit()
     return result
+
+
+@router.post("/designation-changes/{change_id}/undo", response_model=TeacherChangeHistoryItem)
+def undo_designation_change(
+    change_id: int,
+    request: Request,
+    user: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    try:
+        item, details = designation_change_service.undo_change(db, change_id, user)
+    # Refusals happen before any write.
+    except DesignationChangeNotFound as exc:
+        raise HTTPException(404, detail=str(exc)) from exc
+    except DesignationUndoBlocked as exc:
+        raise HTTPException(409, detail={
+            "message": "El cambio de docente no se puede deshacer.",
+            "blockers": [blocker.model_dump(mode="json") for blocker in exc.blockers],
+        }) from exc
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(409, detail={
+            "message": "El cambio de docente no se puede deshacer.",
+            "blockers": [{
+                "code": "concurrent_change", "designation_id": None, "dates": [],
+                "message": "No se puede deshacer: otra persona modificó estas clases al mismo tiempo. "
+                           "Actualizá el historial e intentá de nuevo.",
+            }],
+        }) from exc
+    except Exception:
+        db.rollback()
+        raise
+    log_activity(
+        db,
+        action="teacher_change_undo",
+        category="academic_management",
+        description=f"Cambio de docente {change_id} deshecho (desde {item.effective_from.isoformat()})",
+        user=user,
+        details=details,
+        request=request,
+    )
+    db.commit()
+    return item

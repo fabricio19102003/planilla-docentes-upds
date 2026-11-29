@@ -1332,9 +1332,20 @@ export interface TeacherDesignationSummary {
   contract_end_date: string | null
 }
 
+export type TeacherChangeReason = 'renuncia' | 'licencia' | 'reasignacion' | 'otro'
+
+interface DesignationChangeRequestBase {
+  academic_period: string
+  effective_from: string
+  incoming_teacher_ci: string
+  reason: TeacherChangeReason
+  /** At most 500 characters; required only when the reason is "otro". */
+  note: string | null
+}
+
 export type DesignationChangeRequest =
-  | { academic_period: string; effective_from: string; incoming_teacher_ci: string; scope: 'designation'; designation_id: number }
-  | { academic_period: string; effective_from: string; incoming_teacher_ci: string; scope: 'teacher'; outgoing_teacher_ci: string }
+  | (DesignationChangeRequestBase & { scope: 'designation'; designation_id: number })
+  | (DesignationChangeRequestBase & { scope: 'teacher'; outgoing_teacher_ci: string })
 
 export interface DesignationChangeItem {
   designation_id: number
@@ -1354,6 +1365,33 @@ export interface DesignationChangeBlocker {
   message: string
   designation_id: number | null
   dates: string[]
+}
+
+export interface DesignationChangeWarning {
+  code: string
+  message: string
+  designation_id: number | null
+}
+
+export interface DesignationChangePublishedBlock {
+  published_assignment_id: number
+  publication_id: number
+  designation_id: number
+  /** Same weekday value as schedule blocks ('monday'…'saturday'). */
+  weekday: string
+  start_time: string
+  end_time: string
+  subject: string
+  group_code: string
+  semester: string
+  classroom_code: string | null
+  activity_type: string
+}
+
+export interface DesignationChangeIncomingLoad {
+  hours_before: number
+  hours_after: number
+  threshold: number
 }
 
 export interface DesignationChangeRegeneration {
@@ -1383,16 +1421,43 @@ export interface DesignationChangePreview {
   can_apply: boolean
   items: DesignationChangeItem[]
   blockers: DesignationChangeBlocker[]
-  warnings: string[]
+  warnings: DesignationChangeWarning[]
+  published_blocks: DesignationChangePublishedBlock[]
+  incoming_load: DesignationChangeIncomingLoad | null
   regenerate: DesignationChangeRegeneration[]
   impact: DesignationChangeImpact
 }
 
 export interface DesignationChangeResult {
+  change_id: number
   ended_designation_ids: number[]
   created_designation_ids: number[]
+  reassigned_assignment_ids: number[]
   regenerate: DesignationChangeRegeneration[]
   impact: DesignationChangeImpact
+}
+
+export interface DesignationChangeHistoryItem {
+  id: number
+  created_at: string
+  created_by_name: string | null
+  academic_period: string
+  effective_from: string
+  outgoing_teacher_ci: string
+  outgoing_teacher_name: string
+  incoming_teacher_ci: string
+  incoming_teacher_name: string
+  scope: 'teacher' | 'designation'
+  reason: TeacherChangeReason
+  note: string | null
+  designation_count: number
+  block_count: number
+  status: 'applied' | 'reverted'
+  reverted_at: string | null
+  can_undo: boolean
+  undo_blocked_reason: string | null
+  /** Generated payrolls the undone change affected; only the undo response fills it. */
+  regenerate: DesignationChangeRegeneration[]
 }
 
 export interface PublicationPayrollSimulation {
