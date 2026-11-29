@@ -2,8 +2,10 @@
 
 A change from date D ends the outgoing designation on D-1 and creates an identical
 designation for the incoming teacher from D. Designation contract dates already cut
-attendance and payroll per day, so no schema change is needed and every existing
-designation keeps paying exactly what it pays today until a change is applied.
+attendance and payroll per day, and published schedules are cut the same way: in the
+effective publication, the outgoing teacher's assignment of each block that belongs to a
+changed designation ends on D-1 and a new assignment for the incoming teacher starts on D.
+Every change is recorded in ``teacher_changes`` so it can be undone.
 """
 
 from __future__ import annotations
@@ -14,6 +16,11 @@ from datetime import date, timedelta
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
+from app.models.academic_management import (
+    AcademicSchedulePublishedAssignment,
+    AcademicSchedulePublishedBlock,
+    TeacherAvailability,
+)
 from app.models.attendance import AttendanceRecord
 from app.models.billing_publication import BillingPublication
 from app.models.designation import Designation
@@ -25,21 +32,37 @@ from app.models.user import User
 from app.schemas.designation_change import (
     DesignationChangeBlocker,
     DesignationChangeImpact,
+    DesignationChangeIncomingLoad,
     DesignationChangeItem,
     DesignationChangePreview,
+    DesignationChangePublishedBlock,
     DesignationChangeRegeneration,
     DesignationChangeRequest,
     DesignationChangeResult,
     DesignationChangeTeacherImpact,
+    DesignationChangeWarning,
 )
 from app.services import app_settings_service, teacher_change_history_service
-from app.services.payroll_schedule_source_service import payroll_schedule_sources
+from app.services.effective_schedule_service import (
+    EffectiveScheduleSlot,
+    LoadedSchedulePeriod,
+    canonical_weekday,
+    legacy_activity,
+    load_effective_schedule_period,
+    resolve_effective_schedule_slots,
+    schedule_scope_key,
+)
 from app.services.payroll_simulation_service import hours_by_teacher, month_bounds, teacher_impacts
+from app.services.teacher_workload_service import effective_workloads
 
 REGULAR_PRESENT = ("ATTENDED", "LATE", "NO_EXIT")
 PRACTICE_PRESENT = ("attended", "late")
 PLANILLA_LABEL = {"regular": "teoría", "practice": "práctica"}
-STRUCTURAL_BLOCKERS = {"same_teacher", "before_contract_start", "after_contract_end", "incoming_has_designation"}
+STRUCTURAL_BLOCKERS = {
+    "same_teacher", "before_contract_start", "after_contract_end", "incoming_has_designation",
+    "before_assignment_start",
+}
+WEEKLY_HOURS_THRESHOLD = 40
 
 
 class DesignationChangeNotFound(Exception):
@@ -53,11 +76,29 @@ class DesignationChangeBlocked(Exception):
 
 
 @dataclass
+class _PublishedBlock:
+    """An outgoing published assignment in force on D that belongs to a changed designation."""
+
+    assignment: AcademicSchedulePublishedAssignment
+    block: AcademicSchedulePublishedBlock
+    designation: Designation
+
+
+@dataclass
 class _Plan:
     period: str
     effective_from: date
     incoming: Teacher
     designations: list[Designation]
+    # Effective schedule on D, read once: the same rule payroll uses to pick the published rows.
+    loaded: LoadedSchedulePeriod
+    slots: list[EffectiveScheduleSlot]
+    published: list[_PublishedBlock]
+    unmatched: list[EffectiveScheduleSlot]
+
+    @property
+    def outgoing_ci(self) -> str:
+        return self.designations[0].teacher_ci
 
 
 def _kind(designation: Designation) -> str:
@@ -86,7 +127,34 @@ def _resolve(db: Session, request: DesignationChangeRequest) -> _Plan:
         )
         if not designations:
             raise DesignationChangeNotFound("El docente saliente no tiene designaciones activas en esa fecha")
-    return _Plan(period, request.effective_from, incoming, designations)
+    return _scan_published(db, period, request.effective_from, incoming, designations)
+
+
+def _scope(subject: object, group: object, semester: object, activity: str) -> tuple[str, ...]:
+    return schedule_scope_key(subject, group, semester, activity)
+
+
+def _scan_published(
+    db: Session, period: str, day: date, incoming: Teacher, designations: list[Designation]
+) -> _Plan:
+    loaded = load_effective_schedule_period(db, period)
+    slots = resolve_effective_schedule_slots(loaded, day, include_practice=True)
+    outgoing_ci = designations[0].teacher_ci
+    by_scope: dict[tuple[str, ...], Designation] = {}
+    for item in designations:
+        by_scope.setdefault(_scope(item.subject, item.group_code, item.semester, legacy_activity(item)), item)
+    published: list[_PublishedBlock] = []
+    unmatched: list[EffectiveScheduleSlot] = []
+    for slot in slots:
+        if slot.source_type != "published" or slot.teacher_ci != outgoing_ci:
+            continue
+        item = by_scope.get(_scope(slot.subject, slot.group_code, slot.semester, slot.activity_type))
+        assignment = db.get(AcademicSchedulePublishedAssignment, slot.published_assignment_id)
+        if item is None or assignment is None:
+            unmatched.append(slot)
+        else:
+            published.append(_PublishedBlock(assignment, assignment.block, item))
+    return _Plan(period, day, incoming, designations, loaded, slots, published, unmatched)
 
 
 def _designation_blockers(db: Session, plan: _Plan) -> list[DesignationChangeBlocker]:
@@ -157,6 +225,135 @@ def _designation_blockers(db: Session, plan: _Plan) -> list[DesignationChangeBlo
     return blockers
 
 
+def _label(item: Designation) -> str:
+    return f"{item.subject} ({item.group_code})"
+
+
+def _clock(value) -> str:
+    return value.strftime("%H:%M")
+
+
+def _published_blockers(db: Session, plan: _Plan) -> list[DesignationChangeBlocker]:
+    blockers: list[DesignationChangeBlocker] = []
+    day = plan.effective_from
+    for entry in plan.published:
+        assignment, item = entry.assignment, entry.designation
+        if assignment.effective_from >= day:
+            blockers.append(DesignationChangeBlocker(
+                code="before_assignment_start", designation_id=item.id,
+                message=(f"{_label(item)}: el docente saliente empieza en el bloque publicado el "
+                         f"{assignment.effective_from.isoformat()}; el cambio debe ser posterior a esa fecha."),
+            ))
+        regular = db.query(AttendanceRecord.date).filter(
+            AttendanceRecord.published_schedule_assignment_id == assignment.id,
+            AttendanceRecord.date >= day,
+            AttendanceRecord.status.in_(REGULAR_PRESENT),
+        )
+        practice = db.query(PracticeAttendanceLog.date).filter(
+            PracticeAttendanceLog.published_schedule_assignment_id == assignment.id,
+            PracticeAttendanceLog.date >= day,
+            PracticeAttendanceLog.status.in_(PRACTICE_PRESENT),
+        )
+        dates = sorted({row[0] for row in [*regular.all(), *practice.all()]})
+        if dates:
+            blockers.append(DesignationChangeBlocker(
+                code="outgoing_attendance_after_change", designation_id=item.id, dates=dates,
+                message=(f"{_label(item)}: el docente saliente tiene asistencia registrada en el horario publicado "
+                         f"desde la fecha del cambio ({', '.join(d.isoformat() for d in dates)}). "
+                         "Revisá la fecha del cambio."),
+            ))
+    blockers.extend(_future_publication_blockers(plan))
+    return blockers
+
+
+def _future_publication_blockers(plan: _Plan) -> list[DesignationChangeBlocker]:
+    """A later publication of a program the change touches would bring the outgoing teacher back."""
+    scopes = {
+        _scope(item.subject, item.group_code, item.semester, legacy_activity(item)) for item in plan.designations
+    }
+    programs = {entry.block.publication.program_id for entry in plan.published}
+    for prepared in plan.loaded.publications:
+        if any(block.scope_key in scopes for block in prepared.blocks):
+            programs.add(prepared.publication.program_id)
+    blockers = []
+    for program_id in sorted(programs):
+        later = [
+            prepared.publication for prepared in plan.loaded.publications
+            if prepared.publication.program_id == program_id and prepared.publication.effective_from > plan.effective_from
+        ]
+        if not later:
+            continue
+        first = min(later, key=lambda publication: (publication.effective_from, publication.sequence, publication.id))
+        blockers.append(DesignationChangeBlocker(
+            code="future_publication",
+            message=(f"El horario publicado de {first.program.name} tiene una publicación vigente desde "
+                     f"{first.effective_from.isoformat()}, posterior a la fecha del cambio. Elegí una fecha desde "
+                     "esa publicación o publicá la corrección antes."),
+        ))
+    return blockers
+
+
+def _incoming_checks(
+    db: Session, plan: _Plan
+) -> tuple[list[DesignationChangeBlocker], list[DesignationChangeWarning]]:
+    """Clash (blocker) and availability (warning) of the incoming teacher against the blocks they receive."""
+    blockers: list[DesignationChangeBlocker] = []
+    warnings: list[DesignationChangeWarning] = []
+    own = [slot for slot in plan.slots if slot.teacher_ci == plan.incoming.ci]
+    for entry in plan.published:
+        block, item = entry.block, entry.designation
+        weekday = canonical_weekday(block.weekday)
+        when = f"{weekday} {_clock(block.start_time)}-{_clock(block.end_time)}"
+        for slot in own:
+            if slot.weekday == weekday and slot.start_time < block.end_time and block.start_time < slot.end_time:
+                blockers.append(DesignationChangeBlocker(
+                    code="incoming_clash", designation_id=item.id,
+                    message=(f"{_label(item)}: el docente entrante ya tiene {slot.subject} · {slot.group_code} el "
+                             f"{weekday} de {_clock(slot.start_time)} a {_clock(slot.end_time)}, que se cruza con "
+                             f"este bloque ({when})."),
+                ))
+        covered = db.query(TeacherAvailability.id).filter(
+            TeacherAvailability.teacher_ci == plan.incoming.ci,
+            TeacherAvailability.academic_period == plan.period,
+            TeacherAvailability.weekday == block.weekday,
+            TeacherAvailability.start_time <= block.start_time,
+            TeacherAvailability.end_time >= block.end_time,
+            TeacherAvailability.active.is_(True),
+        ).first()
+        if covered is None:
+            warnings.append(DesignationChangeWarning(
+                code="incoming_unavailable", designation_id=item.id,
+                message=(f"{_label(item)}: el docente entrante no tiene disponibilidad activa que cubra "
+                         f"el bloque del {when}."),
+            ))
+    return blockers, warnings
+
+
+def _published_warnings(plan: _Plan) -> list[DesignationChangeWarning]:
+    warnings = []
+    for slot in plan.unmatched:
+        warnings.append(DesignationChangeWarning(
+            code="unmatched_published_block",
+            message=(f"{slot.subject} ({slot.group_code}): bloque publicado del docente saliente "
+                     f"({slot.weekday} {_clock(slot.start_time)}-{_clock(slot.end_time)}) que no corresponde "
+                     "a las designaciones cambiadas; se deja sin tocar."),
+        ))
+    reassigned = {entry.designation.id for entry in plan.published}
+    represented = {
+        _scope(slot.subject, slot.group_code, slot.semester, slot.activity_type)
+        for slot in plan.slots if slot.source_type == "published"
+    }
+    for item in plan.designations:
+        scope = _scope(item.subject, item.group_code, item.semester, legacy_activity(item))
+        if item.id not in reassigned and scope in represented:
+            warnings.append(DesignationChangeWarning(
+                code="published_schedule_source", designation_id=item.id,
+                message=(f"{_label(item)} se paga desde el horario publicado y el docente saliente no tiene bloques "
+                         "publicados de esa materia desde la fecha del cambio; el cambio no modifica la planilla."),
+            ))
+    return warnings
+
+
 def _payroll_checks(
     db: Session, plan: _Plan
 ) -> tuple[list[DesignationChangeBlocker], list[DesignationChangeRegeneration]]:
@@ -206,6 +403,8 @@ def _payroll_checks(
 class _Mutation:
     ended_designations: list[dict]
     created_designation_ids: list[int]
+    ended_assignments: list[dict]
+    created_assignment_ids: list[int]
 
 
 def _mutate(db: Session, plan: _Plan) -> _Mutation:
@@ -234,7 +433,44 @@ def _mutate(db: Session, plan: _Plan) -> _Mutation:
         ))
     db.add_all(created)
     db.flush()
-    return _Mutation(ended, [item.id for item in created])
+    ended_assignments, created_assignments = _cut_published(db, plan)
+    return _Mutation(ended, [item.id for item in created], ended_assignments, created_assignments)
+
+
+def _cut_published(db: Session, plan: _Plan) -> tuple[list[dict], list[int]]:
+    """End each outgoing assignment on D-1 and start the incoming teacher on D with the original end."""
+    ended: list[dict] = []
+    created: list[AcademicSchedulePublishedAssignment] = []
+    for entry in plan.published:
+        assignment, block = entry.assignment, entry.block
+        ended.append({
+            "id": assignment.id,
+            "effective_to": assignment.effective_to.isoformat() if assignment.effective_to else None,
+        })
+        # source_assignment_id is the draft assignment a row was published from (positive, unique per block).
+        # A row created here has no draft origin: use a negative value below every existing one so the
+        # (block, source) unique key never collides, also after several changes on the same block.
+        source_id = min([0, *(item.source_assignment_id for item in block.assignments)]) - 1
+        incoming = AcademicSchedulePublishedAssignment(
+            publication_block_id=block.id,
+            source_assignment_id=source_id,
+            teacher_ci=plan.incoming.ci,
+            teacher_name=plan.incoming.full_name,
+            effective_from=plan.effective_from,
+            effective_to=assignment.effective_to,
+        )
+        assignment.effective_to = plan.effective_from - timedelta(days=1)
+        block.assignments.append(incoming)
+        created.append(incoming)
+    db.flush()
+    return ended, [item.id for item in created]
+
+
+def _forget_simulation(db: Session, plan: _Plan) -> None:
+    """After the simulation savepoint is rolled back, drop what the session cached about the published rows."""
+    for entry in plan.published:
+        db.expire(entry.assignment)
+        db.expire(entry.block, ["assignments"])
 
 
 def _activities(plan: _Plan) -> set[str]:
@@ -246,44 +482,45 @@ def _hours(db: Session, plan: _Plan, teachers: set[str]) -> dict:
     return hours_by_teacher(db, plan.period, start, end, _activities(plan), teachers)
 
 
-def _published_warnings(db: Session, plan: _Plan) -> list[str]:
-    start, end = month_bounds(plan.effective_from.year, plan.effective_from.month)
-    warnings = []
-    for activity in sorted(_activities(plan)):
-        published = {
-            (s.subject.casefold().strip(), s.group_code.casefold().strip(), str(s.semester).casefold().strip())
-            for s in payroll_schedule_sources(
-                db, academic_period=plan.period, period_start=start, period_end=end, activity_kind=activity,
-            )
-            if s.source_kind == "published"
-        }
-        for item in plan.designations:
-            scope = (item.subject.casefold().strip(), item.group_code.casefold().strip(), str(item.semester).casefold().strip())
-            if scope in published:
-                warnings.append(
-                    f"{item.subject} ({item.group_code}) se paga desde el horario publicado: cambiá también el "
-                    "docente en el módulo de horarios para que la planilla lo refleje."
-                )
-    return warnings
+def _weekly_hours(db: Session, plan: _Plan) -> int:
+    workloads = effective_workloads(
+        db, academic_period=plan.period, target_date=plan.effective_from, teacher_ci=plan.incoming.ci
+    )
+    return sum(item.weekly_hours for item in workloads)
 
 
 def _evaluate(db: Session, request: DesignationChangeRequest) -> tuple[_Plan, DesignationChangePreview]:
     plan = _resolve(db, request)
     blockers = _designation_blockers(db, plan)
+    blockers.extend(_published_blockers(db, plan))
+    clashes, warnings = _incoming_checks(db, plan)
+    blockers.extend(clashes)
     payroll_blockers, regenerate = _payroll_checks(db, plan)
     blockers.extend(payroll_blockers)
     teachers = {item.teacher_ci for item in plan.designations} | {plan.incoming.ci}
     before = _hours(db, plan, teachers)
+    load_before = _weekly_hours(db, plan)
     if any(b.code in STRUCTURAL_BLOCKERS for b in blockers):
         after = dict(before)
+        load_after = load_before
     else:
         # Simulate the change with the real payroll source and discard it.
         savepoint = db.begin_nested()
         try:
             _mutate(db, plan)
             after = _hours(db, plan, teachers)
+            load_after = _weekly_hours(db, plan)
         finally:
             savepoint.rollback()
+            _forget_simulation(db, plan)
+    if load_after > WEEKLY_HOURS_THRESHOLD:
+        for item in plan.designations:
+            warnings.append(DesignationChangeWarning(
+                code="incoming_overload", designation_id=item.id,
+                message=(f"{_label(item)}: el docente entrante pasaría de {load_before} h a {load_after} h "
+                         f"semanales (límite {WEEKLY_HOURS_THRESHOLD} h)."),
+            ))
+    warnings.extend(_published_warnings(plan))
     keys = set(before) | set(after) | {(ci, activity) for ci in teachers for activity in _activities(plan)}
     items = [
         DesignationChangeItem(
@@ -294,11 +531,25 @@ def _evaluate(db: Session, request: DesignationChangeRequest) -> tuple[_Plan, De
         )
         for item in plan.designations
     ]
+    published_blocks = [
+        DesignationChangePublishedBlock(
+            published_assignment_id=entry.assignment.id, publication_id=entry.block.publication_id,
+            designation_id=entry.designation.id, weekday=entry.block.weekday,
+            start_time=entry.block.start_time, end_time=entry.block.end_time,
+            subject=entry.block.subject_name, group_code=entry.block.group_code, semester=str(entry.block.semester),
+            classroom_code=entry.block.classroom_code, activity_type=entry.block.activity_type,
+        )
+        for entry in plan.published
+    ]
     preview = DesignationChangePreview(
         can_apply=not blockers,
         items=items,
         blockers=blockers,
-        warnings=_published_warnings(db, plan),
+        warnings=warnings,
+        published_blocks=published_blocks,
+        incoming_load=DesignationChangeIncomingLoad(
+            hours_before=load_before, hours_after=load_after, threshold=WEEKLY_HOURS_THRESHOLD,
+        ),
         regenerate=regenerate,
         impact=DesignationChangeImpact(
             month=plan.effective_from.month, year=plan.effective_from.year,
@@ -330,13 +581,14 @@ def apply_change(db: Session, request: DesignationChangeRequest, user: User | No
         created_by=user.id if user else None,
         ended_designations=mutation.ended_designations,
         created_designation_ids=mutation.created_designation_ids,
-        ended_assignments=[],
-        created_assignment_ids=[],
+        ended_assignments=mutation.ended_assignments,
+        created_assignment_ids=mutation.created_assignment_ids,
     )
     return DesignationChangeResult(
         change_id=change.id,
         ended_designation_ids=[item["id"] for item in mutation.ended_designations],
         created_designation_ids=mutation.created_designation_ids,
+        reassigned_assignment_ids=mutation.created_assignment_ids,
         regenerate=preview.regenerate,
         impact=preview.impact,
     )
