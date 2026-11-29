@@ -95,6 +95,7 @@ class _Plan:
     slots: list[EffectiveScheduleSlot]
     published: list[_PublishedBlock]
     unmatched: list[EffectiveScheduleSlot]
+    names: dict[str, str]
 
     @property
     def outgoing_ci(self) -> str:
@@ -154,7 +155,11 @@ def _scan_published(
             unmatched.append(slot)
         else:
             published.append(_PublishedBlock(assignment, assignment.block, item))
-    return _Plan(period, day, incoming, designations, loaded, slots, published, unmatched)
+    names = {incoming.ci: incoming.full_name}
+    outgoing = db.get(Teacher, outgoing_ci)
+    if outgoing is not None:
+        names[outgoing_ci] = outgoing.full_name
+    return _Plan(period, day, incoming, designations, loaded, slots, published, unmatched, names)
 
 
 def _designation_blockers(db: Session, plan: _Plan) -> list[DesignationChangeBlocker]:
@@ -225,12 +230,29 @@ def _designation_blockers(db: Session, plan: _Plan) -> list[DesignationChangeBlo
     return blockers
 
 
+MONTHS = ("enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre",
+          "noviembre", "diciembre")
+WEEKDAYS = {"miercoles": "miércoles", "sabado": "sábado"}
+
+
 def _label(item: Designation) -> str:
     return f"{item.subject} ({item.group_code})"
 
 
 def _clock(value) -> str:
     return value.strftime("%H:%M")
+
+
+def _date_es(day: date) -> str:
+    return f"{day.day} de {MONTHS[day.month - 1]} de {day.year}"
+
+
+def _day_es(weekday: str) -> str:
+    return WEEKDAYS.get(weekday, weekday)
+
+
+def _name(plan: "_Plan", ci: str) -> str:
+    return plan.names.get(ci, ci)
 
 
 def _published_blockers(db: Session, plan: _Plan) -> list[DesignationChangeBlocker]:
@@ -241,8 +263,8 @@ def _published_blockers(db: Session, plan: _Plan) -> list[DesignationChangeBlock
         if assignment.effective_from >= day:
             blockers.append(DesignationChangeBlocker(
                 code="before_assignment_start", designation_id=item.id,
-                message=(f"{_label(item)}: el docente saliente empieza en el bloque publicado el "
-                         f"{assignment.effective_from.isoformat()}; el cambio debe ser posterior a esa fecha."),
+                message=(f"{_label(item)}: {_name(plan, plan.outgoing_ci)} empieza en el horario publicado el "
+                         f"{_date_es(assignment.effective_from)}; el cambio debe ser posterior a esa fecha."),
             ))
         regular = db.query(AttendanceRecord.date).filter(
             AttendanceRecord.published_schedule_assignment_id == assignment.id,
@@ -258,8 +280,8 @@ def _published_blockers(db: Session, plan: _Plan) -> list[DesignationChangeBlock
         if dates:
             blockers.append(DesignationChangeBlocker(
                 code="outgoing_attendance_after_change", designation_id=item.id, dates=dates,
-                message=(f"{_label(item)}: el docente saliente tiene asistencia registrada en el horario publicado "
-                         f"desde la fecha del cambio ({', '.join(d.isoformat() for d in dates)}). "
+                message=(f"{_label(item)}: {_name(plan, plan.outgoing_ci)} tiene asistencia registrada en el horario "
+                         f"publicado desde la fecha del cambio ({', '.join(_date_es(d) for d in dates)}). "
                          "Revisá la fecha del cambio."),
             ))
     blockers.extend(_future_publication_blockers(plan))
@@ -286,8 +308,8 @@ def _future_publication_blockers(plan: _Plan) -> list[DesignationChangeBlocker]:
         first = min(later, key=lambda publication: (publication.effective_from, publication.sequence, publication.id))
         blockers.append(DesignationChangeBlocker(
             code="future_publication",
-            message=(f"El horario publicado de {first.program.name} tiene una publicación vigente desde "
-                     f"{first.effective_from.isoformat()}, posterior a la fecha del cambio. Elegí una fecha desde "
+            message=(f"El horario publicado de {first.program.name} tiene una publicación vigente desde el "
+                     f"{_date_es(first.effective_from)}, posterior a la fecha del cambio. Elegí una fecha desde "
                      "esa publicación o publicá la corrección antes."),
         ))
     return blockers
@@ -303,14 +325,15 @@ def _incoming_checks(
     for entry in plan.published:
         block, item = entry.block, entry.designation
         weekday = canonical_weekday(block.weekday)
-        when = f"{weekday} {_clock(block.start_time)}-{_clock(block.end_time)}"
+        day_name = _day_es(weekday)
+        incoming = _name(plan, plan.incoming.ci)
         for slot in own:
             if slot.weekday == weekday and slot.start_time < block.end_time and block.start_time < slot.end_time:
                 blockers.append(DesignationChangeBlocker(
                     code="incoming_clash", designation_id=item.id,
-                    message=(f"{_label(item)}: el docente entrante ya tiene {slot.subject} · {slot.group_code} el "
-                             f"{weekday} de {_clock(slot.start_time)} a {_clock(slot.end_time)}, que se cruza con "
-                             f"este bloque ({when})."),
+                    message=(f"{_label(item)}: {incoming} ya da {slot.subject} · {slot.group_code} el {day_name} "
+                             f"de {_clock(slot.start_time)} a {_clock(slot.end_time)}, en un horario que se cruza "
+                             f"con esta clase ({_clock(block.start_time)} a {_clock(block.end_time)})."),
                 ))
         covered = db.query(TeacherAvailability.id).filter(
             TeacherAvailability.teacher_ci == plan.incoming.ci,
@@ -323,8 +346,8 @@ def _incoming_checks(
         if covered is None:
             warnings.append(DesignationChangeWarning(
                 code="incoming_unavailable", designation_id=item.id,
-                message=(f"{_label(item)}: el docente entrante no tiene disponibilidad activa que cubra "
-                         f"el bloque del {when}."),
+                message=(f"{_label(item)}: {incoming} no tiene cargada disponibilidad para el {day_name} "
+                         f"de {_clock(block.start_time)} a {_clock(block.end_time)}."),
             ))
     return blockers, warnings
 
@@ -334,9 +357,9 @@ def _published_warnings(plan: _Plan) -> list[DesignationChangeWarning]:
     for slot in plan.unmatched:
         warnings.append(DesignationChangeWarning(
             code="unmatched_published_block",
-            message=(f"{slot.subject} ({slot.group_code}): bloque publicado del docente saliente "
-                     f"({slot.weekday} {_clock(slot.start_time)}-{_clock(slot.end_time)}) que no corresponde "
-                     "a las designaciones cambiadas; se deja sin tocar."),
+            message=(f"{slot.subject} ({slot.group_code}): {_name(plan, plan.outgoing_ci)} da esta clase el "
+                     f"{_day_es(slot.weekday)} de {_clock(slot.start_time)} a {_clock(slot.end_time)}, pero no está "
+                     f"entre las designaciones que cambian; sigue a cargo de {_name(plan, plan.outgoing_ci)}."),
         ))
     reassigned = {entry.designation.id for entry in plan.published}
     represented = {
@@ -348,8 +371,9 @@ def _published_warnings(plan: _Plan) -> list[DesignationChangeWarning]:
         if item.id not in reassigned and scope in represented:
             warnings.append(DesignationChangeWarning(
                 code="published_schedule_source", designation_id=item.id,
-                message=(f"{_label(item)} se paga desde el horario publicado y el docente saliente no tiene bloques "
-                         "publicados de esa materia desde la fecha del cambio; el cambio no modifica la planilla."),
+                message=(f"{_label(item)} se paga según el horario publicado y {_name(plan, plan.outgoing_ci)} no "
+                         "tiene clases publicadas de esta materia desde la fecha del cambio, así que el cambio no "
+                         "modifica la planilla."),
             ))
     return warnings
 
@@ -517,8 +541,8 @@ def _evaluate(db: Session, request: DesignationChangeRequest) -> tuple[_Plan, De
         for item in plan.designations:
             warnings.append(DesignationChangeWarning(
                 code="incoming_overload", designation_id=item.id,
-                message=(f"{_label(item)}: el docente entrante pasaría de {load_before} h a {load_after} h "
-                         f"semanales (límite {WEEKLY_HOURS_THRESHOLD} h)."),
+                message=(f"{_label(item)}: {_name(plan, plan.incoming.ci)} pasaría de {load_before} h a "
+                         f"{load_after} h por semana (el máximo recomendado es {WEEKLY_HOURS_THRESHOLD} h)."),
             ))
     warnings.extend(_published_warnings(plan))
     keys = set(before) | set(after) | {(ci, activity) for ci in teachers for activity in _activities(plan)}

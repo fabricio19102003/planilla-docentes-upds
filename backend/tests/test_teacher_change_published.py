@@ -274,8 +274,8 @@ def test_only_blocks_of_the_changed_designations_are_reassigned(client, db_sessi
     assert [item["subject"] for item in preview["published_blocks"]] == ["Publication Subject"]
     assert preview["warnings"] == [{
         "code": "unmatched_published_block", "designation_id": None,
-        "message": "Subject OTH (OTH): bloque publicado del docente saliente (martes 08:00-09:00) que no "
-                   "corresponde a las designaciones cambiadas; se deja sin tocar.",
+        "message": "Subject OTH (OTH): Publication Teacher da esta clase el martes de 08:00 a 09:00, pero no está "
+                   "entre las designaciones que cambian; sigue a cargo de Publication Teacher.",
     }]
     assert preview["can_apply"] is True
     assert s.apply().status_code == 201
@@ -318,8 +318,8 @@ def test_designation_paid_from_a_publication_without_blocks_of_the_outgoing_teac
     assert preview["published_blocks"] == []
     assert preview["warnings"] == [{
         "code": "published_schedule_source", "designation_id": foreign.id,
-        "message": "Publication Subject (A) se paga desde el horario publicado y el docente saliente no tiene "
-                   "bloques publicados de esa materia desde la fecha del cambio; el cambio no modifica la planilla.",
+        "message": "Publication Subject (A) se paga según el horario publicado y Third Teacher no tiene clases "
+                   "publicadas de esta materia desde la fecha del cambio, así que el cambio no modifica la planilla.",
     }]
 
 
@@ -335,7 +335,7 @@ def test_future_publication_blocks_and_names_it(client, db_session):
     blocker = s.assert_refused("future_publication")
     assert blocker["designation_id"] is None
     assert blocker["message"] == (
-        "El horario publicado de Publication Program tiene una publicación vigente desde 2027-04-01, "
+        "El horario publicado de Publication Program tiene una publicación vigente desde el 1 de abril de 2027, "
         "posterior a la fecha del cambio. Elegí una fecha desde esa publicación o publicá la corrección antes."
     )
 
@@ -356,7 +356,7 @@ def test_assignment_starting_on_the_change_date_is_refused(client, db_session):
     blocker = s.assert_refused("before_assignment_start")
     assert blocker["designation_id"] == s.designation.id
     assert blocker["message"] == (
-        "Publication Subject (A): el docente saliente empieza en el bloque publicado el 2027-03-15; "
+        "Publication Subject (A): Publication Teacher empieza en el horario publicado el 15 de marzo de 2027; "
         "el cambio debe ser posterior a esa fecha."
     )
 
@@ -370,8 +370,8 @@ def test_incoming_teacher_clash_blocks_and_names_the_clashing_class(client, db_s
     blocker = s.assert_refused("incoming_clash")
     assert blocker["designation_id"] == s.designation.id
     assert blocker["message"] == (
-        "Publication Subject (A): el docente entrante ya tiene Subject CLS · CLS el lunes de 08:30 a 09:30, "
-        "que se cruza con este bloque (lunes 08:00-09:00)."
+        "Publication Subject (A): Replacement Teacher ya da Subject CLS · CLS el lunes de 08:30 a 09:30, "
+        "en un horario que se cruza con esta clase (08:00 a 09:00)."
     )
 
 
@@ -392,8 +392,8 @@ def test_incoming_teacher_without_availability_is_a_warning(client, db_session):
     assert preview["can_apply"] is True
     assert preview["warnings"] == [{
         "code": "incoming_unavailable", "designation_id": s.designation.id,
-        "message": "Publication Subject (A): el docente entrante no tiene disponibilidad activa que cubra "
-                   "el bloque del lunes 08:00-09:00.",
+        "message": "Publication Subject (A): Replacement Teacher no tiene cargada disponibilidad para el lunes "
+                   "de 08:00 a 09:00.",
     }]
     assert s.apply().status_code == 201
 
@@ -407,8 +407,8 @@ def test_incoming_load_above_the_threshold_is_a_warning_with_hours(client, db_se
     assert preview["incoming_load"] == {"hours_before": 40, "hours_after": 41, "threshold": 40}
     assert preview["warnings"] == [{
         "code": "incoming_overload", "designation_id": s.designation.id,
-        "message": "Publication Subject (A): el docente entrante pasaría de 40 h a 41 h semanales "
-                   "(límite 40 h).",
+        "message": "Publication Subject (A): Replacement Teacher pasaría de 40 h a 41 h por semana "
+                   "(el máximo recomendado es 40 h).",
     }]
 
 
