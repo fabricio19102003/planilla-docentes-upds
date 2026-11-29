@@ -141,6 +141,39 @@ def test_approved_payroll_from_the_change_date_blocks_the_undo_until_it_is_rejec
     assert _undo(client, applied["change_id"]).status_code == 200
 
 
+def _generated(db, month, year):
+    payroll = PlanillaOutput(month=month, year=year, file_path="x.xlsx", total_teachers=1, total_hours=8,
+                             total_payment=560, status="generated")
+    db.add(payroll)
+    db.flush()
+    return payroll
+
+
+def test_undo_lists_the_generated_payrolls_to_regenerate(client, seeded):
+    old = _designation(seeded)
+    applied = _apply_legacy(client, old.id)
+    _generated(seeded, 4, 2026)  # ends before the change date: not affected
+    _generated(seeded, 5, 2026)
+    seeded.add(PracticePlanillaOutput(month=5, year=2026, file_path="p.xlsx", total_teachers=1,
+                                      total_hours=8, total_payment=400, status="generated"))
+    seeded.flush()
+    assert [item["regenerate"] for item in _history(client, LEGACY_PERIOD)] == [[]]
+
+    response = _undo(client, applied["change_id"])
+
+    assert response.status_code == 200, response.text
+    assert response.json()["regenerate"] == [{"planilla": "regular", "month": 5, "year": 2026, "status": "generated"}]
+    assert [item["regenerate"] for item in _history(client, LEGACY_PERIOD)] == [[]]
+
+
+def test_undo_without_generated_payrolls_lists_nothing_to_regenerate(client, seeded):
+    old = _designation(seeded)
+    applied = _apply_legacy(client, old.id)
+    response = _undo(client, applied["change_id"])
+    assert response.status_code == 200, response.text
+    assert response.json()["regenerate"] == []
+
+
 def test_practice_payroll_and_earlier_months_are_judged_by_the_change_date(client, seeded):
     theory = _designation(seeded)
     practice = _designation(seeded, subject="Clinica", group="P-1", kind="practice", weekday="martes")
@@ -311,6 +344,19 @@ def test_undo_restores_the_published_assignments_and_the_payroll_split(client, d
     log = db_session.query(ActivityLog).filter(ActivityLog.action == "teacher_change_undo").one()
     assert log.details["restored_assignment_ids"] == [s.assignment.id]
     assert log.details["deleted_assignment_ids"] == [created_assignment]
+
+
+def test_undo_of_a_published_change_lists_the_generated_payroll_to_regenerate(client, db_session):
+    s = Scenario(client, db_session)
+    applied = s.apply()
+    assert applied.status_code == 201, applied.text
+    _generated(db_session, 3, 2027)
+    _generated(db_session, 2, 2027)  # ends before the change date
+
+    response = _undo(client, applied.json()["change_id"])
+
+    assert response.status_code == 200, response.text
+    assert response.json()["regenerate"] == [{"planilla": "regular", "month": 3, "year": 2027, "status": "generated"}]
 
 
 def test_incoming_attendance_on_the_created_published_assignment_blocks_the_undo(client, db_session):

@@ -186,13 +186,13 @@ def _designation_blockers(db: Session, plan: _Plan) -> list[DesignationChangeBlo
         if item.contract_start_date and day <= item.contract_start_date:
             blockers.append(DesignationChangeBlocker(
                 code="before_contract_start", designation_id=item.id,
-                message=(f"{label}: la designación empieza el {item.contract_start_date.isoformat()}; "
+                message=(f"{label}: la designación empieza el {_date_es(item.contract_start_date)}; "
                          "el cambio debe ser posterior a esa fecha."),
             ))
         if item.contract_end_date and day > item.contract_end_date:
             blockers.append(DesignationChangeBlocker(
                 code="after_contract_end", designation_id=item.id,
-                message=f"{label}: la designación terminó el {item.contract_end_date.isoformat()}.",
+                message=f"{label}: la designación terminó el {_date_es(item.contract_end_date)}.",
             ))
         duplicate = (
             db.query(Designation.id)
@@ -235,7 +235,7 @@ def _designation_blockers(db: Session, plan: _Plan) -> list[DesignationChangeBlo
             blockers.append(DesignationChangeBlocker(
                 code="outgoing_attendance_after_change", designation_id=item.id, dates=dates,
                 message=(f"{label}: el docente saliente tiene asistencia registrada desde la fecha del cambio "
-                         f"({', '.join(d.isoformat() for d in dates)}). Revisá la fecha del cambio."),
+                         f"({', '.join(_date_es(d) for d in dates)}). Revisá la fecha del cambio."),
             ))
     return blockers
 
@@ -655,24 +655,27 @@ def _month_label(month: int, year: int) -> str:
     return f"{MONTHS[month - 1]} {year}"
 
 
-def _undo_blockers(db: Session, change: TeacherChange) -> list[DesignationChangeBlocker]:
-    if change.status == "reverted":
-        return [DesignationChangeBlocker(code="already_reverted", message=ALREADY_REVERTED)]
-    day = change.effective_from
-    cut = day - timedelta(days=1)
-    ended_ids = [item["id"] for item in change.ended_designations]
-    created_ids = list(change.created_designation_ids)
-    ended_assignment_ids = [item["id"] for item in change.ended_assignments]
-    created_assignment_ids = list(change.created_assignment_ids)
-    blockers: list[DesignationChangeBlocker] = []
-
-    # Payroll and billing from the change date onwards, judged like the apply does.
-    designations = db.query(Designation).filter(Designation.id.in_(ended_ids + created_ids)).all() if (
-        ended_ids or created_ids) else []
-    kinds = {_kind(item) for item in designations}
+def _touched_rows(
+    db: Session, change: TeacherChange
+) -> tuple[list[Designation], list[AcademicSchedulePublishedAssignment]]:
+    """Designations and published assignments the change ended or created, as they are now."""
+    designation_ids = [item["id"] for item in change.ended_designations] + list(change.created_designation_ids)
+    assignment_ids = [item["id"] for item in change.ended_assignments] + list(change.created_assignment_ids)
+    designations = db.query(Designation).filter(Designation.id.in_(designation_ids)).all() if designation_ids else []
     assignments = db.query(AcademicSchedulePublishedAssignment).filter(
-        AcademicSchedulePublishedAssignment.id.in_(ended_assignment_ids + created_assignment_ids)
-    ).all() if (ended_assignment_ids or created_assignment_ids) else []
+        AcademicSchedulePublishedAssignment.id.in_(assignment_ids)
+    ).all() if assignment_ids else []
+    return designations, assignments
+
+
+def _undo_payroll_scan(
+    db: Session,
+    change: TeacherChange,
+    designations: list[Designation],
+    assignments: list[AcademicSchedulePublishedAssignment],
+) -> list[tuple[str, str, int, int, str]]:
+    """Payrolls and billing the change affected, from its date to the last day it touched."""
+    kinds = {_kind(item) for item in designations}
     kinds |= {"practice" if item.block.activity_type == "practice" else "regular" for item in assignments}
     ends = [
         date.fromisoformat(item["contract_end_date"]) if item["contract_end_date"] else None
@@ -682,7 +685,21 @@ def _undo_blockers(db: Session, change: TeacherChange) -> list[DesignationChange
         for item in change.ended_assignments
     ]
     last_day = None if any(end is None for end in ends) else max(ends)
-    for event, kind, month, year, _status in _payroll_scan(db, day, sorted(kinds), last_day):
+    return _payroll_scan(db, change.effective_from, sorted(kinds), last_day)
+
+
+def _undo_blockers(db: Session, change: TeacherChange) -> list[DesignationChangeBlocker]:
+    if change.status == "reverted":
+        return [DesignationChangeBlocker(code="already_reverted", message=ALREADY_REVERTED)]
+    day = change.effective_from
+    cut = day - timedelta(days=1)
+    created_ids = list(change.created_designation_ids)
+    created_assignment_ids = list(change.created_assignment_ids)
+    blockers: list[DesignationChangeBlocker] = []
+
+    # Payroll and billing from the change date onwards, judged like the apply does.
+    designations, assignments = _touched_rows(db, change)
+    for event, kind, month, year, _status in _undo_payroll_scan(db, change, designations, assignments):
         if event == "approved":
             blockers.append(DesignationChangeBlocker(
                 code="payroll_approved",
@@ -786,6 +803,12 @@ def undo_change(db: Session, change_id: int, user: User | None = None) -> tuple[
     blockers = _undo_blockers(db, change)
     if blockers:
         raise DesignationUndoBlocked(blockers)
+    # Read before the rows go away: the scan depends on which kinds of payroll the change touched.
+    regenerate = [
+        DesignationChangeRegeneration(planilla=kind, month=month, year=year, status=status)
+        for event, kind, month, year, status in _undo_payroll_scan(db, change, *_touched_rows(db, change))
+        if event == "regenerate"
+    ]
 
     # Published rows first: the created assignments go away, then the cut ones are open again.
     for assignment_id in change.created_assignment_ids:
@@ -815,4 +838,5 @@ def undo_change(db: Session, change_id: int, user: User | None = None) -> tuple[
         "deleted_assignment_ids": list(change.created_assignment_ids),
     }
     item = teacher_change_history_service.describe(db, [change], lambda row: _undo_blockers(db, row))[0]
+    item.regenerate = regenerate
     return item, details
