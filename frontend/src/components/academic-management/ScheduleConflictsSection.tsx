@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { CalendarClock, TriangleAlert } from 'lucide-react'
+import { useSearchParams } from 'react-router-dom'
 
 import { useScheduleConflicts } from '@/api/hooks/useScheduleConflicts'
 import { useScheduleDrafts } from '@/api/hooks/useSchedulePlanner'
@@ -106,9 +107,14 @@ function FreeSlots({ report }: { report: ScheduleConflictsReport }) {
 }
 
 export function ScheduleConflictsSection() {
-  const [period, setPeriod] = useState('II/2026')
-  const [source, setSource] = useState<'current' | 'draft'>('current')
-  const [draftId, setDraftId] = useState<number | null>(null)
+  // The planner links here with ?source=draft&draft=<id>&period=<period>.
+  const [searchParams] = useSearchParams()
+  const [period, setPeriod] = useState(() => searchParams.get('period') || 'II/2026')
+  const [source, setSource] = useState<'current' | 'draft'>(() => {
+    const requested = searchParams.get('source')
+    return requested === 'draft' || requested === 'current' ? requested : 'current'
+  })
+  const [draftId, setDraftId] = useState<number | null>(() => Number(searchParams.get('draft')) || null)
   const [date, setDate] = useState(getTodayInBolivia())
   const [threshold, setThreshold] = useState(40)
   const drafts = useScheduleDrafts()
