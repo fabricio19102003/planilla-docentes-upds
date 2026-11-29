@@ -2,14 +2,17 @@
 
 from __future__ import annotations
 
-from datetime import date, timedelta
+from datetime import date
+from typing import Callable
 
 from sqlalchemy.orm import Session
 
 from app.models.teacher import Teacher
 from app.models.teacher_change import TeacherChange
 from app.models.user import User
-from app.schemas.designation_change import TeacherChangeHistoryItem
+from app.schemas.designation_change import DesignationChangeBlocker, TeacherChangeHistoryItem
+
+UndoCheck = Callable[[TeacherChange], list[DesignationChangeBlocker]]
 
 
 def record_change(
@@ -48,7 +51,9 @@ def record_change(
     return change
 
 
-def _item(change: TeacherChange, names: dict[str, str], users: dict[int, str]) -> TeacherChangeHistoryItem:
+def _item(
+    change: TeacherChange, names: dict[str, str], users: dict[int, str], blockers: list[DesignationChangeBlocker]
+) -> TeacherChangeHistoryItem:
     return TeacherChangeHistoryItem(
         id=change.id,
         created_at=change.created_at,
@@ -66,20 +71,25 @@ def _item(change: TeacherChange, names: dict[str, str], users: dict[int, str]) -
         block_count=len(change.ended_assignments),
         status=change.status,
         reverted_at=change.reverted_at,
-        can_undo=change.status == "applied",
-        undo_blocked_reason=None,
+        can_undo=not blockers,
+        undo_blocked_reason=blockers[0].message if blockers else None,
     )
 
 
-def list_history(db: Session, academic_period: str) -> list[TeacherChangeHistoryItem]:
+def describe(db: Session, changes: list[TeacherChange], undo_check: UndoCheck) -> list[TeacherChangeHistoryItem]:
+    """History items for ``changes`` in the given order; ``undo_check`` lists what refuses each undo."""
+    cis = {ci for change in changes for ci in (change.outgoing_teacher_ci, change.incoming_teacher_ci)}
+    names = dict(db.query(Teacher.ci, Teacher.full_name).filter(Teacher.ci.in_(cis)).all()) if cis else {}
+    user_ids = {change.created_by for change in changes if change.created_by is not None}
+    users = dict(db.query(User.id, User.full_name).filter(User.id.in_(user_ids)).all()) if user_ids else {}
+    return [_item(change, names, users, undo_check(change)) for change in changes]
+
+
+def list_history(db: Session, academic_period: str, undo_check: UndoCheck) -> list[TeacherChangeHistoryItem]:
     changes = (
         db.query(TeacherChange)
         .filter(TeacherChange.academic_period == academic_period)
         .order_by(TeacherChange.created_at.desc(), TeacherChange.id.desc())
         .all()
     )
-    cis = {ci for change in changes for ci in (change.outgoing_teacher_ci, change.incoming_teacher_ci)}
-    names = {ci: name for ci, name in db.query(Teacher.ci, Teacher.full_name).filter(Teacher.ci.in_(cis))} if cis else {}
-    user_ids = {change.created_by for change in changes if change.created_by is not None}
-    users = {uid: name for uid, name in db.query(User.id, User.full_name).filter(User.id.in_(user_ids))} if user_ids else {}
-    return [_item(change, names, users) for change in changes]
+    return describe(db, changes, undo_check)

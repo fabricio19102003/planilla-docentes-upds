@@ -14,7 +14,7 @@ from tests.test_designation_teacher_change import (  # noqa: F401
 HISTORY_KEYS = {
     "id", "created_at", "created_by_name", "academic_period", "effective_from", "outgoing_teacher_ci",
     "outgoing_teacher_name", "incoming_teacher_ci", "incoming_teacher_name", "scope", "reason", "note",
-    "designation_count", "block_count", "status", "reverted_at", "can_undo", "undo_blocked_reason",
+    "designation_count", "block_count", "status", "reverted_at", "can_undo", "undo_blocked_reason", "regenerate",
 }
 
 
@@ -93,6 +93,7 @@ def test_apply_records_the_change_and_lists_it(client, seeded):
     assert len(history) == 1
     item = history[0]
     assert set(item) == HISTORY_KEYS
+    assert item["regenerate"] == []
     assert item["id"] == result["change_id"]
     assert item["created_by_name"] == "Test Admin"
     assert item["created_at"]

@@ -3,6 +3,7 @@ import type {
   DesignationChangeHistoryItem,
   DesignationChangeIncomingLoad,
   DesignationChangeItem,
+  DesignationChangeRegeneration,
   DesignationChangeTeacherImpact,
   DesignationChangeWarning,
   TeacherChangeReason,
@@ -158,6 +159,34 @@ const CHECK_KIND: Record<string, string> = {
   incoming_overload: 'Carga semanal',
   future_publication: 'Publicación futura',
   unmatched_published_block: 'Bloque publicado sin designación',
+  published_schedule_source: 'Horario publicado',
+  before_assignment_start: 'Clase recién asignada',
+  before_contract_start: 'Antes del contrato',
+  after_contract_end: 'Después del contrato',
+  incoming_has_designation: 'El entrante ya la tiene',
+  outgoing_attendance_after_change: 'Asistencia del saliente',
+  payroll_approved: 'Planilla aprobada',
+  billing_published: 'Facturación publicada',
+  same_teacher: 'Mismo docente',
+}
+
+const BLOCKER_HINT: Record<string, string> = {
+  incoming_clash: 'Elegí «Solo una» para dejar afuera la designación que choca, o liberá ese horario del docente entrante en el Planificador.',
+  incoming_has_designation: 'Elegí «Solo una» para dejar afuera la designación que el entrante ya tiene.',
+  payroll_approved: 'Elegí una fecha de cambio posterior al último mes con planilla aprobada o facturación publicada.',
+  billing_published: 'Elegí una fecha de cambio posterior al último mes con planilla aprobada o facturación publicada.',
+  future_publication: 'Hay un horario publicado que empieza después de esa fecha: revisalo en el Planificador o elegí una fecha posterior a su inicio.',
+  outgoing_attendance_after_change: 'Elegí como fecha del cambio el día siguiente a la última clase que dio el docente saliente.',
+  before_contract_start: 'Elegí una fecha dentro del contrato de la designación, o dejala afuera con «Solo una».',
+  after_contract_end: 'Elegí una fecha dentro del contrato de la designación, o dejala afuera con «Solo una».',
+  before_assignment_start: 'Elegí una fecha posterior al inicio de esa clase en el horario publicado.',
+  same_teacher: 'Elegí un docente entrante distinto del saliente.',
+}
+const GENERIC_HINT = 'Revisá el motivo de cada bloqueo y corregí los datos del cambio.'
+
+/** What the admin can do about the blockers of a preview, one sentence per kind of problem. */
+export function blockerHints(blockers: Pick<DesignationChangeBlocker, 'code'>[]) {
+  return [...new Set(blockers.map((item) => BLOCKER_HINT[item.code] ?? GENERIC_HINT))]
 }
 
 /** Short name of a check code, shown before its message. */
@@ -297,7 +326,8 @@ export function historySummary(item: Pick<DesignationChangeHistoryItem, 'designa
 export function undoText(item: Pick<DesignationChangeHistoryItem, 'status' | 'can_undo' | 'undo_blocked_reason'>) {
   if (item.can_undo) return UNDO_RULE
   if (item.status === 'reverted') return item.undo_blocked_reason || 'Ya se revirtió.'
-  return item.undo_blocked_reason ? `No se puede deshacer. ${item.undo_blocked_reason}` : 'No se puede deshacer.'
+  // The server reason is already a full sentence ("No se puede deshacer: …").
+  return item.undo_blocked_reason ?? 'No se puede deshacer.'
 }
 
 const WEEKDAY_LABEL: Record<string, string> = {
@@ -336,7 +366,24 @@ export function consequenceText(input: {
   return `Desde el ${formatDmy(input.effectiveFrom)}, ${input.incomingName} dará ${subjects} y cobrará esas horas. ${input.outgoingName} cobra hasta el ${formatDmy(outgoingUntil(input.effectiveFrom))}.`
 }
 
+export const PLANILLA_LABEL = { regular: 'teoría', practice: 'práctica' } as const
+
+/** The payrolls to rebuild as one sentence ("Regenerá la planilla de teoría de diciembre 2026."), '' when there are none. */
+export function regenerateSentence(items: Array<Pick<DesignationChangeRegeneration, 'planilla' | 'month' | 'year'>>) {
+  if (!items.length) return ''
+  const names = items.map((item) => `la planilla de ${PLANILLA_LABEL[item.planilla]} de ${monthLabel(`${item.year}-${String(item.month).padStart(2, '0')}-01`)}`)
+  return `Regenerá ${joinList(names)}.`
+}
+
 /** The undo rule in plain words, with the month and date of this change. */
 export function undoHelp(incomingName: string, effectiveFrom: string) {
   return `Podés deshacerlo hasta que se apruebe la planilla de ${monthLabel(effectiveFrom)} o se publique su facturación, y mientras ${incomingName} no tenga asistencia registrada desde el ${formatDmy(effectiveFrom)}. Si ya no se puede, vas a ver el motivo.`
+}
+
+/** Why the server refused an undo: its reasons only, since the dialog title already says it failed. */
+export function undoRefusalText(error: unknown, fallback: string) {
+  const detail = (error as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail
+  const blockers = (detail as { blockers?: { message?: unknown }[] } | undefined)?.blockers
+  const reasons = Array.isArray(blockers) ? blockers.map((item) => String(item?.message ?? '')).filter(Boolean) : []
+  return reasons.length ? reasons.join(' ') : apiErrorText(error, fallback)
 }

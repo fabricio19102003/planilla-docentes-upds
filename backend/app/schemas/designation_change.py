@@ -170,3 +170,5 @@ class TeacherChangeHistoryItem(BaseModel):
     reverted_at: datetime | None
     can_undo: bool
     undo_blocked_reason: str | None
+    # Filled only by the undo response: generated payrolls the undone change had affected.
+    regenerate: list[DesignationChangeRegeneration] = []

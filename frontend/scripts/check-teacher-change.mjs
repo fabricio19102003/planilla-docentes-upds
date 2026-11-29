@@ -30,12 +30,16 @@ import {
   plural,
   reasonError,
   reasonLabel,
+  regenerateSentence,
   reviewProblems,
   rowCheck,
   timeRange,
   undoHelp,
   undoText,
   weekdayLabel,
+  blockerHints,
+  checkKind,
+  undoRefusalText,
 } from '../src/lib/teacherChangeState.ts'
 
 const root = resolve(import.meta.dirname, '..')
@@ -209,7 +213,7 @@ test('success state and history offer undo with the server reason shown on refus
   const history = read(`${partsDir}/ChangeHistory.tsx`)
   const undo = read(`${partsDir}/UndoChangeDialog.tsx`)
   assert.match(undo, /useUndoTeacherChange\(\)/)
-  assert.match(undo, /apiErrorText\(/)
+  assert.match(undo, /undoRefusalText\(/)
   assert.ok(undo.includes('¿Deshacer el cambio'))
   assert.match(applied, /<UndoChangeDialog/)
   assert.match(applied, /change_id/)
@@ -293,7 +297,8 @@ test('history labels, filters and undo text come from the server fields', () => 
   assert.equal(historySummary(applied), '1 designación · 2 bloques')
   assert.equal(historySummary(blocked), '3 designaciones · 0 bloques')
   assert.equal(undoText(applied), UNDO_RULE)
-  assert.equal(undoText(blocked), 'No se puede deshacer. La planilla de octubre 2026 ya está aprobada.')
+  // The server reason already reads as a full sentence: it is shown as is, never prefixed again.
+  assert.equal(undoText({ ...blocked, undo_blocked_reason: 'No se puede deshacer: la planilla de teoría de octubre 2026 ya está aprobada.' }), 'No se puede deshacer: la planilla de teoría de octubre 2026 ya está aprobada.')
   assert.equal(undoText(reverted), 'Ya se revirtió.')
   assert.equal(undoText({ ...reverted, undo_blocked_reason: 'Revertido el 15/10/2026.' }), 'Revertido el 15/10/2026.')
   assert.equal(undoText({ ...blocked, undo_blocked_reason: null }), 'No se puede deshacer.')
@@ -341,6 +346,26 @@ test('plain-language texts say what changes, for whom and when it can be undone'
   )
 })
 
+test('after an undo the admin is told which payrolls to regenerate, or nothing when there are none', () => {
+  const item = (planilla, month, year) => ({ planilla, month, year, status: 'generated' })
+  assert.equal(regenerateSentence([]), '')
+  assert.equal(regenerateSentence([item('regular', 12, 2026)]), 'Regenerá la planilla de teoría de diciembre 2026.')
+  assert.equal(
+    regenerateSentence([item('regular', 12, 2026), item('practice', 1, 2027)]),
+    'Regenerá la planilla de teoría de diciembre 2026 y la planilla de práctica de enero 2027.',
+  )
+  assert.equal(
+    regenerateSentence([item('regular', 11, 2026), item('regular', 12, 2026), item('practice', 12, 2026)]),
+    'Regenerá la planilla de teoría de noviembre 2026, la planilla de teoría de diciembre 2026 y la planilla de práctica de diciembre 2026.',
+  )
+  const dialog = read(`${partsDir}/UndoChangeDialog.tsx`)
+  const applied = read(`${partsDir}/AppliedResult.tsx`)
+  assert.match(dialog, /regenerateSentence\(/)
+  assert.match(applied, /regenerateSentence\(/)
+  assert.ok(!dialog.includes('Después regenerá las planillas afectadas'))
+  assert.ok(!applied.includes('Regenerá las planillas afectadas'))
+})
+
 test('screens speak plainly: no internal codes or ids reach the user', () => {
   for (const code of ['incoming_clash', 'incoming_unavailable', 'incoming_overload', 'future_publication', 'unmatched_published_block', 'change_id', 'designation_id']) {
     const shown = [...wizard.matchAll(/>[^<>{}]*</g)].map((match) => match[0]).join(' ')
@@ -360,4 +385,45 @@ test('error text also reads a message and blockers sent without the detail wrapp
   )
   assert.equal(apiErrorText(error({ message: 'Solo el mensaje.' }), 'x'), 'Solo el mensaje.')
   assert.equal(apiErrorText(error({}), 'Fallback.'), 'Fallback.')
+})
+
+test('blocker advice depends on what blocks the change, said once per kind', () => {
+  const b = (code) => ({ code, message: 'x', designation_id: null, dates: [] })
+  assert.deepEqual(blockerHints([b('incoming_clash'), b('incoming_clash')]), [
+    'Elegí «Solo una» para dejar afuera la designación que choca, o liberá ese horario del docente entrante en el Planificador.',
+  ])
+  assert.deepEqual(blockerHints([b('payroll_approved'), b('billing_published')]), [
+    'Elegí una fecha de cambio posterior al último mes con planilla aprobada o facturación publicada.',
+  ])
+  assert.deepEqual(blockerHints([b('future_publication')]), [
+    'Hay un horario publicado que empieza después de esa fecha: revisalo en el Planificador o elegí una fecha posterior a su inicio.',
+  ])
+  assert.deepEqual(blockerHints([b('outgoing_attendance_after_change')]), [
+    'Elegí como fecha del cambio el día siguiente a la última clase que dio el docente saliente.',
+  ])
+  assert.deepEqual(blockerHints([b('same_teacher')]), ['Elegí un docente entrante distinto del saliente.'])
+  assert.deepEqual(blockerHints([b('something_new')]), ['Revisá el motivo de cada bloqueo y corregí los datos del cambio.'])
+  assert.deepEqual(blockerHints([]), [])
+})
+
+test('every check code has a plain-language name', () => {
+  for (const code of ['incoming_clash', 'incoming_unavailable', 'incoming_overload', 'future_publication', 'unmatched_published_block',
+    'published_schedule_source', 'before_assignment_start', 'before_contract_start', 'after_contract_end', 'incoming_has_designation',
+    'outgoing_attendance_after_change', 'payroll_approved', 'billing_published', 'same_teacher']) {
+    assert.notEqual(checkKind(code), 'Observación', code)
+  }
+  assert.equal(checkKind('payroll_approved'), 'Planilla aprobada')
+})
+
+test('an undo refusal shows only the reasons, without repeating the title', () => {
+  const error = { response: { data: { detail: { message: 'El cambio de docente no se puede deshacer.', blockers: [
+    { code: 'payroll_approved', message: 'No se puede deshacer: la planilla de teoría de abril 2027 ya está aprobada.' },
+  ] } } } }
+  assert.equal(undoRefusalText(error, 'x'), 'No se puede deshacer: la planilla de teoría de abril 2027 ya está aprobada.')
+  assert.equal(undoRefusalText({ response: { data: { detail: 'Otro error.' } } }, 'x'), 'Otro error.')
+  assert.equal(undoRefusalText(new Error('net'), 'No se pudo deshacer el cambio.'), 'No se pudo deshacer el cambio.')
+  const sheet = read('src/components/academic-management/teacher-change/ReviewSheet.tsx')
+  assert.match(sheet, /blockerHints\(/)
+  assert.doesNotMatch(sheet, /liberá el bloque en el Planificador/)
+  assert.match(read('src/components/academic-management/teacher-change/UndoChangeDialog.tsx'), /undoRefusalText\(/)
 })
