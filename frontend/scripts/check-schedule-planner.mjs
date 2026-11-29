@@ -216,3 +216,9 @@ test('the planner uses the Bolivia date and wires clashes and block layout', () 
 test('block mutations refresh the clash report', () => {
   assert.match(hooks, /'schedule-conflicts'/)
 })
+
+test('planner copy uses voseo and no usted forms', () => {
+  assert.doesNotMatch(page, /\b(Organice|Revise|Seleccione|Arrastre|Complete|Defina|Escriba|Elija|Indique|Use|Presione|Intente)\b/)
+  assert.doesNotMatch(page, /Puede corregirlo/)
+  assert.equal(blockTimeError('', ''), 'Indicá la hora de inicio y de fin.')
+})

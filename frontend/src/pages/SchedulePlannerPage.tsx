@@ -88,7 +88,7 @@ const errorMessage = (error: unknown) => {
   if (typeof detail === 'string') return detail
   if (Array.isArray(detail)) return detail.map((item) => item.msg).join(' ')
   if (error instanceof Error) return error.message
-  return 'No se pudo completar la operación. Revise los datos e intente nuevamente.'
+  return 'No se pudo completar la operación. Revisá los datos e intentá de nuevo.'
 }
 
 // One look for every native <select> in the planner, so the draft picker and the dialog fields match.
@@ -390,7 +390,7 @@ export function SchedulePlannerPage() {
   const handleDragStart = (event: DragStartEvent) => {
     const data = event.operation.source?.data as OfferingDragData | undefined
     setDragLabel(data?.label ?? null)
-    setAnnouncement(data ? `Moviendo ${data.label}. Use las flechas para elegir una celda y presione Enter para soltar.` : '')
+    setAnnouncement(data ? `Moviendo ${data.label}. Usá las flechas para elegir una celda y presioná Enter para soltar.` : '')
   }
 
   const handleDragEnd = (event: DragEndEvent) => {
@@ -399,7 +399,7 @@ export function SchedulePlannerPage() {
     setDragLabel(null)
     if (!event.canceled && data && target) {
       openBlockForm(data.offeringId, data.activityType, target)
-      setAnnouncement(`${data.label} seleccionado para ${target.weekday} a las ${target.start_time}. Complete los datos del bloque.`)
+      setAnnouncement(`${data.label} seleccionado para ${target.weekday} a las ${target.start_time}. Completá los datos del bloque.`)
     } else {
       setAnnouncement('Movimiento cancelado.')
     }
@@ -509,7 +509,7 @@ export function SchedulePlannerPage() {
         <PageHeader
           breadcrumb={<span className="flex items-center gap-2 font-medium text-info-foreground"><CalendarDays size={17} aria-hidden="true" />Gestión académica</span>}
           title="Planificador de horarios"
-          description="Organice borradores semanales de lunes a sábado, entre 06:00 y 23:30, con clases de cualquier duración."
+          description="Organizá borradores semanales de lunes a sábado, entre 06:00 y 23:30, con clases de cualquier duración."
           className="mb-0"
           actions={
             <>
@@ -532,7 +532,7 @@ export function SchedulePlannerPage() {
           <TriangleAlert aria-hidden="true" />
           <AlertTitle>Publicar afecta la planilla</AlertTitle>
           <AlertDescription className="text-xs">
-            Publicar un borrador cambia lo que se paga desde su fecha efectiva: sus bloques reemplazan a las designaciones de la misma materia, grupo y semestre en la planilla y la asistencia. Revise la vista previa antes de publicar; la teoría se bloquea si cambiaría lo que pagan las designaciones.
+            Publicar un borrador cambia lo que se paga desde su fecha efectiva: sus bloques reemplazan a las designaciones de la misma materia, grupo y semestre en la planilla y la asistencia. Revisá la vista previa antes de publicar; la teoría se bloquea si cambiaría lo que pagan las designaciones.
           </AlertDescription>
         </Alert>
 
@@ -573,7 +573,7 @@ export function SchedulePlannerPage() {
               <div className="rounded-xl border bg-card p-4">
                 <Label htmlFor="schedule-draft">Borrador activo</Label>
                 <select id="schedule-draft" value={effectiveDraftId ?? ''} onChange={(event) => setSelectedDraftId(event.target.value ? Number(event.target.value) : null)} className={`mt-2 ${SELECT_CLASS}`}>
-                  <option value="">Seleccione un borrador</option>
+                  <option value="">Elegí un borrador</option>
                   {drafts.data?.map((draft) => <option key={draft.id} value={draft.id}>{draft.name} · {draft.academic_period}</option>)}
                 </select>
                 {selectedDraft && (
@@ -599,13 +599,13 @@ export function SchedulePlannerPage() {
               </div>
               <div className="rounded-xl border bg-muted/40 p-4">
                 <h2 className="font-semibold text-foreground">Actividades disponibles</h2>
-                <p className="mb-3 mt-1 text-xs text-muted-foreground">Arrastre una actividad o use “Agregar al horario”.</p>
+                <p className="mb-3 mt-1 text-xs text-muted-foreground">Arrastrá una actividad o usá “Agregar al horario”.</p>
                 <div className="flex flex-col gap-2">
                   {scopedOfferings.flatMap((offering) => (['theory', 'practice'] as const)
                     .filter((type) => (type === 'theory' ? offering.theory_hours : offering.practice_hours) > 0)
                     .map((type) => <OfferingCard key={`${offering.id}-${type}`} offering={offering} activityType={type} disabled={!editable} onAdd={() => openBlockForm(offering.id, type)} />))}
                   {selectedDraft && !scopedOfferings.length && <EmptyState illustration="empty-box" className="py-4 md:py-4" title="Sin ofertas" description="No hay ofertas activas para este programa y período." />}
-                  {!selectedDraft && <EmptyState illustration="empty-calendar" className="py-4 md:py-4" title="Sin borrador" description="Seleccione o cree un borrador para comenzar." />}
+                  {!selectedDraft && <EmptyState illustration="empty-calendar" className="py-4 md:py-4" title="Sin borrador" description="Elegí o creá un borrador para comenzar." />}
                 </div>
               </div>
               <div className="rounded-xl border bg-card p-4" aria-labelledby="workload-title">
@@ -681,7 +681,7 @@ export function SchedulePlannerPage() {
                 </div>
               ) : !blocks.isLoading && (
                 <div className="rounded-xl border border-dashed bg-card">
-                  <EmptyState illustration="empty-calendar" title="Seleccione un borrador para ver la semana." description="Elija uno en el panel lateral o cree un borrador nuevo." />
+                  <EmptyState illustration="empty-calendar" title="Elegí un borrador para ver la semana." description="Elegí uno en el panel lateral o cree un borrador nuevo." />
                 </div>
               )}
             </section>
@@ -690,10 +690,10 @@ export function SchedulePlannerPage() {
 
         <Dialog open={draftOpen} onOpenChange={setDraftOpen}>
           <DialogPopup>
-            <DialogHeader><DialogTitle>{editingDraftId ? 'Editar borrador' : 'Nuevo borrador'}</DialogTitle><DialogDescription>Defina el programa, período y un nombre descriptivo.</DialogDescription></DialogHeader>
+            <DialogHeader><DialogTitle>{editingDraftId ? 'Editar borrador' : 'Nuevo borrador'}</DialogTitle><DialogDescription>Definí el programa, período y un nombre descriptivo.</DialogDescription></DialogHeader>
             <DialogPanel>
               <form onSubmit={submitDraft} className="flex flex-col gap-4">
-                <div><Label htmlFor="draft-program">Programa</Label><select id="draft-program" required value={draftForm.program_id} onChange={(event) => setDraftForm((value) => ({ ...value, program_id: event.target.value }))} className={`mt-1 ${SELECT_CLASS}`}><option value="">Seleccione</option>{programs.data?.filter((item) => item.active).map((item) => <option key={item.id} value={item.id}>{item.code} · {item.name}</option>)}</select></div>
+                <div><Label htmlFor="draft-program">Programa</Label><select id="draft-program" required value={draftForm.program_id} onChange={(event) => setDraftForm((value) => ({ ...value, program_id: event.target.value }))} className={`mt-1 ${SELECT_CLASS}`}><option value="">Elegí…</option>{programs.data?.filter((item) => item.active).map((item) => <option key={item.id} value={item.id}>{item.code} · {item.name}</option>)}</select></div>
                 <div><Label htmlFor="draft-period">Período académico</Label><Input id="draft-period" required maxLength={30} value={draftForm.academic_period} onChange={(event) => setDraftForm((value) => ({ ...value, academic_period: event.target.value }))} /></div>
                 <div><Label htmlFor="draft-name">Nombre</Label><Input id="draft-name" required maxLength={120} value={draftForm.name} onChange={(event) => setDraftForm((value) => ({ ...value, name: event.target.value }))} /></div>
                 {error && <p role="alert" className="rounded-md border border-destructive/32 bg-destructive/4 p-3 text-sm text-destructive-foreground">{error}</p>}
@@ -708,9 +708,9 @@ export function SchedulePlannerPage() {
             <DialogHeader><DialogTitle>{editingBlock ? 'Editar bloque' : 'Agregar bloque'}</DialogTitle><DialogDescription>Cualquier horario entre 06:00 y 23:30 en pasos de 5 minutos (de 15 minutos a 6 horas).</DialogDescription></DialogHeader>
             <DialogPanel>
               <form onSubmit={submitBlock} className="grid gap-4 sm:grid-cols-2">
-                <div className="sm:col-span-2"><Label htmlFor="block-offering">Oferta académica</Label><select id="block-offering" required value={blockForm.offering_id} onChange={(event) => setBlockForm((value) => ({ ...value, offering_id: event.target.value }))} className={`mt-1 ${SELECT_CLASS}`}><option value="">Seleccione</option>{scopedOfferings.map((item) => <option key={item.id} value={item.id}>{item.subject.code} · {item.subject.name}</option>)}</select></div>
-                <div><Label htmlFor="block-group">Grupo</Label><select id="block-group" required value={blockForm.group_id} onChange={(event) => setBlockForm((value) => ({ ...value, group_id: event.target.value }))} className={`mt-1 ${SELECT_CLASS}`}><option value="">Seleccione</option>{scopedGroups.map((item) => <option key={item.id} value={item.id}>{item.code} · Semestre {item.semester}</option>)}</select></div>
-                <div><Label htmlFor="block-classroom">Aula</Label><select id="block-classroom" required value={blockForm.classroom_id} onChange={(event) => setBlockForm((value) => ({ ...value, classroom_id: event.target.value }))} className={`mt-1 ${SELECT_CLASS}`}><option value="">Seleccione</option>{activeClassrooms.map((item) => <option key={item.id} value={item.id}>{item.code} · Cap. {item.capacity ?? 'No aplica'}</option>)}</select></div>
+                <div className="sm:col-span-2"><Label htmlFor="block-offering">Oferta académica</Label><select id="block-offering" required value={blockForm.offering_id} onChange={(event) => setBlockForm((value) => ({ ...value, offering_id: event.target.value }))} className={`mt-1 ${SELECT_CLASS}`}><option value="">Elegí…</option>{scopedOfferings.map((item) => <option key={item.id} value={item.id}>{item.subject.code} · {item.subject.name}</option>)}</select></div>
+                <div><Label htmlFor="block-group">Grupo</Label><select id="block-group" required value={blockForm.group_id} onChange={(event) => setBlockForm((value) => ({ ...value, group_id: event.target.value }))} className={`mt-1 ${SELECT_CLASS}`}><option value="">Elegí…</option>{scopedGroups.map((item) => <option key={item.id} value={item.id}>{item.code} · Semestre {item.semester}</option>)}</select></div>
+                <div><Label htmlFor="block-classroom">Aula</Label><select id="block-classroom" required value={blockForm.classroom_id} onChange={(event) => setBlockForm((value) => ({ ...value, classroom_id: event.target.value }))} className={`mt-1 ${SELECT_CLASS}`}><option value="">Elegí…</option>{activeClassrooms.map((item) => <option key={item.id} value={item.id}>{item.code} · Cap. {item.capacity ?? 'No aplica'}</option>)}</select></div>
                 <div><Label htmlFor="block-activity">Actividad</Label><select id="block-activity" value={blockForm.activity_type} onChange={(event) => setBlockForm((value) => ({ ...value, activity_type: event.target.value as ScheduleActivityType }))} className={`mt-1 ${SELECT_CLASS}`}><option value="theory">Teoría</option><option value="practice">Práctica</option></select></div>
                 <div><Label htmlFor="block-day">Día</Label><select id="block-day" value={blockForm.weekday} onChange={(event) => setBlockForm((value) => ({ ...value, weekday: event.target.value as ScheduleWeekday }))} className={`mt-1 ${SELECT_CLASS}`}>{SCHEDULE_WEEKDAYS.map((day) => <option key={day.value} value={day.value}>{day.label}</option>)}</select></div>
                 <div><Label htmlFor="block-start">Inicio</Label><Input id="block-start" type="time" step={300} min="06:00" max="23:30" required value={blockForm.start_time} onChange={(event) => setBlockForm((value) => ({ ...value, start_time: event.target.value }))} className="mt-1" /></div>
@@ -727,9 +727,9 @@ export function SchedulePlannerPage() {
                     {blockForm.academic_hours.trim()
                       ? `Se pagarán ${blockForm.academic_hours} hora(s) académica(s) por clase.`
                       : prefilledHours && keepsLegacyHours
-                        ? `Vacío = mantiene lo que paga hoy: ${prefilledHours} hora(s) académica(s) (regla anterior, minutos ÷ 45). Escriba un valor para fijarlo.`
+                        ? `Vacío = mantiene lo que paga hoy: ${prefilledHours} hora(s) académica(s) (regla anterior, minutos ÷ 45). Escribí un valor para fijarlo.`
                         : prefilledHours
-                        ? `Vacío = ${prefilledHours} hora(s) académica(s) (duración ÷ ${academicHourMinutes} min). Puede corregirlo.`
+                        ? `Vacío = ${prefilledHours} hora(s) académica(s) (duración ÷ ${academicHourMinutes} min). Podés corregirlo.`
                         : 'Se calculan a partir de la duración.'}
                   </p>
                 </div>
@@ -745,7 +745,7 @@ export function SchedulePlannerPage() {
             <DialogHeader>
               <DialogTitle>{assignmentAtEffectiveDate ? 'Reemplazar docente' : 'Asignar docente'}</DialogTitle>
               <DialogDescription>
-                {assignmentBlock ? `${assignmentBlock.offering.subject.name} · ${assignmentBlock.group.code}` : 'Seleccione un bloque.'}
+                {assignmentBlock ? `${assignmentBlock.offering.subject.name} · ${assignmentBlock.group.code}` : 'Elegí un bloque.'}
               </DialogDescription>
             </DialogHeader>
             <DialogPanel>

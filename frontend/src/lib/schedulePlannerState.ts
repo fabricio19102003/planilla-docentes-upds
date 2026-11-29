@@ -110,7 +110,7 @@ export function conflictsLink(draftId: number, period: string) {
 
 /** Client-side mirror of the backend block time rules; '' means valid. */
 export function blockTimeError(start: string, end: string) {
-  if (!/^\d{2}:\d{2}$/.test(start) || !/^\d{2}:\d{2}$/.test(end)) return 'Indique la hora de inicio y de fin.'
+  if (!/^\d{2}:\d{2}$/.test(start) || !/^\d{2}:\d{2}$/.test(end)) return 'Indicá la hora de inicio y de fin.'
   const startMinutes = minutesOf(start)
   const endMinutes = minutesOf(end)
   if (startMinutes >= endMinutes) return 'La hora de inicio debe ser anterior a la hora de fin.'
