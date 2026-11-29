@@ -30,6 +30,7 @@ import {
   plural,
   reasonError,
   reasonLabel,
+  regenerateSentence,
   reviewProblems,
   rowCheck,
   timeRange,
@@ -343,6 +344,26 @@ test('plain-language texts say what changes, for whom and when it can be undone'
     undoHelp('Dra. Fernández', '2026-12-01'),
     'Podés deshacerlo hasta que se apruebe la planilla de diciembre 2026 o se publique su facturación, y mientras Dra. Fernández no tenga asistencia registrada desde el 01/12/2026. Si ya no se puede, vas a ver el motivo.',
   )
+})
+
+test('after an undo the admin is told which payrolls to regenerate, or nothing when there are none', () => {
+  const item = (planilla, month, year) => ({ planilla, month, year, status: 'generated' })
+  assert.equal(regenerateSentence([]), '')
+  assert.equal(regenerateSentence([item('regular', 12, 2026)]), 'Regenerá la planilla de teoría de diciembre 2026.')
+  assert.equal(
+    regenerateSentence([item('regular', 12, 2026), item('practice', 1, 2027)]),
+    'Regenerá la planilla de teoría de diciembre 2026 y la planilla de práctica de enero 2027.',
+  )
+  assert.equal(
+    regenerateSentence([item('regular', 11, 2026), item('regular', 12, 2026), item('practice', 12, 2026)]),
+    'Regenerá la planilla de teoría de noviembre 2026, la planilla de teoría de diciembre 2026 y la planilla de práctica de diciembre 2026.',
+  )
+  const dialog = read(`${partsDir}/UndoChangeDialog.tsx`)
+  const applied = read(`${partsDir}/AppliedResult.tsx`)
+  assert.match(dialog, /regenerateSentence\(/)
+  assert.match(applied, /regenerateSentence\(/)
+  assert.ok(!dialog.includes('Después regenerá las planillas afectadas'))
+  assert.ok(!applied.includes('Regenerá las planillas afectadas'))
 })
 
 test('screens speak plainly: no internal codes or ids reach the user', () => {

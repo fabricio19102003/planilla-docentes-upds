@@ -22,12 +22,12 @@ import {
   undoHelp,
   weekdayLabel,
   blockerHints,
+  PLANILLA_LABEL,
 } from '@/lib/teacherChangeState'
 
 import { ImpactTable } from './ImpactTable'
 import { IncomingLoadMeter } from './IncomingLoadMeter'
 
-const PLANILLA_LABEL = { regular: 'teoría', practice: 'práctica' } as const
 const typeLabel = (type: string) => (type === 'practice' ? 'Práctica' : 'Teoría')
 
 export interface ReviewContext {

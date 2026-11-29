@@ -1,11 +1,11 @@
-import { Undo2 } from 'lucide-react'
+import { CheckCircle2, Undo2 } from 'lucide-react'
 
 import { useUndoTeacherChange } from '@/api/hooks/useTeacherChange'
 import type { DesignationChangeHistoryItem } from '@/api/types'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogDescription, DialogFooter, DialogHeader, DialogPanel, DialogPopup, DialogTitle } from '@/components/ui/dialog'
-import { undoRefusalText } from '@/lib/teacherChangeState'
+import { regenerateSentence, undoRefusalText } from '@/lib/teacherChangeState'
 
 /** Confirms an undo; a refusal from the server (409 with blockers) stays visible in the dialog. */
 export function UndoChangeDialog({
@@ -27,6 +27,8 @@ export function UndoChangeDialog({
     if (!next) undo.reset()
     onOpenChange(next)
   }
+  const done = undo.data
+  const sentence = done ? regenerateSentence(done.regenerate) : ''
   return (
     <Dialog open={open} onOpenChange={close}>
       <DialogPopup>
@@ -34,10 +36,15 @@ export function UndoChangeDialog({
           <DialogTitle>¿Deshacer el cambio #{changeId}?</DialogTitle>
           <DialogDescription>
             {summary}. Se restauran las designaciones del docente saliente, se quitan las del entrante y los bloques publicados vuelven a su nombre.
-            Después regenerá las planillas afectadas.
           </DialogDescription>
         </DialogHeader>
         <DialogPanel className="flex flex-col gap-3 text-sm text-muted-foreground">
+          {done && (
+            <Alert variant="success" role="status">
+              <CheckCircle2 aria-hidden="true" />
+              <AlertDescription>Cambio deshecho.{sentence && ` ${sentence}`}</AlertDescription>
+            </Alert>
+          )}
           {undo.isError && (
             <Alert variant="error">
               <AlertDescription className="text-destructive-foreground">{undoRefusalText(undo.error, 'No se pudo deshacer el cambio.')}</AlertDescription>
@@ -45,15 +52,17 @@ export function UndoChangeDialog({
           )}
         </DialogPanel>
         <DialogFooter>
-          <Button type="button" variant="outline" onClick={() => close(false)}>Cancelar</Button>
-          <Button
-            type="button"
-            variant="destructive"
-            loading={undo.isPending}
-            onClick={() => undo.mutate(changeId, { onSuccess: (item) => { onUndone?.(item); close(false) } })}
-          >
-            <Undo2 aria-hidden="true" />Deshacer cambio
-          </Button>
+          <Button type="button" variant="outline" onClick={() => close(false)}>{done ? 'Cerrar' : 'Cancelar'}</Button>
+          {!done && (
+            <Button
+              type="button"
+              variant="destructive"
+              loading={undo.isPending}
+              onClick={() => undo.mutate(changeId, { onSuccess: (item) => onUndone?.(item) })}
+            >
+              <Undo2 aria-hidden="true" />Deshacer cambio
+            </Button>
+          )}
         </DialogFooter>
       </DialogPopup>
     </Dialog>

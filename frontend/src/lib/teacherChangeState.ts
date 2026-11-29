@@ -3,6 +3,7 @@ import type {
   DesignationChangeHistoryItem,
   DesignationChangeIncomingLoad,
   DesignationChangeItem,
+  DesignationChangeRegeneration,
   DesignationChangeTeacherImpact,
   DesignationChangeWarning,
   TeacherChangeReason,
@@ -363,6 +364,15 @@ export function consequenceText(input: {
 }) {
   const subjects = joinList(input.items.map((item) => `${item.subject} · ${item.group_code}`))
   return `Desde el ${formatDmy(input.effectiveFrom)}, ${input.incomingName} dará ${subjects} y cobrará esas horas. ${input.outgoingName} cobra hasta el ${formatDmy(outgoingUntil(input.effectiveFrom))}.`
+}
+
+export const PLANILLA_LABEL = { regular: 'teoría', practice: 'práctica' } as const
+
+/** The payrolls to rebuild as one sentence ("Regenerá la planilla de teoría de diciembre 2026."), '' when there are none. */
+export function regenerateSentence(items: Array<Pick<DesignationChangeRegeneration, 'planilla' | 'month' | 'year'>>) {
+  if (!items.length) return ''
+  const names = items.map((item) => `la planilla de ${PLANILLA_LABEL[item.planilla]} de ${monthLabel(`${item.year}-${String(item.month).padStart(2, '0')}-01`)}`)
+  return `Regenerá ${joinList(names)}.`
 }
 
 /** The undo rule in plain words, with the month and date of this change. */

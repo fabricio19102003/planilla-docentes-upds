@@ -2,14 +2,12 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowRight, CheckCircle2, TriangleAlert, Undo2 } from 'lucide-react'
 
-import type { DesignationChangeResult } from '@/api/types'
+import type { DesignationChangeHistoryItem, DesignationChangeResult } from '@/api/types'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
-import { formatDmy, outgoingUntil, plural, undoHelp } from '@/lib/teacherChangeState'
+import { PLANILLA_LABEL, formatDmy, outgoingUntil, plural, regenerateSentence, undoHelp } from '@/lib/teacherChangeState'
 
 import { UndoChangeDialog } from './UndoChangeDialog'
-
-const PLANILLA_LABEL = { regular: 'teoría', practice: 'práctica' } as const
 
 /** Success state of an applied change: what happened, what is pending, where to go and how to undo it. */
 export function AppliedResult({
@@ -26,7 +24,7 @@ export function AppliedResult({
   onNewChange: () => void
 }) {
   const [undoOpen, setUndoOpen] = useState(false)
-  const [reverted, setReverted] = useState(false)
+  const [reverted, setReverted] = useState<DesignationChangeHistoryItem | null>(null)
   const ended = result.ended_designation_ids.length
   const created = result.created_designation_ids.length
   const blocks = result.reassigned_assignment_ids.length
@@ -39,7 +37,7 @@ export function AppliedResult({
         <AlertTitle>{reverted ? 'Cambio revertido' : 'Cambio aplicado'} · #{result.change_id}</AlertTitle>
         <AlertDescription>
           {reverted
-            ? `Se restauró a ${outgoingName} en sus designaciones y bloques. Regenerá las planillas afectadas.`
+            ? [`Se restauró a ${outgoingName} en sus designaciones y bloques.`, regenerateSentence(reverted.regenerate)].filter(Boolean).join(' ')
             : `${outgoingName} → ${incomingName} desde el ${formatDmy(effectiveFrom)}`}
         </AlertDescription>
       </Alert>
@@ -69,7 +67,7 @@ export function AppliedResult({
         summary={`${outgoingName} → ${incomingName} desde el ${formatDmy(effectiveFrom)}`}
         open={undoOpen}
         onOpenChange={setUndoOpen}
-        onUndone={() => setReverted(true)}
+        onUndone={setReverted}
       />
     </div>
   )

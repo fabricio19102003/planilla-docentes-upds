@@ -1385,6 +1385,8 @@ export interface DesignationChangeHistoryItem {
   reverted_at: string | null
   can_undo: boolean
   undo_blocked_reason: string | null
+  /** Generated payrolls the undone change affected; only the undo response fills it. */
+  regenerate: DesignationChangeRegeneration[]
 }
 
 export interface PublicationPayrollSimulation {
