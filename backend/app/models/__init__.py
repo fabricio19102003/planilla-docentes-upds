@@ -39,6 +39,7 @@ from app.models.academic_management import (
     HistoricalScheduleImport,
 )
 from app.models.designation_bootstrap import DesignationBootstrapReceipt
+from app.models.teacher_change import TeacherChange
 from app.models.academic_records import (
     AcademicHistoryImport,
     AcademicTerm,
@@ -73,6 +74,7 @@ __all__ = [
     "ChatAttachment",
     "Teacher",
     "Designation",
+    "TeacherChange",
     "BiometricUpload",
     "BiometricRecord",
     "AttendanceRecord",

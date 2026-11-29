@@ -491,3 +491,55 @@ def test_designation_classroom_migration_adopts_compatible_column_and_refuses_do
     with engine.connect() as connection:
         assert connection.scalar(sa.text("SELECT version_num FROM alembic_version")) == DESIGNATION_CLASSROOM_MIGRATION
     engine.dispose()
+
+
+TEACHER_CHANGES_MIGRATION = "d1f3a5c7e9b2"
+TEACHER_CHANGES_PREVIOUS = "c8d0e2f4a6b9"
+
+
+def test_teacher_changes_migration_creates_the_history_table_and_refuses_downgrade(tmp_path, monkeypatch):
+    engine, config = _config(tmp_path, monkeypatch, "teacher-changes.sqlite3")
+    command.upgrade(config, TEACHER_CHANGES_PREVIOUS)
+    with engine.begin() as connection:
+        connection.execute(sa.text(
+            "INSERT INTO teachers (ci, full_name, created_at, updated_at) "
+            "VALUES ('MIG-1', 'Docente Uno', '2027-01-01 00:00:00', '2027-01-01 00:00:00'), "
+            "('MIG-2', 'Docente Dos', '2027-01-01 00:00:00', '2027-01-01 00:00:00')"))
+    assert not sa.inspect(engine).has_table("teacher_changes")
+
+    command.upgrade(config, TEACHER_CHANGES_MIGRATION)
+
+    inspector = sa.inspect(engine)
+    columns = {item["name"]: item for item in inspector.get_columns("teacher_changes")}
+    assert set(columns) == {
+        "id", "academic_period", "effective_from", "outgoing_teacher_ci", "incoming_teacher_ci", "scope",
+        "reason", "note", "status", "created_by", "created_at", "reverted_by", "reverted_at",
+        "ended_designations", "created_designation_ids", "ended_assignments", "created_assignment_ids",
+    }
+    assert {name for name, item in columns.items() if item["nullable"]} == {
+        "note", "created_by", "reverted_by", "reverted_at",
+    }
+    assert any(index["column_names"] == ["academic_period"] for index in inspector.get_indexes("teacher_changes"))
+    row = {
+        "period": "I/2027", "day": "2027-03-01", "out": "MIG-1", "inc": "MIG-2",
+        "scope": "teacher", "reason": "renuncia", "status": "applied",
+    }
+    insert = sa.text(
+        "INSERT INTO teacher_changes (academic_period, effective_from, outgoing_teacher_ci, incoming_teacher_ci, "
+        "scope, reason, status, ended_designations, created_designation_ids, ended_assignments, "
+        "created_assignment_ids) VALUES (:period, :day, :out, :inc, :scope, :reason, :status, '[]', '[]', '[]', '[]')"
+    )
+    with engine.begin() as connection:
+        connection.execute(insert, row)
+        assert connection.scalar(sa.text("SELECT created_at FROM teacher_changes")) is not None
+    assert {key["referred_table"] for key in inspector.get_foreign_keys("teacher_changes")} == {"users"}
+    for bad in ({"reason": "vacaciones"}, {"scope": "all"}, {"status": "deleted"}):
+        with pytest.raises(sa.exc.IntegrityError):
+            with engine.begin() as connection:
+                connection.execute(insert, {**row, **bad})
+
+    with pytest.raises(RuntimeError, match="Restore an explicitly approved backup"):
+        command.downgrade(config, TEACHER_CHANGES_PREVIOUS)
+    with engine.connect() as connection:
+        assert connection.scalar(sa.text("SELECT version_num FROM alembic_version")) == TEACHER_CHANGES_MIGRATION
+    engine.dispose()
