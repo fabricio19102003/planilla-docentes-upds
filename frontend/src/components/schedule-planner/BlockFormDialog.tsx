@@ -1,0 +1,110 @@
+import { useState } from 'react'
+import type { FormEvent } from 'react'
+
+import { useAppSettings } from '@/api/hooks/useAppSettings'
+import { useSaveScheduleBlock } from '@/api/hooks/useSchedulePlanner'
+import type { AcademicScheduleBlock, ScheduleActivityType, ScheduleWeekday } from '@/api/types'
+import { Button } from '@/components/ui/button'
+import { Dialog, DialogDescription, DialogHeader, DialogPanel, DialogPopup, DialogTitle } from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { plannerErrorMessage } from '@/lib/schedulePlannerBulk'
+import {
+  addMinutes,
+  blockDurationMinutes,
+  BLOCK_DURATION_PRESETS,
+  blockTimeError,
+  defaultAcademicHours,
+  legacyPaidHours,
+  SCHEDULE_WEEKDAYS,
+  scheduleBlockPayload,
+} from '@/lib/schedulePlannerState'
+import type { ScheduleBlockForm } from '@/lib/schedulePlannerState'
+
+import { SELECT_CLASS } from './plannerUi'
+import type { PlannerData } from './plannerUi'
+
+interface BlockFormDialogProps {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  data: PlannerData
+  /** The block being edited, or null when adding one. */
+  editingBlock: AcademicScheduleBlock | null
+  initialForm: ScheduleBlockForm
+}
+
+export function BlockFormDialog({ open, onOpenChange, ...rest }: BlockFormDialogProps) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogPopup className="sm:max-w-xl">
+        <BlockFormBody {...rest} onClose={() => onOpenChange(false)} />
+      </DialogPopup>
+    </Dialog>
+  )
+}
+
+// Mounted only while the dialog is open, so the form starts from `initialForm` every time.
+function BlockFormBody({ data, editingBlock, initialForm, onClose }: Omit<BlockFormDialogProps, 'open' | 'onOpenChange'> & { onClose: () => void }) {
+  const saveBlock = useSaveScheduleBlock(data.draft.id)
+  const appSettings = useAppSettings()
+  const academicHourMinutes = appSettings.data?.academic_hour_minutes ?? 45
+  const [blockForm, setBlockForm] = useState<ScheduleBlockForm>(initialForm)
+  const [error, setError] = useState<string | null>(null)
+  const blockFormError = blockTimeError(blockForm.start_time, blockForm.end_time)
+  const keepsLegacyHours = Boolean(editingBlock && editingBlock.academic_hours === null)
+  const prefilledHours = blockFormError
+    ? null
+    : keepsLegacyHours
+      ? legacyPaidHours(blockForm.start_time, blockForm.end_time)
+      : defaultAcademicHours(blockForm.start_time, blockForm.end_time, academicHourMinutes)
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault()
+    setError(null)
+    if (blockFormError) {
+      setError(blockFormError)
+      return
+    }
+    try {
+      await saveBlock.mutateAsync({ id: editingBlock?.id, payload: scheduleBlockPayload(blockForm), referenceDate: data.referenceDate })
+      onClose()
+    } catch (caught) { setError(plannerErrorMessage(caught)) }
+  }
+
+  return (
+    <>
+      <DialogHeader><DialogTitle>{editingBlock ? 'Editar bloque' : 'Agregar bloque'}</DialogTitle><DialogDescription>Cualquier horario entre 06:00 y 23:30 en pasos de 5 minutos (de 15 minutos a 6 horas).</DialogDescription></DialogHeader>
+      <DialogPanel>
+        <form onSubmit={submit} className="grid gap-4 sm:grid-cols-2">
+          <div className="sm:col-span-2"><Label htmlFor="block-offering">Oferta académica</Label><select id="block-offering" required value={blockForm.offering_id} onChange={(event) => setBlockForm((value) => ({ ...value, offering_id: event.target.value }))} className={`mt-1 ${SELECT_CLASS}`}><option value="">Elegí…</option>{data.offerings.map((item) => <option key={item.id} value={item.id}>{item.subject.code} · {item.subject.name}</option>)}</select></div>
+          <div><Label htmlFor="block-group">Grupo</Label><select id="block-group" required value={blockForm.group_id} onChange={(event) => setBlockForm((value) => ({ ...value, group_id: event.target.value }))} className={`mt-1 ${SELECT_CLASS}`}><option value="">Elegí…</option>{data.groups.map((item) => <option key={item.id} value={item.id}>{item.code} · Semestre {item.semester}</option>)}</select></div>
+          <div><Label htmlFor="block-classroom">Aula</Label><select id="block-classroom" required value={blockForm.classroom_id} onChange={(event) => setBlockForm((value) => ({ ...value, classroom_id: event.target.value }))} className={`mt-1 ${SELECT_CLASS}`}><option value="">Elegí…</option>{data.classrooms.map((item) => <option key={item.id} value={item.id}>{item.code} · Cap. {item.capacity ?? 'No aplica'}</option>)}</select></div>
+          <div><Label htmlFor="block-activity">Actividad</Label><select id="block-activity" value={blockForm.activity_type} onChange={(event) => setBlockForm((value) => ({ ...value, activity_type: event.target.value as ScheduleActivityType }))} className={`mt-1 ${SELECT_CLASS}`}><option value="theory">Teoría</option><option value="practice">Práctica</option></select></div>
+          <div><Label htmlFor="block-day">Día</Label><select id="block-day" value={blockForm.weekday} onChange={(event) => setBlockForm((value) => ({ ...value, weekday: event.target.value as ScheduleWeekday }))} className={`mt-1 ${SELECT_CLASS}`}>{SCHEDULE_WEEKDAYS.map((day) => <option key={day.value} value={day.value}>{day.label}</option>)}</select></div>
+          <div><Label htmlFor="block-start">Inicio</Label><Input id="block-start" type="time" step={300} min="06:00" max="23:30" required value={blockForm.start_time} onChange={(event) => setBlockForm((value) => ({ ...value, start_time: event.target.value }))} className="mt-1" /></div>
+          <div><Label htmlFor="block-end">Fin</Label><Input id="block-end" type="time" step={300} min="06:00" max="23:30" required value={blockForm.end_time} aria-invalid={Boolean(blockFormError)} aria-describedby="block-time-help" onChange={(event) => setBlockForm((value) => ({ ...value, end_time: event.target.value }))} className="mt-1" /></div>
+          <div className="sm:col-span-2 flex flex-wrap items-center gap-2" role="group" aria-label="Duración rápida">
+            <span className="text-sm text-muted-foreground">Duración:</span>
+            {BLOCK_DURATION_PRESETS.map((minutes) => (
+              <Button key={minutes} type="button" size="sm" variant="outline" onClick={() => setBlockForm((value) => ({ ...value, end_time: addMinutes(value.start_time, minutes) }))}>{minutes} min</Button>
+            ))}
+          </div>
+          <p id="block-time-help" className={`sm:col-span-2 text-xs ${blockFormError ? 'text-destructive-foreground' : 'text-muted-foreground'}`}>{blockFormError || `Duración: ${blockDurationMinutes(blockForm.start_time, blockForm.end_time)} minutos.`}</p>
+          <div className="sm:col-span-2"><Label htmlFor="block-hours">Horas académicas que se pagan</Label><Input id="block-hours" type="number" min={1} max={12} step={1} placeholder={prefilledHours ? String(prefilledHours) : ''} value={blockForm.academic_hours} onChange={(event) => setBlockForm((value) => ({ ...value, academic_hours: event.target.value }))} aria-describedby="block-hours-help" className="mt-1" />
+            <p id="block-hours-help" className="mt-1 text-xs text-muted-foreground">
+              {blockForm.academic_hours.trim()
+                ? `Se pagarán ${blockForm.academic_hours} hora(s) académica(s) por clase.`
+                : prefilledHours && keepsLegacyHours
+                  ? `Vacío = mantiene lo que paga hoy: ${prefilledHours} hora(s) académica(s) (regla anterior, minutos ÷ 45). Escribí un valor para fijarlo.`
+                  : prefilledHours
+                  ? `Vacío = ${prefilledHours} hora(s) académica(s) (duración ÷ ${academicHourMinutes} min). Podés corregirlo.`
+                  : 'Se calculan a partir de la duración.'}
+            </p>
+          </div>
+          {error && <p role="alert" className="sm:col-span-2 rounded-md border border-destructive/32 bg-destructive/4 p-3 text-sm text-destructive-foreground">{error}</p>}
+          <div className="flex justify-end gap-2 sm:col-span-2"><Button type="button" variant="outline" onClick={onClose}>Cancelar</Button><Button type="submit" disabled={saveBlock.isPending}>{saveBlock.isPending ? 'Guardando…' : 'Guardar bloque'}</Button></div>
+        </form>
+      </DialogPanel>
+    </>
+  )
+}

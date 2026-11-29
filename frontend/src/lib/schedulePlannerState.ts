@@ -22,6 +22,11 @@ const minutesOf = (value: string) => {
   return hours * 60 + minutes
 }
 
+/** 'HH:MM' (or 'HH:MM:SS') to minutes since midnight. */
+export const timeToMinutes = minutesOf
+/** Minutes since midnight to 'HH:MM'. */
+export const minutesToTime = clock
+
 export const BLOCK_DAY_START = 6 * 60
 export const BLOCK_DAY_END = 23 * 60 + 30
 export const BLOCK_STEP_MINUTES = 5
@@ -188,6 +193,15 @@ export function assignmentForReferenceDate(
     assignment.effective_from <= referenceDate
     && (assignment.effective_to === null || assignment.effective_to >= referenceDate)
   ) ?? null
+}
+
+/** The one GET /assignments list of the draft, grouped by block in the order the server sent it. */
+export function groupAssignmentsByBlock(
+  assignments: AcademicScheduleAssignment[],
+): Record<number, AcademicScheduleAssignment[]> {
+  const grouped: Record<number, AcademicScheduleAssignment[]> = {}
+  for (const assignment of assignments) (grouped[assignment.block_id] ??= []).push(assignment)
+  return grouped
 }
 
 export function assignmentPayload(

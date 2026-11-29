@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { readdirSync, readFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
 import test from 'node:test'
 
 import {
@@ -17,6 +17,11 @@ import {
 
 const root = resolve(import.meta.dirname, '..')
 const read = (path) => readFileSync(resolve(root, path), 'utf8')
+// The planner page is split into components: assertions on markup read the page and the whole folder.
+const sourcesIn = (dir) => readdirSync(resolve(root, dir), { withFileTypes: true }).flatMap((entry) => (
+  entry.isDirectory() ? sourcesIn(join(dir, entry.name)) : /\.tsx?$/.test(entry.name) ? [join(dir, entry.name)] : []
+))
+const plannerSource = () => ['src/pages/SchedulePlannerPage.tsx', ...sourcesIn('src/components/schedule-planner')].map(read).join('\n')
 
 const designations = [
   { id: 1, teacher_ci: 'T1', subject: 'Anatomia', semester: '1', group_code: 'M-1', designation_type: 'regular', monthly_hours: 8, weekly_hours: 2, schedule_raw: null, contract_start_date: null, contract_end_date: null },
@@ -70,7 +75,7 @@ test('wires the wizard, hooks, simulator and tab', () => {
     assert.ok(wizard.includes(text), text)
   }
   assert.match(read('src/pages/AcademicManagementPage.tsx'), /TabsTrigger value="teacher-change">Cambiar docente</)
-  assert.match(read('src/pages/SchedulePlannerPage.tsx'), /Simular planilla/)
+  assert.match(plannerSource(), /Simular planilla/)
   const types = read('src/api/types.ts')
   for (const name of ['DesignationChangePreview', 'DesignationChangeResult', 'PublicationPayrollSimulation', 'TeacherDesignationSummary']) {
     assert.match(types, new RegExp(`interface ${name}`))
@@ -85,7 +90,7 @@ test('error text shows the server reason and every blocker', () => {
     'El cambio de docente no se puede aplicar. A. B.',
   )
   assert.equal(apiErrorText(new Error('network'), 'No se pudo.'), 'No se pudo.')
-  const planner = read('src/pages/SchedulePlannerPage.tsx')
+  const planner = plannerSource()
   assert.match(planner, /apiErrorText\(simulatePayroll\.error/)
 })
 
