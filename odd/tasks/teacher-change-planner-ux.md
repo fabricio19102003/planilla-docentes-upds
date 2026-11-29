@@ -19,11 +19,11 @@ Branch `feat/teacher-change-planner-quick-wins` (worktree `planilla-docentes-upd
 
 | ID | Specs | Route | Commit |
 |----|-------|-------|--------|
-| T1 | S1 | inline, backend test-first | |
-| T2 | S2, S3, S4 | inline, planner frontend + node tests | |
-| T3 | S5, S6, S7, S8 | inline, teacher change frontend + node tests | |
-| T4 | S9 | inline, copy pass planner + teacher change | |
-| T5 | all | inline: full frontend checks, lint, build, backend suite | |
+| T1 | S1 | inline, backend test-first | 772619d |
+| T2 | S2, S3, S4 | gentle-ai-worker (context backstop), planner frontend + node tests | 0c3f97a |
+| T3 | S5, S6, S7, S8 | gentle-ai-worker (parallel with T2), teacher change frontend + node tests | cb21146 |
+| T4 | S9 | gentle-ai-worker, copy pass planner + bootstrap dialog | d39d189 |
+| T5 | all | inline: full frontend checks, lint, build, backend suite | (checks only) |
 
 ## Log
 
@@ -32,3 +32,8 @@ Branch `feat/teacher-change-planner-quick-wins` (worktree `planilla-docentes-upd
 - **L3** (decision): the modules live on origin/master (#228), newer than `release-integration` (detached); new branch from origin/master.
 - **L4** (evidence): overlap check `academic_management_service.py:432-443` selects only the id; test `test_academic_management.py:268` asserts only 409. Blockers carry `designation_id` (payroll ones None). Draft conflict keys are `draft:{block.id}`. `AppSettings.active_academic_period` exists; no periods-list endpoint. `AcademicManagementPage` tabs are uncontrolled (no `?tab=`).
 - **L5** (batch 2 backlog): one-step teacher change that also replaces published schedule blocks; incoming-teacher clash/availability/load check in the preview; reason + undo + audit; bulk replace in the planner; duplicate/move blocks; split `SchedulePlannerPage.tsx`; single assignments query per draft (N+1 in `useScheduleAssignmentHistories`); design screens first.
+- **L6** (evidence): T1 RED (old message) → GREEN `test_academic_management.py` 12/12; the existing overlap assertion in `test_schedule_blocks_validate_grid_scope_capacity_hours_and_overlap` most likely hits the hours rule first, so the new test isolates group-only, classroom-only and both clashes with a second group/room and practice blocks.
+- **L7** (evidence): T2 `blockLayout`, `clashesByBlock`, `conflictsLink` unit-tested (schedule-planner 18/18); Tabs of Gestión académica are now controlled by `?tab=`; conflicts section reads `period`, `source`, `draft`. T3 `periodOptions`, `groupBlockers` (teacher-change 9/9); base `Table` already scrolls, the table got `min-w-[40rem]`. T4 copy to voseo (schedule-planner 19/19). Not checked in a browser yet.
+- **L8** (slice): 4 commits, ~594 authored lines, past the ~400 line slice; delivery shape (one PR or split backend/planner/teacher-change) decided when publishing.
+- **L9** (backlog, copy): usted forms remain outside T4 surfaces: `DesignationBootstrapFields.tsx`, `DesignationAliasResolver.tsx`, `designationBootstrapState.ts`, `TeacherCombobox.tsx`, `SchedulesSection.tsx`, `DesignationLoadSection.tsx`, `ScheduleConflictsSection.tsx`, `AcademicManagementPage.tsx` (`check-designation-bootstrap.mjs:64-65` pins two of them).
+- **L10** (T5 evidence): backend 1677 passed / 66 skipped; every frontend `test:*` node check green, lint rc 0, build rc 0. `test:e2e`: 81 passed, 14 skipped, 1 failed `e2e/chat.spec.ts:100` (admin inbox unread badge), which fails identically on origin/master 89091d8: pre-existing, unrelated.
