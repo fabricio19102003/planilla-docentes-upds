@@ -682,7 +682,7 @@ export function describeMove(previews: BlockPreview[], blocks: AcademicScheduleB
 
 // --- Teacher replace review ---------------------------------------------------------------
 
-export type ReviewStatus = 'ok' | 'clash' | 'availability' | 'same' | 'missing'
+export type ReviewStatus = 'ok' | 'clash' | 'availability' | 'blocked' | 'same' | 'missing'
 
 export interface ReviewRow {
   blockId: number
@@ -695,6 +695,8 @@ export interface ReviewRow {
 }
 
 const isAvailabilityProblem = (problem: { code: string; message: string }) => /avail|dispon/i.test(problem.code)
+// Codes that mean the new teacher or the block is taken; anything else (no current teacher, same start date, …) is a plain refusal.
+const CLASH_CODES = new Set(['teacher_clash', 'block_taken'])
 
 /** One row per block of the dry run, in grid order, each with its result for the incoming teacher. */
 export function buildReplaceReview(
@@ -715,7 +717,9 @@ export function buildReplaceReview(
       status = 'same'
       messages = [`${current.teacher_name} ya da este bloque.`]
     } else if (!item.ok) {
-      status = item.problems.length && item.problems.every(isAvailabilityProblem) ? 'availability' : 'clash'
+      status = item.problems.length && item.problems.every(isAvailabilityProblem)
+        ? 'availability'
+        : !item.problems.length || item.problems.some((problem) => CLASH_CODES.has(problem.code)) ? 'clash' : 'blocked'
       messages = item.problems.length ? item.problems.map((problem) => problem.message) : ['Este bloque no se puede asignar a ese docente.']
     }
     rows.push({
@@ -747,6 +751,7 @@ export function reviewCounts(rows: ReviewRow[]) {
     ok: count('ok'),
     clash: count('clash'),
     availability: count('availability'),
+    blocked: count('blocked'),
     same: count('same'),
     missing: count('missing'),
   }

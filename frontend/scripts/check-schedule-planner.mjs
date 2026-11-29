@@ -681,7 +681,7 @@ test('replace review: every block shows its result, problems start unchecked, an
   assert.deepEqual(rows[1].messages, ['Dra. Lucía Fernández Rojas ya da Fisiología · M-1 el lunes de 09:00 a 10:00.'])
   assert.deepEqual(rows[3].messages, ['Dra. Lucía Fernández Rojas ya da este bloque.'])
   assert.deepEqual(defaultCheckedIds(rows), [1])
-  assert.deepEqual(reviewCounts(rows), { total: 4, ok: 1, clash: 1, availability: 1, same: 1, missing: 0 })
+  assert.deepEqual(reviewCounts(rows), { total: 4, ok: 1, clash: 1, availability: 1, blocked: 0, same: 1, missing: 0 })
   assert.deepEqual(loadSentence(result.load), { text: 'Carga semanal: 12 h → 18 h · referencia 40 h', over: false })
   assert.deepEqual(loadSentence({ ...result.load, hours_after: 44 }), {
     text: 'Carga semanal: 12 h → 44 h · referencia 40 h · supera la referencia', over: true,
@@ -848,4 +848,21 @@ test('bulk copy shows server messages verbatim and never exposes ids or codes', 
   const printed = folder.split('\n').filter((line) => />\{[\w.?]*\.(block_id|teacher_ci|created_assignment_id|replaced_assignment_id)\}/.test(line))
   assert.deepEqual(printed, [])
   assert.doesNotMatch(folder, /\b(Organice|Revise|Seleccione|Arrastre|Complete|Elija|Presione|Intente)\b/)
+})
+
+test('replace review names problems that are not clashes as "No se puede" with the server reason', () => {
+  const blocks = [mk(1), mk(2, { start: '09:00', end: '10:00' })]
+  const result = {
+    items: [
+      { block_id: 1, ok: false, problems: [{ code: 'no_current_teacher', message: 'Este bloque no tiene docente el 01/12/2026: asigná uno en vez de reemplazar.' }], replaced_assignment_id: null, created_assignment_id: null },
+      { block_id: 2, ok: false, problems: [{ code: 'block_taken', message: 'Otra persona ya cambió este bloque.' }], replaced_assignment_id: null, created_assignment_id: null },
+    ],
+    load: { teacher_ci: 'T-L', hours_before: 0, hours_after: 0, threshold: 40 },
+  }
+  const rows = buildReplaceReview(result, blocks, { toTeacherCi: 'T-L', effectiveFrom: '2026-12-01', assignmentsByBlock: {} })
+  assert.deepEqual(rows.map((row) => [row.blockId, row.status]), [[1, 'blocked'], [2, 'clash']])
+  assert.deepEqual(rows[0].messages, ['Este bloque no tiene docente el 01/12/2026: asigná uno en vez de reemplazar.'])
+  assert.equal(reviewCounts(rows).blocked, 1)
+  assert.match(read('src/components/schedule-planner/BulkReplaceDialog.tsx'), /blocked: \{ tone: 'warning', text: 'No se puede' \}/)
+  assert.match(read('src/api/types.ts'), /kind: 'create' \| 'update' \| 'delete' \| 'delete_assignment'/)
 })
