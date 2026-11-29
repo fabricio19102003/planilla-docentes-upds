@@ -21,8 +21,8 @@ Branch `feat/teacher-change-planner-quick-wins` (worktree `planilla-docentes-upd
 |----|-------|-------|--------|
 | T1 | S1 | inline, backend test-first | 772619d |
 | T2 | S2, S3, S4 | gentle-ai-worker (context backstop), planner frontend + node tests | 0c3f97a |
-| T3 | S5, S6, S7, S8 | gentle-ai-worker (parallel with T2), teacher change frontend + node tests | cb21146 |
-| T4 | S9 | gentle-ai-worker, copy pass planner + bootstrap dialog | d39d189 |
+| T3 | S5, S6, S7, S8 | gentle-ai-worker (parallel with T2), teacher change frontend + node tests | ac126c2 |
+| T4 | S9 | gentle-ai-worker, copy pass planner + bootstrap dialog | 388a2d7 |
 | T5 | all | inline: full frontend checks, lint, build, backend suite | (checks only) |
 
 ## Log
@@ -37,3 +37,4 @@ Branch `feat/teacher-change-planner-quick-wins` (worktree `planilla-docentes-upd
 - **L8** (slice): 4 commits, ~594 authored lines, past the ~400 line slice; delivery shape (one PR or split backend/planner/teacher-change) decided when publishing.
 - **L9** (backlog, copy): usted forms remain outside T4 surfaces: `DesignationBootstrapFields.tsx`, `DesignationAliasResolver.tsx`, `designationBootstrapState.ts`, `TeacherCombobox.tsx`, `SchedulesSection.tsx`, `DesignationLoadSection.tsx`, `ScheduleConflictsSection.tsx`, `AcademicManagementPage.tsx` (`check-designation-bootstrap.mjs:64-65` pins two of them).
 - **L10** (T5 evidence): backend 1677 passed / 66 skipped; every frontend `test:*` node check green, lint rc 0, build rc 0. `test:e2e`: 81 passed, 14 skipped, 1 failed `e2e/chat.spec.ts:100` (admin inbox unread badge), which fails identically on origin/master 89091d8: pre-existing, unrelated.
+- **L11** (delivery): user "ok si metele". Rebased to put the voseo commit with the planner (tree unchanged), split into a chain over `feat/planner-ux-tracker`: #229 `feat/planner-ux-01-overlap-errors` (772619d), #230 `feat/planner-ux-02-planner-grid` (0c3f97a, 388a2d7), #231 `feat/planner-ux-03-teacher-change` (ac126c2 + this doc). Tracker PR to master opens once the children land.
