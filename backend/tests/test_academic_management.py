@@ -299,6 +299,61 @@ def test_schedule_blocks_validate_grid_scope_capacity_hours_and_overlap(client):
     ).status_code == 204
 
 
+def test_schedule_block_overlap_names_the_conflicting_block_and_resource(client):
+    program, offering, group, classroom, draft = _schedule_fixture(client)
+    other_group = client.post(f"{BASE}/groups", json={
+        "program_id": program["id"], "academic_period": "II/2026", "semester": 1,
+        "shift": "Mañana", "code": "B", "expected_size": 25,
+    }).json()
+    other_room = client.post(f"{BASE}/classrooms", json={
+        "code": "A-102", "name": "Aula 102", "campus": "Central", "capacity": 30,
+        "classroom_type": "classroom", "resources": [],
+    }).json()
+    blocks = f"{BASE}/schedule-drafts/{draft['id']}/blocks"
+    base = {
+        "offering_id": offering["id"], "group_id": group["id"], "classroom_id": classroom["id"],
+        "activity_type": "theory", "weekday": "monday", "start_time": "07:00", "end_time": "09:00",
+    }
+    created = client.post(blocks, json=base)
+    assert created.status_code == 201, created.text
+    code = created.json()["offering"]["subject"]["code"]
+    before = client.get(blocks).json()
+
+    same_room = client.post(blocks, json={
+        **base, "group_id": other_group["id"], "start_time": "08:00", "end_time": "09:00",
+    })
+    assert same_room.status_code == 409
+    assert same_room.json()["detail"] == (
+        f"Se superpone con {code} · A, aula A-101 (lunes 07:00–09:00), que usa la misma aula. "
+        "Los bloques adyacentes sí están permitidos."
+    )
+
+    same_group = client.post(blocks, json={
+        **base, "classroom_id": other_room["id"], "activity_type": "practice",
+        "start_time": "08:00", "end_time": "08:45",
+    })
+    assert same_group.status_code == 409
+    assert same_group.json()["detail"] == (
+        f"Se superpone con {code} · A, aula A-101 (lunes 07:00–09:00), que usa el mismo grupo. "
+        "Los bloques adyacentes sí están permitidos."
+    )
+
+    both = client.post(blocks, json={
+        **base, "activity_type": "practice", "start_time": "08:30", "end_time": "09:15",
+    })
+    assert both.status_code == 409
+    assert both.json()["detail"] == (
+        f"Se superpone con {code} · A, aula A-101 (lunes 07:00–09:00), que usa el mismo grupo y la misma aula. "
+        "Los bloques adyacentes sí están permitidos."
+    )
+
+    assert client.get(blocks).json() == before
+    adjacent = client.post(blocks, json={
+        **base, "group_id": other_group["id"], "start_time": "09:00", "end_time": "10:00",
+    })
+    assert adjacent.status_code == 201, adjacent.text
+
+
 def test_schedule_blocks_reject_insufficient_capacity_and_archived_edits(client):
     _program, offering, group, classroom, draft = _schedule_fixture(
         client, expected_size=40, capacity=30
