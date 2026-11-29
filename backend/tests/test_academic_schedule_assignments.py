@@ -1,11 +1,12 @@
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, timedelta
 
 from app.models.activity_log import ActivityLog
 from app.models.teacher import Teacher
 from app.models.user import User
 from app.services.auth_service import auth_service
+from app.services.reenrollment import bolivia_today
 
 
 BASE = "/api/admin/academic-management"
@@ -235,3 +236,160 @@ def test_assignment_endpoints_require_admin(client, db_session):
         assert response.status_code == 403
     finally:
         client.headers["Authorization"] = original
+
+
+def _block_payload(offering, group, room, *, weekday="monday", start="08:00", end="09:00"):
+    return {
+        "offering_id": offering["id"], "group_id": group["id"], "classroom_id": room["id"],
+        "activity_type": "theory", "weekday": weekday, "start_time": start, "end_time": end,
+    }
+
+
+def _tuesday_availability(client, ci, start="07:00", end="12:00"):
+    response = client.post(f"{BASE}/availability", json={
+        "teacher_ci": ci, "academic_period": "II/2026", "weekday": "tuesday",
+        "start_time": start, "end_time": end,
+    })
+    assert response.status_code == 201, response.text
+
+
+def _put_block(client, draft, block, payload, **params):
+    return client.put(f"{BASE}/schedule-drafts/{draft['id']}/blocks/{block['id']}", json=payload, params=params)
+
+
+def _stored(client, draft, block):
+    rows = client.get(f"{BASE}/schedule-drafts/{draft['id']}/blocks").json()
+    item = next(row for row in rows if row["id"] == block["id"])
+    return item["weekday"], item["start_time"], item["end_time"], item["classroom_id"]
+
+
+def _history(client, draft, block):
+    rows = client.get(f"{BASE}/schedule-drafts/{draft['id']}/blocks/{block['id']}/assignments").json()
+    return [(r["id"], r["teacher_ci"], r["effective_from"], r["effective_to"]) for r in rows]
+
+
+def test_block_with_assignments_can_move_and_resize_keeping_its_teacher(client, db_session):
+    _program, offering, group_a, _group_b, room_a, room_b, draft = _seed_catalog(client)
+    block = _block(client, draft, offering, group_a, room_a)
+    _teacher(db_session, client, "MOVE-1", "Docente Móvil")
+    _tuesday_availability(client, "MOVE-1")
+    assert _assign(client, draft["id"], block["id"], "MOVE-1").status_code == 201
+    history = _history(client, draft, block)
+
+    moved = _put_block(
+        client, draft, block,
+        _block_payload(offering, group_a, room_b, weekday="tuesday", start="08:00", end="10:30"),
+        reference_date="2026-02-01",
+    )
+
+    assert moved.status_code == 200, moved.text
+    assert _stored(client, draft, block) == ("tuesday", "08:00:00", "10:30:00", room_b["id"])
+    assert _history(client, draft, block) == history
+
+
+def test_moving_a_block_refuses_when_the_teacher_is_not_available_in_the_new_slot(client, db_session):
+    _program, offering, group_a, _group_b, room_a, _room_b, draft = _seed_catalog(client)
+    block = _block(client, draft, offering, group_a, room_a)
+    _teacher(db_session, client, "MOVE-2", "Docente Sin Martes")
+    assert _assign(client, draft["id"], block["id"], "MOVE-2").status_code == 201
+    history = _history(client, draft, block)
+
+    refused = _put_block(
+        client, draft, block,
+        _block_payload(offering, group_a, room_a, weekday="tuesday"), reference_date="2026-02-01",
+    )
+
+    assert refused.status_code == 409, refused.text
+    assert refused.json()["detail"] == (
+        "No se puede mover Derecho I · A al martes 08:00–09:00 conservando a Docente Sin Martes: no tiene "
+        "disponibilidad en ese horario. Elegí otro horario o cambiá primero el docente del bloque."
+    )
+    assert _stored(client, draft, block) == ("monday", "08:00:00", "09:00:00", room_a["id"])
+    assert _history(client, draft, block) == history
+    assert db_session.query(ActivityLog).filter(
+        ActivityLog.action == "update_academic_schedule_block"
+    ).count() == 0
+
+
+def test_moving_a_block_refuses_when_the_teacher_would_clash_and_names_the_other_class(client, db_session):
+    _program, offering, group_a, group_b, room_a, room_b, draft = _seed_catalog(client)
+    block = _block(client, draft, offering, group_a, room_a)
+    other = client.post(f"{BASE}/schedule-drafts/{draft['id']}/blocks", json=_block_payload(
+        offering, group_b, room_b, weekday="tuesday", start="08:30", end="09:30",
+    ))
+    assert other.status_code == 201, other.text
+    _teacher(db_session, client, "MOVE-3", "Docente Ocupado")
+    _tuesday_availability(client, "MOVE-3")
+    assert _assign(client, draft["id"], block["id"], "MOVE-3").status_code == 201
+    assert _assign(client, draft["id"], other.json()["id"], "MOVE-3").status_code == 201
+
+    refused = _put_block(
+        client, draft, block, _block_payload(offering, group_a, room_a, weekday="tuesday"),
+        reference_date="2026-02-01",
+    )
+
+    assert refused.status_code == 409, refused.text
+    assert refused.json()["detail"] == (
+        "No se puede mover Derecho I · A al martes 08:00–09:00 conservando a Docente Ocupado: ya da "
+        "Derecho I · B (martes 08:30–09:30) en ese horario. Elegí otro horario o cambiá primero el "
+        "docente del bloque."
+    )
+    assert _stored(client, draft, block) == ("monday", "08:00:00", "09:00:00", room_a["id"])
+
+
+def test_past_assignments_are_not_revalidated_but_current_ones_are(client, db_session):
+    _program, offering, group_a, _group_b, room_a, _room_b, draft = _seed_catalog(client)
+    block = _block(client, draft, offering, group_a, room_a)
+    _teacher(db_session, client, "MOVE-4", "Docente Histórico")
+    assert _assign(client, draft["id"], block["id"], "MOVE-4", start="2026-01-01", end="2026-01-31").status_code == 201
+    payload = _block_payload(offering, group_a, room_a, weekday="tuesday")
+
+    assert _put_block(client, draft, block, payload, reference_date="2026-01-31").status_code == 409
+    moved = _put_block(client, draft, block, payload, reference_date="2026-02-01")
+    assert moved.status_code == 200, moved.text
+    assert _history(client, draft, block)[0][1:] == ("MOVE-4", "2026-01-01", "2026-01-31")
+
+
+def test_reference_date_defaults_to_today_in_bolivia(client, db_session):
+    _program, offering, group_a, _group_b, room_a, _room_b, draft = _seed_catalog(client)
+    today = bolivia_today()
+    ended = _block(client, draft, offering, group_a, room_a)
+    running = _block(client, draft, offering, group_a, room_a, start="09:00", end="10:00")
+    _teacher(db_session, client, "MOVE-5", "Docente Vigente")
+    assert _assign(
+        client, draft["id"], ended["id"], "MOVE-5",
+        start="2020-01-01", end=(today - timedelta(days=1)).isoformat(),
+    ).status_code == 201
+    assert _assign(
+        client, draft["id"], running["id"], "MOVE-5",
+        start="2020-01-01", end=today.isoformat(),
+    ).status_code == 201
+
+    free = _put_block(client, draft, ended, _block_payload(offering, group_a, room_a, weekday="tuesday"))
+    current = _put_block(
+        client, draft, running,
+        _block_payload(offering, group_a, room_a, weekday="tuesday", start="09:00", end="10:00"),
+    )
+
+    assert free.status_code == 200, free.text
+    assert current.status_code == 409, current.text
+
+
+def test_changing_subject_group_or_activity_of_a_block_with_assignments_is_still_refused(client, db_session):
+    _program, offering, group_a, group_b, room_a, _room_b, draft = _seed_catalog(client)
+    block = _block(client, draft, offering, group_a, room_a)
+    _teacher(db_session, client, "MOVE-6", "Docente Fijo")
+    assert _assign(client, draft["id"], block["id"], "MOVE-6").status_code == 201
+
+    other_group = _put_block(client, draft, block, _block_payload(offering, group_b, room_a))
+    other_activity = _put_block(
+        client, draft, block, {**_block_payload(offering, group_a, room_a), "activity_type": "practice"}
+    )
+
+    for refused in (other_group, other_activity):
+        assert refused.status_code == 409, refused.text
+        assert refused.json()["detail"] == (
+            "Para cambiar la materia, el grupo o el tipo de actividad de un bloque con docente, "
+            "quitá primero sus asignaciones."
+        )
+    assert _stored(client, draft, block) == ("monday", "08:00:00", "09:00:00", room_a["id"])

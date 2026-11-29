@@ -402,6 +402,77 @@ export interface AcademicScheduleAssignment {
   updated_at: string
 }
 
+export interface ScheduleBulkProblem {
+  code: string
+  message: string
+}
+
+export interface BulkReplaceRequest {
+  effective_from: string
+  to_teacher_ci: string
+  block_ids: number[]
+  dry_run: boolean
+}
+
+export interface BulkReplaceItem {
+  block_id: number
+  ok: boolean
+  problems: ScheduleBulkProblem[]
+  replaced_assignment_id: number | null
+  created_assignment_id: number | null
+}
+
+export interface BulkReplaceLoad {
+  teacher_ci: string
+  hours_before: number
+  hours_after: number
+  threshold: number
+}
+
+/** Also the body of the 409 (under `detail`) when an apply has a block that is not ok. */
+export interface BulkReplaceResult {
+  items: BulkReplaceItem[]
+  load: BulkReplaceLoad
+}
+
+export interface BulkRevertRequest {
+  created_assignment_ids: number[]
+}
+
+export interface BulkRevertResult {
+  deleted_assignment_ids: number[]
+  restored_assignment_ids: number[]
+}
+
+export type ScheduleBlockPayload = Record<string, unknown>
+
+export interface BatchBlocksRequest {
+  creates: Array<{ payload: ScheduleBlockPayload; teacher_ci?: string; effective_from?: string }>
+  updates: Array<{ id: number; payload: ScheduleBlockPayload }>
+  deletes: number[]
+  /** Assignments to delete first, in the same transaction (used to undo copies made with a teacher). */
+  delete_assignment_ids?: number[]
+  /** Day that decides which assignments are "current or future" when a block with teachers is edited. */
+  reference_date?: string
+  dry_run: boolean
+}
+
+export interface BatchBlockItem {
+  kind: 'create' | 'update' | 'delete' | 'delete_assignment'
+  index: number
+  block_id: number | null
+  /** For `create` items made with a teacher: the assignment created with the block. */
+  assignment_id?: number | null
+  ok: boolean
+  message: string | null
+}
+
+/** Also the body of the 409 (under `detail`) when any item is not ok. */
+export interface BatchBlocksResult {
+  items: BatchBlockItem[]
+  blocks: AcademicScheduleBlock[]
+}
+
 export interface CompatibleScheduleTeacher {
   ci: string
   full_name: string

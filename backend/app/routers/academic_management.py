@@ -50,6 +50,12 @@ from app.schemas.academic_management import (
     ScheduleAssignmentCreate,
     ScheduleAssignmentReplace,
     ScheduleAssignmentResponse,
+    ScheduleBulkReplaceRequest,
+    ScheduleBulkReplaceResponse,
+    ScheduleBulkRevertRequest,
+    ScheduleBulkRevertResponse,
+    ScheduleBatchRequest,
+    ScheduleBatchResponse,
     ScheduleBlockCreate,
     ScheduleBlockResponse,
     ScheduleBlockUpdate,
@@ -67,6 +73,7 @@ from app.schemas.academic_management import (
     SubjectUpdate,
 )
 from app.services import academic_management_service as service
+from app.services import schedule_planner_bulk_service as bulk_service
 from app.services import academic_schedule_publication_service as publication_service
 from app.services.academic_schedule_export import export_filename, schedule_workbook
 from app.services.academic_schedule_conflicts_service import schedule_conflicts
@@ -325,6 +332,21 @@ def _audit(
             description=f"{entity_labels[entity_type]} {action_labels[action]}",
             user=user,
             details={"entity_id": entity.id},
+            request=request,
+        )
+    return record
+
+
+def _audit_bulk(db: Session, request: Request, user: User, action: str, description: str):
+    """Audit callback for bulk planner operations: one entry per request, with what it touched."""
+    def record(details: dict[str, Any]) -> None:
+        log_activity(
+            db,
+            action=action,
+            category="academic_management",
+            description=description,
+            user=user,
+            details=details,
             request=request,
         )
     return record
@@ -592,12 +614,80 @@ def update_schedule_block(
     block_id: int,
     payload: ScheduleBlockUpdate,
     request: Request,
+    reference_date: date | None = Query(default=None),
     user: User = Depends(require_admin),
     db: Session = Depends(get_db),
 ):
+    """`reference_date` (default: today in Bolivia) decides which assignments must keep fitting a moved block."""
     return service.save_schedule_block(
         db, draft_id, payload.model_dump(), block_id,
         _audit(db, request, user, "update", "academic_schedule_block"),
+        reference_date,
+    )
+
+
+@router.post(
+    "/schedule-drafts/{draft_id}/blocks/batch",
+    response_model=ScheduleBatchResponse,
+)
+def batch_schedule_blocks(
+    draft_id: int,
+    payload: ScheduleBatchRequest,
+    request: Request,
+    user: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    return bulk_service.batch_blocks(
+        db, draft_id, payload,
+        _audit_bulk(db, request, user, "batch_academic_schedule_block", "Bloques de horario modificados en lote"),
+    )
+
+
+@router.get(
+    "/schedule-drafts/{draft_id}/assignments",
+    response_model=list[ScheduleAssignmentResponse],
+)
+def list_draft_schedule_assignments(draft_id: int, db: Session = Depends(get_db)):
+    return service.list_draft_assignments(db, draft_id)
+
+
+@router.post(
+    "/schedule-drafts/{draft_id}/assignments/bulk-replace",
+    response_model=ScheduleBulkReplaceResponse,
+)
+def bulk_replace_schedule_assignments(
+    draft_id: int,
+    payload: ScheduleBulkReplaceRequest,
+    request: Request,
+    user: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    return bulk_service.bulk_replace(
+        db, draft_id, payload,
+        _audit_bulk(
+            db, request, user, "bulk_replace_academic_schedule_assignment",
+            "Asignaciones docentes reemplazadas en bloque",
+        ),
+    )
+
+
+@router.post(
+    "/schedule-drafts/{draft_id}/assignments/bulk-revert",
+    response_model=ScheduleBulkRevertResponse,
+)
+def bulk_revert_schedule_assignments(
+    draft_id: int,
+    payload: ScheduleBulkRevertRequest,
+    request: Request,
+    user: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    return bulk_service.bulk_revert(
+        db, draft_id, payload.created_assignment_ids,
+        _audit_bulk(
+            db, request, user, "bulk_revert_academic_schedule_assignment",
+            "Reemplazo docente en bloque deshecho",
+        ),
     )
 
 
