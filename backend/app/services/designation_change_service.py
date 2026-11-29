@@ -11,7 +11,7 @@ Every change is recorded in ``teacher_changes`` so it can be undone.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
@@ -23,11 +23,13 @@ from app.models.academic_management import (
 )
 from app.models.attendance import AttendanceRecord
 from app.models.billing_publication import BillingPublication
+from app.models.contract import ContractLine
 from app.models.designation import Designation
 from app.models.planilla import PlanillaOutput
 from app.models.practice_attendance import PracticeAttendanceLog
 from app.models.practice_planilla import PracticePlanillaOutput
 from app.models.teacher import Teacher
+from app.models.teacher_change import TeacherChange
 from app.models.user import User
 from app.schemas.designation_change import (
     DesignationChangeBlocker,
@@ -41,6 +43,7 @@ from app.schemas.designation_change import (
     DesignationChangeResult,
     DesignationChangeTeacherImpact,
     DesignationChangeWarning,
+    TeacherChangeHistoryItem,
 )
 from app.services import app_settings_service, teacher_change_history_service
 from app.services.effective_schedule_service import (
@@ -58,6 +61,7 @@ from app.services.teacher_workload_service import effective_workloads
 REGULAR_PRESENT = ("ATTENDED", "LATE", "NO_EXIT")
 PRACTICE_PRESENT = ("attended", "late")
 PLANILLA_LABEL = {"regular": "teoría", "practice": "práctica"}
+ALREADY_REVERTED = "El cambio ya fue deshecho."
 STRUCTURAL_BLOCKERS = {
     "same_teacher", "before_contract_start", "after_contract_end", "incoming_has_designation",
     "before_assignment_start",
@@ -73,6 +77,12 @@ class DesignationChangeBlocked(Exception):
     def __init__(self, preview: DesignationChangePreview):
         super().__init__("blocked")
         self.preview = preview
+
+
+class DesignationUndoBlocked(Exception):
+    def __init__(self, blockers: list[DesignationChangeBlocker]):
+        super().__init__("undo blocked")
+        self.blockers = blockers
 
 
 @dataclass
@@ -378,15 +388,15 @@ def _published_warnings(plan: _Plan) -> list[DesignationChangeWarning]:
     return warnings
 
 
-def _payroll_checks(
-    db: Session, plan: _Plan
-) -> tuple[list[DesignationChangeBlocker], list[DesignationChangeRegeneration]]:
-    blockers: list[DesignationChangeBlocker] = []
-    regenerate: list[DesignationChangeRegeneration] = []
-    day = plan.effective_from
-    kinds = sorted({_kind(item) for item in plan.designations})
-    ends = [item.contract_end_date for item in plan.designations]
-    last_day = None if any(end is None for end in ends) else max(ends)
+def _payroll_scan(
+    db: Session, day: date, kinds: list[str], last_day: date | None
+) -> list[tuple[str, str, int, int, str]]:
+    """Payrolls and billing that cover ``day`` onwards: ``(event, kind, month, year, status)`` in report order.
+
+    ``event`` is ``approved`` (approved payroll), ``regenerate`` (generated payroll that must be rebuilt) or
+    ``billing`` (published billing).
+    """
+    events: list[tuple[str, str, int, int, str]] = []
     models = {"regular": PlanillaOutput, "practice": PracticePlanillaOutput}
     for kind in kinds:
         for output in db.query(models[kind]).order_by(models[kind].year, models[kind].month).all():
@@ -395,16 +405,8 @@ def _payroll_checks(
             end = output.end_date or month_end
             if end < day or (last_day is not None and start > last_day):
                 continue
-            if output.status == "approved":
-                blockers.append(DesignationChangeBlocker(
-                    code="payroll_approved",
-                    message=(f"La planilla de {PLANILLA_LABEL[kind]} {output.month}/{output.year} ya está aprobada "
-                             "y cubre la fecha del cambio. Rechazala o elegí una fecha posterior."),
-                ))
-            else:
-                regenerate.append(DesignationChangeRegeneration(
-                    planilla=kind, month=output.month, year=output.year, status=output.status,
-                ))
+            events.append(("approved" if output.status == "approved" else "regenerate",
+                           kind, output.month, output.year, output.status))
         publications = (
             db.query(BillingPublication)
             .filter(BillingPublication.planilla_type == kind, BillingPublication.status == "published")
@@ -415,9 +417,31 @@ def _payroll_checks(
             month_start, month_end = month_bounds(publication.year, publication.month)
             if month_end < day or (last_day is not None and month_start > last_day):
                 continue
+            events.append(("billing", kind, publication.month, publication.year, publication.status))
+    return events
+
+
+def _payroll_checks(
+    db: Session, plan: _Plan
+) -> tuple[list[DesignationChangeBlocker], list[DesignationChangeRegeneration]]:
+    blockers: list[DesignationChangeBlocker] = []
+    regenerate: list[DesignationChangeRegeneration] = []
+    kinds = sorted({_kind(item) for item in plan.designations})
+    ends = [item.contract_end_date for item in plan.designations]
+    last_day = None if any(end is None for end in ends) else max(ends)
+    for event, kind, month, year, status in _payroll_scan(db, plan.effective_from, kinds, last_day):
+        if event == "approved":
+            blockers.append(DesignationChangeBlocker(
+                code="payroll_approved",
+                message=(f"La planilla de {PLANILLA_LABEL[kind]} {month}/{year} ya está aprobada "
+                         "y cubre la fecha del cambio. Rechazala o elegí una fecha posterior."),
+            ))
+        elif event == "regenerate":
+            regenerate.append(DesignationChangeRegeneration(planilla=kind, month=month, year=year, status=status))
+        else:
             blockers.append(DesignationChangeBlocker(
                 code="billing_published",
-                message=(f"La facturación de {PLANILLA_LABEL[kind]} {publication.month}/{publication.year} "
+                message=(f"La facturación de {PLANILLA_LABEL[kind]} {month}/{year} "
                          "ya está publicada y cubre la fecha del cambio."),
             ))
     return blockers, regenerate
@@ -625,3 +649,170 @@ def list_teacher_designations(db: Session, academic_period: str, teacher_ci: str
         .order_by(Designation.subject, Designation.group_code, Designation.id)
         .all()
     )
+
+
+def _month_label(month: int, year: int) -> str:
+    return f"{MONTHS[month - 1]} {year}"
+
+
+def _undo_blockers(db: Session, change: TeacherChange) -> list[DesignationChangeBlocker]:
+    if change.status == "reverted":
+        return [DesignationChangeBlocker(code="already_reverted", message=ALREADY_REVERTED)]
+    day = change.effective_from
+    cut = day - timedelta(days=1)
+    ended_ids = [item["id"] for item in change.ended_designations]
+    created_ids = list(change.created_designation_ids)
+    ended_assignment_ids = [item["id"] for item in change.ended_assignments]
+    created_assignment_ids = list(change.created_assignment_ids)
+    blockers: list[DesignationChangeBlocker] = []
+
+    # Payroll and billing from the change date onwards, judged like the apply does.
+    designations = db.query(Designation).filter(Designation.id.in_(ended_ids + created_ids)).all() if (
+        ended_ids or created_ids) else []
+    kinds = {_kind(item) for item in designations}
+    assignments = db.query(AcademicSchedulePublishedAssignment).filter(
+        AcademicSchedulePublishedAssignment.id.in_(ended_assignment_ids + created_assignment_ids)
+    ).all() if (ended_assignment_ids or created_assignment_ids) else []
+    kinds |= {"practice" if item.block.activity_type == "practice" else "regular" for item in assignments}
+    ends = [
+        date.fromisoformat(item["contract_end_date"]) if item["contract_end_date"] else None
+        for item in change.ended_designations
+    ] + [
+        date.fromisoformat(item["effective_to"]) if item["effective_to"] else None
+        for item in change.ended_assignments
+    ]
+    last_day = None if any(end is None for end in ends) else max(ends)
+    for event, kind, month, year, _status in _payroll_scan(db, day, sorted(kinds), last_day):
+        if event == "approved":
+            blockers.append(DesignationChangeBlocker(
+                code="payroll_approved",
+                message=(f"No se puede deshacer: la planilla de {PLANILLA_LABEL[kind]} de {_month_label(month, year)} "
+                         "ya está aprobada. Rechazala para poder deshacer el cambio."),
+            ))
+        elif event == "billing":
+            blockers.append(DesignationChangeBlocker(
+                code="billing_published",
+                message=(f"No se puede deshacer: la facturación de {PLANILLA_LABEL[kind]} de "
+                         f"{_month_label(month, year)} ya está publicada."),
+            ))
+
+    incoming = db.get(Teacher, change.incoming_teacher_ci)
+    incoming_name = incoming.full_name if incoming else change.incoming_teacher_ci
+    attended: set[date] = set()
+    if created_ids:
+        attended.update(row[0] for row in db.query(AttendanceRecord.date).filter(
+            AttendanceRecord.designation_id.in_(created_ids)))
+        attended.update(row[0] for row in db.query(PracticeAttendanceLog.date).filter(
+            PracticeAttendanceLog.designation_id.in_(created_ids)))
+    if created_assignment_ids:
+        attended.update(row[0] for row in db.query(AttendanceRecord.date).filter(
+            AttendanceRecord.published_schedule_assignment_id.in_(created_assignment_ids)))
+        attended.update(row[0] for row in db.query(PracticeAttendanceLog.date).filter(
+            PracticeAttendanceLog.published_schedule_assignment_id.in_(created_assignment_ids)))
+    if attended:
+        dates = sorted(attended)
+        blockers.append(DesignationChangeBlocker(
+            code="incoming_attendance", dates=dates,
+            message=(f"No se puede deshacer: {incoming_name} ya tiene asistencia registrada en las clases que "
+                     f"recibió con este cambio ({', '.join(_date_es(d) for d in dates)})."),
+        ))
+
+    # Issued contracts restrict the deletion of the rows the change created.
+    conditions = []
+    if created_ids:
+        conditions.append(ContractLine.designation_id.in_(created_ids))
+    if created_assignment_ids:
+        conditions.append(ContractLine.published_assignment_id.in_(created_assignment_ids))
+    contracted = db.query(ContractLine.id).filter(or_(*conditions)).first() if conditions else None
+    if contracted is not None:
+        blockers.append(DesignationChangeBlocker(
+            code="incoming_contract",
+            message=(f"No se puede deshacer: {incoming_name} ya tiene un contrato emitido con las clases que "
+                     "recibió con este cambio."),
+        ))
+
+    later = _changed_since(db, change, cut, designations, assignments)
+    if later:
+        blockers.append(DesignationChangeBlocker(code="changed_since", message=later))
+    return blockers
+
+
+def _changed_since(
+    db: Session,
+    change: TeacherChange,
+    cut: date,
+    designations: list[Designation],
+    assignments: list[AcademicSchedulePublishedAssignment],
+) -> str | None:
+    """Reason text when the rows this change touched are not as it left them (None when untouched)."""
+    touched_designations = {item["id"] for item in change.ended_designations} | set(change.created_designation_ids)
+    touched_assignments = {item["id"] for item in change.ended_assignments} | set(change.created_assignment_ids)
+    for other in db.query(TeacherChange).filter(TeacherChange.id > change.id, TeacherChange.status == "applied"):
+        if (
+            touched_designations & ({item["id"] for item in other.ended_designations} | set(other.created_designation_ids))
+            or touched_assignments & ({item["id"] for item in other.ended_assignments} | set(other.created_assignment_ids))
+        ):
+            return ("No se puede deshacer: hay un cambio posterior sobre las mismas clases. "
+                    "Deshacé primero ese cambio.")
+    designation_by_id = {item.id: item for item in designations}
+    assignment_by_id = {item.id: item for item in assignments}
+    intact = (
+        all(
+            item["id"] in designation_by_id and designation_by_id[item["id"]].contract_end_date == cut
+            for item in change.ended_designations
+        )
+        and all(item_id in designation_by_id for item_id in change.created_designation_ids)
+        and all(
+            item["id"] in assignment_by_id and assignment_by_id[item["id"]].effective_to == cut
+            for item in change.ended_assignments
+        )
+        and all(item_id in assignment_by_id for item_id in change.created_assignment_ids)
+    )
+    if intact:
+        return None
+    return ("No se puede deshacer: las designaciones o los horarios de este cambio se modificaron después. "
+            "Revisalos antes de deshacer.")
+
+
+def list_changes(db: Session, academic_period: str) -> list[TeacherChangeHistoryItem]:
+    return teacher_change_history_service.list_history(db, academic_period, lambda change: _undo_blockers(db, change))
+
+
+def undo_change(db: Session, change_id: int, user: User | None = None) -> tuple[TeacherChangeHistoryItem, dict]:
+    """Restore what the change ended, delete what it created and mark it reverted (one transaction)."""
+    change = db.query(TeacherChange).filter(TeacherChange.id == change_id).with_for_update().one_or_none()
+    if change is None:
+        raise DesignationChangeNotFound("Cambio de docente no encontrado")
+    blockers = _undo_blockers(db, change)
+    if blockers:
+        raise DesignationUndoBlocked(blockers)
+
+    # Published rows first: the created assignments go away, then the cut ones are open again.
+    for assignment_id in change.created_assignment_ids:
+        db.delete(db.get(AcademicSchedulePublishedAssignment, assignment_id))
+    db.flush()
+    for item in change.ended_assignments:
+        db.get(AcademicSchedulePublishedAssignment, item["id"]).effective_to = (
+            date.fromisoformat(item["effective_to"]) if item["effective_to"] else None
+        )
+    for designation_id in change.created_designation_ids:
+        db.delete(db.get(Designation, designation_id))
+    db.flush()
+    for item in change.ended_designations:
+        db.get(Designation, item["id"]).contract_end_date = (
+            date.fromisoformat(item["contract_end_date"]) if item["contract_end_date"] else None
+        )
+    change.status = "reverted"
+    change.reverted_by = user.id if user else None
+    change.reverted_at = datetime.now()
+    db.flush()
+    details = {
+        "change_id": change.id,
+        "effective_from": change.effective_from.isoformat(),
+        "restored_designation_ids": [item["id"] for item in change.ended_designations],
+        "deleted_designation_ids": list(change.created_designation_ids),
+        "restored_assignment_ids": [item["id"] for item in change.ended_assignments],
+        "deleted_assignment_ids": list(change.created_assignment_ids),
+    }
+    item = teacher_change_history_service.describe(db, [change], lambda row: _undo_blockers(db, row))[0]
+    return item, details

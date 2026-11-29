@@ -98,9 +98,10 @@ from app.schemas.designation_change import (
 )
 from app.services import (
     app_settings_service, classroom_catalog_service, designation_change_service, payroll_simulation_service,
-    teacher_change_history_service,
 )
-from app.services.designation_change_service import DesignationChangeBlocked, DesignationChangeNotFound
+from app.services.designation_change_service import (
+    DesignationChangeBlocked, DesignationChangeNotFound, DesignationUndoBlocked,
+)
 from app.utils.auth import require_admin
 
 router = APIRouter(
@@ -970,7 +971,7 @@ def list_designation_changes(
     db: Session = Depends(get_db),
 ):
     period = academic_period or app_settings_service.get_active_academic_period(db)
-    return teacher_change_history_service.list_history(db, period)
+    return designation_change_service.list_changes(db, period)
 
 
 @router.post("/designation-changes/preview", response_model=DesignationChangePreview)
@@ -1032,3 +1033,46 @@ def apply_designation_change(
     )
     db.commit()
     return result
+
+
+@router.post("/designation-changes/{change_id}/undo", response_model=TeacherChangeHistoryItem)
+def undo_designation_change(
+    change_id: int,
+    request: Request,
+    user: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    try:
+        item, details = designation_change_service.undo_change(db, change_id, user)
+    # Refusals happen before any write.
+    except DesignationChangeNotFound as exc:
+        raise HTTPException(404, detail=str(exc)) from exc
+    except DesignationUndoBlocked as exc:
+        raise HTTPException(409, detail={
+            "message": "El cambio de docente no se puede deshacer.",
+            "blockers": [blocker.model_dump(mode="json") for blocker in exc.blockers],
+        }) from exc
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(409, detail={
+            "message": "El cambio de docente no se puede deshacer.",
+            "blockers": [{
+                "code": "concurrent_change", "designation_id": None, "dates": [],
+                "message": "No se puede deshacer: otra persona modificó estas clases al mismo tiempo. "
+                           "Actualizá el historial e intentá de nuevo.",
+            }],
+        }) from exc
+    except Exception:
+        db.rollback()
+        raise
+    log_activity(
+        db,
+        action="teacher_change_undo",
+        category="academic_management",
+        description=f"Cambio de docente {change_id} deshecho (desde {item.effective_from.isoformat()})",
+        user=user,
+        details=details,
+        request=request,
+    )
+    db.commit()
+    return item
