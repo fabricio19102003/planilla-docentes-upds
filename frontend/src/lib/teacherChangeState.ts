@@ -1,4 +1,13 @@
-import type { DesignationChangeBlocker, DesignationChangeItem, DesignationChangeTeacherImpact, TeacherDesignationSummary } from '@/api/types'
+import type {
+  DesignationChangeBlocker,
+  DesignationChangeHistoryItem,
+  DesignationChangeIncomingLoad,
+  DesignationChangeItem,
+  DesignationChangeTeacherImpact,
+  DesignationChangeWarning,
+  TeacherChangeReason,
+  TeacherDesignationSummary,
+} from '@/api/types'
 
 export interface TeacherChangeForm {
   period: string
@@ -7,6 +16,37 @@ export interface TeacherChangeForm {
   outgoingCi: string
   /** null means every designation of the outgoing teacher still active on the date. */
   designationId: number | null
+  /** One of REASON_OPTIONS, or '' while nothing is chosen. */
+  reason: string
+  note: string
+}
+
+export const NOTE_MAX = 500
+
+export const REASON_OPTIONS: Array<{ value: TeacherChangeReason; label: string }> = [
+  { value: 'renuncia', label: 'Renuncia' },
+  { value: 'licencia', label: 'Licencia' },
+  { value: 'reasignacion', label: 'Reasignación' },
+  { value: 'otro', label: 'Otro' },
+]
+
+export const UNDO_RULE = 'Se puede deshacer mientras la planilla del mes no esté aprobada ni su facturación publicada y el entrante no tenga asistencia desde la fecha.'
+
+export function reasonLabel(reason: string) {
+  return REASON_OPTIONS.find((option) => option.value === reason)?.label ?? reason
+}
+
+/** Why the reason and note cannot be sent, or null: a reason is required and the note only with "otro". */
+export function reasonError(reason: string, note: string) {
+  if (!REASON_OPTIONS.some((option) => option.value === reason)) return 'Elegí un motivo para poder aplicar el cambio.'
+  const text = note.trim()
+  if (reason === 'otro' && !text) return 'La nota es obligatoria con «Otro».'
+  if (text.length > NOTE_MAX) return `La nota admite hasta ${NOTE_MAX} caracteres.`
+  return null
+}
+
+export function plural(count: number, one: string, many: string) {
+  return `${count} ${count === 1 ? one : many}`
 }
 
 /** Designations that are still running on the change date (the ones a change can move). */
@@ -16,10 +56,13 @@ export function activeDesignations(items: TeacherDesignationSummary[], effective
 
 export function changeRequestBody(form: TeacherChangeForm) {
   if (!form.period || !form.effectiveFrom || !form.incomingCi || !form.outgoingCi) return null
+  if (reasonError(form.reason, form.note)) return null
   const base = {
     academic_period: form.period,
     effective_from: form.effectiveFrom,
     incoming_teacher_ci: form.incomingCi,
+    reason: form.reason as TeacherChangeReason,
+    note: form.note.trim() || null,
   }
   return form.designationId === null
     ? { ...base, scope: 'teacher' as const, outgoing_teacher_ci: form.outgoingCi }
@@ -54,12 +97,14 @@ export function formatBs(value: number) {
   return `${sign}Bs ${whole.replace(/\B(?=(\d{3})+(?!\d))/g, '.')},${cents}`
 }
 
-/** Server reason for a failed request: a plain detail, or a message followed by every blocker. */
+/** Server reason for a failed request: a plain detail, or a message followed by every blocker (inside `detail` or at the top level). */
 export function apiErrorText(error: unknown, fallback: string) {
-  const detail = (error as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail
+  const data = (error as { response?: { data?: { detail?: unknown } & Record<string, unknown> } })?.response?.data
+  const detail = data?.detail
   if (typeof detail === 'string') return detail
-  if (detail && typeof detail === 'object' && 'message' in detail) {
-    const { message, blockers } = detail as { message: unknown; blockers?: { message?: unknown }[] }
+  const source = detail && typeof detail === 'object' ? detail : data
+  if (source && typeof source === 'object' && 'message' in source) {
+    const { message, blockers } = source as { message: unknown; blockers?: { message?: unknown }[] }
     const reasons = Array.isArray(blockers) ? blockers.map((item) => String(item?.message ?? '')).filter(Boolean) : []
     return [String(message), ...reasons].join(' ')
   }
@@ -103,4 +148,195 @@ export function groupBlockers(blockers: DesignationChangeBlocker[], items: Desig
   }
   if (general.length) result.push({ key: 'general', title: 'General', messages: general })
   return result
+}
+
+const WARNING_LOAD_CODE = 'incoming_overload'
+
+const CHECK_KIND: Record<string, string> = {
+  incoming_clash: 'Choque de horario',
+  incoming_unavailable: 'Disponibilidad',
+  incoming_overload: 'Carga semanal',
+  future_publication: 'Publicación futura',
+  unmatched_published_block: 'Bloque publicado sin designación',
+}
+
+/** Short name of a check code, shown before its message. */
+export function checkKind(code: string) {
+  return CHECK_KIND[code] ?? 'Observación'
+}
+
+export type RowCheckState = 'excluded' | 'unchecked' | 'blocker' | 'warning' | 'clear'
+
+export interface RowCheck {
+  state: RowCheckState
+  label: string
+  kind: string | null
+  message: string | null
+  /** Other observations of the same row besides the one shown. */
+  more: number
+}
+
+const ROW_LABEL: Record<RowCheckState, string> = {
+  excluded: 'No incluida',
+  unchecked: 'Sin verificar',
+  blocker: 'Bloqueo',
+  warning: 'Aviso',
+  clear: 'Sin observaciones',
+}
+
+/**
+ * Check state of one designation row from the preview: its blockers win over its warnings.
+ * The weekly-load warning belongs to the incoming teacher, not to one row, so it is left out.
+ */
+export function rowCheck(
+  designationId: number,
+  included: boolean,
+  preview: { blockers: DesignationChangeBlocker[]; warnings: DesignationChangeWarning[] } | null,
+): RowCheck {
+  const make = (state: RowCheckState, found: Array<{ code: string; message: string }> = []): RowCheck => ({
+    state,
+    label: ROW_LABEL[state],
+    kind: found.length ? checkKind(found[0].code) : null,
+    message: found.length ? found[0].message : null,
+    more: Math.max(0, found.length - 1),
+  })
+  if (!included) return make('excluded')
+  if (!preview) return make('unchecked')
+  const blockers = preview.blockers.filter((item) => item.designation_id === designationId)
+  if (blockers.length) return make('blocker', blockers)
+  const warnings = preview.warnings.filter((item) => item.designation_id === designationId && item.code !== WARNING_LOAD_CODE)
+  return warnings.length ? make('warning', warnings) : make('clear')
+}
+
+/** Warnings under their designation (items order, then unknown ones), then the weekly load, then "General". */
+export function groupWarnings(warnings: DesignationChangeWarning[], items: DesignationChangeItem[]) {
+  const titles = new Map(items.map((item) => [item.designation_id, `${item.subject} · Sem. ${item.semester} · ${item.group_code}`]))
+  const groups = new Map<number, string[]>(items.map((item) => [item.designation_id, []]))
+  const load: string[] = []
+  const general: string[] = []
+  for (const warning of warnings) {
+    if (warning.code === WARNING_LOAD_CODE) load.push(warning.message)
+    else if (warning.designation_id === null) general.push(warning.message)
+    else groups.set(warning.designation_id, [...(groups.get(warning.designation_id) ?? []), warning.message])
+  }
+  const result: Array<{ key: string; title: string; messages: string[] }> = []
+  for (const [id, messages] of groups) {
+    if (messages.length) result.push({ key: String(id), title: titles.get(id) ?? `Designación #${id}`, messages })
+  }
+  if (load.length) result.push({ key: 'load', title: 'Carga semanal', messages: load })
+  if (general.length) result.push({ key: 'general', title: 'General', messages: general })
+  return result
+}
+
+export function checkCounts(preview: { blockers: unknown[]; warnings: unknown[] }) {
+  return { blockers: preview.blockers.length, warnings: preview.warnings.length }
+}
+
+/** Weekly hours of the incoming teacher before and after the change against the reference threshold. */
+export function incomingLoadSummary(load: DesignationChangeIncomingLoad) {
+  const over = load.hours_after > load.threshold
+  return {
+    before: load.hours_before,
+    after: load.hours_after,
+    threshold: load.threshold,
+    added: Math.round((load.hours_after - load.hours_before) * 100) / 100,
+    over,
+    overBy: over ? Math.round((load.hours_after - load.threshold) * 100) / 100 : 0,
+  }
+}
+
+/** What stops the review from being applied: server blockers and a reason that cannot be sent. Warnings only count. */
+export function reviewProblems(
+  preview: { can_apply: boolean; blockers: unknown[]; warnings: unknown[] },
+  reasonProblem: string | null,
+) {
+  const problems: string[] = []
+  if (preview.blockers.length) problems.push(`${plural(preview.blockers.length, 'bloqueo', 'bloqueos')} sin resolver`)
+  if (reasonProblem) problems.push(reasonProblem)
+  return { canApply: preview.can_apply && problems.length === 0, problems, warnings: preview.warnings.length }
+}
+
+const MONTHS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre']
+
+/** YYYY-MM-DD as DD/MM/YYYY, or "--" when empty. */
+export function formatDmy(value: string | null | undefined) {
+  if (!value) return '--'
+  const [year, month, day] = value.slice(0, 10).split('-')
+  return `${day}/${month}/${year}`
+}
+
+/** Month of a YYYY-MM-DD date as "diciembre 2026". */
+export function monthLabel(value: string) {
+  const [year, month] = value.split('-').map(Number)
+  return `${MONTHS[month - 1]} ${year}`
+}
+
+export type HistoryFilter = 'all' | 'applied' | 'reverted'
+
+export function historyStatusLabel(status: DesignationChangeHistoryItem['status']) {
+  return status === 'applied' ? 'Aplicado' : 'Revertido'
+}
+
+export function historyCounts(items: Array<Pick<DesignationChangeHistoryItem, 'status'>>) {
+  return {
+    all: items.length,
+    applied: items.filter((item) => item.status === 'applied').length,
+    reverted: items.filter((item) => item.status === 'reverted').length,
+  }
+}
+
+export function filterHistory<T extends Pick<DesignationChangeHistoryItem, 'status'>>(items: T[], filter: HistoryFilter) {
+  return filter === 'all' ? items : items.filter((item) => item.status === filter)
+}
+
+export function historySummary(item: Pick<DesignationChangeHistoryItem, 'designation_count' | 'block_count'>) {
+  return `${plural(item.designation_count, 'designación', 'designaciones')} · ${plural(item.block_count, 'bloque', 'bloques')}`
+}
+
+/** Condition to undo a change: the rule when it can be undone, otherwise the server reason. */
+export function undoText(item: Pick<DesignationChangeHistoryItem, 'status' | 'can_undo' | 'undo_blocked_reason'>) {
+  if (item.can_undo) return UNDO_RULE
+  if (item.status === 'reverted') return item.undo_blocked_reason || 'Ya se revirtió.'
+  return item.undo_blocked_reason ? `No se puede deshacer. ${item.undo_blocked_reason}` : 'No se puede deshacer.'
+}
+
+const WEEKDAY_LABEL: Record<string, string> = {
+  monday: 'Lunes', lunes: 'Lunes',
+  tuesday: 'Martes', martes: 'Martes',
+  wednesday: 'Miércoles', miercoles: 'Miércoles', 'miércoles': 'Miércoles',
+  thursday: 'Jueves', jueves: 'Jueves',
+  friday: 'Viernes', viernes: 'Viernes',
+  saturday: 'Sábado', sabado: 'Sábado', 'sábado': 'Sábado',
+}
+
+/** Spanish day name of a schedule weekday value; unknown values are shown as they come. */
+export function weekdayLabel(value: string) {
+  return WEEKDAY_LABEL[value.toLowerCase()] ?? value
+}
+
+/** "08:00:00", "10:00:00" as "08:00–10:00". */
+export function timeRange(start: string, end: string) {
+  return `${start.slice(0, 5)}–${end.slice(0, 5)}`
+}
+
+/** ["a", "b", "c"] as "a, b y c". */
+export function joinList(items: string[]) {
+  if (items.length < 2) return items.join('')
+  return `${items.slice(0, -1).join(', ')} y ${items[items.length - 1]}`
+}
+
+/** One sentence with what the change means for each teacher, to confirm before applying. */
+export function consequenceText(input: {
+  outgoingName: string
+  incomingName: string
+  effectiveFrom: string
+  items: Array<Pick<DesignationChangeItem, 'subject' | 'group_code'>>
+}) {
+  const subjects = joinList(input.items.map((item) => `${item.subject} · ${item.group_code}`))
+  return `Desde el ${formatDmy(input.effectiveFrom)}, ${input.incomingName} dará ${subjects} y cobrará esas horas. ${input.outgoingName} cobra hasta el ${formatDmy(outgoingUntil(input.effectiveFrom))}.`
+}
+
+/** The undo rule in plain words, with the month and date of this change. */
+export function undoHelp(incomingName: string, effectiveFrom: string) {
+  return `Podés deshacerlo hasta que se apruebe la planilla de ${monthLabel(effectiveFrom)} o se publique su facturación, y mientras ${incomingName} no tenga asistencia registrada desde el ${formatDmy(effectiveFrom)}. Si ya no se puede, vas a ver el motivo.`
 }

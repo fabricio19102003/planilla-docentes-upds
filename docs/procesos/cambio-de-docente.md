@@ -1,56 +1,67 @@
 # Cambiar de docente una materia (designaciones y horario publicado)
 
-Cuando un docente deja una materia y otro la toma, hay que decidir **desde qué día** cobra cada uno y asegurarse de que la planilla lo refleje. En SIPAD esto se hace de dos maneras según de dónde salga el pago de esa materia: **Gestión académica → Cambiar docente** mueve las **designaciones**, y el **Planificador de horarios** (**Reemplazar docente**) cambia al docente de un bloque de un **horario publicado**. Esta guía explica cuándo usar cada uno, cómo se hace, qué fecha poner y qué efecto tiene sobre la planilla y los contratos.
+Cuando un docente deja una materia y otro la toma, hay que decidir **desde qué día** cobra cada uno y asegurarse de que la planilla y el horario lo reflejen. En SIPAD lo habitual se hace **en un solo paso** desde **Gestión académica → Cambiar docente**: el cambio termina y crea las **designaciones** y, en la misma operación, reemplaza al docente en los **bloques del horario publicado** desde la fecha del cambio. Pide un **motivo**, verifica al docente entrante, queda en un **historial** y se puede **deshacer** mientras no haya planilla aprobada. El **Planificador de horarios** (**Reemplazar docente**) queda para cambiar un bloque en un borrador y volver a publicar.
 
 ## Antes de empezar
 
 - **Rol**: administrador.
 - **Dónde está**:
-  - **Docentes y académico → Gestión académica**, pestaña **Cambiar docente**.
+  - **Docentes y académico → Gestión académica**, pestaña **Cambiar docente** (con las vistas **Nuevo cambio** e **Historial**).
   - **Docentes y académico → Planificador de horarios**, menú ⋮ de cada bloque (**Reemplazar docente**, **Historial de asignaciones**).
 - **Requisitos**:
   - El docente entrante tiene que existir en **Docentes**.
   - Tené la **fecha del cambio** definida: es el primer día en que cobra el docente entrante. El saliente cobra hasta el día anterior.
+  - Tené claro el **motivo** (Renuncia, Licencia, Reasignación u Otro): es obligatorio.
   - Antes de aplicar, revisá que no haya planilla **aprobada** ni facturación **publicada** que cubra esa fecha (ver «Reglas y bloqueos»).
 
 ### ¿Cuál de las dos herramientas uso?
 
 | Si la materia se paga… | Usá | Qué cambia |
 |---|---|---|
-| Desde una **designación** (lo habitual: cargada con **Designaciones** → importar o **Nueva designación**) | **Gestión académica → Cambiar docente** | Termina la designación del saliente el día anterior y crea una designación idéntica para el entrante desde la fecha del cambio. |
-| Desde un **horario publicado** en el Planificador (los bloques publicados reemplazan a las designaciones de la misma materia, grupo y semestre) | **Planificador de horarios → Reemplazar docente**, y después volver a publicar | Cierra la asignación del saliente el día anterior y abre la del entrante en el bloque del borrador; el cambio rige cuando se publica el borrador. |
-| Desde las dos cosas (hay designación **y** horario publicado de esa materia) | Las dos | Cambiar docente avisa: «X (G) se paga desde el horario publicado: cambiá también el docente en el módulo de horarios para que la planilla lo refleje.» |
+| Desde una **designación** (lo habitual: cargada con **Designaciones** → importar o **Nueva designación**), tenga o no horario publicado | **Gestión académica → Cambiar docente** | En un solo paso: termina la designación del saliente el día anterior, crea una idéntica para el entrante desde la fecha del cambio y reasigna al entrante los bloques **publicados** de esa materia, grupo y semestre desde esa fecha. |
+| Desde un **horario publicado** de bloques que no corresponden a ninguna designación del cambio, o querés rearmar el horario | **Planificador de horarios → Reemplazar docente**, y después volver a publicar | Cierra la asignación del saliente el día anterior y abre la del entrante en el bloque del borrador; el cambio rige cuando se publica el borrador. |
 
-Si no sabés cuál aplica, corré primero la **Vista previa** de **Cambiar docente**: si la materia se paga desde el horario publicado, lo dice en **Avisos**.
+Si no sabés cuál aplica, abrí **Cambiar docente** y mirá la verificación de la tabla y la revisión: lista los bloques publicados que se reasignan y avisa de los bloques del saliente que no se tocan.
 
 ## Paso a paso
 
-### A. Cambiar el docente de las designaciones (Gestión académica → Cambiar docente)
+### A. Cambiar docente en un solo paso (Gestión académica → Cambiar docente)
 
-1. Abrí **Docentes y académico → Gestión académica** y entrá a la pestaña **Cambiar docente**.
+1. Abrí **Docentes y académico → Gestión académica** y entrá a la pestaña **Cambiar docente**, vista **Nuevo cambio**.
 2. Completá el formulario:
-   - **Período académico**: viene precargado con `II/2026`. Corregilo si el cambio es de otro período.
-   - **Fecha del cambio**: viene con la fecha de hoy. Debajo, el sistema escribe «El docente saliente cobra hasta el AAAA-MM-DD» (el día anterior).
    - **Docente saliente** y **Docente entrante**: buscá por nombre y elegí.
-   - **Qué cambia**: dejá «Todas sus designaciones activas en esa fecha (N)» para pasar todas las materias del saliente, o elegí una sola materia de la lista (se muestra materia, semestre, grupo, tipo y horario). Solo aparecen las designaciones que siguen vigentes en la fecha del cambio.
-3. Hacé clic en **Vista previa**. Cualquier cambio que hagas después en el formulario borra la vista previa y hay que generarla de nuevo.
-4. Revisá el resultado:
-   - **El cambio no se puede aplicar**: lista los bloqueos en rojo. Corregí lo que indican (ver «Reglas y bloqueos») y volvé a generar la vista previa.
-   - **Avisos**: informativos (por ejemplo, que la materia se paga desde el horario publicado).
-   - **Planillas para regenerar**: planillas ya generadas que quedan desactualizadas; las regenerás después de aplicar.
-   - **Designaciones que cambian**: por cada materia, «saliente hasta … , entrante desde …».
-   - **Pago base de M/AAAA (antes de descuentos por asistencia)**: tabla con, para cada docente, **Horas antes**, **Horas después**, **Antes**, **Después** y **Diferencia** (en Bs), más el **Total**. Es una estimación del mes de la fecha del cambio; no incluye descuentos por asistencia.
-5. Si todo está bien, hacé clic en **Aplicar cambio**. El botón solo se habilita con una vista previa vigente y sin bloqueos.
-6. En el cuadro **¿Aplicar el cambio de docente?** confirmá con **Aplicar cambio**.
-7. Aparece **Cambio aplicado**: cuántas designaciones terminan el día anterior y cuántas se crearon para el entrante, y, si corresponde, «Regenerá: …».
-8. Si hay planillas para regenerar, andá a **Cierre mensual → Planilla** y regenerá esas planillas (teoría o práctica, según el aviso).
-9. Verificá el resultado en **Designaciones**: la del saliente figura con fecha de fin el día anterior y la del entrante aparece nueva, desde la fecha del cambio.
+   - **Período académico**: viene con el período activo; corregilo si el cambio es de otro período.
+   - **Fecha del cambio**: viene con la fecha de hoy. Debajo, el sistema escribe hasta qué día cobra el saliente (el día anterior) y desde cuándo el entrante.
+   - **Motivo (obligatorio)**: **Renuncia**, **Licencia**, **Reasignación** u **Otro**.
+   - **Nota**: opcional, hasta 500 caracteres; es **obligatoria con «Otro»**. El motivo y la nota quedan en el historial y en la auditoría.
+3. Debajo aparece la tabla **Designaciones activas** del docente saliente en esa fecha (en celular, cada fila es una tarjeta). Cuando el formulario está completo (incluido el motivo), el sistema verifica solo el cambio y marca cada fila, con ícono y texto:
+   - **Bloqueo**: impide aplicar (por ejemplo, el entrante ya dicta otra materia en ese horario). Sobre la tabla aparece **Qué hacer**.
+   - **Aviso**: no impide aplicar, pero conviene mirarlo (por ejemplo, el horario cae fuera de la disponibilidad declarada del entrante).
+   - **Sin observaciones**.
+   Mientras no se pueda verificar la fila dice **Sin verificar**; con «Solo una», las demás filas dicen **No incluida**.
+4. Elegí el **alcance** con **Todas (N)** o **Solo una**. Elegir el botón de una fila equivale a **Solo una** con esa designación. Si una fila bloquea, podés dejarla afuera eligiendo «Solo una» con otra designación.
+5. Debajo de la tabla se ve la **carga semanal** del entrante: horas por semana hoy y con el cambio, contra la referencia de 40 h.
+6. Hacé clic en **Revisar y aplicar…**. Se abre un panel lateral (pantalla completa en celular) con la revisión:
+   - **Designaciones que cambian**: por materia, cuándo termina cada una.
+   - **Bloques del horario publicado que se reasignan**: día, horario, materia, grupo y aula de cada bloque que pasa al entrante desde la fecha del cambio.
+   - **Verificaciones del entrante**: **Bloqueos** (impiden aplicar) y **Avisos** (se puede aplicar igual), agrupados por designación, más la **carga semanal** («hoy N h + M h», con el aviso si supera la referencia).
+   - **Impacto en la planilla** del mes del cambio: tabla con, para cada docente, **Horas antes**, **Horas después**, **Antes**, **Después** y **Diferencia** (en Bs), más el **Total**. Es una estimación del pago base, antes de descuentos por asistencia.
+   - **Planillas a regenerar**: planillas ya generadas que quedan desactualizadas.
+7. Si no hay bloqueos y el motivo está completo, hacé clic en **Continuar a confirmación**. El segundo paso lo explica con palabras («Desde el 01/12/2026, … dará … y cobrará esas horas») y recuerda hasta cuándo se puede deshacer; confirmá con **Aplicar cambio**. Podés volver con **Volver a la revisión**.
+8. Aparece **Cambio aplicado · #N** con lo que se hizo (designaciones terminadas y creadas, bloques que pasaron al entrante) y lo pendiente («regenerá Planilla de teoría M/AAAA»). Desde ahí podés ir a **Ir a Planilla**, **Ir al planificador**, **Registrar otro cambio** o **Deshacer** (ver «Historial y deshacer»).
+9. Si hay planillas para regenerar, andá a **Cierre mensual → Planilla** y regenerá esas planillas (teoría o práctica, según el aviso).
+10. Verificá el resultado en **Designaciones**: la del saliente figura con fecha de fin el día anterior y la del entrante aparece nueva, desde la fecha del cambio.
 
-Qué crea el sistema: la designación del entrante copia materia, semestre, grupo, tipo, horario y horas de la original; empieza en la fecha del cambio y termina cuando terminaba la original. La designación del saliente queda con fecha de fin = fecha del cambio − 1 día. El cambio queda en el **Registro de actividad**.
+Qué hace el sistema, todo junto en una sola operación (si algo falla, no se guarda nada):
+
+- **Designaciones**: la del entrante copia materia, semestre, grupo, tipo, horario y horas de la original; empieza en la fecha del cambio y termina cuando terminaba la original. La del saliente queda con fecha de fin = fecha del cambio − 1 día.
+- **Horario publicado**: en la publicación vigente, cada asignación del saliente que cubre la fecha del cambio se **corta**: queda con fecha final = fecha del cambio − 1 día y se crea una nueva para el entrante desde la fecha del cambio (mismo bloque, misma fecha final original). La asistencia anterior a la fecha queda con el saliente.
+- **Solo los bloques de las designaciones del cambio**: se reasignan los bloques publicados cuya materia, grupo y semestre coinciden con una designación que cambia. Los demás bloques publicados del saliente no se tocan y la verificación los lista como aviso.
+- **Historial**: el cambio queda registrado con motivo, nota, quién lo hizo y lo necesario para deshacerlo; también queda en el **Registro de actividad**.
 
 ### B. Reemplazar al docente de un bloque en el Planificador de horarios
 
-El Planificador trabaja con **borradores**: un horario publicado no se edita. Para cambiar al docente de un bloque ya publicado, se clona la publicación a un borrador, se reemplaza el docente y se vuelve a publicar con la fecha del cambio.
+Esta vía sirve para bloques que **Cambiar docente** no toca (por ejemplo, uno de otra materia o grupo) o cuando querés rearmar el horario. El Planificador trabaja con **borradores**: un horario publicado no se edita. Para cambiar al docente de un bloque ya publicado, se clona la publicación a un borrador, se reemplaza el docente y se vuelve a publicar con la fecha del cambio.
 
 1. Abrí **Docentes y académico → Planificador de horarios**.
 2. Si el horario que querés cambiar ya está publicado: hacé clic en **Historial de publicaciones**, elegí la revisión, escribí el **Nombre del nuevo borrador** y hacé clic en **Clonar como borrador editable**. Si ya tenés un borrador, elegilo en **Borrador activo**.
@@ -73,22 +84,29 @@ Ver el detalle del Planificador en [planificador-de-horarios.md](planificador-de
 
 ## Reglas y bloqueos
 
-### Cambiar docente (designaciones)
+### Cambiar docente (un solo paso)
 
 | Situación | Qué pasa | Qué hacer |
 |---|---|---|
-| Falta algún campo del formulario | **Vista previa** queda deshabilitado | Completá período, fecha, docente saliente y entrante. |
-| El docente saliente no tiene designaciones activas en esa fecha | «El docente saliente no tiene designaciones activas en esa fecha» (o el selector avisa «Este docente no tiene designaciones activas en … para esa fecha.») | Revisá el período y la fecha. |
-| El entrante ya es el titular | «…: el docente entrante ya es el titular de esta designación.» | Elegí otro docente entrante. |
-| El entrante ya tiene esa materia y grupo en el período | «…: el docente entrante ya tiene una designación de esta materia y grupo.» | Revisá en **Designaciones**; no se puede duplicar. |
-| La fecha del cambio es el día de inicio o anterior | «…: la designación empieza el AAAA-MM-DD; el cambio debe ser posterior a esa fecha.» | Elegí una fecha posterior al inicio. |
-| La designación ya terminó antes de la fecha del cambio | «…: la designación terminó el AAAA-MM-DD.» | Elegí una fecha dentro de la vigencia. |
-| El saliente tiene asistencia registrada desde la fecha del cambio | «…: el docente saliente tiene asistencia registrada desde la fecha del cambio (fechas). Revisá la fecha del cambio.» | Poné una fecha posterior a su última asistencia. |
-| La planilla de un mes que cubre el cambio está **aprobada** | «La planilla de teoría M/AAAA ya está aprobada y cubre la fecha del cambio. Rechazala o elegí una fecha posterior.» | Rechazá la planilla en **Planilla** o elegí una fecha posterior. |
-| La facturación de un mes que cubre el cambio está **publicada** | «La facturación de teoría M/AAAA ya está publicada y cubre la fecha del cambio.» | Elegí una fecha posterior al mes publicado. |
-| Hay planillas generadas (no aprobadas) que cubren el cambio | No bloquea; **Planillas para regenerar** | Regeneralas después de aplicar. |
-| Otro cambio tocó las mismas designaciones al mismo tiempo | «Otro cambio modificó estas designaciones al mismo tiempo. Generá una nueva vista previa.» | Volvé a generar la **Vista previa** y aplicá de nuevo. |
-| La materia se paga desde un horario publicado | No bloquea; aviso «…se paga desde el horario publicado: cambiá también el docente en el módulo de horarios para que la planilla lo refleje.» | Hacé también el reemplazo en el Planificador (sección B). |
+| Falta algún campo del formulario | La tabla muestra **Sin verificar** y **Revisar y aplicar…** queda deshabilitado; debajo dice qué falta | Completá docentes, período, fecha y motivo. |
+| No elegiste un motivo | «Elegí un motivo para poder aplicar el cambio.» | Elegí Renuncia, Licencia, Reasignación u Otro. |
+| Motivo «Otro» sin nota | «La nota es obligatoria con «Otro».» | Escribí la nota. |
+| La nota supera los 500 caracteres | «La nota admite hasta 500 caracteres.» | Acortala. |
+| El docente saliente no tiene designaciones activas en esa fecha | «Este docente no tiene designaciones activas en … para esa fecha.» | Revisá el período y la fecha. |
+| El entrante ya es el titular | «…: el docente entrante ya es el titular de esta designación.» (bloqueo) | Elegí otro docente entrante. |
+| El entrante ya tiene esa materia y grupo en el período | «…: el docente entrante ya tiene una designación de esta materia y grupo.» (bloqueo) | Revisá en **Designaciones**; no se puede duplicar. |
+| La fecha del cambio es el día de inicio o anterior | «…: la designación empieza el AAAA-MM-DD; el cambio debe ser posterior a esa fecha.» (bloqueo) | Elegí una fecha posterior al inicio. |
+| La designación ya terminó antes de la fecha del cambio | «…: la designación terminó el AAAA-MM-DD.» (bloqueo) | Elegí una fecha dentro de la vigencia. |
+| El saliente tiene asistencia registrada desde la fecha del cambio | «…: el docente saliente tiene asistencia registrada desde la fecha del cambio (fechas). Revisá la fecha del cambio.» (bloqueo) | Poné una fecha posterior a su última asistencia. |
+| La planilla de un mes que cubre el cambio está **aprobada** | «La planilla de teoría M/AAAA ya está aprobada y cubre la fecha del cambio. Rechazala o elegí una fecha posterior.» (bloqueo) | Rechazá la planilla en **Planilla** o elegí una fecha posterior. |
+| La facturación de un mes que cubre el cambio está **publicada** | «La facturación de teoría M/AAAA ya está publicada y cubre la fecha del cambio.» (bloqueo) | Elegí una fecha posterior al mes publicado. |
+| Hay una publicación del mismo programa y período con vigencia posterior a la fecha del cambio | **Bloqueo** que nombra la publicación | Elegí una fecha posterior a esa vigencia o resolvé primero la publicación. |
+| El entrante ya dicta otra materia que se superpone con un bloque publicado del cambio | **Bloqueo** «Choque de horario»: nombra materia · grupo, día y hora | Dejá esa designación afuera con **Solo una**, o liberá el bloque en el Planificador. |
+| El horario de un bloque no está dentro de la disponibilidad declarada del entrante | **Aviso** «Disponibilidad»; no bloquea | Coordinalo con el docente o actualizá su disponibilidad en **Gestión académica → Disponibilidad docente**. |
+| El entrante pasaría de 40 horas por semana | **Aviso** «Carga semanal» con horas antes y después; no bloquea | Confirmá que la carga es la prevista. |
+| El saliente tiene bloques publicados que no corresponden a ninguna designación del cambio | **Aviso**; esos bloques no se tocan | Si hace falta cambiarlos, hacelo en el Planificador (sección B). |
+| Hay planillas generadas (no aprobadas) que cubren el cambio | No bloquea; **Planillas a regenerar** | Regeneralas después de aplicar. |
+| Otro cambio tocó las mismas designaciones al mismo tiempo | «Otro cambio modificó estas designaciones al mismo tiempo.» | Volvé a abrir la revisión (la verificación se repite sola) y aplicá de nuevo. |
 
 ### Reemplazar docente en el Planificador
 
@@ -110,9 +128,20 @@ Ver el detalle del Planificador en [planificador-de-horarios.md](planificador-de
 
 ### Efecto sobre la planilla y los contratos
 
-- **Planilla**: los días anteriores a la fecha del cambio se pagan al saliente y desde la fecha del cambio, al entrante. Cada designación (o bloque publicado) paga con su propio rango de fechas. Si la planilla del mes ya estaba generada, regenerala.
+- **Planilla**: los días anteriores a la fecha del cambio se pagan al saliente y desde la fecha del cambio, al entrante. Cada designación (o bloque publicado) paga con su propio rango de fechas; como **Cambiar docente** mueve las dos cosas juntas, no hace falta repetir el cambio en el Planificador. Si la planilla del mes ya estaba generada, regenerala.
 - **Qué se regenera o se bloquea**: las planillas **generadas** (todavía no aprobadas) de los meses afectados solo piden regenerarse; las **aprobadas** y la facturación **publicada** bloquean el cambio.
+- **Asistencia**: la asistencia anterior a la fecha del cambio queda con el saliente; desde esa fecha corresponde al entrante.
 - **Contratos**: el cambio de docente **no modifica contratos ya emitidos**. En el Planificador, el propio sistema aclara que «los contratos y la facturación siguen usando las designaciones». La designación nueva del entrante aparece sin **Contrato emitido**: emitíle su contrato desde **Contratos** (ver [contratos.md](contratos.md)).
+
+## Historial y deshacer
+
+**Historial** (segunda vista de la pestaña **Cambiar docente**) lista los cambios del período, el más nuevo primero: cuándo y quién lo aplicó, de qué docente a cuál, cuántas designaciones y bloques, desde qué fecha, el **motivo** y la nota, y el **estado** (**Aplicado** o **Revertido**). Se puede filtrar por estado.
+
+**Regla para deshacer**: se puede deshacer mientras la planilla del mes no esté aprobada ni su facturación publicada y el entrante no tenga asistencia desde la fecha.
+
+- Si se puede, la fila (y la pantalla de **Cambio aplicado**) muestra **Deshacer**. Confirmás en el cuadro **¿Deshacer el cambio #N?**.
+- Si no se puede, en lugar del botón la fila explica por qué (por ejemplo, que la planilla del mes ya está aprobada, que la facturación está publicada, que el entrante ya tiene asistencia o que el cambio ya se revirtió). Si intentás deshacer igual, el cuadro muestra los motivos que devuelve el sistema y no cambia nada.
+- Al deshacer, el sistema restaura la fecha de fin de las designaciones del saliente y la fecha final de sus asignaciones publicadas, **elimina** las designaciones y asignaciones creadas para el entrante y marca el cambio como **Revertido** (queda en la auditoría). Después, regenerá las planillas afectadas.
 
 ## Preguntas frecuentes
 
@@ -120,19 +149,19 @@ Ver el detalle del Planificador en [planificador-de-horarios.md](planificador-de
 La del primer día en que enseña el docente entrante. Ese día el saliente ya no cobra. Si el saliente dictó clases ese día o después, el sistema bloquea el cambio: poné una fecha posterior a su última asistencia.
 
 **¿Puedo ver cuánto cambia el pago antes de aplicar?**
-Sí. La **Vista previa** muestra el pago base del mes del cambio (antes de descuentos por asistencia) con **Antes**, **Después** y **Diferencia** por docente. En el Planificador, **Simular planilla** hace lo mismo para una publicación.
+Sí. La revisión (**Revisar y aplicar…**) muestra el pago base del mes del cambio (antes de descuentos por asistencia) con **Antes**, **Después** y **Diferencia** por docente. En el Planificador, **Simular planilla** hace lo mismo para una publicación.
 
-**Me equivoqué y apliqué el cambio con la fecha incorrecta. ¿Se puede deshacer?**
-No hay un botón para deshacerlo. Las designaciones resultantes se corrigen en **Designaciones** con **Editar** (fechas) siempre que ningún mes cubierto esté pagado y la designación no tenga contrato emitido; si el mes ya está aprobado o publicado, esas ediciones también se bloquean (ver [designaciones.md](designaciones.md)).
+**Me equivoqué y apliqué el cambio con la fecha o el docente incorrecto. ¿Se puede deshacer?**
+Sí, con **Deshacer** desde **Cambio aplicado** o desde el **Historial**, mientras la planilla del mes no esté aprobada ni su facturación publicada y el entrante no tenga asistencia desde la fecha (ver «Historial y deshacer»). Si ya no se puede, las designaciones se corrigen en **Designaciones** con **Editar** (fechas) siempre que ningún mes cubierto esté pagado y la designación no tenga contrato emitido (ver [designaciones.md](designaciones.md)).
 
 **¿Cambiar docente toca el contrato del docente saliente?**
 No. El contrato emitido no cambia; si hace falta ajustarlo, se emite una versión nueva del contrato desde **Contratos**.
 
-**Cambié al docente en el Planificador pero la planilla no se movió.**
+**Cambié al docente en el Planificador (borrador) pero la planilla no se movió.**
 El reemplazo recién rige cuando **publicás** el borrador con la **Fecha efectiva** correcta. Después, regenerá la planilla del mes.
 
 **¿Puedo cambiar solo una materia del docente?**
-Sí: en **Qué cambia** elegí esa materia en lugar de «Todas sus designaciones activas en esa fecha».
+Sí: en la tabla elegí **Solo una** (o el botón de esa fila) en lugar de **Todas**.
 
 ## Relacionado
 

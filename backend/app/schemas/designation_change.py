@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import date, datetime, time
 from typing import Literal
 
 from pydantic import BaseModel, Field, model_validator
@@ -50,6 +50,34 @@ class DesignationChangeBlocker(BaseModel):
     dates: list[date] = Field(default_factory=list)
 
 
+class DesignationChangeWarning(BaseModel):
+    code: str
+    message: str
+    designation_id: int | None = None
+
+
+class DesignationChangePublishedBlock(BaseModel):
+    """A published block whose current assignment is cut by the change."""
+
+    published_assignment_id: int
+    publication_id: int
+    designation_id: int
+    weekday: str
+    start_time: time
+    end_time: time
+    subject: str
+    group_code: str
+    semester: str
+    classroom_code: str | None
+    activity_type: str
+
+
+class DesignationChangeIncomingLoad(BaseModel):
+    hours_before: int
+    hours_after: int
+    threshold: int
+
+
 class DesignationChangeRegeneration(BaseModel):
     planilla: Literal["regular", "practice"]
     month: int
@@ -77,7 +105,9 @@ class DesignationChangePreview(BaseModel):
     can_apply: bool
     items: list[DesignationChangeItem]
     blockers: list[DesignationChangeBlocker]
-    warnings: list[str]
+    warnings: list[DesignationChangeWarning]
+    published_blocks: list[DesignationChangePublishedBlock]
+    incoming_load: DesignationChangeIncomingLoad
     regenerate: list[DesignationChangeRegeneration]
     impact: DesignationChangeImpact
 
@@ -86,6 +116,7 @@ class DesignationChangeResult(BaseModel):
     change_id: int
     ended_designation_ids: list[int]
     created_designation_ids: list[int]
+    reassigned_assignment_ids: list[int]
     regenerate: list[DesignationChangeRegeneration]
     impact: DesignationChangeImpact
 

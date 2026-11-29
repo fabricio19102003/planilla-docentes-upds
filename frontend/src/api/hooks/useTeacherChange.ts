@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { api } from '@/api/client'
 import type {
+  DesignationChangeHistoryItem,
   DesignationChangePreview,
   DesignationChangeRequest,
   DesignationChangeResult,
@@ -28,15 +29,40 @@ export function usePreviewTeacherChange() {
   })
 }
 
-export function useApplyTeacherChange() {
+/** History and designations of the teacher change screen change on apply and on undo. */
+function useInvalidateTeacherChange() {
   const queryClient = useQueryClient()
+  return () => {
+    void queryClient.invalidateQueries({ queryKey: ['academic-management', 'designation-changes'] })
+    void queryClient.invalidateQueries({ queryKey: ['designations'] })
+  }
+}
+
+export function useApplyTeacherChange() {
+  const invalidate = useInvalidateTeacherChange()
   return useMutation({
     mutationFn: async (body: DesignationChangeRequest) =>
       (await api.post<DesignationChangeResult>(`${root}/designation-changes/apply`, body)).data,
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['academic-management', 'designation-changes'] })
-      void queryClient.invalidateQueries({ queryKey: ['designations'] })
-    },
+    onSuccess: invalidate,
+  })
+}
+
+export function useTeacherChangeHistory(academicPeriod: string) {
+  return useQuery({
+    queryKey: ['academic-management', 'designation-changes', 'history', academicPeriod],
+    queryFn: async () => (await api.get<DesignationChangeHistoryItem[]>(`${root}/designation-changes`, {
+      params: { academic_period: academicPeriod },
+    })).data,
+    enabled: Boolean(academicPeriod),
+  })
+}
+
+export function useUndoTeacherChange() {
+  const invalidate = useInvalidateTeacherChange()
+  return useMutation({
+    mutationFn: async (id: number) =>
+      (await api.post<DesignationChangeHistoryItem>(`${root}/designation-changes/${id}/undo`)).data,
+    onSuccess: invalidate,
   })
 }
 

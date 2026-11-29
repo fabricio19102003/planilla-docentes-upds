@@ -1026,6 +1026,7 @@ def apply_designation_change(
             "note": payload.note,
             "ended_designation_ids": result.ended_designation_ids,
             "created_designation_ids": result.created_designation_ids,
+            "reassigned_assignment_ids": result.reassigned_assignment_ids,
         },
         request=request,
     )
