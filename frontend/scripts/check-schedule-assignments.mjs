@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { readdirSync, readFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
 import test from 'node:test'
 
 import {
@@ -11,7 +11,12 @@ import {
 
 const root = resolve(import.meta.dirname, '..')
 const read = (path) => readFileSync(resolve(root, path), 'utf8')
-const page = read('src/pages/SchedulePlannerPage.tsx')
+// The planner page is split into components: assertions on markup read the page and the whole folder.
+const sourcesIn = (dir) => readdirSync(resolve(root, dir), { withFileTypes: true }).flatMap((entry) => (
+  entry.isDirectory() ? sourcesIn(join(dir, entry.name)) : /\.tsx?$/.test(entry.name) ? [join(dir, entry.name)] : []
+))
+const plannerSource = () => ['src/pages/SchedulePlannerPage.tsx', ...sourcesIn('src/components/schedule-planner')].map(read).join('\n')
+const page = plannerSource()
 const hooks = read('src/api/hooks/useSchedulePlanner.ts')
 const types = read('src/api/types.ts')
 

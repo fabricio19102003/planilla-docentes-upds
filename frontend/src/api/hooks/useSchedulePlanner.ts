@@ -1,11 +1,19 @@
-import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import type { QueryClient } from '@tanstack/react-query'
 
 import { api } from '@/api/client'
+import { bulkBodyFromError } from '@/lib/schedulePlannerBulk'
 import type {
   AcademicScheduleAssignment,
   AcademicScheduleBlock,
   AcademicScheduleDraft,
   AcademicSchedulePublication,
+  BatchBlocksRequest,
+  BatchBlocksResult,
+  BulkReplaceRequest,
+  BulkReplaceResult,
+  BulkRevertRequest,
+  BulkRevertResult,
   CompatibleScheduleTeachersPage,
   SchedulePublicationPreview,
   ScheduleWorkloadResponse,
@@ -14,6 +22,18 @@ import type {
 const root = '/admin/academic-management/schedule-drafts'
 const publicationsRoot = '/admin/academic-management/schedule-publications'
 const conflictsKey = ['academic-management', 'schedule-conflicts']
+const draftKey = (draftId: number | null) => ['academic-management', 'schedule-drafts', draftId]
+
+/**
+ * Everything the planner shows about a draft depends on its blocks and assignments, so any mutation of
+ * either refreshes all of it: blocks, the one assignments list, dry-run previews, workload and clashes.
+ */
+function invalidatePlanner(client: QueryClient, draftId: number | null) {
+  void client.invalidateQueries({ queryKey: draftKey(draftId) })
+  void client.invalidateQueries({ queryKey: ['academic-management', 'schedule-workload', draftId] })
+  void client.invalidateQueries({ queryKey: ['academic-management', 'compatible-schedule-teachers'] })
+  void client.invalidateQueries({ queryKey: conflictsKey })
+}
 
 export function useScheduleDrafts() {
   return useQuery({
@@ -51,17 +71,15 @@ export function useArchiveScheduleDraft() {
 export function useSaveScheduleBlock(draftId: number | null) {
   const client = useQueryClient()
   return useMutation({
-    mutationFn: async ({ id, payload }: { id?: number; payload: Record<string, unknown> }) => {
+    mutationFn: async ({ id, payload, referenceDate }: { id?: number; payload: Record<string, unknown>; referenceDate?: string }) => {
       if (draftId === null) throw new Error('Debe seleccionar un borrador.')
       return (id
-        ? await api.put<AcademicScheduleBlock>(`${root}/${draftId}/blocks/${id}`, payload)
+        // The reference date tells the server which assignments are "current or future" when a block with teachers is edited.
+        ? await api.put<AcademicScheduleBlock>(`${root}/${draftId}/blocks/${id}`, payload, { params: referenceDate ? { reference_date: referenceDate } : undefined })
         : await api.post<AcademicScheduleBlock>(`${root}/${draftId}/blocks`, payload)
       ).data
     },
-    onSuccess: () => {
-      void client.invalidateQueries({ queryKey: ['academic-management', 'schedule-drafts', draftId, 'blocks'] })
-      void client.invalidateQueries({ queryKey: conflictsKey })
-    },
+    onSuccess: () => invalidatePlanner(client, draftId),
   })
 }
 
@@ -72,28 +90,17 @@ export function useDeleteScheduleBlock(draftId: number | null) {
       if (draftId === null) throw new Error('Debe seleccionar un borrador.')
       await api.delete(`${root}/${draftId}/blocks/${id}`)
     },
-    onSuccess: () => {
-      void client.invalidateQueries({ queryKey: ['academic-management', 'schedule-drafts', draftId, 'blocks'] })
-      void client.invalidateQueries({ queryKey: conflictsKey })
-    },
+    onSuccess: () => invalidatePlanner(client, draftId),
   })
 }
 
-export function useScheduleAssignmentHistories(draftId: number | null, blockIds: number[]) {
-  const results = useQueries({
-    queries: blockIds.map((blockId) => ({
-      queryKey: ['academic-management', 'schedule-drafts', draftId, 'blocks', blockId, 'assignments'],
-      queryFn: async () => (await api.get<AcademicScheduleAssignment[]>(
-        `${root}/${draftId}/blocks/${blockId}/assignments`,
-      )).data,
-      enabled: draftId !== null,
-    })),
+/** Every assignment of the draft in one request; the page groups them by `block_id`. */
+export function useScheduleAssignments(draftId: number | null) {
+  return useQuery({
+    queryKey: [...draftKey(draftId), 'assignments'],
+    queryFn: async () => (await api.get<AcademicScheduleAssignment[]>(`${root}/${draftId}/assignments`)).data,
+    enabled: draftId !== null,
   })
-  return {
-    data: Object.fromEntries(blockIds.map((blockId, index) => [blockId, results[index]?.data ?? []])) as Record<number, AcademicScheduleAssignment[]>,
-    isLoading: results.some((result) => result.isLoading),
-    isError: results.some((result) => result.isError),
-  }
 }
 
 export function useCompatibleScheduleTeachers(
@@ -124,14 +131,7 @@ export function useSaveScheduleAssignment(draftId: number | null, blockId: numbe
         `${root}/${draftId}/blocks/${blockId}/assignments${suffix}`, payload,
       )).data
     },
-    onSuccess: () => {
-      void client.invalidateQueries({
-        queryKey: ['academic-management', 'schedule-drafts', draftId, 'blocks', blockId, 'assignments'],
-      })
-      void client.invalidateQueries({ queryKey: ['academic-management', 'schedule-workload', draftId] })
-      void client.invalidateQueries({ queryKey: ['academic-management', 'compatible-schedule-teachers'] })
-      void client.invalidateQueries({ queryKey: conflictsKey })
-    },
+    onSuccess: () => invalidatePlanner(client, draftId),
   })
 }
 
@@ -144,12 +144,7 @@ export function useCorrectScheduleAssignment(draftId: number | null, blockId: nu
         `${root}/${draftId}/blocks/${blockId}/assignments/${id}`, payload,
       )).data
     },
-    onSuccess: () => {
-      void client.invalidateQueries({
-        queryKey: ['academic-management', 'schedule-drafts', draftId, 'blocks', blockId, 'assignments'],
-      })
-      void client.invalidateQueries({ queryKey: conflictsKey })
-    },
+    onSuccess: () => invalidatePlanner(client, draftId),
   })
 }
 
@@ -160,13 +155,87 @@ export function useDeleteScheduleAssignment(draftId: number | null, blockId: num
       if (draftId === null || blockId === null) throw new Error('Debe seleccionar un bloque.')
       await api.delete(`${root}/${draftId}/blocks/${blockId}/assignments/${id}`)
     },
-    onSuccess: () => {
-      void client.invalidateQueries({
-        queryKey: ['academic-management', 'schedule-drafts', draftId, 'blocks', blockId, 'assignments'],
-      })
-      void client.invalidateQueries({ queryKey: ['academic-management', 'schedule-workload', draftId] })
-      void client.invalidateQueries({ queryKey: conflictsKey })
+    onSuccess: () => invalidatePlanner(client, draftId),
+  })
+}
+
+/**
+ * Dry run of a bulk teacher replace: nothing is written. Keyed by the request so each change of teacher,
+ * date or blocks shows its own review and a stale answer never replaces a newer one.
+ */
+export function useBulkReplacePreview(draftId: number | null, request: BulkReplaceRequest | null) {
+  return useQuery({
+    queryKey: [...draftKey(draftId), 'bulk-replace-preview', request],
+    queryFn: async () => {
+      try {
+        return (await api.post<BulkReplaceResult>(`${root}/${draftId}/assignments/bulk-replace`, request)).data
+      } catch (caught) {
+        // A rejected body (409) still says which blocks are fine and which are not: that is the review.
+        const body = bulkBodyFromError(caught)
+        if (body) return body as BulkReplaceResult
+        throw caught
+      }
     },
+    enabled: draftId !== null && request !== null,
+    retry: false,
+    staleTime: 0,
+    gcTime: 0,
+  })
+}
+
+/** Applies the replace in one transaction; a 409 carries the same body under `detail` (see `bulkBodyFromError`). */
+export function useBulkReplaceAssignments(draftId: number | null) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: async (request: BulkReplaceRequest) => {
+      if (draftId === null) throw new Error('Debe seleccionar un borrador.')
+      return (await api.post<BulkReplaceResult>(`${root}/${draftId}/assignments/bulk-replace`, request)).data
+    },
+    onSuccess: () => invalidatePlanner(client, draftId),
+  })
+}
+
+/** Undo of a bulk replace: restores the replaced assignments' end and deletes the created ones. */
+export function useBulkRevertAssignments(draftId: number | null) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: async (request: BulkRevertRequest) => {
+      if (draftId === null) throw new Error('Debe seleccionar un borrador.')
+      return (await api.post<BulkRevertResult>(`${root}/${draftId}/assignments/bulk-revert`, request)).data
+    },
+    onSuccess: () => invalidatePlanner(client, draftId),
+  })
+}
+
+/** Creates, updates and deletes of blocks in one all-or-nothing request (classroom change, move, copies, undo). */
+export function useBatchScheduleBlocks(draftId: number | null) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: async (request: BatchBlocksRequest) => {
+      if (draftId === null) throw new Error('Debe seleccionar un borrador.')
+      return (await api.post<BatchBlocksResult>(`${root}/${draftId}/blocks/batch`, request)).data
+    },
+    onSuccess: () => invalidatePlanner(client, draftId),
+  })
+}
+
+/** Dry run of a batch (copies): says per item whether it would be created and, if not, why. */
+export function useBatchBlocksPreview(draftId: number | null, request: BatchBlocksRequest | null) {
+  return useQuery({
+    queryKey: [...draftKey(draftId), 'blocks-batch-preview', request],
+    queryFn: async () => {
+      try {
+        return (await api.post<BatchBlocksResult>(`${root}/${draftId}/blocks/batch`, request)).data
+      } catch (caught) {
+        const body = bulkBodyFromError(caught)
+        if (body) return body as BatchBlocksResult
+        throw caught
+      }
+    },
+    enabled: draftId !== null && request !== null,
+    retry: false,
+    staleTime: 0,
+    gcTime: 0,
   })
 }
 
