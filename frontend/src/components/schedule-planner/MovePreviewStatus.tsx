@@ -24,7 +24,7 @@ export function MovePreviewStatus({ previews, blocks, editable }: { previews: Bl
       {changed.length > 0 ? (
         <>
           {problems.length === 0 ? (
-            <span className="inline-flex items-center gap-1.5 font-medium text-success-foreground"><Check size={14} aria-hidden="true" />Sin choques</span>
+            <span className="inline-flex items-center gap-1.5 font-medium text-success-foreground"><Check size={14} aria-hidden="true" />Sin choques de horario. Al guardar se revisa la disponibilidad del docente.</span>
           ) : (
             <span className="inline-flex items-center gap-1.5 font-medium"><TriangleAlert size={14} aria-hidden="true" />{problems.length === 1 ? '1 problema' : `${problems.length} problemas`}</span>
           )}

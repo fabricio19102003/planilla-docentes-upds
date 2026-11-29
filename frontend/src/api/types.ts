@@ -458,7 +458,7 @@ export interface BatchBlocksRequest {
 }
 
 export interface BatchBlockItem {
-  kind: 'create' | 'update' | 'delete'
+  kind: 'create' | 'update' | 'delete' | 'delete_assignment'
   index: number
   block_id: number | null
   /** For `create` items made with a teacher: the assignment created with the block. */

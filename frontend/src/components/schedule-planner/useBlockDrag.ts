@@ -3,7 +3,7 @@ import type { RefObject } from 'react'
 import type { DragEndEvent, DragMoveEvent, DragStartEvent } from '@dnd-kit/react'
 
 import type { AcademicScheduleBlock } from '@/api/types'
-import { dragShift, moveRefusal, plannerErrorMessage, previewMoves, resizeSlot, shiftSlot } from '@/lib/schedulePlannerBulk'
+import { dragShift, moveRefusal, plannerErrorMessage, previewMoves, refusalLead, resizeSlot, shiftSlot } from '@/lib/schedulePlannerBulk'
 import type { BlockPreview, Slot } from '@/lib/schedulePlannerBulk'
 
 import { CELL_HEIGHT_PX, contextOf, markDragEnd } from './plannerUi'
@@ -62,8 +62,8 @@ export function useBlockDrag({
     if (!changed.length) return
     const blocked = changed.filter((item) => !item.ok)
     if (blocked.length) {
-      onError(moveRefusal(blocked))
-      onAnnounce('No se movió: ese horario no está libre.')
+      onError(moveRefusal(blocked, data?.blocks))
+      onAnnounce(`${refusalLead(blocked, data?.blocks)}: ese horario no está libre.`)
       return
     }
     onError(null)

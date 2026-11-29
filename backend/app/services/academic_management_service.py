@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import dataclass
 from datetime import date, time, timedelta
 from collections.abc import Callable
 from typing import Any, TypeVar
@@ -22,6 +23,7 @@ from app.models.academic_management import (
 )
 from app.models.teacher import Teacher
 from app.services import app_settings_service
+from app.services.reenrollment import bolivia_today
 
 ModelT = TypeVar("ModelT")
 
@@ -466,29 +468,101 @@ def _overlap_message(clash: AcademicScheduleBlock, group_id: int, classroom_id: 
     )
 
 
-def save_schedule_block(
+class BlockEditRefused(HTTPException):
+    """A refusal whose message is already a complete sentence naming the class, teacher and clash."""
+
+
+def _block_title(block: AcademicScheduleBlock) -> str:
+    return f"{block.offering.subject.name} · {block.group.code}"
+
+
+def _slot_text(weekday: str, start: time, end: time) -> str:
+    return f"{_WEEKDAY_NAMES.get(weekday, weekday)} {start.strftime('%H:%M')}–{end.strftime('%H:%M')}"
+
+
+def _block_label(block: AcademicScheduleBlock) -> str:
+    """Names a class the way admins read the grid: subject · group (day hh:mm–hh:mm)."""
+    return f"{_block_title(block)} ({_slot_text(block.weekday, block.start_time, block.end_time)})"
+
+
+def _block_assignments(db: Session, block: AcademicScheduleBlock) -> list[AcademicScheduleAssignment]:
+    return db.query(AcademicScheduleAssignment).options(
+        joinedload(AcademicScheduleAssignment.teacher)
+    ).filter(AcademicScheduleAssignment.block_id == block.id).all()
+
+
+def _ensure_block_identity_kept(
+    block: AcademicScheduleBlock, values: dict[str, Any], assignments: list[AcademicScheduleAssignment]
+) -> None:
+    """Subject, group and activity define what a teacher history is about, so they stay fixed."""
+    if assignments and (
+        values["offering_id"] != block.offering_id
+        or values["group_id"] != block.group_id
+        or values["activity_type"] != block.activity_type
+    ):
+        raise BlockEditRefused(
+            409,
+            detail=(
+                "Para cambiar la materia, el grupo o el tipo de actividad de un bloque con docente, "
+                "quitá primero sus asignaciones."
+            ),
+        )
+
+
+def _ensure_block_edit_keeps_teachers(
     db: Session,
-    draft_id: int,
+    draft: AcademicScheduleDraft,
+    block: AcademicScheduleBlock,
     values: dict[str, Any],
-    block_id: int | None = None,
-    before_commit: Callable[[AcademicScheduleBlock], None] | None = None,
-) -> AcademicScheduleBlock:
-    draft = _lock_schedule_draft(db, draft_id)
-    if draft is None:
-        raise HTTPException(404, detail="No se encontró el borrador de horario solicitado.")
-    block = None
-    if block_id is not None:
-        block = _lock_row(db, AcademicScheduleBlock, block_id)
-        if block is None or block.draft_id != draft.id:
-            raise HTTPException(404, detail="No se encontró el bloque de horario solicitado.")
-        if db.query(AcademicScheduleAssignment.id).filter(
-            AcademicScheduleAssignment.block_id == block.id
-        ).first():
-            raise HTTPException(
-                409,
-                detail="Quite explícitamente las asignaciones antes de modificar un bloque con historial docente.",
+    assignments: list[AcademicScheduleAssignment],
+    reference_date: date | None,
+) -> None:
+    """Allow moving or resizing a block with assignments while its current and future teachers still fit.
+
+    A new slot is accepted when every assignment that is current or future on the reference date
+    (today in Bolivia when none is given) is available in it and free of other classes; past
+    intervals are not re-validated. An edit that keeps the slot (for example a classroom change)
+    skips the slot checks.
+    """
+    new_slot = _Slot(block.id, values["weekday"], values["start_time"], values["end_time"])
+    if not assignments or new_slot == _slot_of(block):
+        return
+    reference = reference_date or bolivia_today()
+    moved_to = _slot_text(new_slot.weekday, new_slot.start_time, new_slot.end_time)
+    for assignment in assignments:
+        if assignment.effective_to is not None and assignment.effective_to < reference:
+            continue
+        prefix = (
+            f"No se puede mover {_block_title(block)} al {moved_to} "
+            f"conservando a {assignment.teacher.full_name}:"
+        )
+        advice = "Elegí otro horario o cambiá primero el docente del bloque."
+        if not _teacher_covers_slot(db, draft.academic_period, assignment.teacher_ci, new_slot):
+            raise BlockEditRefused(409, detail=f"{prefix} no tiene disponibilidad en ese horario. {advice}")
+        clash = _find_teacher_clash(
+            db, draft.id, new_slot, assignment.teacher_ci,
+            max(assignment.effective_from, reference), assignment.effective_to, set(),
+        )
+        if clash is not None:
+            raise BlockEditRefused(
+                409, detail=f"{prefix} ya da {_block_label(clash)} en ese horario. {advice}"
             )
-    _validate_schedule_block(db, draft, values, block_id)
+
+
+def prepare_schedule_block_save(
+    db: Session,
+    draft: AcademicScheduleDraft,
+    values: dict[str, Any],
+    block: AcademicScheduleBlock | None,
+    reference_date: date | None = None,
+) -> AcademicScheduleBlock:
+    """Validate and stage a block create or edit without committing (shared by single and batch paths)."""
+    assignments = _block_assignments(db, block) if block is not None else []
+    if block is not None:
+        _ensure_block_identity_kept(block, values, assignments)
+    _validate_schedule_block(db, draft, values, block.id if block is not None else None)
+    if block is not None:
+        _ensure_block_edit_keeps_teachers(db, draft, block, values, assignments, reference_date)
     values = dict(values)
     if values.get("academic_hours") is None:
         if block is None:
@@ -503,8 +577,29 @@ def save_schedule_block(
     else:
         for key, value in values.items():
             setattr(block, key, value)
+    db.flush()
+    return block
+
+
+def save_schedule_block(
+    db: Session,
+    draft_id: int,
+    values: dict[str, Any],
+    block_id: int | None = None,
+    before_commit: Callable[[AcademicScheduleBlock], None] | None = None,
+    reference_date: date | None = None,
+) -> AcademicScheduleBlock:
+    draft = _lock_schedule_draft(db, draft_id)
+    if draft is None:
+        raise HTTPException(404, detail="No se encontró el borrador de horario solicitado.")
+    block = None
+    if block_id is not None:
+        block = _lock_row(db, AcademicScheduleBlock, block_id)
+        if block is None or block.draft_id != draft.id:
+            raise HTTPException(404, detail="No se encontró el bloque de horario solicitado.")
+        block = _schedule_block_query(db).filter(AcademicScheduleBlock.id == block.id).one()
     try:
-        db.flush()
+        block = prepare_schedule_block_save(db, draft, values, block, reference_date)
         if before_commit:
             before_commit(block)
         db.commit()
@@ -591,17 +686,78 @@ def _date_overlap_filters(
     return filters
 
 
+@dataclass(frozen=True)
+class _Slot:
+    """Where and when a class happens; lets checks run against a slot a block has not moved to yet."""
+
+    block_id: int
+    weekday: str
+    start_time: time
+    end_time: time
+
+
+def _slot_of(block: AcademicScheduleBlock) -> _Slot:
+    return _Slot(block.id, block.weekday, block.start_time, block.end_time)
+
+
+def _teacher_covers_slot(db: Session, academic_period: str, teacher_ci: str, slot: _Slot) -> bool:
+    return db.query(TeacherAvailability.id).filter(
+        TeacherAvailability.teacher_ci == teacher_ci,
+        TeacherAvailability.academic_period == academic_period,
+        TeacherAvailability.weekday == slot.weekday,
+        TeacherAvailability.start_time <= slot.start_time,
+        TeacherAvailability.end_time >= slot.end_time,
+        TeacherAvailability.active.is_(True),
+    ).first() is not None
+
+
+def _block_taken(
+    db: Session,
+    slot: _Slot,
+    effective_from: date,
+    effective_to: date | None,
+    excluded: set[int],
+) -> bool:
+    """True when the block already has an assignment inside the interval."""
+    same_block = db.query(AcademicScheduleAssignment.id).filter(
+        AcademicScheduleAssignment.block_id == slot.block_id,
+        *_date_overlap_filters(AcademicScheduleAssignment, effective_from, effective_to),
+    )
+    if excluded:
+        same_block = same_block.filter(~AcademicScheduleAssignment.id.in_(excluded))
+    return same_block.first() is not None
+
+
+def _find_teacher_clash(
+    db: Session,
+    draft_id: int,
+    slot: _Slot,
+    teacher_ci: str,
+    effective_from: date,
+    effective_to: date | None,
+    excluded: set[int],
+) -> AcademicScheduleBlock | None:
+    """The other block of the draft the teacher already gives in an overlapping slot and interval."""
+    conflict = _schedule_block_query(db).join(
+        AcademicScheduleAssignment, AcademicScheduleAssignment.block_id == AcademicScheduleBlock.id
+    ).filter(
+        AcademicScheduleAssignment.teacher_ci == teacher_ci,
+        AcademicScheduleBlock.draft_id == draft_id,
+        AcademicScheduleBlock.id != slot.block_id,
+        AcademicScheduleBlock.weekday == slot.weekday,
+        AcademicScheduleBlock.start_time < slot.end_time,
+        AcademicScheduleBlock.end_time > slot.start_time,
+        *_date_overlap_filters(AcademicScheduleAssignment, effective_from, effective_to),
+    )
+    if excluded:
+        conflict = conflict.filter(~AcademicScheduleAssignment.id.in_(excluded))
+    return conflict.order_by(AcademicScheduleBlock.start_time, AcademicScheduleBlock.id).first()
+
+
 def _ensure_teacher_availability(
     db: Session, draft: AcademicScheduleDraft, block: AcademicScheduleBlock, teacher_ci: str
 ) -> None:
-    if not db.query(TeacherAvailability.id).filter(
-        TeacherAvailability.teacher_ci == teacher_ci,
-        TeacherAvailability.academic_period == draft.academic_period,
-        TeacherAvailability.weekday == block.weekday,
-        TeacherAvailability.start_time <= block.start_time,
-        TeacherAvailability.end_time >= block.end_time,
-        TeacherAvailability.active.is_(True),
-    ).first():
+    if not _teacher_covers_slot(db, draft.academic_period, teacher_ci, _slot_of(block)):
         raise HTTPException(
             409,
             detail="El docente no tiene una disponibilidad activa que cubra completamente este bloque.",
@@ -618,30 +774,10 @@ def _ensure_assignment_available(
     exclude_assignment_ids: set[int] | None = None,
 ) -> None:
     excluded = exclude_assignment_ids or set()
-    same_block = db.query(AcademicScheduleAssignment.id).filter(
-        AcademicScheduleAssignment.block_id == block.id,
-        *_date_overlap_filters(AcademicScheduleAssignment, effective_from, effective_to),
-    )
-    if excluded:
-        same_block = same_block.filter(~AcademicScheduleAssignment.id.in_(excluded))
-    if same_block.first():
+    slot = _slot_of(block)
+    if _block_taken(db, slot, effective_from, effective_to, excluded):
         raise HTTPException(409, detail="El bloque ya tiene una asignación docente en ese intervalo efectivo.")
-
-    other_block = aliased(AcademicScheduleBlock)
-    conflict = db.query(AcademicScheduleAssignment.id).join(
-        other_block, AcademicScheduleAssignment.block_id == other_block.id
-    ).filter(
-        AcademicScheduleAssignment.teacher_ci == teacher_ci,
-        other_block.draft_id == draft.id,
-        other_block.id != block.id,
-        other_block.weekday == block.weekday,
-        other_block.start_time < block.end_time,
-        other_block.end_time > block.start_time,
-        *_date_overlap_filters(AcademicScheduleAssignment, effective_from, effective_to),
-    )
-    if excluded:
-        conflict = conflict.filter(~AcademicScheduleAssignment.id.in_(excluded))
-    if conflict.first():
+    if _find_teacher_clash(db, draft.id, slot, teacher_ci, effective_from, effective_to, excluded):
         raise HTTPException(
             409,
             detail="El docente ya está asignado a otro bloque superpuesto de este borrador durante ese intervalo.",
@@ -676,6 +812,19 @@ def list_schedule_assignments(
     rows = _assignment_query(db).filter(
         AcademicScheduleAssignment.block_id == block.id
     ).order_by(AcademicScheduleAssignment.effective_from.desc(), AcademicScheduleAssignment.id.desc()).all()
+    return [_assignment_response_ready(row) for row in rows]
+
+
+def list_draft_assignments(db: Session, draft_id: int) -> list[AcademicScheduleAssignment]:
+    """Every assignment of the draft in one query, so the planner needs no request per block."""
+    get_or_404(db, AcademicScheduleDraft, draft_id)
+    rows = _assignment_query(db).join(
+        AcademicScheduleBlock, AcademicScheduleAssignment.block_id == AcademicScheduleBlock.id
+    ).filter(AcademicScheduleBlock.draft_id == draft_id).order_by(
+        AcademicScheduleAssignment.block_id,
+        AcademicScheduleAssignment.effective_from,
+        AcademicScheduleAssignment.id,
+    ).all()
     return [_assignment_response_ready(row) for row in rows]
 
 

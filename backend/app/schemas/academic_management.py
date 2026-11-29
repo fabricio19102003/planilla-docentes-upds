@@ -289,6 +289,114 @@ class ScheduleAssignmentResponse(ScheduleAssignmentCreate):
     model_config = ConfigDict(from_attributes=True)
 
 
+class ScheduleBulkReplaceRequest(BaseModel):
+    effective_from: date = Field(gt=date.min)
+    to_teacher_ci: str = Field(min_length=1, max_length=20)
+    block_ids: list[int] = Field(min_length=1, max_length=500)
+    dry_run: bool = False
+    _normalize_teacher = field_validator("to_teacher_ci")(_required_text)
+
+    @field_validator("block_ids")
+    @classmethod
+    def positive_block_ids(cls, value: list[int]) -> list[int]:
+        if any(item <= 0 for item in value):
+            raise ValueError("Los bloques deben ser identificadores positivos.")
+        return value
+
+
+class ScheduleBulkProblem(BaseModel):
+    code: str
+    message: str
+
+
+class ScheduleBulkReplaceItem(BaseModel):
+    block_id: int
+    ok: bool
+    problems: list[ScheduleBulkProblem]
+    replaced_assignment_id: int | None
+    created_assignment_id: int | None
+
+
+class ScheduleBulkReplaceLoad(BaseModel):
+    teacher_ci: str
+    hours_before: float
+    hours_after: float
+    threshold: float
+
+
+class ScheduleBulkReplaceResponse(BaseModel):
+    items: list[ScheduleBulkReplaceItem]
+    load: ScheduleBulkReplaceLoad
+
+
+class ScheduleBulkRevertRequest(BaseModel):
+    created_assignment_ids: list[int] = Field(min_length=1, max_length=500)
+
+    @field_validator("created_assignment_ids")
+    @classmethod
+    def positive_ids(cls, value: list[int]) -> list[int]:
+        if any(item <= 0 for item in value):
+            raise ValueError("Las asignaciones deben ser identificadores positivos.")
+        return value
+
+
+class ScheduleBulkRevertResponse(BaseModel):
+    deleted_assignment_ids: list[int]
+    restored_assignment_ids: list[int]
+
+
+class ScheduleBatchCreate(BaseModel):
+    payload: ScheduleBlockCreate
+    teacher_ci: str | None = Field(default=None, min_length=1, max_length=20)
+    effective_from: date | None = None
+
+    @field_validator("teacher_ci")
+    @classmethod
+    def normalize_teacher(cls, value: str | None) -> str | None:
+        return None if value is None else _required_text(value)
+
+
+class ScheduleBatchUpdate(BaseModel):
+    id: int = Field(gt=0)
+    payload: ScheduleBlockUpdate
+
+
+class ScheduleBatchRequest(BaseModel):
+    creates: list[ScheduleBatchCreate] = Field(default_factory=list, max_length=200)
+    updates: list[ScheduleBatchUpdate] = Field(default_factory=list, max_length=200)
+    deletes: list[int] = Field(default_factory=list, max_length=200)
+    delete_assignment_ids: list[int] = Field(default_factory=list, max_length=200)
+    dry_run: bool = False
+    reference_date: date | None = None
+
+    @field_validator("deletes", "delete_assignment_ids")
+    @classmethod
+    def positive_ids(cls, value: list[int]) -> list[int]:
+        if any(item <= 0 for item in value):
+            raise ValueError("Los identificadores deben ser positivos.")
+        return value
+
+    @model_validator(mode="after")
+    def validate_not_empty(self):
+        if not (self.creates or self.updates or self.deletes or self.delete_assignment_ids):
+            raise ValueError("No hay cambios para aplicar.")
+        return self
+
+
+class ScheduleBatchItem(BaseModel):
+    kind: Literal["create", "update", "delete", "delete_assignment"]
+    index: int
+    block_id: int | None
+    assignment_id: int | None
+    ok: bool
+    message: str | None
+
+
+class ScheduleBatchResponse(BaseModel):
+    items: list[ScheduleBatchItem]
+    blocks: list[ScheduleBlockResponse]
+
+
 class CompatibleScheduleTeacherResponse(BaseModel):
     ci: str
     full_name: str

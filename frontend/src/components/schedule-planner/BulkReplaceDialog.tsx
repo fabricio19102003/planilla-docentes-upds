@@ -53,6 +53,7 @@ const STATUS_BADGE: Record<ReviewStatus, { tone: 'success' | 'destructive' | 'wa
   ok: { tone: 'success', text: 'Sin problemas' },
   clash: { tone: 'destructive', text: 'Choque' },
   availability: { tone: 'warning', text: 'Fuera de su disponibilidad' },
+  blocked: { tone: 'warning', text: 'No se puede' },
   same: { tone: 'info', text: 'Ya lo da' },
 }
 

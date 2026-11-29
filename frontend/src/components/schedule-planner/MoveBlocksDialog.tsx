@@ -142,7 +142,7 @@ function MoveBody({ data, blockIds, actions, onDone, onClose }: Omit<MoveBlocksD
             {changed.length === 0 && problems.length === 0 ? (
               <p className="text-muted-foreground">{single ? 'Cambiá el día o la hora para poder mover el bloque.' : 'Movés los bloques con los botones de arriba.'}</p>
             ) : problems.length === 0 ? (
-              <p className="flex items-center gap-1.5 font-medium text-success-foreground"><Check size={16} aria-hidden="true" />Sin choques: ese horario está libre.</p>
+              <p className="flex items-center gap-1.5 font-medium text-success-foreground"><Check size={16} aria-hidden="true" />Sin choques de horario. Al guardar se revisa la disponibilidad del docente.</p>
             ) : (
               <div className="text-destructive-foreground">
                 <p className="flex items-center gap-1.5 font-medium"><TriangleAlert size={16} aria-hidden="true" />{problems.length === 1 ? 'Ese horario no se puede usar:' : 'Ese horario no se puede usar, por estos motivos:'}</p>

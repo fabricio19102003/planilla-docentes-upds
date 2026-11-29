@@ -13,13 +13,16 @@ import {
   buildCopyEntries,
   copyAvailability,
   copyBatch,
+  copyDayLabel,
   copyTargetGroups,
   entriesToCreate,
+  firstFreeClassroom,
   plannerErrorMessage,
   previewCopies,
   resolveCopyChecks,
   retryEntries,
   WEEKDAY_NAMES,
+  withoutTeacherReason,
 } from '@/lib/schedulePlannerBulk'
 import type { CopyEntry, CopyMode, CopyResolution } from '@/lib/schedulePlannerBulk'
 import { SCHEDULE_WEEKDAYS } from '@/lib/schedulePlannerState'
@@ -68,7 +71,8 @@ function CopyBody({ data, blockIds, mode, actions, onMoveInstead, onDone, onClos
   const [target, setTarget] = useState<'same' | 'other'>('same')
   const [groupId, setGroupId] = useState<number | null>(null)
   const [weekdays, setWeekdays] = useState<ScheduleWeekday[]>([])
-  const [classroomId, setClassroomId] = useState<number | null>(single?.classroom_id ?? null)
+  // What the person picked in the classroom list; until then the default is the block's own room, or (for another group) a free one.
+  const [pickedRoom, setPickedRoom] = useState<number | null>(null)
   const [keepTeacher, setKeepTeacher] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -85,12 +89,22 @@ function CopyBody({ data, blockIds, mode, actions, onMoveInstead, onDone, onClos
   ])), [otherGroups, sources, data.blocks])
   const hasTeacher = sources.some((block) => data.currentAssignments[block.id])
 
+  const sourceDay = single?.weekday
+  const freeRoom = useMemo(() => {
+    if (!single || target !== 'other' || groupId === null) return null
+    const days = weekdays.length || !sourceDay ? weekdays : [sourceDay]
+    return firstFreeClassroom({ source: single, weekdays: days, groupId, classrooms: data.classrooms, groups: data.groups, context })
+  }, [single, target, groupId, weekdays, sourceDay, data.classrooms, data.groups, context])
+  // The block's own room always clashes with the block when copying to another group on the same day, so that default is never offered.
+  const classroomId = pickedRoom ?? (target === 'other' ? freeRoom : single?.classroom_id ?? null)
+
   const explain = target === 'same' && !availability.canCopy
   const pickingDays = mode === 'days' || target === 'other'
   const ready = !explain && (target === 'same' || (groupId !== null && groupAvailability[groupId]?.canCopy))
+  const needsRoom = pickingDays && single !== null && classroomId === null
   const { assignmentsByBlock, referenceDate, groups, classrooms } = data
   const entries = useMemo(() => {
-    if (!ready) return []
+    if (!ready || needsRoom) return []
     const copyMode: CopyMode = !pickingDays
       ? { kind: 'after' }
       : {
@@ -100,7 +114,7 @@ function CopyBody({ data, blockIds, mode, actions, onMoveInstead, onDone, onClos
         classroomId: single && classroomId !== null && classroomId !== single.classroom_id ? classroomId : undefined,
       }
     return buildCopyEntries({ sources, mode: copyMode, keepTeacher, assignmentsByBlock, referenceDate, groups, classrooms })
-  }, [ready, pickingDays, weekdays, target, groupId, single, classroomId, sources, keepTeacher, assignmentsByBlock, referenceDate, groups, classrooms])
+  }, [ready, needsRoom, pickingDays, weekdays, target, groupId, single, classroomId, sources, keepTeacher, assignmentsByBlock, referenceDate, groups, classrooms])
   const clientChecks = useMemo(() => previewCopies(entries, context), [entries, context])
 
   const first = useBatchBlocksPreview(data.draft.id, entries.length ? copyBatch(entries, referenceDate, true) : null)
@@ -108,7 +122,7 @@ function CopyBody({ data, blockIds, mode, actions, onMoveInstead, onDone, onClos
   const second = useBatchBlocksPreview(data.draft.id, retry?.indexes.length ? copyBatch(retry.entries, referenceDate, true) : null)
   const checkFailed = first.isError || second.isError
   const resolutions: CopyResolution[] | null = first.data && !checkFailed
-    ? resolveCopyChecks(entries, first.data, retry?.indexes.length && second.data ? { indexes: retry.indexes, result: second.data } : undefined)
+    ? resolveCopyChecks(entries, first.data, retry?.indexes.length && second.data ? { indexes: retry.indexes, result: second.data } : undefined, clientChecks)
     : null
   const toCreate = resolutions ? entriesToCreate(resolutions) : []
   const failed = resolutions?.filter((item) => item.status === 'failed') ?? []
@@ -119,13 +133,16 @@ function CopyBody({ data, blockIds, mode, actions, onMoveInstead, onDone, onClos
     setError(null)
     setBusy(true)
     try {
-      const day = (entry: CopyEntry) => `${WEEKDAY_NAMES[entry.weekday]} ${entry.start_time}`
+      const day = copyDayLabel
+      const reasons = withoutTeacher.map((item) => withoutTeacherReason(item.message ?? ''))
+      // With a single copy the toast title already carries the reason.
+      const detailWithoutTeacher = withoutTeacher.length && toCreate.length > 1
       const description = [
         `Quedaron en: ${toCreate.map(day).join(', ')}.`,
-        withoutTeacher.length ? `Sin docente: ${withoutTeacher.map((item) => `${day(item.entry)} (${item.message})`).join('; ')}.` : '',
+        detailWithoutTeacher ? `Sin docente: ${withoutTeacher.map((item) => `${day(item.entry)} (${withoutTeacherReason(item.message ?? '')})`).join('; ')}.` : '',
         failed.length ? `No se crearon: ${failed.map((item) => `${day(item.entry)} (${item.message})`).join('; ')}.` : '',
       ].filter(Boolean).join(' ')
-      await actions.copyBlocks(toCreate, description)
+      await actions.copyBlocks(toCreate, description, reasons)
       onDone()
       onClose()
     } catch (caught) { setError(plannerErrorMessage(caught)) } finally { setBusy(false) }
@@ -222,7 +239,8 @@ function CopyBody({ data, blockIds, mode, actions, onMoveInstead, onDone, onClos
               {pickingDays && single && (
                 <div>
                   <Label htmlFor="copy-classroom">Aula de las copias</Label>
-                  <select id="copy-classroom" value={classroomId ?? ''} onChange={(event) => setClassroomId(Number(event.target.value))} className={`mt-1 ${SELECT_CLASS}`}>
+                  <select id="copy-classroom" value={classroomId ?? ''} onChange={(event) => setPickedRoom(Number(event.target.value))} className={`mt-1 ${SELECT_CLASS}`}>
+                    {classroomId === null && <option value="" disabled>Elegí un aula libre</option>}
                     {data.classrooms.map((room) => <option key={room.id} value={room.id}>{room.code}{room.id === single.classroom_id ? ' (la del bloque)' : ''}</option>)}
                   </select>
                 </div>
@@ -235,7 +253,9 @@ function CopyBody({ data, blockIds, mode, actions, onMoveInstead, onDone, onClos
               )}
               {entries.length === 0 ? (
                 <p className="text-sm text-muted-foreground">
-                  {target === 'other' && groupId === null ? 'Elegí el grupo y uno o más días para ver si el horario está libre.' : 'Elegí uno o más días para ver si el horario está libre.'}
+                  {needsRoom
+                    ? 'Ningún aula está libre en ese horario. Elegí un aula libre para ver si se puede copiar.'
+                    : target === 'other' && groupId === null ? 'Elegí el grupo y uno o más días para ver si el horario está libre.' : 'Elegí uno o más días para ver si el horario está libre.'}
                 </p>
               ) : (
                 <ul aria-live="polite" className="divide-y rounded-lg border text-sm">
@@ -249,10 +269,10 @@ function CopyBody({ data, blockIds, mode, actions, onMoveInstead, onDone, onClos
                           <span className="flex flex-wrap items-center gap-2"><StatusBadge tone="success">Libre</StatusBadge>{entry.teacher ? `Con ${entry.teacher.teacher_name}` : 'Sin docente, como el original'}</span>
                         )}
                         {resolution?.status === 'ok_without_teacher' && (
-                          <>
-                            <span className="flex flex-wrap items-center gap-2"><StatusBadge tone="warning">Se crea sin docente</StatusBadge>{entry.teacher?.teacher_name} no puede dar esta copia.</span>
-                            <span className="text-muted-foreground">{resolution.message}</span>
-                          </>
+                          <span className="flex flex-wrap items-center gap-2">
+                            <StatusBadge tone="warning">Se crea sin docente</StatusBadge>
+                            <span className="text-muted-foreground">{withoutTeacherReason(resolution.message ?? '')}</span>
+                          </span>
                         )}
                         {resolution?.status === 'failed' && (
                           <>

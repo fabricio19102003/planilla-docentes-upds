@@ -378,3 +378,26 @@ def test_schedule_block_accepts_non_physical_location_without_capacity(client):
         "activity_type": "practice", "weekday": "friday", "start_time": "10:00", "end_time": "11:00",
     })
     assert response.status_code == 201, response.text
+
+
+def test_schedule_block_edit_without_assignments_is_unchanged_by_the_reference_date(client):
+    _program, offering, group, classroom, draft = _schedule_fixture(client)
+    payload = {
+        "offering_id": offering["id"], "group_id": group["id"], "classroom_id": classroom["id"],
+        "activity_type": "theory", "weekday": "monday", "start_time": "07:00", "end_time": "09:00",
+    }
+    created = client.post(f"{BASE}/schedule-drafts/{draft['id']}/blocks", json=payload)
+    assert created.status_code == 201, created.text
+    url = f"{BASE}/schedule-drafts/{draft['id']}/blocks/{created.json()['id']}"
+
+    moved = client.put(url, json={**payload, "weekday": "friday", "end_time": "10:30"})
+    dated = client.put(
+        url, json={**payload, "weekday": "tuesday", "end_time": "08:00"},
+        params={"reference_date": "2026-02-01"},
+    )
+
+    assert moved.status_code == 200, moved.text
+    assert (moved.json()["weekday"], moved.json()["end_time"]) == ("friday", "10:30:00")
+    assert dated.status_code == 200, dated.text
+    assert (dated.json()["weekday"], dated.json()["end_time"]) == ("tuesday", "08:00:00")
+    assert client.put(url, json={**payload, "start_time": "08:00", "end_time": "07:00"}).status_code == 422
