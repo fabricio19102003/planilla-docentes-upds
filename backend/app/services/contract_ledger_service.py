@@ -18,6 +18,7 @@ from app.models.academic_management import (
     AcademicSchedulePublication,
     AcademicSchedulePublishedAssignment,
     AcademicSchedulePublishedBlock,
+    AcademicSubject,
 )
 from app.models.designation import Designation
 from app.models.teacher import Teacher
@@ -146,11 +147,44 @@ def _schedule_label(source: PayrollScheduleSource) -> str:
     return "; ".join(labels)
 
 
+def _subject_labels(db: Session, sources: list[PayrollScheduleSource]) -> dict[str, str]:
+    """Contract subject label of each source, by source key.
+
+    A published block copies its subject name when it is published, and that
+    copy can be an imported or foreign-language name. A contract states the
+    official catalog name of the block's subject; the copy is only the fallback
+    when the subject no longer exists. Legacy designations keep their subject.
+    """
+    block_ids = {
+        source.published_block_id for source in sources
+        if source.source_kind == "published" and source.published_block_id is not None
+    }
+    catalog = {
+        row.id: row.name.strip()
+        for row in db.query(AcademicSchedulePublishedBlock.id, AcademicSubject.name)
+        .join(
+            AcademicSubject,
+            AcademicSubject.id == AcademicSchedulePublishedBlock.source_subject_id,
+        )
+        .filter(AcademicSchedulePublishedBlock.id.in_(block_ids))
+        .all()
+        if row.name and row.name.strip()
+    } if block_ids else {}
+    return {
+        source.source_key: (
+            catalog.get(source.published_block_id, source.subject.strip())
+            if source.source_kind == "published" else source.subject.strip()
+        )
+        for source in sources
+    }
+
+
 def _snapshot_line(
     source: PayrollScheduleSource,
     rate: Decimal,
     publication: dict[str, Any] | None,
     term: ContractTerm,
+    subject_label: str,
 ) -> ContractSnapshotLine:
     weekly_hours = sum(int(item.get("horas_academicas", 0) or 0) for item in source.schedule)
     if weekly_hours > 0:
@@ -174,7 +208,7 @@ def _snapshot_line(
         hourly_rate=_decimal_text(rate),
         hours=_decimal_text(hours),
         hour_basis=basis,
-        subject_label=source.subject.strip(),
+        subject_label=subject_label,
         group_label=source.group_code.strip(),
         semester_label=str(source.semester).strip(),
         schedule_label=schedule_label,
@@ -418,6 +452,7 @@ def build_contract_snapshot(
         line_terms,
         _latest_designation_update(db, academic_period, period_start, period_end),
     )
+    subject_labels = _subject_labels(db, teacher_sources)
     lines = tuple(sorted(
         (
             _snapshot_line(
@@ -425,6 +460,7 @@ def build_contract_snapshot(
                 practice_rate if source.rate_class == "practice" else regular_rate,
                 publications.get(source.publication_id),
                 line_terms[source.source_key],
+                subject_labels[source.source_key],
             )
             for source in teacher_sources
         ),
