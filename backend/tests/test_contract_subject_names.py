@@ -327,3 +327,25 @@ def test_no_issued_published_line_differs_from_its_catalog_name(db_session, worl
     assert published
     for line in published:
         assert line.subject_label == catalog[blocks[line.published_block_id].source_subject_id]
+
+
+def test_pdf_subject_row_sums_the_hours_of_both_publications(db_session, world):
+    from app.services.contract_pdf import _hours_text, _line_term_hours
+
+    teacher, program, subject = world
+    _publish(
+        db_session, program, teacher, sequence=1, effective_from=date(2026, 8, 20),
+        subject_id=subject.id, snapshot_name=ENGLISH,
+    )
+    _publish(
+        db_session, program, teacher, sequence=2, effective_from=date(2026, 9, 21),
+        subject_id=subject.id, snapshot_name=SPANISH,
+    )
+
+    document = _issue(db_session, teacher)
+    lines = document.full_snapshot["lines"]
+
+    assert len(lines) == 2
+    assert _subject_rows(lines) == [(
+        SPANISH, "3", _hours_text(sum((_line_term_hours(line) for line in lines), Decimal(0))),
+    )]
