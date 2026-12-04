@@ -75,7 +75,25 @@ def read_rows(content: bytes) -> list[Row]:
             continue
         padded = cells + [""] * (len(header) - len(cells))
         rows.append(Row(number, padded[columns[SUBJECT_COLUMN]].upper(), padded[columns[REQUIRED_COLUMN]].upper()))
+    if not rows:
+        # Loading an empty file would silently clear the whole set of the plan.
+        raise PrerequisiteFileError("El archivo no tiene filas de prerrequisitos")
     return rows
+
+
+def _cycle(requires: dict[str, list[str]], subject: str, required: str) -> list[str] | None:
+    """The path subject → required → … → subject when adding that pair closes a cycle, else None."""
+    stack = [(required, [subject, required])]
+    visited = set()
+    while stack:
+        code, path = stack.pop()
+        if code == subject:
+            return path
+        if code in visited:
+            continue
+        visited.add(code)
+        stack.extend((nxt, [*path, nxt]) for nxt in reversed(requires.get(code, [])))
+    return None
 
 
 def validate(db: Session, plan: CurriculumPlan, rows: Iterable[Row]) -> tuple[list[dict[str, Any]], list[tuple[int, int]]]:
@@ -83,6 +101,7 @@ def validate(db: Session, plan: CurriculumPlan, rows: Iterable[Row]) -> tuple[li
     in_plan = {slot.subject_id for slot in plan.subjects if slot.subject_id is not None}
     known = {subject.code: subject for subject in db.query(AcademicSubject)}
     seen: dict[tuple[str, str], int] = {}
+    requires: dict[str, list[str]] = {}
     errors: list[dict[str, Any]] = []
     pairs: list[tuple[int, int]] = []
 
@@ -104,8 +123,11 @@ def validate(db: Session, plan: CurriculumPlan, rows: Iterable[Row]) -> tuple[li
             refuse(row, f"el requisito {row.required} no está en el plan {plan.code}")
         elif (row.subject, row.required) in seen:
             refuse(row, f"repite la fila {seen[(row.subject, row.required)]}")
+        elif (cycle := _cycle(requires, row.subject, row.required)) is not None:
+            refuse(row, f"crea un ciclo de requisitos: {' → '.join(cycle)}")
         else:
             seen[(row.subject, row.required)] = row.number
+            requires.setdefault(row.subject, []).append(row.required)
             pairs.append((known[row.subject].id, known[row.required].id))
     return errors, pairs
 

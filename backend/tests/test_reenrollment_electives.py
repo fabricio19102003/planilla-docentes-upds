@@ -114,6 +114,34 @@ def test_assigning_again_replaces_the_subject_and_clearing_removes_it(client, db
     assert _put(client, window, slot_id, None).status_code == 200  # clearing an empty slot is harmless
 
 
+def test_one_subject_cannot_fill_two_elective_slots_of_the_same_window(client, db_session, world):
+    window = _window(client)
+    ele = world["subjects"]["ELE 7001"]
+    other = db_session.query(CurriculumSubject).filter_by(slot_name="Electiva I").one()
+    _put(client, window, world["slot"].id, ele.id)
+
+    duplicated = _put(client, window, other.id, ele.id)
+
+    assert (duplicated.status_code, duplicated.json()["detail"]) == (
+        422, "La materia ELE 7001 ya está asignada a Electiva Test en esta ventana")
+    assert _rows(db_session) == 1
+    assert db_session.query(ActivityLog).filter(ActivityLog.action == "assign_reenrollment_elective").count() == 1
+    assert _put(client, window, world["slot"].id, ele.id).status_code == 200  # same slot again is fine
+    assert _put(client, window, world["slot"].id, None).status_code == 200
+    assert _put(client, window, other.id, ele.id).status_code == 200  # free again once the first slot is cleared
+
+
+def test_the_same_subject_can_fill_one_slot_in_each_of_two_windows(client, db_session, world):
+    _ready(db_session, _group(db_session, 3, "M-01", capacity=30, period="II/2027"))  # a window needs a ready group
+    first = _window(client)
+    second = _window(client, starts="2027-06-01", ends="2027-06-20", term="II/2027")
+    ele = world["subjects"]["ELE 7001"]
+
+    assert _put(client, first, world["slot"].id, ele.id).status_code == 200
+    assert _put(client, second, world["slot"].id, ele.id).status_code == 200
+    assert _rows(db_session) == 2
+
+
 def test_a_slot_that_is_not_an_elective_is_refused_and_stores_nothing(client, db_session, world):
     window = _window(client)
 
