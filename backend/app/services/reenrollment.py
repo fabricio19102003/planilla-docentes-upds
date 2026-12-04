@@ -21,6 +21,7 @@ from app.models.student_portal import (
 from app.models.user import User
 from app.services import migration_documents
 from app.services import reenrollment_eligibility as eligibility
+from app.services.reenrollment_clashes import Block, clash_message, first_clash, sort_key
 
 BOLIVIA = timezone(timedelta(hours=-4))  # no daylight saving
 # Pending and done requests hold their places; an observed one gives them back until it is resubmitted.
@@ -167,6 +168,37 @@ def _taken(db: Session, group_ids: list[int], exclude_request_id: Optional[int] 
     return {group_id: len(ids) for group_id, ids in members.items()}
 
 
+def group_blocks(db: Session, term_code: str, wanted: dict[int, set[str]]) -> dict[int, list[Block]]:
+    """Published blocks of each group (id -> subject codes the student takes there), earliest first.
+
+    Uses the same publication as readiness and "Mi horario": the one in force today, else the next to take effect.
+    """
+    from app.services.student_schedule import _publication_for  # student_schedule imports this module
+
+    programs = dict(db.query(AcademicGroup.id, AcademicGroup.program_id).filter(AcademicGroup.id.in_(sorted(wanted))))
+    today = bolivia_today()
+    publications = {
+        program_id: _publication_for(db, program_id, term_code, today) for program_id in set(programs.values())
+    }
+    result: dict[int, list[Block]] = {}
+    for group_id, codes in wanted.items():
+        publication = publications[programs[group_id]] if group_id in programs else None
+        result[group_id] = sorted((
+            Block(subject_code=b.subject_code, subject_name=b.subject_name, group_code=b.group_code,
+                  weekday=b.weekday, start_time=b.start_time, end_time=b.end_time)
+            for b in (publication.blocks if publication else [])
+            if b.source_group_id == group_id and b.subject_code in codes
+        ), key=sort_key)
+    return result
+
+
+def _block_payload(block: Block) -> dict[str, Any]:
+    return {
+        "subject_code": block.subject_code, "subject_name": block.subject_name, "weekday": block.weekday,
+        "start_time": block.start_time.strftime("%H:%M"), "end_time": block.end_time.strftime("%H:%M"),
+    }
+
+
 def _group_payload(group: AcademicGroup, taken: int) -> dict[str, Any]:
     free = None if group.expected_size is None else max(group.expected_size - taken, 0)
     return {
@@ -233,6 +265,27 @@ def student_view(db: Session, account: StudentAccount) -> dict[str, Any]:
         groups = groups_for(db, window, {result["target_semester"], *extra}, request.id if request else None)
         main_groups = groups[result["target_semester"]]
         other_groups = {semester: groups[semester] for semester in extra}
+        # Each group carries only the blocks of the subjects the student would take in it.
+        regular = {item["code"] for item in result["regular"] if item["code"]}
+        offered: dict[int, set[str]] = {}
+        for item in result["recursado"] + result["pending"]:
+            offered.setdefault(item["semester"], set()).add(item["code"])
+        wanted: dict[int, set[str]] = {}
+        for group in main_groups:
+            wanted.setdefault(group["id"], set()).update(regular)
+        for semester, semester_groups in other_groups.items():
+            for group in semester_groups:
+                wanted.setdefault(group["id"], set()).update(offered.get(semester, set()))
+        blocks = group_blocks(db, window.term_code, wanted)
+
+        def with_blocks(group: dict[str, Any], codes: set[str]) -> dict[str, Any]:
+            return {**group, "blocks": [_block_payload(b) for b in blocks[group["id"]] if b.subject_code in codes]}
+
+        main_groups = [with_blocks(group, regular) for group in main_groups]
+        other_groups = {
+            semester: [with_blocks(group, offered.get(semester, set())) for group in semester_groups]
+            for semester, semester_groups in other_groups.items()
+        }
     return {
         "window": window_payload(window), "eligibility": result, "main_groups": main_groups,
         "groups_by_semester": other_groups, "request": serialize_request(request),
@@ -291,6 +344,13 @@ def submit(db: Session, account: StudentAccount, main_group_id: int, items: list
     main = check(main_group_id, result["target_semester"], "El grupo elegido no corresponde a tu semestre")
     for code, group_id in chosen.items():
         check(group_id, offered[code][1]["semester"], f"El grupo de {code} debe ser del semestre {offered[code][1]['semester']}")
+    wanted = {main_group_id: {item["code"] for item in result["regular"] if item["code"]}}
+    for code, group_id in chosen.items():
+        wanted.setdefault(group_id, set()).add(code)
+    taken_blocks = group_blocks(db, window.term_code, wanted)
+    clash = first_clash([b for blocks in taken_blocks.values() for b in blocks])
+    if clash is not None:
+        raise HTTPException(status_code=422, detail=clash_message(clash))
     _ensure_places(db, groups, {main_group_id, *chosen.values()}, existing.id if existing else None)
 
     request = existing or ReenrollmentRequest(student_id=account.student_id, window_id=window.id)
