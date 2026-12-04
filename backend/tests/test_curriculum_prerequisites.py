@@ -202,6 +202,39 @@ def test_a_refused_apply_leaves_the_previous_set_unchanged(client, db_session, w
     assert db_session.query(ActivityLog).filter(ActivityLog.action == "apply_curriculum_prerequisites").count() == 1
 
 
+def test_a_cycle_of_prerequisites_is_refused_naming_the_cycle_and_changes_nothing(client, world):
+    _apply(client, world["plan"], _csv([("CIR 0300", "MRF 0100")]))
+    before = _listed(client, world["plan"])
+    direct = _csv([("FUN 0300", "MRF 0200"), ("MRF 0200", "FUN 0300")])
+    longer = _csv([("FUN 0300", "MRF 0200"), ("MRF 0200", "FUN 0200"), ("FUN 0200", "FUN 0300")])
+
+    preview_direct = _preview(client, world["plan"], direct).json()
+    preview_longer = _preview(client, world["plan"], longer).json()
+    refused = _apply(client, world["plan"], longer)
+
+    assert (preview_direct["valid_rows"], preview_direct["errors"]) == (1, [
+        {"row": 3, "message": "Fila 3: crea un ciclo de requisitos: MRF 0200 → FUN 0300 → MRF 0200"}])
+    assert preview_longer["errors"] == [
+        {"row": 4, "message": "Fila 4: crea un ciclo de requisitos: FUN 0200 → FUN 0300 → MRF 0200 → FUN 0200"}]
+    assert (refused.status_code, refused.json()["detail"]) == (
+        422, "El archivo tiene 1 fila(s) con errores; no se cargó nada")
+    assert _listed(client, world["plan"]) == before
+
+
+def test_a_file_with_only_the_header_is_refused_and_keeps_the_current_set(client, world):
+    _apply(client, world["plan"], _csv([("FUN 0300", "MRF 0200"), ("CIR 0300", "MRF 0100")]))
+    before = _listed(client, world["plan"])
+
+    for content, name in ((_csv([]), "solo-encabezado.csv"), (_xlsx([]), "solo-encabezado.xlsx"),
+                          (_csv([("", ""), ("", "")]), "filas-vacias.csv")):
+        preview = _preview(client, world["plan"], content, name)
+        applied = _apply(client, world["plan"], content, name)
+        assert (preview.status_code, preview.json()["detail"]) == (422, "El archivo no tiene filas de prerrequisitos"), name
+        assert (applied.status_code, applied.json()["detail"]) == (422, "El archivo no tiene filas de prerrequisitos"), name
+
+    assert _listed(client, world["plan"]) == before
+
+
 def test_the_prerequisite_endpoints_need_an_admin(client, world):
     token = _student_token(client, world["good"])
     plan_id = world["plan"].id

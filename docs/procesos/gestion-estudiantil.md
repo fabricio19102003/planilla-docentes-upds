@@ -39,8 +39,8 @@ Para **cargar las correlatividades** (prerrequisitos):
 
 1. En **Malla curricular** tocá **Correlatividades**. El botón muestra cuántas hay cargadas.
 2. Elegí un CSV o XLSX con las columnas `Materia` y `Requisito`, con una fila por requisito y las siglas de la malla. Tocá **Revisar archivo**: nada se guarda todavía.
-3. Si hay filas con error (sigla inexistente, materia fuera del plan, una materia que se pide a sí misma, fila repetida), se listan con su número de fila. Corregí el archivo y volvé a revisarlo.
-4. Confirmá la carga. Es todo o nada y **reemplaza** el conjunto completo de correlatividades del plan; la vista previa muestra cuántas había.
+3. Si hay filas con error (sigla inexistente, materia fuera del plan, una materia que se pide a sí misma, fila repetida, o una fila que cierra un ciclo de requisitos como «A pide B y B pide A»), se listan con su número de fila. Corregí el archivo y volvé a revisarlo.
+4. Confirmá la carga. Es todo o nada y **reemplaza** el conjunto completo de correlatividades del plan; la vista previa muestra cuántas había. Un archivo que solo tiene el encabezado se rechaza: no sirve para borrar las correlatividades cargadas.
 
 Una materia con un requisito sin aprobar no se le ofrece al estudiante: aparece en **Materias bloqueadas por correlatividades** con lo que le falta aprobar. Sin correlatividades cargadas, la rematrícula funciona igual que antes.
 
@@ -86,7 +86,7 @@ Podés importar el mismo archivo, o uno más nuevo, las veces que haga falta: lo
 3. La ventana aparece con su estado: *Programada*, *Abierta* o *Cerrada*, y los conteos de solicitudes pendientes, observadas, realizadas y anuladas.
 4. Para corregir fechas usá **Cambiar fechas** (el período no se puede cambiar).
 5. Con la ventana seleccionada, revisá la tarjeta de grupos: **Grupos sin habilitar** lista los grupos del período que el estudiante no va a ver y el motivo (*Sin cupo definido*, *Sin horario publicado* o *Inactivo*). **Electivas sin materia** lista los espacios de electiva sin materia asignada.
-6. En **Electivas de la malla** asigná a cada espacio de electiva la materia que se dicta esa gestión. El estudiante la ve como parte de su semestre y sus bloques cuentan para los choques de horario y para **Mi horario**. Un espacio *Sin asignar* se sigue mostrando solo con el nombre de la electiva.
+6. En **Electivas de la malla** asigná a cada espacio de electiva la materia que se dicta esa gestión. El estudiante la ve como parte de su semestre y sus bloques cuentan para los choques de horario y para **Mi horario**. Un espacio *Sin asignar* se sigue mostrando solo con el nombre de la electiva. Una misma materia no puede ocupar dos espacios de electiva de la misma ventana.
 7. En la tarjeta de pagos completá la **Plantilla de la gestión nueva**, con el nombre exacto que figura en el reporte del portal de pagos, y las **Plantillas de gestiones anteriores** (una por línea). Tocá **Guardar plantillas**. Sin la plantilla nueva no se puede completar ninguna rematrícula.
 
 Fuera de la ventana el estudiante solo ve su historial y el estado de su solicitud. Dentro de ella, en **Rematrícula** de su portal:
@@ -181,6 +181,9 @@ Las dos becas exigen **no haber reprobado nunca una materia**; el promedio es el
 | El estudiante elige una materia sin las correlativas aprobadas | «X requiere aprobar Y, Z» | No puede cursarla esta gestión |
 | El estudiante anula fuera de plazo o una solicitud realizada | «Solo podés anular una solicitud pendiente u observada mientras la rematrícula está abierta» | Si hace falta un cambio, observá o reabrí la solicitud |
 | Procesás una solicitud que el estudiante anuló | «La solicitud fue anulada por el estudiante» | Esperá a que la vuelva a enviar |
+| Asignás una materia a una electiva y ya está en otra electiva de la misma ventana | «La materia X ya está asignada a Electiva Y en esta ventana» | Quitala de la otra electiva o elegí otra materia |
+| El archivo de correlatividades tiene un ciclo | «Fila N: crea un ciclo de requisitos: A → B → A»; no se carga nada | Quitá la fila que cierra el ciclo |
+| El archivo de correlatividades solo tiene el encabezado | «El archivo no tiene filas de prerrequisitos» | Agregá las filas; las correlatividades cargadas no se tocan |
 | El reporte de pagos no tiene una columna obligatoria | «Al reporte le falta la columna «X»»; no se importa nada | Descargá el reporte completo del portal |
 | Creás una ventana para un período que ya tiene una | «Ya existe una ventana de rematrícula para I/2027» | Usá **Cambiar fechas** sobre la ventana existente |
 | La fecha **Hasta** es anterior a **Desde** | «La fecha de fin debe ser igual o posterior a la de inicio» | Corregí las fechas |

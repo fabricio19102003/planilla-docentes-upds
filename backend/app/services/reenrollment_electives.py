@@ -65,6 +65,19 @@ def assign(db: Session, window: ReenrollmentWindow, slot_id: int,
         subject = db.get(AcademicSubject, subject_id)
         if subject is None:
             raise HTTPException(status_code=404, detail="Materia no encontrada")
+        taken_by = (
+            db.query(CurriculumSubject)
+            .join(ReenrollmentWindowElective, ReenrollmentWindowElective.curriculum_subject_id == CurriculumSubject.id)
+            .filter(ReenrollmentWindowElective.window_id == window.id,
+                    ReenrollmentWindowElective.subject_id == subject.id,
+                    CurriculumSubject.plan_id == slot.plan_id, CurriculumSubject.id != slot.id)
+            .first()
+        )
+        if taken_by is not None:
+            raise HTTPException(
+                status_code=422,
+                detail=f"La materia {subject.code} ya está asignada a {taken_by.slot_name} en esta ventana",
+            )
     row = (
         db.query(ReenrollmentWindowElective)
         .filter_by(window_id=window.id, curriculum_subject_id=slot.id).one_or_none()
