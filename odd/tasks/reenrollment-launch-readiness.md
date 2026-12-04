@@ -75,6 +75,13 @@ Branch `feat/reenrollment-launch-readiness` from `origin/master` 89091d8. Engram
 - **S11 · Docs.** `docs/procesos/gestion-estudiantil.md` describes the new steps (readiness, payment import,
   electives, prerequisites, cancel, PDF, export, notices).
 
+- **S12 · One subject per elective slot (assumption, L9).** In one window and plan, a subject already fixed to an
+  elective slot cannot fill another: 422 «La materia X ya está asignada a Electiva Y en esta ventana». Other windows unaffected.
+- **S13 · No prerequisite cycles (assumption, L9).** A row that closes a cycle is a row error «Fila N: crea un ciclo de
+  requisitos: A → B → A»; the import stays all-or-nothing.
+- **S14 · No silent clearing (assumption, L9).** A prerequisite file with only the header (or only empty rows) is refused
+  with «El archivo no tiene filas de prerrequisitos»; the current set is kept.
+
 ## Tasks
 
 - T1 · S1, S4 · worker · readiness of groups and windows, student cancel (`anulada`) · commit: e424f31
@@ -84,6 +91,7 @@ Branch `feat/reenrollment-launch-readiness` from `origin/master` 89091d8. Engram
 - T5 · S5, S6, S9 · worker · PDF receipt, portal notice, Excel export · commit: a5c8bbd
 - T6 · S11 · inline · process docs and final full suite · commit: e6a99d4
 - T7 · S1-S11 · inline · integrate master 7b3bc3d, single Alembic head, Postgres race tests · commit: (see log L8)
+- T8 · S12-S14 · inline · close the three open rules (elective duplicate, prerequisite cycles, header-only file) · commit: fc4d61b (chain: f6e9649)
 
 ## Log
 
@@ -107,3 +115,12 @@ Branch `feat/reenrollment-launch-readiness` from `origin/master` 89091d8. Engram
   2 failed (fixed, re-run 2 passed); frontend tsc 0 errors, build, lint, all test:* scripts green; Playwright 81 passed,
   1 failed (chat unread badge) which fails identically on pristine origin/master (pre-existing). L6's "~774 tsc errors"
   were a stale symlinked node_modules (missing @base-ui/react), not code.
+- L9 (2026-12-04, user): "cierra primero las tres reglas pendientes". Rules were never specified; chose the conservative
+  behavior (refuse with a clear message, change nothing) and recorded them as S12-S14.
+- L10 (T8): RED 4 tests (elective duplicate 422, cycle row error, header-only refused) -> GREEN; elective/prerequisite
+  suites 34 passed; full backend 1949 passed, 68 skipped (SQLite); browser check on qa-local shows the three messages.
+  User: "ok cuando termine haz el push y los PRs". Delivery: Feature Branch Chain (as #220/#226), branches rebuilt
+  linear on origin/master 7b3bc3d without the merge commit; head tree identical to the tested branch.
+  tracker feat/reenroll-launch-tracker (this doc) <- 01-ready-cancel (T1 + migration repoint + Postgres race fixture)
+  <- 02-clashes (T2) <- 03-electives-prereqs (T3) <- 04-payments (T4) <- 05-receipts-export (T5, T6) <- 06-rules (T8).
+  size:exception for 01, 03, 04, 05: each is one behavior with its migration and tests (about half the lines are tests).
