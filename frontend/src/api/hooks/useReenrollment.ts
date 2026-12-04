@@ -9,6 +9,10 @@ import {
   type ElectiveSlot,
   type InboxFilters,
   type ObservationReason,
+  type PaymentConfig,
+  type PaymentImportReceipt,
+  type PaymentImportResult,
+  type PaymentSummary,
   type PortalAccount,
   type ReenrollmentRequest,
   type ReenrollmentWindow,
@@ -124,6 +128,37 @@ export function useSaveWindow() {
   })
 }
 
+/** Set the new-term plantilla and the previous-term plantillas the completion gate checks. */
+export function useSavePaymentConfig(windowId: number) {
+  const invalidate = useInvalidate([...key])
+  return useMutation({
+    mutationFn: async (config: PaymentConfig) =>
+      (await api.put<ReenrollmentWindow>(`${root}/windows/${windowId}/payment-config`, config)).data,
+    onSuccess: invalidate,
+  })
+}
+
+export function usePaymentImports(limit = 5) {
+  return useQuery({
+    queryKey: [...key, 'payment-imports', limit],
+    queryFn: async () => (await api.get<PaymentImportReceipt[]>(`${root}/payments/imports`, { params: { limit } })).data,
+  })
+}
+
+/** Import the payment-portal XLSX report; a refused file answers 422 `{ message, errors }` and writes nothing. */
+export function useImportPayments() {
+  const invalidate = useInvalidate([...key])
+  return useMutation({
+    mutationFn: async (file: File) => {
+      const form = new FormData()
+      form.append('file', file)
+      return (await api.post<PaymentImportResult>(`${root}/payments/import`, form,
+        { headers: { 'Content-Type': 'multipart/form-data' } })).data
+    },
+    onSuccess: invalidate,
+  })
+}
+
 export function useInbox(windowId: number | undefined, filters: InboxFilters) {
   return useQuery({
     queryKey: [...key, 'requests', windowId, filters],
@@ -134,7 +169,7 @@ export function useInbox(windowId: number | undefined, filters: InboxFilters) {
   })
 }
 
-export type RequestDetail = ReenrollmentRequest & StudentDetail & { migration: MigrationStatus }
+export type RequestDetail = ReenrollmentRequest & StudentDetail & { migration: MigrationStatus; payment: PaymentSummary }
 
 export function useRequestDetail(requestId: number | null) {
   return useQuery({

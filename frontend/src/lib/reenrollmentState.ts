@@ -18,6 +18,12 @@ export interface TemporaryCredential {
   temporary_password: string
 }
 
+/** The payment-portal plantillas a window's completion gate looks at. */
+export interface PaymentConfig {
+  new_plantilla: string | null
+  previous_plantillas: string[]
+}
+
 export interface ReenrollmentWindow {
   id: number
   term_code: string
@@ -25,6 +31,26 @@ export interface ReenrollmentWindow {
   ends_on: string
   is_open: boolean
   requests?: Record<RequestStatusValue, number>
+  /** Only in the staff list of windows. */
+  payment_config?: PaymentConfig
+}
+
+export type PaymentStatusValue = 'al_dia' | 'no_al_dia' | 'sin_configurar'
+
+/** A cuota annulled in the report that never paid: neither pays nor blocks, staff reviews it by hand. */
+export interface ManualReviewCuota {
+  plantilla: string
+  codigo_cuota: string
+}
+
+/** Payment status of a student for a window, from the last payment-portal reports. */
+export interface PaymentSummary {
+  status: PaymentStatusValue
+  /** "Cuota 1 de {plantilla} sin pagar", "{n} cuota(s) vencida(s) en {plantilla}". */
+  reasons: string[]
+  manual_review: ManualReviewCuota[]
+  /** When the last report was imported (UTC, no zone suffix); null before the first import. */
+  last_import_at: string | null
 }
 
 export interface CurriculumItem {
@@ -163,6 +189,7 @@ export interface InboxRow {
   pending_count: number
   scholarship_label: string | null
   submitted_at: string
+  payment: PaymentSummary
 }
 
 export interface Inbox {
@@ -235,4 +262,116 @@ export function inboxQueryParams(filters: InboxFilters): Record<string, string |
 export function windowState(window: ReenrollmentWindow, today: string): { label: string; variant: BadgeVariant } {
   if (window.is_open) return { label: 'Abierta', variant: 'success' }
   return today < window.starts_on ? { label: 'Programada', variant: 'info' } : { label: 'Cerrada', variant: 'outline' }
+}
+
+// ── Payment control (payment-portal report) ──────────────────────────────────
+
+const PAYMENT_BADGES: Record<PaymentStatusValue, { label: string; variant: BadgeVariant }> = {
+  al_dia: { label: 'Al día', variant: 'success' },
+  no_al_dia: { label: 'Con pagos pendientes', variant: 'error' },
+  sin_configurar: { label: 'Pago sin configurar', variant: 'outline' },
+}
+
+export function paymentBadge(status: PaymentStatusValue) {
+  return PAYMENT_BADGES[status]
+}
+
+/** Why staff cannot mark the request as done yet, as the API says it; null when payment allows it. */
+export function paymentBlockReason(payment: Pick<PaymentSummary, 'status' | 'reasons'> | undefined): string | null {
+  if (!payment || payment.status === 'al_dia') return null
+  if (payment.status === 'sin_configurar') return 'Configurá la plantilla de pago de la ventana antes de completar rematrículas'
+  return `No se puede completar: ${payment.reasons.join('; ')}`
+}
+
+export interface StudentPaymentCopy {
+  tone: 'ok' | 'bad' | 'neutral'
+  title: string
+  /** What is still missing, as the report shows it. */
+  reasons: string[]
+  updated: string
+}
+
+/** What the student reads about their own payment: the state, what is missing and when the report was imported. */
+export function studentPaymentCopy(payment: PaymentSummary): StudentPaymentCopy {
+  const updated = lastImportLabel(payment.last_import_at)
+  if (payment.status === 'al_dia') return { tone: 'ok', title: 'Tus pagos están al día', reasons: [], updated }
+  if (payment.status === 'no_al_dia') return { tone: 'bad', title: 'Tenés pagos pendientes', reasons: payment.reasons, updated }
+  return { tone: 'neutral', title: 'Registro todavía no controla tus pagos en esta rematrícula', reasons: [], updated }
+}
+
+/** "Revisión manual: C-1 (PLANTILLA II/2026), C-2 (PLANTILLA II/2026)" */
+export function manualReviewText(cuotas: ManualReviewCuota[]): string {
+  return `Revisión manual: ${cuotas.map((c) => `${c.codigo_cuota} (${c.plantilla})`).join(', ')}`
+}
+
+/** The plantillas as one per line text, and back (commas also separate; blanks and repeats are dropped). */
+export function plantillasText(plantillas: string[]): string {
+  return plantillas.join('\n')
+}
+
+export function parsePlantillas(text: string): string[] {
+  const result: string[] = []
+  for (const name of text.split(/[\n,;]/).map((part) => part.trim())) {
+    if (name && !result.some((known) => known.toLowerCase() === name.toLowerCase())) result.push(name)
+  }
+  return result
+}
+
+export function paymentConfigPayload(newPlantilla: string, previousText: string): PaymentConfig {
+  return { new_plantilla: newPlantilla.trim() || null, previous_plantillas: parsePlantillas(previousText) }
+}
+
+const importTimeFormatter = new Intl.DateTimeFormat('es-BO', {
+  day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false,
+  timeZone: 'America/La_Paz',
+})
+
+/** The API sends UTC times without a zone suffix; show them in Bolivia time. */
+export function formatImportTime(value: string): string {
+  const utc = /(Z|[+-]\d{2}:\d{2})$/.test(value) ? value : `${value}Z`
+  return importTimeFormatter.format(new Date(utc)).replace(',', '')
+}
+
+export function lastImportLabel(lastImportAt: string | null): string {
+  return lastImportAt ? `Último reporte importado el ${formatImportTime(lastImportAt)}` : 'Todavía no se importó ningún reporte de pagos'
+}
+
+export interface PaymentImportResult {
+  filas_leidas: number
+  nuevas: number
+  actualizadas: number
+  pagadas_nuevas: number
+  alertas: { documento: string; codigo_cuota: string; estado: string }[]
+  documentos_no_reconocidos: string[]
+  imported_at: string
+}
+
+export interface PaymentImportReceipt {
+  id: number
+  file_name: string | null
+  user: string | null
+  counts: Record<'filas_leidas' | 'nuevas' | 'actualizadas' | 'pagadas_nuevas' | 'alertas' | 'documentos_no_reconocidos', number>
+  imported_at: string
+}
+
+/** One line for the result of an import. */
+export function importSummary(result: Pick<PaymentImportResult, 'filas_leidas' | 'nuevas' | 'actualizadas' | 'pagadas_nuevas'>): string {
+  return `${result.filas_leidas} fila(s) leída(s) · ${result.nuevas} nueva(s) · ${result.actualizadas} actualizada(s) · ${result.pagadas_nuevas} pagada(s) nueva(s)`
+}
+
+export interface ImportRefusal {
+  message: string
+  errors: { row: number; message: string }[]
+}
+
+/** The 422 body of a refused report (`{ message, errors }`), or null when the error is something else. */
+export function importRefusal(error: unknown): ImportRefusal | null {
+  const response = (error as { response?: { status?: number; data?: { message?: unknown; errors?: unknown } } })?.response
+  if (response?.status !== 422 || typeof response.data?.message !== 'string') return null
+  const errors = Array.isArray(response.data.errors) ? response.data.errors : []
+  return {
+    message: response.data.message,
+    errors: errors.filter((item): item is { row: number; message: string } =>
+      typeof item?.row === 'number' && typeof item?.message === 'string'),
+  }
 }

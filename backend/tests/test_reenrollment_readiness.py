@@ -8,6 +8,7 @@ import pytest
 from app.models.academic_management import AcademicGroup
 from app.models.student_portal import ReenrollmentRequest, ReenrollmentWindow
 from app.services import reenrollment
+from tests.payments_support import pay
 from tests.test_reenrollment_api import ADMIN, PORTAL, TODAY, _group, _ready, _student_token, _window
 from tests.test_reenrollment_eligibility import I_2026, _load
 from tests.test_student_accounts import _as
@@ -169,6 +170,7 @@ def test_cancelling_a_done_or_cancelled_request_is_refused_and_leaves_it_unchang
     _window(client)
     token = _student_token(client, world["good"])
     request_id = _submit(client, token, world["groups"]["READY"]).json()["id"]
+    pay(client, request_id)
     client.post(f"{ADMIN}/requests/{request_id}/complete")
 
     done = client.post(CANCEL, headers=_as(token))

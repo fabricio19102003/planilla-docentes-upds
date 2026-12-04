@@ -12,6 +12,7 @@ from app.models.academic_records import CurriculumPlan
 from app.models.activity_log import ActivityLog
 from app.models.student_portal import ReenrollmentRequest
 from app.services import reenrollment
+from tests.payments_support import pay
 from tests.test_reenrollment_eligibility import I_2026, _load
 from tests.test_student_accounts import _as, _login
 
@@ -259,6 +260,7 @@ def test_staff_observe_and_complete_requests_and_the_student_sees_it(client, db_
     }).json()
     assert (resubmitted["status"], resubmitted["observation_message"]) == ("pendiente", None)
 
+    pay(client, request_id)
     done = client.post(f"{ADMIN}/requests/{request_id}/complete")
     assert (done.status_code, done.json()["status"]) == (200, "realizada")
     locked = client.post(f"{PORTAL}/reenrollment/request", headers=_as(token),
@@ -269,7 +271,8 @@ def test_staff_observe_and_complete_requests_and_the_student_sees_it(client, db_
     actions = [log.action for log in db_session.query(ActivityLog).filter(ActivityLog.category == "reenrollment")]
     assert actions == [
         "create_reenrollment_window", "submit_reenrollment_request", "observe_reenrollment_request",
-        "submit_reenrollment_request", "complete_reenrollment_request", "reopen_reenrollment_request",
+        "submit_reenrollment_request", "update_reenrollment_payment_config", "import_reenrollment_payments",
+        "complete_reenrollment_request", "reopen_reenrollment_request",
     ]
 
 
@@ -308,6 +311,7 @@ def test_staff_actions_on_an_observed_request_never_overbook(client, db_session,
     m01 = world["groups"]["M-01"]  # capacity 1
     request_id = client.post(f"{PORTAL}/reenrollment/request", headers=_as(good),
                              json={"main_group_id": m01.id, "items": []}).json()["id"]
+    pay(client, request_id)
     client.post(f"{ADMIN}/requests/{request_id}/observe", json={"reason": "pago_pendiente", "message": "Falta pago en caja"})
     # Observing gives the place back, so another student can take it.
     assert client.post(f"{PORTAL}/reenrollment/request", headers=_as(failing),

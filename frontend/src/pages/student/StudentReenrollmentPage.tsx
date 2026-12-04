@@ -6,6 +6,7 @@ import { ConfirmAlertDialog } from '@/components/shared/ConfirmAlertDialog'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { Eyebrow, PrintReceipt, Sheet, ThermalLoader } from '@/components/student'
 import { BlockedSubjects } from '@/components/student/reenrollment/BlockedSubjects'
+import { PaymentStatusCard } from '@/components/student/reenrollment/PaymentStatusCard'
 import { GroupCards } from '@/components/student/reenrollment/GroupCards'
 import { RecursadoPicker } from '@/components/student/reenrollment/RecursadoPicker'
 import { RmSection } from '@/components/student/reenrollment/RmSection'
@@ -193,12 +194,13 @@ function CancelRequest({ view }: { view: StudentReenrollment }) {
 }
 
 function ReenrollmentContent({ view }: { view: StudentReenrollment }) {
-  const { window, request, eligibility } = view
+  const { window, request, eligibility, payment } = view
   return (
     <>
       {!window && <Alert variant="info"><AlertTitle>Todavía no hay una rematrícula programada.</AlertTitle></Alert>}
       {window && !window.is_open && <Alert variant="info"><AlertTitle>La rematrícula no está abierta en este momento.</AlertTitle></Alert>}
       {request && <StatusFlow request={request} window={window} />}
+      {window && payment && <PaymentStatusCard payment={payment} />}
       <CancelRequest view={view} />
       {request?.status === 'anulada' && (
         <Alert variant="info"><AlertTitle>Anulaste tu solicitud.{window?.is_open ? ' Podés enviarla de nuevo cuando quieras.' : ''}</AlertTitle></Alert>

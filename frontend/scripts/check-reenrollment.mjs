@@ -9,8 +9,19 @@ import {
   electiveSlotLabel,
   electivesSummary,
   formatBs,
+  formatImportTime,
+  importRefusal,
+  importSummary,
   inboxQueryParams,
+  lastImportLabel,
+  manualReviewText,
+  parsePlantillas,
+  paymentBadge,
+  paymentBlockReason,
+  paymentConfigPayload,
+  plantillasText,
   requestStatus,
+  studentPaymentCopy,
   windowState,
 } from '../src/lib/reenrollmentState.ts'
 
@@ -87,4 +98,77 @@ test('the elective summary counts the slots without a subject', () => {
   assert.equal(electivesSummary([]), 'La malla no tiene electivas.')
   assert.equal(electivesSummary([{ subject }, { subject: null }, { subject: null }]), '2 de 3 electiva(s) sin materia asignada.')
   assert.equal(electivesSummary([{ subject }, { subject }]), 'Las 2 electiva(s) tienen materia asignada.')
+})
+
+test('payment status maps to a badge', () => {
+  assert.deepEqual(paymentBadge('al_dia'), { label: 'Al día', variant: 'success' })
+  assert.deepEqual(paymentBadge('no_al_dia'), { label: 'Con pagos pendientes', variant: 'error' })
+  assert.deepEqual(paymentBadge('sin_configurar'), { label: 'Pago sin configurar', variant: 'outline' })
+})
+
+test('the completion block reason repeats what the API would answer', () => {
+  assert.equal(paymentBlockReason(undefined), null)
+  assert.equal(paymentBlockReason({ status: 'al_dia', reasons: [] }), null)
+  assert.equal(paymentBlockReason({ status: 'sin_configurar', reasons: [] }),
+    'Configurá la plantilla de pago de la ventana antes de completar rematrículas')
+  assert.equal(
+    paymentBlockReason({ status: 'no_al_dia', reasons: ['Cuota 1 de P-2027 sin pagar', '2 cuota(s) vencida(s) en P-2026'] }),
+    'No se puede completar: Cuota 1 de P-2027 sin pagar; 2 cuota(s) vencida(s) en P-2026',
+  )
+})
+
+test('cuotas for manual review are listed with their plantilla', () => {
+  assert.equal(
+    manualReviewText([{ plantilla: 'P-2026', codigo_cuota: 'A-1' }, { plantilla: 'P-2027', codigo_cuota: 'A-2' }]),
+    'Revisión manual: A-1 (P-2026), A-2 (P-2027)',
+  )
+})
+
+test('previous plantillas are typed one per line or comma separated, without blanks or repeats', () => {
+  assert.deepEqual(parsePlantillas(' P-2026 ,\n\nP-2025;p-2026\nP-2024 '), ['P-2026', 'P-2025', 'P-2024'])
+  assert.deepEqual(parsePlantillas('   '), [])
+  assert.equal(plantillasText(['P-2026', 'P-2025']), 'P-2026\nP-2025')
+  assert.deepEqual(paymentConfigPayload(' P-2027 ', 'P-2026\nP-2025'), { new_plantilla: 'P-2027', previous_plantillas: ['P-2026', 'P-2025'] })
+  assert.deepEqual(paymentConfigPayload('  ', ''), { new_plantilla: null, previous_plantillas: [] })
+})
+
+test('import times come in UTC and are shown in Bolivia time', () => {
+  assert.equal(formatImportTime('2026-12-09T16:30:00'), '09/12/2026 12:30')
+  assert.equal(formatImportTime('2026-12-09T16:30:00Z'), '09/12/2026 12:30')
+  assert.equal(formatImportTime('2026-12-10T02:05:00.123456'), '09/12/2026 22:05')
+  assert.equal(lastImportLabel('2026-12-09T16:30:00'), 'Último reporte importado el 09/12/2026 12:30')
+  assert.equal(lastImportLabel(null), 'Todavía no se importó ningún reporte de pagos')
+})
+
+test('an import result is summarised in one line', () => {
+  assert.equal(importSummary({ filas_leidas: 40, nuevas: 30, actualizadas: 4, pagadas_nuevas: 12 }),
+    '40 fila(s) leída(s) · 30 nueva(s) · 4 actualizada(s) · 12 pagada(s) nueva(s)')
+})
+
+test('a refused report keeps its message and row errors; other errors are not refusals', () => {
+  const refused = { response: { status: 422, data: { message: 'El reporte tiene filas inválidas: no se importó nada', errors: [
+    { row: 3, message: 'Monto inválido' }, { row: 'x', message: 'ignorada' }, { row: 9, message: 'Estado de pago desconocido' },
+  ] } } }
+  assert.deepEqual(importRefusal(refused), {
+    message: 'El reporte tiene filas inválidas: no se importó nada',
+    errors: [{ row: 3, message: 'Monto inválido' }, { row: 9, message: 'Estado de pago desconocido' }],
+  })
+  assert.deepEqual(importRefusal({ response: { status: 422, data: { message: 'El archivo está vacío', errors: [] } } }),
+    { message: 'El archivo está vacío', errors: [] })
+  assert.equal(importRefusal({ response: { status: 413, data: { detail: 'El archivo supera el límite de 10 MB' } } }), null)
+  assert.equal(importRefusal({ response: { status: 422, data: { detail: [{ msg: 'x' }] } } }), null)
+  assert.equal(importRefusal(new Error('network')), null)
+})
+
+test('the student reads their payment state, what is missing and when the report was imported', () => {
+  const updated = 'Último reporte importado el 09/12/2026 12:30'
+  const base = { manual_review: [], last_import_at: '2026-12-09T16:30:00' }
+  assert.deepEqual(studentPaymentCopy({ ...base, status: 'al_dia', reasons: [] }),
+    { tone: 'ok', title: 'Tus pagos están al día', reasons: [], updated })
+  assert.deepEqual(studentPaymentCopy({ ...base, status: 'no_al_dia', reasons: ['Cuota 1 de P-2027 sin pagar'] }),
+    { tone: 'bad', title: 'Tenés pagos pendientes', reasons: ['Cuota 1 de P-2027 sin pagar'], updated })
+  assert.deepEqual(studentPaymentCopy({ status: 'sin_configurar', reasons: [], manual_review: [], last_import_at: null }), {
+    tone: 'neutral', title: 'Registro todavía no controla tus pagos en esta rematrícula', reasons: [],
+    updated: 'Todavía no se importó ningún reporte de pagos',
+  })
 })
