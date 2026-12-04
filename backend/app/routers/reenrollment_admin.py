@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.models.user import User
 from app.services import academic_records_queries as records_queries
-from app.services import migration_documents, reenrollment
+from app.services import migration_documents, reenrollment, reenrollment_electives
 from app.services.activity_logger import log_activity
 from app.utils.auth import require_admin
 
@@ -33,6 +33,11 @@ class WindowDates(BaseModel):
 
 class WindowCreate(WindowDates):
     term_code: str = Field(..., pattern=r"^(I|II|INV|VER)/[0-9]{4}$")
+
+
+class ElectiveAssignment(BaseModel):
+    slot_id: int
+    subject_id: Optional[int] = None  # none clears the slot
 
 
 class Observation(BaseModel):
@@ -63,6 +68,31 @@ def create_window(payload: WindowCreate, request: Request, db: Session = Depends
 @router.get("/windows/{window_id}/readiness")
 def window_readiness(window_id: int, db: Session = Depends(get_db), _admin: User = Depends(require_admin)):
     return reenrollment.window_readiness(db, reenrollment.get_window(db, window_id))
+
+
+@router.get("/windows/{window_id}/electives")
+def list_electives(window_id: int, db: Session = Depends(get_db), _admin: User = Depends(require_admin)):
+    window = reenrollment.get_window(db, window_id)
+    return {"window_id": window.id, "term_code": window.term_code,
+            "slots": reenrollment_electives.list_for_window(db, window)}
+
+
+@router.put("/windows/{window_id}/electives")
+def assign_elective(window_id: int, payload: ElectiveAssignment, request: Request, db: Session = Depends(get_db),
+                    admin: User = Depends(require_admin)):
+    window = reenrollment.get_window(db, window_id)
+    slot, subject = reenrollment_electives.assign(db, window, payload.slot_id, payload.subject_id)
+    if subject is None:
+        _log(db, request, admin, "clear_reenrollment_elective",
+             f"Quitó la materia de {slot.slot_name} en la rematrícula de {window.term_code}",
+             {"window_id": window.id, "slot_id": slot.id})
+    else:
+        _log(db, request, admin, "assign_reenrollment_elective",
+             f"Asignó {subject.code} a {slot.slot_name} en la rematrícula de {window.term_code}",
+             {"window_id": window.id, "slot_id": slot.id, "subject_id": subject.id, "subject_code": subject.code})
+    db.commit()
+    return {"window_id": window.id, "term_code": window.term_code,
+            "slots": reenrollment_electives.list_for_window(db, window)}
 
 
 @router.put("/windows/{window_id}")

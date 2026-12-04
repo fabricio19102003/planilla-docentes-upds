@@ -2,6 +2,7 @@ import { CalendarPlus, Inbox as InboxIcon } from 'lucide-react'
 import { useState } from 'react'
 
 import { useInbox, useReenrollmentWindows, useSaveWindow, useWindowReadiness } from '@/api/hooks/useReenrollment'
+import { ElectivesCard } from '@/components/reenrollment/ElectivesCard'
 import { RequestSheet } from '@/components/reenrollment/RequestSheet'
 import { EmptyState } from '@/components/shared/EmptyState'
 import { PageHeader } from '@/components/shared/PageHeader'
@@ -16,6 +17,7 @@ import { TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/compon
 import { formatDateInBolivia, formatShortDateInBolivia, getTodayInBolivia } from '@/lib/boliviaDates'
 import {
   INBOX_PAGE_SIZE,
+  electiveSlotLabel,
   requestStatus,
   windowState,
   type InboxFilters,
@@ -106,7 +108,7 @@ function ReadinessCard({ windowId }: { windowId: number }) {
   const readiness = useWindowReadiness(windowId)
   if (readiness.isError) return <Alert variant="error" role="alert"><AlertTitle>{apiErrorMessage(readiness.error, 'No se pudo cargar el estado de los grupos.')}</AlertTitle></Alert>
   if (!readiness.data) return null
-  const { term_code, ready_groups, not_ready } = readiness.data
+  const { term_code, ready_groups, not_ready, unassigned_electives } = readiness.data
   return (
     <Card>
       <CardHeader>
@@ -116,9 +118,19 @@ function ReadinessCard({ windowId }: { windowId: number }) {
           {not_ready.length > 0 ? ` · ${not_ready.length} sin habilitar.` : '.'}
         </CardDescription>
       </CardHeader>
-      {not_ready.length > 0 && (
-        <CardContent>
-          <ul className="divide-y rounded-lg border" aria-label="Grupos sin habilitar">
+      {(not_ready.length > 0 || unassigned_electives.length > 0) && (
+        <CardContent className="space-y-3">
+          {unassigned_electives.length > 0 && (
+            <ul className="divide-y rounded-lg border" aria-label="Electivas sin materia">
+              {unassigned_electives.map((slot) => (
+                <li key={slot.slot_id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 text-sm">
+                  <span className="font-medium text-foreground">{electiveSlotLabel(slot)}</span>
+                  <Badge variant="warning" size="sm">Sin materia asignada</Badge>
+                </li>
+              ))}
+            </ul>
+          )}
+          {not_ready.length > 0 && <ul className="divide-y rounded-lg border" aria-label="Grupos sin habilitar">
             {not_ready.map((group) => (
               <li key={group.group_id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 text-sm">
                 <span className="font-medium text-foreground">{group.code} · Semestre {group.semester} · {group.shift}</span>
@@ -127,7 +139,7 @@ function ReadinessCard({ windowId }: { windowId: number }) {
                 </span>
               </li>
             ))}
-          </ul>
+          </ul>}
         </CardContent>
       )}
     </Card>
@@ -155,6 +167,7 @@ export function ReenrollmentPage() {
       {activeId !== undefined && (
         <>
           <ReadinessCard windowId={activeId} />
+          <ElectivesCard windowId={activeId} />
           <div className="grid gap-3 rounded-lg border p-4 sm:grid-cols-2 lg:grid-cols-4" role="search">
             <div>
               <Label htmlFor="inbox-status">Estado</Label>

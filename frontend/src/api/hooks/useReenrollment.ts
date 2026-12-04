@@ -6,12 +6,14 @@ import type { MigrationStatus } from '@/lib/migrationDocumentsState'
 import {
   inboxQueryParams,
   type Inbox,
+  type ElectiveSlot,
   type InboxFilters,
   type ObservationReason,
   type PortalAccount,
   type ReenrollmentRequest,
   type ReenrollmentWindow,
   type TemporaryCredential,
+  type UnassignedElective,
 } from '@/lib/reenrollmentState'
 
 const records = '/admin/academic-records'
@@ -73,6 +75,8 @@ export interface WindowReadiness {
   term_code: string
   ready_groups: number
   not_ready: NotReadyGroup[]
+  /** Elective slots of the curriculum without a subject for this window. */
+  unassigned_electives: UnassignedElective[]
 }
 
 export function useWindowReadiness(windowId: number | undefined) {
@@ -80,6 +84,30 @@ export function useWindowReadiness(windowId: number | undefined) {
     queryKey: [...key, 'readiness', windowId],
     queryFn: async () => (await api.get<WindowReadiness>(`${root}/windows/${windowId}/readiness`)).data,
     enabled: windowId !== undefined,
+  })
+}
+
+export interface WindowElectives {
+  window_id: number
+  term_code: string
+  slots: ElectiveSlot[]
+}
+
+export function useWindowElectives(windowId: number | undefined) {
+  return useQuery({
+    queryKey: [...key, 'electives', windowId],
+    queryFn: async () => (await api.get<WindowElectives>(`${root}/windows/${windowId}/electives`)).data,
+    enabled: windowId !== undefined,
+  })
+}
+
+/** Fix the subject of one elective slot, or clear it with a null subject. */
+export function useAssignElective(windowId: number) {
+  const invalidate = useInvalidate([...key, 'electives'], [...key, 'readiness'])
+  return useMutation({
+    mutationFn: async ({ slotId, subjectId }: { slotId: number; subjectId: number | null }) =>
+      (await api.put<WindowElectives>(`${root}/windows/${windowId}/electives`, { slot_id: slotId, subject_id: subjectId })).data,
+    onSuccess: invalidate,
   })
 }
 
