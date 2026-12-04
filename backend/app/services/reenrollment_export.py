@@ -1,0 +1,61 @@
+"""Excel export of the re-enrollment inbox: one row per request, with the staff filters already applied."""
+from __future__ import annotations
+
+import re
+from io import BytesIO
+from typing import Any, Optional
+
+from openpyxl import Workbook
+from openpyxl.styles import Font
+from openpyxl.utils import get_column_letter
+
+from app.models.student_portal import ReenrollmentRequest, ReenrollmentWindow
+from app.services import reenrollment
+
+HEADERS = ["CI", "Nombre", "Extranjero", "Semestre", "Grupo", "Turno", "Estado", "Beca", "Materias recursadas",
+           "Materias pendientes", "Estado de pago", "Enviada", "Atendida", "Observación"]
+WIDTHS = [14, 32, 11, 10, 10, 8, 12, 22, 44, 44, 22, 17, 17, 48]
+STATUS_LABELS = {"pendiente": "Pendiente", "realizada": "Realizada", "observada": "Observada", "anulada": "Anulada"}
+PAYMENT_LABELS = {"al_dia": "Al día", "no_al_dia": "Con pagos pendientes", "sin_configurar": "Pago sin configurar"}
+
+
+def _subjects(request: ReenrollmentRequest, kind: str) -> str:
+    return "; ".join(f"{item.subject_code} {item.subject_name}" for item in request.items if item.kind == kind)
+
+
+def _observation(request: ReenrollmentRequest) -> str:
+    if request.status != "observada":
+        return ""
+    label = reenrollment.OBSERVATION_LABELS.get(request.observation_reason or "", "")
+    return ": ".join(part for part in (label, request.observation_message) if part)
+
+
+def export_filename(window: Optional[ReenrollmentWindow]) -> str:
+    term = re.sub(r"[^A-Za-z0-9.-]+", "_", window.term_code.replace("/", "-")).strip("_") if window else ""
+    return f"solicitudes_rematricula_{term}.xlsx" if term else "solicitudes_rematricula.xlsx"
+
+
+def requests_workbook(requests: list[ReenrollmentRequest], payments: dict[int, dict[str, Any]]) -> bytes:
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet.title = "Solicitudes"
+    sheet.append(HEADERS)
+    for cell in sheet[1]:
+        cell.font = Font(bold=True)
+    for request in requests:
+        student = request.student
+        sheet.append([
+            student.document_number, student.full_name, "Sí" if student.is_foreign else "No", request.target_semester,
+            request.main_group.code, request.main_group.shift, STATUS_LABELS.get(request.status, request.status),
+            (request.snapshot.get("scholarship") or {}).get("label") or "",
+            _subjects(request, "recursado"), _subjects(request, "pendiente"),
+            PAYMENT_LABELS.get(payments[request.student_id]["status"], payments[request.student_id]["status"]),
+            reenrollment.bolivia_label(request.submitted_at), reenrollment.bolivia_label(request.handled_at),
+            _observation(request),
+        ])
+    for index, width in enumerate(WIDTHS, start=1):
+        sheet.column_dimensions[get_column_letter(index)].width = width
+    sheet.freeze_panes = "A2"
+    buffer = BytesIO()
+    workbook.save(buffer)
+    return buffer.getvalue()

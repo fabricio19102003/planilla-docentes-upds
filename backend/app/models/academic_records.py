@@ -87,6 +87,28 @@ class CurriculumSubject(TimestampedCatalog, Base):
     subject: Mapped[Optional[AcademicSubject]] = relationship()
 
 
+class CurriculumPrerequisite(TimestampedCatalog, Base):
+    """A subject that must be approved before another one of the same plan can be taken (correlatividad)."""
+
+    __tablename__ = "curriculum_prerequisites"
+    __table_args__ = (
+        UniqueConstraint("plan_id", "subject_id", "required_subject_id", name="uq_curriculum_prerequisite"),
+        CheckConstraint("subject_id <> required_subject_id", name="ck_curriculum_prerequisite_self"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    plan_id: Mapped[int] = mapped_column(
+        ForeignKey("curriculum_plans.id", ondelete="RESTRICT"), nullable=False, index=True
+    )
+    subject_id: Mapped[int] = mapped_column(ForeignKey("academic_subjects.id", ondelete="RESTRICT"), nullable=False)
+    required_subject_id: Mapped[int] = mapped_column(
+        ForeignKey("academic_subjects.id", ondelete="RESTRICT"), nullable=False
+    )
+
+    subject: Mapped[AcademicSubject] = relationship(foreign_keys=[subject_id])
+    required_subject: Mapped[AcademicSubject] = relationship(foreign_keys=[required_subject_id])
+
+
 class AcademicTerm(TimestampedCatalog, Base):
     """A normalized academic period: ``I/2026``, ``II/2026``, ``INV/2026``, ``VER/2026``."""
 

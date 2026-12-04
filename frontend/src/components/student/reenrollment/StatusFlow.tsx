@@ -1,4 +1,4 @@
-import { CircleCheckBig, Hourglass, Send, TriangleAlert } from 'lucide-react'
+import { Ban, CircleCheckBig, Hourglass, Send, TriangleAlert } from 'lucide-react'
 
 import { Eyebrow, InfoTip, Sheet, Stepper, type StepperStep } from '@/components/student'
 import { formatDateInBolivia } from '@/lib/boliviaDates'
@@ -24,10 +24,12 @@ export function StatusFlow({ request, window }: { request: ReenrollmentRequest; 
   const flow = requestFlow(request.status)
   const notes: Array<string | undefined> = [
     formatDateInBolivia(request.submitted_at),
-    request.status === 'observada' ? request.observation_label ?? undefined : request.status === 'pendiente' ? 'Registro la está revisando' : 'Registro la revisó',
+    request.status === 'observada' ? request.observation_label ?? undefined
+      : request.status === 'pendiente' ? 'Registro la está revisando'
+        : request.status === 'anulada' ? 'La anulaste vos' : 'Registro la revisó',
     request.status === 'realizada' && request.handled_at ? formatDateInBolivia(request.handled_at) : window ? `Hasta el ${formatDateInBolivia(window.ends_on)}` : undefined,
   ]
-  const icons = [Send, request.status === 'observada' ? TriangleAlert : Hourglass, CircleCheckBig]
+  const icons = [Send, request.status === 'observada' ? TriangleAlert : request.status === 'anulada' ? Ban : Hourglass, CircleCheckBig]
   const steps: StepperStep[] = flow.steps.map((step, index) => ({ label: step.label, note: notes[index], icon: icons[index] }))
   return (
     <section className="rm-flow" data-tone={flow.tone} aria-label="Estado de tu solicitud">

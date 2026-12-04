@@ -2,15 +2,15 @@
 
 ## Para qué sirve
 
-El sistema académico anterior sigue siendo el registro oficial; SIPAD lo complementa. Con esta guía vas a cargar la malla curricular y el historial de los estudiantes, entregarles una cuenta del portal, abrir la ventana de rematrícula, procesar las solicitudes que llegan (marcarlas como realizadas u observarlas), abrir cursos de verano e invierno, calcular cuántos grupos conviene abrir y controlar los documentos migratorios de los estudiantes extranjeros. SIPAD **no cobra nada**: los montos que ves son informativos y el pago se verifica en caja.
+El sistema académico anterior sigue siendo el registro oficial; SIPAD lo complementa. Con esta guía vas a cargar la malla curricular y el historial de los estudiantes, entregarles una cuenta del portal, abrir la ventana de rematrícula, procesar las solicitudes que llegan (marcarlas como realizadas u observarlas), abrir cursos de verano e invierno, calcular cuántos grupos conviene abrir y controlar los documentos migratorios de los estudiantes extranjeros. SIPAD **no cobra nada**: los montos que ves son informativos y el pago se hace en el portal de pagos o en caja. SIPAD controla el pago importando el reporte del portal de pagos (paso 6).
 
 ## Antes de empezar
 
 - **Rol:** solo administradores. Todas las pantallas de este grupo y sus APIs son exclusivas de admin.
 - **Dónde está en el menú:** grupo **Gestión estudiantil** de la barra lateral, con estos ítems:
   **Estudiantes**, **Rematrícula**, **Cursos intensivos**, **Apertura de grupos**, **Documentos migratorios**, **Malla curricular** e **Importar historial**.
-- **Orden recomendado la primera vez:** **Malla curricular** → **Importar historial** → **Estudiantes** (claves del portal) → **Documentos migratorios** (lista) → **Rematrícula** (ventana) → **Apertura de grupos**.
-- **Grupos y cupos del período:** los grupos del período a rematricular (código, turno, semestre y capacidad) se cargan en **Docentes y académico → Gestión académica**, no acá. Sin grupos, el estudiante no puede elegir dónde cursar.
+- **Orden recomendado para cada gestión:** **Malla curricular** (y correlatividades) → ofertas → grupos con cupo en **Gestión académica** → horario publicado en el **Planificador de horarios** → **Importar historial** → **Estudiantes** (claves del portal) → **Documentos migratorios** → **Rematrícula** (ventana, electivas, plantillas de pago) → **Apertura de grupos**.
+- **Grupos listos:** el estudiante solo ve, y solo puede elegir, los grupos *listos*: activos, del período de la ventana, con **capacidad cargada** y con al menos un bloque en el **horario publicado** (vigente o el próximo). Los grupos se cargan en **Docentes y académico → Gestión académica** y el horario se publica en el **Planificador de horarios**, no acá. Sin ningún grupo listo no se puede crear la ventana.
 - **Qué ven los estudiantes:** entran por `/estudiante/login` con su número de documento. Su portal tiene: **Inicio**, **Historial académico**, **Rematrícula**, **Mi horario**, **Cursos de verano e invierno** y **Cambiar contraseña**. Es una sesión independiente de la de admin/docente.
 
 ## Paso a paso
@@ -34,6 +34,15 @@ Para **generar las ofertas de un período** a partir de la malla:
 1. Con **Editar malla** activo, tocá **Generar ofertas**.
 2. Escribí el **Período** (`I/2027`, `II/2027`, `INV/2027` o `VER/2027`) y tocá **Generar ofertas**.
 3. Se crean las ofertas con la materia, el semestre y las horas de la malla. Las que ya existían no se tocan; las electivas sin sigla aparecen como «No generadas». Después se ajustan en **Gestión académica**.
+
+Para **cargar las correlatividades** (prerrequisitos):
+
+1. En **Malla curricular** tocá **Correlatividades**. El botón muestra cuántas hay cargadas.
+2. Elegí un CSV o XLSX con las columnas `Materia` y `Requisito`, con una fila por requisito y las siglas de la malla. Tocá **Revisar archivo**: nada se guarda todavía.
+3. Si hay filas con error (sigla inexistente, materia fuera del plan, una materia que se pide a sí misma, fila repetida, o una fila que cierra un ciclo de requisitos como «A pide B y B pide A»), se listan con su número de fila. Corregí el archivo y volvé a revisarlo.
+4. Confirmá la carga. Es todo o nada y **reemplaza** el conjunto completo de correlatividades del plan; la vista previa muestra cuántas había. Un archivo que solo tiene el encabezado se rechaza: no sirve para borrar las correlatividades cargadas.
+
+Una materia con un requisito sin aprobar no se le ofrece al estudiante: aparece en **Materias bloqueadas por correlatividades** con lo que le falta aprobar. Sin correlatividades cargadas, la rematrícula funciona igual que antes.
 
 ### 2. Importar el historial académico
 
@@ -74,10 +83,20 @@ Podés importar el mismo archivo, o uno más nuevo, las veces que haga falta: lo
 
 1. Abrí **Gestión estudiantil → Rematrícula**. Arriba está **Ventanas de rematrícula**.
 2. Tocá **Nueva ventana** y completá **Período a rematricular** (por ejemplo `I/2027`; formatos válidos: `I/AAAA`, `II/AAAA`, `INV/AAAA`, `VER/AAAA`), **Desde** y **Hasta**. Tocá **Guardar**. Las fechas se interpretan en hora de Bolivia.
-3. La ventana aparece con su estado: *Programada*, *Abierta* o *Cerrada*, y los conteos de solicitudes pendientes, observadas y realizadas.
+3. La ventana aparece con su estado: *Programada*, *Abierta* o *Cerrada*, y los conteos de solicitudes pendientes, observadas, realizadas y anuladas.
 4. Para corregir fechas usá **Cambiar fechas** (el período no se puede cambiar).
+5. Con la ventana seleccionada, revisá la tarjeta de grupos: **Grupos sin habilitar** lista los grupos del período que el estudiante no va a ver y el motivo (*Sin cupo definido*, *Sin horario publicado* o *Inactivo*). **Electivas sin materia** lista los espacios de electiva sin materia asignada.
+6. En **Electivas de la malla** asigná a cada espacio de electiva la materia que se dicta esa gestión. El estudiante la ve como parte de su semestre y sus bloques cuentan para los choques de horario y para **Mi horario**. Un espacio *Sin asignar* se sigue mostrando solo con el nombre de la electiva. Una misma materia no puede ocupar dos espacios de electiva de la misma ventana.
+7. En la tarjeta de pagos completá la **Plantilla de la gestión nueva**, con el nombre exacto que figura en el reporte del portal de pagos, y las **Plantillas de gestiones anteriores** (una por línea). Tocá **Guardar plantillas**. Sin la plantilla nueva no se puede completar ninguna rematrícula.
 
-Fuera de la ventana el estudiante solo ve su historial y el estado de su solicitud. Dentro de ella, en **Rematrícula** de su portal ve el semestre que le corresponde, elige su grupo y, si tiene, las materias a recursar o pendientes con su grupo, y envía la solicitud (**Enviar solicitud**; luego **Guardar cambios** mientras la ventana siga abierta).
+Fuera de la ventana el estudiante solo ve su historial y el estado de su solicitud. Dentro de ella, en **Rematrícula** de su portal:
+
+- ve el semestre que le corresponde, el estado de sus pagos y las materias bloqueadas por correlatividades;
+- elige su grupo y, si tiene, las materias a recursar o pendientes con su grupo;
+- si dos grupos elegidos se superponen en el horario, ve el choque («Choque de horario: …») y no puede enviar hasta cambiar de grupo;
+- envía la solicitud con **Enviar solicitud**, y mientras la ventana siga abierta puede corregirla con **Guardar cambios**;
+- mientras la solicitud esté *Pendiente* u *Observada* y la ventana siga abierta, puede **Anular solicitud**: queda *Anulada*, libera sus cupos y puede volver a enviarla;
+- descarga su comprobante en PDF.
 
 ### 6. Procesar las solicitudes
 
@@ -87,9 +106,24 @@ Fuera de la ventana el estudiante solo ve su historial y el estado de su solicit
    - **Grupos elegidos**: el grupo del semestre y uno por cada materia *Recursado* o *Pendiente*.
    - **Beca y montos (informativo)**: categoría, promedio del último período, cuota × cuotas y costo del recursado.
    - **Contacto** del estudiante.
-3. Registrá la rematrícula en el sistema académico anterior y volvé a SIPAD. Si todo está correcto, tocá **Marcar como realizada**.
+   - **Pago**: *Al día*, *Con pagos pendientes* (con los motivos) o *Pago sin configurar*, y las cuotas anuladas que quedan para **revisión manual**.
+3. Importá el reporte del portal de pagos (ver abajo). Registrá la rematrícula en el sistema académico anterior y volvé a SIPAD. Si todo está correcto y el pago está *Al día*, tocá **Marcar como realizada**.
+   - Desde el detalle también podés **Descargar comprobante (PDF)**.
+   - Con **Exportar Excel** descargás la bandeja con los filtros aplicados, una fila por solicitud, incluido el estado de pago.
 4. Si hay algo para corregir, tocá **Observar**, elegí el **Motivo** (**Documentos de migración**, **Pago pendiente** u **Otro**), escribí el **Mensaje para el estudiante** (mínimo 5 caracteres) y tocá **Enviar observación**. El estudiante ve el motivo y el mensaje en su portal; mientras la ventana siga abierta puede corregir y la solicitud vuelve a *Pendiente*.
-5. Para deshacer una solicitud ya realizada u observada, tocá **Reabrir como pendiente**.
+5. Para deshacer una solicitud ya realizada u observada, tocá **Reabrir como pendiente**. Una solicitud *Anulada* por el estudiante no se puede procesar: solo él puede volver a enviarla.
+6. Cuando una solicitud pasa a *Observada* o *Realizada*, el estudiante ve un aviso en el **Inicio** de su portal. No se envían correos ni WhatsApp.
+
+**Importar el reporte del portal de pagos** (varias veces durante la ventana):
+
+1. Descargá del portal de pagos el reporte de cuotas en Excel (.xlsx). El reporte debe traer las columnas `Plantilla`, `Documento de Identidad`, `Monto`, `Código Cuota`, `Estado Pago Nombre` y `Fecha Pago`; las demás se ignoran.
+2. En **Rematrícula**, tarjeta de pagos, elegí el archivo en **Reporte del portal de pagos (.xlsx)** y tocá **Importar reporte**.
+3. Si alguna fila es inválida no se importa nada, y se listan las **Filas con errores** con su número de fila.
+4. Si el archivo es válido, ves cuántas cuotas son nuevas, actualizadas y pagadas, las alertas y los documentos que no corresponden a ningún estudiante. **Últimas importaciones** muestra quién importó cada reporte y cuándo.
+
+Reimportar el mismo reporte no duplica nada: cada cuota se reconoce por su **Código Cuota**. Una cuota que alguna vez figuró *PAGADO* queda pagada para siempre. Si un reporte posterior la muestra con otro estado, ese estado se registra y aparece como alerta.
+
+**Cuándo está al día un estudiante:** cuando alguna cuota de la plantilla de la gestión nueva figuró *PAGADO* y ninguna cuota de las plantillas anteriores está *VENCIDO* sin haberse pagado nunca. Las cuotas *ANULADO* que nunca se pagaron no bloquean ni cuentan como pago: quedan para revisión manual.
 
 **Becas y montos (informativos):**
 
@@ -99,7 +133,7 @@ Fuera de la ventana el estudiante solo ve su historial y el estado de su solicit
 | Beca Desafío | promedio mayor a 61 | 1300 Bs × 5 cuotas |
 | Sin beca | el resto | 1600 Bs × 5 cuotas |
 
-Las dos becas exigen **no haber reprobado nunca una materia**; el promedio es el del último período regular con notas finales. El **recursado** cuesta 1200 Bs por materia elegida y se cobran como máximo 3. Antes de marcar como realizada una solicitud con recursado, verificá el pago en caja.
+Las dos becas exigen **no haber reprobado nunca una materia**; el promedio es el del último período regular con notas finales. El **recursado** cuesta 1200 Bs por materia elegida y se cobran como máximo 3.
 
 ### 7. Abrir cursos de verano e invierno
 
@@ -139,12 +173,24 @@ Las dos becas exigen **no haber reprobado nunca una materia**; el promedio es el
 | Situación | Qué pasa | Qué hacer |
 |-----------|----------|-----------|
 | Intentás **Marcar como realizada** la rematrícula de un extranjero no regularizado | El botón está deshabilitado y, si se fuerza, la API responde «Documentos migratorios pendientes: Visa de estudiante, Carnet de extranjero (vencido el 15/10/2026)» | Registrá o renová los documentos en el detalle del estudiante y volvé a marcar la solicitud |
+| Creás una ventana para un período sin grupos listos | «No hay grupos listos para I/2027: cada grupo necesita cupo y horario publicado» | Cargá la capacidad de los grupos y publicá el horario del período |
+| **Marcar como realizada** sin plantilla de pago en la ventana | «Configurá la plantilla de pago de la ventana antes de completar rematrículas» | Completá la **Plantilla de la gestión nueva** y guardá |
+| **Marcar como realizada** a un estudiante que no está al día | «No se puede completar: Cuota 1 de … sin pagar; 2 cuota(s) vencida(s) en …» | Importá un reporte más reciente o pedile que regularice el pago |
+| El estudiante elige un grupo que no está listo | «El grupo X todavía no está habilitado para la rematrícula» | Cargá el cupo o publicá el horario del grupo |
+| El estudiante elige grupos que se superponen | «Choque de horario: A (grupo) y B (grupo) el lunes de 08:00 a 10:00» | Que elija otro grupo para una de las materias |
+| El estudiante elige una materia sin las correlativas aprobadas | «X requiere aprobar Y, Z» | No puede cursarla esta gestión |
+| El estudiante anula fuera de plazo o una solicitud realizada | «Solo podés anular una solicitud pendiente u observada mientras la rematrícula está abierta» | Si hace falta un cambio, observá o reabrí la solicitud |
+| Procesás una solicitud que el estudiante anuló | «La solicitud fue anulada por el estudiante» | Esperá a que la vuelva a enviar |
+| Asignás una materia a una electiva y ya está en otra electiva de la misma ventana | «La materia X ya está asignada a Electiva Y en esta ventana» | Quitala de la otra electiva o elegí otra materia |
+| El archivo de correlatividades tiene un ciclo | «Fila N: crea un ciclo de requisitos: A → B → A»; no se carga nada | Quitá la fila que cierra el ciclo |
+| El archivo de correlatividades solo tiene el encabezado | «El archivo no tiene filas de prerrequisitos» | Agregá las filas; las correlatividades cargadas no se tocan |
+| El reporte de pagos no tiene una columna obligatoria | «Al reporte le falta la columna «X»»; no se importa nada | Descargá el reporte completo del portal |
 | Creás una ventana para un período que ya tiene una | «Ya existe una ventana de rematrícula para I/2027» | Usá **Cambiar fechas** sobre la ventana existente |
 | La fecha **Hasta** es anterior a **Desde** | «La fecha de fin debe ser igual o posterior a la de inicio» | Corregí las fechas |
 | **Observar** con un mensaje corto | El botón **Enviar observación** queda deshabilitado | Escribí al menos 5 caracteres |
 | Marcar una solicitud con el estado en el que ya está | «La solicitud ya está en ese estado» | Recargá la bandeja; la solicitud ya fue procesada |
 | **Reabrir** una solicitud que ya está pendiente | «La solicitud ya está pendiente» | No hace falta; recargá la bandeja |
-| El estudiante envía su solicitud y el grupo se llenó | «El grupo X ya no tiene cupos» (un grupo sin capacidad cargada no tiene límite) | Pedile que elija otro grupo, o ampliá la capacidad en **Gestión académica** |
+| El estudiante envía su solicitud y el grupo se llenó | «El grupo X ya no tiene cupos» | Pedile que elija otro grupo, o ampliá la capacidad en **Gestión académica** |
 | El estudiante intenta enviar con la ventana cerrada | «La rematrícula no está abierta» | Revisá las fechas de la ventana |
 | El estudiante ya tiene la rematrícula realizada | «Tu rematrícula ya fue realizada»; el portal queda bloqueado | Si hubo un error, usá **Reabrir como pendiente** |
 | El estudiante no tiene historial importado | «No encontramos tu historial; acercate a Registro» | Importá su gestión en **Importar historial** |
@@ -169,7 +215,9 @@ Las dos becas exigen **no haber reprobado nunca una materia**; el promedio es el
 
 **¿Quitar una materia de la malla borra el historial?** No. Solo deja de ofrecerse y de contarse para la rematrícula; el historial de cada estudiante queda intacto.
 
-**¿SIPAD cobra la rematrícula o los cursos intensivos?** No. Los montos son informativos; Registro verifica el pago en caja antes de marcar como realizada una solicitud con recursado.
+**¿SIPAD cobra la rematrícula o los cursos intensivos?** No. Los montos son informativos. Para la rematrícula, SIPAD lee el estado de las cuotas desde el reporte del portal de pagos y no deja marcar como realizada una solicitud que no está al día.
+
+**¿El comprobante es oficial?** Es el resumen de la solicitud en PDF, con montos informativos. La matrícula oficial sigue registrándose en el sistema académico.
 
 **¿Qué materias le toca recursar a un estudiante?** Las que tienen un *Reprobado* y ningún *Aprobado*. Las pendientes sin cargo son las de semestres anteriores que solo tienen *Retirado*. Las materias en curso no aparecen.
 

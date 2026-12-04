@@ -5,7 +5,7 @@ import type { StudentDetail } from '@/lib/academicRecordsState'
 import type { PendingDocuments } from '@/lib/migrationDocumentsState'
 import type { StudentIntensiveView } from '@/lib/intensiveCoursesState'
 import type { StudentScheduleView } from '@/lib/studentScheduleState'
-import type { Eligibility, GroupOption, ReenrollmentRequest, ReenrollmentWindow } from '@/lib/reenrollmentState'
+import type { Eligibility, GroupOption, PaymentSummary, ReenrollmentRequest, ReenrollmentWindow } from '@/lib/reenrollmentState'
 
 const key = ['student-portal'] as const
 
@@ -17,6 +17,7 @@ export interface StudentReenrollment {
   main_groups: GroupOption[]
   groups_by_semester: Record<string, GroupOption[]>
   request: ReenrollmentRequest | null
+  payment: PaymentSummary
 }
 
 function useSession() {
@@ -87,6 +88,32 @@ export function useSubmitReenrollment() {
   return useMutation({
     mutationFn: async (payload: { main_group_id: number; items: { subject_code: string; group_id: number }[] }) =>
       (await studentApi.post<ReenrollmentRequest>('/reenrollment/request', payload)).data,
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: [...key, 'reenrollment'] }),
+  })
+}
+
+/** Download the server PDF receipt of the student's own request (needs the student session, so not `downloadApiBlob`). */
+export async function downloadStudentReceipt(): Promise<void> {
+  const response = await studentApi.get('/reenrollment/receipt.pdf', { responseType: 'blob' })
+  const url = window.URL.createObjectURL(new Blob([response.data as BlobPart]))
+  const link = document.createElement('a')
+  link.href = url
+  const disposition = response.headers['content-disposition'] as string | undefined
+  link.download = disposition?.match(/filename="?([^";]+)"?/i)?.[1] ?? 'comprobante_rematricula.pdf'
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+  window.URL.revokeObjectURL(url)
+}
+
+export function useDownloadReceipt() {
+  return useMutation({ mutationFn: downloadStudentReceipt })
+}
+
+export function useCancelReenrollment() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async () => (await studentApi.post<ReenrollmentRequest>('/reenrollment/request/cancel')).data,
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: [...key, 'reenrollment'] }),
   })
 }

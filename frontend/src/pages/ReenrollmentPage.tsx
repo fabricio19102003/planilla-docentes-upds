@@ -1,7 +1,9 @@
-import { CalendarPlus, Inbox as InboxIcon } from 'lucide-react'
+import { CalendarPlus, Download, Inbox as InboxIcon } from 'lucide-react'
 import { useState } from 'react'
 
-import { useInbox, useReenrollmentWindows, useSaveWindow } from '@/api/hooks/useReenrollment'
+import { useExportRequests, useInbox, useReenrollmentWindows, useSaveWindow, useWindowReadiness } from '@/api/hooks/useReenrollment'
+import { ElectivesCard } from '@/components/reenrollment/ElectivesCard'
+import { PaymentCard } from '@/components/reenrollment/PaymentCard'
 import { RequestSheet } from '@/components/reenrollment/RequestSheet'
 import { EmptyState } from '@/components/shared/EmptyState'
 import { PageHeader } from '@/components/shared/PageHeader'
@@ -16,6 +18,8 @@ import { TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/compon
 import { formatDateInBolivia, formatShortDateInBolivia, getTodayInBolivia } from '@/lib/boliviaDates'
 import {
   INBOX_PAGE_SIZE,
+  electiveSlotLabel,
+  paymentBadge,
   requestStatus,
   windowState,
   type InboxFilters,
@@ -86,7 +90,7 @@ function WindowsCard({ windows, selectedId, onSelect }: {
                   <p className="flex items-center gap-2 font-medium text-foreground">{window.term_code} <Badge variant={state.variant} size="sm">{state.label}</Badge></p>
                   <p className="text-xs text-muted-foreground">
                     {formatDateInBolivia(window.starts_on)} al {formatDateInBolivia(window.ends_on)}
-                    {window.requests && ` · ${window.requests.pendiente} pendiente(s) · ${window.requests.observada} observada(s) · ${window.requests.realizada} realizada(s)`}
+                    {window.requests && ` · ${window.requests.pendiente} pendiente(s) · ${window.requests.observada} observada(s) · ${window.requests.realizada} realizada(s) · ${window.requests.anulada} anulada(s)`}
                   </p>
                 </button>
                 <Button size="sm" variant="outline" onClick={() => setEditing({ id: window.id, term_code: window.term_code, starts_on: window.starts_on, ends_on: window.ends_on })}>
@@ -101,6 +105,49 @@ function WindowsCard({ windows, selectedId, onSelect }: {
   )
 }
 
+/** The groups of the selected window's term that students cannot choose yet, and why. */
+function ReadinessCard({ windowId }: { windowId: number }) {
+  const readiness = useWindowReadiness(windowId)
+  if (readiness.isError) return <Alert variant="error" role="alert"><AlertTitle>{apiErrorMessage(readiness.error, 'No se pudo cargar el estado de los grupos.')}</AlertTitle></Alert>
+  if (!readiness.data) return null
+  const { term_code, ready_groups, not_ready, unassigned_electives } = readiness.data
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="text-base">Grupos de {term_code} para el estudiante</CardTitle>
+        <CardDescription>
+          El estudiante solo ve grupos activos, con cupo definido y horario publicado. {ready_groups} grupo(s) listos
+          {not_ready.length > 0 ? ` · ${not_ready.length} sin habilitar.` : '.'}
+        </CardDescription>
+      </CardHeader>
+      {(not_ready.length > 0 || unassigned_electives.length > 0) && (
+        <CardContent className="space-y-3">
+          {unassigned_electives.length > 0 && (
+            <ul className="divide-y rounded-lg border" aria-label="Electivas sin materia">
+              {unassigned_electives.map((slot) => (
+                <li key={slot.slot_id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 text-sm">
+                  <span className="font-medium text-foreground">{electiveSlotLabel(slot)}</span>
+                  <Badge variant="warning" size="sm">Sin materia asignada</Badge>
+                </li>
+              ))}
+            </ul>
+          )}
+          {not_ready.length > 0 && <ul className="divide-y rounded-lg border" aria-label="Grupos sin habilitar">
+            {not_ready.map((group) => (
+              <li key={group.group_id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 text-sm">
+                <span className="font-medium text-foreground">{group.code} · Semestre {group.semester} · {group.shift}</span>
+                <span className="flex flex-wrap gap-1">
+                  {group.reasons.map((reason) => <Badge key={reason} variant="warning" size="sm">{reason}</Badge>)}
+                </span>
+              </li>
+            ))}
+          </ul>}
+        </CardContent>
+      )}
+    </Card>
+  )
+}
+
 export function ReenrollmentPage() {
   const windows = useReenrollmentWindows()
   const [windowId, setWindowId] = useState<number | undefined>()
@@ -108,7 +155,9 @@ export function ReenrollmentPage() {
   const [openRequest, setOpenRequest] = useState<number | null>(null)
   const list = windows.data ?? []
   const activeId = windowId ?? (list.find((w) => w.is_open) ?? list[0])?.id
+  const activeWindow = list.find((w) => w.id === activeId)
   const inbox = useInbox(activeId, filters)
+  const exportRequests = useExportRequests()
   const update = (patch: Partial<InboxFilters>) => setFilters((current) => ({ ...current, page: 1, ...patch }))
   const total = inbox.data?.total ?? 0
   const pages = Math.max(1, Math.ceil(total / INBOX_PAGE_SIZE))
@@ -121,6 +170,9 @@ export function ReenrollmentPage() {
 
       {activeId !== undefined && (
         <>
+          <ReadinessCard windowId={activeId} />
+          <ElectivesCard windowId={activeId} />
+          {activeWindow && <PaymentCard window={activeWindow} />}
           <div className="grid gap-3 rounded-lg border p-4 sm:grid-cols-2 lg:grid-cols-4" role="search">
             <div>
               <Label htmlFor="inbox-status">Estado</Label>
@@ -129,6 +181,7 @@ export function ReenrollmentPage() {
                 <option value="pendiente">Pendientes</option>
                 <option value="observada">Observadas</option>
                 <option value="realizada">Realizadas</option>
+                <option value="anulada">Anuladas</option>
               </select>
             </div>
             <div>
@@ -152,12 +205,19 @@ export function ReenrollmentPage() {
             </div>
           </div>
 
+          <div className="flex flex-wrap items-center justify-end gap-3">
+            {exportRequests.isError && <p role="alert" className="text-sm text-destructive-foreground">No se pudo exportar las solicitudes.</p>}
+            <Button variant="outline" disabled={exportRequests.isPending} onClick={() => exportRequests.mutate({ windowId: activeId, filters })}>
+              <Download aria-hidden="true" />Exportar Excel
+            </Button>
+          </div>
+
           {inbox.isError && <Alert variant="error" role="alert"><AlertTitle>{apiErrorMessage(inbox.error, 'No se pudieron cargar las solicitudes.')}</AlertTitle></Alert>}
           {inbox.data && total === 0 ? (
             <EmptyState illustration="empty-inbox" icon={InboxIcon} title="No hay solicitudes con estos filtros" description="Las solicitudes aparecen acá apenas el estudiante las envía desde su portal." />
           ) : (
             <TableCard
-              tableClassName="min-w-[860px]"
+              tableClassName="min-w-[960px]"
               footer={(
                 <div className="flex items-center justify-between gap-2 text-sm text-muted-foreground">
                   <span>{total} solicitud(es) · página {filters.page} de {pages}</span>
@@ -176,14 +236,16 @@ export function ReenrollmentPage() {
                   <TableHead className="px-4">Recursado</TableHead>
                   <TableHead className="px-4">Beca</TableHead>
                   <TableHead className="px-4">Estado</TableHead>
+                  <TableHead className="px-4">Pago</TableHead>
                   <TableHead className="px-4">Enviada</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {!inbox.data && <TableRow><TableCell colSpan={7} role="status" className="px-4 py-10 text-center text-muted-foreground">Cargando solicitudes…</TableCell></TableRow>}
+                {!inbox.data && <TableRow><TableCell colSpan={8} role="status" className="px-4 py-10 text-center text-muted-foreground">Cargando solicitudes…</TableCell></TableRow>}
                 {inbox.data?.items.map((row) => {
                   const status = requestStatus(row.status)
                   const migration = inboxRegularizadoBadge(row.migration_regularizado)
+                  const payment = paymentBadge(row.payment.status)
                   return (
                     <TableRow key={row.id} className="cursor-pointer" onClick={() => setOpenRequest(row.id)}>
                       <TableCell className="px-4 py-3">
@@ -195,6 +257,10 @@ export function ReenrollmentPage() {
                       <TableCell className="px-4 py-3">{row.recursado_count > 0 ? <Badge variant="error" size="sm">{row.recursado_count} materia(s)</Badge> : '—'}</TableCell>
                       <TableCell className="px-4 py-3">{row.scholarship_label ?? '—'}</TableCell>
                       <TableCell className="px-4 py-3"><Badge variant={status.variant}>{status.label}</Badge></TableCell>
+                      <TableCell className="px-4 py-3">
+                        <Badge variant={payment.variant} size="sm" title={row.payment.reasons.join('; ') || undefined}>{payment.label}</Badge>
+                        {row.payment.manual_review.length > 0 && <p className="mt-1 text-xs text-muted-foreground">Revisión manual</p>}
+                      </TableCell>
                       <TableCell className="px-4 py-3">{formatShortDateInBolivia(row.submitted_at)}</TableCell>
                     </TableRow>
                   )

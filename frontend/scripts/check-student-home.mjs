@@ -187,7 +187,7 @@ test('Inicio has loading skeletons and error states for the reenrollment query a
   assert.match(home('TodaySheet.tsx'), /<Skeleton\b/)
   assert.match(home('CareerSheet.tsx'), /history\.isError[\s\S]*?No se pudo cargar tu avance\./)
   assert.match(home('HomeSkeleton.tsx'), /role="status" aria-label="Cargando tu resumen"/)
-  assert.match(page, /request\?\.status === 'observada'/, 'keeps the observada alert')
+  assert.match(page, /<RequestNotice\b/, 'keeps the observada alert as the unified dismissible notice')
 })
 
 test('cards lift on hover, give press feedback and fade in with a stagger that respects reduced motion', () => {

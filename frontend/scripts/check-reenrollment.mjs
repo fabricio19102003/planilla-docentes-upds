@@ -1,13 +1,30 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import test from 'node:test'
 
 import {
   OBSERVATION_REASONS,
   accountStatus,
+  blockedRequirement,
   credentialsCsv,
+  electiveSlotLabel,
+  electivesSummary,
+  exportPath,
   formatBs,
+  formatImportTime,
+  importRefusal,
+  importSummary,
   inboxQueryParams,
+  lastImportLabel,
+  manualReviewText,
+  parsePlantillas,
+  paymentBadge,
+  paymentBlockReason,
+  paymentConfigPayload,
+  plantillasText,
   requestStatus,
+  studentPaymentCopy,
   windowState,
 } from '../src/lib/reenrollmentState.ts'
 
@@ -15,6 +32,7 @@ test('request statuses map to Spanish labels and badge variants', () => {
   assert.deepEqual(requestStatus('pendiente'), { label: 'Pendiente', variant: 'warning' })
   assert.deepEqual(requestStatus('realizada'), { label: 'Realizada', variant: 'success' })
   assert.deepEqual(requestStatus('observada'), { label: 'Observada', variant: 'error' })
+  assert.deepEqual(requestStatus('anulada'), { label: 'Anulada', variant: 'outline' })
 })
 
 test('observation reasons match the API values', () => {
@@ -59,6 +77,7 @@ test('inbox filters drop empty values', () => {
   assert.deepEqual(inboxQueryParams({ status: 'observada', semester: '3', search: ' Paiva ', foreign: 'foreign', page: 2 }), {
     status: 'observada', semester: 3, search: 'Paiva', foreign: true, page: 2, page_size: 25,
   })
+  assert.equal(inboxQueryParams({ status: 'anulada', semester: '', search: '', foreign: 'all', page: 1 }).status, 'anulada')
 })
 
 test('a window is open, scheduled or closed relative to today', () => {
@@ -66,4 +85,124 @@ test('a window is open, scheduled or closed relative to today', () => {
   assert.deepEqual(windowState(window, '2026-12-10'), { label: 'Abierta', variant: 'success' })
   assert.deepEqual(windowState({ ...window, is_open: false }, '2026-11-30'), { label: 'Programada', variant: 'info' })
   assert.deepEqual(windowState({ ...window, is_open: false }, '2026-12-21'), { label: 'Cerrada', variant: 'outline' })
+})
+
+test('a blocked subject names the prerequisites still to approve', () => {
+  assert.equal(blockedRequirement({ missing: ['MRF 0100'] }), 'Requiere aprobar MRF 0100')
+  assert.equal(blockedRequirement({ missing: ['MRF 0100', 'LIN 0130'] }), 'Requiere aprobar MRF 0100, LIN 0130')
+})
+
+test('an elective slot is labelled with its semester', () => {
+  assert.equal(electiveSlotLabel({ name: 'Electiva I', semester: 8 }), 'Electiva I (semestre 8)')
+})
+
+test('the elective summary counts the slots without a subject', () => {
+  const subject = { id: 1, code: 'ELE 0690', name: 'Medicina del Deporte' }
+  assert.equal(electivesSummary([]), 'La malla no tiene electivas.')
+  assert.equal(electivesSummary([{ subject }, { subject: null }, { subject: null }]), '2 de 3 electiva(s) sin materia asignada.')
+  assert.equal(electivesSummary([{ subject }, { subject }]), 'Las 2 electiva(s) tienen materia asignada.')
+})
+
+test('payment status maps to a badge', () => {
+  assert.deepEqual(paymentBadge('al_dia'), { label: 'Al día', variant: 'success' })
+  assert.deepEqual(paymentBadge('no_al_dia'), { label: 'Con pagos pendientes', variant: 'error' })
+  assert.deepEqual(paymentBadge('sin_configurar'), { label: 'Pago sin configurar', variant: 'outline' })
+})
+
+test('the completion block reason repeats what the API would answer', () => {
+  assert.equal(paymentBlockReason(undefined), null)
+  assert.equal(paymentBlockReason({ status: 'al_dia', reasons: [] }), null)
+  assert.equal(paymentBlockReason({ status: 'sin_configurar', reasons: [] }),
+    'Configurá la plantilla de pago de la ventana antes de completar rematrículas')
+  assert.equal(
+    paymentBlockReason({ status: 'no_al_dia', reasons: ['Cuota 1 de P-2027 sin pagar', '2 cuota(s) vencida(s) en P-2026'] }),
+    'No se puede completar: Cuota 1 de P-2027 sin pagar; 2 cuota(s) vencida(s) en P-2026',
+  )
+})
+
+test('cuotas for manual review are listed with their plantilla', () => {
+  assert.equal(
+    manualReviewText([{ plantilla: 'P-2026', codigo_cuota: 'A-1' }, { plantilla: 'P-2027', codigo_cuota: 'A-2' }]),
+    'Revisión manual: A-1 (P-2026), A-2 (P-2027)',
+  )
+})
+
+test('previous plantillas are typed one per line or comma separated, without blanks or repeats', () => {
+  assert.deepEqual(parsePlantillas(' P-2026 ,\n\nP-2025;p-2026\nP-2024 '), ['P-2026', 'P-2025', 'P-2024'])
+  assert.deepEqual(parsePlantillas('   '), [])
+  assert.equal(plantillasText(['P-2026', 'P-2025']), 'P-2026\nP-2025')
+  assert.deepEqual(paymentConfigPayload(' P-2027 ', 'P-2026\nP-2025'), { new_plantilla: 'P-2027', previous_plantillas: ['P-2026', 'P-2025'] })
+  assert.deepEqual(paymentConfigPayload('  ', ''), { new_plantilla: null, previous_plantillas: [] })
+})
+
+test('import times come in UTC and are shown in Bolivia time', () => {
+  assert.equal(formatImportTime('2026-12-09T16:30:00'), '09/12/2026 12:30')
+  assert.equal(formatImportTime('2026-12-09T16:30:00Z'), '09/12/2026 12:30')
+  assert.equal(formatImportTime('2026-12-10T02:05:00.123456'), '09/12/2026 22:05')
+  assert.equal(lastImportLabel('2026-12-09T16:30:00'), 'Último reporte importado el 09/12/2026 12:30')
+  assert.equal(lastImportLabel(null), 'Todavía no se importó ningún reporte de pagos')
+})
+
+test('an import result is summarised in one line', () => {
+  assert.equal(importSummary({ filas_leidas: 40, nuevas: 30, actualizadas: 4, pagadas_nuevas: 12 }),
+    '40 fila(s) leída(s) · 30 nueva(s) · 4 actualizada(s) · 12 pagada(s) nueva(s)')
+})
+
+test('a refused report keeps its message and row errors; other errors are not refusals', () => {
+  const refused = { response: { status: 422, data: { message: 'El reporte tiene filas inválidas: no se importó nada', errors: [
+    { row: 3, message: 'Monto inválido' }, { row: 'x', message: 'ignorada' }, { row: 9, message: 'Estado de pago desconocido' },
+  ] } } }
+  assert.deepEqual(importRefusal(refused), {
+    message: 'El reporte tiene filas inválidas: no se importó nada',
+    errors: [{ row: 3, message: 'Monto inválido' }, { row: 9, message: 'Estado de pago desconocido' }],
+  })
+  assert.deepEqual(importRefusal({ response: { status: 422, data: { message: 'El archivo está vacío', errors: [] } } }),
+    { message: 'El archivo está vacío', errors: [] })
+  assert.equal(importRefusal({ response: { status: 413, data: { detail: 'El archivo supera el límite de 10 MB' } } }), null)
+  assert.equal(importRefusal({ response: { status: 422, data: { detail: [{ msg: 'x' }] } } }), null)
+  assert.equal(importRefusal(new Error('network')), null)
+})
+
+test('the student reads their payment state, what is missing and when the report was imported', () => {
+  const updated = 'Último reporte importado el 09/12/2026 12:30'
+  const base = { manual_review: [], last_import_at: '2026-12-09T16:30:00' }
+  assert.deepEqual(studentPaymentCopy({ ...base, status: 'al_dia', reasons: [] }),
+    { tone: 'ok', title: 'Tus pagos están al día', reasons: [], updated })
+  assert.deepEqual(studentPaymentCopy({ ...base, status: 'no_al_dia', reasons: ['Cuota 1 de P-2027 sin pagar'] }),
+    { tone: 'bad', title: 'Tenés pagos pendientes', reasons: ['Cuota 1 de P-2027 sin pagar'], updated })
+  assert.deepEqual(studentPaymentCopy({ status: 'sin_configurar', reasons: [], manual_review: [], last_import_at: null }), {
+    tone: 'neutral', title: 'Registro todavía no controla tus pagos en esta rematrícula', reasons: [],
+    updated: 'Todavía no se importó ningún reporte de pagos',
+  })
+})
+
+// --- S9 Excel export and S5 receipt download ---------------------------------------------------------------------
+
+test('the export path carries the inbox filters but no paging', () => {
+  assert.equal(exportPath(4, { status: '', semester: '', search: '  ', foreign: 'all', page: 3 }),
+    '/admin/reenrollment/requests/export.xlsx?window_id=4')
+  assert.equal(exportPath(4, { status: 'anulada', semester: '3', search: ' Paiva ', foreign: 'foreign', page: 2 }),
+    '/admin/reenrollment/requests/export.xlsx?window_id=4&status=anulada&semester=3&search=Paiva&foreign=true')
+  assert.doesNotMatch(exportPath(4, { status: '', semester: '', search: '', foreign: 'national', page: 9 }), /page/)
+  assert.match(exportPath(4, { status: '', semester: '', search: '', foreign: 'national', page: 9 }), /foreign=false/)
+})
+
+test('the admin sheet and the student page download the server PDF receipt and the inbox exports to Excel', () => {
+  const root = resolve(import.meta.dirname, '..')
+  const read = (path) => readFileSync(resolve(root, path), 'utf8')
+  const sheet = read('src/components/reenrollment/RequestSheet.tsx')
+  assert.match(sheet, /useDownloadRequestReceipt\(/)
+  assert.ok(sheet.includes('Descargar comprobante (PDF)'))
+  const admin = read('src/api/hooks/useReenrollment.ts')
+  assert.match(admin, /\/requests\/\$\{[^}]+\}\/receipt\.pdf/)
+  const student = read('src/api/hooks/useStudentPortal.ts')
+  assert.match(student, /'\/reenrollment\/receipt\.pdf'/)
+  assert.match(student, /studentApi\.get\([^)]*responseType: 'blob'/)
+  const studentPage = read('src/pages/student/StudentReenrollmentPage.tsx')
+  assert.match(studentPage, /<ReceiptDownload\b/)
+  assert.ok(read('src/components/student/reenrollment/ReceiptDownload.tsx').includes('Descargar comprobante (PDF)'))
+  const page = read('src/pages/ReenrollmentPage.tsx')
+  assert.match(page, /useExportRequests\(/)
+  assert.match(admin, /exportPath\(windowId, filters\)/)
+  assert.ok(page.includes('Exportar Excel'))
 })

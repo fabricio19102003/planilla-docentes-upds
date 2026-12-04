@@ -1,6 +1,7 @@
+import { Download } from 'lucide-react'
 import { useState } from 'react'
 
-import { useHandleRequest, useRequestDetail } from '@/api/hooks/useReenrollment'
+import { useDownloadRequestReceipt, useHandleRequest, useRequestDetail } from '@/api/hooks/useReenrollment'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -8,7 +9,10 @@ import { Label } from '@/components/ui/label'
 import { Sheet, SheetDescription, SheetFooter, SheetHeader, SheetPanel, SheetPopup, SheetTitle } from '@/components/ui/sheet'
 import { Textarea } from '@/components/ui/textarea'
 import { completeBlockReason, documentBadge, formatExpiry, regularizadoBadge } from '@/lib/migrationDocumentsState'
-import { OBSERVATION_REASONS, formatBs, requestStatus, type ObservationReason } from '@/lib/reenrollmentState'
+import {
+  OBSERVATION_REASONS, formatBs, lastImportLabel, manualReviewText, paymentBadge, paymentBlockReason, requestStatus,
+  type ObservationReason,
+} from '@/lib/reenrollmentState'
 import { apiErrorMessage } from '@/lib/userCredentials'
 
 const selectClass = 'h-9 w-full rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
@@ -28,11 +32,13 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 export function RequestSheet({ requestId, onClose }: { requestId: number | null; onClose: () => void }) {
   const detail = useRequestDetail(requestId)
   const handle = useHandleRequest()
+  const receipt = useDownloadRequestReceipt()
   const [observing, setObserving] = useState(false)
   const [reason, setReason] = useState<ObservationReason>('documentos_migracion')
   const [message, setMessage] = useState('')
   const data = detail.data
   const blockReason = completeBlockReason(data?.migration)
+  const paymentReason = paymentBlockReason(data?.payment)
   const regularizado = data ? regularizadoBadge(data.migration) : null
 
   const act = (action: 'complete' | 'observe' | 'reopen') => {
@@ -88,6 +94,21 @@ export function RequestSheet({ requestId, onClose }: { requestId: number | null;
                   )}
                 </Section>
               )}
+              <Section title="Pagos">
+                <p className="flex flex-wrap items-center gap-2 text-sm">
+                  <Badge variant={paymentBadge(data.payment.status).variant}>{paymentBadge(data.payment.status).label}</Badge>
+                  <span className="text-xs text-muted-foreground">{lastImportLabel(data.payment.last_import_at)}</span>
+                </p>
+                {data.payment.reasons.length > 0 && (
+                  <ul className="list-disc space-y-0.5 pl-5 text-sm">{data.payment.reasons.map((reason) => <li key={reason}>{reason}</li>)}</ul>
+                )}
+                {data.payment.status === 'sin_configurar' && paymentReason && (
+                  <Alert variant="warning"><AlertDescription>{paymentReason}.</AlertDescription></Alert>
+                )}
+                {data.payment.manual_review.length > 0 && (
+                  <Alert variant="warning"><AlertDescription>{manualReviewText(data.payment.manual_review)}. No cuentan como pago ni bloquean.</AlertDescription></Alert>
+                )}
+              </Section>
               {data.status === 'observada' && (
                 <Alert variant="error">
                   <AlertTitle>Observada: {data.observation_label}</AlertTitle>
@@ -124,6 +145,10 @@ export function RequestSheet({ requestId, onClose }: { requestId: number | null;
                   <dt className="text-muted-foreground">Recursado</dt>
                   <dd>{data.snapshot.recursado_fee.subjects} materia(s) · {formatBs(data.snapshot.recursado_fee.total)}</dd>
                 </dl>
+                <Button variant="outline" size="sm" disabled={receipt.isPending} onClick={() => receipt.mutate(data.id)}>
+                  <Download aria-hidden="true" />Descargar comprobante (PDF)
+                </Button>
+                {receipt.isError && <Alert variant="error" role="alert"><AlertTitle>No se pudo descargar el comprobante.</AlertTitle></Alert>}
               </Section>
               <Section title="Contacto">
                 <p className="text-sm">{data.student.phone ?? 'Sin celular'} · {data.student.personal_email ?? data.student.academic_email ?? 'Sin correo'}</p>
@@ -159,7 +184,7 @@ export function RequestSheet({ requestId, onClose }: { requestId: number | null;
             ) : data.status === 'pendiente' ? (
               <>
                 <Button variant="outline" onClick={() => setObserving(true)}>Observar</Button>
-                <Button disabled={handle.isPending || blockReason !== null} title={blockReason ?? undefined} onClick={() => act('complete')}>Marcar como realizada</Button>
+                <Button disabled={handle.isPending || blockReason !== null || paymentReason !== null} title={blockReason ?? paymentReason ?? undefined} onClick={() => act('complete')}>Marcar como realizada</Button>
               </>
             ) : (
               <Button variant="outline" disabled={handle.isPending} onClick={() => act('reopen')}>Reabrir como pendiente</Button>

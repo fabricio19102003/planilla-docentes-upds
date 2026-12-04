@@ -5,7 +5,9 @@ import test from 'node:test'
 
 import {
   RECURSADO_CHARGED_MAX,
+  canCancelRequest,
   chosenSummary,
+  firstChoiceClash,
   groupSeats,
   requestFlow,
   shiftIconName,
@@ -160,4 +162,88 @@ test('the editorial CSS is a stylesheet of its own, imported by the page, with t
   assert.deepEqual(ui.match(HEX) ?? [], [])
   assert.deepEqual(ui.match(/(?:linear|radial)-gradient|\brgba?\(/g) ?? [], [])
   assert.deepEqual(ui.match(/\b(?:bg|text|border|ring|from|to|via|fill|stroke)-(?:gray|slate|zinc|neutral|red|amber|green|emerald|violet|purple|blue)-\d{2,3}\b/g) ?? [], [])
+})
+
+// reenrollment-launch-readiness S1/S4: cancel a request, only ready groups for the admin.
+
+test('a cancelled request reads as Anulada and can be sent again', () => {
+  const cancelled = requestFlow('anulada')
+  assert.deepEqual(cancelled.steps.map((step) => step.label), ['Enviada', 'Anulada'])
+  assert.equal(cancelled.label, 'Anulada')
+  assert.match(cancelled.hint, /^Anulada: cancelaste tu solicitud/)
+})
+
+test('the student can cancel a pending or observed request only while the window is open', () => {
+  assert.equal(canCancelRequest('pendiente', true), true)
+  assert.equal(canCancelRequest('observada', true), true)
+  assert.equal(canCancelRequest('realizada', true), false)
+  assert.equal(canCancelRequest('anulada', true), false)
+  assert.equal(canCancelRequest('pendiente', false), false)
+  assert.equal(canCancelRequest('observada', false), false)
+})
+
+test('the page asks for confirmation before cancelling and posts to the cancel endpoint', () => {
+  assert.match(page, /<ConfirmAlertDialog/)
+  assert.match(page, /useCancelReenrollment\(\)/)
+  assert.match(page, /canCancelRequest\(request\.status, window\?\.is_open \?\? false\)/)
+  assert.match(read('src/api/hooks/useStudentPortal.ts'), /post<ReenrollmentRequest>\('\/reenrollment\/request\/cancel'\)/)
+})
+
+test('the admin page lists the groups of the selected window that are not ready, with their reasons', () => {
+  const admin = read('src/pages/ReenrollmentPage.tsx')
+  assert.match(admin, /useWindowReadiness\(windowId\)/)
+  assert.match(admin, /<ReadinessCard windowId=\{activeId\} \/>/)
+  assert.match(admin, /group\.reasons\.map/)
+  assert.match(read('src/api/hooks/useReenrollment.ts'), /`\$\{root\}\/windows\/\$\{windowId\}\/readiness`/)
+})
+
+// reenrollment-launch-readiness S2: schedule clashes between the chosen groups block the submission.
+
+const blk = (subject_code, weekday, start_time, end_time, subject_name = `Materia ${subject_code}`) => ({ subject_code, subject_name, weekday, start_time, end_time })
+const withBlocks = (over) => group({ blocks: [], ...over })
+
+test('the chosen groups clash when two blocks of the same weekday overlap, and the message names the overlap', () => {
+  const main = withBlocks({ id: 1, code: 'N-01', blocks: [blk('FUN 0300', 'monday', '08:00', '10:00', 'Fisiología')] })
+  const recursado = withBlocks({ id: 2, code: 'M-01', semester: 1, blocks: [blk('LIN 0130', 'monday', '09:00', '11:00', 'Inglés Técnico I')] })
+
+  assert.equal(
+    firstChoiceClash(main, { 'LIN 0130': 2 }, { 1: [recursado] }),
+    'Choque de horario: Fisiología (N-01) y Inglés Técnico I (M-01) el lunes de 09:00 a 10:00',
+  )
+})
+
+test('blocks that only touch, other weekdays, unchosen subjects and no main group never clash', () => {
+  const main = withBlocks({ id: 1, code: 'N-01', blocks: [blk('FUN 0300', 'monday', '08:00', '10:00')] })
+  const recursado = withBlocks({ id: 2, code: 'M-01', semester: 1, blocks: [
+    blk('LIN 0130', 'monday', '10:00', '12:00'), blk('LIN 0130', 'tuesday', '08:00', '10:00'),
+    blk('MRF 0110', 'monday', '08:00', '10:00'),
+  ] })
+
+  assert.equal(firstChoiceClash(main, { 'LIN 0130': 2, 'MRF 0110': '' }, { 1: [recursado] }), null)
+  assert.equal(firstChoiceClash(undefined, { 'LIN 0130': 2 }, { 1: [recursado] }), null)
+  assert.equal(firstChoiceClash(main, {}, {}), null)
+  assert.equal(firstChoiceClash(main, { 'LIN 0130': 99 }, { 1: [recursado] }), null)
+})
+
+test('the first clash follows weekday, start and subject code, and the weekday is Spanish in lowercase', () => {
+  const main = withBlocks({ id: 1, code: 'N-01', blocks: [
+    blk('DDD 0100', 'friday', '08:00', '10:00'), blk('CCC 0100', 'wednesday', '14:00', '16:00'),
+  ] })
+  const other = withBlocks({ id: 2, code: 'M-01', semester: 1, blocks: [
+    blk('EEE 0100', 'friday', '09:00', '11:00'), blk('AAA 0100', 'wednesday', '15:00', '17:00'),
+  ] })
+
+  assert.equal(
+    firstChoiceClash(main, { 'AAA 0100': 2, 'EEE 0100': 2 }, { 1: [other] }),
+    'Choque de horario: Materia CCC 0100 (N-01) y Materia AAA 0100 (M-01) el miércoles de 15:00 a 16:00',
+  )
+  const saturday = withBlocks({ id: 3, code: 'S-01', blocks: [blk('AAA 0100', 'saturday', '08:00', '09:00'), blk('BBB 0100', 'saturday', '08:30', '09:30')] })
+  assert.match(firstChoiceClash(saturday, {}, {}), / el sábado de 08:30 a 09:00$/)
+})
+
+test('the page shows the clash as an alert and keeps the submit button disabled while it exists', () => {
+  assert.match(page, /firstChoiceClash\(/)
+  assert.match(page, /clash && <Alert variant="error" role="alert"[^>]*><AlertTitle>\{clash\}<\/AlertTitle><\/Alert>/)
+  assert.match(page, /problem=\{problem \?\? clash\}/)
+  assert.match(read('src/lib/reenrollmentState.ts'), /blocks: GroupBlock\[\]/)
 })

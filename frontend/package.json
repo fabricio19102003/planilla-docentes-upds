@@ -72,6 +72,7 @@
     "test:student-history-summary": "node --experimental-strip-types --test scripts/check-student-history-summary.mjs",
     "test:student-portal": "node --experimental-strip-types --test scripts/check-student-portal.mjs",
     "test:curriculum-editing": "node --experimental-strip-types --test scripts/check-curriculum-editing.mjs",
+    "test:curriculum-prerequisites": "node --experimental-strip-types --test scripts/check-curriculum-prerequisites.mjs",
     "test:intensive-courses": "node --experimental-strip-types --test scripts/check-intensive-courses.mjs",
     "test:student-schedule": "node --experimental-strip-types --test scripts/check-student-schedule.mjs",
     "test:group-opening": "node --experimental-strip-types --test scripts/check-group-opening.mjs",
