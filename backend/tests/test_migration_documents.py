@@ -10,7 +10,7 @@ from app.models.migration_documents import MigrationDocumentType, StudentMigrati
 from app.models.student_portal import ReenrollmentRequest
 from app.services import migration_documents as service
 from app.services import reenrollment
-from tests.test_reenrollment_api import ADMIN as REENROLLMENT, _group, _student_token, _window
+from tests.test_reenrollment_api import ADMIN as REENROLLMENT, _group, _ready, _student_token, _window
 from tests.test_reenrollment_eligibility import I_2026, _load
 from tests.test_student_accounts import _as
 
@@ -255,6 +255,7 @@ def test_document_validation_messages(client, db_session, types):
 def foreign_request(client, db_session, types):
     student = _foreign(db_session)
     group = _group(db_session, 3, "M-01")
+    _ready(db_session, group)
     _window(client)
     token = _student_token(client, student)
     submitted = client.post(f"{PORTAL_ROOT}/reenrollment/request", headers=_as(token),

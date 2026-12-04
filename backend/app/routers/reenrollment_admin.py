@@ -60,6 +60,11 @@ def create_window(payload: WindowCreate, request: Request, db: Session = Depends
     return reenrollment.window_payload(window)
 
 
+@router.get("/windows/{window_id}/readiness")
+def window_readiness(window_id: int, db: Session = Depends(get_db), _admin: User = Depends(require_admin)):
+    return reenrollment.window_readiness(db, reenrollment.get_window(db, window_id))
+
+
 @router.put("/windows/{window_id}")
 def update_window(window_id: int, payload: WindowDates, request: Request, db: Session = Depends(get_db),
                   admin: User = Depends(require_admin)):
@@ -74,7 +79,7 @@ def update_window(window_id: int, payload: WindowDates, request: Request, db: Se
 @router.get("/requests")
 def list_requests(
     window_id: Optional[int] = None,
-    status: Optional[Literal["pendiente", "realizada", "observada"]] = None,
+    status: Optional[Literal["pendiente", "realizada", "observada", "anulada"]] = None,
     semester: Optional[int] = Query(None, ge=1, le=20),
     group_id: Optional[int] = None,
     foreign: Optional[bool] = None,

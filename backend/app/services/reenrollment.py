@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session, joinedload
 from app.models.academic_management import AcademicGroup
 from app.models.academic_records import Student
 from app.models.student_portal import (
+    REQUEST_STATUSES,
     ReenrollmentRequest,
     ReenrollmentRequestItem,
     ReenrollmentWindow,
@@ -24,6 +25,8 @@ from app.services import reenrollment_eligibility as eligibility
 BOLIVIA = timezone(timedelta(hours=-4))  # no daylight saving
 # Pending and done requests hold their places; an observed one gives them back until it is resubmitted.
 HOLDING_STATUSES = ("pendiente", "realizada")
+# The student can cancel only these, and only while the window is open.
+CANCELLABLE_STATUSES = ("pendiente", "observada")
 OBSERVATION_LABELS = {
     "documentos_migracion": "Documentos de migración", "pago_pendiente": "Pago pendiente", "otro": "Otro",
 }
@@ -54,7 +57,7 @@ def list_windows(db: Session) -> list[dict[str, Any]]:
         ).group_by(ReenrollmentRequest.window_id, ReenrollmentRequest.status)
     }
     return [
-        {**window_payload(w), "requests": {s: counts.get((w.id, s), 0) for s in ("pendiente", "realizada", "observada")}}
+        {**window_payload(w), "requests": {s: counts.get((w.id, s), 0) for s in REQUEST_STATUSES}}
         for w in windows
     ]
 
@@ -62,6 +65,11 @@ def list_windows(db: Session) -> list[dict[str, Any]]:
 def create_window(db: Session, term_code: str, starts_on: date, ends_on: date, actor: User) -> ReenrollmentWindow:
     if db.query(ReenrollmentWindow).filter(ReenrollmentWindow.term_code == term_code).first():
         raise HTTPException(status_code=409, detail=f"Ya existe una ventana de rematrícula para {term_code}")
+    if not any(not reasons for _group, reasons in group_readiness(db, term_code)):
+        raise HTTPException(
+            status_code=409,
+            detail=f"No hay grupos listos para {term_code}: cada grupo necesita cupo y horario publicado",
+        )
     window = ReenrollmentWindow(term_code=term_code, starts_on=starts_on, ends_on=ends_on, created_by=actor.id)
     db.add(window)
     db.flush()
@@ -88,6 +96,53 @@ def current_window(db: Session) -> Optional[ReenrollmentWindow]:
 
 
 # ── Groups and places ────────────────────────────────────────────────────────
+
+def group_readiness(db: Session, term_code: str) -> list[tuple[AcademicGroup, list[str]]]:
+    """Every group of the term with the reasons it is not ready for re-enrollment (none when it is ready).
+
+    Ready means active, with a size, and with a block in the program's schedule publication for the term
+    (the one in force today, else the next to take effect).
+    """
+    from app.services.student_schedule import _publication_for  # student_schedule imports this module
+
+    groups = (
+        db.query(AcademicGroup).filter(AcademicGroup.academic_period == term_code)
+        .order_by(AcademicGroup.semester, AcademicGroup.code, AcademicGroup.id).all()
+    )
+    today = bolivia_today()
+    scheduled: dict[int, set[int]] = {}
+    for program_id in {group.program_id for group in groups}:
+        publication = _publication_for(db, program_id, term_code, today)
+        scheduled[program_id] = {block.source_group_id for block in publication.blocks} if publication else set()
+    result = []
+    for group in groups:
+        reasons = []
+        if not group.active:
+            reasons.append("Inactivo")
+        if group.expected_size is None:
+            reasons.append("Sin cupo definido")
+        if group.id not in scheduled[group.program_id]:
+            reasons.append("Sin horario publicado")
+        result.append((group, reasons))
+    return result
+
+
+def ready_group_ids(db: Session, term_code: str) -> set[int]:
+    return {group.id for group, reasons in group_readiness(db, term_code) if not reasons}
+
+
+def window_readiness(db: Session, window: ReenrollmentWindow) -> dict[str, Any]:
+    readiness = group_readiness(db, window.term_code)
+    return {
+        "window_id": window.id, "term_code": window.term_code,
+        "ready_groups": sum(1 for _group, reasons in readiness if not reasons),
+        "not_ready": [
+            {"group_id": group.id, "code": group.code, "semester": group.semester, "shift": group.shift,
+             "reasons": reasons}
+            for group, reasons in readiness if reasons
+        ],
+    }
+
 
 def _taken(db: Session, group_ids: list[int], exclude_request_id: Optional[int] = None) -> dict[int, int]:
     if not group_ids:
@@ -122,13 +177,14 @@ def _group_payload(group: AcademicGroup, taken: int) -> dict[str, Any]:
 
 def groups_for(db: Session, window: ReenrollmentWindow, semesters: set[int],
                exclude_request_id: Optional[int] = None) -> dict[int, list[dict[str, Any]]]:
+    ready = ready_group_ids(db, window.term_code)
     groups = (
         db.query(AcademicGroup)
         .filter(AcademicGroup.academic_period == window.term_code, AcademicGroup.semester.in_(semesters),
-                AcademicGroup.active.is_(True))
+                AcademicGroup.active.is_(True), AcademicGroup.id.in_(sorted(ready)))
         .order_by(AcademicGroup.semester, AcademicGroup.code)
         .all()
-    ) if semesters else []
+    ) if semesters and ready else []
     taken = _taken(db, [g.id for g in groups], exclude_request_id)
     by_semester: dict[int, list[dict[str, Any]]] = {s: [] for s in semesters}
     for group in groups:
@@ -222,11 +278,14 @@ def submit(db: Session, account: StudentAccount, main_group_id: int, items: list
             raise HTTPException(status_code=422, detail=f"{item['subject_code']} no está entre tus materias a recursar")
         chosen[item["subject_code"]] = item["group_id"]
     groups = _lock_groups(db, {main_group_id, *chosen.values()})
+    ready = ready_group_ids(db, window.term_code)
 
     def check(group_id: int, semester: int, message: str) -> AcademicGroup:
         group = groups.get(group_id)
         if group is None or not group.active or group.academic_period != window.term_code or group.semester != semester:
             raise HTTPException(status_code=422, detail=message)
+        if group.id not in ready:
+            raise HTTPException(status_code=422, detail=f"El grupo {group.code} todavía no está habilitado para la rematrícula")
         return group
 
     main = check(main_group_id, result["target_semester"], "El grupo elegido no corresponde a tu semestre")
@@ -270,6 +329,24 @@ def submit(db: Session, account: StudentAccount, main_group_id: int, items: list
         db.rollback()
         raise HTTPException(status_code=409, detail="Tu solicitud ya se está registrando; recargá la página") from exc
     db.refresh(request)
+    return request
+
+
+def cancel(db: Session, account: StudentAccount) -> ReenrollmentRequest:
+    """The student gives up a pending or observed request while the window is open; its places are released."""
+    window = current_window(db)
+    request = _request_for(db, account.student_id, window) if window else None
+    if (request is None or request.status not in CANCELLABLE_STATUSES or not window_payload(window)["is_open"]):
+        raise HTTPException(
+            status_code=409,
+            detail="Solo podés anular una solicitud pendiente u observada mientras la rematrícula está abierta",
+        )
+    request.status = "anulada"
+    request.observation_reason = None
+    request.observation_message = None
+    request.handled_by = None
+    request.handled_at = None
+    db.flush()
     return request
 
 
@@ -330,6 +407,8 @@ def get_request(db: Session, request_id: int) -> ReenrollmentRequest:
 
 def handle(db: Session, request: ReenrollmentRequest, actor: User, status: str,
            reason: Optional[str] = None, message: Optional[str] = None) -> ReenrollmentRequest:
+    if request.status == "anulada":
+        raise HTTPException(status_code=409, detail="La solicitud fue anulada por el estudiante")
     if status != "pendiente" and request.status == status:
         raise HTTPException(status_code=409, detail="La solicitud ya está en ese estado")
     if status == "realizada" and request.student.is_foreign:

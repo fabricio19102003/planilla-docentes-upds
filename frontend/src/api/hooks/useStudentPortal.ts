@@ -91,6 +91,14 @@ export function useSubmitReenrollment() {
   })
 }
 
+export function useCancelReenrollment() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async () => (await studentApi.post<ReenrollmentRequest>('/reenrollment/request/cancel')).data,
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: [...key, 'reenrollment'] }),
+  })
+}
+
 export function useStudentSchedule() {
   return useQuery({
     queryKey: [...key, 'schedule'],

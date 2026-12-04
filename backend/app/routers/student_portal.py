@@ -90,6 +90,19 @@ def submit_reenrollment(
     return reenrollment.serialize_request(submitted)
 
 
+@router.post("/reenrollment/request/cancel")
+def cancel_reenrollment(request: Request, db: Session = Depends(get_db),
+                        account: StudentAccount = Depends(require_student)):
+    cancelled = reenrollment.cancel(db, account)
+    log_activity(
+        db, action="cancel_reenrollment_request", category="reenrollment",
+        description=f"Anuló su solicitud de rematrícula para {cancelled.window.term_code}",
+        details={"request_id": cancelled.id, "student_id": account.student_id}, request=request,
+    )
+    db.commit()
+    return reenrollment.serialize_request(cancelled)
+
+
 @router.get("/schedule")
 def schedule_view(db: Session = Depends(get_db), account: StudentAccount = Depends(require_student)):
     return student_schedule.student_schedule(db, account)

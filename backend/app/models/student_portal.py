@@ -34,7 +34,7 @@ class StudentAccount(TimestampedCatalog, Base):
     student: Mapped[Student] = relationship()
 
 
-REQUEST_STATUSES = ("pendiente", "realizada", "observada")
+REQUEST_STATUSES = ("pendiente", "realizada", "observada", "anulada")
 OBSERVATION_REASONS = ("documentos_migracion", "pago_pendiente", "otro")
 ITEM_KINDS = ("recursado", "pendiente")
 
@@ -59,7 +59,9 @@ class ReenrollmentRequest(TimestampedCatalog, Base):
     __tablename__ = "reenrollment_requests"
     __table_args__ = (
         UniqueConstraint("student_id", "window_id", name="uq_reenrollment_request_student_window"),
-        CheckConstraint("status IN ('pendiente', 'realizada', 'observada')", name="ck_reenrollment_request_status"),
+        CheckConstraint(
+            "status IN ('pendiente', 'realizada', 'observada', 'anulada')", name="ck_reenrollment_request_status"
+        ),
         CheckConstraint(
             "observation_reason IS NULL OR observation_reason IN ('documentos_migracion', 'pago_pendiente', 'otro')",
             name="ck_reenrollment_request_reason",

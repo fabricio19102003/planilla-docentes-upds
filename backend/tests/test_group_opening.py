@@ -2,15 +2,15 @@
 from __future__ import annotations
 
 import itertools
-from datetime import datetime
+from datetime import date, datetime
 
 import pytest
 
 from app.models.academic_records import Student
 from app.models.activity_log import ActivityLog
-from app.models.student_portal import ReenrollmentRequest, ReenrollmentRequestItem
+from app.models.student_portal import ReenrollmentRequest, ReenrollmentRequestItem, ReenrollmentWindow
 from app.services import app_settings_service, reenrollment
-from tests.test_reenrollment_api import TODAY, _group, _student_token, _window
+from tests.test_reenrollment_api import TODAY, _group, _student_token
 from tests.test_reenrollment_eligibility import I_2026, _load
 from tests.test_student_accounts import _as
 
@@ -27,6 +27,14 @@ def frozen_today(monkeypatch):
 def curriculum(db_session):
     # Importing one history creates the curriculum plan the groups hang from.
     _load(db_session, "PLAN-SEED", [("Anatomía Humana II MRF-0200", "Aprobado", 75, I_2026)])
+
+
+def _window(db_session, starts="2026-12-01", ends="2026-12-20", term="I/2027"):
+    """A window made directly: these groups have no size or schedule yet, so the API would refuse it."""
+    window = ReenrollmentWindow(term_code=term, starts_on=date.fromisoformat(starts), ends_on=date.fromisoformat(ends))
+    db_session.add(window)
+    db_session.flush()
+    return reenrollment.window_payload(window)
 
 
 def _student(db_session):
@@ -82,7 +90,7 @@ def test_the_default_size_is_forty_and_with_no_window_there_is_nothing_to_show(c
 
 
 def test_the_suggestion_is_the_ceiling_of_requests_over_the_size(client, db_session):
-    window = _window(client)
+    window = _window(db_session)
     _set_size(client, 10)
     one = _group(db_session, 1, "M-01")
     two = _group(db_session, 2, "M-01")
@@ -103,7 +111,7 @@ def test_the_suggestion_is_the_ceiling_of_requests_over_the_size(client, db_sess
 
 
 def test_missing_leftover_and_correct_groups_are_labelled(client, db_session):
-    window = _window(client)
+    window = _window(db_session)
     _set_size(client, 10)
     _group(db_session, 1, "M-01")                      # 0 requests, 1 group -> leftover
     correct = _group(db_session, 2, "M-01")            # 10 requests, 1 group -> correct
@@ -130,7 +138,7 @@ def test_missing_leftover_and_correct_groups_are_labelled(client, db_session):
 
 
 def test_requests_for_a_deactivated_main_group_show_every_group_missing(client, db_session):
-    window = _window(client)
+    window = _window(db_session)
     _set_size(client, 10)
     main = _group(db_session, 3, "T-01", shift="T")
     _requests(db_session, window["id"], main, 3)
@@ -143,7 +151,7 @@ def test_requests_for_a_deactivated_main_group_show_every_group_missing(client, 
 
 
 def test_groups_without_requests_still_get_a_row_and_inactive_groups_do_not(client, db_session):
-    _window(client)
+    _window(db_session)
     _group(db_session, 7, "N-01", shift="N", capacity=30)
     inactive = _group(db_session, 8, "N-01", shift="N", capacity=30)
     inactive.active = False
@@ -157,7 +165,7 @@ def test_groups_without_requests_still_get_a_row_and_inactive_groups_do_not(clie
 
 
 def test_capacity_adds_up_known_sizes_and_counts_the_groups_without_one(client, db_session):
-    _window(client)
+    _window(db_session)
     _group(db_session, 3, "M-01", capacity=35)
     _group(db_session, 3, "M-02", capacity=25)
     _group(db_session, 3, "M-03")
@@ -172,7 +180,7 @@ def test_capacity_adds_up_known_sizes_and_counts_the_groups_without_one(client, 
 
 
 def test_retakers_are_counted_apart_and_never_open_groups(client, db_session):
-    window = _window(client)
+    window = _window(db_session)
     _set_size(client, 10)
     main = _group(db_session, 3, "M-01")
     same_shift = _group(db_session, 3, "M-02")
@@ -195,7 +203,7 @@ def test_retakers_are_counted_apart_and_never_open_groups(client, db_session):
 
 
 def test_a_retaker_row_without_groups_is_listed_too(client, db_session):
-    window = _window(client)
+    window = _window(db_session)
     main = _group(db_session, 3, "M-01")
     old = _group(db_session, 1, "T-01", shift="T")
     _request(db_session, window["id"], main, items=[("recursado", old)])
@@ -208,7 +216,7 @@ def test_a_retaker_row_without_groups_is_listed_too(client, db_session):
 
 
 def test_only_pending_and_done_requests_count(client, db_session):
-    window = _window(client)
+    window = _window(db_session)
     _set_size(client, 1)
     main = _group(db_session, 3, "M-01")
     other = _group(db_session, 1, "T-01", shift="T")
@@ -223,8 +231,8 @@ def test_only_pending_and_done_requests_count(client, db_session):
 
 
 def test_requests_of_other_windows_do_not_count(client, db_session):
-    first = _window(client)
-    second = _window(client, term="II/2027", starts="2027-06-01", ends="2027-06-20")
+    first = _window(db_session)
+    second = _window(db_session, term="II/2027", starts="2027-06-01", ends="2027-06-20")
     _set_size(client, 10)
     this_term = _group(db_session, 3, "M-01")
     next_term = _group(db_session, 3, "M-01", period="II/2027", capacity=40)
@@ -241,7 +249,7 @@ def test_requests_of_other_windows_do_not_count(client, db_session):
 
 
 def test_rows_are_sorted_by_semester_then_morning_afternoon_night_and_others(client, db_session):
-    _window(client)
+    _window(db_session)
     for semester, code, shift in [(2, "X-01", "X"), (2, "N-01", "N"), (1, "T-01", "T"), (2, "T-01", "T"),
                                   (2, "M-01", "M"), (1, "A-01", "A"), (1, "M-01", "M")]:
         _group(db_session, semester, code, shift=shift)
@@ -254,7 +262,7 @@ def test_rows_are_sorted_by_semester_then_morning_afternoon_night_and_others(cli
 # ── Default size setting ─────────────────────────────────────────────────────
 
 def test_the_group_size_is_validated_saved_and_logged_with_before_and_after(client, db_session):
-    _window(client)
+    _window(db_session)
 
     for bad in (0, -5, 201, "muchos", 40.5, None):
         rejected = client.put(f"{ADMIN}/settings", json={"group_size": bad})
@@ -309,7 +317,7 @@ def test_group_opening_is_admin_only(client, db_session, method, path):
 
 
 def test_a_student_token_never_opens_group_opening(client, db_session):
-    _window(client)
+    _window(db_session)
     token = _student_token(client, _student(db_session))
     assert client.get(ADMIN, headers=_as(token)).status_code == 401
     assert client.put(f"{ADMIN}/settings", headers=_as(token), json={"group_size": 10}).status_code == 401

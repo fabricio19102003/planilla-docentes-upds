@@ -1,6 +1,6 @@
 // Pure rules behind the editorial Inicio of the student portal. No React and no alias imports, so they run under node --test.
 
-export type RequestStatusValue = 'pendiente' | 'realizada' | 'observada'
+export type RequestStatusValue = 'pendiente' | 'realizada' | 'observada' | 'anulada'
 
 /** Steps of the glass request stepper, in order. */
 export const REQUEST_STEPS = ['Enviada', 'En revisión', 'Realizada'] as const
@@ -17,6 +17,8 @@ export function requestFlow(status: RequestStatusValue | null | undefined): Requ
   if (status === 'pendiente') return { current: 1, alert: false }
   if (status === 'observada') return { current: 1, alert: true }
   if (status === 'realizada') return { current: REQUEST_STEPS.length, alert: false }
+  // A cancelled request is back to "not sent": the first step is still to do.
+  if (status === 'anulada') return { current: 0, alert: false }
   return { current: 0, alert: false }
 }
 
@@ -36,6 +38,7 @@ export function requestStepNotes(status: RequestStatusValue | null | undefined, 
   if (status === 'observada') {
     return [sent, details.observationLabel ? `Observada: ${details.observationLabel}` : 'Tiene una observación de Registro', 'Corregila para que se pueda aprobar']
   }
+  if (status === 'anulada') return ['Anulaste tu solicitud', 'Registro la revisa cuando la recibe', details.closesOn ? `Abierta hasta el ${details.closesOn}` : 'Se confirma al aprobarla']
   if (status === 'realizada') return [sent, 'Registro ya la revisó', details.handledOn ? `Realizada el ${details.handledOn}` : 'Realizada']
   return [sent, 'Registro la está revisando', 'Se confirma al aprobarla']
 }

@@ -1,7 +1,7 @@
 // Shared types and pure helpers for re-enrollment: staff inbox, windows and student portal accounts.
 
 export type BadgeVariant = 'success' | 'error' | 'warning' | 'info' | 'outline'
-export type RequestStatusValue = 'pendiente' | 'realizada' | 'observada'
+export type RequestStatusValue = 'pendiente' | 'realizada' | 'observada' | 'anulada'
 export type ObservationReason = 'documentos_migracion' | 'pago_pendiente' | 'otro'
 
 export interface PortalAccount {
@@ -130,6 +130,7 @@ const REQUEST_STATUSES: Record<RequestStatusValue, { label: string; variant: Bad
   pendiente: { label: 'Pendiente', variant: 'warning' },
   realizada: { label: 'Realizada', variant: 'success' },
   observada: { label: 'Observada', variant: 'error' },
+  anulada: { label: 'Anulada', variant: 'outline' },
 }
 
 export function requestStatus(status: RequestStatusValue) {

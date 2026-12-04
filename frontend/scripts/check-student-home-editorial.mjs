@@ -50,12 +50,14 @@ test('realizada: every step is done (current = steps.length)', () => {
 
 test('observada: stays on the review step and is shown as an alert state', () => {
   assert.deepEqual(requestFlow('observada'), { current: 1, alert: true })
+  assert.deepEqual(requestFlow('anulada'), { current: 0, alert: false })
 })
 
 test('step notes explain each step with the dates and the observation', () => {
   assert.deepEqual(requestStepNotes(null, { closesOn: '05/12/2026' }), ['Todavía no la enviaste', 'Registro la revisa cuando la recibe', 'Abierta hasta el 05/12/2026'])
   assert.deepEqual(requestStepNotes('pendiente', { submittedOn: '20/11/2026' }), ['Enviada el 20/11/2026', 'Registro la está revisando', 'Se confirma al aprobarla'])
   assert.equal(requestStepNotes('realizada', { submittedOn: '20/11/2026', handledOn: '22/11/2026' })[2], 'Realizada el 22/11/2026')
+  assert.deepEqual(requestStepNotes('anulada', { closesOn: '05/12/2026' }), ['Anulaste tu solicitud', 'Registro la revisa cuando la recibe', 'Abierta hasta el 05/12/2026'])
   assert.equal(requestStepNotes('observada', { submittedOn: '20/11/2026', observationLabel: 'Pago pendiente' })[1], 'Observada: Pago pendiente')
   assert.equal(requestStepNotes('observada', { submittedOn: '20/11/2026' })[1], 'Tiene una observación de Registro')
 })

@@ -15,6 +15,7 @@ test('request statuses map to Spanish labels and badge variants', () => {
   assert.deepEqual(requestStatus('pendiente'), { label: 'Pendiente', variant: 'warning' })
   assert.deepEqual(requestStatus('realizada'), { label: 'Realizada', variant: 'success' })
   assert.deepEqual(requestStatus('observada'), { label: 'Observada', variant: 'error' })
+  assert.deepEqual(requestStatus('anulada'), { label: 'Anulada', variant: 'outline' })
 })
 
 test('observation reasons match the API values', () => {
@@ -59,6 +60,7 @@ test('inbox filters drop empty values', () => {
   assert.deepEqual(inboxQueryParams({ status: 'observada', semester: '3', search: ' Paiva ', foreign: 'foreign', page: 2 }), {
     status: 'observada', semester: 3, search: 'Paiva', foreign: true, page: 2, page_size: 25,
   })
+  assert.equal(inboxQueryParams({ status: 'anulada', semester: '', search: '', foreign: 'all', page: 1 }).status, 'anulada')
 })
 
 test('a window is open, scheduled or closed relative to today', () => {

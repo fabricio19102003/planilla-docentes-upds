@@ -5,6 +5,7 @@ import test from 'node:test'
 
 import {
   RECURSADO_CHARGED_MAX,
+  canCancelRequest,
   chosenSummary,
   groupSeats,
   requestFlow,
@@ -160,4 +161,37 @@ test('the editorial CSS is a stylesheet of its own, imported by the page, with t
   assert.deepEqual(ui.match(HEX) ?? [], [])
   assert.deepEqual(ui.match(/(?:linear|radial)-gradient|\brgba?\(/g) ?? [], [])
   assert.deepEqual(ui.match(/\b(?:bg|text|border|ring|from|to|via|fill|stroke)-(?:gray|slate|zinc|neutral|red|amber|green|emerald|violet|purple|blue)-\d{2,3}\b/g) ?? [], [])
+})
+
+// reenrollment-launch-readiness S1/S4: cancel a request, only ready groups for the admin.
+
+test('a cancelled request reads as Anulada and can be sent again', () => {
+  const cancelled = requestFlow('anulada')
+  assert.deepEqual(cancelled.steps.map((step) => step.label), ['Enviada', 'Anulada'])
+  assert.equal(cancelled.label, 'Anulada')
+  assert.match(cancelled.hint, /^Anulada: cancelaste tu solicitud/)
+})
+
+test('the student can cancel a pending or observed request only while the window is open', () => {
+  assert.equal(canCancelRequest('pendiente', true), true)
+  assert.equal(canCancelRequest('observada', true), true)
+  assert.equal(canCancelRequest('realizada', true), false)
+  assert.equal(canCancelRequest('anulada', true), false)
+  assert.equal(canCancelRequest('pendiente', false), false)
+  assert.equal(canCancelRequest('observada', false), false)
+})
+
+test('the page asks for confirmation before cancelling and posts to the cancel endpoint', () => {
+  assert.match(page, /<ConfirmAlertDialog/)
+  assert.match(page, /useCancelReenrollment\(\)/)
+  assert.match(page, /canCancelRequest\(request\.status, window\?\.is_open \?\? false\)/)
+  assert.match(read('src/api/hooks/useStudentPortal.ts'), /post<ReenrollmentRequest>\('\/reenrollment\/request\/cancel'\)/)
+})
+
+test('the admin page lists the groups of the selected window that are not ready, with their reasons', () => {
+  const admin = read('src/pages/ReenrollmentPage.tsx')
+  assert.match(admin, /useWindowReadiness\(windowId\)/)
+  assert.match(admin, /<ReadinessCard windowId=\{activeId\} \/>/)
+  assert.match(admin, /group\.reasons\.map/)
+  assert.match(read('src/api/hooks/useReenrollment.ts'), /`\$\{root\}\/windows\/\$\{windowId\}\/readiness`/)
 })

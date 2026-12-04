@@ -57,7 +57,7 @@ export function groupSeats(group: SeatsSource): GroupSeats | null {
   }
 }
 
-export type RequestStatus = 'pendiente' | 'realizada' | 'observada'
+export type RequestStatus = 'pendiente' | 'realizada' | 'observada' | 'anulada'
 
 export interface RequestFlow {
   steps: { label: string }[]
@@ -90,6 +90,18 @@ const FLOWS: Record<RequestStatus, RequestFlow> = {
     tone: 'bad',
     hint: 'Observada: Registro encontró algo que resolver antes de completar tu rematrícula.',
   },
+  anulada: {
+    steps: [{ label: 'Enviada' }, { label: 'Anulada' }],
+    current: 1,
+    label: 'Anulada',
+    tone: 'warn',
+    hint: 'Anulada: cancelaste tu solicitud y liberaste tus cupos. Podés enviarla de nuevo mientras la rematrícula esté abierta.',
+  },
+}
+
+/** The student can cancel a pending or observed request only while the window is open. */
+export function canCancelRequest(status: RequestStatus, windowOpen: boolean): boolean {
+  return windowOpen && (status === 'pendiente' || status === 'observada')
 }
 
 export function requestFlow(status: RequestStatus): RequestFlow {
