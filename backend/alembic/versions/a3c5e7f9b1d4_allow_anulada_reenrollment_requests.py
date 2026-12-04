@@ -1,7 +1,7 @@
 """allow anulada reenrollment requests
 
 Revision ID: a3c5e7f9b1d4
-Revises: c8d0e2f4a6b9
+Revises: d1f3a5c7e9b2
 
 A student can cancel a pending or observed re-enrollment request: the status check now accepts 'anulada'.
 """
@@ -11,7 +11,7 @@ from alembic import op
 
 
 revision: str = "a3c5e7f9b1d4"
-down_revision: Union[str, None] = "c8d0e2f4a6b9"
+down_revision: Union[str, None] = "d1f3a5c7e9b2"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
