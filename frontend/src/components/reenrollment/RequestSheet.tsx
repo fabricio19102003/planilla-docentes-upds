@@ -1,6 +1,7 @@
+import { Download } from 'lucide-react'
 import { useState } from 'react'
 
-import { useHandleRequest, useRequestDetail } from '@/api/hooks/useReenrollment'
+import { useDownloadRequestReceipt, useHandleRequest, useRequestDetail } from '@/api/hooks/useReenrollment'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -31,6 +32,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 export function RequestSheet({ requestId, onClose }: { requestId: number | null; onClose: () => void }) {
   const detail = useRequestDetail(requestId)
   const handle = useHandleRequest()
+  const receipt = useDownloadRequestReceipt()
   const [observing, setObserving] = useState(false)
   const [reason, setReason] = useState<ObservationReason>('documentos_migracion')
   const [message, setMessage] = useState('')
@@ -143,6 +145,10 @@ export function RequestSheet({ requestId, onClose }: { requestId: number | null;
                   <dt className="text-muted-foreground">Recursado</dt>
                   <dd>{data.snapshot.recursado_fee.subjects} materia(s) · {formatBs(data.snapshot.recursado_fee.total)}</dd>
                 </dl>
+                <Button variant="outline" size="sm" disabled={receipt.isPending} onClick={() => receipt.mutate(data.id)}>
+                  <Download aria-hidden="true" />Descargar comprobante (PDF)
+                </Button>
+                {receipt.isError && <Alert variant="error" role="alert"><AlertTitle>No se pudo descargar el comprobante.</AlertTitle></Alert>}
               </Section>
               <Section title="Contacto">
                 <p className="text-sm">{data.student.phone ?? 'Sin celular'} · {data.student.personal_email ?? data.student.academic_email ?? 'Sin correo'}</p>

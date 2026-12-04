@@ -6,6 +6,7 @@ import { ConfirmAlertDialog } from '@/components/shared/ConfirmAlertDialog'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { Eyebrow, PrintReceipt, Sheet, ThermalLoader } from '@/components/student'
 import { BlockedSubjects } from '@/components/student/reenrollment/BlockedSubjects'
+import { ReceiptDownload } from '@/components/student/reenrollment/ReceiptDownload'
 import { PaymentStatusCard } from '@/components/student/reenrollment/PaymentStatusCard'
 import { GroupCards } from '@/components/student/reenrollment/GroupCards'
 import { RecursadoPicker } from '@/components/student/reenrollment/RecursadoPicker'
@@ -201,6 +202,7 @@ function ReenrollmentContent({ view }: { view: StudentReenrollment }) {
       {window && !window.is_open && <Alert variant="info"><AlertTitle>La rematrícula no está abierta en este momento.</AlertTitle></Alert>}
       {request && <StatusFlow request={request} window={window} />}
       {window && payment && <PaymentStatusCard payment={payment} />}
+      {request && <ReceiptDownload />}
       <CancelRequest view={view} />
       {request?.status === 'anulada' && (
         <Alert variant="info"><AlertTitle>Anulaste tu solicitud.{window?.is_open ? ' Podés enviarla de nuevo cuando quieras.' : ''}</AlertTitle></Alert>

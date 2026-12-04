@@ -259,6 +259,15 @@ export function inboxQueryParams(filters: InboxFilters): Record<string, string |
   return { ...params, page: filters.page, page_size: INBOX_PAGE_SIZE }
 }
 
+/** Endpoint of the Excel export for a window with the inbox filters (all rows, so no paging). */
+export function exportPath(windowId: number, filters: InboxFilters): string {
+  const query = new URLSearchParams({ window_id: String(windowId) })
+  for (const [name, value] of Object.entries(inboxQueryParams(filters))) {
+    if (name !== 'page' && name !== 'page_size') query.set(name, String(value))
+  }
+  return `/admin/reenrollment/requests/export.xlsx?${query}`
+}
+
 export function windowState(window: ReenrollmentWindow, today: string): { label: string; variant: BadgeVariant } {
   if (window.is_open) return { label: 'Abierta', variant: 'success' }
   return today < window.starts_on ? { label: 'Programada', variant: 'info' } : { label: 'Cerrada', variant: 'outline' }

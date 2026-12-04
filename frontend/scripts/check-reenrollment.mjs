@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import test from 'node:test'
 
 import {
@@ -8,6 +10,7 @@ import {
   credentialsCsv,
   electiveSlotLabel,
   electivesSummary,
+  exportPath,
   formatBs,
   formatImportTime,
   importRefusal,
@@ -171,4 +174,35 @@ test('the student reads their payment state, what is missing and when the report
     tone: 'neutral', title: 'Registro todavía no controla tus pagos en esta rematrícula', reasons: [],
     updated: 'Todavía no se importó ningún reporte de pagos',
   })
+})
+
+// --- S9 Excel export and S5 receipt download ---------------------------------------------------------------------
+
+test('the export path carries the inbox filters but no paging', () => {
+  assert.equal(exportPath(4, { status: '', semester: '', search: '  ', foreign: 'all', page: 3 }),
+    '/admin/reenrollment/requests/export.xlsx?window_id=4')
+  assert.equal(exportPath(4, { status: 'anulada', semester: '3', search: ' Paiva ', foreign: 'foreign', page: 2 }),
+    '/admin/reenrollment/requests/export.xlsx?window_id=4&status=anulada&semester=3&search=Paiva&foreign=true')
+  assert.doesNotMatch(exportPath(4, { status: '', semester: '', search: '', foreign: 'national', page: 9 }), /page/)
+  assert.match(exportPath(4, { status: '', semester: '', search: '', foreign: 'national', page: 9 }), /foreign=false/)
+})
+
+test('the admin sheet and the student page download the server PDF receipt and the inbox exports to Excel', () => {
+  const root = resolve(import.meta.dirname, '..')
+  const read = (path) => readFileSync(resolve(root, path), 'utf8')
+  const sheet = read('src/components/reenrollment/RequestSheet.tsx')
+  assert.match(sheet, /useDownloadRequestReceipt\(/)
+  assert.ok(sheet.includes('Descargar comprobante (PDF)'))
+  const admin = read('src/api/hooks/useReenrollment.ts')
+  assert.match(admin, /\/requests\/\$\{[^}]+\}\/receipt\.pdf/)
+  const student = read('src/api/hooks/useStudentPortal.ts')
+  assert.match(student, /'\/reenrollment\/receipt\.pdf'/)
+  assert.match(student, /studentApi\.get\([^)]*responseType: 'blob'/)
+  const studentPage = read('src/pages/student/StudentReenrollmentPage.tsx')
+  assert.match(studentPage, /<ReceiptDownload\b/)
+  assert.ok(read('src/components/student/reenrollment/ReceiptDownload.tsx').includes('Descargar comprobante (PDF)'))
+  const page = read('src/pages/ReenrollmentPage.tsx')
+  assert.match(page, /useExportRequests\(/)
+  assert.match(admin, /exportPath\(windowId, filters\)/)
+  assert.ok(page.includes('Exportar Excel'))
 })

@@ -1,9 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { api } from '@/api/client'
+import { downloadApiBlob } from '@/lib/download'
 import type { StudentDetail } from '@/lib/academicRecordsState'
 import type { MigrationStatus } from '@/lib/migrationDocumentsState'
 import {
+  exportPath,
   inboxQueryParams,
   type Inbox,
   type ElectiveSlot,
@@ -188,4 +190,14 @@ export function useHandleRequest() {
       action === 'observe' ? { reason, message } : undefined)).data,
     onSuccess: invalidate,
   })
+}
+
+/** Download the server PDF receipt of a request (the file name comes from the server). */
+export function useDownloadRequestReceipt() {
+  return useMutation({ mutationFn: (requestId: number) => downloadApiBlob(`${root}/requests/${requestId}/receipt.pdf`) })
+}
+
+/** Export every request matching the inbox filters to Excel, ignoring the page. */
+export function useExportRequests() {
+  return useMutation({ mutationFn: ({ windowId, filters }: { windowId: number; filters: InboxFilters }) => downloadApiBlob(exportPath(windowId, filters)) })
 }

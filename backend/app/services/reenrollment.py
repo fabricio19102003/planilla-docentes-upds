@@ -38,6 +38,13 @@ def bolivia_today() -> date:
     return datetime.now(BOLIVIA).date()
 
 
+def bolivia_label(moment: Optional[datetime]) -> str:
+    """``dd/mm/yyyy hh:mm`` in Bolivia time for a naive UTC timestamp; empty when there is none."""
+    if moment is None:
+        return ""
+    return moment.replace(tzinfo=timezone.utc).astimezone(BOLIVIA).strftime("%d/%m/%Y %H:%M")
+
+
 # ── Windows ──────────────────────────────────────────────────────────────────
 
 def window_payload(window: Optional[ReenrollmentWindow]) -> Optional[dict[str, Any]]:
@@ -422,11 +429,12 @@ def cancel(db: Session, account: StudentAccount) -> ReenrollmentRequest:
 
 # ── Staff inbox ──────────────────────────────────────────────────────────────
 
-def inbox(db: Session, *, window_id: Optional[int], status: Optional[str], semester: Optional[int],
-          group_id: Optional[int], foreign: Optional[bool], search: Optional[str], page: int, page_size: int):
+def filtered_requests(db: Session, *, window_id: Optional[int], status: Optional[str], semester: Optional[int],
+                      group_id: Optional[int], foreign: Optional[bool], search: Optional[str]):
+    """The window and the inbox query with the staff filters applied (unordered, unpaginated)."""
     window = get_window(db, window_id) if window_id else current_window(db)
     if window is None:
-        return {"window": None, "items": [], "total": 0, "page": page, "page_size": page_size}
+        return None, None
     query = (
         db.query(ReenrollmentRequest).join(Student, Student.id == ReenrollmentRequest.student_id)
         .options(joinedload(ReenrollmentRequest.main_group), joinedload(ReenrollmentRequest.items))
@@ -445,6 +453,15 @@ def inbox(db: Session, *, window_id: Optional[int], status: Optional[str], semes
         like = f"%{search.strip()}%"
         query = query.filter(or_(Student.document_number.ilike(like), Student.first_names.ilike(like),
                                  Student.last_names.ilike(like)))
+    return window, query
+
+
+def inbox(db: Session, *, window_id: Optional[int], status: Optional[str], semester: Optional[int],
+          group_id: Optional[int], foreign: Optional[bool], search: Optional[str], page: int, page_size: int):
+    window, query = filtered_requests(db, window_id=window_id, status=status, semester=semester, group_id=group_id,
+                                      foreign=foreign, search=search)
+    if window is None:
+        return {"window": None, "items": [], "total": 0, "page": page, "page_size": page_size}
     total = query.count()
     rows = (
         query.order_by(ReenrollmentRequest.submitted_at, ReenrollmentRequest.id)
@@ -467,6 +484,26 @@ def inbox(db: Session, *, window_id: Optional[int], status: Optional[str], semes
         for r in rows
     ]
     return {"window": window_payload(window), "items": items, "total": total, "page": page, "page_size": page_size}
+
+
+def export_requests(db: Session, *, window_id: Optional[int], status: Optional[str], semester: Optional[int],
+                    group_id: Optional[int], foreign: Optional[bool], search: Optional[str]):
+    """Window, every request matching the inbox filters (oldest first, no pages) and their payment statuses."""
+    window, query = filtered_requests(db, window_id=window_id, status=status, semester=semester, group_id=group_id,
+                                      foreign=foreign, search=search)
+    if window is None:
+        return None, [], {}
+    rows = query.order_by(ReenrollmentRequest.submitted_at, ReenrollmentRequest.id).all()
+    return window, rows, reenrollment_payments.status_for_students(db, window, [r.student for r in rows])
+
+
+def own_request(db: Session, account: StudentAccount) -> ReenrollmentRequest:
+    """The student's request of the current window, or 404."""
+    window = current_window(db)
+    request = _request_for(db, account.student_id, window) if window else None
+    if request is None:
+        raise HTTPException(status_code=404, detail="Todavía no enviaste tu solicitud de rematrícula")
+    return request
 
 
 def get_request(db: Session, request_id: int) -> ReenrollmentRequest:

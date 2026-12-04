@@ -127,3 +127,73 @@ export function heroDateLabel(now: Date): string {
   const label = new Intl.DateTimeFormat('es-BO', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'America/La_Paz' }).format(now)
   return label.charAt(0).toUpperCase() + label.slice(1)
 }
+
+// --- Portal notice: the request was observed or completed ---------------------------------------------------------
+
+/** Where the last dismissed notice is remembered; the key changes with the request, so a new change shows again. */
+export const NOTICE_STORAGE_KEY = 'student_request_notice_dismissed'
+
+export interface NoticeRequest {
+  id: number
+  status: RequestStatusValue
+  handled_at: string | null
+  term_code: string
+  observation_label: string | null
+  observation_message: string | null
+}
+
+export interface RequestNotice {
+  key: string
+  tone: 'error' | 'success'
+  title: string
+  message: string
+  link: { to: string; label: string }
+}
+
+/** Request id + status + handled_at: changes whenever Registro observes, completes or reopens the request. */
+export function requestNoticeKey(request: Pick<NoticeRequest, 'id' | 'status' | 'handled_at'> | null | undefined): string | null {
+  if (!request || (request.status !== 'observada' && request.status !== 'realizada')) return null
+  return `${request.id}:${request.status}:${request.handled_at ?? ''}`
+}
+
+/** The notice for an observed or done request, or null when there is none or this exact one was dismissed. */
+export function requestNotice(request: NoticeRequest | null | undefined, dismissedKey: string | null): RequestNotice | null {
+  const key = requestNoticeKey(request)
+  if (!request || key === null || key === dismissedKey) return null
+  if (request.status === 'observada') {
+    return {
+      key, tone: 'error',
+      title: `Tu solicitud de rematrícula tiene una observación: ${request.observation_label}`,
+      message: `${request.observation_message} Corregila desde Rematrícula o acercate a Registro.`,
+      link: { to: '/estudiante/rematricula', label: 'Ir a Rematrícula' },
+    }
+  }
+  return {
+    key, tone: 'success',
+    title: `Tu rematrícula ${request.term_code} fue realizada`,
+    message: 'Registro completó tu solicitud. Ya podés ver tu horario en «Mi horario».',
+    link: { to: '/estudiante/horario', label: 'Mi horario' },
+  }
+}
+
+interface NoticeStorage {
+  getItem(key: string): string | null
+  setItem(key: string, value: string): void
+}
+
+/** The dismissed key kept in storage; a missing or blocked storage means nothing was dismissed. */
+export function readDismissedNotice(storage: NoticeStorage | undefined): string | null {
+  try {
+    return storage?.getItem(NOTICE_STORAGE_KEY) ?? null
+  } catch {
+    return null
+  }
+}
+
+export function dismissNotice(storage: NoticeStorage | undefined, key: string): void {
+  try {
+    storage?.setItem(NOTICE_STORAGE_KEY, key)
+  } catch {
+    // Storage full or blocked: the notice just shows again next time.
+  }
+}

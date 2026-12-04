@@ -9,6 +9,7 @@ import { heroDateLabel } from '@/components/student/home/home-state'
 import { HomeSkeleton } from '@/components/student/home/HomeSkeleton'
 import { LinkButton } from '@/components/student/home/LinkButton'
 import { MigrationChecklist } from '@/components/student/home/MigrationChecklist'
+import { RequestNotice } from '@/components/student/home/RequestNotice'
 import { RequestStepper } from '@/components/student/home/RequestStepper'
 import { StatsStrip } from '@/components/student/home/StatsStrip'
 import { TodaySheet } from '@/components/student/home/TodaySheet'
@@ -114,12 +115,7 @@ export function StudentHomePage() {
         )}
       </section>
 
-      {request?.status === 'observada' && (
-        <Alert variant="error" role="alert">
-          <AlertTitle>Tu solicitud de rematrícula tiene una observación: {request.observation_label}</AlertTitle>
-          <AlertDescription>{request.observation_message} Corregila desde Rematrícula o acercate a Registro.</AlertDescription>
-        </Alert>
-      )}
+      <RequestNotice request={request} />
       {request?.status === 'anulada' && (
         <Alert variant="info">
           <AlertTitle>Anulaste tu solicitud de rematrícula.</AlertTitle>

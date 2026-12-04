@@ -5,14 +5,17 @@ from datetime import date
 from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field, model_validator
 from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models.user import User
 from app.services import academic_records_queries as records_queries
-from app.services import migration_documents, reenrollment, reenrollment_electives, reenrollment_payments
+from app.services import (
+    migration_documents, reenrollment, reenrollment_electives, reenrollment_export, reenrollment_payments,
+    reenrollment_receipt_pdf,
+)
 from app.services.payment_portal_report import ReportError
 from app.services.activity_logger import log_activity
 from app.utils.auth import require_admin
@@ -20,6 +23,7 @@ from app.utils.auth import require_admin
 router = APIRouter(prefix="/api/admin/reenrollment", tags=["reenrollment"])
 
 CATEGORY = "reenrollment"
+XLSX_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 MAX_REPORT_BYTES = 10 * 1024 * 1024
 
 
@@ -171,6 +175,46 @@ def list_requests(
 ):
     return reenrollment.inbox(db, window_id=window_id, status=status, semester=semester, group_id=group_id,
                               foreign=foreign, search=search, page=page, page_size=page_size)
+
+
+@router.get("/requests/export.xlsx")
+def export_requests(
+    request: Request,
+    window_id: Optional[int] = None,
+    status: Optional[Literal["pendiente", "realizada", "observada", "anulada"]] = None,
+    semester: Optional[int] = Query(None, ge=1, le=20),
+    group_id: Optional[int] = None,
+    foreign: Optional[bool] = None,
+    search: Optional[str] = Query(None, max_length=120),
+    db: Session = Depends(get_db),
+    admin: User = Depends(require_admin),
+):
+    """Every request matching the inbox filters (no pages) as an Excel file."""
+    window, rows, payments = reenrollment.export_requests(
+        db, window_id=window_id, status=status, semester=semester, group_id=group_id, foreign=foreign, search=search)
+    content = reenrollment_export.requests_workbook(rows, payments)
+    _log(db, request, admin, "export_reenrollment_requests", "Exportó las solicitudes de rematrícula en Excel",
+         {"window_id": window.id if window else None, "rows": len(rows), "status": status, "semester": semester,
+          "group_id": group_id, "foreign": foreign, "search": search})
+    db.commit()
+    return Response(content=content, media_type=XLSX_TYPE, headers={
+        "Content-Disposition": f'attachment; filename="{reenrollment_export.export_filename(window)}"',
+        "X-Content-Type-Options": "nosniff",
+    })
+
+
+@router.get("/requests/{request_id}/receipt.pdf")
+def request_receipt(request_id: int, request: Request, db: Session = Depends(get_db),
+                    admin: User = Depends(require_admin)):
+    found = reenrollment.get_request(db, request_id)
+    content = reenrollment_receipt_pdf.generate_receipt_pdf(found)
+    _log(db, request, admin, "download_reenrollment_receipt", "Descargó el comprobante de una rematrícula",
+         {"request_id": found.id, "student_id": found.student_id})
+    db.commit()
+    return Response(content=content, media_type="application/pdf", headers={
+        "Content-Disposition": f'attachment; filename="{reenrollment_receipt_pdf.receipt_filename(found)}"',
+        "X-Content-Type-Options": "nosniff",
+    })
 
 
 @router.get("/requests/{request_id}")
