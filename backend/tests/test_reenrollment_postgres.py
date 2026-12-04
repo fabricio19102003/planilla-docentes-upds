@@ -22,6 +22,7 @@ from app.services import academic_history_import as importer
 from app.services import reenrollment
 from app.models.user import User
 from tests.test_academic_history_import import _csv, _row
+from tests.test_reenrollment_api import _ready
 
 URL_VARIABLE = "REENROLLMENT_TEST_POSTGRES_URL"
 
@@ -59,8 +60,11 @@ def _seed(Session):
         plan = db.query(CurriculumPlan).one()
         group = AcademicGroup(program_id=plan.program_id, academic_period="I/2027", semester=3, shift="M",
                               code="M-01", expected_size=1)
+        db.add(group)
+        db.flush()
+        _ready(db, group)
         today = reenrollment.bolivia_today()
-        db.add_all([group, ReenrollmentWindow(term_code="I/2027", starts_on=today - timedelta(days=1),
+        db.add_all([ReenrollmentWindow(term_code="I/2027", starts_on=today - timedelta(days=1),
                                               ends_on=today + timedelta(days=1))])
         accounts = [StudentAccount(student_id=s.id, password_hash="x", must_change_password=False, is_active=True,
                                    token_version=0) for s in db.query(Student).order_by(Student.document_number)]
