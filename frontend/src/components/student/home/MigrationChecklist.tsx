@@ -1,44 +1,45 @@
 import { CalendarX2, CircleCheck, FileX2 } from 'lucide-react'
 
 import { Eyebrow, Sheet } from '@/components/student'
-import { pendingLabels, regularizadoBadge, type PendingDocuments } from '@/lib/migrationDocumentsState'
+import { useStudentT } from '@/i18n/student/useStudentLanguage'
+import { formatExpiry, type PendingDocuments } from '@/lib/migrationDocumentsState'
 
 /** Documentos migratorios of a foreign student: a checklist of what is missing or expired, or an all-clear. */
 export function MigrationChecklist({ migration }: { migration: PendingDocuments }) {
-  const badge = regularizadoBadge(migration)
-  if (!migration.applies || !badge) return null
-  const labels = pendingLabels(migration)
+  const t = useStudentT()
+  if (!migration.applies) return null
+  const labels = [...migration.missing, ...migration.expired.map((item) => t('migcheck.expiredOn', { name: item.name, date: formatExpiry(item.expires_on) }))]
 
   return (
     <section aria-labelledby="sph-migracion">
       <Sheet depth={2} padding="md" className="sph-check-sheet" >
         <header className="sph-sheet-head">
           <div className="grid gap-3">
-            <Eyebrow>Estado migratorio</Eyebrow>
-            <h2 id="sph-migracion" className="sp-title">Documentos migratorios</h2>
+            <Eyebrow>{t('migcheck.eyebrow')}</Eyebrow>
+            <h2 id="sph-migracion" className="sp-title">{t('migcheck.title')}</h2>
           </div>
           <span className="sph-pill sp-pop" data-tone={migration.regularizado ? 'ok' : 'bad'}>
-            {migration.regularizado ? <CircleCheck aria-hidden="true" /> : <FileX2 aria-hidden="true" />}{badge.label}
+            {migration.regularizado ? <CircleCheck aria-hidden="true" /> : <FileX2 aria-hidden="true" />}{t(migration.regularizado ? 'migration.badge.ok' : 'migration.badge.pending')}
           </span>
         </header>
         {migration.regularizado ? (
-          <p className="sph-check-ok"><CircleCheck aria-hidden="true" />Tenés todos tus documentos migratorios al día.</p>
+          <p className="sph-check-ok"><CircleCheck aria-hidden="true" />{t('migcheck.ok')}</p>
         ) : (
           <>
-            <p className="sph-sub">Te faltan documentos o alguno está vencido.</p>
-            <ul className="sph-check" aria-label="Documentos pendientes">
+            <p className="sph-sub">{t('migcheck.missing')}</p>
+            <ul className="sph-check" aria-label={t('migcheck.pendingLabel')}>
               {labels.map((label, index) => {
                 const missing = index < migration.missing.length
                 return (
                   <li key={label} className="sph-check-item" data-tone={missing ? 'bad' : 'warn'}>
                     <span aria-hidden="true" className="sph-tile">{missing ? <FileX2 /> : <CalendarX2 />}</span>
                     <span className="sph-check-text">{label}</span>
-                    <span className="sph-pill" data-tone={missing ? 'bad' : 'warn'}>{missing ? 'Falta' : 'Vencido'}</span>
+                    <span className="sph-pill" data-tone={missing ? 'bad' : 'warn'}>{t(missing ? 'migcheck.tagMissing' : 'migcheck.tagExpired')}</span>
                   </li>
                 )
               })}
             </ul>
-            <p className="sph-sub">Presentalos en Registro para poder completar tu rematrícula.</p>
+            <p className="sph-sub">{t('migcheck.bring')}</p>
           </>
         )}
       </Sheet>

@@ -1,6 +1,8 @@
 import { CalendarClock, History, Repeat } from 'lucide-react'
 
-import { itemGroupLabel, itemScheduleLines, type CurriculumItem, type RequestItem } from '@/lib/reenrollmentState'
+import { useStudentT } from '@/i18n/student/useStudentLanguage'
+import type { CurriculumItem, RequestItem } from '@/lib/reenrollmentState'
+import { itemGroupText, itemScheduleText } from '../student-labels'
 
 interface ExtraSubjectProps {
   subject: CurriculumItem
@@ -10,6 +12,7 @@ interface ExtraSubjectProps {
 }
 
 function ExtraSubject({ subject, kind, item }: ExtraSubjectProps) {
+  const t = useStudentT()
   const Icon = kind === 'recursado' ? Repeat : History
   const assigned = Boolean(item?.group)
   return (
@@ -18,16 +21,16 @@ function ExtraSubject({ subject, kind, item }: ExtraSubjectProps) {
         <span aria-hidden="true" className="rm-rec-tile"><Icon /></span>
         <div className="rm-rec-id">
           <h3>{subject.name}</h3>
-          <p>{subject.code && <code>{subject.code}</code>}{subject.code && ' · '}semestre {subject.semester}</p>
+          <p>{subject.code && <code>{subject.code}</code>}{subject.code && ' · '}{t('subject.semester', { n: subject.semester })}</p>
         </div>
         <span className="rm-pill" data-tone={assigned ? 'ok' : 'warn'}>
           <span aria-hidden="true" className="rm-pill-dot" />
-          {item ? (assigned ? itemGroupLabel(item) : 'Grupo por asignar') : 'Registro la inscribe'}
+          {item ? (assigned ? itemGroupText(item, t) : t('extra.pending')) : t('extra.registroEnrolls')}
         </span>
       </div>
       <p className="rm-rec-sched">
         <CalendarClock aria-hidden="true" />
-        {item ? itemScheduleLines(item).join(' · ') : 'Horario por asignar'}
+        {item ? itemScheduleText(item, t).join(' · ') : t('item.scheduleTbd')}
       </p>
     </li>
   )
@@ -41,28 +44,28 @@ interface ExtraSubjectsProps {
 
 /**
  * The recursado and pendiente subjects the student takes besides their semester. Nothing is chosen here: Registro
- * enrolls them, assigns the group and the schedule appears once it does («Horario por asignar» until then).
+ * enrolls them, assigns the group and the schedule appears once it does (the schedule reads as pending until then).
  */
 export function ExtraSubjects({ recursado, pending, items }: ExtraSubjectsProps) {
+  const t = useStudentT()
   const itemOf = (subject: CurriculumItem) => items.find((item) => item.subject_code === subject.code)
   return (
     <div className="rm-extra">
       <p className="rm-extra-intro">
-        No te preocupes: Registro las inscribe y te asigna el grupo y el horario. Cuando estén asignadas
-        vas a ver el detalle acá.
+        {t('extra.intro')}
       </p>
       {recursado.length > 0 && (
         <>
-          <h3 className="rm-extra-title">Materias para recursar</h3>
-          <ul className="rm-recs" aria-label="Materias para recursar">
+          <h3 className="rm-extra-title">{t('extra.recursadoTitle')}</h3>
+          <ul className="rm-recs" aria-label={t('extra.recursadoTitle')}>
             {recursado.map((subject) => <ExtraSubject key={subject.code ?? subject.name} subject={subject} kind="recursado" item={itemOf(subject)} />)}
           </ul>
         </>
       )}
       {pending.length > 0 && (
         <>
-          <h3 className="rm-extra-title">Materias pendientes</h3>
-          <ul className="rm-recs" aria-label="Materias pendientes">
+          <h3 className="rm-extra-title">{t('extra.pendingTitle')}</h3>
+          <ul className="rm-recs" aria-label={t('extra.pendingTitle')}>
             {pending.map((subject) => <ExtraSubject key={subject.code ?? subject.name} subject={subject} kind="pendiente" item={itemOf(subject)} />)}
           </ul>
         </>

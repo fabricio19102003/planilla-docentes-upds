@@ -101,5 +101,5 @@ export function upcomingNote(entries: Pick<ScheduleEntry, 'is_upcoming' | 'effec
 /** Why there is nothing to show, or null when there is something. */
 export function emptyMessage(view: Pick<StudentScheduleView, 'status' | 'entries' | 'unscheduled'>): string | null {
   if (view.entries.length > 0) return null
-  return view.status.message ?? (view.unscheduled.length ? null : 'No tenés clases en el horario publicado.')
+  return view.status.message ?? (view.unscheduled.length ? null : 'No tienes clases en el horario publicado.')
 }

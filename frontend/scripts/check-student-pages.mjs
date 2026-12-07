@@ -3,6 +3,8 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import test from 'node:test'
 
+import { expandMessages } from './check-student-i18n-source.mjs'
+
 import { buildReceipt } from '../src/lib/studentReceipt.ts'
 import { defaultScheduleMode, scheduleViewDays, scheduleViewEmpty } from '../src/lib/studentScheduleView.ts'
 
@@ -10,7 +12,7 @@ import { defaultScheduleMode, scheduleViewDays, scheduleViewEmpty } from '../src
 // Historial and Cursos de verano e invierno (icons, micro-interactions).
 
 const root = resolve(import.meta.dirname, '..')
-const read = (path) => readFileSync(resolve(root, path), 'utf8')
+const read = (path) => expandMessages(readFileSync(resolve(root, path), 'utf8'))
 
 const subject = (code, name) => ({ code, name, semester: 2 })
 const eligibility = (over = {}) => ({
@@ -113,7 +115,7 @@ test('every view is empty with no entries, and each says why', () => {
     assert.deepEqual(scheduleViewDays([], mode, MONDAY_NOON), [])
     assert.ok(scheduleViewEmpty(mode).length > 0)
   }
-  assert.equal(scheduleViewEmpty('today'), 'No tenés clases hoy.')
+  assert.equal(scheduleViewEmpty('today'), 'No tienes clases hoy.')
   assert.equal(scheduleViewEmpty('upcoming'), 'No hay un horario próximo publicado.')
   assert.deepEqual(scheduleViewDays([entry({ weekday: 'tuesday' })], 'today', MONDAY_NOON), [])
   assert.deepEqual(scheduleViewDays([entry()], 'upcoming', MONDAY_NOON), [])

@@ -3,6 +3,8 @@ import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import test from 'node:test'
 
+import { expandMessages } from './check-student-i18n-source.mjs'
+
 import {
   clampPercent,
   formatFigure,
@@ -17,7 +19,7 @@ import {
 // the type scale, sheet depth tiers, glass sheets and the accessible primitives built on them.
 
 const root = resolve(import.meta.dirname, '..')
-const read = (path) => readFileSync(resolve(root, path), 'utf8')
+const read = (path) => expandMessages(readFileSync(resolve(root, path), 'utf8'))
 const css = read('src/index.css')
 const cssNoComments = css.replace(/\/\*[\s\S]*?\*\//g, '')
 const main = read('src/main.tsx')

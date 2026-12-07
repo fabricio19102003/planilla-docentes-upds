@@ -3,6 +3,7 @@ import { useEffect, useRef } from 'react'
 
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
+import { useStudentT } from '@/i18n/student/useStudentLanguage'
 import { sentNotice, type SubmitKind } from './reenrollment-view'
 
 /**
@@ -11,7 +12,8 @@ import { sentNotice, type SubmitKind } from './reenrollment-view'
  */
 export function SentNotice({ kind, onDismiss }: { kind: SubmitKind; onDismiss: () => void }) {
   const ref = useRef<HTMLDivElement>(null)
-  const notice = sentNotice(kind)
+  const t = useStudentT()
+  const notice = sentNotice(kind, t)
   useEffect(() => {
     ref.current?.scrollIntoView?.({ behavior: 'smooth', block: 'center' })
   }, [kind])
@@ -21,7 +23,7 @@ export function SentNotice({ kind, onDismiss }: { kind: SubmitKind; onDismiss: (
         <CheckCircle2 aria-hidden="true" />
         <AlertTitle>{notice.title}</AlertTitle>
         <AlertDescription>{notice.body}</AlertDescription>
-        <Button type="button" variant="ghost" size="sm" className="rm-sent-close" onClick={onDismiss} aria-label="Cerrar aviso">
+        <Button type="button" variant="ghost" size="sm" className="rm-sent-close" onClick={onDismiss} aria-label={t('notice.close')}>
           <X aria-hidden="true" />
         </Button>
       </Alert>

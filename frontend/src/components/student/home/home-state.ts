@@ -1,9 +1,11 @@
 // Pure rules behind the editorial Inicio of the student portal. No React and no alias imports, so they run under node --test.
 
+import { tEs, type MessageKey, type Translate } from '../../../i18n/student/core.ts'
+
 export type RequestStatusValue = 'pendiente' | 'realizada' | 'observada' | 'anulada'
 
-/** Steps of the glass request stepper, in order. */
-export const REQUEST_STEPS = ['Enviada', 'En revisión', 'Realizada'] as const
+/** Dictionary keys of the steps of the glass request stepper, in order. */
+export const REQUEST_STEPS = ['stepper.sent', 'stepper.review', 'stepper.done'] as const satisfies readonly MessageKey[]
 
 export interface RequestFlow {
   /** Index of the current step; REQUEST_STEPS.length means every step is done. */
@@ -30,17 +32,16 @@ interface RequestNoteDetails {
 }
 
 /** The line under each step of the stepper. */
-export function requestStepNotes(status: RequestStatusValue | null | undefined, details: RequestNoteDetails = {}): string[] {
-  if (!status) {
-    return ['Todavía no la enviaste', 'Registro la revisa cuando la recibe', details.closesOn ? `Abierta hasta el ${details.closesOn}` : 'Se confirma al aprobarla']
-  }
-  const sent = details.submittedOn ? `Enviada el ${details.submittedOn}` : 'Ya la enviaste'
+export function requestStepNotes(status: RequestStatusValue | null | undefined, details: RequestNoteDetails = {}, t: Translate = tEs): string[] {
+  const lastOpen = details.closesOn ? t('note.openUntil', { date: details.closesOn }) : t('note.confirmedOnApproval')
+  if (!status) return [t('note.notSent'), t('note.reviewsOnReceipt'), lastOpen]
+  const sent = details.submittedOn ? t('note.sentOn', { date: details.submittedOn }) : t('note.alreadySent')
   if (status === 'observada') {
-    return [sent, details.observationLabel ? `Observada: ${details.observationLabel}` : 'Tiene una observación de Registro', 'Corregila para que se pueda aprobar']
+    return [sent, details.observationLabel ? t('note.observed', { label: details.observationLabel }) : t('note.hasObservation'), t('note.fixIt')]
   }
-  if (status === 'anulada') return ['Anulaste tu solicitud', 'Registro la revisa cuando la recibe', details.closesOn ? `Abierta hasta el ${details.closesOn}` : 'Se confirma al aprobarla']
-  if (status === 'realizada') return [sent, 'Registro ya la revisó', details.handledOn ? `Realizada el ${details.handledOn}` : 'Realizada']
-  return [sent, 'Registro la está revisando', 'Se confirma al aprobarla']
+  if (status === 'anulada') return [t('note.cancelledYou'), t('note.reviewsOnReceipt'), lastOpen]
+  if (status === 'realizada') return [sent, t('note.reviewed'), details.handledOn ? t('note.doneOn', { date: details.handledOn }) : t('note.done')]
+  return [sent, t('note.reviewing'), t('note.confirmedOnApproval')]
 }
 
 export type CareerState = 'done' | 'retake' | 'current' | 'next' | 'pending'
@@ -67,23 +68,23 @@ interface CareerInput {
 }
 
 /** One node per semester: done before the current one, then current, next and pending. */
-export function careerSemesters({ primary, target, retake }: CareerInput): CareerSemester[] {
+export function careerSemesters({ primary, target, retake }: CareerInput, t: Translate = tEs): CareerSemester[] {
   const current = primary ?? (target ? target - 1 : null)
   const total = Math.max(DEFAULT_SEMESTERS, primary ?? 0, target ?? 0)
   return Array.from({ length: total }, (_, index) => {
     const semester = index + 1
     if (current !== null && semester === current) {
-      return { semester, state: 'current', label: 'Ahora', tip: `Estás aquí: semestre ${semester}.` }
+      return { semester, state: 'current', label: t('career.now'), tip: t('career.tip.current', { n: semester }) }
     }
     if (target !== null && semester === target) {
-      return { semester, state: 'next', label: 'Próximo', tip: `Te corresponde cursar el semestre ${semester}.` }
+      return { semester, state: 'next', label: t('career.next'), tip: t('career.tip.target', { n: semester }) }
     }
     if (current !== null && semester < current) {
       return retake.includes(semester)
-        ? { semester, state: 'retake', label: `Sem ${semester}`, tip: `Semestre ${semester} · tenés materias por recursar.` }
-        : { semester, state: 'done', label: `Sem ${semester}`, tip: `Semestre ${semester} · completo.` }
+        ? { semester, state: 'retake', label: t('career.sem', { n: semester }), tip: t('career.tip.retake', { n: semester }) }
+        : { semester, state: 'done', label: t('career.sem', { n: semester }), tip: t('career.tip.done', { n: semester }) }
     }
-    return { semester, state: 'pending', label: `Sem ${semester}`, tip: `Semestre ${semester} · todavía no cursado.` }
+    return { semester, state: 'pending', label: t('career.sem', { n: semester }), tip: t('career.tip.pending', { n: semester }) }
   })
 }
 
@@ -99,8 +100,8 @@ const toMinutes = (time: string) => {
 }
 
 /** The big figure of the "Hoy" sheet: minutes, or whole hours plus the rest. */
-export function countdownParts({ state, minutes }: { state: 'in_progress' | 'upcoming'; minutes: number }): { value: number; unit: string; caption: string } {
-  const caption = state === 'in_progress' ? 'para que termine' : 'para que empiece'
+export function countdownParts({ state, minutes }: { state: 'in_progress' | 'upcoming'; minutes: number }, t: Translate = tEs): { value: number; unit: string; caption: string } {
+  const caption = t(state === 'in_progress' ? 'countdown.untilEnd' : 'countdown.untilStart')
   if (minutes < 60) return { value: minutes, unit: 'min', caption }
   const rest = minutes % 60
   return { value: Math.floor(minutes / 60), unit: rest === 0 ? 'h' : `h ${rest} min`, caption }
@@ -114,17 +115,17 @@ export function classProgress({ entry, state, minutes }: { entry: { start_time: 
   return Math.min(100, Math.max(0, Math.round(((duration - minutes) / duration) * 100)))
 }
 
-/** What each figure of the stats strip means, shown by its InfoTip. */
+/** Dictionary keys of what each figure of the stats strip means, shown by its InfoTip. */
 export const STAT_TIPS = {
-  promedio: 'Promedio de las notas finales de las materias aprobadas y reprobadas de todo tu historial.',
-  avance: 'Porcentaje de las materias de tu historial que ya aprobaste. Se actualiza cuando Registro carga tus notas.',
-  aprobadas: 'Materias distintas que aprobaste al menos una vez, sobre el total de materias de tu historial.',
-  cuota: 'Cuota mensual con tu beca aplicada, por la cantidad de cuotas del período. Son montos informativos; el pago se realiza en caja.',
-} as const
+  promedio: 'stat.tip.promedio',
+  avance: 'stat.tip.avance',
+  aprobadas: 'stat.tip.aprobadas',
+  cuota: 'stat.tip.cuota',
+} as const satisfies Record<string, MessageKey>
 
 /** "Viernes 20 de noviembre" in Bolivia time, for the eyebrow of the hero. */
-export function heroDateLabel(now: Date): string {
-  const label = new Intl.DateTimeFormat('es-BO', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'America/La_Paz' }).format(now)
+export function heroDateLabel(now: Date, locale = 'es-BO'): string {
+  const label = new Intl.DateTimeFormat(locale, { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'America/La_Paz' }).format(now)
   return label.charAt(0).toUpperCase() + label.slice(1)
 }
 
@@ -157,22 +158,22 @@ export function requestNoticeKey(request: Pick<NoticeRequest, 'id' | 'status' | 
 }
 
 /** The notice for an observed or done request, or null when there is none or this exact one was dismissed. */
-export function requestNotice(request: NoticeRequest | null | undefined, dismissedKey: string | null): RequestNotice | null {
+export function requestNotice(request: NoticeRequest | null | undefined, dismissedKey: string | null, t: Translate = tEs): RequestNotice | null {
   const key = requestNoticeKey(request)
   if (!request || key === null || key === dismissedKey) return null
   if (request.status === 'observada') {
     return {
       key, tone: 'error',
-      title: `Tu solicitud de rematrícula tiene una observación: ${request.observation_label}`,
-      message: `${request.observation_message} Corregila desde Rematrícula o acercate a Registro.`,
-      link: { to: '/estudiante/rematricula', label: 'Ir a Rematrícula' },
+      title: t('notice.observedTitle', { label: request.observation_label ?? '' }),
+      message: t('notice.observedMessage', { message: request.observation_message ?? '' }).trim(),
+      link: { to: '/estudiante/rematricula', label: t('notice.goReenroll') },
     }
   }
   return {
     key, tone: 'success',
-    title: `Tu rematrícula ${request.term_code} fue realizada`,
-    message: 'Registro completó tu solicitud. Ya podés ver tu horario en «Mi horario».',
-    link: { to: '/estudiante/horario', label: 'Mi horario' },
+    title: t('notice.doneTitle', { term: request.term_code }),
+    message: t('notice.doneMessage'),
+    link: { to: '/estudiante/horario', label: t('nav.schedule') },
   }
 }
 

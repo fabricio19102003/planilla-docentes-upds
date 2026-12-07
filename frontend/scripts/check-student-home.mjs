@@ -3,6 +3,8 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import test from 'node:test'
 
+import { expandMessages } from './check-student-i18n-source.mjs'
+
 import {
   boliviaClock,
   countdownLabel,
@@ -15,7 +17,7 @@ import {
 // Bolivia is UTC-4 all year, so 12:00Z is 08:00 in La Paz.
 
 const root = resolve(import.meta.dirname, '..')
-const read = (path) => readFileSync(resolve(root, path), 'utf8')
+const read = (path) => expandMessages(readFileSync(resolve(root, path), 'utf8'))
 
 const entry = (over = {}) => ({
   source: 'grupo', subject_code: 'MED 100', subject_name: 'Anatomía', group_code: 'M-01',
@@ -162,7 +164,7 @@ test('Inicio shows the Rematrícula request, the four stats, the Hoy and career 
   assert.match(page, /GraduationCap|Award|ClipboardCheck/)
   for (const [text, file] of [
     ['Montos informativos; el pago se realiza en caja.', 'StatsStrip.tsx'],
-    ['No tenés clases hoy', 'TodaySheet.tsx'],
+    ['No tienes clases hoy', 'TodaySheet.tsx'],
     ['Ver mi horario', 'TodaySheet.tsx'],
     ['Ver historial', 'CareerSheet.tsx'],
   ]) assert.ok(home(file).includes(text), `${file} keeps "${text}"`)

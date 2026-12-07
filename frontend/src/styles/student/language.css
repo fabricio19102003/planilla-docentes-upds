@@ -1,0 +1,87 @@
+/*
+ * Student language switch: a two-state radio pill (Spain flag = Español, Brazil flag = Português).
+ * It sits on the brand band and on the brand background of the access pages, so it reads from the band colors
+ * (--brand-foreground over --brand) and follows the light and dark themes through those tokens.
+ */
+@layer components {
+  .sp-lang {
+    display: inline-flex;
+    flex: none;
+    gap: 0.125rem;
+    padding: 0.1875rem;
+    border-radius: 9999px;
+    border: 1px solid color-mix(in oklab, var(--brand-foreground) 30%, transparent);
+    background: color-mix(in oklab, var(--brand-foreground) 10%, transparent);
+    color: var(--brand-foreground);
+  }
+
+  .sp-lang-opt {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.375rem;
+    min-width: 2.5rem;
+    min-height: 2.5rem;
+    padding: 0 0.5rem;
+    border-radius: 9999px;
+    color: inherit;
+    font-size: 0.8125rem;
+    font-weight: 800;
+    opacity: 0.78;
+    transition: background-color 0.25s var(--sp-ease), opacity 0.25s var(--sp-ease), transform 0.2s var(--sp-ease);
+  }
+
+  .sp-lang-opt:hover {
+    opacity: 1;
+    background: color-mix(in oklab, var(--brand-foreground) 14%, transparent);
+  }
+
+  .sp-lang-opt[aria-checked='true'] {
+    opacity: 1;
+    background: var(--brand-foreground);
+    color: var(--brand);
+  }
+
+  .sp-lang-opt:active {
+    transform: scale(0.95);
+  }
+
+  .sp-lang-opt:focus-visible {
+    outline: 2px solid var(--student-accent-on-band);
+    outline-offset: 2px;
+  }
+
+  .sp-lang-flag {
+    width: 1.5rem;
+    height: 1rem;
+    flex: none;
+    border-radius: 0.1875rem;
+    box-shadow: 0 0 0 1px color-mix(in oklab, currentColor 28%, transparent);
+  }
+
+  .sp-lang-text {
+    display: none;
+  }
+
+  @media (min-width: 64rem) {
+    .sp-lang-text {
+      display: inline;
+    }
+  }
+
+  /* On the access pages the switch floats at the top end of the screen. */
+  .sa-lang {
+    position: absolute;
+    top: 1rem;
+    inset-inline-end: 1rem;
+    z-index: 1;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .sp-lang-opt,
+    .sp-lang-opt:active {
+      transition: none;
+      transform: none;
+    }
+  }
+}

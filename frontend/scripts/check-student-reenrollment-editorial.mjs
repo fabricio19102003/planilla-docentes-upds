@@ -3,6 +3,8 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { resolve } from 'node:path'
 import test from 'node:test'
 
+import { expandMessages } from './check-student-i18n-source.mjs'
+
 import {
   RECURSADO_CHARGED_MAX,
   canCancelRequest,
@@ -26,7 +28,7 @@ import { buildReceipt } from '../src/lib/studentReceipt.ts'
 // custom combobox, subject chips, summary sheet with the receipt and a sticky glass submit bar.
 
 const root = resolve(import.meta.dirname, '..')
-const read = (path) => readFileSync(resolve(root, path), 'utf8')
+const read = (path) => expandMessages(readFileSync(resolve(root, path), 'utf8'))
 const page = read('src/pages/student/StudentReenrollmentPage.tsx')
 const css = existsSync(resolve(root, 'src/styles/student/reenrollment.css')) ? read('src/styles/student/reenrollment.css') : ''
 const dir = resolve(root, 'src/components/student/reenrollment')
@@ -107,9 +109,9 @@ test('the extra subjects section says Registro enrolls and schedules them and sh
   assert.ok(page.includes('Materias que vas a cursar además de tu semestre'))
   const extra = read('src/components/student/reenrollment/ExtraSubjects.tsx')
   assert.match(extra, /Registro las inscribe y te asigna el grupo y el horario/)
-  assert.match(extra, /Cuando estén asignadas\s+vas a ver el detalle acá/)
+  assert.match(extra, /Cuando estén asignadas verás el detalle aquí/)
   assert.ok(extra.includes('Horario por asignar'))
-  assert.match(extra, /itemScheduleLines\(/)
+  assert.match(extra, /itemScheduleText\(/)
 })
 
 test('group cards are keyboard radios with a turno icon, a seats meter and the selected state', () => {
@@ -153,15 +155,15 @@ test('the page keeps its guards: one PageHeader h1, Skeleton, Alerts, key string
   assert.match(page, /import \{ Skeleton \} from '@\/components\/ui\/skeleton'/)
   assert.match(page, /<Skeleton\b/)
   assert.match(page, /import \{[^}]*\bAlert\b[^}]*\} from '@\/components\/ui\/alert'/)
-  for (const text of ['No se pudo cargar la rematrícula.', 'No encontramos tu historial académico; acercate a Registro.',
+  for (const text of ['No se pudo cargar la rematrícula.', 'No encontramos tu historial académico; acércate a Registro.',
     'No se pudo enviar tu solicitud.', 'Guardar cambios', 'Enviar solicitud', 'Materias para recursar', 'Materias pendientes',
     'Materias que vas a cursar además de tu semestre',
-    'Antes de que Registro complete tu rematrícula tenés que haber pagado el recursado en caja.',
+    'Antes de que Registro complete tu rematrícula debes haber pagado el recursado en caja.',
     'No tienen costo de recursado.']) {
     assert.ok(ui.includes(text), `keeps "${text}"`)
   }
   assert.match(page, /buildSubmission\(mainGroup\)/)
-  assert.match(page, /submissionProblem\(view, mainGroup\)/)
+  assert.match(page, /submissionProblem\(view, mainGroup, t\)/)
   assert.match(page, /buildReceipt\(/)
 })
 
@@ -293,7 +295,7 @@ test('the next-action panel says the situation and the one next step for every c
   assert.equal(observed.tone, 'error')
   assert.equal(observed.title, 'Registro observó tu solicitud: Pago pendiente.')
   assert.match(observed.body, /Falta la cuota 2\./)
-  assert.match(observed.body, /corregí lo indicado y reenviá/i)
+  assert.match(observed.body, /corrige lo indicado y reenvía/i)
   assert.match(nextAction({ ...base, window: closed, request: { status: 'observada', observation_label: 'Otro', observation_message: 'x' } }).body, /Registro/)
   const done = nextAction({ ...base, window: open, request: { status: 'realizada' } })
   assert.equal(done.title, 'Tu rematrícula fue realizada por Registro.')
@@ -310,7 +312,7 @@ test('the sent notice says it reached Registro and what happens next, for a new 
   assert.equal(submitKind({ status: 'pendiente' }), 'guardada')
   assert.equal(submitKind({ status: 'observada' }), 'guardada')
   const sent = sentNotice('enviada')
-  assert.equal(sent.title, 'Solicitud enviada. Registro la va a revisar y vas a ver el estado acá.')
+  assert.equal(sent.title, 'Solicitud enviada. Registro la va a revisar y verás el estado aquí.')
   assert.match(sent.body, /Registro/)
   assert.match(sent.body, /esta página/)
   const saved = sentNotice('guardada')
@@ -366,7 +368,7 @@ test('what was paid per plantilla lives in the payment card only; the amounts su
 
 test('the page mounts the migration document card for foreign students and tells the submit bar why it is disabled', () => {
   assert.match(read('src/components/student/reenrollment/EnablementTracker.tsx'), /<MigrationSubmissionCard\b/)
-  assert.match(page, /submissionProblem\(view, mainGroup\)/)
+  assert.match(page, /submissionProblem\(view, mainGroup, t\)/)
 })
 
 // student-portal-polish S3: the enablement tracker (migration document, payment, request) in order.

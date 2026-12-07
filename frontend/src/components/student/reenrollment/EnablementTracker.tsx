@@ -3,6 +3,7 @@ import type { CSSProperties, ReactNode } from 'react'
 
 import { MigrationSubmissionCard } from '@/components/student/migration/MigrationSubmissionCard'
 import { Sheet } from '@/components/student'
+import { useStudentT } from '@/i18n/student/useStudentLanguage'
 import type { PaymentSummary } from '@/lib/reenrollmentState'
 import '@/styles/student/gates.css'
 import { PaymentStatusCard } from './PaymentStatusCard'
@@ -26,9 +27,10 @@ function stepAction(step: EnablementStep, payment: PaymentSummary | undefined): 
 
 /** The three steps to rematricularse in order: each one says its state, why it is locked and what to do next; the current one holds its action. */
 export function EnablementTracker({ enablement, payment }: EnablementTrackerProps) {
+  const t = useStudentT()
   const currentKey = enablement.steps.find((step) => step.state === 'current')?.key
   return (
-    <ol className="gt-track" aria-label="Pasos para tu rematrícula">
+    <ol className="gt-track" aria-label={t('tracker.label')}>
       {enablement.steps.map((step, index) => {
         const action = stepAction(step, payment)
         return (
@@ -55,11 +57,12 @@ export function EnablementTracker({ enablement, payment }: EnablementTrackerProp
 
 /** Stands where the group selection would be while a previous step is missing, and says why. */
 export function RequestLockedNotice({ step }: { step: EnablementStep }) {
+  const t = useStudentT()
   return (
     <Sheet depth={1} padding="md" className="gt-locked">
       <span aria-hidden="true" className="gt-locked-icon"><Lock /></span>
       <div>
-        <h2 className="gt-locked-title">Todavía no podés elegir tu grupo</h2>
+        <h2 className="gt-locked-title">{t('tracker.lockedTitle')}</h2>
         <p className="gt-locked-text">{step.text}</p>
       </div>
     </Sheet>

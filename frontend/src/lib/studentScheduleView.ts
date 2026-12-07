@@ -6,8 +6,8 @@ import { groupByWeekday, weekdayLabel, type ScheduleDay, type ScheduleEntry } fr
 export type ScheduleViewMode = 'today' | 'week' | 'upcoming'
 
 const EMPTY_MESSAGES: Record<ScheduleViewMode, string> = {
-  today: 'No tenés clases hoy.',
-  week: 'No tenés clases en el horario publicado.',
+  today: 'No tienes clases hoy.',
+  week: 'No tienes clases en el horario publicado.',
   upcoming: 'No hay un horario próximo publicado.',
 }
 

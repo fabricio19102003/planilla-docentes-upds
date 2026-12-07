@@ -1,5 +1,6 @@
 /** Pure summary of a student's academic history for the student portal. */
 
+import { tEs, type MessageKey, type Translate } from '../i18n/student/core.ts'
 import { termAverage, type RecordStatus, type StudentDetail } from './academicRecordsState.ts'
 
 export type RecordOutcome = 'approved' | 'failed' | 'withdrawn' | 'pending'
@@ -53,12 +54,12 @@ export interface StudentHistoryPayload {
   period_average: PeriodAverage | null
 }
 
-const SEMESTER_WORDS = ['Primer', 'Segundo', 'Tercer', 'Cuarto', 'Quinto', 'Sexto', 'Séptimo', 'Octavo', 'Noveno', 'Décimo']
+const MAX_ORDINAL_SEMESTER = 10
 
 /** «Quinto semestre»; beyond the tenth (or an odd value) it falls back to «Semestre 11». */
-export function semesterLabel(semester: number): string {
-  const word = Number.isInteger(semester) ? SEMESTER_WORDS[semester - 1] : undefined
-  return word ? `${word} semestre` : `Semestre ${semester}`
+export function semesterLabel(semester: number, t: Translate = tEs): string {
+  if (Number.isInteger(semester) && semester >= 1 && semester <= MAX_ORDINAL_SEMESTER) return t(`semester.${semester}` as MessageKey)
+  return t('semester.n', { n: semester })
 }
 
 /** Average with the es-BO decimal comma and only the decimals it has: 78.4 -> «78,4». */
@@ -66,10 +67,10 @@ export function formatAverage(average: number): string {
   return String(average).replace('.', ',')
 }
 
-export function periodAverageLabel(termCode: string): string {
-  return `Promedio del período ${termCode}`
+export function periodAverageLabel(termCode: string, t: Translate = tEs): string {
+  return t('history.avg.labelOf', { term: termCode })
 }
 
-export function periodAverageText(period: PeriodAverage): string {
-  return `${periodAverageLabel(period.term_code)}: ${formatAverage(period.average)}`
+export function periodAverageText(period: PeriodAverage, t: Translate = tEs): string {
+  return `${periodAverageLabel(period.term_code, t)}: ${formatAverage(period.average)}`
 }

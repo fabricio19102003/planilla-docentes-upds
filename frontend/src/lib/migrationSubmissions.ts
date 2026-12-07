@@ -1,4 +1,5 @@
 // Pure helpers for the migration documents foreign students upload and Registro reviews.
+import { tEs, type MessageKey, type Translate } from '../i18n/student/core.ts'
 import { formatExpiry } from './migrationDocumentsState.ts'
 
 export type SubmissionAlternative = 'visto_fronterizo' | 'documento_mercosur' | 'constancia_tramite'
@@ -31,12 +32,15 @@ export const ACCEPT = '.pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,ima
 export const MIN_REASON_LENGTH = 5
 export const MAX_REASON_LENGTH = 500
 
+// i18n-staff-start: the staff screens keep these Spanish labels; the student portal uses the dictionary (alternativeLabel).
 export const ALTERNATIVE_LABELS: Record<SubmissionAlternative, string> = {
   visto_fronterizo: 'Tarjeta vecinal fronteriza (visto fronterizo)',
   documento_mercosur: 'Residencia MERCOSUR (documento MERCOSUR)',
   constancia_tramite:
     'Hoja de entrada a trámite (constancia de inicio del trámite de visto fronterizo o residencia MERCOSUR)',
 }
+
+// i18n-staff-end
 
 export const ALTERNATIVES = Object.keys(ALTERNATIVE_LABELS) as SubmissionAlternative[]
 
@@ -46,14 +50,21 @@ export function formatSize(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1).replace('.0', '')} MB`
 }
 
-/** First problem with the chosen file in Spanish (student voseo), or null when it can be uploaded. */
-export function fileProblem(file: { size: number; type: string } | null): string | null {
-  if (!file) return 'Elegí un archivo para subir.'
-  if (file.size === 0) return 'El archivo está vacío.'
-  if (file.size > MAX_FILE_BYTES) return `El archivo pesa ${formatSize(file.size)}; el máximo es ${formatSize(MAX_FILE_BYTES)}.`
-  if (!(ALLOWED_TYPES as readonly string[]).includes(file.type)) return 'Subí un PDF o una foto JPG, PNG o WebP.'
+/** First problem with the chosen file, in the student's language, or null when it can be uploaded. */
+export function fileProblem(file: { size: number; type: string } | null, t: Translate = tEs): string | null {
+  if (!file) return t('mig.file.pick')
+  if (file.size === 0) return t('mig.file.empty')
+  if (file.size > MAX_FILE_BYTES) return t('mig.file.tooBig', { size: formatSize(file.size), max: formatSize(MAX_FILE_BYTES) })
+  if (!(ALLOWED_TYPES as readonly string[]).includes(file.type)) return t('mig.file.type')
   return null
 }
+
+/** Student label of an alternative («Tarjeta vecinal fronteriza (visto fronterizo)»). */
+export function alternativeLabel(alternative: SubmissionAlternative, t: Translate = tEs): string {
+  return t(`mig.alt.${alternative}.label`)
+}
+
+// i18n-staff-start: staff-facing status copy (submissionBadge and staffStatusText stay in Spanish).
 
 const STATUS_BADGES = {
   en_revision: { label: 'En revisión', variant: 'warning' },
@@ -65,16 +76,18 @@ export function submissionBadge(status: SubmissionStatus) {
   return STATUS_BADGES[status]
 }
 
+// i18n-staff-end
+
 /** What the student reads under the status: expiry of an approval, the reason of a rejection. */
-export function studentStatusText(item: Pick<MigrationSubmission, 'status' | 'expires_on' | 'rejection_reason'>): string {
-  if (item.status === 'en_revision') return 'En revisión: Registro lo revisa y te avisamos acá.'
+export function studentStatusText(item: Pick<MigrationSubmission, 'status' | 'expires_on' | 'rejection_reason'>, t: Translate = tEs): string {
+  if (item.status === 'en_revision') return t('mig.status.review')
   if (item.status === 'aprobado') {
-    return item.expires_on ? `Aprobado (vence ${formatExpiry(item.expires_on)})` : 'Aprobado'
+    return item.expires_on ? t('mig.status.approvedExp', { date: formatExpiry(item.expires_on) }) : t('mig.status.approved')
   }
-  return `Rechazado: ${item.rejection_reason ?? 'sin motivo'}. Volvé a subir el documento.`
+  return t('mig.status.rejected', { reason: item.rejection_reason ?? t('enab.mig.noReason') })
 }
 
-/** Staff-side summary of the approval. */
+// i18n-staff-start: staff-side summary of the approval.
 export function staffStatusText(item: Pick<MigrationSubmission, 'status' | 'expires_on' | 'rejection_reason'>): string {
   if (item.status === 'aprobado') return item.expires_on ? `Aprobado, vence ${formatExpiry(item.expires_on)}` : 'Aprobado, sin vencimiento'
   if (item.status === 'rechazado') return `Rechazado: ${item.rejection_reason ?? 'sin motivo'}`
@@ -88,6 +101,8 @@ export function reasonProblem(reason: string): string | null {
   return null
 }
 
+// i18n-staff-end
+
 /** The student can upload when no document is waiting for review and none is approved. */
 export function canUpload(items: Pick<MigrationSubmission, 'status'>[]): boolean {
   return !items.some((item) => item.status === 'en_revision')
@@ -99,23 +114,11 @@ export function hasApproved(items: Pick<MigrationSubmission, 'status' | 'expires
 
 export type AlternativeIcon = 'id-card' | 'passport' | 'file-clock'
 
-/** The selectable card of each alternative: short title, what it is and its icon (mapped to a lucide icon by the UI). */
-export const ALTERNATIVE_CARDS: Record<SubmissionAlternative, { title: string; description: string; icon: AlternativeIcon }> = {
-  visto_fronterizo: {
-    title: 'Tarjeta vecinal fronteriza',
-    description: 'El visto fronterizo que te dieron en migración.',
-    icon: 'id-card',
-  },
-  documento_mercosur: {
-    title: 'Residencia MERCOSUR',
-    description: 'Tu documento de residencia MERCOSUR vigente.',
-    icon: 'passport',
-  },
-  constancia_tramite: {
-    title: 'Hoja de entrada a trámite',
-    description: 'La constancia de que iniciaste el trámite del visto fronterizo o de la residencia MERCOSUR.',
-    icon: 'file-clock',
-  },
+/** The selectable card of each alternative: dictionary keys of its title and description, and its icon (mapped to a lucide icon by the UI). */
+export const ALTERNATIVE_CARDS: Record<SubmissionAlternative, { title: MessageKey; description: MessageKey; icon: AlternativeIcon }> = {
+  visto_fronterizo: { title: 'mig.alt.visto_fronterizo.title', description: 'mig.alt.visto_fronterizo.description', icon: 'id-card' },
+  documento_mercosur: { title: 'mig.alt.documento_mercosur.title', description: 'mig.alt.documento_mercosur.description', icon: 'passport' },
+  constancia_tramite: { title: 'mig.alt.constancia_tramite.title', description: 'mig.alt.constancia_tramite.description', icon: 'file-clock' },
 }
 
 /** Whole percent (0-100) of an upload; null while the total is unknown. */
@@ -133,13 +136,13 @@ export function fileKind(type: string): FileKind {
 
 const TYPE_LABELS: Record<string, string> = { 'application/pdf': 'PDF', 'image/jpeg': 'JPG', 'image/png': 'PNG', 'image/webp': 'WebP' }
 
-export function fileTypeLabel(type: string): string {
-  return TYPE_LABELS[type] ?? 'Archivo'
+export function fileTypeLabel(type: string, t: Translate = tEs): string {
+  return TYPE_LABELS[type] ?? t('mig.fileKind.other')
 }
 
 /** One document per upload: dropping several files asks for one at a time. */
-export function dropProblem(count: number): string | null {
-  return count > 1 ? 'Subí un solo archivo a la vez.' : null
+export function dropProblem(count: number, t: Translate = tEs): string | null {
+  return count > 1 ? t('mig.drop.one') : null
 }
 
 export type TimelineTone = 'ok' | 'warn' | 'bad'
@@ -156,14 +159,14 @@ export interface TimelineEntry {
 const TIMELINE_TONES: Record<SubmissionStatus, TimelineTone> = { en_revision: 'warn', aprobado: 'ok', rechazado: 'bad' }
 
 /** The student's submissions newest first, each with its tone and the text of its status. */
-export function submissionTimeline(items: MigrationSubmission[]): TimelineEntry[] {
+export function submissionTimeline(items: MigrationSubmission[], t: Translate = tEs): TimelineEntry[] {
   const sorted = [...items].sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id - a.id)
   const canRetry = canUpload(items)
   return sorted.map((item, index) => ({
     item,
     tone: TIMELINE_TONES[item.status],
-    title: STATUS_BADGES[item.status].label,
-    text: studentStatusText(item),
+    title: t(`mig.badge.${item.status}`),
+    text: studentStatusText(item, t),
     retry: canRetry && index === 0 && item.status === 'rechazado',
   }))
 }

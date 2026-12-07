@@ -4,10 +4,12 @@ import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import test from 'node:test'
 
+import { expandMessages } from './check-student-i18n-source.mjs'
+
 // S1-S3 (T8): Cursos de verano e invierno, Login and Cambiar contraseña in the editorial language of artboard 03.
 
 const root = resolve(import.meta.dirname, '..')
-const read = (path) => readFileSync(resolve(root, path), 'utf8')
+const read = (path) => expandMessages(readFileSync(resolve(root, path), 'utf8'))
 
 const { seasonTone, seatsMeter, statusTone, enrollBlockReason } = await import('../src/components/student/courses/course-season.ts')
 const { passwordRules, passwordStrength, eyeLabel } = await import('../src/components/student/access/student-access.ts')
@@ -97,7 +99,7 @@ test('S1: Cursos has no divide-y lists and renders its sheets, meter, figure and
 test('S3: Cursos keeps one PageHeader h1, the section titles and the confirmation', () => {
   const page = read('src/pages/student/StudentIntensivePage.tsx')
   assert.equal((page.match(/<PageHeader as="h1"/g) ?? []).length, 1)
-  for (const text of ['Cursos de verano e invierno', 'Mis inscripciones', 'Cursos disponibles para vos']) assert.ok(page.includes(text), text)
+  for (const text of ['Cursos de verano e invierno', 'Mis inscripciones', 'Cursos disponibles para ti']) assert.ok(page.includes(text), text)
   assert.match(page, /<ConfirmAlertDialog\b/)
   assert.match(page, /<EmptyState\b[^>]*icon=\{/)
   assert.match(page, /<Skeleton\b/)
@@ -158,7 +160,7 @@ test('S3: the API calls, redirects and error messages of the access pages are ke
   const login = read('src/pages/student/StudentLoginPage.tsx')
   assert.match(login, /useStudentLogin\(\)/)
   assert.ok(login.includes("navigate(session.must_change_password ? '/estudiante/cambiar-clave' : '/estudiante', { replace: true })"))
-  assert.ok(login.includes("'No se pudo iniciar sesión. Intentá de nuevo.'"))
+  assert.ok(login.includes("'No se pudo iniciar sesión. Inténtalo de nuevo.'"))
   assert.ok(login.includes('document_number: documentNumber.trim()'))
   const change = read('src/pages/student/StudentChangePasswordPage.tsx')
   assert.ok(change.includes('useStudentChangePassword()') && change.includes('useStudentMe()'))

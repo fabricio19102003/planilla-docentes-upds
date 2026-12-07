@@ -1,6 +1,7 @@
 import { motion, useReducedMotion } from 'motion/react'
 import type { CSSProperties } from 'react'
 
+import { useStudentT } from '@/i18n/student/useStudentLanguage'
 import { cn } from '@/lib/utils'
 import { meterPercent, meterSegments } from './student-editorial'
 
@@ -20,6 +21,7 @@ interface MeterProps {
 /** Horizontal meter / seats bar with role="meter". Reduced motion shows the final fill without growing. */
 export function Meter({ value, max = 100, label, tone = 'default', segments, valueText, className }: MeterProps) {
   const reduceMotion = useReducedMotion()
+  const t = useStudentT()
   const percent = meterPercent(value, max)
   const common = {
     role: 'meter',
@@ -27,7 +29,7 @@ export function Meter({ value, max = 100, label, tone = 'default', segments, val
     'aria-valuemin': 0,
     'aria-valuemax': max,
     'aria-valuenow': Math.min(Math.max(value, 0), max),
-    'aria-valuetext': valueText ?? `${value} de ${max}`,
+    'aria-valuetext': valueText ?? t('common.valueOf', { value, max }),
     'data-tone': tone,
   } as const
 
