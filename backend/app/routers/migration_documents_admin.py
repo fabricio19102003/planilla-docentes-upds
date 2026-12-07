@@ -5,12 +5,14 @@ from datetime import date
 from typing import Any, Optional
 
 from fastapi import APIRouter, Depends, Request
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models.user import User
 from app.services import migration_documents as service
+from app.services import migration_submissions as submissions
 from app.services import reenrollment
 from app.services.activity_logger import log_activity
 from app.utils.auth import require_admin
@@ -120,3 +122,60 @@ def remove_document(student_id: int, type_id: int, request: Request, db: Session
          {"student_id": student.id, "document_type_id": type_id, "before": _logged(before), "after": None})
     db.commit()
     return student_status(db, student)
+
+
+# ── Files uploaded by students ───────────────────────────────────────────────
+
+class ApprovePayload(BaseModel):
+    expires_on: Optional[date] = None
+
+
+class RejectPayload(BaseModel):
+    # Length is checked by the service so the message is in Spanish.
+    reason: str = Field(..., max_length=2000)
+
+
+def inline_file(item) -> FileResponse:
+    """The stored file shown in the browser; the type comes from the verified bytes, never from the upload."""
+    path = submissions.stored_file(item)
+    extension = submissions.EXTENSIONS[item.content_type]
+    return FileResponse(path, media_type=item.content_type, headers={
+        "Content-Disposition": f'inline; filename="documento-migratorio-{item.id}.{extension}"',
+        "X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-store"})
+
+
+@router.get("/submissions")
+def list_submissions(status: Optional[str] = None, student_id: Optional[int] = None, db: Session = Depends(get_db),
+                     _admin: User = Depends(require_admin)):
+    return submissions.list_pending_or_all(db, status, student_id)
+
+
+@router.get("/submissions/{submission_id}/file")
+def submission_file(submission_id: int, db: Session = Depends(get_db), _admin: User = Depends(require_admin)):
+    return inline_file(submissions.get(db, submission_id))
+
+
+def _review_logged(item) -> dict[str, Any]:
+    return {"submission_id": item.id, "student_id": item.student_id, "alternative": item.alternative,
+            "status": item.status, "expires_on": item.expires_on.isoformat() if item.expires_on else None,
+            "reason": item.rejection_reason}
+
+
+@router.post("/submissions/{submission_id}/approve")
+def approve_submission(submission_id: int, request: Request, payload: ApprovePayload = ApprovePayload(),
+                       db: Session = Depends(get_db), admin: User = Depends(require_admin)):
+    item = submissions.approve(db, submission_id, payload.expires_on, reenrollment.bolivia_today(), admin)
+    _log(db, request, admin, "approve_migration_submission",
+         f"Aprobó un documento migratorio del estudiante {item.student.document_number}", _review_logged(item))
+    db.commit()
+    return submissions.payload(item)
+
+
+@router.post("/submissions/{submission_id}/reject")
+def reject_submission(submission_id: int, payload: RejectPayload, request: Request, db: Session = Depends(get_db),
+                      admin: User = Depends(require_admin)):
+    item = submissions.reject(db, submission_id, payload.reason, admin)
+    _log(db, request, admin, "reject_migration_submission",
+         f"Rechazó un documento migratorio del estudiante {item.student.document_number}", _review_logged(item))
+    db.commit()
+    return submissions.payload(item)

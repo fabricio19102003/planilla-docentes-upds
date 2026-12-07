@@ -7,9 +7,9 @@ import pytest
 from openpyxl import load_workbook
 
 from app.models.activity_log import ActivityLog
-from app.services import reenrollment
-from tests.payments_support import pay
-from tests.test_reenrollment_api import ADMIN, PORTAL, TODAY, _group, _ready, _student_token, _window
+from app.services import migration_documents, reenrollment
+from tests.payments_support import row as cuota_row, upload, xlsx
+from tests.test_reenrollment_api import ADMIN, PORTAL, TODAY, _assign, _group, _ready, _student_token, _window
 from tests.test_reenrollment_eligibility import I_2026, _load
 from tests.test_student_accounts import _as
 
@@ -34,10 +34,12 @@ def _rows(response):
     return [dict(zip(HEADERS, row)) for row in sheet.iter_rows(min_row=2, values_only=True)]
 
 
-def _send(client, student, main, items=()):
+def _send(client, student, main):
     token = _student_token(client, student)
-    sent = client.post(f"{PORTAL}/reenrollment/request", headers=_as(token),
-                       json={"main_group_id": main.id, "items": list(items)})
+    with pytest.MonkeyPatch.context() as patch:
+        if student.is_foreign:  # the migration gate on sending is covered by test_reenrollment_student_gates.py
+            patch.setattr(migration_documents, "status", lambda *args, **kwargs: {"regularizado": True})
+        sent = client.post(f"{PORTAL}/reenrollment/request", headers=_as(token), json={"main_group_id": main.id})
     assert sent.status_code == 200, sent.text
     return sent.json()["id"]
 
@@ -63,10 +65,11 @@ def world(client, db_session):
     _ready(db_session, night, morning, retakes)
     _window(client)
     ids = {
-        "failing": _send(client, failing, night, [{"subject_code": "LIN 0130", "group_id": retakes.id}]),
+        "failing": _send(client, failing, night),
         "good": _send(client, good, morning),
         "foreign": _send(client, foreign, morning),
     }
+    _assign(client, ids["failing"], "LIN 0130", retakes)  # Registro gives the retaken subject its group
     return {"ids": ids, "night": night, "morning": morning, "retakes": retakes, "good": good, "failing": failing}
 
 
@@ -91,8 +94,7 @@ def test_there_is_one_row_per_request_with_its_data(client, world):
     assert (failing["Extranjero"], failing["Semestre"], failing["Grupo"], failing["Turno"]) == ("No", 3, "N-01", "N")
     assert failing["Estado"] == "Pendiente"
     assert failing["Beca"] == "Sin beca"
-    assert failing["Materias recursadas"].startswith("LIN 0130")
-    assert "Inglés Técnico I" in failing["Materias recursadas"]
+    assert failing["Materias recursadas"] == "LIN 0130 Inglés Técnico I (M-01)"
     assert failing["Materias pendientes"] in (None, "")
     assert failing["Enviada"] and "/" in failing["Enviada"]
     assert failing["Atendida"] in (None, "")
@@ -145,10 +147,11 @@ def test_cancelled_requests_are_filterable(client, world):
 
 def test_the_payment_status_column_follows_the_payment_control(client, world):
     before = {row["CI"]: row["Estado de pago"] for row in _rows(client.get(EXPORT))}
-    pay(client, world["ids"]["good"])
+    # A new plantilla with its cuota 1 unpaid: the student was al día to send and is not any more.
+    upload(client, xlsx([cuota_row(plantilla="MED OTRA", document="FAIL-XLS", code="UNPAID-1", estado="PENDIENTE")]))
     after = {row["CI"]: row["Estado de pago"] for row in _rows(client.get(EXPORT))}
 
-    assert set(before.values()) == {"Pagos sin controlar"}
+    assert set(before.values()) == {"Al día"}
     assert after["GOOD-XLS"] == "Al día"
     assert after["FAIL-XLS"] == "Con pagos pendientes"
 

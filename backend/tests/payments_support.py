@@ -56,3 +56,9 @@ def pay(client, request_id: int) -> None:
     content = xlsx([row(document=document, code=f"PAID-{request_id}", anio=str(config["year"]),
                         periodo=str(config["period"]))])
     assert upload(client, content).status_code == 200
+
+
+def pay_document(client, document: str, plantilla: str = NEW_PLANTILLA) -> None:
+    """Make a student al día before sending: import a paid cuota 1 of the default window period (2027/1)."""
+    content = xlsx([row(plantilla=plantilla, document=document, code=f"PRE-{document}-{plantilla}")])
+    assert upload(client, content).status_code == 200

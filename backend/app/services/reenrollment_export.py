@@ -19,8 +19,15 @@ STATUS_LABELS = {"pendiente": "Pendiente", "realizada": "Realizada", "observada"
 PAYMENT_LABELS = {"al_dia": "Al día", "no_al_dia": "Con pagos pendientes", "sin_configurar": "Pagos sin controlar"}
 
 
+UNASSIGNED = "Por asignar"
+
+
 def _subjects(request: ReenrollmentRequest, kind: str) -> str:
-    return "; ".join(f"{item.subject_code} {item.subject_name}" for item in request.items if item.kind == kind)
+    """«CODE Name (group)», with «Por asignar» while Registro has not given the subject a group."""
+    return "; ".join(
+        f"{item.subject_code} {item.subject_name} ({item.group.code if item.group else UNASSIGNED})"
+        for item in request.items if item.kind == kind
+    )
 
 
 def _observation(request: ReenrollmentRequest) -> str:

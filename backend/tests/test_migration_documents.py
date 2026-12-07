@@ -6,7 +6,7 @@ from datetime import date, timedelta
 import pytest
 
 from app.models.activity_log import ActivityLog
-from app.models.migration_documents import MigrationDocumentType, StudentMigrationDocument
+from app.models.migration_documents import MigrationDocumentType, StudentMigrationDocument, StudentMigrationSubmission
 from app.models.student_portal import ReenrollmentRequest
 from app.services import migration_documents as service
 from app.services import reenrollment
@@ -120,12 +120,13 @@ def test_students_who_are_not_foreign_never_need_documents(client, db_session, t
     assert (result["missing"], result["expired"], result["documents"]) == ([], [], [])
 
 
-def test_without_active_types_everyone_is_regularizado(db_session):
+def test_without_active_types_a_foreign_student_needs_an_approved_upload(db_session):
     student = _foreign(db_session)
 
     result = service.status(db_session, student, TODAY)
 
-    assert (result["applies"], result["regularizado"], result["documents"]) == (True, True, [])
+    # An empty catalog no longer clears anyone: only an approved upload does (reenrollment-student-gates S6).
+    assert (result["applies"], result["regularizado"], result["documents"]) == (True, False, [])
 
 
 # ── Catalog ──────────────────────────────────────────────────────────────────
@@ -259,9 +260,17 @@ def foreign_request(client, db_session, types):
     _ready(db_session, group)
     _window(client)
     token = _student_token(client, student)
+    # Sending needs an approved document, so one is approved to send and removed to test the completion check.
+    cleared = StudentMigrationSubmission(student_id=student.id, alternative="visto_fronterizo", file_path="x/x.png",
+                                         original_name="x.png", content_type="image/png", size_bytes=1,
+                                         status="aprobado")
+    db_session.add(cleared)
+    db_session.flush()
     submitted = client.post(f"{PORTAL_ROOT}/reenrollment/request", headers=_as(token),
                             json={"main_group_id": group.id, "items": []})
     assert submitted.status_code == 200, submitted.text
+    db_session.delete(cleared)
+    db_session.flush()
     pay(client, submitted.json()["id"])  # the payment gate is not what these tests are about
     return {"student": student, "request_id": submitted.json()["id"], "token": token}
 

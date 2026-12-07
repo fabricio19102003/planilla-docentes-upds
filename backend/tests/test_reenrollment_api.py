@@ -12,7 +12,7 @@ from app.models.academic_records import CurriculumPlan
 from app.models.activity_log import ActivityLog
 from app.models.student_portal import ReenrollmentRequest
 from app.services import reenrollment
-from tests.payments_support import pay
+from tests.payments_support import pay, pay_document
 from tests.test_reenrollment_eligibility import I_2026, _load
 from tests.test_student_accounts import _as, _login
 
@@ -26,12 +26,24 @@ def frozen_today(monkeypatch):
     monkeypatch.setattr(reenrollment, "bolivia_today", lambda: TODAY)
 
 
-def _student_token(client, student):
+def _student_token(client, student, paid=True):
+    """A student session; the student is made al día first (sending needs it) unless ``paid`` is false."""
+    if paid:
+        pay_document(client, student.document_number)
     issued = client.post(f"/api/admin/academic-records/students/{student.id}/account/temporary-password").json()
     token = _login(client, student.document_number, issued["temporary_password"]).json()["access_token"]
     changed = client.put(f"{PORTAL}/auth/change-password", headers=_as(token),
                          json={"current_password": issued["temporary_password"], "new_password": "NuevaClave2026"})
     return changed.json()["access_token"]
+
+
+def _assign(client, request_id, subject_code, group):
+    """Registro gives a recursado or pendiente subject of the request its group."""
+    detail = client.get(f"{ADMIN}/requests/{request_id}").json()
+    item = next(i for i in detail["items"] if i["subject_code"] == subject_code)
+    response = client.put(f"{ADMIN}/requests/{request_id}/items/{item['id']}/group", json={"group_id": group.id})
+    assert response.status_code == 200, response.text
+    return response.json()
 
 
 def _group(db_session, semester, code, shift="M", capacity=None, period="I/2027"):
@@ -179,45 +191,28 @@ def test_a_request_takes_a_place_and_a_full_group_is_blocked(client, db_session,
     assert db_session.query(ReenrollmentRequest).count() == 1
 
 
-def test_recursado_groups_amounts_and_validation(client, world):
+def test_main_group_validation_and_amounts_follow_every_offered_recursado_subject(client, world):
     _window(client)
     token = _student_token(client, world["failing"])
     groups = world["groups"]
 
     wrong_semester = client.post(f"{PORTAL}/reenrollment/request", headers=_as(token),
-                                 json={"main_group_id": groups["S1-M-01"].id, "items": []})
+                                 json={"main_group_id": groups["S1-M-01"].id})
     assert (wrong_semester.status_code, wrong_semester.json()["detail"]) == (
         422, "El grupo elegido no corresponde a tu semestre",
     )
     other_term = client.post(f"{PORTAL}/reenrollment/request", headers=_as(token),
-                             json={"main_group_id": groups["OLD"].id, "items": []})
+                             json={"main_group_id": groups["OLD"].id})
     assert other_term.status_code == 422
-    not_offered = client.post(f"{PORTAL}/reenrollment/request", headers=_as(token), json={
-        "main_group_id": groups["N-01"].id, "items": [{"subject_code": "MRF 0100", "group_id": groups["S1-M-01"].id}],
-    })
-    assert (not_offered.status_code, not_offered.json()["detail"]) == (422, "MRF 0100 no está entre tus materias a recursar")
-    wrong_group = client.post(f"{PORTAL}/reenrollment/request", headers=_as(token), json={
-        "main_group_id": groups["N-01"].id, "items": [{"subject_code": "LIN 0130", "group_id": groups["N-01"].id}],
-    })
-    assert (wrong_group.status_code, wrong_group.json()["detail"]) == (
-        422, "El grupo de LIN 0130 debe ser del semestre 1",
-    )
 
-    # Amounts follow the chosen recursado subjects, not every one offered.
-    without = client.post(f"{PORTAL}/reenrollment/request", headers=_as(token),
-                          json={"main_group_id": groups["N-01"].id, "items": []})
-    assert without.json()["snapshot"]["recursado_fee"] == {
-        "per_subject": 1200, "subjects": 0, "charged_subjects": 0, "total": 0,
-    }
-
-    response = client.post(f"{PORTAL}/reenrollment/request", headers=_as(token), json={
-        "main_group_id": groups["N-01"].id, "items": [{"subject_code": "LIN 0130", "group_id": groups["S1-M-01"].id}],
-    })
+    # The student chooses only the main group: LIN 0130 is added without a group and charged.
+    response = client.post(f"{PORTAL}/reenrollment/request", headers=_as(token),
+                           json={"main_group_id": groups["N-01"].id})
 
     assert response.status_code == 200, response.text
     body = response.json()
-    assert [(i["kind"], i["subject_code"], i["semester"], i["group"]["code"]) for i in body["items"]] == [
-        ("recursado", "LIN 0130", 1, "M-01"),
+    assert [(i["kind"], i["subject_code"], i["semester"], i["group"]) for i in body["items"]] == [
+        ("recursado", "LIN 0130", 1, None),
     ]
     assert body["snapshot"]["scholarship"]["category"] == "sin_beca"
     assert body["snapshot"]["recursado_fee"]["total"] == 1200
@@ -230,7 +225,6 @@ def test_staff_observe_and_complete_requests_and_the_student_sees_it(client, db_
     token = _student_token(client, world["failing"])
     request_id = client.post(f"{PORTAL}/reenrollment/request", headers=_as(token), json={
         "main_group_id": world["groups"]["N-01"].id,
-        "items": [{"subject_code": "LIN 0130", "group_id": world["groups"]["S1-M-01"].id}],
     }).json()["id"]
 
     inbox = client.get(f"{ADMIN}/requests", params={"status": "pendiente"}).json()
@@ -256,11 +250,12 @@ def test_staff_observe_and_complete_requests_and_the_student_sees_it(client, db_
     # Fixing it in the portal sends it back to Pendiente without the old observation.
     resubmitted = client.post(f"{PORTAL}/reenrollment/request", headers=_as(token), json={
         "main_group_id": world["groups"]["N-01"].id,
-        "items": [{"subject_code": "LIN 0130", "group_id": world["groups"]["S1-M-01"].id}],
     }).json()
     assert (resubmitted["status"], resubmitted["observation_message"]) == ("pendiente", None)
 
-    pay(client, request_id)
+    unscheduled = client.post(f"{ADMIN}/requests/{request_id}/complete")
+    assert (unscheduled.status_code, unscheduled.json()["detail"]) == (409, "Asigná grupo a: LIN 0130 Inglés Técnico I")
+    _assign(client, request_id, "LIN 0130", world["groups"]["S1-M-01"])
     done = client.post(f"{ADMIN}/requests/{request_id}/complete")
     assert (done.status_code, done.json()["status"]) == (200, "realizada")
     locked = client.post(f"{PORTAL}/reenrollment/request", headers=_as(token),
@@ -270,9 +265,10 @@ def test_staff_observe_and_complete_requests_and_the_student_sees_it(client, db_
     assert reopened.json()["status"] == "pendiente"
     actions = [log.action for log in db_session.query(ActivityLog).filter(ActivityLog.category == "reenrollment")]
     assert actions == [
-        "create_reenrollment_window", "submit_reenrollment_request", "observe_reenrollment_request",
-        "submit_reenrollment_request", "import_reenrollment_payments",  # the window's payment period comes from its term
-        "complete_reenrollment_request", "reopen_reenrollment_request",
+        "create_reenrollment_window",
+        "import_reenrollment_payments",  # the student is made al día before sending
+        "submit_reenrollment_request", "observe_reenrollment_request", "submit_reenrollment_request",
+        "assign_reenrollment_item_group", "complete_reenrollment_request", "reopen_reenrollment_request",
     ]
 
 
@@ -336,15 +332,14 @@ def test_a_student_takes_one_place_per_group_even_with_a_retake_there(client, db
     _window(client)
     token = _student_token(client, student)
 
-    response = client.post(f"{PORTAL}/reenrollment/request", headers=_as(token), json={
-        "main_group_id": group.id, "items": [{"subject_code": "FUN 0300", "group_id": group.id}],
-    })
-
+    response = client.post(f"{PORTAL}/reenrollment/request", headers=_as(token), json={"main_group_id": group.id})
     assert response.status_code == 200, response.text
+    _assign(client, response.json()["id"], "FUN 0300", group)
+
     assert reenrollment._taken(db_session, [group.id]) == {group.id: 1}
 
 
-def test_four_recursado_chosen_are_charged_for_three(client, db_session):
+def test_four_recursado_subjects_are_charged_for_three(client, db_session):
     student = _load(db_session, "FAIL-4", [(name, "Reprobado", 30, I_2026) for name in (
         "Inglés Técnico I LIN-0130", "Anatomía Humana I MRF-0100", "Embriología Humana I MRF-0110",
         "Caso Básico Clínico I CBC-0100")] + [(name, "Aprobado", 75, I_2026) for name in (
@@ -354,10 +349,7 @@ def test_four_recursado_chosen_are_charged_for_three(client, db_session):
     _window(client)
     token = _student_token(client, student)
 
-    response = client.post(f"{PORTAL}/reenrollment/request", headers=_as(token), json={
-        "main_group_id": main.id,
-        "items": [{"subject_code": c, "group_id": retakes.id} for c in ("LIN 0130", "MRF 0100", "MRF 0110", "CBC 0100")],
-    })
+    response = client.post(f"{PORTAL}/reenrollment/request", headers=_as(token), json={"main_group_id": main.id})
 
     assert response.json()["snapshot"]["recursado_fee"] == {
         "per_subject": 1200, "subjects": 4, "charged_subjects": 3, "total": 3600,
@@ -367,10 +359,10 @@ def test_four_recursado_chosen_are_charged_for_three(client, db_session):
 def test_the_inbox_group_filter_includes_retake_groups(client, world):
     _window(client)
     token = _student_token(client, world["failing"])
-    client.post(f"{PORTAL}/reenrollment/request", headers=_as(token), json={
+    sent = client.post(f"{PORTAL}/reenrollment/request", headers=_as(token), json={
         "main_group_id": world["groups"]["N-01"].id,
-        "items": [{"subject_code": "LIN 0130", "group_id": world["groups"]["S1-M-01"].id}],
     })
+    _assign(client, sent.json()["id"], "LIN 0130", world["groups"]["S1-M-01"])
 
     by_retake_group = client.get(f"{ADMIN}/requests", params={"group_id": world["groups"]["S1-M-01"].id}).json()
     assert [row["document_number"] for row in by_retake_group["items"]] == ["FAIL-API"]

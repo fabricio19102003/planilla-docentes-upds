@@ -157,8 +157,17 @@ def world(client, db_session):
     return {"good": good, "other": other, "main": main}
 
 
+@pytest.fixture(autouse=True)
+def sending_is_not_gated(monkeypatch):
+    """These tests are about completing: they send first and change the payment control afterwards.
+
+    The payment gate on sending itself is covered by test_reenrollment_student_gates.py.
+    """
+    monkeypatch.setattr(reenrollment, "_ensure_can_send", lambda *args, **kwargs: None)
+
+
 def _submit(client, student, group):
-    token = _student_token(client, student)
+    token = _student_token(client, student, paid=False)
     sent = client.post(f"{PORTAL}/reenrollment/request", headers=_as(token),
                        json={"main_group_id": group.id, "items": []})
     assert sent.status_code == 200, sent.text
@@ -484,7 +493,9 @@ def test_before_any_import_the_inbox_says_the_payments_are_not_controlled_yet(cl
     item = client.get(f"{ADMIN}/requests").json()["items"][0]
 
     assert item["payment"] == {"status": "sin_configurar", "reasons": [NO_IMPORT], "manual_review": [],
-                               "last_import_at": None}
+                               "last_import_at": None,
+                               "paid": {"plantillas": [], "totals": {"monto_total": 0.0, "monto_pagado": 0.0,
+                                                                     "monto_pendiente": 0.0}}}
     assert client.get(f"{ADMIN}/requests/{request_id}").json()["payment"] == item["payment"]
 
 

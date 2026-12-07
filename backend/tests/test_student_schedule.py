@@ -14,8 +14,8 @@ from app.models.intensive_courses import IntensiveCourse, IntensiveEnrollment
 from app.models.student_portal import ReenrollmentRequest
 from app.models.teacher import Teacher
 from app.services import reenrollment
-from tests.payments_support import pay
-from tests.test_reenrollment_api import _drop_ready, _group, _ready, _student_token, _window
+from tests.payments_support import pay, row, upload, xlsx
+from tests.test_reenrollment_api import _assign, _drop_ready, _group, _ready, _student_token, _window
 from tests.test_reenrollment_eligibility import I_2026, _load
 from tests.test_student_accounts import _as
 
@@ -115,12 +115,12 @@ def _publish(db_session, blocks, *, period="I/2027", effective_from=TODAY, seque
 
 def _submit(client, student, main_group, items=()):
     token = _student_token(client, student)
-    response = client.post(f"{PORTAL}/reenrollment/request", headers=_as(token), json={
-        "main_group_id": main_group.id,
-        "items": [{"subject_code": code, "group_id": group.id} for code, group in items],
-    })
+    response = client.post(f"{PORTAL}/reenrollment/request", headers=_as(token), json={"main_group_id": main_group.id})
     assert response.status_code == 200, response.text
-    return token, response.json()
+    # Registro schedules recursado and pendiente subjects in the ticket.
+    for code, group in items:
+        _assign(client, response.json()["id"], code, group)
+    return token, client.get(f"{ADMIN}/requests/{response.json()['id']}").json()
 
 
 def _complete(client, request_id):
@@ -515,8 +515,11 @@ def test_the_next_term_replaces_the_current_one_once_it_is_done_and_published(cl
     _ready(db_session, next_group)
     client.post(f"{ADMIN}/windows", json={"term_code": "II/2027", "starts_on": "2027-07-01", "ends_on": "2027-07-20"})
     monkeypatch.setattr(reenrollment, "bolivia_today", lambda: date(2027, 7, 5))
+    # Sending for II/2027 needs cuota 1 of the 2027/2 period paid.
+    document = world["good"].document_number
+    assert upload(client, xlsx([row(document=document, code=f"II27-{document}", anio="2027", periodo="2")])).status_code == 200
     second = client.post(f"{PORTAL}/reenrollment/request", headers=_as(token),
-                         json={"main_group_id": next_group.id, "items": []})
+                         json={"main_group_id": next_group.id})
     assert second.status_code == 200, second.text
     _complete(client, second.json()["id"])
     _publish(db_session, [_block(next_group, "FUN 0300", "Bioquímica III", weekday="friday")],

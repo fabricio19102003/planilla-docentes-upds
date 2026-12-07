@@ -24,7 +24,7 @@ from app.models.user import User
 from app.services.payment_portal_report import ReportRow, normalize_document, read_report
 
 __all__ = [
-    "normalize_document", "payment_status", "period_of_term", "status_for_students", "last_import_at",
+    "normalize_document", "payment_status", "paid_summary", "period_of_term", "status_for_students", "last_import_at",
     "window_config", "set_config", "import_report", "list_imports",
 ]
 
@@ -89,6 +89,34 @@ def payment_status(period: Optional[Period], installments: Iterable[Any]) -> dic
     return {"status": "no_al_dia" if reasons else "al_dia", "reasons": reasons, "manual_review": manual_review}
 
 
+def _money(value: Any) -> float:
+    return round(float(value), 2)
+
+
+def paid_summary(period: Optional[Period], installments: Iterable[Any]) -> dict[str, Any]:
+    """What the student paid in the window's period, per live plantilla (the same notion as ``payment_status``).
+
+    ``plantillas`` lists «plantilla», «cuotas» (live cuotas), «pagadas», «monto_total» and «monto_pagado»; ``totals``
+    adds up every plantilla and ``monto_pendiente`` is what is still due. Empty without a period or cuotas.
+    """
+    current = [c for c in installments if period is not None and (c.anio, c.periodo) == period and _live(c)]
+    names: dict[str, str] = {}
+    for cuota in current:
+        names.setdefault(_key(cuota.plantilla), cuota.plantilla.strip())
+    plantillas = []
+    for key in sorted(names, key=lambda k: names[k].casefold()):
+        own = [c for c in current if _key(c.plantilla) == key]
+        paid = [c for c in own if c.ever_paid]
+        plantillas.append({
+            "plantilla": names[key], "cuotas": len(own), "pagadas": len(paid),
+            "monto_total": _money(sum(c.monto for c in own)), "monto_pagado": _money(sum(c.monto for c in paid)),
+        })
+    total = _money(sum(p["monto_total"] for p in plantillas))
+    paid_total = _money(sum(p["monto_pagado"] for p in plantillas))
+    return {"plantillas": plantillas,
+            "totals": {"monto_total": total, "monto_pagado": paid_total, "monto_pendiente": _money(total - paid_total)}}
+
+
 def _window_period(window: Optional[ReenrollmentWindow]) -> Optional[Period]:
     if window is None or window.payment_year is None or window.payment_period is None:
         return None
@@ -119,7 +147,11 @@ def status_for_students(db: Session, window: Optional[ReenrollmentWindow],
             return not_controlled(NO_IMPORT)
         return payment_status(period, by_document.get(normalize_document(student.document_number), []))
 
-    return {student.id: {**status(student), "last_import_at": imported_at} for student in students}
+    def paid(student: Student) -> dict[str, Any]:
+        return paid_summary(period, by_document.get(normalize_document(student.document_number), []))
+
+    return {student.id: {**status(student), "paid": paid(student), "last_import_at": imported_at}
+            for student in students}
 
 
 # ── Window configuration ─────────────────────────────────────────────────────

@@ -10,7 +10,7 @@ from app.models.student_portal import ReenrollmentRequest, ReenrollmentRequestEv
 from app.models.user import User
 from app.services import reenrollment
 from app.services.auth_service import auth_service
-from tests.payments_support import pay
+from tests.payments_support import pay, row, upload, xlsx
 from tests.test_reenrollment_api import ADMIN, PORTAL, TODAY, _group, _ready, _student_token, _window
 from tests.test_reenrollment_eligibility import I_2026, _load
 from tests.test_student_accounts import _as
@@ -56,6 +56,13 @@ def _send(client, world, student="good"):
                        json={"main_group_id": world["group"].id, "items": []})
     assert sent.status_code == 200, sent.text
     return sent.json()["id"], token
+
+
+def _stop_being_al_dia(client, world, student="good"):
+    """A new plantilla with its cuota 1 unpaid: the student was al día to send, but completing is blocked now."""
+    report = xlsx([row(plantilla="MED OTRA", document=world[student].document_number, code=f"UNPAID-{student}",
+                       estado="PENDIENTE")])
+    assert upload(client, report).status_code == 200
 
 
 def _kinds(client, request_id):
@@ -184,8 +191,9 @@ def test_staff_observe_complete_and_reopen_are_recorded_with_their_actor(client,
 
 def test_a_blocked_move_records_nothing(client, db_session, world):
     request_id, _ = _send(client, world)
+    _stop_being_al_dia(client, world)
 
-    blocked = client.post(f"{ADMIN}/requests/{request_id}/complete")  # no payment period imported
+    blocked = client.post(f"{ADMIN}/requests/{request_id}/complete")
 
     assert blocked.status_code == 409
     assert _kinds(client, request_id) == ["submitted"]
@@ -265,7 +273,7 @@ def test_metrics_summarize_the_window(client, db_session, world):
     done, _ = _send(client, world, "good")
     open_one, _ = _send(client, world, "other")
     me = _me(client, db_session)
-    pay(client, done)
+    _stop_being_al_dia(client, world, "other")
     client.post(f"{ADMIN}/requests/{done}/complete")
     client.put(f"{ADMIN}/requests/{open_one}/assignee", json={"user_id": me.id})
     done_row = db_session.get(ReenrollmentRequest, done)
