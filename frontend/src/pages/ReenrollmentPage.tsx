@@ -1,9 +1,11 @@
-import { CalendarPlus, Download, Inbox as InboxIcon } from 'lucide-react'
+import { CalendarPlus, Download, Inbox as InboxIcon, LayoutGrid, Table as TableIcon } from 'lucide-react'
 import { useState } from 'react'
 
-import { useExportRequests, useInbox, useReenrollmentWindows, useSaveWindow, useWindowReadiness } from '@/api/hooks/useReenrollment'
+import { useExportRequests, useInbox, useReenrollmentWindows, useSaveWindow, useStaff, useWindowReadiness } from '@/api/hooks/useReenrollment'
 import { ElectivesCard } from '@/components/reenrollment/ElectivesCard'
+import { MetricsPanel } from '@/components/reenrollment/MetricsPanel'
 import { PaymentCard } from '@/components/reenrollment/PaymentCard'
+import { RequestBoard } from '@/components/reenrollment/RequestBoard'
 import { RequestSheet } from '@/components/reenrollment/RequestSheet'
 import { EmptyState } from '@/components/shared/EmptyState'
 import { PageHeader } from '@/components/shared/PageHeader'
@@ -14,7 +16,9 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { SegmentedControl, SegmentedControlItem } from '@/components/ui/segmented-control'
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { useAuth } from '@/context/AuthContext'
 import { formatDateInBolivia, formatShortDateInBolivia, getTodayInBolivia } from '@/lib/boliviaDates'
 import {
   INBOX_PAGE_SIZE,
@@ -26,6 +30,7 @@ import {
   type ReenrollmentWindow,
   type RequestStatusValue,
 } from '@/lib/reenrollmentState'
+import { VIEW_STORAGE_KEY, assigneeLabel, parseView, type InboxView } from '@/lib/reenrollmentBoard'
 import { inboxRegularizadoBadge } from '@/lib/migrationDocumentsState'
 import { apiErrorMessage } from '@/lib/userCredentials'
 
@@ -148,15 +153,26 @@ function ReadinessCard({ windowId }: { windowId: number }) {
   )
 }
 
+function readStoredView(): InboxView {
+  try { return parseView(window.localStorage.getItem(VIEW_STORAGE_KEY)) } catch { return 'board' }
+}
+
+function storeView(view: InboxView) {
+  try { window.localStorage.setItem(VIEW_STORAGE_KEY, view) } catch { /* the choice just is not remembered */ }
+}
+
 export function ReenrollmentPage() {
+  const { user } = useAuth()
+  const staff = useStaff()
+  const [view, setView] = useState<InboxView>(readStoredView)
   const windows = useReenrollmentWindows()
   const [windowId, setWindowId] = useState<number | undefined>()
-  const [filters, setFilters] = useState<InboxFilters>({ status: 'pendiente', semester: '', search: '', foreign: 'all', page: 1 })
-  const [openRequest, setOpenRequest] = useState<number | null>(null)
+  const [filters, setFilters] = useState<InboxFilters>({ status: 'pendiente', semester: '', search: '', foreign: 'all', page: 1, assignee: '' })
+  const [openRequest, setOpenRequest] = useState<{ id: number; observe: boolean } | null>(null)
   const list = windows.data ?? []
   const activeId = windowId ?? (list.find((w) => w.is_open) ?? list[0])?.id
   const activeWindow = list.find((w) => w.id === activeId)
-  const inbox = useInbox(activeId, filters)
+  const inbox = useInbox(activeId, filters, view === 'table')
   const exportRequests = useExportRequests()
   const update = (patch: Partial<InboxFilters>) => setFilters((current) => ({ ...current, page: 1, ...patch }))
   const total = inbox.data?.total ?? 0
@@ -173,8 +189,18 @@ export function ReenrollmentPage() {
           <ReadinessCard windowId={activeId} />
           <ElectivesCard windowId={activeId} />
           {activeWindow && <PaymentCard window={activeWindow} />}
-          <div className="grid gap-3 rounded-lg border p-4 sm:grid-cols-2 lg:grid-cols-4" role="search">
-            <div>
+          <MetricsPanel windowId={activeId} />
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="text-base font-semibold text-foreground">Solicitudes</h2>
+            <SegmentedControl aria-label="Vista de solicitudes">
+              <SegmentedControlItem aria-pressed={view === 'board'} data-pressed={view === 'board' ? '' : undefined}
+                onClick={() => { setView('board'); storeView('board') }}><LayoutGrid aria-hidden="true" />Tablero</SegmentedControlItem>
+              <SegmentedControlItem aria-pressed={view === 'table'} data-pressed={view === 'table' ? '' : undefined}
+                onClick={() => { setView('table'); storeView('table') }}><TableIcon aria-hidden="true" />Tabla</SegmentedControlItem>
+            </SegmentedControl>
+          </div>
+          <div className="grid gap-3 rounded-lg border p-4 sm:grid-cols-2 lg:grid-cols-5" role="search">
+            {view === 'table' && <div>
               <Label htmlFor="inbox-status">Estado</Label>
               <select id="inbox-status" className={selectClass} value={filters.status} onChange={(event) => update({ status: event.target.value as RequestStatusValue | '' })}>
                 <option value="">Todos</option>
@@ -183,7 +209,7 @@ export function ReenrollmentPage() {
                 <option value="realizada">Realizadas</option>
                 <option value="anulada">Anuladas</option>
               </select>
-            </div>
+            </div>}
             <div>
               <Label htmlFor="inbox-semester">Semestre</Label>
               <select id="inbox-semester" className={selectClass} value={filters.semester} onChange={(event) => update({ semester: event.target.value })}>
@@ -200,6 +226,15 @@ export function ReenrollmentPage() {
               </select>
             </div>
             <div>
+              <Label htmlFor="inbox-assignee">Responsable</Label>
+              <select id="inbox-assignee" className={selectClass} value={filters.assignee ?? ''} onChange={(event) => update({ assignee: event.target.value })}>
+                <option value="">Todos</option>
+                <option value="me">Mis solicitudes{user ? ` (${user.full_name})` : ''}</option>
+                <option value="none">Sin asignar</option>
+                {staff.data?.filter((member) => member.id !== user?.id).map((member) => <option key={member.id} value={String(member.id)}>{member.full_name}</option>)}
+              </select>
+            </div>
+            <div>
               <Label htmlFor="inbox-search">Buscar</Label>
               <Input id="inbox-search" type="search" value={filters.search} placeholder="Nombre o documento" onChange={(event) => update({ search: event.target.value })} />
             </div>
@@ -207,13 +242,14 @@ export function ReenrollmentPage() {
 
           <div className="flex flex-wrap items-center justify-end gap-3">
             {exportRequests.isError && <p role="alert" className="text-sm text-destructive-foreground">No se pudo exportar las solicitudes.</p>}
-            <Button variant="outline" disabled={exportRequests.isPending} onClick={() => exportRequests.mutate({ windowId: activeId, filters })}>
+            <Button variant="outline" disabled={exportRequests.isPending} onClick={() => exportRequests.mutate({ windowId: activeId, filters: view === 'board' ? { ...filters, status: '' } : filters })}>
               <Download aria-hidden="true" />Exportar Excel
             </Button>
           </div>
 
-          {inbox.isError && <Alert variant="error" role="alert"><AlertTitle>{apiErrorMessage(inbox.error, 'No se pudieron cargar las solicitudes.')}</AlertTitle></Alert>}
-          {inbox.data && total === 0 ? (
+          {view === 'board' && <RequestBoard windowId={activeId} filters={filters} onOpen={(id, observe = false) => setOpenRequest({ id, observe })} />}
+          {view === 'table' && inbox.isError && <Alert variant="error" role="alert"><AlertTitle>{apiErrorMessage(inbox.error, 'No se pudieron cargar las solicitudes.')}</AlertTitle></Alert>}
+          {view === 'table' && (inbox.data && total === 0 ? (
             <EmptyState illustration="empty-inbox" icon={InboxIcon} title="No hay solicitudes con estos filtros" description="Las solicitudes aparecen acá apenas el estudiante las envía desde su portal." />
           ) : (
             <TableCard
@@ -237,19 +273,20 @@ export function ReenrollmentPage() {
                   <TableHead className="px-4">Beca</TableHead>
                   <TableHead className="px-4">Estado</TableHead>
                   <TableHead className="px-4">Pago</TableHead>
+                  <TableHead className="px-4">Responsable</TableHead>
                   <TableHead className="px-4">Enviada</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {!inbox.data && <TableRow><TableCell colSpan={8} role="status" className="px-4 py-10 text-center text-muted-foreground">Cargando solicitudes…</TableCell></TableRow>}
+                {!inbox.data && <TableRow><TableCell colSpan={9} role="status" className="px-4 py-10 text-center text-muted-foreground">Cargando solicitudes…</TableCell></TableRow>}
                 {inbox.data?.items.map((row) => {
                   const status = requestStatus(row.status)
                   const migration = inboxRegularizadoBadge(row.migration_regularizado)
                   const payment = paymentBadge(row.payment.status)
                   return (
-                    <TableRow key={row.id} className="cursor-pointer" onClick={() => setOpenRequest(row.id)}>
+                    <TableRow key={row.id} className="cursor-pointer" onClick={() => setOpenRequest({ id: row.id, observe: false })}>
                       <TableCell className="px-4 py-3">
-                        <button type="button" className="text-left font-medium text-foreground underline-offset-4 hover:underline" onClick={() => setOpenRequest(row.id)}>{row.full_name}</button>
+                        <button type="button" className="text-left font-medium text-foreground underline-offset-4 hover:underline" onClick={() => setOpenRequest({ id: row.id, observe: false })}>{row.full_name}</button>
                         <p className="flex items-center gap-2 text-xs text-muted-foreground">{row.document_number}{row.is_foreign && <Badge variant="warning" size="sm">Extranjero</Badge>}{migration && <Badge variant={migration.variant} size="sm">{migration.label}</Badge>}</p>
                       </TableCell>
                       <TableCell className="px-4 py-3">{row.target_semester}</TableCell>
@@ -261,16 +298,18 @@ export function ReenrollmentPage() {
                         <Badge variant={payment.variant} size="sm" title={row.payment.reasons.join('; ') || undefined}>{payment.label}</Badge>
                         {row.payment.manual_review.length > 0 && <p className="mt-1 text-xs text-muted-foreground">Revisión manual</p>}
                       </TableCell>
+                      <TableCell className="px-4 py-3">{assigneeLabel(row.assignee)}</TableCell>
                       <TableCell className="px-4 py-3">{formatShortDateInBolivia(row.submitted_at)}</TableCell>
                     </TableRow>
                   )
                 })}
               </TableBody>
             </TableCard>
-          )}
+          ))}
         </>
       )}
-      <RequestSheet requestId={openRequest} onClose={() => setOpenRequest(null)} />
+      <RequestSheet key={`${openRequest?.id ?? 'none'}-${openRequest?.observe ? 'observe' : 'view'}`} requestId={openRequest?.id ?? null}
+        startObserving={openRequest?.observe ?? false} onClose={() => setOpenRequest(null)} />
     </div>
   )
 }

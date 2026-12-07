@@ -191,6 +191,42 @@ export interface InboxRow {
   scholarship_label: string | null
   submitted_at: string
   payment: PaymentSummary
+  /** The staff member responsible for the ticket; null while nobody took it. */
+  assignee: Assignee | null
+}
+
+export interface Assignee {
+  id: number
+  full_name: string
+}
+
+export type RequestEventKind =
+  | 'submitted' | 'resubmitted' | 'cancelled' | 'completed' | 'observed' | 'reopened' | 'assigned' | 'unassigned' | 'note'
+
+/** One entry of a request's history; notes are internal and never reach the student. */
+export interface RequestEvent {
+  id: number
+  kind: RequestEventKind
+  actor_user_id: number | null
+  actor_name: string
+  message: string | null
+  details: Record<string, unknown> | null
+  /** UTC, no zone suffix. */
+  created_at: string
+}
+
+export interface WindowMetrics {
+  window_id: number
+  term_code: string
+  total: number
+  by_status: Record<RequestStatusValue, number>
+  pending_by_payment: Record<PaymentStatusValue, number>
+  pending_unassigned: number
+  open_by_assignee: { user_id: number | null; full_name: string | null; pendiente: number; observada: number }[]
+  completed_per_day: { date: string; count: number }[]
+  /** Hours from submitting to the first staff answer (median); null before any request was handled. */
+  median_hours_to_handle: number | null
+  by_semester: ({ semester: number } & Record<RequestStatusValue, number>)[]
 }
 
 export interface Inbox {
@@ -249,6 +285,8 @@ export interface InboxFilters {
   search: string
   foreign: 'all' | 'national' | 'foreign'
   page: number
+  /** «me», «none» or a user id as text; empty for everyone. */
+  assignee?: string
 }
 
 export function inboxQueryParams(filters: InboxFilters): Record<string, string | number | boolean> {
@@ -257,6 +295,7 @@ export function inboxQueryParams(filters: InboxFilters): Record<string, string |
   if (filters.semester) params.semester = Number(filters.semester)
   if (filters.search.trim()) params.search = filters.search.trim()
   if (filters.foreign !== 'all') params.foreign = filters.foreign === 'foreign'
+  if (filters.assignee) params.assignee = filters.assignee
   return { ...params, page: filters.page, page_size: INBOX_PAGE_SIZE }
 }
 
