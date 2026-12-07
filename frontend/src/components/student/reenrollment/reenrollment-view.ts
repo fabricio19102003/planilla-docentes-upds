@@ -192,11 +192,43 @@ export interface NextActionInput {
   request: { status: RequestStatus; observation_label?: string | null; observation_message?: string | null } | null
   paymentStatus?: string
   paymentReasons?: string[]
+  /** A foreign student whose migration document is not approved yet cannot send. */
+  migrationPending?: boolean
+}
+
+/** The student cannot send yet: pay first (or wait for the payment control), then present the migration document. */
+function sendBlock({ paymentStatus, paymentReasons = [], migrationPending }: NextActionInput): NextAction | null {
+  if (paymentStatus === 'no_al_dia') {
+    return {
+      tone: 'warning', title: 'Primero pagá en el portal de pagos de la UPDS.',
+      body: 'Sin los pagos al día no podés enviar tu rematrícula. Pagá en pagos.upds.edu.bo; tu estado se actualiza cuando Registro importa el próximo reporte.',
+      details: paymentReasons,
+    }
+  }
+  if (paymentStatus === 'sin_configurar') {
+    return {
+      tone: 'info', title: 'Registro todavía no cargó el control de pagos.',
+      body: 'Todavía no podés enviar tu solicitud. Volvé a intentar más tarde: cuando Registro cargue el reporte de pagos vas a poder enviarla si estás al día.',
+      details: [],
+    }
+  }
+  if (migrationPending) {
+    return {
+      tone: 'warning', title: 'Presentá tu documento migratorio.',
+      body: 'Subí una foto o un PDF de uno de los documentos que te pedimos; cuando Registro lo apruebe vas a poder enviar tu solicitud.',
+      details: [],
+    }
+  }
+  return null
 }
 
 /** Where the student stands and what to do next: no window, closed, not sent, pending, observed, completed or cancelled. */
-export function nextAction({ window, windowEnds, request, paymentStatus, paymentReasons = [] }: NextActionInput): NextAction {
+export function nextAction(input: NextActionInput): NextAction {
+  const { window, windowEnds, request, paymentStatus, paymentReasons = [] } = input
   const open = window?.is_open ?? false
+  const canSend = open && (!request || request.status === 'anulada')
+  const blocked = canSend ? sendBlock(input) : null
+  if (blocked) return blocked
   if (!request) {
     if (!window) {
       return { tone: 'info', title: 'Todavía no hay una rematrícula programada.', body: 'Cuando Registro abra una rematrícula vas a poder elegir tu grupo acá.', details: [] }

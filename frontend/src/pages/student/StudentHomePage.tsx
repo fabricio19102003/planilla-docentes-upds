@@ -9,6 +9,7 @@ import { heroDateLabel } from '@/components/student/home/home-state'
 import { HomeSkeleton } from '@/components/student/home/HomeSkeleton'
 import { LinkButton } from '@/components/student/home/LinkButton'
 import { MigrationChecklist } from '@/components/student/home/MigrationChecklist'
+import { MigrationSubmissionCard } from '@/components/student/migration/MigrationSubmissionCard'
 import { RequestNotice } from '@/components/student/home/RequestNotice'
 import { RequestStepper } from '@/components/student/home/RequestStepper'
 import { StatsStrip } from '@/components/student/home/StatsStrip'
@@ -147,6 +148,7 @@ export function StudentHomePage() {
         </>
       )}
       {migration?.applies && <MigrationChecklist migration={migration} />}
+      {migration?.applies && !migration.regularizado && <MigrationSubmissionCard compact />}
       {me.data && <DataGrid data={me.data} />}
     </>
   )

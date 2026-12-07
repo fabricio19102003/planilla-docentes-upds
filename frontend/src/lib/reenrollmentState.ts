@@ -43,9 +43,26 @@ export interface ManualReviewCuota {
   codigo_cuota: string
 }
 
+/** What the student paid in one live plantilla of the window's period. */
+export interface PaidPlantilla {
+  plantilla: string
+  cuotas: number
+  pagadas: number
+  monto_total: number
+  monto_pagado: number
+}
+
+/** Paid amounts of the window's period from the imported reports; no plantillas before a report or without cuotas. */
+export interface PaidSummary {
+  plantillas: PaidPlantilla[]
+  totals: { monto_total: number; monto_pagado: number; monto_pendiente: number }
+}
+
 /** Payment status of a student for a window, from the last payment-portal reports. */
 export interface PaymentSummary {
   status: PaymentStatusValue
+  /** Paid amounts per plantilla and in total (sent by the API with every status). */
+  paid?: PaidSummary
   /** "Cuota 1 de {plantilla} sin pagar", "{n} cuota(s) vencida(s) en {plantilla} ({año}/{periodo})"; when not
    *  controlled yet, what is missing ("Importá el reporte del portal de pagos…"). */
   reasons: string[]
@@ -158,6 +175,25 @@ export interface GroupOption {
 
 export interface GroupRef { id: number; code: string; shift: string }
 
+/** The group Registro assigned to a recursado/pendiente subject, with the published blocks of that subject in it. */
+export interface ItemGroup extends GroupRef { blocks: GroupBlock[] }
+
+/** A recursado or pendiente subject of a request; the group is null until Registro assigns one. */
+export interface RequestItem {
+  id: number
+  kind: 'recursado' | 'pendiente'
+  subject_code: string
+  subject_name: string
+  semester: number
+  group: ItemGroup | null
+}
+
+/** A group Registro can give an item: places, the item's blocks and the clash it would cause, if any. */
+export interface CandidateGroup extends GroupOption {
+  clash: string | null
+  selected: boolean
+}
+
 export interface ReenrollmentRequest {
   id: number
   window_id: number
@@ -165,7 +201,9 @@ export interface ReenrollmentRequest {
   target_semester: number
   status: RequestStatusValue
   main_group: GroupRef
-  items: { kind: 'recursado' | 'pendiente'; subject_code: string; subject_name: string; semester: number; group: GroupRef }[]
+  items: RequestItem[]
+  /** Items still without a group; completing the request needs none. */
+  unscheduled_count: number
   observation_reason: ObservationReason | null
   observation_label: string | null
   observation_message: string | null
@@ -188,6 +226,8 @@ export interface InboxRow {
   status: RequestStatusValue
   recursado_count: number
   pending_count: number
+  /** Subjects of the request still without a group (Registro assigns them). */
+  unscheduled_count: number
   scholarship_label: string | null
   submitted_at: string
   payment: PaymentSummary
@@ -201,7 +241,7 @@ export interface Assignee {
 }
 
 export type RequestEventKind =
-  | 'submitted' | 'resubmitted' | 'cancelled' | 'completed' | 'observed' | 'reopened' | 'assigned' | 'unassigned' | 'note'
+  | 'submitted' | 'resubmitted' | 'cancelled' | 'completed' | 'observed' | 'reopened' | 'assigned' | 'unassigned' | 'note' | 'scheduled'
 
 /** One entry of a request's history; notes are internal and never reach the student. */
 export interface RequestEvent {
@@ -420,5 +460,78 @@ export function importRefusal(error: unknown): ImportRefusal | null {
     message: response.data.message,
     errors: errors.filter((item): item is { row: number; message: string } =>
       typeof item?.row === 'number' && typeof item?.message === 'string'),
+  }
+}
+
+// ── Recursado and pendiente subjects scheduled by Registro ───────────────────
+
+const SHIFT_NAMES: Record<string, string> = { M: 'Mañana', T: 'Tarde', N: 'Noche' }
+const WEEKDAY_NAMES: Record<string, string> = {
+  monday: 'lunes', tuesday: 'martes', wednesday: 'miércoles', thursday: 'jueves', friday: 'viernes', saturday: 'sábado', sunday: 'domingo',
+}
+export const UNSCHEDULED_LABEL = 'Por asignar'
+export const UNSCHEDULED_HINT = 'Horario por asignar'
+
+/** «lunes 08:00–10:00». */
+export function blockLine(block: Pick<GroupBlock, 'weekday' | 'start_time' | 'end_time'>): string {
+  return `${WEEKDAY_NAMES[block.weekday] ?? block.weekday} ${block.start_time}–${block.end_time}`
+}
+
+/** «M-01 · Mañana», or «Por asignar» while Registro has not given the subject a group. */
+export function itemGroupLabel(item: Pick<RequestItem, 'group'>): string {
+  if (!item.group) return UNSCHEDULED_LABEL
+  return `${item.group.code} · ${SHIFT_NAMES[item.group.shift] ?? item.group.shift}`
+}
+
+/** The schedule lines of an item's group: its blocks, or «Horario por asignar» when nothing is assigned yet. */
+export const UNPUBLISHED_HINT = 'Grupo asignado; el horario se publica pronto'
+
+export function itemScheduleLines(item: Pick<RequestItem, 'group'>): string[] {
+  if (!item.group) return [UNSCHEDULED_HINT]
+  // A group without published blocks for this subject: assigned, but its timetable is not out yet.
+  if (item.group.blocks.length === 0) return [UNPUBLISHED_HINT]
+  return item.group.blocks.map(blockLine)
+}
+
+/** One option of the group select: «M-01 · Mañana · 3 cupos libres», plus «· choca con …» when it clashes. */
+export function candidateLabel(group: Pick<CandidateGroup, 'code' | 'shift' | 'free' | 'is_full' | 'clash'>): string {
+  const base = `${group.code} · ${SHIFT_NAMES[group.shift] ?? group.shift}`
+  const seats = group.free === null ? '' : group.is_full ? ' · sin cupos' : ` · ${group.free} ${group.free === 1 ? 'cupo libre' : 'cupos libres'}`
+  return `${base}${seats}${group.clash ? ' · con choque de horario' : ''}`
+}
+
+/** A candidate Registro cannot pick: full (unless it is already the selected one) or clashing. */
+export function candidateDisabled(group: Pick<CandidateGroup, 'is_full' | 'clash' | 'selected'>): boolean {
+  return !group.selected && (group.is_full || group.clash !== null)
+}
+
+/** «2 de 3 materias con grupo», or null when the request has no recursado or pendiente subject. */
+export function schedulingProgress(items: Pick<RequestItem, 'group'>[]): string | null {
+  if (items.length === 0) return null
+  return `${items.filter((item) => item.group).length} de ${items.length} materias con grupo`
+}
+
+// ── What the student already paid ────────────────────────────────────────────
+
+export interface PaidLine { plantilla: string; detail: string; amount: string }
+export interface PaidView {
+  lines: PaidLine[]
+  paid: string
+  pending: string
+  total: string
+}
+
+/** The paid amounts as the student's summary shows them; null when the reports have no cuota of the period yet. */
+export function paidView(paid: PaidSummary | undefined): PaidView | null {
+  if (!paid || paid.plantillas.length === 0) return null
+  return {
+    lines: paid.plantillas.map((item) => ({
+      plantilla: item.plantilla,
+      detail: `${item.pagadas} de ${item.cuotas} ${item.cuotas === 1 ? 'cuota pagada' : 'cuotas pagadas'}`,
+      amount: formatBs(item.monto_pagado),
+    })),
+    paid: formatBs(paid.totals.monto_pagado),
+    pending: formatBs(paid.totals.monto_pendiente),
+    total: formatBs(paid.totals.monto_total),
   }
 }

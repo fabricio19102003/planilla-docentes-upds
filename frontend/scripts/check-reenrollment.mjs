@@ -18,11 +18,18 @@ import {
   inboxQueryParams,
   lastImportLabel,
   manualReviewText,
+  blockLine,
+  candidateDisabled,
+  candidateLabel,
+  itemGroupLabel,
+  itemScheduleLines,
+  paidView,
   paymentBadge,
   paymentBlockReason,
   paymentPeriodLabel,
   paymentPeriodPayload,
   requestStatus,
+  schedulingProgress,
   studentPaymentCopy,
   windowState,
 } from '../src/lib/reenrollmentState.ts'
@@ -247,6 +254,74 @@ test('a card is blocked from Realizada by pending migration documents or payment
   assert.match(boardCompleteBlock({ is_foreign: true, migration_regularizado: false, payment: alDia }), /Documentos migratorios pendientes/)
   assert.equal(boardCompleteBlock({ is_foreign: false, migration_regularizado: null, payment: debt }),
     'No se puede completar: Cuota 1 de MED sin pagar')
+})
+
+test('a card with subjects still without a group cannot be completed', () => {
+  const base = { is_foreign: false, migration_regularizado: null, payment: alDia }
+  assert.equal(boardCompleteBlock({ ...base, unscheduled_count: 0 }), null)
+  assert.equal(boardCompleteBlock({ ...base, unscheduled_count: 2 }), 'Asigná grupo a las materias de recursado')
+  // Documents and payment keep their own reasons first.
+  assert.match(boardCompleteBlock({ ...base, payment: debt, unscheduled_count: 2 }), /^No se puede completar/)
+})
+
+test('the history names the scheduled event', () => {
+  assert.equal(eventTitle({ kind: 'scheduled', actor_name: 'Ana Registro', details: {} }), 'Ana Registro · Asignó un grupo')
+})
+
+test('assigned items show their group and blocks; unassigned ones say Por asignar', () => {
+  const none = { group: null }
+  const placed = { group: { id: 3, code: 'N-01', shift: 'N', blocks: [{ subject_code: 'LIN 0130', subject_name: 'Inglés', weekday: 'wednesday', start_time: '18:00', end_time: '20:00' }] } }
+  assert.equal(itemGroupLabel(none), 'Por asignar')
+  assert.equal(itemGroupLabel(placed), 'N-01 · Noche')
+  assert.deepEqual(itemScheduleLines(none), ['Horario por asignar'])
+  assert.deepEqual(itemScheduleLines(placed), ['miércoles 18:00–20:00'])
+  assert.deepEqual(itemScheduleLines({ group: { ...placed.group, blocks: [] } }), ['Grupo asignado; el horario se publica pronto'])
+  assert.equal(blockLine({ weekday: 'sunday', start_time: '08:00', end_time: '09:00' }), 'domingo 08:00–09:00')
+  assert.equal(schedulingProgress([]), null)
+  assert.equal(schedulingProgress([none, placed]), '1 de 2 materias con grupo')
+})
+
+test('candidate groups show places and clashes, and a full or clashing one cannot be picked unless selected', () => {
+  const group = { code: 'M-01', shift: 'M', free: 3, is_full: false, clash: null, selected: false }
+  assert.equal(candidateLabel(group), 'M-01 · Mañana · 3 cupos libres')
+  assert.equal(candidateLabel({ ...group, free: 1 }), 'M-01 · Mañana · 1 cupo libre')
+  assert.equal(candidateLabel({ ...group, free: 0, is_full: true }), 'M-01 · Mañana · sin cupos')
+  assert.equal(candidateLabel({ ...group, free: null }), 'M-01 · Mañana')
+  assert.equal(candidateLabel({ ...group, clash: 'Choque de horario: x' }), 'M-01 · Mañana · 3 cupos libres · con choque de horario')
+  assert.equal(candidateDisabled(group), false)
+  assert.equal(candidateDisabled({ ...group, is_full: true }), true)
+  assert.equal(candidateDisabled({ ...group, clash: 'x' }), true)
+  assert.equal(candidateDisabled({ ...group, is_full: true, selected: true }), false)
+})
+
+test('the paid amounts read per plantilla and in total, and are empty without cuotas', () => {
+  assert.equal(paidView(undefined), null)
+  assert.equal(paidView({ plantillas: [], totals: { monto_total: 0, monto_pagado: 0, monto_pendiente: 0 } }), null)
+  assert.deepEqual(paidView({
+    plantillas: [
+      { plantilla: 'MED SIN BECA', cuotas: 5, pagadas: 1, monto_total: 8000, monto_pagado: 1600 },
+      { plantilla: 'MED RECURSADO', cuotas: 1, pagadas: 1, monto_total: 1200, monto_pagado: 1200 },
+    ],
+    totals: { monto_total: 9200, monto_pagado: 2800, monto_pendiente: 6400 },
+  }), {
+    lines: [
+      { plantilla: 'MED SIN BECA', detail: '1 de 5 cuotas pagadas', amount: formatBs(1600) },
+      { plantilla: 'MED RECURSADO', detail: '1 de 1 cuota pagada', amount: formatBs(1200) },
+    ],
+    paid: formatBs(2800), pending: formatBs(6400), total: formatBs(9200),
+  })
+})
+
+test('Registro schedules items from a standalone component and hooks that hit the item endpoints', () => {
+  const read = (path) => readFileSync(resolve(import.meta.dirname, '..', path), 'utf8')
+  const hooks = read('src/api/hooks/useReenrollment.ts')
+  assert.match(hooks, /export function useAssignItemGroup\(/)
+  assert.match(hooks, /\/requests\/\$\{requestId\}\/items\/\$\{itemId\}\/group`, \{ group_id: groupId \}/)
+  assert.match(hooks, /export function useItemCandidates\(/)
+  const component = read('src/components/reenrollment/RecursadoScheduling.tsx')
+  assert.match(component, /export function RecursadoScheduling\(/)
+  assert.match(component, /useAssignItemGroup\(/)
+  assert.ok(component.includes('Por asignar') || component.includes('UNSCHEDULED_LABEL'))
 })
 
 test('the inbox view is remembered as board unless the table was chosen', () => {

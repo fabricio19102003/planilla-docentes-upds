@@ -18,6 +18,7 @@ import {
   type PaymentImportResult,
   type PaymentSummary,
   type PortalAccount,
+  type CandidateGroup,
   type ReenrollmentRequest,
   type RequestEvent,
   type RequestStatusValue,
@@ -265,6 +266,25 @@ export function useAddNote() {
   return useMutation({
     mutationFn: async ({ id, message }: { id: number; message: string }) =>
       (await api.post<RequestEvent>(`${root}/requests/${id}/notes`, { message })).data,
+    onSuccess: invalidate,
+  })
+}
+
+/** Groups Registro can give a recursado or pendiente subject of a request, with places and clashes. */
+export function useItemCandidates(requestId: number | null, itemId: number | null) {
+  return useQuery({
+    queryKey: [...key, 'requests', 'candidates', requestId, itemId],
+    queryFn: async () => (await api.get<CandidateGroup[]>(`${root}/requests/${requestId}/items/${itemId}/groups`)).data,
+    enabled: requestId !== null && itemId !== null,
+  })
+}
+
+/** Give a subject of the request its group, or remove it with null. */
+export function useAssignItemGroup() {
+  const invalidate = useInvalidate([...key])
+  return useMutation({
+    mutationFn: async ({ requestId, itemId, groupId }: { requestId: number; itemId: number; groupId: number | null }) =>
+      (await api.put<ReenrollmentRequest>(`${root}/requests/${requestId}/items/${itemId}/group`, { group_id: groupId })).data,
     onSuccess: invalidate,
   })
 }
