@@ -301,18 +301,25 @@ def _reference_sources(db, *, academic_period, period_start, period_end, activit
     while current <= period_end:
         days.append((current, _reference_slots(db, academic_period, current, include_practice=True)))
         current += timedelta(days=1)
-    # A published practice block owns its group for the whole period, whatever the designation's spelling.
-    published_practice = {
-        sources_service.practice_scope_key(slot.subject, slot.group_code, slot.semester)
-        for _, day_slots in days for slot in day_slots
-        if slot.source_type == "published" and slot.activity_type == "practice"
-    }
+    first_published = {}
     for current, day_slots in days:
+        for slot in day_slots:
+            if slot.source_type == "published" and slot.activity_type == "practice":
+                first_published.setdefault(
+                    sources_service.practice_scope_key(slot.subject, slot.group_code, slot.semester), current)
+    for current, day_slots in days:
+        # A published practice block owns its group on the days it covers, whatever the designation's spelling.
+        published_practice = {
+            sources_service.practice_scope_key(slot.subject, slot.group_code, slot.semester)
+            for slot in day_slots
+            if slot.source_type == "published" and slot.activity_type == "practice"
+        }
         for slot in day_slots:
             if slot.activity_type != activity_kind:
                 continue
             if (activity_kind == "practice" and slot.source_type == "legacy"
-                    and sources_service.practice_scope_key(slot.subject, slot.group_code, slot.semester) in published_practice):
+                    and (sources_service.practice_scope_key(slot.subject, slot.group_code, slot.semester) in published_practice
+                         or sources_service._before_its_published_start(slot, current, first_published, legacy_by_id))):
                 continue
             key = f"{slot.source_type}:{slot.source_id}"
             source = groups.get(key)

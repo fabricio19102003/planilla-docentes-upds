@@ -377,3 +377,72 @@ def test_pdf_rows_merge_spellings_of_one_subject_and_prefer_the_readable_label_a
         ("Anatomía Humana I Práctica", "1", "60"),
         ("Anatomía Humana II Práctica", "2", "115"),
     ]
+
+
+# ── Verifier probes (B1, R1, R2) ─────────────────────────────────────────────
+
+def _practice_sources(db_session, start, end):
+    from app.services.payroll_schedule_source_service import payroll_schedule_sources
+    return payroll_schedule_sources(db_session, academic_period=PERIOD, period_start=start, period_end=end,
+                                    activity_kind="practice")
+
+
+def test_a_practice_designation_still_pays_the_days_before_its_published_block(db_session, world):
+    # Payroll: the published block owns its group only on the days it covers; before it, the designation pays.
+    teacher, program, subject = world
+    designation = _designation(db_session, teacher, group="T-02")
+    designation.contract_start_date = date(2026, 8, 3)
+    _publish(db_session, program, teacher, subject, sequence=1, effective_from=date(2026, 8, 17))
+
+    sources = _practice_sources(db_session, date(2026, 8, 3), date(2026, 8, 30))
+
+    shape = sorted((s.source_kind, s.effective_from, len(s.payable_slots)) for s in sources)
+    assert shape == [("legacy", date(2026, 8, 3), 2), ("published", date(2026, 8, 17), 2)]
+
+
+def test_theory_import_of_an_old_layout_with_another_semester_header_still_works(tmp_path):
+    from openpyxl import Workbook
+    from app.routers.designations import _normalize_designations_excel
+    import json as _json
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet.title = "Hoja1"
+    sheet.append(["N", "DOCENTE", "MATERIAS", "SEM", "GRUPO", "SAADS", "AULA", "HORARIO", "CARGA HORARIA",
+                  "TOTAL", "MES", "SEMANA", "REAL"])
+    sheet.append([1, "X Y", "ANATOMIA I", "PRIMERO", "T-02", "s", "A1", "Martes: 13: 40 pm- 15: 10 pm", 140, 1, 28, 7, 133])
+    path = tmp_path / "old.xlsx"
+    workbook.save(path)
+
+    out, _warnings, errors = _normalize_designations_excel(path)
+
+    assert errors == []
+    assert [row["materias"] for row in _json.loads(out.read_text())] == ["ANATOMIA I"]
+
+
+def test_theory_rows_with_blank_month_and_week_are_not_derived(tmp_path):
+    from openpyxl import Workbook
+    from app.routers.designations import _normalize_designations_excel
+    import json as _json
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet.title = "DOCENTES TEORICOS"
+    sheet.append(["N°", None, "MATERIAS", "SEMESTRE", "GRUPO", "AULA", "HORARIO", "CARGA HORARIA", "MES", "SEMANA", "REAL"])
+    sheet.append([1, "X Y", "ANATOMIA I", "PRIMERO", "T-02", 1, "Martes: 13: 40 pm- 15: 10 pm", 140, None, None, 133])
+    path = tmp_path / "theory.xlsx"
+    workbook.save(path)
+
+    out, _warnings, errors = _normalize_designations_excel(path)
+
+    assert errors == []
+    assert [(row["mes"], row["semana"]) for row in _json.loads(out.read_text())] == [(None, None)]
+
+
+def test_a_dateless_practice_designation_starts_with_its_groups_published_schedule(db_session, world):
+    # The workbook's practice sheet has no dates: the designation does not pay before its group's first block.
+    teacher, program, subject = world
+    _designation(db_session, teacher, group="T-02")  # no contract_start_date
+    _publish(db_session, program, teacher, subject, sequence=1, effective_from=date(2026, 8, 17))
+
+    sources = _practice_sources(db_session, date(2026, 8, 3), date(2026, 8, 30))
+
+    assert [(s.source_kind, s.effective_from) for s in sources] == [("published", date(2026, 8, 17))]

@@ -124,6 +124,17 @@ def _scope(subject: object, group: object, semester: object, activity: str) -> t
     )
 
 
+def _before_its_published_start(
+    slot: EffectiveScheduleSlot, current: date, first_published: dict, legacy_by_id: dict,
+) -> bool:
+    """A dateless practice designation does not pay before its group's first published block."""
+    designation = legacy_by_id.get(slot.designation_id)
+    if designation is None or designation.contract_start_date is not None:
+        return False
+    start = first_published.get(practice_scope_key(slot.subject, slot.group_code, slot.semester))
+    return start is not None and current < start
+
+
 def _slot_schedule(slot: EffectiveScheduleSlot) -> dict[str, object]:
     return {
         "dia": slot.weekday,
@@ -157,22 +168,32 @@ def payroll_schedule_sources(
     while current <= period_end:
         days.append((current, resolve_effective_schedule_slots(loaded, current, include_practice=True)))
         current += timedelta(days=1)
-    # A published practice block is the authority of its group even when the
-    # designation spells the subject or group differently («… PRACTICA», T-02).
-    published_practice = {
-        practice_scope_key(slot.subject, slot.group_code, slot.semester)
-        for _, day_slots in days
-        for slot in day_slots
-        if slot.source_type == "published" and slot.activity_type == "practice"
-    }
+    # A practice designation without its own start date starts with its group's published schedule: the
+    # workbook's practice sheet carries no dates, and the practices began when their blocks were published.
+    first_published: dict[tuple[str, ...], date] = {}
     for current, day_slots in days:
+        for slot in day_slots:
+            if slot.source_type == "published" and slot.activity_type == "practice":
+                first_published.setdefault(practice_scope_key(slot.subject, slot.group_code, slot.semester), current)
+    for current, day_slots in days:
+        # On the days a published practice block covers, it is the authority of its group even when the
+        # designation spells the subject or group differently («… PRACTICA», T-02); before or after it,
+        # the designation still pays.
+        published_practice = {
+            practice_scope_key(slot.subject, slot.group_code, slot.semester)
+            for slot in day_slots
+            if slot.source_type == "published" and slot.activity_type == "practice"
+        }
         for slot in day_slots:
             if slot.activity_type != activity_kind:
                 continue
             if (
                 activity_kind == "practice"
                 and slot.source_type == "legacy"
-                and practice_scope_key(slot.subject, slot.group_code, slot.semester) in published_practice
+                and (
+                    practice_scope_key(slot.subject, slot.group_code, slot.semester) in published_practice
+                    or _before_its_published_start(slot, current, first_published, legacy_by_id)
+                )
             ):
                 continue
             key = f"{slot.source_type}:{slot.source_id}"

@@ -367,17 +367,29 @@ def _contract_terms(
         terms[source.source_key] = ContractTerm(
             start=start, end=end, hours=hours, load_end=load_end,
         )
-    # The official hours of a practice group are stated once, on its last
-    # segment (as a theory group continued under another designation does);
-    # the earlier segments keep their dates and state no hours of their own.
+    return terms
+
+
+def _state_official_practice_hours(
+    db: Session,
+    sources: list[PayrollScheduleSource],
+    terms: dict[str, ContractTerm],
+    subject_labels: dict[str, str],
+    teacher_ci: str,
+    academic_period: str,
+) -> dict[str, ContractTerm]:
+    """The official hours of a practice group, stated once on its last kept segment.
+
+    As a theory group continued under another designation does, the earlier segments keep their dates and state
+    no hours of their own. It runs on the segments the contract keeps, so the hours never land on a dropped one.
+    """
+    terms = dict(terms)
     segments: dict[tuple[str, ...], list[PayrollScheduleSource]] = {}
-    official = _official_practice_hours(
-        db, sources, subject_labels or {}, teacher_ci, academic_period,
-    )
+    official = _official_practice_hours(db, sources, subject_labels, teacher_ci, academic_period)
     for source in sources:
         if source.source_key in official:
             segments.setdefault(official[source.source_key][0], []).append(source)
-    for scope, group in segments.items():
+    for group in segments.values():
         last = max(group, key=lambda item: (
             terms[item.source_key].end, terms[item.source_key].start, item.source_key,
         ))
@@ -526,6 +538,9 @@ def build_contract_snapshot(
         teacher_sources,
         line_terms,
         _latest_designation_update(db, academic_period, period_start, period_end),
+    )
+    line_terms = _state_official_practice_hours(
+        db, teacher_sources, line_terms, subject_labels, teacher_ci, academic_period,
     )
     lines = tuple(sorted(
         (
