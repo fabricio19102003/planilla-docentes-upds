@@ -29,11 +29,12 @@ ELECTIVE_PREFIX = "ELE "
 RECURSADO_FEE = 1200
 RECURSADO_CHARGED_MAX = 3
 CUOTAS = 5
+# Official I/2027 fees (5 cuotas): Fundador 825, Desafío 1320, sin beca 1650 Bs per cuota.
 SCHOLARSHIPS = (  # (category, label, average must exceed, fee per cuota)
-    ("fundador", "Beca Fundador", 64, 850),
-    ("desafio", "Beca Desafío", 61, 1300),
+    ("fundador", "Beca Fundador", 64, 825),
+    ("desafio", "Beca Desafío", 61, 1320),
 )
-NO_SCHOLARSHIP = ("sin_beca", "Sin beca", None, 1600)
+NO_SCHOLARSHIP = ("sin_beca", "Sin beca", None, 1650)
 
 
 def plan_for(db: Session, student: Student) -> CurriculumPlan:

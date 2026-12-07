@@ -58,7 +58,7 @@ def test_a_student_who_never_failed_takes_the_next_semester_with_fundador(db_ses
     assert [(p["code"], p["semester"]) for p in result["pending"]] == [("CBC 0200", 2)]
     assert result["scholarship"] == {
         "category": "fundador", "label": "Beca Fundador", "average": 72.5, "never_failed": True,
-        "cuota": 850, "cuotas": 5, "total": 4250,
+        "cuota": 825, "cuotas": 5, "total": 4125,
     }
     assert result["recursado_fee"] == {"per_subject": 1200, "subjects": 0, "charged_subjects": 0, "total": 0}
 
@@ -83,7 +83,7 @@ def test_failed_subjects_are_recursado_charged_for_three_at_most(db_session):
     assert result["recursado_fee"] == {"per_subject": 1200, "subjects": 4, "charged_subjects": 3, "total": 3600}
     assert result["scholarship"]["category"] == "sin_beca"
     assert result["scholarship"]["never_failed"] is False
-    assert (result["scholarship"]["cuota"], result["scholarship"]["total"]) == (1600, 8000)
+    assert (result["scholarship"]["cuota"], result["scholarship"]["total"]) == (1650, 8250)
 
 
 def test_a_failed_subject_approved_later_is_not_recursado_but_still_loses_the_scholarship(db_session):
@@ -105,7 +105,7 @@ def test_desafio_needs_an_average_above_61(db_session):
     fundador_edge = _load(db_session, "DES-3", [("Anatomía II MRF-0200", "Aprobado", 64, I_2026)])
 
     assert eligibility.evaluate(db_session, desafio)["scholarship"]["category"] == "desafio"
-    assert eligibility.evaluate(db_session, desafio)["scholarship"]["cuota"] == 1300
+    assert eligibility.evaluate(db_session, desafio)["scholarship"]["cuota"] == 1320
     assert eligibility.evaluate(db_session, none)["scholarship"]["category"] == "sin_beca"
     assert eligibility.evaluate(db_session, fundador_edge)["scholarship"]["category"] == "desafio"
 
