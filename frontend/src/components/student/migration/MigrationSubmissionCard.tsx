@@ -1,79 +1,71 @@
-import { CircleCheck, FileText, FileUp, FileX2, Hourglass } from 'lucide-react'
-import { useId, useRef, useState } from 'react'
+import { CircleCheck, FileText, FileUp } from 'lucide-react'
+import { useRef, useState } from 'react'
 
-import { openOwnSubmissionFile, useStudentMigrationSubmissions, useUploadMigrationSubmission } from '@/api/hooks/useStudentMigrationSubmissions'
+import { useStudentMigrationSubmissions, useUploadMigrationSubmission } from '@/api/hooks/useStudentMigrationSubmissions'
 import { Eyebrow, Sheet } from '@/components/student'
 import { Alert, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
-import {
-  ACCEPT,
-  ALTERNATIVES,
-  ALTERNATIVE_LABELS,
-  MAX_FILE_BYTES,
-  canUpload,
-  fileProblem,
-  formatSize,
-  studentStatusText,
-  type MigrationSubmission,
-  type SubmissionAlternative,
-} from '@/lib/migrationSubmissions'
+import { canUpload, fileProblem, uploadPercent, type SubmissionAlternative } from '@/lib/migrationSubmissions'
 import { apiErrorMessage } from '@/lib/userCredentials'
+import '@/styles/student/gates.css'
+import { AlternativePicker } from './AlternativePicker'
+import { DropZone } from './DropZone'
+import { SubmissionTimeline } from './SubmissionTimeline'
 
-const STATUS_ICON = { en_revision: Hourglass, aprobado: CircleCheck, rechazado: FileX2 } as const
-
-function SubmissionItem({ item }: { item: MigrationSubmission }) {
-  const Icon = STATUS_ICON[item.status]
-  const tone = item.status === 'aprobado' ? 'text-emerald-600' : item.status === 'rechazado' ? 'text-destructive' : 'text-amber-600'
+/** Progress of the upload: a determinate bar when the browser reports the total, an animated one otherwise. */
+function UploadProgress({ percent }: { percent: number | null }) {
   return (
-    <li className="flex items-start gap-3 rounded-lg border border-border/60 p-3">
-      <Icon aria-hidden="true" className={`mt-0.5 size-5 shrink-0 ${tone}`} />
-      <div className="min-w-0 flex-1">
-        <p className="text-sm font-medium">{ALTERNATIVE_LABELS[item.alternative]}</p>
-        <p className={`text-sm ${tone}`}>{studentStatusText(item)}</p>
-        <p className="truncate text-xs text-muted-foreground">{item.original_name} · {formatSize(item.size_bytes)}</p>
+    <div className="gt-progress" role="progressbar" aria-label="Subiendo tu documento" aria-valuemin={0} aria-valuemax={100}
+      aria-valuenow={percent ?? undefined} aria-valuetext={percent === null ? 'Subiendo…' : `${percent}%`} data-indeterminate={percent === null}>
+      <span className="gt-progress-fill" style={percent === null ? undefined : { width: `${percent}%` }} />
+      <span className="gt-progress-text" aria-hidden="true">{percent === null ? 'Subiendo…' : `${percent}%`}</span>
+    </div>
+  )
+}
+
+/** Animated confirmation shown right after a document reached Registro. */
+function UploadSuccess() {
+  return (
+    <div className="gt-success" role="status">
+      <span aria-hidden="true" className="gt-success-check">
+        <svg viewBox="0 0 52 52" focusable="false"><circle cx="26" cy="26" r="24" /><path d="M15 27l8 8 14-16" /></svg>
+      </span>
+      <div>
+        <p className="gt-success-title">Documento recibido</p>
+        <p className="gt-success-text">Registro lo va a revisar y vas a ver el resultado acá. Cuando lo apruebe, se habilita el pago.</p>
       </div>
-      <Button type="button" size="sm" variant="ghost" onClick={() => void openOwnSubmissionFile(item.id)}>Ver archivo</Button>
-    </li>
+    </div>
   )
 }
 
 function UploadForm({ onDone }: { onDone: () => void }) {
   const upload = useUploadMigrationSubmission()
-  const fileInput = useRef<HTMLInputElement>(null)
-  const name = useId()
   const [alternative, setAlternative] = useState<SubmissionAlternative | null>(null)
   const [file, setFile] = useState<File | null>(null)
-  const problem = file ? fileProblem(file) : null
+  const [dropMessage, setDropMessage] = useState<string | null>(null)
+  const [percent, setPercent] = useState<number | null>(null)
+  const problem = dropMessage ?? (file ? fileProblem(file) : null)
   const ready = alternative !== null && file !== null && problem === null
+  const hint = alternative === null ? 'Elegí primero qué documento vas a subir.' : file === null ? 'Elegí el archivo para continuar.' : null
 
   return (
     <form
-      className="grid gap-4"
+      className="gt-form"
       onSubmit={(event) => {
         event.preventDefault()
         if (!ready || !alternative || !file) return
-        upload.mutate({ alternative, file }, { onSuccess: onDone })
+        setPercent(null)
+        upload.mutate({ alternative, file, onProgress: (loaded, total) => setPercent(uploadPercent(loaded, total)) }, { onSuccess: onDone })
       }}
     >
-      <fieldset className="grid gap-2">
-        <legend className="mb-1 text-sm font-medium">¿Qué documento vas a subir?</legend>
-        {ALTERNATIVES.map((value) => (
-          <label key={value} className="flex cursor-pointer items-start gap-3 rounded-lg border border-border/60 p-3 text-sm has-[:checked]:border-primary has-[:checked]:bg-primary/5">
-            <input type="radio" name={name} className="mt-1" checked={alternative === value} onChange={() => setAlternative(value)} />
-            <span>{ALTERNATIVE_LABELS[value]}</span>
-          </label>
-        ))}
-      </fieldset>
-      <div className="grid gap-1">
-        <label htmlFor={`${name}-file`} className="text-sm font-medium">Foto o PDF del documento</label>
-        <input id={`${name}-file`} ref={fileInput} type="file" accept={ACCEPT} className="text-sm"
-          onChange={(event) => { upload.reset(); setFile(event.target.files?.[0] ?? null) }} />
-        <p className="text-xs text-muted-foreground">PDF, JPG, PNG o WebP de hasta {formatSize(MAX_FILE_BYTES)}. Que se lea bien y esté completo.</p>
-        {problem && <p className="text-sm text-destructive" role="alert">{problem}</p>}
-      </div>
+      <AlternativePicker value={alternative} onChange={setAlternative} disabled={upload.isPending} />
+      <DropZone file={file} problem={problem} disabled={upload.isPending}
+        onFile={(next) => { upload.reset(); setFile(next) }} onDropProblem={setDropMessage} />
+      {upload.isPending && <UploadProgress percent={percent} />}
       {upload.isError && <Alert variant="error" role="alert"><AlertTitle>{apiErrorMessage(upload.error, 'No pudimos subir el archivo. Probá de nuevo.')}</AlertTitle></Alert>}
       <div>
         <Button type="submit" loading={upload.isPending} disabled={!ready}><FileUp aria-hidden="true" />Subir documento</Button>
+        {hint && !upload.isPending && <p className="gt-form-hint">{hint}</p>}
       </div>
     </form>
   )
@@ -83,33 +75,37 @@ function UploadForm({ onDone }: { onDone: () => void }) {
 export function MigrationSubmissionCard({ compact = false }: { compact?: boolean }) {
   const query = useStudentMigrationSubmissions()
   const [justSent, setJustSent] = useState(false)
+  const [retrying, setRetrying] = useState(false)
+  const form = useRef<HTMLDivElement>(null)
   const items = query.data?.items ?? []
   const approved = items.some((item) => item.status === 'aprobado')
+  const showForm = query.isSuccess && !approved && canUpload(items) && (!justSent || retrying)
 
   return (
-    <section aria-labelledby="migration-submission-title">
+    <section aria-labelledby="migration-submission-title" className="gt-card">
       <Sheet depth={2} padding={compact ? 'sm' : 'md'}>
-        <header className="mb-3 grid gap-2">
+        <header className="gt-head">
           <Eyebrow>Estado migratorio</Eyebrow>
-          <h2 id="migration-submission-title" className="sp-title flex items-center gap-2"><FileText aria-hidden="true" className="size-5" />Tu documento migratorio</h2>
+          <h2 id="migration-submission-title" className="sp-title gt-title"><FileText aria-hidden="true" className="size-5" />Tu documento migratorio</h2>
         </header>
         {!approved && (
-          <p className="mb-3 text-sm">
-            Para enviar tu rematrícula necesitás un documento migratorio aprobado por Registro. Alcanza con <strong>uno solo</strong> de estos tres:
+          <p className="gt-lead">
+            Para enviar tu rematrícula necesitás un documento migratorio aprobado por Registro. Alcanza con <strong>uno solo</strong> de estos tres.
           </p>
         )}
-        {!approved && !compact && (
-          <ul className="mb-4 list-disc space-y-1 pl-5 text-sm text-muted-foreground">
-            {ALTERNATIVES.map((value) => <li key={value}>{ALTERNATIVE_LABELS[value]}</li>)}
-          </ul>
+        {approved && (
+          <p className="gt-approved" role="status"><CircleCheck aria-hidden="true" />Tu documento migratorio está aprobado: ya podés enviar tu rematrícula.</p>
         )}
-        {approved && <p className="mb-3 text-sm text-emerald-700">Tu documento migratorio está aprobado: ya podés enviar tu rematrícula.</p>}
         {query.isError && <Alert variant="error" role="alert"><AlertTitle>{apiErrorMessage(query.error, 'No pudimos cargar tus documentos.')}</AlertTitle></Alert>}
-        {items.length > 0 && <ul className="mb-4 grid gap-2" aria-label="Documentos subidos">{items.map((item) => <SubmissionItem key={item.id} item={item} />)}</ul>}
-        {justSent && <p className="mb-3 text-sm" role="status">Recibimos tu documento. Registro lo va a revisar.</p>}
-        {query.isSuccess && !approved && canUpload(items) && <UploadForm onDone={() => setJustSent(true)} />}
+        <div aria-live="polite">{justSent && !retrying && !approved && <UploadSuccess />}</div>
+        {items.length > 0 && (
+          <SubmissionTimeline items={items} onRetry={() => { setRetrying(true); setJustSent(false); window.setTimeout(() => form.current?.scrollIntoView({ block: 'nearest' }), 0) }} />
+        )}
+        <div ref={form}>
+          {showForm && <UploadForm onDone={() => { setJustSent(true); setRetrying(false) }} />}
+        </div>
         {query.isSuccess && !approved && !canUpload(items) && !justSent && (
-          <p className="text-sm text-muted-foreground">Esperá la respuesta de Registro para poder subir otro documento.</p>
+          <p className="gt-wait">Esperá la respuesta de Registro para poder subir otro documento.</p>
         )}
       </Sheet>
     </section>

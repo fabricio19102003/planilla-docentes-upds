@@ -63,12 +63,13 @@ export const PAYMENTS_URL = 'https://pagos.upds.edu.bo/'
 /** Why payment or the migration document stops the student from sending, as the API words it; null when neither does. */
 export function sendGateProblem(view: Pick<StudentReenrollmentView, 'payment' | 'gates'>): string | null {
   const { payment, gates } = view
+  // Same order as the server: the migration document first, then the payment.
+  if (gates?.is_foreign && gates.migration_regularizado === false) {
+    return 'Para enviar tu rematrícula tenés que tener aprobado un documento migratorio.'
+  }
   if (payment?.status === 'sin_configurar') return 'Registro todavía no cargó el control de pagos. Volvé a intentar más tarde.'
   if (payment?.status === 'no_al_dia') {
     return `Para enviar tu rematrícula tenés que estar al día en el portal de pagos: ${payment.reasons[0] ?? 'revisá tus cuotas'}`
-  }
-  if (gates?.is_foreign && gates.migration_regularizado === false) {
-    return 'Para enviar tu rematrícula tenés que tener aprobado un documento migratorio.'
   }
   return null
 }

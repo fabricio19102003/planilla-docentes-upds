@@ -351,9 +351,6 @@
 .rm-pay-guide { font-size: 0.875rem; line-height: 1.5; color: var(--sp-ink-2); }
 .rm-pay-guide a { font-weight: 800; color: var(--sp-violet-text); text-decoration: underline; text-underline-offset: 3px; }
 .rm-pay-guide a:focus-visible { outline: 3px solid var(--student-accent-ring); outline-offset: 2px; border-radius: 0.25rem; }
-.rm-paid { display: grid; gap: 0.5rem; padding-bottom: 0.875rem; border-bottom: 2px dashed var(--sp-line); }
-.rm-paid-title { font-size: 0.75rem; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; color: var(--sp-ink-2); }
-.rm-paid small { display: block; font-weight: 600; color: var(--sp-ink-2); }
 .rm-label { font-size: 0.75rem; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; color: var(--sp-ink-2); }
 
 .rm-select {

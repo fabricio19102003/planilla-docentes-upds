@@ -360,14 +360,14 @@ NO_MIGRATION = "Para enviar tu rematrícula tenés que tener aprobado un documen
 
 
 def _ensure_can_send(db: Session, student: Student, window: ReenrollmentWindow) -> None:
-    """Sending (or saving changes) needs the student al día in the payment portal and, if foreign, cleared by Registro."""
+    """Sending (or saving changes) needs, in order, a foreign student cleared by Registro and the student al día in the payment portal."""
+    if student.is_foreign and not migration_documents.status(db, student, bolivia_today())["regularizado"]:
+        raise HTTPException(status_code=409, detail=NO_MIGRATION)
     payment = reenrollment_payments.status_for_students(db, window, [student])[student.id]
     if payment["status"] == "sin_configurar":
         raise HTTPException(status_code=409, detail=NO_PAYMENT_CONTROL)
     if payment["status"] != "al_dia":
         raise HTTPException(status_code=409, detail=NOT_AL_DIA.format(reason=payment["reasons"][0]))
-    if student.is_foreign and not migration_documents.status(db, student, bolivia_today())["regularizado"]:
-        raise HTTPException(status_code=409, detail=NO_MIGRATION)
 
 
 def submit(db: Session, account: StudentAccount, main_group_id: int,

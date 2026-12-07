@@ -1,6 +1,7 @@
 import { Info } from 'lucide-react'
 import { useState } from 'react'
 
+import { useStudentMigrationSubmissions } from '@/api/hooks/useStudentMigrationSubmissions'
 import { useCancelReenrollment, useStudentMe, useStudentReenrollment, useSubmitReenrollment, type StudentReenrollment } from '@/api/hooks/useStudentPortal'
 import { ConfirmAlertDialog } from '@/components/shared/ConfirmAlertDialog'
 import { PageHeader } from '@/components/shared/PageHeader'
@@ -9,8 +10,8 @@ import { BlockedSubjects } from '@/components/student/reenrollment/BlockedSubjec
 import { ExtraSubjects } from '@/components/student/reenrollment/ExtraSubjects'
 import { ReceiptDownload } from '@/components/student/reenrollment/ReceiptDownload'
 import { MigrationSubmissionCard } from '@/components/student/migration/MigrationSubmissionCard'
+import { EnablementTracker, RequestLockedNotice } from '@/components/student/reenrollment/EnablementTracker'
 import { NextActionPanel } from '@/components/student/reenrollment/NextActionPanel'
-import { PaymentStatusCard } from '@/components/student/reenrollment/PaymentStatusCard'
 import { GroupCards } from '@/components/student/reenrollment/GroupCards'
 import { RmSection } from '@/components/student/reenrollment/RmSection'
 import { SentNotice } from '@/components/student/reenrollment/SentNotice'
@@ -18,7 +19,7 @@ import { StatusFlow, StatusPill } from '@/components/student/reenrollment/Status
 import { SubjectChips } from '@/components/student/reenrollment/SubjectChips'
 import { SubmitBar } from '@/components/student/reenrollment/SubmitBar'
 import { SummarySheet } from '@/components/student/reenrollment/SummarySheet'
-import { canCancelRequest, chosenSummary, confirmSubmitSummary, firstChoiceClash, requestFlow, submitKind, type SubmitKind } from '@/components/student/reenrollment/reenrollment-view'
+import { canCancelRequest, chosenSummary, confirmSubmitSummary, enablementSteps, firstChoiceClash, gatesLockRequest, requestFlow, submitKind, type SubmitKind } from '@/components/student/reenrollment/reenrollment-view'
 import { Alert, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -97,8 +98,7 @@ function Form({ view, submit, onSend }: FormProps) {
           )}
         </div>
         <aside className="rm-side" aria-label="Resumen de montos">
-          <SummarySheet title="Resumen de montos (informativo)" limitNote={receipt.limitNote} amounts={amounts} eligibility={eligibility}
-            paid={view.payment?.paid}>
+          <SummarySheet title="Resumen de montos (informativo)" limitNote={receipt.limitNote} amounts={amounts} eligibility={eligibility}>
             <PrintReceipt className="mx-auto" title={receipt.title} subtitle={receipt.subtitle} items={receipt.items} total={receipt.total} notes={receipt.notes} />
           </SummarySheet>
         </aside>
@@ -212,19 +212,26 @@ function ReenrollmentContent({ view }: { view: StudentReenrollment }) {
     setSent(null)
     submit.mutate(payload, { onSuccess: () => setSent(kind) })
   }
+  const submissions = useStudentMigrationSubmissions(gates.is_foreign)
+  const enablement = enablementSteps(view, submissions.data?.items)
+  const gateLocked = gatesLockRequest(enablement, { window, request })
+  const requestStep = enablement.steps.at(-1)
   return (
     <>
-      <NextActionPanel window={window} windowEnds={window ? formatDateInBolivia(window.ends_on) : undefined} request={request}
-        paymentStatus={payment?.status} paymentReasons={payment?.reasons}
-        migrationPending={Boolean(gates?.is_foreign && gates.migration_regularizado === false)} />
-      {view.gates.is_foreign && <MigrationSubmissionCard />}
+      {window && <EnablementTracker enablement={enablement} payment={payment} />}
+      {!window && gates.is_foreign && <MigrationSubmissionCard />}
+      {/* While a step is missing the tracker says what to do; the panel would repeat it. */}
+      {!gateLocked && (
+        <NextActionPanel window={window} windowEnds={window ? formatDateInBolivia(window.ends_on) : undefined} request={request}
+          paymentStatus={payment?.status} paymentReasons={payment?.reasons} />
+      )}
       {sent && request?.status === 'pendiente' && <SentNotice kind={sent} onDismiss={() => setSent(null)} />}
       {request && <StatusFlow request={request} window={window} />}
-      {window && payment && <PaymentStatusCard payment={payment} />}
       {request && <ReceiptDownload />}
       <CancelRequest view={view} />
       {eligibility.target_semester === null
         ? <Alert variant="warning"><AlertTitle>No encontramos tu historial académico; acercate a Registro.</AlertTitle></Alert>
+        : gateLocked && requestStep ? <RequestLockedNotice step={requestStep} />
         : window && <Form key={request?.submitted_at ?? 'new'} view={view} submit={submit} onSend={send} />}
     </>
   )

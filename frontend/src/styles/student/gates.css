@@ -1,0 +1,304 @@
+/*
+ * Re-enrollment gates · enablement tracker, migration upload and payment status. Colors come from the --sp-* tokens of
+ * index.css, so light and dark mode follow them. Motion lives under no-preference and is switched off again under reduce.
+ */
+
+.gt-sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+
+/* Enablement tracker -------------------------------------------------------- */
+.gt-track { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
+
+.gt-step {
+  --gt-tone: var(--sp-line);
+  position: relative;
+  display: grid;
+  grid-template-columns: 2.5rem minmax(0, 1fr);
+  column-gap: 0.875rem;
+  padding-bottom: 1.5rem;
+}
+
+.gt-step:last-child { padding-bottom: 0; }
+
+/* The line that joins the nodes. */
+.gt-step::before {
+  content: '';
+  position: absolute;
+  left: 1.1875rem;
+  top: 2.5rem;
+  bottom: 0;
+  width: 2px;
+  background: var(--sp-line);
+}
+.gt-step:last-child::before { display: none; }
+.gt-step[data-state='done']::before { background: var(--sp-fill-ok); }
+
+.gt-step-node {
+  display: grid;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 9999px;
+  border: 2px solid var(--sp-line);
+  background: var(--sp-sheet);
+  color: var(--sp-ink-2);
+  font-weight: 800;
+  z-index: 1;
+}
+.gt-step-node svg { width: 1.125rem; height: 1.125rem; }
+.gt-step[data-state='done'] .gt-step-node { border-color: var(--sp-fill-ok); background: var(--sp-fill-ok); color: var(--sp-sheet); }
+.gt-step[data-current='true'] .gt-step-node {
+  border-color: var(--sp-violet);
+  background: var(--sp-violet);
+  color: #fff;
+  box-shadow: 0 0 0 5px color-mix(in oklab, var(--sp-violet) 22%, transparent);
+}
+
+.gt-step-body { display: grid; gap: 0.5rem; min-width: 0; align-content: start; }
+.gt-step-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; min-height: 2.5rem; }
+.gt-step-label { font-size: 1.25rem; font-weight: 900; letter-spacing: -0.02em; color: var(--sp-ink); }
+.gt-step[data-state='locked'] .gt-step-label,
+.gt-step[data-state='locked'] .gt-step-text { color: var(--sp-ink-2); }
+.gt-step-text { font-size: 0.9375rem; line-height: 1.5; color: var(--sp-ink-2); max-width: 60ch; }
+.gt-step[data-current='true'] .gt-step-text { color: var(--sp-ink); font-weight: 600; }
+.gt-step-details { margin: 0; padding-left: 1.25rem; list-style: disc; font-size: 0.875rem; color: var(--sp-ink-2); }
+.gt-step-action { margin-top: 0.5rem; }
+
+.gt-step-badge {
+  --gt-badge: var(--sp-fill-warn);
+  --gt-badge-text: var(--sp-warn);
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.75rem;
+  padding: 0.125rem 0.75rem;
+  border-radius: 9999px;
+  border: 1px solid color-mix(in oklab, var(--gt-badge) 45%, transparent);
+  background: color-mix(in oklab, var(--gt-badge) 14%, var(--sp-sheet));
+  color: var(--gt-badge-text);
+  font-size: 0.8125rem;
+  font-weight: 800;
+}
+.gt-step-badge[data-state='done'] { --gt-badge: var(--sp-fill-ok); --gt-badge-text: var(--sp-ok); }
+.gt-step-badge[data-state='locked'] { --gt-badge: var(--sp-ink-2); --gt-badge-text: var(--sp-ink-2); }
+
+.gt-step[data-state='locked'] { opacity: 0.85; }
+
+/* Request locked notice -------------------------------------------------- */
+.gt-locked { display: flex; align-items: flex-start; gap: 0.875rem; border: 2px dashed var(--sp-line); }
+.gt-locked-icon { display: grid; place-items: center; flex: none; width: 2.5rem; height: 2.5rem; border-radius: 9999px; background: var(--sp-sheet-2); color: var(--sp-ink-2); }
+.gt-locked-icon svg { width: 1.125rem; height: 1.125rem; }
+.gt-locked-title { font-size: 1.125rem; font-weight: 900; color: var(--sp-ink); }
+.gt-locked-text { margin-top: 0.25rem; font-size: 0.9375rem; color: var(--sp-ink-2); }
+
+/* Migration card ------------------------------------------------------------ */
+.gt-head { display: grid; gap: 0.5rem; margin-bottom: 0.75rem; }
+.gt-title { display: flex; align-items: center; gap: 0.5rem; }
+.gt-lead { margin-bottom: 1rem; font-size: 0.9375rem; line-height: 1.5; color: var(--sp-ink-2); }
+.gt-approved { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.75rem; font-weight: 700; color: var(--sp-ok); }
+.gt-approved svg { flex: none; width: 1.25rem; height: 1.25rem; }
+.gt-wait { font-size: 0.9375rem; color: var(--sp-ink-2); }
+.gt-form { display: grid; gap: 1.25rem; margin-top: 1rem; }
+.gt-form-hint { margin-top: 0.5rem; font-size: 0.8125rem; color: var(--sp-ink-2); }
+
+/* Alternative cards */
+.gt-alts { display: grid; gap: 0.5rem; border: 0; margin: 0; padding: 0; min-width: 0; }
+.gt-legend { margin-bottom: 0.5rem; font-size: 0.75rem; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; color: var(--sp-ink-2); }
+.gt-alts-grid { display: grid; gap: 0.75rem; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); }
+.gt-alt {
+  position: relative;
+  display: grid;
+  gap: 0.25rem;
+  align-content: start;
+  min-height: 2.75rem;
+  padding: 1rem;
+  border-radius: 1rem;
+  border: 2px solid var(--sp-line);
+  background: var(--sp-sheet);
+  cursor: pointer;
+  transition: border-color 0.2s, background-color 0.2s, transform 0.2s;
+}
+.gt-alt:hover { border-color: color-mix(in oklab, var(--sp-violet) 55%, var(--sp-line)); }
+.gt-alt:has(.gt-alt-input:checked) { border-color: var(--sp-violet); background: color-mix(in oklab, var(--sp-violet) 9%, var(--sp-sheet)); }
+.gt-alt:has(.gt-alt-input:focus-visible) { outline: 3px solid var(--student-accent-ring); outline-offset: 2px; }
+.gt-alt:has(.gt-alt-input:disabled) { cursor: not-allowed; opacity: 0.65; }
+.gt-alt-input { position: absolute; opacity: 0; inset: 0; width: 100%; height: 100%; margin: 0; cursor: inherit; }
+.gt-alt-icon { display: grid; place-items: center; width: 2.5rem; height: 2.5rem; border-radius: 0.75rem; background: var(--sp-sheet-2); color: var(--sp-violet-text); }
+.gt-alt-icon svg { width: 1.375rem; height: 1.375rem; }
+.gt-alt:has(.gt-alt-input:checked) .gt-alt-icon { background: var(--sp-violet); color: #fff; }
+.gt-alt-title { margin-top: 0.25rem; font-weight: 800; color: var(--sp-ink); }
+.gt-alt-desc { font-size: 0.8125rem; line-height: 1.4; color: var(--sp-ink-2); }
+
+/* Drop zone */
+.gt-drop-wrap { display: grid; gap: 0.75rem; }
+.gt-drop {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 0.5rem;
+  min-height: 11rem;
+  align-content: center;
+  padding: 1.5rem 1rem;
+  text-align: center;
+  border-radius: 1.25rem;
+  border: 2px dashed color-mix(in oklab, var(--sp-violet) 45%, var(--sp-line));
+  background: var(--sp-sheet-2);
+  cursor: pointer;
+  transition: border-color 0.2s, background-color 0.2s, transform 0.2s, box-shadow 0.2s;
+}
+.gt-drop:hover { border-color: var(--sp-violet); }
+.gt-drop:focus-visible { outline: 3px solid var(--student-accent-ring); outline-offset: 3px; }
+.gt-drop[aria-disabled='true'] { cursor: not-allowed; opacity: 0.65; }
+.gt-drop[data-over='true'] {
+  border-style: solid;
+  border-color: var(--sp-violet);
+  background: color-mix(in oklab, var(--sp-violet) 14%, var(--sp-sheet));
+  transform: scale(1.015);
+  box-shadow: 0 0 0 6px color-mix(in oklab, var(--sp-violet) 18%, transparent);
+}
+.gt-drop[data-invalid='true'] { border-color: var(--sp-fill-bad); }
+.gt-drop-icon { display: grid; place-items: center; width: 3.5rem; height: 3.5rem; border-radius: 9999px; background: color-mix(in oklab, var(--sp-violet) 16%, var(--sp-sheet)); color: var(--sp-violet-text); }
+.gt-drop-icon svg { width: 1.75rem; height: 1.75rem; }
+.gt-drop-title { font-size: 1.0625rem; font-weight: 800; color: var(--sp-ink); text-wrap: balance; }
+.gt-drop-hint { font-size: 0.8125rem; color: var(--sp-ink-2); max-width: 40ch; }
+.gt-drop-input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.gt-drop-problem { font-size: 0.875rem; font-weight: 700; color: var(--sp-bad); }
+
+/* Selected file preview */
+.gt-file { display: flex; align-items: center; gap: 0.75rem; padding: 0.75rem; border-radius: 1rem; border: 1px solid var(--sp-line); background: var(--sp-sheet); }
+.gt-file[data-invalid='true'] { border-color: var(--sp-fill-bad); }
+.gt-file-thumb { display: grid; place-items: center; flex: none; width: 3.5rem; height: 3.5rem; overflow: hidden; border-radius: 0.75rem; background: var(--sp-sheet-2); color: var(--sp-violet-text); }
+.gt-file-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.gt-file-thumb svg { width: 1.5rem; height: 1.5rem; }
+.gt-file-meta { display: grid; min-width: 0; flex: 1; }
+.gt-file-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--sp-ink); }
+.gt-file-meta small { color: var(--sp-ink-2); font-weight: 600; }
+.gt-file-clear { display: grid; place-items: center; flex: none; width: 2.75rem; height: 2.75rem; border-radius: 9999px; color: var(--sp-ink-2); }
+.gt-file-clear:hover { background: var(--sp-sheet-2); color: var(--sp-ink); }
+.gt-file-clear:focus-visible { outline: 3px solid var(--student-accent-ring); outline-offset: 2px; }
+.gt-file-clear svg { width: 1.125rem; height: 1.125rem; }
+
+/* Upload progress */
+.gt-progress { position: relative; height: 1.25rem; overflow: hidden; border-radius: 9999px; background: var(--sp-sheet-2); border: 1px solid var(--sp-line); }
+.gt-progress-fill { position: absolute; inset: 0 auto 0 0; width: 0; border-radius: inherit; background: var(--sp-violet); transition: width 0.25s ease-out; }
+.gt-progress[data-indeterminate='true'] .gt-progress-fill { width: 40%; }
+.gt-progress-text { position: relative; display: block; text-align: center; font-size: 0.75rem; font-weight: 800; line-height: 1.1rem; color: var(--sp-ink); mix-blend-mode: normal; }
+
+/* Success confirmation */
+.gt-success { display: flex; align-items: center; gap: 1rem; margin-bottom: 1rem; padding: 1rem; border-radius: 1rem; border: 1px solid color-mix(in oklab, var(--sp-fill-ok) 45%, transparent); background: color-mix(in oklab, var(--sp-fill-ok) 12%, var(--sp-sheet)); }
+.gt-success-check { flex: none; width: 3.25rem; height: 3.25rem; }
+.gt-success-check svg { width: 100%; height: 100%; fill: none; stroke: var(--sp-fill-ok); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.gt-success-title { font-size: 1.125rem; font-weight: 900; color: var(--sp-ok); }
+.gt-success-text { font-size: 0.9375rem; color: var(--sp-ink-2); }
+
+/* Submission timeline */
+.gt-timeline { display: grid; gap: 0.75rem; margin: 0 0 1rem; padding: 0; list-style: none; }
+.gt-tl-item { --gt-tl: var(--sp-fill-warn); display: grid; grid-template-columns: 2.25rem minmax(0, 1fr); gap: 0.75rem; padding: 0.875rem; border-radius: 1rem; border: 1px solid color-mix(in oklab, var(--gt-tl) 40%, var(--sp-line)); background: color-mix(in oklab, var(--gt-tl) 7%, var(--sp-sheet)); }
+.gt-tl-item[data-tone='ok'] { --gt-tl: var(--sp-fill-ok); }
+.gt-tl-item[data-tone='bad'] { --gt-tl: var(--sp-fill-bad); }
+.gt-tl-node { display: grid; place-items: center; width: 2.25rem; height: 2.25rem; border-radius: 9999px; background: var(--gt-tl); color: var(--sp-sheet); }
+.gt-tl-node svg { width: 1.125rem; height: 1.125rem; }
+.gt-tl-body { display: grid; gap: 0.125rem; min-width: 0; }
+.gt-tl-title { color: var(--sp-ink); font-size: 0.9375rem; overflow-wrap: anywhere; }
+.gt-tl-text { font-size: 0.9375rem; font-weight: 600; color: var(--sp-ink); }
+.gt-tl-file { font-size: 0.75rem; color: var(--sp-ink-2); overflow-wrap: anywhere; }
+.gt-tl-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.375rem; }
+
+/* Payment status ---------------------------------------------------------- */
+.gt-pay { --gt-pay: var(--sp-fill-warn); --gt-pay-text: var(--sp-warn); }
+.gt-pay[data-tone='ok'] { --gt-pay: var(--sp-fill-ok); --gt-pay-text: var(--sp-ok); }
+.gt-pay[data-tone='bad'] { --gt-pay: var(--sp-fill-bad); --gt-pay-text: var(--sp-bad); }
+.gt-pay[data-tone='neutral'] { --gt-pay: var(--sp-ink-2); --gt-pay-text: var(--sp-ink-2); }
+.gt-pay-sheet { display: grid; gap: 1.25rem; border-top: 4px solid var(--gt-pay); }
+.gt-pay-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.gt-pay-state { display: grid; gap: 0.5rem; min-width: 0; }
+.gt-pay-badge { display: inline-flex; align-items: center; gap: 0.625rem; font-size: 1.25rem; font-weight: 900; letter-spacing: -0.02em; color: var(--gt-pay-text); }
+.gt-pay-badge-icon { display: grid; place-items: center; flex: none; width: 2.5rem; height: 2.5rem; border-radius: 9999px; background: color-mix(in oklab, var(--gt-pay) 18%, var(--sp-sheet)); }
+.gt-pay-badge-icon svg { width: 1.375rem; height: 1.375rem; }
+.gt-pay-ring { flex: none; color: var(--gt-pay-text); }
+.gt-pay-totals { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.5rem; margin: 0; }
+.gt-pay-totals > div { padding: 0.75rem; border-radius: 0.875rem; background: var(--sp-sheet-2); }
+.gt-pay-totals dt { font-size: 0.6875rem; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: var(--sp-ink-2); }
+.gt-pay-totals dd { margin: 0.125rem 0 0; font-size: 1.0625rem; font-weight: 900; color: var(--sp-ink); font-variant-numeric: tabular-nums; }
+.gt-pay-list { display: grid; gap: 0.875rem; margin: 0; padding: 0; list-style: none; }
+.gt-pay-item { display: grid; gap: 0.375rem; }
+.gt-pay-item-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.25rem 0.75rem; font-size: 0.9375rem; color: var(--sp-ink); }
+.gt-pay-item-head span { font-weight: 700; color: var(--sp-ink-2); }
+.gt-pay-item-amount { font-size: 0.8125rem; color: var(--sp-ink-2); font-variant-numeric: tabular-nums; }
+.gt-pay-reasons { display: grid; gap: 0.25rem; margin: 0; padding: 0.875rem 1rem 0.875rem 2rem; list-style: disc; border-radius: 0.875rem; background: color-mix(in oklab, var(--sp-fill-bad) 9%, var(--sp-sheet)); font-size: 0.9375rem; font-weight: 600; color: var(--sp-ink); }
+.gt-pay-cta { display: grid; gap: 0.5rem; justify-items: start; }
+.gt-pay-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  padding: 0.5rem 1.25rem;
+  border-radius: 9999px;
+  background: var(--sp-violet);
+  color: #fff;
+  font-weight: 800;
+  text-decoration: none;
+  transition: transform 0.2s, box-shadow 0.2s;
+}
+.gt-pay-link:hover { box-shadow: 0 6px 18px color-mix(in oklab, var(--sp-violet) 40%, transparent); transform: translateY(-1px); }
+.gt-pay-link:focus-visible { outline: 3px solid var(--student-accent-ring); outline-offset: 3px; }
+.gt-pay-link svg { width: 1.125rem; height: 1.125rem; }
+.gt-pay-note { font-size: 0.875rem; line-height: 1.5; color: var(--sp-ink-2); max-width: 60ch; }
+.gt-pay-updated { font-size: 0.75rem; color: var(--sp-ink-2); }
+
+@media (max-width: 30rem) {
+  .gt-pay-totals { grid-template-columns: 1fr; }
+  .gt-pay-head { align-items: flex-start; }
+}
+
+/* Motion: only when the user has not asked for less. */
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes gt-rise { from { opacity: 0; transform: translateY(12px); } }
+  @keyframes gt-pop { 0% { transform: scale(0.6); opacity: 0; } 70% { transform: scale(1.08); } }
+  @keyframes gt-draw { from { stroke-dashoffset: 60; } }
+  @keyframes gt-draw-circle { from { stroke-dashoffset: 160; } }
+  @keyframes gt-slide { from { transform: translateX(-120%); } to { transform: translateX(260%); } }
+  @keyframes gt-float { 50% { transform: translateY(-4px); } }
+  @keyframes gt-ring { 0% { box-shadow: 0 0 0 0 color-mix(in oklab, var(--sp-violet) 40%, transparent); } 100% { box-shadow: 0 0 0 10px transparent; } }
+
+  .gt-step { animation: gt-rise 0.45s ease-out both; animation-delay: calc(var(--gt-i, 0) * 70ms); }
+  .gt-step[data-current='true'] .gt-step-node { animation: gt-ring 1.8s ease-out infinite; }
+  .gt-pay-sheet { animation: gt-rise 0.5s ease-out both; }
+  .gt-pay-item { animation: gt-rise 0.5s ease-out both; animation-delay: calc(var(--gt-i, 0) * 90ms + 150ms); }
+  .gt-drop-icon { animation: gt-float 3.2s ease-in-out infinite; }
+  .gt-drop[data-over='true'] .gt-drop-icon { animation: gt-pop 0.3s ease-out; }
+  .gt-tl-item, .gt-file { animation: gt-rise 0.35s ease-out both; }
+  .gt-success { animation: gt-rise 0.4s ease-out both; }
+  .gt-success-check { animation: gt-pop 0.5s ease-out both; }
+  .gt-success-check circle { stroke-dasharray: 160; animation: gt-draw-circle 0.7s ease-out both; }
+  .gt-success-check path { stroke-dasharray: 60; animation: gt-draw 0.5s 0.4s ease-out both; }
+  .gt-progress[data-indeterminate='true'] .gt-progress-fill { animation: gt-slide 1.2s ease-in-out infinite; }
+}
+
+/* Reduced motion: same end state, no movement. */
+@media (prefers-reduced-motion: reduce) {
+  .gt-step,
+  .gt-step-node,
+  .gt-pay-sheet,
+  .gt-pay-item,
+  .gt-drop-icon,
+  .gt-tl-item,
+  .gt-file,
+  .gt-success,
+  .gt-success-check,
+  .gt-success-check circle,
+  .gt-success-check path,
+  .gt-progress-fill {
+    animation: none !important;
+  }
+
+  .gt-drop,
+  .gt-alt,
+  .gt-pay-link,
+  .gt-progress-fill {
+    transition: none !important;
+  }
+
+  .gt-drop[data-over='true'],
+  .gt-pay-link:hover {
+    transform: none !important;
+  }
+}
