@@ -235,7 +235,7 @@ function ReenrollmentContent({ view }: { view: StudentReenrollment }) {
     <>
       <NextActionPanel window={window} windowEnds={window ? formatDateInBolivia(window.ends_on) : undefined} request={request}
         paymentStatus={payment?.status} paymentReasons={payment?.reasons} />
-      {sent && <SentNotice kind={sent} onDismiss={() => setSent(null)} />}
+      {sent && request?.status === 'pendiente' && <SentNotice kind={sent} onDismiss={() => setSent(null)} />}
       {request && <StatusFlow request={request} window={window} />}
       {window && payment && <PaymentStatusCard payment={payment} />}
       {request && <ReceiptDownload />}

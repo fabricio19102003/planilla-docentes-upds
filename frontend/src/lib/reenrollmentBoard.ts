@@ -87,7 +87,7 @@ export function metricTiles(metrics: WindowMetrics): MetricTile[] {
     { key: 'realizada', label: 'Realizadas', value: String(metrics.by_status.realizada) },
     { key: 'anulada', label: 'Anuladas', value: String(metrics.by_status.anulada) },
     { key: 'sin-asignar', label: 'Pendientes sin asignar', value: String(metrics.pending_unassigned) },
-    { key: 'mediana', label: 'Mediana de atención', value: medianLabel(metrics.median_hours_to_handle), hint: 'Desde el envío hasta la primera respuesta de Registro' },
+    { key: 'mediana', label: 'Mediana de atención', value: medianLabel(metrics.median_hours_to_handle), hint: 'Desde el último envío hasta que Registro la marcó como realizada u observada' },
   ]
 }
 

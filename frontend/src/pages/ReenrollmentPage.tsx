@@ -18,6 +18,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { SegmentedControl, SegmentedControlItem } from '@/components/ui/segmented-control'
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useAuth } from '@/context/AuthContext'
 import { formatDateInBolivia, formatShortDateInBolivia, getTodayInBolivia } from '@/lib/boliviaDates'
 import {
@@ -185,10 +186,18 @@ export function ReenrollmentPage() {
       {windows.data && <WindowsCard windows={list} selectedId={activeId} onSelect={setWindowId} />}
 
       {activeId !== undefined && (
-        <>
-          <ReadinessCard windowId={activeId} />
-          <ElectivesCard windowId={activeId} />
-          {activeWindow && <PaymentCard window={activeWindow} />}
+        <Tabs defaultValue="requests">
+          {/* The daily work (tickets) comes first; the period setup lives in its own tab. */}
+          <TabsList>
+            <TabsTrigger value="requests">Solicitudes</TabsTrigger>
+            <TabsTrigger value="setup">Configuración del período</TabsTrigger>
+          </TabsList>
+          <TabsContent value="setup" className="space-y-5 pt-4">
+            <ReadinessCard windowId={activeId} />
+            <ElectivesCard windowId={activeId} />
+            {activeWindow && <PaymentCard window={activeWindow} />}
+          </TabsContent>
+          <TabsContent value="requests" className="space-y-5 pt-4">
           <MetricsPanel windowId={activeId} />
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="text-base font-semibold text-foreground">Solicitudes</h2>
@@ -306,7 +315,8 @@ export function ReenrollmentPage() {
               </TableBody>
             </TableCard>
           ))}
-        </>
+          </TabsContent>
+        </Tabs>
       )}
       <RequestSheet key={`${openRequest?.id ?? 'none'}-${openRequest?.observe ? 'observe' : 'view'}`} requestId={openRequest?.id ?? null}
         startObserving={openRequest?.observe ?? false} onClose={() => setOpenRequest(null)} />

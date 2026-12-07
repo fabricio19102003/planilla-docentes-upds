@@ -58,7 +58,7 @@ function BoardColumn({ windowId, status, filters, onOpen }: {
   windowId: number; status: RequestStatusValue; filters: InboxFilters; onOpen: (id: number) => void
 }) {
   const column = useBoardColumn(windowId, status, filters)
-  const { ref, isDropTarget } = useDroppable({ id: columnId(status), disabled: status === 'anulada' })
+  const { ref, isDropTarget } = useDroppable({ id: columnId(status) })
   const badge = requestStatus(status)
   const rows = column.data?.pages.flatMap((page) => page.items) ?? []
   const total = column.data?.pages[0]?.total ?? 0
@@ -66,7 +66,7 @@ function BoardColumn({ windowId, status, filters, onOpen }: {
     <section
       ref={ref}
       aria-label={`Columna ${badge.label}`}
-      className={cn('flex min-h-48 w-72 shrink-0 flex-col gap-2 rounded-lg border bg-muted/30 p-2 transition-colors', isDropTarget && 'border-info bg-info/8')}
+      className={cn('flex min-h-48 min-w-0 flex-col gap-2 rounded-lg border bg-muted/30 p-2 transition-colors', isDropTarget && 'border-info bg-info/8')}
     >
       <h3 className="flex items-center justify-between gap-2 px-1 text-sm font-semibold text-foreground">
         <Badge variant={badge.variant}>{badge.label}</Badge>
@@ -134,7 +134,7 @@ export function RequestBoard({ windowId, filters, onOpen }: {
   return (
     <DragDropProvider onDragStart={handleDragStart} onDragEnd={handleDragEnd}>
       <p className="sr-only" role="status" aria-live="polite">{announcement}</p>
-      <div className="flex gap-3 overflow-x-auto pb-2" role="group" aria-label="Tablero de solicitudes">
+      <div className="grid auto-cols-[minmax(15rem,1fr)] grid-flow-col gap-3 overflow-x-auto pb-2" role="group" aria-label="Tablero de solicitudes">
         {BOARD_COLUMNS.map((status) => <BoardColumn key={status} windowId={windowId} status={status} filters={filters} onOpen={onOpen} />)}
       </div>
       <DragOverlay>

@@ -6,7 +6,7 @@ from statistics import median
 from typing import Any, Optional
 
 from fastapi import HTTPException
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, contains_eager
 
 from app.models.academic_records import Student
 from app.models.student_portal import (
@@ -103,6 +103,7 @@ def set_assignee(db: Session, request: ReenrollmentRequest, actor: User, user_id
 def metrics(db: Session, window: ReenrollmentWindow) -> dict[str, Any]:
     requests = (
         db.query(ReenrollmentRequest).join(Student, Student.id == ReenrollmentRequest.student_id)
+        .options(contains_eager(ReenrollmentRequest.student))
         .filter(ReenrollmentRequest.window_id == window.id).all()
     )
     by_status = {status: 0 for status in REQUEST_STATUSES}
