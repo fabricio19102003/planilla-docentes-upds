@@ -3,6 +3,7 @@ import { TONE_CHIP } from '@/components/shared/tones'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import type { ContractLine } from '@/api/hooks/useContracts'
 import { changeKindLabel, changeKindTone } from '@/lib/contractHistoryView'
+import { contractSubjectLabel } from '@/lib/contractSubjectLabel'
 import { cn } from '@/lib/utils'
 
 const ACTIVITY = {
@@ -35,7 +36,7 @@ export function ContractLinesTable({ lines, documentLabel }: { lines: ContractLi
                   </span>
                 </TableCell>
                 <TableCell>
-                  <span className="font-medium text-foreground">{line.subject_label}</span>
+                  <span className="font-medium text-foreground">{contractSubjectLabel(line.subject_label, line.activity_kind)}</span>
                   <span className="text-muted-foreground"> ({line.group_label})</span>
                 </TableCell>
                 <TableCell className="text-right tabular-nums">

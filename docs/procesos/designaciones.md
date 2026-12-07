@@ -72,6 +72,7 @@ Usalo para cargar muchas designaciones juntas. Es el único lugar para importar 
 
 1. En **Designaciones**, hacé clic en **Importar archivo**.
 2. Paso **1. Elegí el archivo y el período**: seleccioná el Excel oficial de designaciones (`.xlsx`; también acepta el `.json` auditado) y escribí o elegí el **Período académico** (por ejemplo `II/2026`). La importación usa ese período pero **no lo activa**.
+   - El Excel oficial trae dos hojas y se leen las dos, por el nombre de sus columnas: **DOCENTES TEORICOS** (el docente va en la columna B, sin encabezado) y **DOCENTES ASISTENCIALES** (columnas `DOCENTE`, `MATERIAS`, `SEMESTRE`, `GRUPO`, `HORARIO`, `CARGA HORARIA`). Las filas de la hoja de asistenciales se cargan como designaciones de **Práctica** con su **CARGA HORARIA** (por ejemplo 60 h por grupo); como esa hoja no trae **MES** ni **SEMANA**, se calculan igual que en la de teóricos (carga ÷ 5 al mes y ÷ 20 por semana: 60 → 12 → 3). Los nombres de los docentes pasan por la misma revisión que los teóricos, y los errores de esa hoja dicen `Fila N de DOCENTES ASISTENCIALES: …`.
 3. Hacé clic en **Generar vista previa**. Todavía no se guarda nada.
 4. Paso **2. Revisá qué va a pasar**:
    - Mirá los totales: **designaciones nuevas**, **se actualizan** y **quedan igual**.

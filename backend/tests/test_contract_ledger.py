@@ -153,9 +153,9 @@ def test_original_contract_uses_the_legal_template_with_separate_rates(
         "Proyecto Formativo de Aula",
         "Nº Materia Semestre Total Horas",
         "Materias de teoría",
-        "1 Anatomía I 80",
+        "1 Anatomía Teórica I 80",
         "Materias de práctica",
-        "1 Clínica I 96",
+        "1 Clínica Práctica I 96",
         "QUINTA: (OBLIGACIONES DEL CONTRATISTA y PRODUCTOS REQUERIDOS)",
         "OCTAVA: (DURACIÓN, PRECIO, FORMA DE PAGO E IMPUESTOS)",
         "una duración de 4 meses y 25 días computables desde el 02 de febrero de 2026 al "
@@ -186,7 +186,7 @@ def test_single_activity_contract_keeps_the_original_rate_sentence(db_session, c
     text = _pdf_text(bytes(original.artifact_content))
 
     assert "el valor de la hora del servicio es de Bs. 70,00 (Setenta bolivianos 00/100). " in text
-    assert "1 Anatomía I 80" in text
+    assert "1 Anatomía Teórica I 80" in text
     assert "Materias de teoría" not in text
     assert "Clínica" not in text
     assert "desde el 02 de febrero de 2026 al 20 de junio de 2026" in text
@@ -897,8 +897,8 @@ def test_renamed_group_does_not_add_the_closed_group_hours(db_session, contract_
     )
     text = _pdf_text(bytes(document.artifact_content))
 
-    assert "1 Histología I I 100" in text
-    assert "Histología I I 105" not in text
+    assert "1 Histología I Teórica I 100" in text
+    assert "Histología I Teórica I 105" not in text
     assert "desde el 16 de marzo de 2026 al 20 de junio de 2026" in text
     assert [
         (line["group_label"], line["term_hours"]) for line in document.full_snapshot["lines"]
@@ -927,7 +927,7 @@ def test_parallel_group_without_official_hours_keeps_its_hours(db_session, contr
         db_session, teacher_ci=teacher.ci, academic_period="I/2026", department="Pando"
     )
 
-    assert "1 Histología I I 105" in _pdf_text(bytes(document.artifact_content))
+    assert "1 Histología I Teórica I 105" in _pdf_text(bytes(document.artifact_content))
 
 
 def _other_teacher_designation_from(db_session, start):
@@ -969,7 +969,7 @@ def test_contract_leaves_out_designations_ended_before_the_latest_update(
     text = _pdf_text(bytes(document.artifact_content))
 
     assert "Farmacología" not in text
-    assert "1 Anatomía I 80" in text
+    assert "1 Anatomía Teórica I 80" in text
     assert "desde el 02 de febrero de 2026 al 27 de junio de 2026" in text
     assert sorted(line["subject_label"] for line in document.full_snapshot["lines"]) == [
         "Anatomía", "Clínica",
@@ -989,7 +989,7 @@ def test_teacher_without_current_designations_keeps_the_latest_ones(
     )
     text = _pdf_text(bytes(document.artifact_content))
 
-    assert "1 Farmacología I III 140" in text
+    assert "1 Farmacología I Teórica III 140" in text
     assert "desde el 02 de febrero de 2026 al 15 de marzo de 2026" in text
 
 

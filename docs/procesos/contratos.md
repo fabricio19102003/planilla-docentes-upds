@@ -14,6 +14,8 @@
 
 **¿De dónde sale la carga que se escribe en el contrato?** De las designaciones y del horario publicado que estén vigentes en el período, sin modificar designaciones históricas. Si una designación terminó antes de la última actualización de designaciones del período (por ejemplo, un grupo que cambió de nombre o pasó a otro docente), se considera reemplazada y no se incluye. Las tarifas por hora se toman de la configuración al momento de emitir y se muestran en el panel de emisión.
 
+**Horas de los docentes asistenciales (práctica).** Si el docente tiene una designación de **Práctica** para esa materia y grupo (la hoja **DOCENTES ASISTENCIALES** del Excel oficial), el contrato usa su **CARGA HORARIA** (60 h por grupo), una sola vez aunque el horario del grupo haya cambiado durante el período, igual que la teoría usa la carga de su designación. Sin designación de práctica, se cuentan las horas del horario publicado. Una práctica y una teoría de la misma materia nunca se mezclan ni se descuentan entre sí.
+
 ## Paso a paso
 
 ### 1. Configurar los datos del comitente
@@ -83,7 +85,7 @@ Para filtrar:
 3. Elegí el **Tipo de documento**: **Todos**, **Originales** o **Versiones posteriores** (cada opción muestra su cantidad).
 4. Para volver a ver todo, tocá **Limpiar filtros**.
 
-Bajo cada versión, la tabla de líneas muestra **Actividad** (**Teoría** o **Práctica**), **Materia** (con su grupo), **Horas** y **Tarifa**. Cada versión es un contrato completo con toda la carga vigente al emitirla.
+Bajo cada versión, la tabla de líneas muestra **Actividad** (**Teoría** o **Práctica**), **Materia** (con su grupo, por ejemplo «Anatomía Humana I Práctica»), **Horas** y **Tarifa**. En el PDF, la tabla del detalle de la designación tiene una fila por materia y tipo: «Anatomía Humana I Práctica» y «Anatomía Humana I Teórica» van en filas separadas, con la suma de las horas de todos sus grupos. Cada versión es un contrato completo con toda la carga vigente al emitirla.
 
 ## Reglas y bloqueos
 

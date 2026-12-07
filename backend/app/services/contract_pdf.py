@@ -9,6 +9,7 @@ Output: backend/data/contracts/Contrato_{TeacherName}_{date}.pdf
 from __future__ import annotations
 
 import logging
+import re
 import io
 from collections import defaultdict
 from calendar import monthrange
@@ -964,16 +965,48 @@ def _activity_groups(lines: list[dict]) -> list[tuple[str | None, list[dict]]]:
     return groups
 
 
+_PRACTICE_SUFFIX = re.compile(r"[\s\-–—]*\bpr[aá]ctica\b[\s\-–—]*$", re.IGNORECASE)
+_ACTIVITY_LABELS = {"theory": "Teórica", "practice": "Práctica"}
+
+
+def contract_subject_label(subject_label: str, activity_kind: str) -> str:
+    """«<Materia> Práctica» or «<Materia> Teórica»; a «PRACTICA» suffix is not repeated."""
+    subject = " ".join(str(subject_label).split())
+    if activity_kind == "practice":
+        subject = _PRACTICE_SUFFIX.sub("", subject).strip() or subject
+    return f"{subject} {_ACTIVITY_LABELS[activity_kind]}"
+
+
+def _readable(label: str) -> bool:
+    """A catalog-style label («Anatomía Humana II») rather than an all-caps workbook one."""
+    return any(char.islower() for char in label)
+
+
 def _subject_rows(lines: list[dict]) -> list[tuple[str, str, str]]:
-    subject_map: dict = defaultdict(lambda: {"semester": "", "total_hours": Decimal(0)})
+    """One row per subject and activity: a practice and a theory subject never add up.
+
+    Spellings of one subject (accents, case, «PRACTICA» suffix, as imported or as published) share a row, which
+    shows the readable label and the semester number when any of its lines has them.
+    """
+    from app.services.payroll_schedule_source_service import normalized_subject_key
+
+    rows: dict = {}
     for line in lines:
-        info = subject_map[line["subject_label"]]
-        info["semester"] = line["semester_label"]
+        activity = line["activity_kind"]
+        key = (activity, normalized_subject_key(line["subject_label"], activity=activity))
+        label = contract_subject_label(line["subject_label"], activity)
+        semester = str(line["semester_label"] or "")
+        readable = _readable(line["subject_label"])  # the «Práctica»/«Teórica» suffix does not count
+        info = rows.setdefault(key, {"label": label, "readable": readable, "semester": semester,
+                                     "total_hours": Decimal(0)})
+        if readable and not info["readable"]:
+            info["label"], info["readable"] = label, True
+        if semester.isdigit() and not info["semester"].isdigit():
+            info["semester"] = semester
+        elif not info["semester"]:
+            info["semester"] = semester
         info["total_hours"] += _line_term_hours(line)
-    return [
-        (subject, info["semester"], _hours_text(info["total_hours"]))
-        for subject, info in sorted(subject_map.items())
-    ]
+    return sorted((info["label"], info["semester"], _hours_text(info["total_hours"])) for info in rows.values())
 
 
 def _contract_term(lines: list[dict]) -> tuple[date, date]:
