@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from datetime import date, datetime, timedelta, timezone
-from typing import Any, Optional
+from typing import Any, Literal, Optional, Union
 
 from fastapi import HTTPException
 from sqlalchemy import func, or_
@@ -20,7 +20,7 @@ from app.models.student_portal import (
 )
 from app.models.user import User
 from app.services import migration_documents
-from app.services import curriculum_prerequisites, reenrollment_electives, reenrollment_payments
+from app.services import curriculum_prerequisites, reenrollment_electives, reenrollment_payments, reenrollment_tickets
 from app.services import reenrollment_eligibility as eligibility
 from app.services.reenrollment_clashes import Block, clash_message, first_clash, sort_key
 
@@ -409,6 +409,9 @@ def submit(db: Session, account: StudentAccount, main_group_id: int, items: list
         db.rollback()
         raise HTTPException(status_code=409, detail="Tu solicitud ya se está registrando; recargá la página") from exc
     db.refresh(request)
+    reenrollment_tickets.record_event(
+        db, request, "submitted" if existing is None else "resubmitted", actor_name=account.student.full_name,
+        details={"main_group_code": main.code, "extra_subjects": len(chosen)})
     return request
 
 
@@ -427,13 +430,15 @@ def cancel(db: Session, account: StudentAccount) -> ReenrollmentRequest:
     request.handled_by = None
     request.handled_at = None
     db.flush()
+    reenrollment_tickets.record_event(db, request, "cancelled", actor_name=account.student.full_name)
     return request
 
 
 # ── Staff inbox ──────────────────────────────────────────────────────────────
 
 def filtered_requests(db: Session, *, window_id: Optional[int], status: Optional[str], semester: Optional[int],
-                      group_id: Optional[int], foreign: Optional[bool], search: Optional[str]):
+                      group_id: Optional[int], foreign: Optional[bool], search: Optional[str],
+                      assignee: Union[int, Literal["none"], None] = None):
     """The window and the inbox query with the staff filters applied (unordered, unpaginated)."""
     window = get_window(db, window_id) if window_id else current_window(db)
     if window is None:
@@ -452,6 +457,10 @@ def filtered_requests(db: Session, *, window_id: Optional[int], status: Optional
         query = query.filter(or_(ReenrollmentRequest.main_group_id == group_id, ReenrollmentRequest.id.in_(in_items)))
     if foreign is not None:
         query = query.filter(Student.is_foreign.is_(foreign))
+    if assignee == "none":
+        query = query.filter(ReenrollmentRequest.assigned_to_id.is_(None))
+    elif assignee is not None:
+        query = query.filter(ReenrollmentRequest.assigned_to_id == assignee)
     if search:
         like = f"%{search.strip()}%"
         query = query.filter(or_(Student.document_number.ilike(like), Student.first_names.ilike(like),
@@ -460,9 +469,10 @@ def filtered_requests(db: Session, *, window_id: Optional[int], status: Optional
 
 
 def inbox(db: Session, *, window_id: Optional[int], status: Optional[str], semester: Optional[int],
-          group_id: Optional[int], foreign: Optional[bool], search: Optional[str], page: int, page_size: int):
+          group_id: Optional[int], foreign: Optional[bool], search: Optional[str], page: int, page_size: int,
+          assignee: Union[int, Literal["none"], None] = None):
     window, query = filtered_requests(db, window_id=window_id, status=status, semester=semester, group_id=group_id,
-                                      foreign=foreign, search=search)
+                                      foreign=foreign, search=search, assignee=assignee)
     if window is None:
         return {"window": None, "items": [], "total": 0, "page": page, "page_size": page_size}
     total = query.count()
@@ -483,6 +493,7 @@ def inbox(db: Session, *, window_id: Optional[int], status: Optional[str], semes
             "pending_count": sum(1 for i in r.items if i.kind == "pendiente"),
             "scholarship_label": (r.snapshot.get("scholarship") or {}).get("label"),
             "submitted_at": r.submitted_at, "payment": payments[r.student_id],
+            "assignee": reenrollment_tickets.assignee_payload(r),
         }
         for r in rows
     ]
@@ -490,10 +501,11 @@ def inbox(db: Session, *, window_id: Optional[int], status: Optional[str], semes
 
 
 def export_requests(db: Session, *, window_id: Optional[int], status: Optional[str], semester: Optional[int],
-                    group_id: Optional[int], foreign: Optional[bool], search: Optional[str]):
+                    group_id: Optional[int], foreign: Optional[bool], search: Optional[str],
+                    assignee: Union[int, Literal["none"], None] = None):
     """Window, every request matching the inbox filters (oldest first, no pages) and their payment statuses."""
     window, query = filtered_requests(db, window_id=window_id, status=status, semester=semester, group_id=group_id,
-                                      foreign=foreign, search=search)
+                                      foreign=foreign, search=search, assignee=assignee)
     if window is None:
         return None, [], {}
     rows = query.order_by(ReenrollmentRequest.submitted_at, ReenrollmentRequest.id).all()
@@ -547,4 +559,11 @@ def handle(db: Session, request: ReenrollmentRequest, actor: User, status: str,
     request.handled_by = actor.id
     request.handled_at = datetime.utcnow()
     db.flush()
+    if status == "realizada":
+        reenrollment_tickets.record_event(db, request, "completed", actor=actor)
+    elif status == "observada":
+        reenrollment_tickets.record_event(db, request, "observed", actor=actor, message=message,
+                                          details={"reason": reason, "label": OBSERVATION_LABELS.get(reason or "")})
+    else:
+        reenrollment_tickets.record_event(db, request, "reopened", actor=actor)
     return request

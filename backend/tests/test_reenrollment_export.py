@@ -16,7 +16,7 @@ from tests.test_student_accounts import _as
 EXPORT = f"{ADMIN}/requests/export.xlsx"
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 HEADERS = ["CI", "Nombre", "Extranjero", "Semestre", "Grupo", "Turno", "Estado", "Beca", "Materias recursadas",
-           "Materias pendientes", "Estado de pago", "Enviada", "Atendida", "Observación"]
+           "Materias pendientes", "Estado de pago", "Enviada", "Atendida", "Observación", "Responsable"]
 
 
 @pytest.fixture(autouse=True)
@@ -170,3 +170,16 @@ def test_the_inbox_listing_still_filters_and_paginates_as_before(client, world):
 
     assert (body["total"], len(body["items"])) == (3, 2)
     assert [r["document_number"] for r in client.get(f"{ADMIN}/requests", params={"foreign": "true"}).json()["items"]] == ["FOR-XLS"]
+
+
+def test_the_export_names_the_assignee(client, world, db_session):
+    from app.models.user import User
+
+    me = db_session.query(User).filter(User.ci == "TEST_ADMIN_9999").one()
+    client.put(f"{ADMIN}/requests/{world['ids']['good']}/assignee", json={"user_id": me.id})
+
+    rows = {row["CI"]: row for row in _rows(client.get(EXPORT))}
+
+    assert (rows["GOOD-XLS"]["Responsable"], rows["FAIL-XLS"]["Responsable"]) == ("Test Admin", None)
+    only_mine = _rows(client.get(EXPORT, params={"assignee": "me"}))
+    assert [row["CI"] for row in only_mine] == ["GOOD-XLS"]

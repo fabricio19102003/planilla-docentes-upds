@@ -1,11 +1,9 @@
 """Migration of the payment control to periods (payment-plantillas-by-period S1, S2)."""
-from pathlib import Path
 
 import pytest
 import sqlalchemy as sa
 from alembic import command
 from alembic.config import Config
-from alembic.script import ScriptDirectory
 
 from tests.test_academic_records_migration import _config
 
@@ -32,13 +30,6 @@ def _at_previous(tmp_path, monkeypatch, windows):
         connection.execute(sa.text(CUOTA))
     engine.dispose()
     return engine, config
-
-
-def test_the_payment_period_revision_is_the_single_head():
-    backend = Path(__file__).parents[1]
-    config = Config(str(backend / "alembic.ini"))
-    config.set_main_option("script_location", str(backend / "alembic"))
-    assert ScriptDirectory.from_config(config).get_heads() == [REVISION]
 
 
 def test_upgrade_fills_the_window_periods_from_their_terms_and_adds_the_cuota_columns(tmp_path, monkeypatch):

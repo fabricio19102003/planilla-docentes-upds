@@ -13,8 +13,8 @@ from app.models.student_portal import ReenrollmentRequest, ReenrollmentWindow
 from app.services import reenrollment
 
 HEADERS = ["CI", "Nombre", "Extranjero", "Semestre", "Grupo", "Turno", "Estado", "Beca", "Materias recursadas",
-           "Materias pendientes", "Estado de pago", "Enviada", "Atendida", "Observación"]
-WIDTHS = [14, 32, 11, 10, 10, 8, 12, 22, 44, 44, 22, 17, 17, 48]
+           "Materias pendientes", "Estado de pago", "Enviada", "Atendida", "Observación", "Responsable"]
+WIDTHS = [14, 32, 11, 10, 10, 8, 12, 22, 44, 44, 22, 17, 17, 48, 28]
 STATUS_LABELS = {"pendiente": "Pendiente", "realizada": "Realizada", "observada": "Observada", "anulada": "Anulada"}
 PAYMENT_LABELS = {"al_dia": "Al día", "no_al_dia": "Con pagos pendientes", "sin_configurar": "Pagos sin controlar"}
 
@@ -51,7 +51,7 @@ def requests_workbook(requests: list[ReenrollmentRequest], payments: dict[int, d
             _subjects(request, "recursado"), _subjects(request, "pendiente"),
             PAYMENT_LABELS.get(payments[request.student_id]["status"], payments[request.student_id]["status"]),
             reenrollment.bolivia_label(request.submitted_at), reenrollment.bolivia_label(request.handled_at),
-            _observation(request),
+            _observation(request), request.assignee.full_name if request.assignee else "",
         ])
     for index, width in enumerate(WIDTHS, start=1):
         sheet.column_dimensions[get_column_letter(index)].width = width
