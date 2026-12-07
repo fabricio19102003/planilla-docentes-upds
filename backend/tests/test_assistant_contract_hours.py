@@ -355,3 +355,25 @@ def test_practice_sheet_name_that_matches_no_teacher_blocks_the_import(client, d
     assert any("docente real existente" in error for error in preview["errors"])
     assert _apply(client, content, preview["digest"]).status_code == 400
     assert db_session.query(Designation).count() == 0
+
+
+def test_pdf_rows_merge_spellings_of_one_subject_and_prefer_the_readable_label_and_number():
+    # An imported practice designation reads «ANATOMÍA HUMANA II PRACTICA» / «SEGUNDO»; the published block of the
+    # same subject reads «Anatomía Humana II» / «2». The contract shows one row, readable, with the semester number.
+    from app.services.contract_pdf import _subject_rows
+    lines = [
+        {"subject_label": "ANATOMÍA HUMANA II PRACTICA", "activity_kind": "practice", "semester_label": "SEGUNDO",
+         "hours": "3", "term_hours": "60"},
+        {"subject_label": "Anatomía Humana II", "activity_kind": "practice", "semester_label": "2",
+         "hours": "3", "term_hours": "55"},
+        {"subject_label": "Anatomía Humana I", "activity_kind": "practice", "semester_label": "1",
+         "hours": "3", "term_hours": "60"},
+        {"subject_label": "ANATOMÍA HUMANA II", "activity_kind": "theory", "semester_label": "SEGUNDO",
+         "hours": "7", "term_hours": "140"},
+    ]
+
+    assert _subject_rows(lines) == [
+        ("ANATOMÍA HUMANA II Teórica", "SEGUNDO", "140"),
+        ("Anatomía Humana I Práctica", "1", "60"),
+        ("Anatomía Humana II Práctica", "2", "115"),
+    ]
