@@ -54,6 +54,7 @@ from app.models.payment_portal import PaymentPortalImport, PaymentPortalInstallm
 from app.models.migration_documents import MigrationDocumentType, StudentMigrationDocument
 from app.models.student_portal import (
     ReenrollmentRequest,
+    ReenrollmentRequestEvent,
     ReenrollmentRequestItem,
     ReenrollmentWindow,
     ReenrollmentWindowElective,
@@ -67,6 +68,7 @@ __all__ = [
     "IntensiveCourseSettings",
     "IntensiveEnrollment",
     "ReenrollmentRequest",
+    "ReenrollmentRequestEvent",
     "ReenrollmentRequestItem",
     "ReenrollmentWindow",
     "ReenrollmentWindowElective",

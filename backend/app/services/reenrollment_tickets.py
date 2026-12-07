@@ -1,0 +1,152 @@
+"""Ticket-style management of re-enrollment requests: assignee, history, internal notes and period metrics."""
+from __future__ import annotations
+
+from datetime import datetime, timedelta, timezone
+from statistics import median
+from typing import Any, Optional
+
+from fastapi import HTTPException
+from sqlalchemy.orm import Session
+
+from app.models.academic_records import Student
+from app.models.student_portal import (
+    REQUEST_STATUSES,
+    ReenrollmentRequest,
+    ReenrollmentRequestEvent,
+    ReenrollmentWindow,
+)
+from app.models.user import User
+from app.services import reenrollment_payments
+
+BOLIVIA = timezone(timedelta(hours=-4))
+PAYMENT_STATES = ("al_dia", "no_al_dia", "sin_configurar")
+OPEN_STATUSES = ("pendiente", "observada")
+STAFF_ROLE = "admin"
+NOTE_MAX_LENGTH = 2000
+
+
+# ── History ──────────────────────────────────────────────────────────────────
+
+def record_event(db: Session, request: ReenrollmentRequest, kind: str, *, actor: Optional[User] = None,
+                 actor_name: Optional[str] = None, message: Optional[str] = None,
+                 details: Optional[dict[str, Any]] = None) -> ReenrollmentRequestEvent:
+    """Append one entry to the request's history. Student actions pass ``actor_name`` (the student's name)."""
+    event = ReenrollmentRequestEvent(
+        request_id=request.id, kind=kind, actor_user_id=actor.id if actor else None,
+        actor_name=actor.full_name if actor else (actor_name or "Registro"), message=message, details=details,
+        created_at=datetime.utcnow(),
+    )
+    db.add(event)
+    db.flush()
+    return event
+
+
+def event_payload(event: ReenrollmentRequestEvent) -> dict[str, Any]:
+    return {"id": event.id, "kind": event.kind, "actor_user_id": event.actor_user_id, "actor_name": event.actor_name,
+            "message": event.message, "details": event.details, "created_at": event.created_at}
+
+
+def list_events(db: Session, request: ReenrollmentRequest) -> list[dict[str, Any]]:
+    rows = (
+        db.query(ReenrollmentRequestEvent).filter(ReenrollmentRequestEvent.request_id == request.id)
+        .order_by(ReenrollmentRequestEvent.created_at, ReenrollmentRequestEvent.id).all()
+    )
+    return [event_payload(event) for event in rows]
+
+
+def add_note(db: Session, request: ReenrollmentRequest, actor: User, message: str) -> dict[str, Any]:
+    text = message.strip()
+    if not text or len(text) > NOTE_MAX_LENGTH:
+        raise HTTPException(status_code=422, detail=f"La nota debe tener entre 1 y {NOTE_MAX_LENGTH} caracteres")
+    return event_payload(record_event(db, request, "note", actor=actor, message=text))
+
+
+# ── Assignee ─────────────────────────────────────────────────────────────────
+
+def assignee_payload(request: ReenrollmentRequest) -> Optional[dict[str, Any]]:
+    user = request.assignee
+    return {"id": user.id, "full_name": user.full_name} if user else None
+
+
+def staff_list(db: Session) -> list[dict[str, Any]]:
+    users = (
+        db.query(User).filter(User.role == STAFF_ROLE, User.is_active.is_(True)).order_by(User.full_name, User.id).all()
+    )
+    return [{"id": user.id, "full_name": user.full_name} for user in users]
+
+
+def set_assignee(db: Session, request: ReenrollmentRequest, actor: User, user_id: Optional[int]) -> Optional[User]:
+    """Assign the request to an active staff user, or free it with ``None``; unchanged assignments record nothing."""
+    target = None
+    if user_id is not None:
+        target = db.get(User, user_id)
+        if target is None or not target.is_active or target.role != STAFF_ROLE:
+            raise HTTPException(status_code=422, detail="Solo se puede asignar a personal de Registro activo")
+    previous = request.assignee
+    if (previous.id if previous else None) == user_id:
+        return target
+    request.assigned_to_id = user_id
+    db.flush()
+    db.refresh(request)
+    details = {"previous_id": previous.id if previous else None,
+               "previous_name": previous.full_name if previous else None}
+    if target is None:
+        record_event(db, request, "unassigned", actor=actor, details=details)
+    else:
+        record_event(db, request, "assigned", actor=actor, details={**details, "assignee_id": target.id,
+                                                                   "assignee_name": target.full_name})
+    return target
+
+
+# ── Metrics ──────────────────────────────────────────────────────────────────
+
+def metrics(db: Session, window: ReenrollmentWindow) -> dict[str, Any]:
+    requests = (
+        db.query(ReenrollmentRequest).join(Student, Student.id == ReenrollmentRequest.student_id)
+        .filter(ReenrollmentRequest.window_id == window.id).all()
+    )
+    by_status = {status: 0 for status in REQUEST_STATUSES}
+    for request in requests:
+        by_status[request.status] += 1
+
+    pending = [r for r in requests if r.status == "pendiente"]
+    payments = reenrollment_payments.status_for_students(db, window, [r.student for r in pending]) if pending else {}
+    pending_by_payment = {state: 0 for state in PAYMENT_STATES}
+    for request in pending:
+        pending_by_payment[payments[request.student_id]["status"]] += 1
+
+    names = {u.id: u.full_name for u in db.query(User).filter(
+        User.id.in_({r.assigned_to_id for r in requests if r.assigned_to_id}))} if requests else {}
+    load: dict[Optional[int], dict[str, int]] = {}
+    for request in requests:
+        if request.status in OPEN_STATUSES:
+            row = load.setdefault(request.assigned_to_id, {"pendiente": 0, "observada": 0})
+            row[request.status] += 1
+    open_by_assignee = [
+        {"user_id": user_id, "full_name": names.get(user_id) if user_id else None, **counts}
+        for user_id, counts in sorted(load.items(), key=lambda item: (item[0] is None, names.get(item[0] or 0, "")))
+    ]
+
+    per_day: dict[str, int] = {}
+    for request in requests:
+        if request.status == "realizada" and request.handled_at is not None:
+            day = request.handled_at.replace(tzinfo=timezone.utc).astimezone(BOLIVIA).date().isoformat()
+            per_day[day] = per_day.get(day, 0) + 1
+    hours = [
+        (r.handled_at - r.submitted_at).total_seconds() / 3600
+        for r in requests if r.status in ("realizada", "observada") and r.handled_at is not None
+    ]
+
+    semesters: dict[int, dict[str, int]] = {}
+    for request in requests:
+        row = semesters.setdefault(request.target_semester, {status: 0 for status in REQUEST_STATUSES})
+        row[request.status] += 1
+
+    return {
+        "window_id": window.id, "term_code": window.term_code, "total": len(requests), "by_status": by_status,
+        "pending_by_payment": pending_by_payment, "pending_unassigned": sum(1 for r in pending if r.assigned_to_id is None),
+        "open_by_assignee": open_by_assignee,
+        "completed_per_day": [{"date": day, "count": count} for day, count in sorted(per_day.items())],
+        "median_hours_to_handle": round(median(hours), 1) if hours else None,
+        "by_semester": [{"semester": semester, **counts} for semester, counts in sorted(semesters.items())],
+    }
