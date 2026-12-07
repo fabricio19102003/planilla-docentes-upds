@@ -30,9 +30,9 @@ Branch `feat/payment-plantillas-by-period` from `origin/master` 20ea4b9. Deliver
 
 ## Tasks
 
-- T1 · S1-S5 · inline · parser columns, model + migration, rule, window period, completion gate, tests · commit: pending
-- T2 · S6 · inline · payment card, state texts, frontend checks, process docs · commit: pending
-- T3 · all · inline · QA II/2026 on a local copy with the real exports (part B of L2) · evidence: pending
+- T1 · S1-S5 · inline · parser columns, model + migration, rule, window period, completion gate, tests · commit: 6c16d16 ✓
+- T2 · S6 · inline · payment card, state texts, frontend checks, process docs · commit: 91ea32d ✓
+- T3 · all · inline · QA II/2026 on a local copy with the real exports (part B of L2) · evidence: L5-L7 ✓
 
 ## Log
 
@@ -49,3 +49,5 @@ Branch `feat/payment-plantillas-by-period` from `origin/master` 20ea4b9. Deliver
   students who really took II/2026: 1679 al día, 771 blocked (354 without live 2026/2 cuotas — 335 all annulled, 328 of
   them in MEDICINA 20 OFF DIFERENCIADO; 197 Cuota 1 DESAFIO, 107 ROT, 91 SIN BECA, 49 REPROBADA1, 13 Fundador unpaid).
   Of the 781 who did not take II/2026, 780 blocked. Open question for Finanzas: the replacement plantilla of 20 OFF.
+- L6 (2026-12-07, user): "para esos 328 estudiantes si tienen otra plantilla a la que esten suscritos mantenlas con las otroas, lo que ocurrio es que se suscribireron a esos estudiantes por error a la de 20 off difereciado y por eso se le anulo las cuotas". Raw Excel check: of 2581 students with 20 OFF, 2162 have another live plantilla (already evaluated with it; S4 ignores the fully annulled 20 OFF), 248 have other plantillas also fully annulled, 171 only 20 OFF. No code change: the 328 enrolled-but-blocked have no live cuota in the exports (question for Finanzas).
+- L7 (QA findings beyond the gate): browser flow on the copy OK (al día completed; Cuota 1 DESAFIO and "Sin cuotas" blocked with their reasons; card shows Año 2026 · Periodo 2), 0 errors. II/2026 published schedules only cover semesters 1-4 (31 of 59 groups ready). SIPAD scholarship vs Finanzas tuition plantilla disagree (873 SIPAD Fundador are Desafío in Finanzas; Finanzas Fundador min average 64.89, so Fundador is not only average > 64). II/2026 cuota amounts are 1500/1200/750 vs SIPAD's 1600/1300/850. Full backend suite with PostgreSQL: 2016 passed, 31 skipped.
