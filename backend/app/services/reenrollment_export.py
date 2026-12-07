@@ -16,7 +16,7 @@ HEADERS = ["CI", "Nombre", "Extranjero", "Semestre", "Grupo", "Turno", "Estado",
            "Materias pendientes", "Estado de pago", "Enviada", "Atendida", "Observación"]
 WIDTHS = [14, 32, 11, 10, 10, 8, 12, 22, 44, 44, 22, 17, 17, 48]
 STATUS_LABELS = {"pendiente": "Pendiente", "realizada": "Realizada", "observada": "Observada", "anulada": "Anulada"}
-PAYMENT_LABELS = {"al_dia": "Al día", "no_al_dia": "Con pagos pendientes", "sin_configurar": "Pago sin configurar"}
+PAYMENT_LABELS = {"al_dia": "Al día", "no_al_dia": "Con pagos pendientes", "sin_configurar": "Pagos sin controlar"}
 
 
 def _subjects(request: ReenrollmentRequest, kind: str) -> str:

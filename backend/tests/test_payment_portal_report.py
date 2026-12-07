@@ -18,19 +18,20 @@ def _errors(content: bytes) -> tuple[str, list[dict]]:
     return raised.value.message, raised.value.errors
 
 
-def test_a_valid_report_is_read_row_by_row_with_every_plantilla():
+def test_a_valid_report_is_read_row_by_row_with_every_plantilla_period_and_cuota():
     rows = report.read_report(xlsx([
         row(document="ab-12 34x", monto="150,5", code="C-1", paid_at="23/10/2026 03:15:42 p. m."),
-        row(plantilla="PLANTILLA II/2026", document=7654321, monto=99, code="C-2", estado="vencido"),
-        row(code="C-3", estado=" Pendiente "),
+        row(plantilla="MEDICINAROT", document=7654321, monto=99, code="C-2", estado="vencido", anio=2026, periodo=2,
+            cuota="Cuota 3"),
+        row(code="C-3", estado=" Pendiente ", cuota=" cuota 12 "),
     ], extra_sheet=True))
 
-    assert [(r.number, r.plantilla, r.document_original, r.document_normalized, r.code, r.amount, r.estado,
-             r.paid_at) for r in rows] == [
-        (2, "PLANTILLA I/2027", "ab-12 34x", "AB1234X", "C-1", Decimal("150.50"), "PAGADO",
+    assert [(r.number, r.plantilla, r.year, r.period, r.cuota, r.document_original, r.document_normalized, r.code,
+             r.amount, r.estado, r.paid_at) for r in rows] == [
+        (2, "MED SIN BECA", 2027, 1, 1, "ab-12 34x", "AB1234X", "C-1", Decimal("150.50"), "PAGADO",
          datetime(2026, 10, 23, 19, 15, 42)),  # Bolivia is UTC-4, no daylight saving
-        (3, "PLANTILLA II/2026", "7654321", "7654321", "C-2", Decimal("99.00"), "VENCIDO", None),
-        (4, "PLANTILLA I/2027", "PAY-1234", "PAY1234", "C-3", Decimal("150.00"), "PENDIENTE", None),
+        (3, "MEDICINAROT", 2026, 2, 3, "7654321", "7654321", "C-2", Decimal("99.00"), "VENCIDO", None),
+        (4, "MED SIN BECA", 2027, 1, 12, "PAY-1234", "PAY1234", "C-3", Decimal("150.00"), "PENDIENTE", None),
     ]
 
 
@@ -69,6 +70,17 @@ def test_a_payment_date_stored_as_an_excel_date_is_bolivia_time_too():
     ({"paid_at": "2026-10-23"}, "Fecha de pago inválida"),
     ({"code": ""}, "Código de cuota vacío"),
     ({"code": "C" * 81}, "Código de cuota inválido"),
+    ({"anio": ""}, "Año inválido"),
+    ({"anio": "26"}, "Año inválido"),
+    ({"anio": "dos mil"}, "Año inválido"),
+    ({"periodo": ""}, "Periodo inválido"),
+    ({"periodo": "0"}, "Periodo inválido"),
+    ({"periodo": "10"}, "Periodo inválido"),
+    ({"periodo": "II"}, "Periodo inválido"),
+    ({"cuota": ""}, "Cuota inválida"),
+    ({"cuota": "Cuota"}, "Cuota inválida"),
+    ({"cuota": "Cuota 0"}, "Cuota inválida"),
+    ({"cuota": "Primera"}, "Cuota inválida"),
 ])
 def test_an_invalid_row_refuses_the_whole_file_with_its_row_number(overrides, message):
     content = xlsx([row(code="OK-1"), row(**{"code": "BAD-1", **overrides})])
@@ -79,6 +91,10 @@ def test_an_invalid_row_refuses_the_whole_file_with_its_row_number(overrides, me
 
 
 def test_the_first_reason_that_applies_wins_in_the_documented_order():
+    content = xlsx([row(anio="x", periodo="x", document="", cuota="x")])
+    assert _errors(content)[1] == [{"row": 2, "message": "Año inválido"}]
+    content = xlsx([row(periodo="x", document="", cuota="x")])
+    assert _errors(content)[1] == [{"row": 2, "message": "Periodo inválido"}]
     content = xlsx([row(document="", monto="x", estado="??", code="")])
     assert _errors(content)[1] == [{"row": 2, "message": "Documento de identidad vacío"}]
     content = xlsx([row(monto="x", estado="??", code="")])
@@ -87,6 +103,8 @@ def test_the_first_reason_that_applies_wins_in_the_documented_order():
     assert _errors(content)[1] == [{"row": 2, "message": "Estado de pago desconocido"}]
     content = xlsx([row(paid_at=None, code="")])
     assert _errors(content)[1] == [{"row": 2, "message": "PAGADO sin fecha de pago"}]
+    content = xlsx([row(code="", cuota="x")])
+    assert _errors(content)[1] == [{"row": 2, "message": "Código de cuota vacío"}]
 
 
 def test_a_repeated_cuota_code_is_refused_on_its_second_row():
@@ -111,7 +129,7 @@ def test_at_most_200_errors_are_returned_but_the_file_is_still_refused():
 
 
 def test_blank_rows_are_skipped_and_the_numbers_stay_the_ones_of_the_file():
-    rows = report.read_report(xlsx([row(code="C-1"), [None] * 6, row(code="C-2")]))
+    rows = report.read_report(xlsx([row(code="C-1"), [None] * 9, row(code="C-2")]))
 
     assert [(r.number, r.code) for r in rows] == [(2, "C-1"), (4, "C-2")]
 
@@ -124,13 +142,22 @@ def test_a_missing_column_is_named_and_refuses_the_file():
                       {"row": 1, "message": "Al reporte le falta la columna «Fecha Pago»"}]
 
 
-def test_columns_are_found_by_name_not_position_and_the_other_columns_are_ignored():
-    header = ["Nombre", "Estado Pago Nombre", "Código Cuota", "Monto", "Documento de Identidad", "Plantilla", "Fecha Pago"]
-    content = xlsx([["Ana", "PAGADO", "C-1", "10", "123", "P", PAID_AT]], header=header)
+def test_a_missing_period_or_cuota_column_is_named_too():
+    refusal, errors = _errors(xlsx([], header=[h for h in HEADER if h not in ("Año", "Periodo", "Cuota")]))
 
-    assert [(r.plantilla, r.document_normalized, r.code, r.estado) for r in report.read_report(content)] == [
-        ("P", "123", "C-1", "PAGADO"),
-    ]
+    assert refusal == "Al reporte le falta la columna «Año»"
+    assert [e["message"] for e in errors] == ["Al reporte le falta la columna «Año»",
+                                              "Al reporte le falta la columna «Periodo»",
+                                              "Al reporte le falta la columna «Cuota»"]
+
+
+def test_columns_are_found_by_name_not_position_and_the_other_columns_are_ignored():
+    header = ["Nombre", "Cuota", "Estado Pago Nombre", "Código Cuota", "Periodo", "Monto", "Documento de Identidad",
+              "Año", "Plantilla", "Fecha Pago", "Estado Pago Id"]
+    content = xlsx([["Ana", "Cuota 2", "PAGADO", "C-1", "2", "10", "123", "2026", "P", PAID_AT, "1"]], header=header)
+
+    assert [(r.plantilla, r.year, r.period, r.cuota, r.document_normalized, r.code, r.estado)
+            for r in report.read_report(content)] == [("P", 2026, 2, 2, "123", "C-1", "PAGADO")]
 
 
 

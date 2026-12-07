@@ -271,7 +271,7 @@ def test_staff_observe_and_complete_requests_and_the_student_sees_it(client, db_
     actions = [log.action for log in db_session.query(ActivityLog).filter(ActivityLog.category == "reenrollment")]
     assert actions == [
         "create_reenrollment_window", "submit_reenrollment_request", "observe_reenrollment_request",
-        "submit_reenrollment_request", "update_reenrollment_payment_config", "import_reenrollment_payments",
+        "submit_reenrollment_request", "import_reenrollment_payments",  # the window's payment period comes from its term
         "complete_reenrollment_request", "reopen_reenrollment_request",
     ]
 

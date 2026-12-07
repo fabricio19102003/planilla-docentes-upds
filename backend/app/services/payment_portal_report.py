@@ -1,6 +1,7 @@
 """Reads and validates the XLSX report of the university payment portal (reenrollment-launch-readiness S3).
 
 One sheet, row 1 the header, one row per cuota. Columns are found by their exact name and the others are ignored.
+Each cuota carries its period (``Año``, ``Periodo``) and its number (``Cuota N``) (payment-plantillas-by-period S1).
 It writes nothing: any refusal is a ``ReportError`` and the import is all-or-nothing. Same rules as the
 ``PagoPortalReporteLector`` of congresos-upds, except that every plantilla in the file is read.
 """
@@ -15,16 +16,22 @@ from decimal import Decimal
 from typing import Any, Optional
 
 COL_PLANTILLA = "Plantilla"
+COL_YEAR = "Año"
+COL_PERIOD = "Periodo"
+COL_CUOTA = "Cuota"
 COL_DOCUMENT = "Documento de Identidad"
 COL_AMOUNT = "Monto"
 COL_CODE = "Código Cuota"
 COL_ESTADO = "Estado Pago Nombre"
 COL_PAID_AT = "Fecha Pago"
-COLUMNS = (COL_PLANTILLA, COL_DOCUMENT, COL_AMOUNT, COL_CODE, COL_ESTADO, COL_PAID_AT)
+COLUMNS = (COL_PLANTILLA, COL_YEAR, COL_PERIOD, COL_DOCUMENT, COL_AMOUNT, COL_CODE, COL_CUOTA, COL_ESTADO, COL_PAID_AT)
 ESTADOS = ("PAGADO", "PENDIENTE", "ANULADO", "VENCIDO")
 
 ERR_PLANTILLA_EMPTY = "Plantilla vacía"
 ERR_PLANTILLA_INVALID = "Plantilla inválida"
+ERR_YEAR = "Año inválido"
+ERR_PERIOD = "Periodo inválido"
+ERR_CUOTA = "Cuota inválida"
 ERR_DOCUMENT_EMPTY = "Documento de identidad vacío"
 ERR_DOCUMENT_INVALID = "Documento de identidad inválido"
 ERR_AMOUNT = "Monto inválido"
@@ -39,6 +46,9 @@ ROWS_INVALID = "El reporte tiene filas inválidas: no se importó nada"
 MAX_ERRORS = 200
 MAX_LENGTH = 80
 BOLIVIA = timezone(timedelta(hours=-4))  # no daylight saving
+YEAR = re.compile(r"[0-9]{4}")
+PERIOD = re.compile(r"[1-9]")
+CUOTA = re.compile(r"cuota\s+([1-9][0-9]{0,2})", re.IGNORECASE)
 AMOUNT = re.compile(r"[0-9]{1,8}([.,][0-9]{1,2})?")
 # "23/10/2026 03:15:42 p. m." — Spanish AM/PM with dots and a space, hours 01-12.
 PAID_AT = re.compile(
@@ -59,6 +69,9 @@ class ReportError(Exception):
 class ReportRow:
     number: int  # the line in the file, the header being line 1
     plantilla: str
+    year: int
+    period: int
+    cuota: int  # the N of "Cuota N"
     document_original: str
     document_normalized: str
     code: str
@@ -139,6 +152,12 @@ def _read_row(number: int, cells: dict[str, Any], seen_codes: set[str]) -> Repor
         return ERR_PLANTILLA_EMPTY
     if len(plantilla) > MAX_LENGTH:
         return ERR_PLANTILLA_INVALID
+    year = _text(cells[COL_YEAR])
+    if not YEAR.fullmatch(year):
+        return ERR_YEAR
+    period = _text(cells[COL_PERIOD])
+    if not PERIOD.fullmatch(period):
+        return ERR_PERIOD
     if not document:
         return ERR_DOCUMENT_EMPTY
     normalized = normalize_document(document)
@@ -164,7 +183,11 @@ def _read_row(number: int, cells: dict[str, Any], seen_codes: set[str]) -> Repor
         return ERR_CODE_INVALID
     if repeated:
         return ERR_CODE_REPEATED
-    return ReportRow(number, plantilla, document, normalized, code, amount, estado, paid_at)
+    cuota = CUOTA.fullmatch(_text(cells[COL_CUOTA]))
+    if cuota is None:
+        return ERR_CUOTA
+    return ReportRow(number, plantilla, int(year), int(period), int(cuota.group(1)), document, normalized, code,
+                     amount, estado, paid_at)
 
 
 def read_report(content: bytes) -> list[ReportRow]:

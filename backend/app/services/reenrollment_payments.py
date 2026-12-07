@@ -1,11 +1,14 @@
-"""Payment control of re-enrollment from the payment-portal report (reenrollment-launch-readiness S3).
+"""Payment control of re-enrollment from the payment-portal report (payment-plantillas-by-period S3-S5).
 
-A student is *al día* for a window when some cuota of the window's new plantilla was ever paid and no cuota of a
-previous plantilla is overdue (VENCIDO) without ever having been paid. Annulled cuotas that never paid are left for
-manual review: they neither pay nor block.
+The portal reports one plantilla per scholarship category (and others for recursado and rotación) and puts the period
+in «Año» / «Periodo». A student is *al día* for a window when every plantilla of the window's payment period in which
+they have a live cuota (not annulled, or ever paid) has its «Cuota 1» paid, and no cuota of an earlier period is
+overdue (VENCIDO) without ever having been paid. Annulled unpaid cuotas of a live plantilla of the period are left for
+manual review: they neither pay nor block. A plantilla annulled as a whole is ignored.
 """
 from __future__ import annotations
 
+import re
 from datetime import datetime
 from typing import Any, Iterable, Optional
 
@@ -21,39 +24,75 @@ from app.models.user import User
 from app.services.payment_portal_report import ReportRow, normalize_document, read_report
 
 __all__ = [
-    "normalize_document", "payment_status", "status_for_students", "last_import_at", "window_config", "set_config",
-    "import_report", "list_imports",
+    "normalize_document", "payment_status", "period_of_term", "status_for_students", "last_import_at",
+    "window_config", "set_config", "import_report", "list_imports",
 ]
 
-MAX_NAME = 80
 LOOKUP_CHUNK = 500
+MIN_YEAR, MAX_YEAR, MAX_PERIOD = 2000, 2100, 9
+NO_PERIOD = "Configurá el período de pago de la ventana antes de completar rematrículas"
+NO_IMPORT = "Importá el reporte del portal de pagos antes de completar rematrículas"
+TERM = re.compile(r"\s*(I|II)/([0-9]{4})\s*", re.IGNORECASE)
+
+Period = tuple[int, int]
+
+
+def period_of_term(term_code: str) -> Optional[Period]:
+    """The payment-portal period of a regular term: «I/2027» → (2027, 1), «II/2026» → (2026, 2); others have none."""
+    match = TERM.fullmatch(term_code or "")
+    if match is None:
+        return None
+    return int(match.group(2)), 1 if match.group(1).upper() == "I" else 2
 
 
 def _key(plantilla: str) -> str:
     return plantilla.strip().casefold()
 
 
-def payment_status(new_plantilla: Optional[str], previous_plantillas: list[str],
-                   installments: Iterable[Any]) -> dict[str, Any]:
-    """Pure rule over the student's cuotas (objects with ``plantilla``, ``estado_reportado``, ``ever_paid``, ``codigo_cuota``)."""
-    if not new_plantilla:
-        return {"status": "sin_configurar", "reasons": [], "manual_review": []}
-    cuotas = list(installments)
-    new_key = _key(new_plantilla)
+def _live(cuota: Any) -> bool:
+    return cuota.ever_paid or cuota.estado_reportado != "ANULADO"
+
+
+def not_controlled(reason: str) -> dict[str, Any]:
+    return {"status": "sin_configurar", "reasons": [reason], "manual_review": []}
+
+
+def payment_status(period: Optional[Period], installments: Iterable[Any]) -> dict[str, Any]:
+    """Pure rule over the student's cuotas (objects with ``plantilla``, ``anio``, ``periodo``, ``numero_cuota``,
+    ``estado_reportado``, ``ever_paid`` and ``codigo_cuota``) for the window's payment period."""
+    if period is None:
+        return not_controlled(NO_PERIOD)
+    cuotas = [c for c in installments if c.anio is not None and c.periodo is not None]
+    current = [c for c in cuotas if (c.anio, c.periodo) == period]
+    names: dict[str, str] = {}
+    for cuota in current:
+        names.setdefault(_key(cuota.plantilla), cuota.plantilla.strip())
+    live = sorted({_key(c.plantilla) for c in current if _live(c)}, key=lambda key: names[key].casefold())
+
     reasons = []
-    if not any(c.ever_paid for c in cuotas if _key(c.plantilla) == new_key):
-        reasons.append(f"Cuota 1 de {new_plantilla} sin pagar")
-    for previous in previous_plantillas:
-        overdue = sum(1 for c in cuotas
-                      if _key(c.plantilla) == _key(previous) and c.estado_reportado == "VENCIDO" and not c.ever_paid)
-        if overdue:
-            reasons.append(f"{overdue} cuota(s) vencida(s) en {previous}")
-    configured = {new_key, *(_key(p) for p in previous_plantillas)}
+    if not live:
+        reasons.append(f"Sin cuotas del período {period[0]}/{period[1]} en el reporte de pagos")
+    for key in live:
+        if not any(c.ever_paid for c in current if _key(c.plantilla) == key and c.numero_cuota == 1):
+            reasons.append(f"Cuota 1 de {names[key]} sin pagar")
+    overdue: dict[tuple[int, int, str], int] = {}
+    for cuota in cuotas:
+        if (cuota.anio, cuota.periodo) < period and cuota.estado_reportado == "VENCIDO" and not cuota.ever_paid:
+            slot = (cuota.anio, cuota.periodo, cuota.plantilla.strip())
+            overdue[slot] = overdue.get(slot, 0) + 1
+    for (year, number, plantilla), count in sorted(overdue.items(), key=lambda kv: (kv[0][0], kv[0][1], kv[0][2].casefold())):
+        reasons.append(f"{count} cuota(s) vencida(s) en {plantilla} ({year}/{number})")
     manual_review = [
-        {"plantilla": c.plantilla, "codigo_cuota": c.codigo_cuota}
-        for c in cuotas if _key(c.plantilla) in configured and c.estado_reportado == "ANULADO" and not c.ever_paid
+        {"plantilla": names[_key(c.plantilla)], "codigo_cuota": c.codigo_cuota}
+        for c in current if _key(c.plantilla) in live and c.estado_reportado == "ANULADO" and not c.ever_paid
     ]
     return {"status": "no_al_dia" if reasons else "al_dia", "reasons": reasons, "manual_review": manual_review}
+
+
+def _window_period(window: Optional[ReenrollmentWindow]) -> Optional[Period]:
+    if window is None or window.payment_year is None or window.payment_period is None:
+        return None
+    return window.payment_year, window.payment_period
 
 
 def last_import_at(db: Session) -> Optional[datetime]:
@@ -65,40 +104,37 @@ def status_for_students(db: Session, window: Optional[ReenrollmentWindow],
     """Student id -> payment status of the window, with the time of the last import."""
     students = list(students)
     imported_at = last_import_at(db)
+    period = _window_period(window)
     by_document: dict[str, list[PaymentPortalInstallment]] = {}
-    if window is not None and window.new_plantilla and students:
-        documents = {normalize_document(s.document_number) for s in students}
-        for cuota in db.query(PaymentPortalInstallment).filter(
-            PaymentPortalInstallment.documento_normalizado.in_(sorted(documents))
-        ):
-            by_document.setdefault(cuota.documento_normalizado, []).append(cuota)
-    return {
-        student.id: {
-            **payment_status(window.new_plantilla if window else None,
-                             list(window.previous_plantillas or []) if window else [],
-                             by_document.get(normalize_document(student.document_number), [])),
-            "last_import_at": imported_at,
-        }
-        for student in students
-    }
+    if period is not None and imported_at is not None and students:
+        documents = sorted({normalize_document(s.document_number) for s in students})
+        for start in range(0, len(documents), LOOKUP_CHUNK):
+            for cuota in db.query(PaymentPortalInstallment).filter(
+                PaymentPortalInstallment.documento_normalizado.in_(documents[start:start + LOOKUP_CHUNK])
+            ):
+                by_document.setdefault(cuota.documento_normalizado, []).append(cuota)
+
+    def status(student: Student) -> dict[str, Any]:
+        if period is not None and imported_at is None:
+            return not_controlled(NO_IMPORT)
+        return payment_status(period, by_document.get(normalize_document(student.document_number), []))
+
+    return {student.id: {**status(student), "last_import_at": imported_at} for student in students}
 
 
 # ── Window configuration ─────────────────────────────────────────────────────
 
 def window_config(window: ReenrollmentWindow) -> dict[str, Any]:
-    return {"new_plantilla": window.new_plantilla, "previous_plantillas": list(window.previous_plantillas or [])}
+    return {"year": window.payment_year, "period": window.payment_period}
 
 
-def set_config(window: ReenrollmentWindow, new_plantilla: Optional[str], previous_plantillas: list[str]) -> None:
-    new = (new_plantilla or "").strip() or None
-    previous: list[str] = []
-    for name in previous_plantillas:
-        name = name.strip()
-        if name and _key(name) not in {_key(p) for p in previous}:
-            previous.append(name)
-    if new and _key(new) in {_key(p) for p in previous}:
-        raise HTTPException(status_code=422, detail="La plantilla nueva no puede estar entre las anteriores")
-    window.new_plantilla, window.previous_plantillas = new, previous
+def set_config(window: ReenrollmentWindow, year: Optional[int], period: Optional[int]) -> None:
+    """Both values or none; a window without a payment period cannot complete requests."""
+    if (year is None) != (period is None):
+        raise HTTPException(status_code=422, detail="Indicá el año y el periodo de pago, o ninguno de los dos")
+    if year is not None and not (MIN_YEAR <= year <= MAX_YEAR and 1 <= period <= MAX_PERIOD):
+        raise HTTPException(status_code=422, detail="El año va de 2000 a 2100 y el periodo de 1 a 9")
+    window.payment_year, window.payment_period = year, period
 
 
 # ── Import ───────────────────────────────────────────────────────────────────
@@ -118,7 +154,8 @@ def _apply(db: Session, rows: list[ReportRow], now: datetime) -> dict[str, Any]:
         cuota = known.get(row.code)
         if cuota is None:
             db.add(PaymentPortalInstallment(
-                codigo_cuota=row.code, plantilla=row.plantilla, documento_normalizado=row.document_normalized,
+                codigo_cuota=row.code, plantilla=row.plantilla, anio=row.year, periodo=row.period,
+                numero_cuota=row.cuota, documento_normalizado=row.document_normalized,
                 documento_original=row.document_original, monto=row.amount, estado_reportado=row.estado,
                 ever_paid=row.estado == "PAGADO", fecha_pago=row.paid_at, first_seen_at=now, updated_at=now,
             ))
@@ -126,7 +163,8 @@ def _apply(db: Session, rows: list[ReportRow], now: datetime) -> dict[str, Any]:
             paid_now += row.estado == "PAGADO"
             continue
         changes = {
-            "plantilla": row.plantilla, "documento_normalizado": row.document_normalized,
+            "plantilla": row.plantilla, "anio": row.year, "periodo": row.period, "numero_cuota": row.cuota,
+            "documento_normalizado": row.document_normalized,
             "documento_original": row.document_original, "monto": row.amount, "estado_reportado": row.estado,
         }
         if row.estado == "PAGADO" and not cuota.ever_paid:
