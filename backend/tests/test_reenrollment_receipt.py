@@ -112,8 +112,8 @@ def test_the_student_downloads_the_pdf_of_their_own_request(client, db_session, 
     assert response.content.startswith(b"%PDF")
     text = _text(response.content)
     for expected in ("UPDS COBIJA", "Rematrícula I/2027", world["failing"].full_name, "FAIL-PDF", "Semestre 3",
-                     "N-01", "Cuotas × 1.600 Bs", "8.000 Bs", "Recursado: Inglés Técnico I", "1.200 Bs",
-                     "9.200 Bs", "Pendiente", "Montos informativos", "se paga en caja"):
+                     "N-01", "Cuotas × 1.650 Bs", "8.250 Bs", "Recursado: Inglés Técnico I", "1.200 Bs",
+                     "9.450 Bs", "Pendiente", "Montos informativos", "se paga en caja"):
         assert expected in text, expected
     assert db_session.query(ActivityLog).filter_by(action="download_reenrollment_receipt").count() == 1
 
@@ -144,7 +144,7 @@ def test_the_admin_downloads_the_pdf_of_any_request(client, db_session, world):
     assert response.headers["x-content-type-options"] == "nosniff"
     assert response.content.startswith(b"%PDF")
     text = _text(response.content)
-    for expected in (world["failing"].full_name, "FAIL-PDF", "Rematrícula I/2027", "9.200 Bs"):
+    for expected in (world["failing"].full_name, "FAIL-PDF", "Rematrícula I/2027", "9.450 Bs"):
         assert expected in text, expected
     assert db_session.query(ActivityLog).filter_by(action="download_reenrollment_receipt").count() == 1
 

@@ -145,9 +145,9 @@ Reimportar el mismo reporte no duplica nada: cada cuota se reconoce por su **Có
 
 | Categoría | Condición | Cuota |
 |-----------|-----------|-------|
-| Beca Fundador | promedio mayor a 64 | 850 Bs × 5 cuotas |
-| Beca Desafío | promedio mayor a 61 | 1300 Bs × 5 cuotas |
-| Sin beca | el resto | 1600 Bs × 5 cuotas |
+| Beca Fundador | promedio mayor a 64 | 825 Bs × 5 cuotas |
+| Beca Desafío | promedio mayor a 61 | 1320 Bs × 5 cuotas |
+| Sin beca | el resto | 1650 Bs × 5 cuotas |
 
 Las dos becas exigen **no haber reprobado nunca una materia**; el promedio es el del último período regular con notas finales. El **recursado** cuesta 1200 Bs por materia elegida y se cobran como máximo 3.
 
