@@ -18,11 +18,10 @@ import {
   inboxQueryParams,
   lastImportLabel,
   manualReviewText,
-  parsePlantillas,
   paymentBadge,
   paymentBlockReason,
-  paymentConfigPayload,
-  plantillasText,
+  paymentPeriodLabel,
+  paymentPeriodPayload,
   requestStatus,
   studentPaymentCopy,
   windowState,
@@ -106,14 +105,16 @@ test('the elective summary counts the slots without a subject', () => {
 test('payment status maps to a badge', () => {
   assert.deepEqual(paymentBadge('al_dia'), { label: 'Al día', variant: 'success' })
   assert.deepEqual(paymentBadge('no_al_dia'), { label: 'Con pagos pendientes', variant: 'error' })
-  assert.deepEqual(paymentBadge('sin_configurar'), { label: 'Pago sin configurar', variant: 'outline' })
+  assert.deepEqual(paymentBadge('sin_configurar'), { label: 'Pagos sin controlar', variant: 'outline' })
 })
 
 test('the completion block reason repeats what the API would answer', () => {
   assert.equal(paymentBlockReason(undefined), null)
   assert.equal(paymentBlockReason({ status: 'al_dia', reasons: [] }), null)
+  assert.equal(paymentBlockReason({ status: 'sin_configurar', reasons: ['Importá el reporte del portal de pagos antes de completar rematrículas'] }),
+    'Importá el reporte del portal de pagos antes de completar rematrículas')
   assert.equal(paymentBlockReason({ status: 'sin_configurar', reasons: [] }),
-    'Configurá la plantilla de pago de la ventana antes de completar rematrículas')
+    'Configurá el período de pago de la ventana antes de completar rematrículas')
   assert.equal(
     paymentBlockReason({ status: 'no_al_dia', reasons: ['Cuota 1 de P-2027 sin pagar', '2 cuota(s) vencida(s) en P-2026'] }),
     'No se puede completar: Cuota 1 de P-2027 sin pagar; 2 cuota(s) vencida(s) en P-2026',
@@ -127,12 +128,19 @@ test('cuotas for manual review are listed with their plantilla', () => {
   )
 })
 
-test('previous plantillas are typed one per line or comma separated, without blanks or repeats', () => {
-  assert.deepEqual(parsePlantillas(' P-2026 ,\n\nP-2025;p-2026\nP-2024 '), ['P-2026', 'P-2025', 'P-2024'])
-  assert.deepEqual(parsePlantillas('   '), [])
-  assert.equal(plantillasText(['P-2026', 'P-2025']), 'P-2026\nP-2025')
-  assert.deepEqual(paymentConfigPayload(' P-2027 ', 'P-2026\nP-2025'), { new_plantilla: 'P-2027', previous_plantillas: ['P-2026', 'P-2025'] })
-  assert.deepEqual(paymentConfigPayload('  ', ''), { new_plantilla: null, previous_plantillas: [] })
+test('the payment period is typed as a year and a period number, both or none', () => {
+  assert.deepEqual(paymentPeriodPayload(' 2026 ', '2'), { year: 2026, period: 2 })
+  assert.deepEqual(paymentPeriodPayload('', '  '), { year: null, period: null })
+  assert.equal(paymentPeriodPayload('2026', ''), null)
+  assert.equal(paymentPeriodPayload('26', '2'), null)
+  assert.equal(paymentPeriodPayload('2026', '10'), null)
+  assert.equal(paymentPeriodPayload('2026', 'II'), null)
+})
+
+test('the payment period reads as the portal shows it', () => {
+  assert.equal(paymentPeriodLabel({ year: 2026, period: 2 }), 'Año 2026 · Periodo 2')
+  assert.equal(paymentPeriodLabel({ year: null, period: null }), 'Sin período de pago')
+  assert.equal(paymentPeriodLabel(undefined), 'Sin período de pago')
 })
 
 test('import times come in UTC and are shown in Bolivia time', () => {

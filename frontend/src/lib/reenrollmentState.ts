@@ -18,10 +18,10 @@ export interface TemporaryCredential {
   temporary_password: string
 }
 
-/** The payment-portal plantillas a window's completion gate looks at. */
+/** The payment-portal period («Año», «Periodo») whose plantillas a window's completion gate looks at. */
 export interface PaymentConfig {
-  new_plantilla: string | null
-  previous_plantillas: string[]
+  year: number | null
+  period: number | null
 }
 
 export interface ReenrollmentWindow {
@@ -46,7 +46,8 @@ export interface ManualReviewCuota {
 /** Payment status of a student for a window, from the last payment-portal reports. */
 export interface PaymentSummary {
   status: PaymentStatusValue
-  /** "Cuota 1 de {plantilla} sin pagar", "{n} cuota(s) vencida(s) en {plantilla}". */
+  /** "Cuota 1 de {plantilla} sin pagar", "{n} cuota(s) vencida(s) en {plantilla} ({año}/{periodo})"; when not
+   *  controlled yet, what is missing ("Importá el reporte del portal de pagos…"). */
   reasons: string[]
   manual_review: ManualReviewCuota[]
   /** When the last report was imported (UTC, no zone suffix); null before the first import. */
@@ -278,7 +279,7 @@ export function windowState(window: ReenrollmentWindow, today: string): { label:
 const PAYMENT_BADGES: Record<PaymentStatusValue, { label: string; variant: BadgeVariant }> = {
   al_dia: { label: 'Al día', variant: 'success' },
   no_al_dia: { label: 'Con pagos pendientes', variant: 'error' },
-  sin_configurar: { label: 'Pago sin configurar', variant: 'outline' },
+  sin_configurar: { label: 'Pagos sin controlar', variant: 'outline' },
 }
 
 export function paymentBadge(status: PaymentStatusValue) {
@@ -288,7 +289,7 @@ export function paymentBadge(status: PaymentStatusValue) {
 /** Why staff cannot mark the request as done yet, as the API says it; null when payment allows it. */
 export function paymentBlockReason(payment: Pick<PaymentSummary, 'status' | 'reasons'> | undefined): string | null {
   if (!payment || payment.status === 'al_dia') return null
-  if (payment.status === 'sin_configurar') return 'Configurá la plantilla de pago de la ventana antes de completar rematrículas'
+  if (payment.status === 'sin_configurar') return payment.reasons[0] ?? 'Configurá el período de pago de la ventana antes de completar rematrículas'
   return `No se puede completar: ${payment.reasons.join('; ')}`
 }
 
@@ -313,21 +314,19 @@ export function manualReviewText(cuotas: ManualReviewCuota[]): string {
   return `Revisión manual: ${cuotas.map((c) => `${c.codigo_cuota} (${c.plantilla})`).join(', ')}`
 }
 
-/** The plantillas as one per line text, and back (commas also separate; blanks and repeats are dropped). */
-export function plantillasText(plantillas: string[]): string {
-  return plantillas.join('\n')
+/** The payment period typed by staff: both a 4-digit year and a period 1-9, or both empty; null when invalid. */
+export function paymentPeriodPayload(yearText: string, periodText: string): PaymentConfig | null {
+  const year = yearText.trim()
+  const period = periodText.trim()
+  if (!year && !period) return { year: null, period: null }
+  if (!/^\d{4}$/.test(year) || !/^[1-9]$/.test(period)) return null
+  return { year: Number(year), period: Number(period) }
 }
 
-export function parsePlantillas(text: string): string[] {
-  const result: string[] = []
-  for (const name of text.split(/[\n,;]/).map((part) => part.trim())) {
-    if (name && !result.some((known) => known.toLowerCase() === name.toLowerCase())) result.push(name)
-  }
-  return result
-}
-
-export function paymentConfigPayload(newPlantilla: string, previousText: string): PaymentConfig {
-  return { new_plantilla: newPlantilla.trim() || null, previous_plantillas: parsePlantillas(previousText) }
+/** "Año 2026 · Periodo 2", as the payment portal names its columns. */
+export function paymentPeriodLabel(config: PaymentConfig | undefined): string {
+  if (!config || config.year === null || config.period === null) return 'Sin período de pago'
+  return `Año ${config.year} · Periodo ${config.period}`
 }
 
 const importTimeFormatter = new Intl.DateTimeFormat('es-BO', {

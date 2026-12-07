@@ -130,7 +130,7 @@ export function useSaveWindow() {
   })
 }
 
-/** Set the new-term plantilla and the previous-term plantillas the completion gate checks. */
+/** Set the payment-portal period («Año», «Periodo») whose plantillas the completion gate checks. */
 export function useSavePaymentConfig(windowId: number) {
   const invalidate = useInvalidate([...key])
   return useMutation({
