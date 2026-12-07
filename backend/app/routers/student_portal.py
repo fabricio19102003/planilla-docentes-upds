@@ -13,7 +13,8 @@ from app.models.student_portal import StudentAccount
 from app.schemas.auth import PasswordChange
 from app.services import academic_records_queries as records_queries
 from app.services import (
-    intensive_courses, migration_documents, reenrollment, reenrollment_receipt_pdf, student_accounts, student_schedule,
+    intensive_courses, migration_documents, reenrollment, reenrollment_receipt_pdf, student_accounts, student_history,
+    student_schedule,
 )
 from app.services.activity_logger import log_activity
 from app.utils.student_auth import require_student, require_student_session
@@ -62,7 +63,7 @@ def me(db: Session = Depends(get_db), account: StudentAccount = Depends(require_
 
 @router.get("/history")
 def history(db: Session = Depends(get_db), account: StudentAccount = Depends(require_student)):
-    return {"history": records_queries.student_detail(db, account.student)["history"]}
+    return student_history.student_history(db, account.student)
 
 
 class RequestItem(BaseModel):

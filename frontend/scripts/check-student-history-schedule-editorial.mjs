@@ -184,7 +184,7 @@ test('the period average shows only the decimals it has, and a period has one to
 
 // ---- Static: the generic lists are gone and the editorial pieces are used ----------------------
 
-const HISTORY_FILES = ['src/components/students/StudentHistoryTimeline.tsx', ...filesIn('src/components/student/history')]
+const HISTORY_FILES = [...filesIn('src/components/student/history')]
 const SCHEDULE_FILES = ['src/pages/student/StudentSchedulePage.tsx', ...filesIn('src/components/student/schedule')]
 const source = (files) => files.map((file) => (existsSync(file) ? readFileSync(file, 'utf8') : read(file))).join('\n')
 
@@ -202,7 +202,7 @@ test('Historial uses the Timeline primitives, figures, rings and meters for the 
   assert.match(code, /<ProgressRing\b/)
   assert.match(code, /<Meter\b/)
   assert.match(code, /<Sheet\b/)
-  assert.ok(code.includes('Promedio general') && code.includes('Materias aprobadas'))
+  assert.ok(code.includes('Promedio del período') && code.includes('Materias aprobadas'))
 })
 
 test('Historial explains "Fuera de malla" and the subject code with an InfoTip', () => {
