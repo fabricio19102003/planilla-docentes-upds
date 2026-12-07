@@ -55,11 +55,13 @@ def _at_previous(tmp_path, monkeypatch):
     return engine, config
 
 
-def test_the_tickets_revision_is_the_single_head():
+def test_the_tickets_revision_is_an_ancestor_of_every_head():
     backend = Path(__file__).parents[1]
     config = Config(str(backend / "alembic.ini"))
     config.set_main_option("script_location", str(backend / "alembic"))
-    assert ScriptDirectory.from_config(config).get_heads() == [REVISION]
+    scripts = ScriptDirectory.from_config(config)
+    for head in scripts.get_heads():
+        assert REVISION in {revision.revision for revision in scripts.walk_revisions(base="base", head=head)}
 
 
 def test_upgrade_adds_the_assignee_and_backfills_the_history(tmp_path, monkeypatch):

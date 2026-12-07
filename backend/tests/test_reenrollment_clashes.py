@@ -10,7 +10,7 @@ from app.models.academic_management import AcademicSchedulePublication, Academic
 from app.models.student_portal import ReenrollmentRequest
 from app.services import reenrollment
 from app.services.reenrollment_clashes import Block, clash_message, first_clash
-from tests.test_reenrollment_api import PORTAL, TODAY, _group, _ready, _student_token, _window
+from tests.test_reenrollment_api import ADMIN, PORTAL, TODAY, _group, _ready, _student_token, _window
 from tests.test_reenrollment_eligibility import I_2026, _load
 from tests.test_student_accounts import _as
 
@@ -127,59 +127,72 @@ def world(client, db_session):
     return {"token": _student_token(client, failing), "main": main, "recursado": recursado}
 
 
-def _submit(client, world, main=None, group=None):
-    return client.post(f"{PORTAL}/reenrollment/request", headers=_as(world["token"]), json={
-        "main_group_id": (main or world["main"]).id,
-        "items": [{"subject_code": "LIN 0130", "group_id": (group or world["recursado"]).id}],
-    })
+def _submit(client, world, main=None):
+    return client.post(f"{PORTAL}/reenrollment/request", headers=_as(world["token"]),
+                       json={"main_group_id": (main or world["main"]).id})
 
 
-def test_submitting_with_a_clash_answers_422_with_the_clash_and_stores_nothing(client, db_session, world):
-    response = _submit(client, world)
+def _assign_recursado(client, request_id, group):
+    detail = client.get(f"{ADMIN}/requests/{request_id}").json()
+    item = next(i for i in detail["items"] if i["subject_code"] == "LIN 0130")
+    return client.put(f"{ADMIN}/requests/{request_id}/items/{item['id']}/group", json={"group_id": group.id})
+
+
+def test_assigning_a_group_with_a_clash_answers_422_with_the_clash_and_stores_nothing(client, db_session, world):
+    request_id = _submit(client, world).json()["id"]
+
+    response = _assign_recursado(client, request_id, world["recursado"])
 
     assert (response.status_code, response.json()["detail"]) == (
         422, "Choque de horario: Fisiología (N-01) y Inglés Técnico I (M-01) el lunes de 09:00 a 10:00",
     )
-    assert db_session.query(ReenrollmentRequest).count() == 0
+    assert [i.group_id for i in db_session.query(ReenrollmentRequest).one().items] == [None]
 
 
-def test_a_refused_resubmission_leaves_the_stored_request_unchanged(client, db_session, world):
-    sent = client.post(f"{PORTAL}/reenrollment/request", headers=_as(world["token"]),
-                       json={"main_group_id": world["main"].id, "items": []})
-    assert sent.status_code == 200, sent.text
-    before = client.get(f"{PORTAL}/reenrollment", headers=_as(world["token"])).json()["request"]
+def test_a_new_main_group_that_clashes_sends_the_assigned_subject_back_to_registro(client, db_session, world):
+    # The first main group has no Monday class, so Registro can give LIN 0130 its Monday group; moving to N-01 clashes,
+    # and the student cannot fix that themselves: the subject goes back to «Por asignar» instead of a refusal.
+    alternative = _group(db_session, 3, "M-02")
+    _ready(db_session, alternative)
+    _add_block(db_session, alternative, "FUN 0300", "Fisiología", "tuesday", T(14, 0), T(16, 0))
+    request_id = _submit(client, world, alternative).json()["id"]
+    assert _assign_recursado(client, request_id, world["recursado"]).status_code == 200
 
-    refused = _submit(client, world)
+    moved = _submit(client, world)
 
-    assert refused.status_code == 422
-    assert client.get(f"{PORTAL}/reenrollment", headers=_as(world["token"])).json()["request"] == before
-    assert before["items"] == []
+    assert moved.status_code == 200, moved.text
+    body = client.get(f"{PORTAL}/reenrollment", headers=_as(world["token"])).json()["request"]
+    assert body["main_group"]["code"] == "N-01"
+    assert [item["group"] for item in body["items"] if item["subject_code"] == "LIN 0130"] == [None]
+    assert body["unscheduled_count"] >= 1
 
 
-def test_blocks_that_only_touch_do_not_stop_the_submission(client, db_session, world):
+def test_blocks_that_only_touch_do_not_stop_the_assignment(client, db_session, world):
     block_row = db_session.query(AcademicSchedulePublishedBlock).filter_by(subject_code="LIN 0130").one()
     block_row.start_time, block_row.end_time = T(10, 0), T(12, 0)
     db_session.flush()
+    request_id = _submit(client, world).json()["id"]
 
-    response = _submit(client, world)
+    response = _assign_recursado(client, request_id, world["recursado"])
 
-    assert (response.status_code, response.json()["status"]) == (200, "pendiente")
-    assert [i["subject_code"] for i in response.json()["items"]] == ["LIN 0130"]
+    assert response.status_code == 200, response.text
+    assert [(i["subject_code"], i["group"]["code"]) for i in response.json()["items"]] == [("LIN 0130", "M-01")]
 
 
 def test_blocks_of_subjects_the_student_does_not_take_never_clash(client, db_session, world):
     # XXX 9999 (main group) and MRF 0100 (recursado group) overlap other blocks, but are not the student's.
     db_session.query(AcademicSchedulePublishedBlock).filter_by(subject_code="LIN 0130").one().weekday = "wednesday"
     db_session.flush()
+    request_id = _submit(client, world).json()["id"]
 
-    assert _submit(client, world).status_code == 200
+    assert _assign_recursado(client, request_id, world["recursado"]).status_code == 200
 
 
 def test_two_regular_subjects_of_the_main_group_that_overlap_clash(client, db_session, world):
     _add_block(db_session, world["main"], "SCP 0300", "Salud Pública", "tuesday", T(9, 0), T(10, 30))
 
     response = client.post(f"{PORTAL}/reenrollment/request", headers=_as(world["token"]),
-                           json={"main_group_id": world["main"].id, "items": []})
+                           json={"main_group_id": world["main"].id})
 
     assert (response.status_code, response.json()["detail"]) == (
         422, "Choque de horario: Cirugía (N-01) y Salud Pública (N-01) el martes de 09:00 a 10:00",

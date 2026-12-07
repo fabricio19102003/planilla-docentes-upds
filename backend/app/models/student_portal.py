@@ -129,7 +129,7 @@ class ReenrollmentRequest(TimestampedCatalog, Base):
 
 
 class ReenrollmentRequestItem(Base):
-    """A recursado or pending subject of a request, with the group chosen for it."""
+    """A recursado or pending subject of a request; Registro assigns its group (none until then)."""
 
     __tablename__ = "reenrollment_request_items"
     __table_args__ = (
@@ -145,10 +145,13 @@ class ReenrollmentRequestItem(Base):
     subject_code: Mapped[str] = mapped_column(String(30), nullable=False)
     subject_name: Mapped[str] = mapped_column(String(200), nullable=False)
     semester: Mapped[int] = mapped_column(Integer, nullable=False)
-    group_id: Mapped[int] = mapped_column(ForeignKey("academic_groups.id", ondelete="RESTRICT"), nullable=False, index=True)
+    # Null until Registro assigns a group; only an assigned group holds a place.
+    group_id: Mapped[Optional[int]] = mapped_column(
+        ForeignKey("academic_groups.id", ondelete="RESTRICT"), nullable=True, index=True
+    )
 
     request: Mapped[ReenrollmentRequest] = relationship(back_populates="items")
-    group: Mapped["AcademicGroup"] = relationship()
+    group: Mapped[Optional["AcademicGroup"]] = relationship()
 
 
 class ReenrollmentRequestEvent(Base):
@@ -158,7 +161,7 @@ class ReenrollmentRequestEvent(Base):
     __table_args__ = (
         CheckConstraint(
             "kind IN ('submitted', 'resubmitted', 'cancelled', 'completed', 'observed', 'reopened', "
-            "'assigned', 'unassigned', 'note')",
+            "'assigned', 'unassigned', 'note', 'scheduled')",
             name="ck_reenrollment_event_kind",
         ),
     )

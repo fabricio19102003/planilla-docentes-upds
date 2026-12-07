@@ -27,6 +27,12 @@ from tests.test_reenrollment_api import _ready
 URL_VARIABLE = "REENROLLMENT_TEST_POSTGRES_URL"
 
 
+@pytest.fixture(autouse=True)
+def sending_is_not_gated(monkeypatch):
+    """The race is about places, not payments; the payment gate on sending is covered by test_reenrollment_student_gates.py."""
+    monkeypatch.setattr(reenrollment, "_ensure_can_send", lambda *args, **kwargs: None)
+
+
 def _engine(monkeypatch):
     url = os.getenv(URL_VARIABLE)
     if not url:

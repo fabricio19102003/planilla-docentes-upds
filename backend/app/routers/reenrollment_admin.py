@@ -62,6 +62,10 @@ class AssigneeChange(BaseModel):
     user_id: Optional[int] = None  # none frees the request
 
 
+class ItemGroupChange(BaseModel):
+    group_id: Optional[int] = None  # none removes the group
+
+
 class NoteCreate(BaseModel):
     message: str = Field(..., max_length=reenrollment_tickets.NOTE_MAX_LENGTH * 2)
 
@@ -262,7 +266,7 @@ def get_request(request_id: int, db: Session = Depends(get_db), _admin: User = D
     detail = records_queries.student_detail(db, found.student)
     migration = migration_documents.status(db, found.student, reenrollment.bolivia_today())
     payment = reenrollment_payments.status_for_students(db, found.window, [found.student])[found.student_id]
-    return {**reenrollment.serialize_request(found), **detail, "migration": migration, "payment": payment,
+    return {**reenrollment.serialize_request(found, db), **detail, "migration": migration, "payment": payment,
             "assignee": reenrollment_tickets.assignee_payload(found)}
 
 
@@ -280,6 +284,30 @@ def change_assignee(request_id: int, payload: AssigneeChange, request: Request, 
              {"request_id": found.id, "student_id": found.student_id, "assignee_id": target.id})
     db.commit()
     return {"id": found.id, "assignee": reenrollment_tickets.assignee_payload(found)}
+
+
+@router.get("/requests/{request_id}/items/{item_id}/groups")
+def item_candidate_groups(request_id: int, item_id: int, db: Session = Depends(get_db),
+                          _admin: User = Depends(require_admin)):
+    """Groups Registro can give a recursado or pendiente subject: places, blocks and clash with the rest of the request."""
+    return reenrollment.item_candidates(db, reenrollment.get_request(db, request_id), item_id)
+
+
+@router.put("/requests/{request_id}/items/{item_id}/group")
+def assign_item_group(request_id: int, item_id: int, payload: ItemGroupChange, request: Request,
+                      db: Session = Depends(get_db), admin: User = Depends(require_admin)):
+    found = reenrollment.get_request(db, request_id)
+    item = reenrollment.assign_item_group(db, found, item_id, payload.group_id, admin)
+    if item.group is None:
+        _log(db, request, admin, "unassign_reenrollment_item_group",
+             f"Quitó el grupo de {item.subject_code} en una solicitud de rematrícula",
+             {"request_id": found.id, "student_id": found.student_id, "item_id": item.id})
+    else:
+        _log(db, request, admin, "assign_reenrollment_item_group",
+             f"Asignó el grupo {item.group.code} a {item.subject_code} en una solicitud de rematrícula",
+             {"request_id": found.id, "student_id": found.student_id, "item_id": item.id, "group_id": item.group.id})
+    db.commit()
+    return {**reenrollment.serialize_request(found, db), "assignee": reenrollment_tickets.assignee_payload(found)}
 
 
 @router.get("/requests/{request_id}/events")
@@ -305,7 +333,7 @@ def _transition(db: Session, request: Request, admin: User, request_id: int, sta
     _log(db, request, admin, action, description, {"request_id": found.id, "student_id": found.student_id,
                                                     "reason": reason})
     db.commit()
-    return {**reenrollment.serialize_request(found), "assignee": reenrollment_tickets.assignee_payload(found)}
+    return {**reenrollment.serialize_request(found, db), "assignee": reenrollment_tickets.assignee_payload(found)}
 
 
 @router.post("/requests/{request_id}/complete")

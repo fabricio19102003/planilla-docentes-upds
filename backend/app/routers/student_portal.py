@@ -1,6 +1,8 @@
 """Student portal API: login, password change, own profile and academic history."""
 from __future__ import annotations
 
+from typing import Optional
+
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
@@ -65,10 +67,11 @@ def history(db: Session = Depends(get_db), account: StudentAccount = Depends(req
 
 class RequestItem(BaseModel):
     subject_code: str = Field(..., min_length=1, max_length=30)
-    group_id: int
+    group_id: Optional[int] = None
 
 
 class ReenrollmentSubmission(BaseModel):
+    """The student only chooses the main group; ``items`` is accepted for old clients and ignored (Registro schedules)."""
     main_group_id: int
     items: list[RequestItem] = Field(default_factory=list, max_length=30)
 
@@ -83,14 +86,14 @@ def submit_reenrollment(
     payload: ReenrollmentSubmission, request: Request, db: Session = Depends(get_db),
     account: StudentAccount = Depends(require_student),
 ):
-    submitted = reenrollment.submit(db, account, payload.main_group_id, [i.model_dump() for i in payload.items])
+    submitted = reenrollment.submit(db, account, payload.main_group_id)
     log_activity(
         db, action="submit_reenrollment_request", category="reenrollment",
         description=f"Envió su solicitud de rematrícula para {submitted.window.term_code}",
         details={"request_id": submitted.id, "student_id": account.student_id}, request=request,
     )
     db.commit()
-    return reenrollment.serialize_request(submitted)
+    return reenrollment.serialize_request(submitted, db)
 
 
 @router.get("/reenrollment/receipt.pdf")
@@ -121,7 +124,7 @@ def cancel_reenrollment(request: Request, db: Session = Depends(get_db),
         details={"request_id": cancelled.id, "student_id": account.student_id}, request=request,
     )
     db.commit()
-    return reenrollment.serialize_request(cancelled)
+    return reenrollment.serialize_request(cancelled, db)
 
 
 @router.get("/schedule")

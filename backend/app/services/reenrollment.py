@@ -239,19 +239,39 @@ def groups_for(db: Session, window: ReenrollmentWindow, semesters: set[int],
 
 # ── Requests ─────────────────────────────────────────────────────────────────
 
-def serialize_request(request: Optional[ReenrollmentRequest]) -> Optional[dict[str, Any]]:
+def _item_groups(db: Session, request: ReenrollmentRequest) -> dict[int, dict[str, Any]]:
+    """Item id -> its assigned group with the published blocks of the subject in it (items without group are absent)."""
+    wanted: dict[int, set[str]] = {}
+    for item in request.items:
+        if item.group_id is not None:
+            wanted.setdefault(item.group_id, set()).add(item.subject_code)
+    blocks = group_blocks(db, request.window.term_code, wanted) if wanted else {}
+    return {
+        item.id: {
+            "id": item.group.id, "code": item.group.code, "shift": item.group.shift,
+            "blocks": [_block_payload(b) for b in blocks.get(item.group_id, []) if b.subject_code == item.subject_code],
+        }
+        for item in request.items if item.group_id is not None
+    }
+
+
+def serialize_request(request: Optional[ReenrollmentRequest], db: Optional[Session] = None) -> Optional[dict[str, Any]]:
+    """The request as the student and staff see it; with ``db`` every assigned item group carries its schedule."""
     if request is None:
         return None
+    groups = _item_groups(db, request) if db is not None else {}
     return {
         "id": request.id, "window_id": request.window_id, "term_code": request.window.term_code,
         "target_semester": request.target_semester, "status": request.status,
         "main_group": {"id": request.main_group.id, "code": request.main_group.code, "shift": request.main_group.shift},
         "items": [
-            {"kind": item.kind, "subject_code": item.subject_code, "subject_name": item.subject_name,
-             "semester": item.semester, "group": {"id": item.group.id, "code": item.group.code,
-                                                   "shift": item.group.shift}}
+            {"id": item.id, "kind": item.kind, "subject_code": item.subject_code, "subject_name": item.subject_name,
+             "semester": item.semester,
+             "group": None if item.group is None else groups.get(item.id, {
+                 "id": item.group.id, "code": item.group.code, "shift": item.group.shift, "blocks": []})}
             for item in request.items
         ],
+        "unscheduled_count": sum(1 for item in request.items if item.group_id is None),
         "observation_reason": request.observation_reason,
         "observation_label": OBSERVATION_LABELS.get(request.observation_reason or ""),
         "observation_message": request.observation_message,
@@ -299,10 +319,18 @@ def student_view(db: Session, account: StudentAccount) -> dict[str, Any]:
             semester: [with_blocks(group, offered.get(semester, set())) for group in semester_groups]
             for semester, semester_groups in other_groups.items()
         }
+    student = account.student
     return {
         "window": window_payload(window), "eligibility": result, "main_groups": main_groups,
-        "groups_by_semester": other_groups, "request": serialize_request(request),
-        "payment": reenrollment_payments.status_for_students(db, window, [account.student])[account.student_id],
+        "groups_by_semester": other_groups, "request": serialize_request(request, db),
+        "payment": reenrollment_payments.status_for_students(db, window, [student])[account.student_id],
+        # What stops sending besides payment: a foreign student needs a cleared migration status.
+        "gates": {
+            "is_foreign": student.is_foreign,
+            "migration_regularizado": (
+                migration_documents.status(db, student, bolivia_today())["regularizado"] if student.is_foreign else None
+            ),
+        },
     }
 
 
@@ -326,7 +354,29 @@ def _ensure_places(db: Session, groups: dict[int, AcademicGroup], group_ids: set
             raise HTTPException(status_code=409, detail=f"El grupo {group.code} ya no tiene cupos")
 
 
-def submit(db: Session, account: StudentAccount, main_group_id: int, items: list[dict[str, Any]]) -> ReenrollmentRequest:
+NO_PAYMENT_CONTROL = "Registro todavía no cargó el control de pagos. Volvé a intentar más tarde."
+NOT_AL_DIA = "Para enviar tu rematrícula tenés que estar al día en el portal de pagos: {reason}"
+NO_MIGRATION = "Para enviar tu rematrícula tenés que tener aprobado un documento migratorio."
+
+
+def _ensure_can_send(db: Session, student: Student, window: ReenrollmentWindow) -> None:
+    """Sending (or saving changes) needs the student al día in the payment portal and, if foreign, cleared by Registro."""
+    payment = reenrollment_payments.status_for_students(db, window, [student])[student.id]
+    if payment["status"] == "sin_configurar":
+        raise HTTPException(status_code=409, detail=NO_PAYMENT_CONTROL)
+    if payment["status"] != "al_dia":
+        raise HTTPException(status_code=409, detail=NOT_AL_DIA.format(reason=payment["reasons"][0]))
+    if student.is_foreign and not migration_documents.status(db, student, bolivia_today())["regularizado"]:
+        raise HTTPException(status_code=409, detail=NO_MIGRATION)
+
+
+def submit(db: Session, account: StudentAccount, main_group_id: int,
+           items: Optional[list[dict[str, Any]]] = None) -> ReenrollmentRequest:
+    """Send or update the student's request.
+
+    The student only chooses the main group. Every offered recursado and pendiente subject (never a blocked one) becomes
+    an item without group that Registro schedules later; ``items`` is accepted only for old clients and ignored.
+    """
     window = current_window(db)
     if window is None or not window_payload(window)["is_open"]:
         raise HTTPException(status_code=409, detail="La rematrícula no está abierta")
@@ -336,42 +386,40 @@ def submit(db: Session, account: StudentAccount, main_group_id: int, items: list
     result = eligibility.evaluate(db, account.student, window)
     if result["target_semester"] is None:
         raise HTTPException(status_code=422, detail="No encontramos tu historial; acercate a Registro")
+    _ensure_can_send(db, account.student, window)
     offered = {s["code"]: ("recursado", s) for s in result["recursado"]}
     offered.update({s["code"]: ("pendiente", s) for s in result["pending"]})
-
-    blocked = {entry["code"]: entry["missing"] for entry in result["blocked"]}
-    chosen: dict[str, int] = {}
-    for item in items:
-        if item["subject_code"] in blocked:
-            raise HTTPException(
-                status_code=422,
-                detail=curriculum_prerequisites.missing_message(item["subject_code"], blocked[item["subject_code"]]),
-            )
-        if item["subject_code"] not in offered:
-            raise HTTPException(status_code=422, detail=f"{item['subject_code']} no está entre tus materias a recursar")
-        chosen[item["subject_code"]] = item["group_id"]
-    groups = _lock_groups(db, {main_group_id, *chosen.values()})
+    regular = {item["code"] for item in result["regular"] if item["code"]}
+    # Groups Registro already assigned stay, so the student can save changes without losing them; a cancelled
+    # request released its seats, so Registro schedules it again from scratch.
+    kept = {item.subject_code: item.group_id for item in (existing.items if existing else [])
+            if item.group_id is not None and item.subject_code in offered and existing.status != "anulada"}
+    group_ids = {main_group_id, *kept.values()}
+    groups = _lock_groups(db, group_ids)
     ready = ready_group_ids(db, window.term_code)
 
-    def check(group_id: int, semester: int, message: str) -> AcademicGroup:
-        group = groups.get(group_id)
-        if group is None or not group.active or group.academic_period != window.term_code or group.semester != semester:
-            raise HTTPException(status_code=422, detail=message)
-        if group.id not in ready:
-            raise HTTPException(status_code=422, detail=f"El grupo {group.code} todavía no está habilitado para la rematrícula")
-        return group
-
-    main = check(main_group_id, result["target_semester"], "El grupo elegido no corresponde a tu semestre")
-    for code, group_id in chosen.items():
-        check(group_id, offered[code][1]["semester"], f"El grupo de {code} debe ser del semestre {offered[code][1]['semester']}")
-    wanted = {main_group_id: {item["code"] for item in result["regular"] if item["code"]}}
-    for code, group_id in chosen.items():
-        wanted.setdefault(group_id, set()).add(code)
-    taken_blocks = group_blocks(db, window.term_code, wanted)
-    clash = first_clash([b for blocks in taken_blocks.values() for b in blocks])
+    main = groups.get(main_group_id)
+    if main is None or not main.active or main.academic_period != window.term_code or main.semester != result["target_semester"]:
+        raise HTTPException(status_code=422, detail="El grupo elegido no corresponde a tu semestre")
+    if main.id not in ready:
+        raise HTTPException(status_code=422, detail=f"El grupo {main.code} todavía no está habilitado para la rematrícula")
+    main_blocks = [b for blocks in group_blocks(db, window.term_code, {main_group_id: regular}).values() for b in blocks]
+    clash = first_clash(main_blocks)
     if clash is not None:
         raise HTTPException(status_code=422, detail=clash_message(clash))
-    _ensure_places(db, groups, {main_group_id, *chosen.values()}, existing.id if existing else None)
+    # A kept group that is no longer offered, or that clashes with the new main group, goes back to Registro
+    # («Por asignar») instead of refusing a change the student cannot act on.
+    taken = list(main_blocks)
+    for code, group_id in list(kept.items()):
+        group = groups.get(group_id)
+        blocks = [b for bs in group_blocks(db, window.term_code, {group_id: {code}}).values() for b in bs]
+        if (group is None or not group.active or group.academic_period != window.term_code or group_id not in ready
+                or first_clash(taken + blocks) is not None):
+            del kept[code]
+            continue
+        taken += blocks
+    group_ids = {main_group_id, *kept.values()}
+    _ensure_places(db, groups, group_ids, existing.id if existing else None)
 
     request = existing or ReenrollmentRequest(student_id=account.student_id, window_id=window.id)
     request.target_semester = result["target_semester"]
@@ -379,28 +427,24 @@ def submit(db: Session, account: StudentAccount, main_group_id: int, items: list
     request.status = "pendiente"
     request.observation_reason = None
     request.observation_message = None
-    chosen_recursado = sum(1 for code in chosen if offered[code][0] == "recursado")
-    charged = min(chosen_recursado, eligibility.RECURSADO_CHARGED_MAX)
     request.snapshot = {
         **{k: result[k] for k in ("scholarship", "regular", "recursado", "pending",
-                                  "primary_semester", "last_term", "graded_term")},
-        # The fee follows what the student chose to retake, not every subject offered.
-        "recursado_fee": {"per_subject": eligibility.RECURSADO_FEE, "subjects": chosen_recursado,
-                          "charged_subjects": charged, "total": charged * eligibility.RECURSADO_FEE},
+                                  "primary_semester", "last_term", "graded_term", "recursado_fee")},
     }
     request.submitted_at = datetime.utcnow()
     request.handled_by = None
     request.handled_at = None
     # Update items in place: replacing the list would insert before deleting and hit the unique subject key.
     current = {item.subject_code: item for item in request.items}
-    request.items = [item for code, item in current.items() if code in chosen]
-    for code, group_id in chosen.items():
+    request.items = [item for code, item in current.items() if code in offered]
+    for code, (kind, subject) in offered.items():
         item = current.get(code)
         if item is None:
-            item = ReenrollmentRequestItem(subject_code=code)
+            item = ReenrollmentRequestItem(subject_code=code, group_id=None)
             request.items.append(item)
-        item.kind, item.subject_name = offered[code][0], offered[code][1]["name"]
-        item.semester, item.group_id = offered[code][1]["semester"], group_id
+        item.kind, item.subject_name, item.semester = kind, subject["name"], subject["semester"]
+        if code not in kept:
+            item.group_id = None
     if existing is None:
         db.add(request)
     try:
@@ -411,7 +455,7 @@ def submit(db: Session, account: StudentAccount, main_group_id: int, items: list
     db.refresh(request)
     reenrollment_tickets.record_event(
         db, request, "submitted" if existing is None else "resubmitted", actor_name=account.student.full_name,
-        details={"main_group_code": main.code, "extra_subjects": len(chosen)})
+        details={"main_group_code": main.code, "extra_subjects": len(offered)})
     return request
 
 
@@ -490,6 +534,7 @@ def inbox(db: Session, *, window_id: Optional[int], status: Optional[str], semes
             "target_semester": r.target_semester, "main_group_code": r.main_group.code,
             "main_group_shift": r.main_group.shift, "status": r.status,
             "recursado_count": sum(1 for i in r.items if i.kind == "recursado"),
+            "unscheduled_count": sum(1 for i in r.items if i.group_id is None),
             "pending_count": sum(1 for i in r.items if i.kind == "pendiente"),
             "scholarship_label": (r.snapshot.get("scholarship") or {}).get("label"),
             "submitted_at": r.submitted_at, "payment": payments[r.student_id],
@@ -537,6 +582,23 @@ def _ensure_paid(db: Session, request: ReenrollmentRequest) -> None:
         raise HTTPException(status_code=409, detail=f"No se puede completar: {'; '.join(payment['reasons'])}")
 
 
+def _ensure_prerequisites(db: Session, request: ReenrollmentRequest) -> None:
+    """No subject of the request (items and the regular ones sent) may have a missing prerequisite today."""
+    blocked = {b["code"]: b["missing"] for b in eligibility.evaluate(db, request.student, request.window)["blocked"]}
+    codes = [item.subject_code for item in request.items]
+    codes += [subject["code"] for subject in (request.snapshot or {}).get("regular", []) if subject.get("code")]
+    for code in codes:
+        if code in blocked:
+            raise HTTPException(status_code=409, detail=curriculum_prerequisites.missing_message(code, blocked[code]))
+
+
+def _ensure_scheduled(request: ReenrollmentRequest) -> None:
+    """Completing needs a group in every recursado and pendiente subject."""
+    missing = [f"{item.subject_code} {item.subject_name}" for item in request.items if item.group_id is None]
+    if missing:
+        raise HTTPException(status_code=409, detail=f"Asigná grupo a: {', '.join(missing)}")
+
+
 def handle(db: Session, request: ReenrollmentRequest, actor: User, status: str,
            reason: Optional[str] = None, message: Optional[str] = None) -> ReenrollmentRequest:
     if request.status == "anulada":
@@ -549,9 +611,11 @@ def handle(db: Session, request: ReenrollmentRequest, actor: User, status: str,
             raise HTTPException(status_code=409, detail=migration_documents.blocked_detail(documents))
     if status == "realizada":
         _ensure_paid(db, request)
+        _ensure_prerequisites(db, request)
+        _ensure_scheduled(request)
     if status in HOLDING_STATUSES and request.status not in HOLDING_STATUSES:
         # An observed request gave its places back; taking them again must fit like a new request.
-        group_ids = {request.main_group_id, *(item.group_id for item in request.items)}
+        group_ids = {request.main_group_id, *(item.group_id for item in request.items if item.group_id is not None)}
         _ensure_places(db, _lock_groups(db, group_ids), group_ids, request.id)
     request.status = status
     request.observation_reason = reason
@@ -567,3 +631,94 @@ def handle(db: Session, request: ReenrollmentRequest, actor: User, status: str,
     else:
         reenrollment_tickets.record_event(db, request, "reopened", actor=actor)
     return request
+
+
+# ── Registro assigns the group of each recursado and pendiente subject ───────
+
+def _find_item(request: ReenrollmentRequest, item_id: int) -> ReenrollmentRequestItem:
+    item = next((i for i in request.items if i.id == item_id), None)
+    if item is None:
+        raise HTTPException(status_code=404, detail="Materia de la solicitud no encontrada")
+    return item
+
+
+def _clash_with(db: Session, request: ReenrollmentRequest, item: ReenrollmentRequestItem, group_id: int):
+    """The first schedule clash if ``item`` took ``group_id``: main group, regular subjects and other assigned items."""
+    regular = {s["code"] for s in (request.snapshot or {}).get("regular", []) if s.get("code")}
+    wanted: dict[int, set[str]] = {request.main_group_id: set(regular)}
+    for other in request.items:
+        other_group = group_id if other.id == item.id else other.group_id
+        if other_group is not None:
+            wanted.setdefault(other_group, set()).add(other.subject_code)
+    blocks = group_blocks(db, request.window.term_code, wanted)
+    return first_clash([b for group_blocks_ in blocks.values() for b in group_blocks_])
+
+
+def item_candidates(db: Session, request: ReenrollmentRequest, item_id: int) -> list[dict[str, Any]]:
+    """Ready groups of the item's semester in the window term, with places, the item's blocks and any clash."""
+    item = _find_item(request, item_id)
+    ready = ready_group_ids(db, request.window.term_code)
+    groups = (
+        db.query(AcademicGroup)
+        .filter(AcademicGroup.academic_period == request.window.term_code, AcademicGroup.semester == item.semester,
+                AcademicGroup.active.is_(True), AcademicGroup.id.in_(sorted(ready) or [0]))
+        .order_by(AcademicGroup.code, AcademicGroup.id).all()
+    )
+    taken = _taken(db, [g.id for g in groups], request.id)
+    blocks = group_blocks(db, request.window.term_code, {g.id: {item.subject_code} for g in groups}) if groups else {}
+    result = []
+    for group in groups:
+        clash = _clash_with(db, request, item, group.id)
+        result.append({
+            **_group_payload(group, taken.get(group.id, 0)),
+            "blocks": [_block_payload(b) for b in blocks.get(group.id, [])],
+            "clash": clash_message(clash) if clash else None, "selected": item.group_id == group.id,
+        })
+    return result
+
+
+def assign_item_group(db: Session, request: ReenrollmentRequest, item_id: int, group_id: Optional[int],
+                      actor: User) -> ReenrollmentRequestItem:
+    """Registro gives a recursado or pendiente subject its group (``None`` removes it)."""
+    if request.status == "anulada":
+        raise HTTPException(status_code=409, detail="La solicitud fue anulada por el estudiante")
+    if request.status == "realizada":
+        raise HTTPException(status_code=409, detail="La solicitud ya fue realizada")
+    item = _find_item(request, item_id)
+    label = f"{item.subject_code} {item.subject_name}"
+    if group_id is None:
+        if item.group is not None:
+            previous = item.group
+            item.group_id = None
+            db.flush()
+            db.refresh(item)
+            reenrollment_tickets.record_event(
+                db, request, "scheduled", actor=actor, message=f"Quitó el grupo {previous.code} de {label}",
+                details={"subject_code": item.subject_code, "group_id": None, "previous_group_id": previous.id})
+        return item
+    if item.group_id == group_id:
+        return item
+    blocked = {b["code"]: b["missing"] for b in eligibility.evaluate(db, request.student, request.window)["blocked"]}
+    if item.subject_code in blocked:
+        raise HTTPException(
+            status_code=422, detail=curriculum_prerequisites.missing_message(item.subject_code, blocked[item.subject_code]))
+    groups = _lock_groups(db, {group_id})
+    group = groups.get(group_id)
+    if (group is None or not group.active or group.academic_period != request.window.term_code
+            or group.semester != item.semester):
+        raise HTTPException(status_code=422, detail=f"El grupo de {item.subject_code} debe ser del semestre {item.semester}")
+    if group.id not in ready_group_ids(db, request.window.term_code):
+        raise HTTPException(status_code=422, detail=f"El grupo {group.code} todavía no está habilitado para la rematrícula")
+    clash = _clash_with(db, request, item, group.id)
+    if clash is not None:
+        raise HTTPException(status_code=422, detail=clash_message(clash))
+    _ensure_places(db, groups, {group.id}, request.id)
+    previous_id = item.group_id
+    item.group_id = group.id
+    db.flush()
+    db.refresh(item)
+    reenrollment_tickets.record_event(
+        db, request, "scheduled", actor=actor, message=f"{label}: grupo {group.code} ({group.shift})",
+        details={"subject_code": item.subject_code, "group_id": group.id, "group_code": group.code,
+                 "previous_group_id": previous_id})
+    return item

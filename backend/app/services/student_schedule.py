@@ -88,7 +88,7 @@ def _request_entries(db: Session, request: ReenrollmentRequest, today: date) -> 
     regular = {item["code"] for item in (request.snapshot or {}).get("regular", []) if item.get("code")}
     wanted = [("grupo", request.main_group_id, lambda code: code in regular)]
     wanted += [(item.kind, item.group_id, lambda code, item=item: code == item.subject_code)
-               for item in request.items]
+               for item in request.items if item.group_id is not None]
     entries: list[dict[str, Any]] = []
     seen: set[int] = set()
     for source, group_id, subject_matches in wanted:

@@ -45,6 +45,7 @@ from app.routers.classroom_reservations import (
 from app.routers.designation_admin import router as designation_admin_router
 from app.routers.academic_records import router as academic_records_router
 from app.routers.student_portal import router as student_portal_router
+from app.routers.student_migration_documents import router as student_migration_documents_router
 from app.routers.reenrollment_admin import router as reenrollment_admin_router
 from app.routers.intensive_courses_admin import router as intensive_courses_admin_router
 from app.routers.migration_documents_admin import router as migration_documents_admin_router
@@ -444,6 +445,7 @@ app.include_router(admin_whatsapp_router)
 app.include_router(academic_management_router)
 app.include_router(academic_records_router)
 app.include_router(student_portal_router)
+app.include_router(student_migration_documents_router)
 app.include_router(reenrollment_admin_router)
 app.include_router(intensive_courses_admin_router)
 app.include_router(migration_documents_admin_router)

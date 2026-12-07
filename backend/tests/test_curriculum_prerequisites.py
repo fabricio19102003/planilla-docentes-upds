@@ -319,15 +319,17 @@ def _submit(client, token, items):
     })
 
 
-def test_choosing_a_blocked_subject_answers_422_with_the_missing_codes_and_stores_nothing(client, db_session, world):
+def test_a_blocked_subject_sent_by_an_old_client_never_becomes_an_item(client, db_session, world):
+    # Registro schedules recursado subjects now; items in the submission are ignored and blocked subjects are left out.
     _window(client)
     _load_prerequisites(client, world["plan"], [("LIN 0130", "MRF 0110"), ("LIN 0130", "MRF 0100")])
     token = _student_token(client, world["failing"])
 
     response = _submit(client, token, {"main": world["main"], "items": [("LIN 0130", world["recursado"])]})
 
-    assert (response.status_code, response.json()["detail"]) == (422, "LIN 0130 requiere aprobar MRF 0100, MRF 0110")
-    assert db_session.query(ReenrollmentRequest).count() == 0
+    assert response.status_code == 200
+    request = db_session.query(ReenrollmentRequest).one()
+    assert "LIN 0130" not in {item.subject_code for item in request.items}
 
 
 def test_a_student_can_still_submit_the_subjects_that_are_not_blocked(client, db_session, world):
