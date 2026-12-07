@@ -135,6 +135,7 @@ def _sheet_rows(
         entry: dict = {
             "fila": index if sheet == THEORY_SHEET else f"{index} de {sheet}",
             "carga_semestral": None, "carga_mensual": None, "carga_semanal_ex": None,
+            "is_practice_sheet": sheet == PRACTICE_SHEET,
         }
         docente = cell(row, name_position)
         entry["docente"] = str(docente).strip() if docente else None
@@ -178,6 +179,9 @@ def _read_designation_rows(excel_path: Path, module) -> tuple[list[dict], list[s
                 errors.append(f"La hoja {THEORY_SHEET} no tiene los encabezados MATERIAS y HORARIO.")
             else:
                 rows.extend(module.leer_excel(str(excel_path)))
+        elif parsed[1] and theory_name != THEORY_SHEET:
+            # An older single-sheet layout (e.g. «SEM» instead of «SEMESTRE»): the positional reader handled it.
+            rows.extend(module.leer_excel(str(excel_path)))
         else:
             rows.extend(parsed[0])
             errors.extend(parsed[1])
@@ -239,8 +243,10 @@ def _normalize_designations_excel(excel_path: Path) -> tuple[Path, list[str], li
                 "semestre": row["semestre"],
                 "grupo": module.normalize_group(row["grupo"]),
                 "carga_horaria": row["carga_semestral"],
-                "mes": _or_share(row.get("carga_mensual"), row["carga_semestral"], SEMESTER_MONTHS),
-                "semana": _or_share(row.get("carga_semanal_ex"), row["carga_semestral"], SEMESTER_WEEKS),
+                "mes": (_or_share(row.get("carga_mensual"), row["carga_semestral"], SEMESTER_MONTHS)
+                        if row.get("is_practice_sheet") else row.get("carga_mensual")),
+                "semana": (_or_share(row.get("carga_semanal_ex"), row["carga_semestral"], SEMESTER_WEEKS)
+                           if row.get("is_practice_sheet") else row.get("carga_semanal_ex")),
                 "horario": horario,
                 "horario_detalle": horario_detalle,
             }
