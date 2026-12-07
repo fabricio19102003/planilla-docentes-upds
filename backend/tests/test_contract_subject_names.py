@@ -173,7 +173,7 @@ def test_same_subject_from_two_publications_is_one_subject_with_unchanged_amount
         (Decimal("2.00"), Decimal("70.00")), (Decimal("2.00"), Decimal("70.00")),
     ]
     rows = _subject_rows(document.full_snapshot["lines"])
-    assert [row[0] for row in rows] == [SPANISH]
+    assert [row[0] for row in rows] == [f"{SPANISH} Teórica"]
 
 
 def test_reissue_after_english_labels_is_a_label_only_amendment(db_session, world):
@@ -347,5 +347,5 @@ def test_pdf_subject_row_sums_the_hours_of_both_publications(db_session, world):
 
     assert len(lines) == 2
     assert _subject_rows(lines) == [(
-        SPANISH, "3", _hours_text(sum((_line_term_hours(line) for line in lines), Decimal(0))),
+        f"{SPANISH} Teórica", "3", _hours_text(sum((_line_term_hours(line) for line in lines), Decimal(0))),
     )]
