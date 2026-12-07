@@ -1,0 +1,127 @@
+import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+
+import { useWindowMetrics } from '@/api/hooks/useReenrollment'
+import { Alert, AlertTitle } from '@/components/ui/alert'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Skeleton } from '@/components/ui/skeleton'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { seriesColor } from '@/lib/chartPalette'
+import { completedChartData, metricTiles, paymentChartData } from '@/lib/reenrollmentBoard'
+import { apiErrorMessage } from '@/lib/userCredentials'
+
+// Charts read the theme tokens through CSS variables, so they follow the light/dark theme.
+const TOOLTIP_PROPS = {
+  contentStyle: { borderRadius: 12, border: '1px solid var(--border)', background: 'var(--popover)', boxShadow: '0 8px 30px rgb(0 0 0 / 0.08)' },
+  labelStyle: { color: 'var(--foreground)', fontWeight: 600 },
+  itemStyle: { color: 'var(--muted-foreground)', fontWeight: 500 },
+  cursor: { fill: 'var(--muted)' },
+}
+const AXIS_TICK = { fontSize: 11, fill: 'var(--muted-foreground)' }
+
+function ChartBox({ title, empty, children }: { title: string; empty: boolean; children: React.ReactNode }) {
+  return (
+    <div className="rounded-lg border p-3">
+      <h3 className="mb-2 text-sm font-semibold text-foreground">{title}</h3>
+      {empty ? <p className="py-10 text-center text-sm text-muted-foreground">Sin datos todavía.</p> : children}
+    </div>
+  )
+}
+
+/** Totals, payment, load and timing of the selected window's requests. */
+export function MetricsPanel({ windowId }: { windowId: number }) {
+  const query = useWindowMetrics(windowId)
+  if (query.isError) return <Alert variant="error" role="alert"><AlertTitle>{apiErrorMessage(query.error, 'No se pudieron cargar las métricas.')}</AlertTitle></Alert>
+  const metrics = query.data
+  if (!metrics) return <Skeleton className="h-40 w-full rounded-lg" aria-label="Cargando métricas" />
+
+  const completed = completedChartData(metrics)
+  const payment = paymentChartData(metrics)
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="text-base">Cómo va la rematrícula de {metrics.term_code}</CardTitle>
+        <CardDescription>{metrics.total} solicitud(es) en el período. Los pagos se miden solo sobre las pendientes.</CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        <dl className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+          {metricTiles(metrics).map((tile) => (
+            <div key={tile.key} className="rounded-lg border p-3" title={tile.hint}>
+              <dt className="text-xs text-muted-foreground">{tile.label}</dt>
+              <dd className="mt-1 text-2xl font-semibold tabular-nums text-foreground">{tile.value}</dd>
+            </div>
+          ))}
+        </dl>
+
+        <div className="grid gap-3 lg:grid-cols-2">
+          <ChartBox title="Realizadas por día" empty={completed.length === 0}>
+            <ResponsiveContainer width="100%" height={180}>
+              <BarChart data={completed}>
+                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--border)" />
+                <XAxis dataKey="day" tick={AXIS_TICK} />
+                <YAxis allowDecimals={false} tick={AXIS_TICK} width={28} />
+                <Tooltip {...TOOLTIP_PROPS} formatter={(value) => [Number(value), 'realizadas']} />
+                <Bar dataKey="count" fill={seriesColor(0)} radius={[4, 4, 0, 0]} />
+              </BarChart>
+            </ResponsiveContainer>
+          </ChartBox>
+          <ChartBox title="Pendientes por estado de pago" empty={payment.every((d) => d.count === 0)}>
+            <ResponsiveContainer width="100%" height={180}>
+              <BarChart data={payment}>
+                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--border)" />
+                <XAxis dataKey="label" tick={AXIS_TICK} />
+                <YAxis allowDecimals={false} tick={AXIS_TICK} width={28} />
+                <Tooltip {...TOOLTIP_PROPS} formatter={(value) => [Number(value), 'pendientes']} />
+                <Bar dataKey="count" radius={[4, 4, 0, 0]}>
+                  {payment.map((entry) => <Cell key={entry.state} fill={entry.fill} />)}
+                </Bar>
+              </BarChart>
+            </ResponsiveContainer>
+          </ChartBox>
+        </div>
+
+        <div className="grid gap-3 lg:grid-cols-2">
+          <div className="overflow-x-auto rounded-lg border">
+            <Table aria-label="Solicitudes por semestre y estado">
+              <TableHeader>
+                <TableRow className="bg-muted/40 hover:bg-muted/40">
+                  <TableHead className="px-3">Semestre</TableHead>
+                  <TableHead className="px-3 text-right">Pendiente</TableHead>
+                  <TableHead className="px-3 text-right">Observada</TableHead>
+                  <TableHead className="px-3 text-right">Realizada</TableHead>
+                  <TableHead className="px-3 text-right">Anulada</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {metrics.by_semester.length === 0 && <TableRow><TableCell colSpan={5} className="px-3 py-6 text-center text-muted-foreground">Sin solicitudes todavía.</TableCell></TableRow>}
+                {metrics.by_semester.map((row) => (
+                  <TableRow key={row.semester}>
+                    <TableCell className="px-3 py-2 font-medium">Semestre {row.semester}</TableCell>
+                    <TableCell className="px-3 py-2 text-right tabular-nums">{row.pendiente}</TableCell>
+                    <TableCell className="px-3 py-2 text-right tabular-nums">{row.observada}</TableCell>
+                    <TableCell className="px-3 py-2 text-right tabular-nums">{row.realizada}</TableCell>
+                    <TableCell className="px-3 py-2 text-right tabular-nums">{row.anulada}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+          <div className="rounded-lg border">
+            <h3 className="border-b px-3 py-2 text-sm font-semibold text-foreground">Carga abierta por responsable</h3>
+            {metrics.open_by_assignee.length === 0
+              ? <p className="px-3 py-6 text-center text-sm text-muted-foreground">No hay solicitudes abiertas.</p>
+              : (
+                <ul className="divide-y text-sm">
+                  {metrics.open_by_assignee.map((row) => (
+                    <li key={row.user_id ?? 'none'} className="flex items-center justify-between gap-3 px-3 py-2">
+                      <span className={row.user_id === null ? 'text-muted-foreground' : 'font-medium text-foreground'}>{row.full_name ?? 'Sin asignar'}</span>
+                      <span className="tabular-nums text-muted-foreground">{row.pendiente} pendiente(s) · {row.observada} observada(s)</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+          </div>
+        </div>
+      </CardContent>
+    </Card>
+  )
+}

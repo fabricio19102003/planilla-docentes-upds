@@ -82,7 +82,7 @@ def _assignee_filter(assignee: Optional[str], admin: User):
         return admin.id
     if assignee == "none":
         return "none"
-    if assignee.isdigit():
+    if assignee.isascii() and assignee.isdigit():
         return int(assignee)
     raise HTTPException(status_code=422, detail="El responsable debe ser «me», «none» o el número de un usuario")
 

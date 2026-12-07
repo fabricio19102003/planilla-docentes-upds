@@ -214,3 +214,108 @@ test('the admin sheet and the student page download the server PDF receipt and t
   assert.match(admin, /exportPath\(windowId, filters\)/)
   assert.ok(page.includes('Exportar Excel'))
 })
+
+// reenrollment-tickets S3-S6: board moves, metrics formatting and history.
+
+import {
+  BOARD_COLUMNS, assigneeLabel, boardCompleteBlock, canTake, completedChartData, dropAction, eventTitle, medianLabel,
+  metricTiles, nextBoardPage, paymentChartData, parseView,
+} from '../src/lib/reenrollmentBoard.ts'
+
+test('the board has one column per status, Anulada last', () => {
+  assert.deepEqual(BOARD_COLUMNS, ['pendiente', 'observada', 'realizada', 'anulada'])
+})
+
+test('dropping a card applies the existing transitions and never cancels', () => {
+  assert.deepEqual(dropAction('pendiente', 'realizada'), { kind: 'complete' })
+  assert.deepEqual(dropAction('observada', 'realizada'), { kind: 'complete' })
+  assert.deepEqual(dropAction('pendiente', 'observada'), { kind: 'observe' })
+  assert.deepEqual(dropAction('realizada', 'pendiente'), { kind: 'reopen' })
+  assert.deepEqual(dropAction('observada', 'pendiente'), { kind: 'reopen' })
+  assert.deepEqual(dropAction('pendiente', 'pendiente'), { kind: 'none' })
+  assert.equal(dropAction('pendiente', 'anulada').kind, 'refuse')
+  assert.equal(dropAction('anulada', 'pendiente').kind, 'refuse')
+  assert.deepEqual(dropAction('anulada', 'anulada'), { kind: 'none' })
+})
+
+const alDia = { status: 'al_dia', reasons: [], manual_review: [], last_import_at: null }
+const debt = { status: 'no_al_dia', reasons: ['Cuota 1 de MED sin pagar'], manual_review: [], last_import_at: null }
+
+test('a card is blocked from Realizada by pending migration documents or payment, with the reason', () => {
+  assert.equal(boardCompleteBlock({ is_foreign: false, migration_regularizado: null, payment: alDia }), null)
+  assert.equal(boardCompleteBlock({ is_foreign: true, migration_regularizado: true, payment: alDia }), null)
+  assert.match(boardCompleteBlock({ is_foreign: true, migration_regularizado: false, payment: alDia }), /Documentos migratorios pendientes/)
+  assert.equal(boardCompleteBlock({ is_foreign: false, migration_regularizado: null, payment: debt }),
+    'No se puede completar: Cuota 1 de MED sin pagar')
+})
+
+test('the inbox view is remembered as board unless the table was chosen', () => {
+  assert.equal(parseView('table'), 'table')
+  assert.equal(parseView('board'), 'board')
+  assert.equal(parseView(null), 'board')
+  assert.equal(parseView('otro'), 'board')
+})
+
+test('assignee labels and the «Tomar» rule', () => {
+  assert.equal(assigneeLabel(null), 'Sin asignar')
+  assert.equal(assigneeLabel({ id: 3, full_name: 'Ana Registro' }), 'Ana Registro')
+  assert.equal(canTake(null, 3), true)
+  assert.equal(canTake({ id: 4, full_name: 'Otro' }, 3), true)
+  assert.equal(canTake({ id: 3, full_name: 'Yo' }, 3), false)
+  assert.equal(canTake(null, undefined), false)
+})
+
+test('a board column asks for another page only while the total is not reached', () => {
+  assert.equal(nextBoardPage(1, 30, 31), 2)
+  assert.equal(nextBoardPage(2, 30, 60), undefined)
+  assert.equal(nextBoardPage(1, 30, 0), undefined)
+})
+
+test('the median attention time reads in minutes, hours or days', () => {
+  assert.equal(medianLabel(null), '—')
+  assert.equal(medianLabel(0.25), '15 min')
+  assert.equal(medianLabel(0.001), '1 min')
+  assert.equal(medianLabel(3), '3 h')
+  assert.equal(medianLabel(47.9), '47,9 h')
+  assert.equal(medianLabel(72), '3 días')
+})
+
+const metrics = {
+  window_id: 1, term_code: 'I/2027', total: 7,
+  by_status: { pendiente: 3, observada: 1, realizada: 2, anulada: 1 },
+  pending_by_payment: { al_dia: 1, no_al_dia: 1, sin_configurar: 1 },
+  pending_unassigned: 2, open_by_assignee: [], median_hours_to_handle: 5.5,
+  completed_per_day: [{ date: '2026-12-09', count: 1 }, { date: '2026-12-10', count: 1 }],
+  by_semester: [],
+}
+
+test('metric tiles follow the spec order with the unassigned count and the median', () => {
+  assert.deepEqual(metricTiles(metrics).map((t) => [t.label, t.value]), [
+    ['Pendientes', '3'], ['Observadas', '1'], ['Realizadas', '2'], ['Anuladas', '1'],
+    ['Pendientes sin asignar', '2'], ['Mediana de atención', '5,5 h'],
+  ])
+})
+
+test('chart data uses short days and one bar per payment state', () => {
+  assert.deepEqual(completedChartData(metrics), [{ day: '09/12', count: 1 }, { day: '10/12', count: 1 }])
+  assert.deepEqual(paymentChartData(metrics).map((d) => [d.label, d.count]), [
+    ['Al día', 1], ['Con pagos pendientes', 1], ['Sin controlar', 1],
+  ])
+  assert.ok(paymentChartData(metrics).every((d) => d.fill.startsWith('var(--color-')))
+})
+
+test('history lines name the actor, the action and its detail', () => {
+  assert.equal(eventTitle({ kind: 'submitted', actor_name: 'Ana Pérez', details: null }), 'Ana Pérez · Envió la solicitud')
+  assert.equal(eventTitle({ kind: 'observed', actor_name: 'Registro', details: { label: 'Pago pendiente' } }),
+    'Registro · Observó la solicitud (Pago pendiente)')
+  assert.equal(eventTitle({ kind: 'assigned', actor_name: 'Registro', details: { assignee_name: 'Luis' } }),
+    'Registro · Asignó la solicitud a Luis')
+  assert.equal(eventTitle({ kind: 'note', actor_name: 'Registro', details: null }), 'Registro · Nota interna')
+})
+
+test('the inbox query carries the assignee filter only when set', () => {
+  const base = { status: '', semester: '', search: '', foreign: 'all', page: 1 }
+  assert.equal(inboxQueryParams(base).assignee, undefined)
+  assert.equal(inboxQueryParams({ ...base, assignee: 'me' }).assignee, 'me')
+  assert.match(exportPath(4, { ...base, assignee: 'none' }), /assignee=none/)
+})

@@ -1,13 +1,15 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { api } from '@/api/client'
 import { downloadApiBlob } from '@/lib/download'
+import { BOARD_PAGE_SIZE, nextBoardPage } from '@/lib/reenrollmentBoard'
 import type { StudentDetail } from '@/lib/academicRecordsState'
 import type { MigrationStatus } from '@/lib/migrationDocumentsState'
 import {
   exportPath,
   inboxQueryParams,
   type Inbox,
+  type Assignee,
   type ElectiveSlot,
   type InboxFilters,
   type ObservationReason,
@@ -17,8 +19,11 @@ import {
   type PaymentSummary,
   type PortalAccount,
   type ReenrollmentRequest,
+  type RequestEvent,
+  type RequestStatusValue,
   type ReenrollmentWindow,
   type TemporaryCredential,
+  type WindowMetrics,
   type UnassignedElective,
 } from '@/lib/reenrollmentState'
 
@@ -161,17 +166,21 @@ export function useImportPayments() {
   })
 }
 
-export function useInbox(windowId: number | undefined, filters: InboxFilters) {
+export function useInbox(windowId: number | undefined, filters: InboxFilters, enabled = true) {
   return useQuery({
     queryKey: [...key, 'requests', windowId, filters],
     queryFn: async () =>
       (await api.get<Inbox>(`${root}/requests`, { params: { ...inboxQueryParams(filters), window_id: windowId } })).data,
-    enabled: windowId !== undefined,
+    enabled: windowId !== undefined && enabled,
     placeholderData: (previous) => previous,
   })
 }
 
-export type RequestDetail = ReenrollmentRequest & StudentDetail & { migration: MigrationStatus; payment: PaymentSummary }
+export type RequestDetail = ReenrollmentRequest & StudentDetail & {
+  migration: MigrationStatus
+  payment: PaymentSummary
+  assignee: Assignee | null
+}
 
 export function useRequestDetail(requestId: number | null) {
   return useQuery({
@@ -200,4 +209,62 @@ export function useDownloadRequestReceipt() {
 /** Export every request matching the inbox filters to Excel, ignoring the page. */
 export function useExportRequests() {
   return useMutation({ mutationFn: ({ windowId, filters }: { windowId: number; filters: InboxFilters }) => downloadApiBlob(exportPath(windowId, filters)) })
+}
+
+/** One board column: the requests of one status under the inbox filters, loaded page by page («Ver más»). */
+export function useBoardColumn(windowId: number | undefined, status: RequestStatusValue, filters: InboxFilters) {
+  const columnFilters = { ...filters, status, page: 1 }
+  return useInfiniteQuery({
+    queryKey: [...key, 'requests', 'board', windowId, status, { ...filters, status: '', page: 0 }],
+    queryFn: async ({ pageParam }) => (await api.get<Inbox>(`${root}/requests`, {
+      params: { ...inboxQueryParams({ ...columnFilters, page: pageParam }), page_size: BOARD_PAGE_SIZE, window_id: windowId },
+    })).data,
+    initialPageParam: 1,
+    getNextPageParam: (last) => nextBoardPage(last.page, last.page_size, last.total),
+    enabled: windowId !== undefined,
+  })
+}
+
+/** Active staff users a request can be assigned to. */
+export function useStaff() {
+  return useQuery({
+    queryKey: [...key, 'staff'],
+    queryFn: async () => (await api.get<Assignee[]>(`${root}/staff`)).data,
+    staleTime: 5 * 60 * 1000,
+  })
+}
+
+export function useWindowMetrics(windowId: number | undefined) {
+  return useQuery({
+    queryKey: [...key, 'metrics', windowId],
+    queryFn: async () => (await api.get<WindowMetrics>(`${root}/windows/${windowId}/metrics`)).data,
+    enabled: windowId !== undefined,
+  })
+}
+
+export function useRequestEvents(requestId: number | null) {
+  return useQuery({
+    queryKey: [...key, 'requests', 'events', requestId],
+    queryFn: async () => (await api.get<RequestEvent[]>(`${root}/requests/${requestId}/events`)).data,
+    enabled: requestId !== null,
+  })
+}
+
+/** Take, assign or free (null) a request. */
+export function useAssignRequest() {
+  const invalidate = useInvalidate([...key])
+  return useMutation({
+    mutationFn: async ({ id, userId }: { id: number; userId: number | null }) =>
+      (await api.put<{ id: number; assignee: Assignee | null }>(`${root}/requests/${id}/assignee`, { user_id: userId })).data,
+    onSuccess: invalidate,
+  })
+}
+
+export function useAddNote() {
+  const invalidate = useInvalidate([...key])
+  return useMutation({
+    mutationFn: async ({ id, message }: { id: number; message: string }) =>
+      (await api.post<RequestEvent>(`${root}/requests/${id}/notes`, { message })).data,
+    onSuccess: invalidate,
+  })
 }

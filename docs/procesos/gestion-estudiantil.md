@@ -91,33 +91,46 @@ Podés importar el mismo archivo, o uno más nuevo, las veces que haga falta: lo
 
 Fuera de la ventana el estudiante solo ve su historial y el estado de su solicitud. Dentro de ella, en **Rematrícula** de su portal:
 
+- arriba de todo ve **dónde está y qué sigue**: si todavía no envió, si Registro la está revisando (y si sus pagos están al día o qué le falta pagar), si fue observada (motivo, mensaje y que corrija y reenvíe), realizada o anulada;
 - ve el semestre que le corresponde, el estado de sus pagos y las materias bloqueadas por correlatividades;
 - elige su grupo y, si tiene, las materias a recursar o pendientes con su grupo;
 - si dos grupos elegidos se superponen en el horario, ve el choque («Choque de horario: …») y no puede enviar hasta cambiar de grupo;
-- envía la solicitud con **Enviar solicitud**, y mientras la ventana siga abierta puede corregirla con **Guardar cambios**;
+- envía la solicitud con **Enviar solicitud**, y mientras la ventana siga abierta puede corregirla con **Guardar cambios**; antes de enviar ve un resumen (semestre, grupo, materias extra y total informativo) y lo confirma, y después ve el aviso «Solicitud enviada. Registro la va a revisar y vas a ver el estado acá.» (o «Cambios guardados…»);
 - mientras la solicitud esté *Pendiente* u *Observada* y la ventana siga abierta, puede **Anular solicitud**: queda *Anulada*, libera sus cupos y puede volver a enviarla;
 - descarga su comprobante en PDF.
 
 ### 6. Procesar las solicitudes
 
-1. En **Rematrícula** elegí la ventana (tocá su fila) y filtrá la bandeja por **Estado** (empieza en *Pendientes*), **Semestre**, **Nacionalidad** o **Buscar** (nombre o documento).
-2. Tocá una solicitud para abrir el detalle. Revisá:
+La página de **Rematrícula** tiene dos pestañas: **Solicitudes** (el trabajo diario) y **Configuración del período** (grupos listos, electivas y control de pagos).
+
+1. En **Rematrícula** elegí la ventana (tocá su fila). En la pestaña **Solicitudes** ves primero **Cómo va la rematrícula**: pendientes, observadas, realizadas, anuladas, pendientes sin asignar, la **mediana de atención** (desde el último envío del estudiante hasta que Registro la marcó como realizada u observada), las realizadas por día, las pendientes por estado de pago, las solicitudes por semestre y la carga abierta de cada responsable.
+2. Trabajá las solicitudes como tickets. Elegí la vista con **Tablero** o **Tabla** (SIPAD recuerda tu elección en ese navegador):
+   - **Tablero**: una columna por estado (*Pendiente*, *Observada*, *Realizada*, *Anulada*) con su cantidad. Cada tarjeta muestra el número, el estudiante, el semestre y el grupo, el pago, las insignias y el responsable. Cada columna carga de a 30; tocá **Ver más** para seguir. Arrastrá una tarjeta desde su asa (⋮⋮), o con el teclado (Espacio para levantarla, flechas, Espacio para soltarla):
+     - a *Realizada*: la marca como realizada, con los mismos controles de pago y documentos migratorios; si no se puede, ves el motivo y la tarjeta vuelve a su lugar;
+     - a *Observada*: abre el detalle con el formulario de observación;
+     - a *Pendiente*: la reabre;
+     - a *Anulada*: no se puede, solo el estudiante anula su solicitud.
+   - **Tabla**: la bandeja con filtro de **Estado** (empieza en *Pendientes*) y paginada de a 25.
+   - En las dos vistas filtrás por **Semestre**, **Nacionalidad**, **Responsable** (*Todos*, *Mías*, *Sin asignar* o una persona) y **Buscar** (nombre o documento).
+3. Tocá una solicitud para abrir el detalle. Revisá:
    - **Documentos migratorios** (solo extranjeros), con la insignia *Regularizado* / *No regularizado*.
    - **Grupos elegidos**: el grupo del semestre y uno por cada materia *Recursado* o *Pendiente*.
    - **Beca y montos (informativo)**: categoría, promedio del último período, cuota × cuotas y costo del recursado.
    - **Contacto** del estudiante.
    - **Pago**: *Al día*, *Con pagos pendientes* (con los motivos) o *Pagos sin controlar* (falta el período o todavía no se importó ningún reporte), y las cuotas anuladas que quedan para **revisión manual**.
-3. Importá el reporte del portal de pagos (ver abajo). Registrá la rematrícula en el sistema académico anterior y volvé a SIPAD. Si todo está correcto y el pago está *Al día*, tocá **Marcar como realizada**.
+   - **Responsable**: tocá **Tomar** para asignártela, elegí otra persona en **Asignar a** (solo usuarios administrativos activos) o tocá **Quitar**.
+   - **Historial y notas internas**: envíos y reenvíos del estudiante, anulaciones, observaciones, realizaciones, reaperturas, asignaciones y notas, con quién y cuándo. Escribí una **Nota interna** (hasta 2000 caracteres) y tocá **Agregar nota**: la ve solo el personal de Registro, nunca el estudiante.
+4. Importá el reporte del portal de pagos (ver abajo). Registrá la rematrícula en el sistema académico anterior y volvé a SIPAD. Si todo está correcto y el pago está *Al día*, tocá **Marcar como realizada**.
    - Desde el detalle también podés **Descargar comprobante (PDF)**.
-   - Con **Exportar Excel** descargás la bandeja con los filtros aplicados, una fila por solicitud, incluido el estado de pago.
-4. Si hay algo para corregir, tocá **Observar**, elegí el **Motivo** (**Documentos de migración**, **Pago pendiente** u **Otro**), escribí el **Mensaje para el estudiante** (mínimo 5 caracteres) y tocá **Enviar observación**. El estudiante ve el motivo y el mensaje en su portal; mientras la ventana siga abierta puede corregir y la solicitud vuelve a *Pendiente*.
-5. Para deshacer una solicitud ya realizada u observada, tocá **Reabrir como pendiente**. Una solicitud *Anulada* por el estudiante no se puede procesar: solo él puede volver a enviarla.
-6. Cuando una solicitud pasa a *Observada* o *Realizada*, el estudiante ve un aviso en el **Inicio** de su portal. No se envían correos ni WhatsApp.
+   - Con **Exportar Excel** descargás la bandeja con los filtros aplicados (en el tablero, todos los estados), una fila por solicitud, incluidos el estado de pago y el **Responsable**.
+5. Si hay algo para corregir, tocá **Observar**, elegí el **Motivo** (**Documentos de migración**, **Pago pendiente** u **Otro**), escribí el **Mensaje para el estudiante** (mínimo 5 caracteres) y tocá **Enviar observación**. El estudiante ve el motivo y el mensaje en su portal; mientras la ventana siga abierta puede corregir y la solicitud vuelve a *Pendiente*.
+6. Para deshacer una solicitud ya realizada u observada, tocá **Reabrir como pendiente**. Una solicitud *Anulada* por el estudiante no se puede procesar: solo él puede volver a enviarla.
+7. Cuando una solicitud pasa a *Observada* o *Realizada*, el estudiante ve un aviso en el **Inicio** de su portal. No se envían correos ni WhatsApp.
 
 **Importar el reporte del portal de pagos** (varias veces durante la ventana):
 
 1. Descargá del portal de pagos el reporte de cuotas en Excel (.xlsx). El reporte debe traer las columnas `Plantilla`, `Año`, `Periodo`, `Documento de Identidad`, `Monto`, `Código Cuota`, `Cuota`, `Estado Pago Nombre` y `Fecha Pago`; las demás se ignoran. Podés importar un archivo por plantilla (sin beca, becas, descuentos, recursados, rotación): cada importación suma sus cuotas a las anteriores.
-2. En **Rematrícula**, tarjeta de pagos, elegí el archivo en **Reporte del portal de pagos (.xlsx)** y tocá **Importar reporte**.
+2. En **Rematrícula** › **Configuración del período**, tarjeta de pagos, elegí el archivo en **Reporte del portal de pagos (.xlsx)** y tocá **Importar reporte**.
 3. Si alguna fila es inválida no se importa nada, y se listan las **Filas con errores** con su número de fila.
 4. Si el archivo es válido, ves cuántas cuotas son nuevas, actualizadas y pagadas, las alertas y los documentos que no corresponden a ningún estudiante. **Últimas importaciones** muestra quién importó cada reporte y cuándo.
 

@@ -130,6 +130,9 @@ def test_the_inbox_filters_by_assignee(client, db_session, world):
     row = client.get(f"{ADMIN}/requests", params={"assignee": "none"}).json()["items"][0]
     assert row["assignee"] is None
     assert client.get(f"{ADMIN}/requests", params={"assignee": "x"}).status_code == 422
+    # Non-ASCII digits pass str.isdigit() but are not ids.
+    assert client.get(f"{ADMIN}/requests", params={"assignee": "²"}).status_code == 422
+    assert client.get(f"{ADMIN}/requests/export.xlsx", params={"assignee": "²"}).status_code == 422
 
 
 def test_assigning_is_logged_in_the_activity_log(client, db_session, world):
