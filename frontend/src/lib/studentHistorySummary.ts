@@ -37,3 +37,39 @@ export function summarizeHistory(history: StudentDetail['history']): HistorySumm
     progress: subjects.size === 0 ? 0 : Math.round((approved.size / subjects.size) * 100),
   }
 }
+
+/** The average of the concluded regular period that defines the scholarship (null when it has no final grades). */
+export interface PeriodAverage {
+  term_code: string
+  average: number
+  subjects: number
+}
+
+/** A history term as the student portal receives it: with the semester studied (null for intensive terms). */
+export type StudentHistoryTerm = StudentDetail['history'][number] & { studied_semester?: number | null }
+
+export interface StudentHistoryPayload {
+  history: StudentHistoryTerm[]
+  period_average: PeriodAverage | null
+}
+
+const SEMESTER_WORDS = ['Primer', 'Segundo', 'Tercer', 'Cuarto', 'Quinto', 'Sexto', 'Séptimo', 'Octavo', 'Noveno', 'Décimo']
+
+/** «Quinto semestre»; beyond the tenth (or an odd value) it falls back to «Semestre 11». */
+export function semesterLabel(semester: number): string {
+  const word = Number.isInteger(semester) ? SEMESTER_WORDS[semester - 1] : undefined
+  return word ? `${word} semestre` : `Semestre ${semester}`
+}
+
+/** Average with the es-BO decimal comma and only the decimals it has: 78.4 -> «78,4». */
+export function formatAverage(average: number): string {
+  return String(average).replace('.', ',')
+}
+
+export function periodAverageLabel(termCode: string): string {
+  return `Promedio del período ${termCode}`
+}
+
+export function periodAverageText(period: PeriodAverage): string {
+  return `${periodAverageLabel(period.term_code)}: ${formatAverage(period.average)}`
+}

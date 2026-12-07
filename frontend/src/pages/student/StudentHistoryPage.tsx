@@ -1,16 +1,16 @@
 import { GraduationCap, History } from 'lucide-react'
 
-import { useStudentHistory } from '@/api/hooks/useStudentPortal'
+import { useStudentHistoryPayload } from '@/api/hooks/useStudentPortal'
 import { EmptyState } from '@/components/shared/EmptyState'
 import { PageHeader } from '@/components/shared/PageHeader'
-import { StudentHistoryTimeline } from '@/components/students/StudentHistoryTimeline'
 import { Alert, AlertTitle } from '@/components/ui/alert'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Eyebrow } from '@/components/student/Eyebrow'
+import { HistoryTimeline } from '@/components/student/history/HistoryTimeline'
 import '@/styles/student/history.css'
 
 export function StudentHistoryPage() {
-  const history = useStudentHistory()
+  const history = useStudentHistoryPayload()
   return (
     <>
       <PageHeader as="h1" className="sp-hist-head"
@@ -26,10 +26,10 @@ export function StudentHistoryPage() {
           <Skeleton className="ml-12 h-[4.5rem] w-auto rounded-3xl" />
         </div>
       )}
-      {history.data?.length === 0 && (
+      {history.data?.history.length === 0 && (
         <EmptyState illustration="empty-box" icon={History} title="Sin materias registradas" description="Todavía no tenés materias en tu historial académico." />
       )}
-      {history.data && history.data.length > 0 && <StudentHistoryTimeline history={history.data} />}
+      {history.data && history.data.history.length > 0 && <HistoryTimeline history={history.data.history} periodAverage={history.data.period_average} />}
     </>
   )
 }

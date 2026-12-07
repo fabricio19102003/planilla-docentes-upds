@@ -156,9 +156,9 @@ test('Horario switches Hoy / Semana / Próximo with the glass switch on a glass 
 test('Historial keeps the metrics, icons, animated fills that respect reduced motion and the outcome tones', () => {
   const summary = read('src/components/student/history/HistorySummary.tsx')
   const row = read('src/components/student/history/SubjectRow.tsx')
-  const timeline = read('src/components/students/StudentHistoryTimeline.tsx')
+  const timeline = read('src/components/student/history/HistoryTimeline.tsx')
   for (const code of [summary, row]) assert.match(code, /from 'lucide-react'/)
-  assert.ok(summary.includes('Promedio general') && summary.includes('Materias aprobadas'))
+  assert.ok(summary.includes('Promedio del período') && summary.includes('Materias aprobadas'))
   assert.match(summary, /<ProgressRing\b/)
   // The animated fills are shared primitives: each one starts at its final state with reduced motion.
   for (const name of ['Meter', 'ProgressRing', 'DisplayFigure', 'Timeline']) assert.match(read(`src/components/student/${name}.tsx`), /useReducedMotion/, `${name} respects reduced motion`)

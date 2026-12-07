@@ -2,7 +2,7 @@ import { CircleCheck, CircleX, Hourglass, type LucideIcon } from 'lucide-react'
 
 import { DisplayFigure, InfoTip, ProgressRing, Sheet } from '@/components/student'
 import type { StudentDetail } from '@/lib/academicRecordsState'
-import { summarizeHistory } from '@/lib/studentHistorySummary'
+import { periodAverageLabel, summarizeHistory, type PeriodAverage } from '@/lib/studentHistorySummary'
 import { averageDecimals, historyCounts } from './history-view'
 
 interface LegendRowProps {
@@ -31,21 +31,22 @@ function LegendRow({ icon: Icon, tone, label, tip, value, of }: LegendRowProps) 
 }
 
 /** The editorial summary of the history: a big average, the career ring and the legend of subjects. */
-export function HistorySummary({ history }: { history: StudentDetail['history'] }) {
-  const { average, progress } = summarizeHistory(history)
+export function HistorySummary({ history, periodAverage }: { history: StudentDetail['history']; periodAverage: PeriodAverage | null }) {
+  const { progress } = summarizeHistory(history)
+  const average = periodAverage?.average ?? null
   const counts = historyCounts(history)
   return (
     <section aria-label="Resumen de tu avance">
       <Sheet depth={3} padding="none" className="sp-hist-summary">
         <div className="sp-hist-avg">
           <span className="sp-hist-avg-label">
-            Promedio general
-            <InfoTip content="Promedio de las notas finales de tus materias aprobadas y reprobadas. Las materias retiradas o en curso no cuentan." label="Qué es el promedio general" />
+            {periodAverage ? periodAverageLabel(periodAverage.term_code) : 'Promedio del período'}
+            <InfoTip content="Promedio de las notas finales de las materias aprobadas y reprobadas del último período concluido. Es el período que define tu beca; las materias retiradas o en curso no cuentan." label="Qué es el promedio del período" />
           </span>
           {average === null
             ? <span className="sp-figure sp-hist-avg-empty" data-size="xl">—</span>
             : <DisplayFigure value={average} decimals={averageDecimals(average)} size="xl" />}
-          <span className="sp-hist-avg-sub">sobre 100</span>
+          <span className="sp-hist-avg-sub">sobre 100 · define tu beca</span>
         </div>
         <div className="sp-hist-ring">
           <ProgressRing value={progress} size={150} stroke={12} label="Avance de tu carrera">

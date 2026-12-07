@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { classifyRecord, summarizeHistory } from '../src/lib/studentHistorySummary.ts'
+import { classifyRecord, formatAverage, periodAverageText, semesterLabel, summarizeHistory } from '../src/lib/studentHistorySummary.ts'
 
 const term = (code, is_intensive = false) => ({ code, name: code, year: 2025, kind: 'I', is_intensive })
 const record = (id, subject_code, status, grade) => ({
@@ -54,4 +54,17 @@ test('an empty history has no average and zero progress', () => {
 test('a history without graded records has no average', () => {
   const rows = [{ term: term('T'), records: [record(1, 'A', 'retirado', null), record(2, 'B', 'pendiente', null)] }]
   assert.equal(summarizeHistory(rows).average, null)
+})
+
+test('the semester studied reads as an ordinal word, with a numeric fallback beyond the tenth', () => {
+  const words = ['Primer', 'Segundo', 'Tercer', 'Cuarto', 'Quinto', 'Sexto', 'Séptimo', 'Octavo', 'Noveno', 'Décimo']
+  words.forEach((word, index) => assert.equal(semesterLabel(index + 1), `${word} semestre`))
+  assert.equal(semesterLabel(11), 'Semestre 11')
+  assert.equal(semesterLabel(0), 'Semestre 0')
+})
+
+test('the period average shows the period and uses the decimal comma', () => {
+  assert.equal(periodAverageText({ term_code: 'I/2026', average: 78.4, subjects: 5 }), 'Promedio del período I/2026: 78,4')
+  assert.equal(formatAverage(75), '75')
+  assert.equal(formatAverage(51.67), '51,67')
 })
