@@ -91,11 +91,12 @@ Podés importar el mismo archivo, o uno más nuevo, las veces que haga falta: lo
 
 Fuera de la ventana el estudiante solo ve su historial y el estado de su solicitud. Dentro de ella, en **Rematrícula** de su portal:
 
-- arriba de todo ve **dónde está y qué sigue**: si todavía no envió, si Registro la está revisando (y si sus pagos están al día o qué le falta pagar), si fue observada (motivo, mensaje y que corrija y reenvíe), realizada o anulada;
-- ve el semestre que le corresponde, el estado de sus pagos y las materias bloqueadas por correlatividades;
-- elige su grupo y, si tiene, las materias a recursar o pendientes con su grupo;
-- si dos grupos elegidos se superponen en el horario, ve el choque («Choque de horario: …») y no puede enviar hasta cambiar de grupo;
-- envía la solicitud con **Enviar solicitud**, y mientras la ventana siga abierta puede corregirla con **Guardar cambios**; antes de enviar ve un resumen (semestre, grupo, materias extra y total informativo) y lo confirma, y después ve el aviso «Solicitud enviada. Registro la va a revisar y vas a ver el estado acá.» (o «Cambios guardados…»);
+- arriba de todo ve **dónde está y qué sigue**: si primero tiene que pagar, si tiene que presentar su documento migratorio, si todavía no envió, si Registro la está revisando, si fue observada (motivo, mensaje y que corrija y reenvíe), realizada o anulada;
+- **para enviar tiene que estar al día en el portal de pagos** (https://pagos.upds.edu.bo/) según el último reporte que importó Registro; si todavía no se importó ningún reporte, tampoco puede enviar. El **Resumen de montos** muestra, por plantilla del período de pago, cuántas cuotas pagó, cuánto **pagó** y cuánto queda **pendiente**, más el costo informativo del recursado;
+- si es **extranjero**, tiene que tener **aprobado un documento migratorio** (ver el paso 9): lo sube desde su portal y espera la aprobación de Registro;
+- ve el semestre que le corresponde y las materias bloqueadas por correlatividades, con las materias que le faltan aprobar;
+- elige solo **su grupo** del semestre. Las materias **reprobadas** (recursado) y las **pendientes** (de las que se retiró) entran solas en la solicitud, salvo las bloqueadas: no elige su horario, Registro las inscribe y le asigna el grupo, y cuando estén asignadas ve el grupo y el horario de cada una en su portal;
+- envía la solicitud con **Enviar solicitud**, y mientras la ventana siga abierta puede corregirla con **Guardar cambios**; antes de enviar ve un resumen (semestre, grupo, materias que inscribe Registro y total informativo) y lo confirma, y después ve el aviso «Solicitud enviada. Registro la va a revisar y vas a ver el estado acá.» (o «Cambios guardados…»);
 - mientras la solicitud esté *Pendiente* u *Observada* y la ventana siga abierta, puede **Anular solicitud**: queda *Anulada*, libera sus cupos y puede volver a enviarla;
 - descarga su comprobante en PDF.
 
@@ -114,7 +115,7 @@ La página de **Rematrícula** tiene dos pestañas: **Solicitudes** (el trabajo 
    - En las dos vistas filtrás por **Semestre**, **Nacionalidad**, **Responsable** (*Todos*, *Mías*, *Sin asignar* o una persona) y **Buscar** (nombre o documento).
 3. Tocá una solicitud para abrir el detalle. Revisá:
    - **Documentos migratorios** (solo extranjeros), con la insignia *Regularizado* / *No regularizado*.
-   - **Grupos elegidos**: el grupo del semestre y uno por cada materia *Recursado* o *Pendiente*.
+   - **Materias y grupos**: el grupo del semestre y cada materia *Recursado* o *Pendiente* con su grupo o *Por asignar*. En **Materias de recursado y pendientes** elegí el grupo de cada una: la lista muestra los grupos de esa materia en el período, con cupo libre y si chocan con el horario del estudiante. Al asignar, SIPAD verifica que el grupo esté habilitado, tenga cupo, no choque con el grupo del semestre ni con otra materia asignada y que el estudiante tenga aprobadas las correlativas. La tarjeta del tablero muestra **Horario por asignar (n)** mientras falte alguna. Si el estudiante corrige su solicitud, los grupos asignados se mantienen; si eligió otro grupo del semestre que choca con alguno, o ese grupo ya no está habilitado, esa materia vuelve a *Por asignar*. Si anuló la solicitud y la vuelve a enviar, todas vuelven a *Por asignar*.
    - **Beca y montos (informativo)**: categoría, promedio del último período, cuota × cuotas y costo del recursado.
    - **Contacto** del estudiante.
    - **Pago**: *Al día*, *Con pagos pendientes* (con los motivos) o *Pagos sin controlar* (falta el período o todavía no se importó ningún reporte), y las cuotas anuladas que quedan para **revisión manual**.
@@ -179,12 +180,27 @@ Las dos becas exigen **no haber reprobado nunca una materia**; el promedio es el
 
 1. Abrí el detalle del estudiante (**Estudiantes** → su nombre). La tarjeta **Documentos migratorios** solo aparece para extranjeros.
 2. En cada documento tocá **Registrar** (o **Editar**), completá **Vence el** si tiene vencimiento y **Notas (opcional)**, y **Guardar**. **Quitar** elimina el registro.
-3. El estudiante queda *Regularizado* cuando presentó todos los documentos activos y ninguno está vencido (un documento que vence hoy sigue vigente). Si no hay documentos activos, todos cuentan como regularizados.
+3. Esta forma de registro sigue valiendo: el estudiante queda *Regularizado* cuando presentó todos los documentos activos y ninguno está vencido (un documento que vence hoy sigue vigente). Si no hay documentos activos, esta forma no regulariza a nadie: el estudiante tiene que subir su documento.
+
+**Documento subido por el estudiante** (la forma habitual): el estudiante extranjero sube desde su portal una foto o un PDF (hasta 10 MB; PDF, JPG, PNG o WEBP) de **una** de estas alternativas:
+
+- **Tarjeta vecinal fronteriza** (visto fronterizo);
+- **Residencia MERCOSUR** (documento MERCOSUR);
+- **Hoja de entrada a trámite**: la constancia de que inició el trámite de cualquiera de los dos documentos anteriores.
+
+1. En **Documentos migratorios**, sección **Documentos subidos por estudiantes** (primero los que están *En revisión*), o en el detalle del ticket de rematrícula, abrí el archivo.
+2. Tocá **Aprobar** (podés indicar **Vence el**, por ejemplo para una constancia de trámite) o **Rechazar** con un **Motivo** (5 a 500 caracteres). El estudiante ve el resultado y, si fue rechazado, el motivo y puede subir otro.
+3. Con un documento **aprobado** y sin vencer, el estudiante queda *Regularizado* y puede enviar su rematrícula. Mientras tenga uno *En revisión* no puede subir otro.
 
 ## Reglas y bloqueos
 
 | Situación | Qué pasa | Qué hacer |
 |-----------|----------|-----------|
+| El estudiante envía sin estar al día | «Para enviar tu rematrícula tenés que estar al día en el portal de pagos: Cuota 1 de MED SIN BECA sin pagar» | Que pague en https://pagos.upds.edu.bo/; se habilita cuando Registro importe el reporte siguiente |
+| El estudiante envía antes de que Registro importe ningún reporte o configure el período de pago | «Registro todavía no cargó el control de pagos. Volvé a intentar más tarde.» | Configurá el período e importá el reporte de pagos |
+| Un extranjero envía sin documento migratorio aprobado | «Para enviar tu rematrícula tenés que tener aprobado un documento migratorio.» | Que suba una de las tres alternativas y aprobala en **Documentos migratorios** |
+| El estudiante sube otro documento mientras uno está en revisión | «Ya tenés un documento en revisión» | Aprobá o rechazá el que está en revisión |
+| **Marcar como realizada** con materias de recursado o pendientes sin grupo | «Asigná grupo a: CBC 0200 Caso Básico Clínico II» | Asigná el grupo de cada materia en **Materias de recursado y pendientes** |
 | Intentás **Marcar como realizada** la rematrícula de un extranjero no regularizado | El botón está deshabilitado y, si se fuerza, la API responde «Documentos migratorios pendientes: Visa de estudiante, Carnet de extranjero (vencido el 15/10/2026)» | Registrá o renová los documentos en el detalle del estudiante y volvé a marcar la solicitud |
 | Creás una ventana para un período sin grupos listos | «No hay grupos listos para I/2027: cada grupo necesita cupo y horario publicado» | Cargá la capacidad de los grupos y publicá el horario del período |
 | **Marcar como realizada** sin período de pago en la ventana | «Configurá el período de pago de la ventana antes de completar rematrículas» | Completá el **Año** y el **Periodo** y guardá |
