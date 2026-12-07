@@ -7,6 +7,10 @@ import {
   RECURSADO_CHARGED_MAX,
   canCancelRequest,
   chosenSummary,
+  confirmSubmitSummary,
+  nextAction,
+  sentNotice,
+  submitKind,
   firstChoiceClash,
   groupSeats,
   requestFlow,
@@ -139,9 +143,7 @@ test('the page keeps its guards: one PageHeader h1, Skeleton, Alerts, key string
   assert.match(page, /import \{ Skeleton \} from '@\/components\/ui\/skeleton'/)
   assert.match(page, /<Skeleton\b/)
   assert.match(page, /import \{[^}]*\bAlert\b[^}]*\} from '@\/components\/ui\/alert'/)
-  for (const text of ['No se pudo cargar la rematrícula.', 'Todavía no hay una rematrícula programada.', 'La rematrícula no está abierta en este momento.',
-    'Tu rematrícula fue realizada por Registro.', 'Observación de Registro:', 'Cuando lo resuelvas, guardá tu solicitud de nuevo.',
-    'No encontramos tu historial académico; acercate a Registro.', 'Solicitud enviada. Registro la va a revisar y vas a ver el estado acá.',
+  for (const text of ['No se pudo cargar la rematrícula.', 'No encontramos tu historial académico; acercate a Registro.',
     'No se pudo enviar tu solicitud.', 'Guardar cambios', 'Enviar solicitud', 'Materias para recursar', 'Materias pendientes',
     'Antes de que Registro complete tu rematrícula tenés que haber pagado el recursado en caja.',
     'No tienen costo de recursado.']) {
@@ -246,4 +248,88 @@ test('the page shows the clash as an alert and keeps the submit button disabled 
   assert.match(page, /clash && <Alert variant="error" role="alert"[^>]*><AlertTitle>\{clash\}<\/AlertTitle><\/Alert>/)
   assert.match(page, /problem=\{problem \?\? clash\}/)
   assert.match(read('src/lib/reenrollmentState.ts'), /blocks: GroupBlock\[\]/)
+})
+
+// reenrollment-tickets S1/S2: the confirmation survives the refetch, the page says what to do next, and sending asks first.
+
+test('the next-action panel says the situation and the one next step for every case', () => {
+  const open = { is_open: true }
+  const closed = { is_open: false }
+  const base = { windowEnds: '05/12/2026', paymentStatus: 'al_dia', paymentReasons: [] }
+  const none = nextAction({ ...base, window: null, request: null })
+  assert.equal(none.title, 'Todavía no hay una rematrícula programada.')
+  assert.equal(none.tone, 'info')
+  assert.match(none.body, /Registro/)
+  const shut = nextAction({ ...base, window: closed, request: null })
+  assert.equal(shut.title, 'La rematrícula no está abierta en este momento.')
+  const fresh = nextAction({ ...base, window: open, request: null })
+  assert.equal(fresh.title, 'Todavía no enviaste tu solicitud.')
+  assert.match(fresh.body, /05\/12\/2026/)
+  assert.match(fresh.body, /Enviar solicitud/)
+  const pendingOk = nextAction({ ...base, window: open, request: { status: 'pendiente' } })
+  assert.equal(pendingOk.title, 'Registro está revisando tu solicitud.')
+  assert.match(pendingOk.body, /al día/)
+  const pendingBlocked = nextAction({ ...base, window: open, request: { status: 'pendiente' }, paymentStatus: 'no_al_dia', paymentReasons: ['Cuota 1 sin pagar'] })
+  assert.equal(pendingBlocked.tone, 'warning')
+  assert.match(pendingBlocked.body, /pag/)
+  assert.deepEqual(pendingBlocked.details, ['Cuota 1 sin pagar'])
+  const pendingUnknown = nextAction({ ...base, window: open, request: { status: 'pendiente' }, paymentStatus: 'sin_configurar' })
+  assert.equal(pendingUnknown.tone, 'info')
+  const observed = nextAction({ ...base, window: open, request: { status: 'observada', observation_label: 'Pago pendiente', observation_message: 'Falta la cuota 2.' } })
+  assert.equal(observed.tone, 'error')
+  assert.equal(observed.title, 'Registro observó tu solicitud: Pago pendiente.')
+  assert.match(observed.body, /Falta la cuota 2\./)
+  assert.match(observed.body, /corregí lo indicado y reenviá/i)
+  assert.match(nextAction({ ...base, window: closed, request: { status: 'observada', observation_label: 'Otro', observation_message: 'x' } }).body, /Registro/)
+  const done = nextAction({ ...base, window: open, request: { status: 'realizada' } })
+  assert.equal(done.title, 'Tu rematrícula fue realizada por Registro.')
+  assert.equal(done.tone, 'success')
+  const cancelled = nextAction({ ...base, window: open, request: { status: 'anulada' } })
+  assert.equal(cancelled.title, 'Anulaste tu solicitud.')
+  assert.match(cancelled.body, /de nuevo/)
+  assert.doesNotMatch(nextAction({ ...base, window: closed, request: { status: 'anulada' } }).body, /de nuevo cuando/)
+})
+
+test('the sent notice says it reached Registro and what happens next, for a new request and for saved changes', () => {
+  assert.equal(submitKind(null), 'enviada')
+  assert.equal(submitKind({ status: 'anulada' }), 'enviada')
+  assert.equal(submitKind({ status: 'pendiente' }), 'guardada')
+  assert.equal(submitKind({ status: 'observada' }), 'guardada')
+  const sent = sentNotice('enviada')
+  assert.equal(sent.title, 'Solicitud enviada. Registro la va a revisar y vas a ver el estado acá.')
+  assert.match(sent.body, /Registro/)
+  assert.match(sent.body, /esta página/)
+  const saved = sentNotice('guardada')
+  assert.match(saved.title, /^Cambios guardados/)
+  assert.match(saved.body, /esta página/)
+})
+
+test('the confirm summary lists semester, group, extra subjects and the informative total', () => {
+  const summary = confirmSubmitSummary({ kind: 'enviada', semester: 4, groupLabel: 'M-01 · Mañana', extras: ['Anatomía (recursado) · T-02'], total: '9.200 Bs' })
+  assert.equal(summary.title, 'Enviar solicitud')
+  assert.equal(summary.confirmLabel, 'Enviar solicitud')
+  assert.deepEqual(summary.rows, [
+    { label: 'Semestre', value: '4' },
+    { label: 'Grupo', value: 'M-01 · Mañana' },
+    { label: 'Materias extra', value: 'Anatomía (recursado) · T-02' },
+    { label: 'Total informativo', value: '9.200 Bs' },
+  ])
+  const none = confirmSubmitSummary({ kind: 'guardada', semester: 4, groupLabel: 'M-01 · Mañana', extras: [], total: '0 Bs' })
+  assert.equal(none.confirmLabel, 'Guardar cambios')
+  assert.equal(none.rows[2].value, 'Ninguna')
+})
+
+test('the confirmation lives at page level, outside the keyed form, and sending asks first', () => {
+  const content = page.slice(page.indexOf('function ReenrollmentContent'))
+  assert.match(content, /useSubmitReenrollment\(\)/, 'the mutation is lifted above the keyed Form')
+  assert.match(content, /<SentNotice\b/)
+  assert.ok(content.indexOf('<SentNotice') < content.indexOf('<Form key='), 'the notice renders above, not inside, the keyed form')
+  const form = page.slice(page.indexOf('function Form'), page.indexOf('export function StudentReenrollmentPage'))
+  assert.doesNotMatch(form, /isSuccess/)
+  assert.doesNotMatch(form, /useSubmitReenrollment\(\)/)
+  assert.match(form, /<ConfirmAlertDialog/)
+  assert.match(form, /confirmSubmitSummary\(/)
+  assert.doesNotMatch(form, /onSubmit=\{[^}]*submit\.mutate/, 'the form submit only opens the dialog')
+  assert.match(read('src/components/student/reenrollment/SentNotice.tsx'), /role="status"/)
+  assert.match(content, /<NextActionPanel\b/)
 })
