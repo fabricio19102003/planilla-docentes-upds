@@ -1,0 +1,167 @@
+"""Brazilian Portuguese for the messages the API sends to students (student-portal-polish S5).
+
+The services keep writing neutral Spanish; the student router boundary translates on request. ``CATALOG`` maps the
+exact Spanish message (or a template with ``{named}`` fields) to its Portuguese text. A template becomes a regular
+expression whose fields capture the data values (plantilla names, group codes, years), which are copied untouched;
+only the fields in ``NESTED`` hold prose and are translated again. Unknown text is returned as it came.
+"""
+from __future__ import annotations
+
+import re
+from typing import Any, Optional
+
+from fastapi import HTTPException, Request
+
+from app.services import (
+    intensive_courses, migration_documents, migration_submissions, reenrollment, reenrollment_payments,
+    student_accounts, student_schedule,
+)
+from app.services.reenrollment_clashes import WEEKDAYS_ES
+
+SPANISH, PORTUGUESE = "es", "pt-BR"
+STUDENT_PREFIX = "/api/student-portal"
+NESTED = frozenset({"reason"})  # fields that hold a message themselves
+
+_WEEKDAYS_PT = {
+    "monday": "na segunda-feira", "tuesday": "na terça-feira", "wednesday": "na quarta-feira",
+    "thursday": "na quinta-feira", "friday": "na sexta-feira", "saturday": "no sábado", "sunday": "no domingo",
+}
+_CLASH_ES = "Choque de horario: {a} ({ga}) y {b} ({gb}) el {day} de {start} a {end}"
+_CLASH_PT = "Conflito de horário: {a} ({ga}) e {b} ({gb}) {day} das {start} às {end}"
+
+_PAIRS: list[tuple[str, str]] = [
+    # accounts and session
+    (student_accounts.LOGIN_FAILED, "Documento ou senha incorretos"),
+    (student_accounts.ACCOUNT_DISABLED, "Sua conta está desativada. Procure o Registro para reativá-la."),
+    (student_accounts.INVALID_SESSION, "Sessão inválida ou expirada"),
+    (student_accounts.MUST_CHANGE_PASSWORD, "Você deve alterar sua senha antes de continuar"),
+    ("Debe cambiar su contraseña antes de continuar", "Você deve alterar sua senha antes de continuar"),
+    ("Token inválido o expirado", "Token inválido ou expirado"),  # auth_service.decode_token, shared with staff
+    ("Not authenticated", "Não autenticado"),  # the bearer scheme when no token comes
+    (student_accounts.WRONG_CURRENT_PASSWORD, "Senha atual incorreta"),
+    (student_accounts.SAME_PASSWORD, "A nova senha deve ser diferente da atual"),
+    # re-enrollment
+    (reenrollment.NO_PAYMENT_CONTROL,
+     "O Registro ainda não carregou o controle de pagamentos. Tente novamente mais tarde."),
+    (reenrollment.NOT_AL_DIA, "Para enviar sua rematrícula, você precisa estar em dia no portal de pagamentos: {reason}"),
+    (reenrollment.NO_MIGRATION, "Para enviar sua rematrícula, você precisa ter um documento migratório aprovado."),
+    (reenrollment.NOT_OPEN, "A rematrícula não está aberta"),
+    (reenrollment.ALREADY_DONE, "Sua rematrícula já foi concluída"),
+    (reenrollment.NO_HISTORY, "Não encontramos seu histórico; procure o Registro"),
+    (reenrollment.GROUP_NOT_YOURS, "A turma escolhida não corresponde ao seu semestre"),
+    (reenrollment.ALREADY_SENDING, "Sua solicitação já está sendo registrada; recarregue a página"),
+    (reenrollment.CANCEL_REFUSED,
+     "Você só pode cancelar uma solicitação pendente ou com observação enquanto a rematrícula estiver aberta"),
+    (reenrollment.NO_REQUEST_YET, "Você ainda não enviou sua solicitação de rematrícula"),
+    (reenrollment.GROUP_FULL, "A turma {code} não tem mais vagas"),
+    (reenrollment.GROUP_NOT_READY, "A turma {code} ainda não está habilitada para a rematrícula"),
+    (reenrollment.OBSERVATION_LABELS["documentos_migracion"], "Documentos migratórios"),
+    (reenrollment.OBSERVATION_LABELS["pago_pendiente"], "Pagamento pendente"),
+    (reenrollment.OBSERVATION_LABELS["otro"], "Outro"),
+    # payment reasons
+    (reenrollment_payments.NO_PERIOD, "Configure o período de pagamento da janela antes de concluir rematrículas"),
+    (reenrollment_payments.NO_IMPORT, "Importe o relatório do portal de pagamentos antes de concluir rematrículas"),
+    (reenrollment_payments.NO_QUOTAS, "Sem parcelas do período {year}/{period} no relatório de pagamentos"),
+    (reenrollment_payments.FIRST_UNPAID, "Parcela 1 de {plantilla} não paga"),
+    (reenrollment_payments.OVERDUE, "{count} parcela(s) vencida(s) em {plantilla} ({year}/{number})"),
+    # migration documents
+    (migration_documents.SUBMISSION_PENDING,
+     "Documento migratório pendente: envie seu documento migratório e aguarde a aprovação do Registro"),
+    (migration_submissions.NOT_FOREIGN, "Somente estudantes estrangeiros apresentam documentos migratórios"),
+    (migration_submissions.BAD_ALTERNATIVE,
+     "Escolha uma das alternativas: visto fronteiriço, documento MERCOSUL ou comprovante de trâmite"),
+    (migration_submissions.BAD_FILE, "O arquivo deve ser um PDF ou uma foto JPG, PNG ou WebP válida"),
+    (migration_submissions.EMPTY_FILE, "O arquivo está vazio"),
+    (migration_submissions.TOO_LARGE, "O arquivo excede o tamanho máximo de 10 MB"),
+    (migration_submissions.PENDING_EXISTS, "Você já tem um documento em análise"),
+    (migration_submissions.NOT_FOUND, "Documento não encontrado"),
+    (migration_submissions.ALTERNATIVE_LABELS["visto_fronterizo"], "Cartão de vizinho fronteiriço (visto fronteiriço)"),
+    (migration_submissions.ALTERNATIVE_LABELS["documento_mercosur"], "Residência MERCOSUL (documento MERCOSUL)"),
+    (migration_submissions.ALTERNATIVE_LABELS["constancia_tramite"],
+     "Folha de entrada do trâmite (comprovante de início do trâmite do visto fronteiriço ou da residência MERCOSUL)"),
+    # schedule
+    (student_schedule.NO_REQUEST, "Você ainda não enviou sua solicitação de rematrícula."),
+    (student_schedule.NOT_DONE, "Seu horário aparece quando o Registro concluir sua rematrícula."),
+    (student_schedule.NOT_PUBLISHED, "O horário de {term_code} ainda não foi publicado."),
+    # intensive courses
+    (intensive_courses.NOT_FOUND, "Curso intensivo não encontrado"),
+    (intensive_courses.NOT_OPEN, "A inscrição no curso intensivo não está aberta"),
+    (intensive_courses.CLOSED, "O curso intensivo está encerrado"),
+    (intensive_courses.NOT_ELIGIBLE, "{code} não está entre as suas disciplinas a refazer ou pendentes"),
+    (intensive_courses.ALREADY_ENROLLED, "Você já está inscrito neste curso intensivo"),
+    (intensive_courses.NO_SEATS, "O curso intensivo não tem mais vagas"),
+    (intensive_courses.NOT_ENROLLED, "Você não está inscrito neste curso intensivo"),
+    # schedule clash (one entry per weekday, so the Portuguese article agrees)
+    *((_CLASH_ES.replace("{day}", WEEKDAYS_ES[day]), _CLASH_PT.replace("{day}", pt))
+      for day, pt in _WEEKDAYS_PT.items()),
+]
+
+CATALOG: dict[str, str] = dict(_PAIRS)
+_FIELD = re.compile(r"\{(\w+)\}")
+
+
+def _compile(template: str) -> re.Pattern[str]:
+    parts, last = [], 0
+    for match in _FIELD.finditer(template):
+        parts.append(re.escape(template[last:match.start()]))
+        parts.append(f"(?P<{match.group(1)}>.+?)")
+        last = match.end()
+    parts.append(re.escape(template[last:]))
+    return re.compile("".join(parts), re.DOTALL)
+
+
+_EXACT = {es: pt for es, pt in CATALOG.items() if not _FIELD.search(es)}
+_TEMPLATES = [(_compile(es), pt) for es, pt in CATALOG.items() if _FIELD.search(es)]
+
+
+def language_from(request: Any) -> str:
+    """``pt-BR`` when the first language of ``Accept-Language`` is Portuguese; anything else is Spanish."""
+    header = (request.headers.get("accept-language") or "").strip()
+    first = header.split(",")[0].split(";")[0].strip().lower()
+    return PORTUGUESE if first == "pt" or first.startswith("pt-") else SPANISH
+
+
+def translate(message: str, language: str) -> str:
+    """The Portuguese text of a known message; the original for Spanish and for anything unknown."""
+    if language != PORTUGUESE:
+        return message
+    if message in _EXACT:
+        return _EXACT[message]
+    for pattern, portuguese in _TEMPLATES:
+        found = pattern.fullmatch(message)
+        if found is None:
+            continue
+        values = {name: translate(value, language) if name in NESTED else value
+                  for name, value in found.groupdict().items()}
+        return portuguese.format(**values)
+    return message
+
+
+# Prose fields of the student payloads; every other value is stored data and is never touched.
+_PROSE_KEYS = frozenset({"reasons", "observation_label", "alternative_label", "label", "status_message"})
+
+
+def localize(payload: Any, language: str) -> Any:
+    """Translate the prose fields of a student payload (a new structure); Spanish returns the payload itself."""
+    if language != PORTUGUESE:
+        return payload
+    return _walk(payload, None)
+
+
+def _walk(value: Any, key: Optional[str]) -> Any:
+    if isinstance(value, dict):
+        # A schedule status carries its text under ``message`` next to its ``code``.
+        return {k: _walk(v, "status_message" if k == "message" and "code" in value else k) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_walk(item, key) for item in value]
+    if isinstance(value, str) and key in _PROSE_KEYS:
+        return translate(value, PORTUGUESE)
+    return value
+
+
+def localized_error(request: Request, exc: HTTPException) -> HTTPException:
+    """The error of a student route in the request's language; other routes and non-text details are kept."""
+    if (not request.url.path.startswith(STUDENT_PREFIX) or not isinstance(exc.detail, str)
+            or language_from(request) != PORTUGUESE):
+        return exc
+    return HTTPException(status_code=exc.status_code, detail=translate(exc.detail, PORTUGUESE), headers=exc.headers)

@@ -62,7 +62,7 @@ def test_staff_issue_a_temporary_password_the_student_must_change(client, db_ses
     assert login.json()["must_change_password"] is True
     assert client.get(f"{PORTAL}/me", headers=_as(token)).json()["document_number"] == RAIMUNDA_DOC
     blocked = client.get(f"{PORTAL}/history", headers=_as(token))
-    assert (blocked.status_code, blocked.json()["detail"]) == (403, "Debe cambiar su contraseña antes de continuar")
+    assert (blocked.status_code, blocked.json()["detail"]) == (403, "Debes cambiar tu contraseña antes de continuar")
 
     weak = client.put(f"{PORTAL}/auth/change-password", headers=_as(token),
                       json={"current_password": password, "new_password": "corta"})
@@ -89,7 +89,7 @@ def test_failed_logins_share_one_message_and_disabled_accounts_are_refused(clien
     assert client.post(f"{ADMIN}/students/{students[RAIMUNDA_DOC]}/account/disable").status_code == 200
     disabled = _login(client, RAIMUNDA_DOC, password)
     assert (disabled.status_code, disabled.json()["detail"]) == (
-        403, "Tu cuenta está deshabilitada. Acercate a Registro para habilitarla.",
+        403, "Tu cuenta está deshabilitada. Acércate a Registro para habilitarla.",
     )
     assert client.get(f"{PORTAL}/me", headers=_as(token)).status_code == 401
     assert client.post(f"{ADMIN}/students/{students[RAIMUNDA_DOC]}/account/enable").status_code == 200

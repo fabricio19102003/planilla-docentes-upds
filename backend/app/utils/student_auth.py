@@ -23,5 +23,5 @@ def require_student(
     request: Request, account: StudentAccount = Depends(require_student_session)
 ) -> StudentAccount:
     if account.must_change_password and request.url.path not in _ALLOWED_WHEN_MUST_CHANGE:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Debe cambiar su contraseña antes de continuar")
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=student_accounts.MUST_CHANGE_PASSWORD)
     return account

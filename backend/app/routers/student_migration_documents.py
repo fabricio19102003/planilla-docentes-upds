@@ -8,12 +8,17 @@ from app.database import get_db
 from app.models.student_portal import StudentAccount
 from app.routers.migration_documents_admin import inline_file
 from app.services import migration_submissions as submissions
+from app.services import student_i18n
 from app.services.activity_logger import log_activity
 from app.utils.student_auth import require_student
 
 router = APIRouter(prefix="/api/student-portal", tags=["student-portal"])
 
 CATEGORY = "student_portal"
+
+
+def _localized(request: Request, payload):
+    return student_i18n.localize(payload, student_i18n.language_from(request))
 
 
 def _listing(db: Session, student_id: int) -> dict:
@@ -25,8 +30,9 @@ def _listing(db: Session, student_id: int) -> dict:
 
 
 @router.get("/migration-submissions")
-def list_submissions(db: Session = Depends(get_db), account: StudentAccount = Depends(require_student)):
-    return _listing(db, account.student_id)
+def list_submissions(request: Request, db: Session = Depends(get_db),
+                     account: StudentAccount = Depends(require_student)):
+    return _localized(request, _listing(db, account.student_id))
 
 
 @router.post("/migration-submissions", status_code=201)
@@ -43,7 +49,7 @@ def upload_submission(request: Request, alternative: str = Form(...), file: Uplo
         # Never leave a stored file without its row.
         submissions.discard_file(item.file_path)
         raise
-    return submissions.payload(item)
+    return _localized(request, submissions.payload(item))
 
 
 @router.get("/migration-submissions/{submission_id}/file")
