@@ -12,6 +12,8 @@ El sistema académico anterior sigue siendo el registro oficial; SIPAD lo comple
 - **Orden recomendado para cada gestión:** **Malla curricular** (y correlatividades) → ofertas → grupos con cupo en **Gestión académica** → horario publicado en el **Planificador de horarios** → **Importar historial** → **Estudiantes** (claves del portal) → **Documentos migratorios** → **Rematrícula** (ventana, electivas, plantillas de pago) → **Apertura de grupos**.
 - **Grupos listos:** el estudiante solo ve, y solo puede elegir, los grupos *listos*: activos, del período de la ventana, con **capacidad cargada** y con al menos un bloque en el **horario publicado** (vigente o el próximo). Los grupos se cargan en **Docentes y académico → Gestión académica** y el horario se publica en el **Planificador de horarios**, no acá. Sin ningún grupo listo no se puede crear la ventana.
 - **Qué ven los estudiantes:** entran por `/estudiante/login` con su número de documento. Su portal tiene: **Inicio**, **Historial académico**, **Rematrícula**, **Mi horario**, **Cursos de verano e invierno** y **Cambiar contraseña**. Es una sesión independiente de la de admin/docente.
+- **Idioma del portal del estudiante:** está en español neutro (con «tú»). Al lado del ícono del perfil (y en la pantalla de ingreso) hay un selector con la bandera de España (**Español**) y la de Brasil (**Português**); la elección queda guardada en ese navegador y también traduce los mensajes que envía SIPAD. Los nombres de materias y plantillas se muestran tal como están cargados.
+- **Historial académico del estudiante:** cada período muestra el semestre que cursó (por ejemplo «I/2026 · Quinto semestre»: el semestre de la malla con más materias en ese período). El promedio que ve es el **del período concluido anterior a la rematrícula** (con la ventana II/2026 abierta, el de I/2026), el mismo que define su beca.
 
 ## Paso a paso
 
@@ -91,7 +93,7 @@ Podés importar el mismo archivo, o uno más nuevo, las veces que haga falta: lo
 
 Fuera de la ventana el estudiante solo ve su historial y el estado de su solicitud. Dentro de ella, en **Rematrícula** de su portal:
 
-- arriba de todo ve **dónde está y qué sigue**: si primero tiene que pagar, si tiene que presentar su documento migratorio, si todavía no envió, si Registro la está revisando, si fue observada (motivo, mensaje y que corrija y reenvíe), realizada o anulada;
+- arriba de todo ve los **pasos en orden**, y cada paso se habilita solo cuando terminó el anterior: **1. Documento migratorio** (solo extranjeros: subirlo y esperar la aprobación de Registro), **2. Pago** (pagar en el portal de pagos; queda confirmado cuando Registro importa el reporte en el que figura) y **3. Solicitud** (elegir el grupo y enviar). Mientras falte un paso no puede elegir grupo ni enviar. También ve **dónde está y qué sigue**: si primero tiene que pagar, si tiene que presentar su documento migratorio, si todavía no envió, si Registro la está revisando, si fue observada (motivo, mensaje y que corrija y reenvíe), realizada o anulada;
 - **para enviar tiene que estar al día en el portal de pagos** (https://pagos.upds.edu.bo/) según el último reporte que importó Registro; si todavía no se importó ningún reporte, tampoco puede enviar. El **Resumen de montos** muestra, por plantilla del período de pago, cuántas cuotas pagó, cuánto **pagó** y cuánto queda **pendiente**, más el costo informativo del recursado;
 - si es **extranjero**, tiene que tener **aprobado un documento migratorio** (ver el paso 9): lo sube desde su portal y espera la aprobación de Registro;
 - ve el semestre que le corresponde y las materias bloqueadas por correlatividades, con las materias que le faltan aprobar;
@@ -196,10 +198,10 @@ Las dos becas exigen **no haber reprobado nunca una materia**; el promedio es el
 
 | Situación | Qué pasa | Qué hacer |
 |-----------|----------|-----------|
-| El estudiante envía sin estar al día | «Para enviar tu rematrícula tenés que estar al día en el portal de pagos: Cuota 1 de MED SIN BECA sin pagar» | Que pague en https://pagos.upds.edu.bo/; se habilita cuando Registro importe el reporte siguiente |
-| El estudiante envía antes de que Registro importe ningún reporte o configure el período de pago | «Registro todavía no cargó el control de pagos. Volvé a intentar más tarde.» | Configurá el período e importá el reporte de pagos |
-| Un extranjero envía sin documento migratorio aprobado | «Para enviar tu rematrícula tenés que tener aprobado un documento migratorio.» | Que suba una de las tres alternativas y aprobala en **Documentos migratorios** |
-| El estudiante sube otro documento mientras uno está en revisión | «Ya tenés un documento en revisión» | Aprobá o rechazá el que está en revisión |
+| El estudiante envía sin estar al día | «Para enviar tu rematrícula tienes que estar al día en el portal de pagos: Cuota 1 de MED SIN BECA sin pagar» | Que pague en https://pagos.upds.edu.bo/; se habilita cuando Registro importe el reporte siguiente |
+| El estudiante envía antes de que Registro importe ningún reporte o configure el período de pago | «Registro todavía no cargó el control de pagos. Vuelve a intentar más tarde.» | Configurá el período e importá el reporte de pagos |
+| Un extranjero envía sin documento migratorio aprobado | «Para enviar tu rematrícula tienes que tener aprobado un documento migratorio.» | Que suba una de las tres alternativas y aprobala en **Documentos migratorios** |
+| El estudiante sube otro documento mientras uno está en revisión | «Ya tienes un documento en revisión» | Aprobá o rechazá el que está en revisión |
 | **Marcar como realizada** con materias de recursado o pendientes sin grupo | «Asigná grupo a: CBC 0200 Caso Básico Clínico II» | Asigná el grupo de cada materia en **Materias de recursado y pendientes** |
 | Intentás **Marcar como realizada** la rematrícula de un extranjero no regularizado | El botón está deshabilitado y, si se fuerza, la API responde «Documentos migratorios pendientes: Visa de estudiante, Carnet de extranjero (vencido el 15/10/2026)» | Registrá o renová los documentos en el detalle del estudiante y volvé a marcar la solicitud |
 | Creás una ventana para un período sin grupos listos | «No hay grupos listos para I/2027: cada grupo necesita cupo y horario publicado» | Cargá la capacidad de los grupos y publicá el horario del período |
@@ -209,7 +211,7 @@ Las dos becas exigen **no haber reprobado nunca una materia**; el promedio es el
 | El estudiante elige un grupo que no está listo | «El grupo X todavía no está habilitado para la rematrícula» | Cargá el cupo o publicá el horario del grupo |
 | El estudiante elige grupos que se superponen | «Choque de horario: A (grupo) y B (grupo) el lunes de 08:00 a 10:00» | Que elija otro grupo para una de las materias |
 | El estudiante elige una materia sin las correlativas aprobadas | «X requiere aprobar Y, Z» | No puede cursarla esta gestión |
-| El estudiante anula fuera de plazo o una solicitud realizada | «Solo podés anular una solicitud pendiente u observada mientras la rematrícula está abierta» | Si hace falta un cambio, observá o reabrí la solicitud |
+| El estudiante anula fuera de plazo o una solicitud realizada | «Solo puedes anular una solicitud pendiente u observada mientras la rematrícula está abierta» | Si hace falta un cambio, observá o reabrí la solicitud |
 | Procesás una solicitud que el estudiante anuló | «La solicitud fue anulada por el estudiante» | Esperá a que la vuelva a enviar |
 | Asignás una materia a una electiva y ya está en otra electiva de la misma ventana | «La materia X ya está asignada a Electiva Y en esta ventana» | Quitala de la otra electiva o elegí otra materia |
 | El archivo de correlatividades tiene un ciclo | «Fila N: crea un ciclo de requisitos: A → B → A»; no se carga nada | Quitá la fila que cierra el ciclo |
@@ -223,7 +225,7 @@ Las dos becas exigen **no haber reprobado nunca una materia**; el promedio es el
 | El estudiante envía su solicitud y el grupo se llenó | «El grupo X ya no tiene cupos» | Pedile que elija otro grupo, o ampliá la capacidad en **Gestión académica** |
 | El estudiante intenta enviar con la ventana cerrada | «La rematrícula no está abierta» | Revisá las fechas de la ventana |
 | El estudiante ya tiene la rematrícula realizada | «Tu rematrícula ya fue realizada»; el portal queda bloqueado | Si hubo un error, usá **Reabrir como pendiente** |
-| El estudiante no tiene historial importado | «No encontramos tu historial; acercate a Registro» | Importá su gestión en **Importar historial** |
+| El estudiante no tiene historial importado | «No encontramos tu historial; acércate a Registro» | Importá su gestión en **Importar historial** |
 | Una solicitud observada recupera su lugar y el grupo ya se llenó | Al reabrirla o volver a marcarla se revalidan los cupos y puede dar «El grupo X ya no tiene cupos» | Ampliá el cupo o pedile otro grupo |
 | Tocás **Abrir curso** sin montos configurados | El botón está deshabilitado; «Configurá los montos de cursos intensivos para poder abrir un curso» | Tocá **Configurar montos** y cargá las tarifas por hora |
 | Abrís un curso de una materia que ya tiene curso en ese período | «Ya existe un curso intensivo de MRF 0100 para VER/2027» | Editá el curso existente |
