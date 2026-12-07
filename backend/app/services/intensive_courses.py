@@ -25,6 +25,10 @@ NOT_OPEN = "La inscripción al curso intensivo no está abierta"
 CLOSED = "El curso intensivo está cerrado"
 NO_HOURS = "Las horas de teoría y práctica no pueden ser ambas cero"
 BAD_DATES = "La fecha de fin debe ser igual o posterior a la de inicio"
+NOT_ELIGIBLE = "{code} no está entre tus materias a recursar o pendientes"
+ALREADY_ENROLLED = "Ya estás inscrito en este curso intensivo"
+NO_SEATS = "El curso intensivo ya no tiene cupos"
+NOT_ENROLLED = "No estás inscrito en este curso intensivo"
 SETTINGS_ID = 1
 
 
@@ -319,13 +323,13 @@ def enroll(db: Session, account: StudentAccount, course_id: int) -> dict[str, An
         raise HTTPException(status_code=409, detail=NOT_OPEN)
     if course.subject.code not in codes:
         raise HTTPException(status_code=422,
-                            detail=f"{course.subject.code} no está entre tus materias a recursar o pendientes")
-    already = "Ya estás inscrito en este curso intensivo"
+                            detail=NOT_ELIGIBLE.format(code=course.subject.code))
+    already = ALREADY_ENROLLED
     if db.query(IntensiveEnrollment.id).filter_by(course_id=course.id, student_id=account.student_id).first():
         raise HTTPException(status_code=409, detail=already)
     enrolled = _enrolled(db, course.id)
     if enrolled + 1 > course.capacity:
-        raise HTTPException(status_code=409, detail="El curso intensivo ya no tiene cupos")
+        raise HTTPException(status_code=409, detail=NO_SEATS)
     db.add(IntensiveEnrollment(course_id=course.id, student_id=account.student_id))
     try:
         db.flush()
@@ -344,7 +348,7 @@ def cancel(db: Session, account: StudentAccount, course_id: int) -> dict[str, An
         raise HTTPException(status_code=409, detail=NOT_OPEN)
     enrollment = db.query(IntensiveEnrollment).filter_by(course_id=course.id, student_id=account.student_id).first()
     if enrollment is None:
-        raise HTTPException(status_code=409, detail="No estás inscrito en este curso intensivo")
+        raise HTTPException(status_code=409, detail=NOT_ENROLLED)
     db.delete(enrollment)
     db.flush()
     return student_payload(course, get_settings(db), _enrolled(db, course.id))

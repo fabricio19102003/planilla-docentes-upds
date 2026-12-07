@@ -30,8 +30,11 @@ __all__ = [
 
 LOOKUP_CHUNK = 500
 MIN_YEAR, MAX_YEAR, MAX_PERIOD = 2000, 2100, 9
-NO_PERIOD = "Configurá el período de pago de la ventana antes de completar rematrículas"
-NO_IMPORT = "Importá el reporte del portal de pagos antes de completar rematrículas"
+NO_PERIOD = "Configura el período de pago de la ventana antes de completar rematrículas"
+NO_IMPORT = "Importa el reporte del portal de pagos antes de completar rematrículas"
+NO_QUOTAS = "Sin cuotas del período {year}/{period} en el reporte de pagos"
+FIRST_UNPAID = "Cuota 1 de {plantilla} sin pagar"
+OVERDUE = "{count} cuota(s) vencida(s) en {plantilla} ({year}/{number})"
 TERM = re.compile(r"\s*(I|II)/([0-9]{4})\s*", re.IGNORECASE)
 
 Period = tuple[int, int]
@@ -71,17 +74,17 @@ def payment_status(period: Optional[Period], installments: Iterable[Any]) -> dic
 
     reasons = []
     if not live:
-        reasons.append(f"Sin cuotas del período {period[0]}/{period[1]} en el reporte de pagos")
+        reasons.append(NO_QUOTAS.format(year=period[0], period=period[1]))
     for key in live:
         if not any(c.ever_paid for c in current if _key(c.plantilla) == key and c.numero_cuota == 1):
-            reasons.append(f"Cuota 1 de {names[key]} sin pagar")
+            reasons.append(FIRST_UNPAID.format(plantilla=names[key]))
     overdue: dict[tuple[int, int, str], int] = {}
     for cuota in cuotas:
         if (cuota.anio, cuota.periodo) < period and cuota.estado_reportado == "VENCIDO" and not cuota.ever_paid:
             slot = (cuota.anio, cuota.periodo, cuota.plantilla.strip())
             overdue[slot] = overdue.get(slot, 0) + 1
     for (year, number, plantilla), count in sorted(overdue.items(), key=lambda kv: (kv[0][0], kv[0][1], kv[0][2].casefold())):
-        reasons.append(f"{count} cuota(s) vencida(s) en {plantilla} ({year}/{number})")
+        reasons.append(OVERDUE.format(count=count, plantilla=plantilla, year=year, number=number))
     manual_review = [
         {"plantilla": names[_key(c.plantilla)], "codigo_cuota": c.codigo_cuota}
         for c in current if _key(c.plantilla) in live and c.estado_reportado == "ANULADO" and not c.ever_paid

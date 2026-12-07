@@ -21,8 +21,8 @@ IMPORT = f"{ADMIN}/payments/import"
 NEW, OLD = NEW_PLANTILLA, PREVIOUS_PLANTILLA
 REP, ROT, OFF = "MEDICINA REPROBADA1", "MEDICINAROT", "MEDICINA 20 OFF DIFERENCIADO"
 PERIOD = (2027, 1)
-NO_PERIOD = "Configurá el período de pago de la ventana antes de completar rematrículas"
-NO_IMPORT = "Importá el reporte del portal de pagos antes de completar rematrículas"
+NO_PERIOD = "Configura el período de pago de la ventana antes de completar rematrículas"
+NO_IMPORT = "Importa el reporte del portal de pagos antes de completar rematrículas"
 NO_CUOTAS = "Sin cuotas del período 2027/1 en el reporte de pagos"
 
 

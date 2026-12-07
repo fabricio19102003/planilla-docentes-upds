@@ -29,11 +29,11 @@ ALTERNATIVE_LABELS = {
 EXTENSIONS = {"application/pdf": "pdf", "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp"}
 
 NOT_FOREIGN = "Solo los estudiantes extranjeros presentan documentos migratorios"
-BAD_ALTERNATIVE = "Elegí una de las alternativas: visto fronterizo, documento MERCOSUR o constancia de trámite"
+BAD_ALTERNATIVE = "Elige una de las alternativas: visto fronterizo, documento MERCOSUR o constancia de trámite"
 BAD_FILE = "El archivo debe ser un PDF o una foto JPG, PNG o WebP válida"
 EMPTY_FILE = "El archivo está vacío"
 TOO_LARGE = "El archivo supera el tamaño máximo de 10 MB"
-PENDING_EXISTS = "Ya tenés un documento en revisión"
+PENDING_EXISTS = "Ya tienes un documento en revisión"
 NOT_FOUND = "Documento no encontrado"
 NOT_PENDING = "Solo se puede revisar un documento que está en revisión"
 REASON_LENGTH = f"El motivo debe tener entre {MIN_REASON} y {MAX_REASON} caracteres"

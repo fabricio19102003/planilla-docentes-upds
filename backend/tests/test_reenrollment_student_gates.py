@@ -345,7 +345,7 @@ def test_sending_is_refused_while_registro_has_not_imported_payments(client, db_
     response = _send(client, token, main)
 
     assert (response.status_code, response.json()["detail"]) == (
-        409, "Registro todavía no cargó el control de pagos. Volvé a intentar más tarde.")
+        409, "Registro todavía no cargó el control de pagos. Vuelve a intentar más tarde.")
     assert db_session.query(ReenrollmentRequest).count() == 0
 
 
@@ -357,7 +357,7 @@ def test_sending_is_refused_when_the_student_is_not_al_dia_with_the_first_reason
     response = _send(client, token, main)
 
     assert (response.status_code, response.json()["detail"]) == (
-        409, f"Para enviar tu rematrícula tenés que estar al día en el portal de pagos: Cuota 1 de {NEW_PLANTILLA} sin pagar")
+        409, f"Para enviar tu rematrícula tienes que estar al día en el portal de pagos: Cuota 1 de {NEW_PLANTILLA} sin pagar")
     assert db_session.query(ReenrollmentRequest).count() == 0
 
 
@@ -372,7 +372,7 @@ def test_saving_changes_is_refused_when_the_student_stops_being_al_dia(client, d
     response = _send(client, token, main)
 
     assert response.status_code == 409
-    assert response.json()["detail"].startswith("Para enviar tu rematrícula tenés que estar al día")
+    assert response.json()["detail"].startswith("Para enviar tu rematrícula tienes que estar al día")
 
 
 def test_a_foreign_student_without_an_approved_migration_document_cannot_send(client, db_session, world):
@@ -382,7 +382,7 @@ def test_a_foreign_student_without_an_approved_migration_document_cannot_send(cl
     response = _send(client, world["token"], world["main"])
 
     assert (response.status_code, response.json()["detail"]) == (
-        409, "Para enviar tu rematrícula tenés que tener aprobado un documento migratorio.")
+        409, "Para enviar tu rematrícula tienes que tener aprobado un documento migratorio.")
     assert db_session.query(ReenrollmentRequest).count() == 0
 
 
@@ -396,7 +396,7 @@ def test_a_foreign_student_not_cleared_and_not_al_dia_is_told_about_the_migratio
     response = _send(client, token, main)
 
     assert (response.status_code, response.json()["detail"]) == (
-        409, "Para enviar tu rematrícula tenés que tener aprobado un documento migratorio.")
+        409, "Para enviar tu rematrícula tienes que tener aprobado un documento migratorio.")
     assert db_session.query(ReenrollmentRequest).count() == 0
 
 

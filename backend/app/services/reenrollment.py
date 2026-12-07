@@ -351,12 +351,21 @@ def _ensure_places(db: Session, groups: dict[int, AcademicGroup], group_ids: set
     for group_id in sorted(group_ids):
         group = groups[group_id]
         if group.expected_size is not None and taken.get(group_id, 0) + 1 > group.expected_size:
-            raise HTTPException(status_code=409, detail=f"El grupo {group.code} ya no tiene cupos")
+            raise HTTPException(status_code=409, detail=GROUP_FULL.format(code=group.code))
 
 
-NO_PAYMENT_CONTROL = "Registro todavía no cargó el control de pagos. Volvé a intentar más tarde."
-NOT_AL_DIA = "Para enviar tu rematrícula tenés que estar al día en el portal de pagos: {reason}"
-NO_MIGRATION = "Para enviar tu rematrícula tenés que tener aprobado un documento migratorio."
+NO_PAYMENT_CONTROL = "Registro todavía no cargó el control de pagos. Vuelve a intentar más tarde."
+NOT_AL_DIA = "Para enviar tu rematrícula tienes que estar al día en el portal de pagos: {reason}"
+NO_MIGRATION = "Para enviar tu rematrícula tienes que tener aprobado un documento migratorio."
+NOT_OPEN = "La rematrícula no está abierta"
+ALREADY_DONE = "Tu rematrícula ya fue realizada"
+NO_HISTORY = "No encontramos tu historial; acércate a Registro"
+GROUP_NOT_YOURS = "El grupo elegido no corresponde a tu semestre"
+ALREADY_SENDING = "Tu solicitud ya se está registrando; recarga la página"
+CANCEL_REFUSED = "Solo puedes anular una solicitud pendiente u observada mientras la rematrícula está abierta"
+NO_REQUEST_YET = "Todavía no enviaste tu solicitud de rematrícula"
+GROUP_FULL = "El grupo {code} ya no tiene cupos"
+GROUP_NOT_READY = "El grupo {code} todavía no está habilitado para la rematrícula"
 
 
 def _ensure_can_send(db: Session, student: Student, window: ReenrollmentWindow) -> None:
@@ -379,13 +388,13 @@ def submit(db: Session, account: StudentAccount, main_group_id: int,
     """
     window = current_window(db)
     if window is None or not window_payload(window)["is_open"]:
-        raise HTTPException(status_code=409, detail="La rematrícula no está abierta")
+        raise HTTPException(status_code=409, detail=NOT_OPEN)
     existing = _request_for(db, account.student_id, window)
     if existing is not None and existing.status == "realizada":
-        raise HTTPException(status_code=409, detail="Tu rematrícula ya fue realizada")
+        raise HTTPException(status_code=409, detail=ALREADY_DONE)
     result = eligibility.evaluate(db, account.student, window)
     if result["target_semester"] is None:
-        raise HTTPException(status_code=422, detail="No encontramos tu historial; acercate a Registro")
+        raise HTTPException(status_code=422, detail=NO_HISTORY)
     _ensure_can_send(db, account.student, window)
     offered = {s["code"]: ("recursado", s) for s in result["recursado"]}
     offered.update({s["code"]: ("pendiente", s) for s in result["pending"]})
@@ -400,9 +409,9 @@ def submit(db: Session, account: StudentAccount, main_group_id: int,
 
     main = groups.get(main_group_id)
     if main is None or not main.active or main.academic_period != window.term_code or main.semester != result["target_semester"]:
-        raise HTTPException(status_code=422, detail="El grupo elegido no corresponde a tu semestre")
+        raise HTTPException(status_code=422, detail=GROUP_NOT_YOURS)
     if main.id not in ready:
-        raise HTTPException(status_code=422, detail=f"El grupo {main.code} todavía no está habilitado para la rematrícula")
+        raise HTTPException(status_code=422, detail=GROUP_NOT_READY.format(code=main.code))
     main_blocks = [b for blocks in group_blocks(db, window.term_code, {main_group_id: regular}).values() for b in blocks]
     clash = first_clash(main_blocks)
     if clash is not None:
@@ -451,7 +460,7 @@ def submit(db: Session, account: StudentAccount, main_group_id: int,
         db.flush()
     except IntegrityError as exc:  # the same student submitting twice at once
         db.rollback()
-        raise HTTPException(status_code=409, detail="Tu solicitud ya se está registrando; recargá la página") from exc
+        raise HTTPException(status_code=409, detail=ALREADY_SENDING) from exc
     db.refresh(request)
     reenrollment_tickets.record_event(
         db, request, "submitted" if existing is None else "resubmitted", actor_name=account.student.full_name,
@@ -466,7 +475,7 @@ def cancel(db: Session, account: StudentAccount) -> ReenrollmentRequest:
     if (request is None or request.status not in CANCELLABLE_STATUSES or not window_payload(window)["is_open"]):
         raise HTTPException(
             status_code=409,
-            detail="Solo podés anular una solicitud pendiente u observada mientras la rematrícula está abierta",
+            detail=CANCEL_REFUSED,
         )
     request.status = "anulada"
     request.observation_reason = None
@@ -562,7 +571,7 @@ def own_request(db: Session, account: StudentAccount) -> ReenrollmentRequest:
     window = current_window(db)
     request = _request_for(db, account.student_id, window) if window else None
     if request is None:
-        raise HTTPException(status_code=404, detail="Todavía no enviaste tu solicitud de rematrícula")
+        raise HTTPException(status_code=404, detail=NO_REQUEST_YET)
     return request
 
 
@@ -708,7 +717,7 @@ def assign_item_group(db: Session, request: ReenrollmentRequest, item_id: int, g
             or group.semester != item.semester):
         raise HTTPException(status_code=422, detail=f"El grupo de {item.subject_code} debe ser del semestre {item.semester}")
     if group.id not in ready_group_ids(db, request.window.term_code):
-        raise HTTPException(status_code=422, detail=f"El grupo {group.code} todavía no está habilitado para la rematrícula")
+        raise HTTPException(status_code=422, detail=GROUP_NOT_READY.format(code=group.code))
     clash = _clash_with(db, request, item, group.id)
     if clash is not None:
         raise HTTPException(status_code=422, detail=clash_message(clash))

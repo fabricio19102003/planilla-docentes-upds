@@ -106,7 +106,7 @@ def test_a_second_upload_while_one_is_in_review_is_refused(client, foreign):
     _student, token = foreign
     assert _upload(client, token).status_code == 201
     second = _upload(client, token)
-    assert (second.status_code, second.json()["detail"]) == (409, "Ya tenés un documento en revisión")
+    assert (second.status_code, second.json()["detail"]) == (409, "Ya tienes un documento en revisión")
 
 
 def test_a_student_only_reads_their_own_file(client, db_session, foreign):

@@ -26,7 +26,7 @@ NOT_FOREIGN = "El estudiante no es extranjero"
 EXPIRY_REQUIRED = "La fecha de vencimiento es obligatoria para este documento"
 NOT_RECORDED = "El estudiante no tiene ese documento registrado"
 BLOCKED_PREFIX = "Documentos migratorios pendientes: "
-SUBMISSION_PENDING = ("Documento migratorio pendiente: subí tu documento migratorio y esperá la aprobación de "
+SUBMISSION_PENDING = ("Documento migratorio pendiente: sube tu documento migratorio y espera la aprobación de "
                       "Registro")
 
 
