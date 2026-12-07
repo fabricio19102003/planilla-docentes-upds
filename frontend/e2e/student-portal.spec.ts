@@ -216,6 +216,10 @@ test('Rematrícula prints the receipt with the total, shows the sending state an
 
   await page.getByRole('radio').check()
   await page.getByRole('button', { name: 'Enviar solicitud' }).click()
+  // A confirmation dialog summarizes the choice before sending.
+  const confirm = page.getByRole('alertdialog')
+  await expect(confirm).toContainText('Total informativo')
+  await confirm.getByRole('button', { name: 'Enviar solicitud' }).click()
   await expect(page.getByRole('status').filter({ hasText: 'Enviando tu solicitud a Registro…' })).toBeVisible()
   // The loader is a centered panel, fully inside the viewport and above the bottom bar.
   const loader = page.locator('.sp-printer')

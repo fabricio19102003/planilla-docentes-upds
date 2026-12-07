@@ -172,3 +172,118 @@ export function firstChoiceClash(
   }
   return null
 }
+
+export type NextActionTone = 'info' | 'success' | 'warning' | 'error'
+
+export interface NextAction {
+  tone: NextActionTone
+  /** The situation, in one line. */
+  title: string
+  /** The one thing the student does next (or "nothing: wait"). */
+  body: string
+  /** Extra lines under the body, e.g. the payment reasons that block the request. */
+  details: string[]
+}
+
+export interface NextActionInput {
+  window: { is_open: boolean } | null
+  /** The closing date, already formatted for the student; omitted when unknown. */
+  windowEnds?: string
+  request: { status: RequestStatus; observation_label?: string | null; observation_message?: string | null } | null
+  paymentStatus?: string
+  paymentReasons?: string[]
+}
+
+/** Where the student stands and what to do next: no window, closed, not sent, pending, observed, completed or cancelled. */
+export function nextAction({ window, windowEnds, request, paymentStatus, paymentReasons = [] }: NextActionInput): NextAction {
+  const open = window?.is_open ?? false
+  if (!request) {
+    if (!window) {
+      return { tone: 'info', title: 'Todavía no hay una rematrícula programada.', body: 'Cuando Registro abra una rematrícula vas a poder elegir tu grupo acá.', details: [] }
+    }
+    if (!open) {
+      return { tone: 'info', title: 'La rematrícula no está abierta en este momento.', body: 'No tenés que hacer nada por ahora. Cuando Registro la abra vas a poder enviar tu solicitud desde esta página.', details: [] }
+    }
+    const until = windowEnds ? ` Tenés tiempo hasta el ${windowEnds}.` : ''
+    return { tone: 'info', title: 'Todavía no enviaste tu solicitud.', body: `Elegí tu grupo, revisá el resumen y tocá «Enviar solicitud».${until}`, details: [] }
+  }
+  if (request.status === 'realizada') {
+    return { tone: 'success', title: 'Tu rematrícula fue realizada por Registro.', body: 'No tenés que hacer nada más. Podés descargar tu comprobante.', details: [] }
+  }
+  if (request.status === 'anulada') {
+    return {
+      tone: 'info', title: 'Anulaste tu solicitud.',
+      body: open ? 'Podés enviarla de nuevo cuando quieras, mientras la rematrícula siga abierta.' : 'La rematrícula no está abierta en este momento, así que por ahora no podés enviarla.',
+      details: [],
+    }
+  }
+  if (request.status === 'observada') {
+    const label = request.observation_label ?? 'Revisá la observación'
+    const message = request.observation_message ? `${request.observation_message} ` : ''
+    return {
+      tone: 'error', title: `Registro observó tu solicitud: ${label}.`,
+      body: open ? `${message}Corregí lo indicado y reenviá tu solicitud con «Guardar cambios».` : `${message}La rematrícula ya no está abierta: acercate a Registro para resolverlo.`,
+      details: [],
+    }
+  }
+  if (paymentStatus === 'no_al_dia') {
+    return {
+      tone: 'warning', title: 'Registro está revisando tu solicitud.',
+      body: 'Para que pueda completarla tenés que regularizar tus pagos. Cuando lo hagas, Registro la completa y el resultado aparece acá.',
+      details: paymentReasons,
+    }
+  }
+  if (paymentStatus === 'al_dia') {
+    return { tone: 'info', title: 'Registro está revisando tu solicitud.', body: 'Tus pagos están al día. No tenés que hacer nada más: el resultado aparece en esta página.', details: [] }
+  }
+  return { tone: 'info', title: 'Registro está revisando tu solicitud.', body: 'No tenés que hacer nada más por ahora: el resultado aparece en esta página.', details: [] }
+}
+
+export type SubmitKind = 'enviada' | 'guardada'
+
+/** A first send (or a resend after cancelling) is "enviada"; changes to a live request are "guardada". */
+export function submitKind(request: { status: RequestStatus } | null | undefined): SubmitKind {
+  return request && request.status !== 'anulada' ? 'guardada' : 'enviada'
+}
+
+/** What the student reads once the request reached Registro; it must outlive the refetch that remounts the form. */
+export function sentNotice(kind: SubmitKind): { title: string; body: string } {
+  if (kind === 'guardada') {
+    return {
+      title: 'Cambios guardados. Registro los va a revisar y vas a ver el estado acá.',
+      body: 'Registro ya tiene tu solicitud actualizada. Cuando la revise, el resultado aparece en esta página.',
+    }
+  }
+  return {
+    title: 'Solicitud enviada. Registro la va a revisar y vas a ver el estado acá.',
+    body: 'Tu solicitud llegó a Registro. No tenés que hacer nada más: cuando la revise, el resultado aparece en esta página.',
+  }
+}
+
+export interface ConfirmSubmitInput {
+  kind: SubmitKind
+  semester: number | null
+  groupLabel: string
+  /** One line per extra subject: "Anatomía (recursado) · T-02". */
+  extras: string[]
+  /** Formatted informative total. */
+  total: string
+}
+
+/** The summary the confirmation dialog shows before sending: what the student is about to send. */
+export function confirmSubmitSummary({ kind, semester, groupLabel, extras, total }: ConfirmSubmitInput) {
+  const sending = kind === 'enviada'
+  return {
+    title: sending ? 'Enviar solicitud' : 'Guardar cambios',
+    confirmLabel: sending ? 'Enviar solicitud' : 'Guardar cambios',
+    rows: [
+      { label: 'Semestre', value: semester === null ? '—' : String(semester) },
+      { label: 'Grupo', value: groupLabel },
+      { label: 'Materias extra', value: extras.length > 0 ? extras.join(', ') : 'Ninguna' },
+      { label: 'Total informativo', value: total },
+    ],
+    consequence: sending
+      ? 'Registro la revisa y el resultado aparece en esta página. El total es informativo: el cobro real lo define Registro.'
+      : 'Registro revisa de nuevo tu solicitud con estos cambios. El total es informativo: el cobro real lo define Registro.',
+  }
+}
