@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { api } from '@/api/client'
 import type { MigrationDocumentType, MigrationStatus } from '@/lib/migrationDocumentsState'
+import type { MigrationSubmission, StaffSubmission, SubmissionStatus } from '@/lib/migrationSubmissions'
 
 const root = '/admin/migration-documents'
 const key = ['migration-documents'] as const
@@ -76,4 +77,42 @@ export function useRemoveStudentDocument(studentId: number) {
       (await api.delete<MigrationStatus>(`${root}/students/${studentId}/documents/${typeId}`)).data,
     onSuccess: invalidate,
   })
+}
+
+// ── Files uploaded by students ───────────────────────────────────────────────
+
+export function useStaffSubmissions(filter: { status?: SubmissionStatus; studentId?: number } = {}) {
+  return useQuery({
+    queryKey: [...key, 'submissions', filter.status ?? 'all', filter.studentId ?? 'all'],
+    queryFn: async () =>
+      (await api.get<StaffSubmission[]>(`${root}/submissions`, {
+        params: { status: filter.status, student_id: filter.studentId },
+      })).data,
+  })
+}
+
+export function useReviewSubmission() {
+  const invalidate = useInvalidate()
+  return useMutation({
+    mutationFn: async (input: { id: number } & ({ action: 'approve'; expiresOn: string | null } | { action: 'reject'; reason: string })) =>
+      input.action === 'approve'
+        ? (await api.post<MigrationSubmission>(`${root}/submissions/${input.id}/approve`, { expires_on: input.expiresOn })).data
+        : (await api.post<MigrationSubmission>(`${root}/submissions/${input.id}/reject`, { reason: input.reason.trim() })).data,
+    onSuccess: invalidate,
+  })
+}
+
+/** The file needs the staff token, so it is fetched and opened from a temporary object URL. */
+export async function openStaffSubmissionFile(id: number, download = false, name = 'documento-migratorio'): Promise<void> {
+  const response = await api.get<Blob>(`${root}/submissions/${id}/file`, { responseType: 'blob' })
+  const url = URL.createObjectURL(response.data)
+  if (download) {
+    const link = document.createElement('a')
+    link.href = url
+    link.download = name
+    link.click()
+  } else {
+    window.open(url, '_blank', 'noopener')
+  }
+  window.setTimeout(() => URL.revokeObjectURL(url), 60_000)
 }

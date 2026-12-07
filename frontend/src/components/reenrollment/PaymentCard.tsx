@@ -7,45 +7,48 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Textarea } from '@/components/ui/textarea'
 import {
   formatImportTime,
   importRefusal,
   importSummary,
   lastImportLabel,
-  paymentConfigPayload,
-  plantillasText,
+  paymentPeriodLabel,
+  paymentPeriodPayload,
   type ReenrollmentWindow,
 } from '@/lib/reenrollmentState'
 import { apiErrorMessage } from '@/lib/userCredentials'
 
 function ConfigForm({ window }: { window: ReenrollmentWindow }) {
   const save = useSavePaymentConfig(window.id)
-  const [newPlantilla, setNewPlantilla] = useState(window.payment_config?.new_plantilla ?? '')
-  const [previous, setPrevious] = useState(plantillasText(window.payment_config?.previous_plantillas ?? []))
+  const [year, setYear] = useState(window.payment_config?.year?.toString() ?? '')
+  const [period, setPeriod] = useState(window.payment_config?.period?.toString() ?? '')
+  const payload = paymentPeriodPayload(year, period)
   return (
     <form
       className="grid gap-3 sm:grid-cols-2"
-      onSubmit={(event) => { event.preventDefault(); save.mutate(paymentConfigPayload(newPlantilla, previous)) }}
+      onSubmit={(event) => { event.preventDefault(); if (payload) save.mutate(payload) }}
     >
       <div>
-        <Label htmlFor="payment-new">Plantilla de la gestión nueva ({window.term_code})</Label>
-        <Input id="payment-new" value={newPlantilla} maxLength={80} placeholder="Nombre exacto de la plantilla en el reporte"
-          onChange={(event) => setNewPlantilla(event.target.value)} />
-        <p className="mt-1 text-xs text-muted-foreground">La cuota 1 de esta plantilla debe estar pagada.</p>
+        <Label htmlFor="payment-year">Año</Label>
+        <Input id="payment-year" value={year} inputMode="numeric" maxLength={4} placeholder="2026"
+          onChange={(event) => setYear(event.target.value)} />
       </div>
       <div>
-        <Label htmlFor="payment-previous">Plantillas de gestiones anteriores</Label>
-        <Textarea id="payment-previous" value={previous} rows={3} placeholder="Una por línea"
-          onChange={(event) => setPrevious(event.target.value)} />
-        <p className="mt-1 text-xs text-muted-foreground">Una cuota vencida en cualquiera de ellas cuenta como deuda.</p>
+        <Label htmlFor="payment-period">Periodo</Label>
+        <Input id="payment-period" value={period} inputMode="numeric" maxLength={1} placeholder="2"
+          onChange={(event) => setPeriod(event.target.value)} />
       </div>
+      <p className="text-xs text-muted-foreground sm:col-span-2">
+        Son las columnas «Año» y «Periodo» del reporte. Se completan solas con la gestión de la ventana; cambialas solo si
+        Finanzas numera distinto.
+      </p>
+      {!payload && <p role="alert" className="text-sm text-destructive sm:col-span-2">Indicá un año de 4 dígitos y un periodo del 1 al 9, o dejá ambos vacíos.</p>}
       <div className="flex items-center gap-3 sm:col-span-2">
-        <Button type="submit" disabled={save.isPending}>Guardar plantillas</Button>
-        {save.isSuccess && <span role="status" className="text-sm text-muted-foreground">Plantillas guardadas.</span>}
+        <Button type="submit" disabled={save.isPending || !payload}>Guardar período</Button>
+        {save.isSuccess && <span role="status" className="text-sm text-muted-foreground">Período guardado.</span>}
       </div>
       {save.isError && (
-        <Alert variant="error" role="alert" className="sm:col-span-2"><AlertTitle>{apiErrorMessage(save.error, 'No se pudieron guardar las plantillas.')}</AlertTitle></Alert>
+        <Alert variant="error" role="alert" className="sm:col-span-2"><AlertTitle>{apiErrorMessage(save.error, 'No se pudo guardar el período.')}</AlertTitle></Alert>
       )}
     </form>
   )
@@ -111,23 +114,24 @@ function ImportReport() {
   )
 }
 
-/** Payment control of the selected window: its plantillas, the report import and the latest imports. */
+/** Payment control of the selected window: its payment period, the report import and the latest imports. */
 export function PaymentCard({ window }: { window: ReenrollmentWindow }) {
   const imports = usePaymentImports()
   const latest = imports.data?.[0]?.imported_at ?? null
-  const configured = Boolean(window.payment_config?.new_plantilla)
+  const configured = window.payment_config?.year != null && window.payment_config?.period != null
   return (
     <Card>
       <CardHeader>
         <CardTitle className="text-base">Control de pagos de {window.term_code}</CardTitle>
         <CardDescription>
-          Una rematrícula solo se puede marcar como realizada con la cuota 1 de la plantilla nueva pagada y sin cuotas vencidas
-          en las plantillas anteriores. {lastImportLabel(latest)}.
+          Una rematrícula solo se puede marcar como realizada cuando el estudiante tiene pagada la Cuota 1 de cada plantilla
+          de {paymentPeriodLabel(window.payment_config)} en la que tiene cuotas (colegiatura, recursado y rotación) y no debe
+          cuotas vencidas de períodos anteriores. {lastImportLabel(latest)}.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-5">
         {!configured && (
-          <Alert variant="warning"><AlertTitle>Indicá la plantilla de la gestión nueva: sin ella no se puede completar ninguna rematrícula.</AlertTitle></Alert>
+          <Alert variant="warning"><AlertTitle>Indicá el período de pago: sin él no se puede completar ninguna rematrícula.</AlertTitle></Alert>
         )}
         <ConfigForm key={`${window.id}-${JSON.stringify(window.payment_config ?? null)}`} window={window} />
         <ImportReport />

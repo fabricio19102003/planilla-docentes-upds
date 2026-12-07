@@ -10,6 +10,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.database import Base
 from app.models.academic_management import AcademicGroup, AcademicSubject, TimestampedCatalog
 from app.models.academic_records import CurriculumSubject, Student
+from app.models.user import User
 
 
 class StudentAccount(TimestampedCatalog, Base):
@@ -37,6 +38,9 @@ class StudentAccount(TimestampedCatalog, Base):
 REQUEST_STATUSES = ("pendiente", "realizada", "observada", "anulada")
 OBSERVATION_REASONS = ("documentos_migracion", "pago_pendiente", "otro")
 ITEM_KINDS = ("recursado", "pendiente")
+EVENT_KINDS = (
+    "submitted", "resubmitted", "cancelled", "completed", "observed", "reopened", "assigned", "unassigned", "note",
+)
 
 
 class ReenrollmentWindow(TimestampedCatalog, Base):
@@ -53,9 +57,9 @@ class ReenrollmentWindow(TimestampedCatalog, Base):
     starts_on: Mapped[date] = mapped_column(Date, nullable=False)
     ends_on: Mapped[date] = mapped_column(Date, nullable=False)
     created_by: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
-    # Payment-portal plantillas the completion gate looks at: the new term's and the previous terms'.
-    new_plantilla: Mapped[Optional[str]] = mapped_column(String(80))
-    previous_plantillas: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list, server_default="[]")
+    # Payment-portal period ("Año", "Periodo") whose plantillas the completion gate looks at; filled from the term.
+    payment_year: Mapped[Optional[int]] = mapped_column(Integer)
+    payment_period: Mapped[Optional[int]] = mapped_column(Integer)
 
 
 class ReenrollmentWindowElective(TimestampedCatalog, Base):
@@ -107,17 +111,25 @@ class ReenrollmentRequest(TimestampedCatalog, Base):
     submitted_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
     handled_by: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     handled_at: Mapped[Optional[datetime]] = mapped_column(DateTime)
+    # Staff member responsible for the ticket; none until someone takes it.
+    assigned_to_id: Mapped[Optional[int]] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True
+    )
 
     student: Mapped[Student] = relationship()
+    assignee: Mapped[Optional[User]] = relationship(foreign_keys=[assigned_to_id])
     window: Mapped[ReenrollmentWindow] = relationship()
     main_group: Mapped["AcademicGroup"] = relationship()
     items: Mapped[list["ReenrollmentRequestItem"]] = relationship(
         back_populates="request", cascade="all, delete-orphan", order_by="ReenrollmentRequestItem.id"
     )
+    events: Mapped[list["ReenrollmentRequestEvent"]] = relationship(
+        back_populates="request", cascade="all, delete-orphan", order_by="ReenrollmentRequestEvent.id"
+    )
 
 
 class ReenrollmentRequestItem(Base):
-    """A recursado or pending subject of a request, with the group chosen for it."""
+    """A recursado or pending subject of a request; Registro assigns its group (none until then)."""
 
     __tablename__ = "reenrollment_request_items"
     __table_args__ = (
@@ -133,7 +145,37 @@ class ReenrollmentRequestItem(Base):
     subject_code: Mapped[str] = mapped_column(String(30), nullable=False)
     subject_name: Mapped[str] = mapped_column(String(200), nullable=False)
     semester: Mapped[int] = mapped_column(Integer, nullable=False)
-    group_id: Mapped[int] = mapped_column(ForeignKey("academic_groups.id", ondelete="RESTRICT"), nullable=False, index=True)
+    # Null until Registro assigns a group; only an assigned group holds a place.
+    group_id: Mapped[Optional[int]] = mapped_column(
+        ForeignKey("academic_groups.id", ondelete="RESTRICT"), nullable=True, index=True
+    )
 
     request: Mapped[ReenrollmentRequest] = relationship(back_populates="items")
-    group: Mapped["AcademicGroup"] = relationship()
+    group: Mapped[Optional["AcademicGroup"]] = relationship()
+
+
+class ReenrollmentRequestEvent(Base):
+    """One entry of a request's history: a student or staff action, or an internal note (never shown to the student)."""
+
+    __tablename__ = "reenrollment_request_events"
+    __table_args__ = (
+        CheckConstraint(
+            "kind IN ('submitted', 'resubmitted', 'cancelled', 'completed', 'observed', 'reopened', "
+            "'assigned', 'unassigned', 'note', 'scheduled')",
+            name="ck_reenrollment_event_kind",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    request_id: Mapped[int] = mapped_column(
+        ForeignKey("reenrollment_requests.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    kind: Mapped[str] = mapped_column(String(20), nullable=False)
+    actor_user_id: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    # Name at the time of the action, so the history survives renames and deleted users.
+    actor_name: Mapped[str] = mapped_column(String(200), nullable=False)
+    message: Mapped[Optional[str]] = mapped_column(Text)
+    details: Mapped[Optional[dict]] = mapped_column(JSON)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.utcnow)
+
+    request: Mapped[ReenrollmentRequest] = relationship(back_populates="events")

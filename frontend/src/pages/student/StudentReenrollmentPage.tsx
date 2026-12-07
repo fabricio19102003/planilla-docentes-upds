@@ -1,138 +1,151 @@
-import { CheckCircle2, Info, TriangleAlert } from 'lucide-react'
+import { Info } from 'lucide-react'
 import { useState } from 'react'
 
+import { useStudentMigrationSubmissions } from '@/api/hooks/useStudentMigrationSubmissions'
 import { useCancelReenrollment, useStudentMe, useStudentReenrollment, useSubmitReenrollment, type StudentReenrollment } from '@/api/hooks/useStudentPortal'
 import { ConfirmAlertDialog } from '@/components/shared/ConfirmAlertDialog'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { Eyebrow, PrintReceipt, Sheet, ThermalLoader } from '@/components/student'
 import { BlockedSubjects } from '@/components/student/reenrollment/BlockedSubjects'
+import { ExtraSubjects } from '@/components/student/reenrollment/ExtraSubjects'
 import { ReceiptDownload } from '@/components/student/reenrollment/ReceiptDownload'
-import { PaymentStatusCard } from '@/components/student/reenrollment/PaymentStatusCard'
+import { MigrationSubmissionCard } from '@/components/student/migration/MigrationSubmissionCard'
+import { EnablementTracker, RequestLockedNotice } from '@/components/student/reenrollment/EnablementTracker'
+import { NextActionPanel } from '@/components/student/reenrollment/NextActionPanel'
 import { GroupCards } from '@/components/student/reenrollment/GroupCards'
-import { RecursadoPicker } from '@/components/student/reenrollment/RecursadoPicker'
 import { RmSection } from '@/components/student/reenrollment/RmSection'
+import { SentNotice } from '@/components/student/reenrollment/SentNotice'
 import { StatusFlow, StatusPill } from '@/components/student/reenrollment/StatusFlow'
 import { SubjectChips } from '@/components/student/reenrollment/SubjectChips'
 import { SubmitBar } from '@/components/student/reenrollment/SubmitBar'
 import { SummarySheet } from '@/components/student/reenrollment/SummarySheet'
-import { canCancelRequest, chosenSummary, firstChoiceClash, requestFlow } from '@/components/student/reenrollment/reenrollment-view'
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { canCancelRequest, chosenSummary, confirmSubmitSummary, enablementSteps, firstChoiceClash, gatesLockRequest, requestFlow, submitKind, type SubmitKind } from '@/components/student/reenrollment/reenrollment-view'
+import { Alert, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
+import { useStudentT } from '@/i18n/student/useStudentLanguage'
 import { formatDateInBolivia } from '@/lib/boliviaDates'
 import { formatBs } from '@/lib/reenrollmentState'
-import { buildSubmission, estimateAmounts, submissionProblem, type GroupChoices } from '@/lib/studentPortalState'
+import { buildSubmission, estimateAmounts, offeredChoices, shiftLabel, submissionProblem } from '@/lib/studentPortalState'
 import { buildReceipt } from '@/lib/studentReceipt'
 import { apiErrorMessage } from '@/lib/userCredentials'
 import '@/styles/student/reenrollment.css'
 
-function initialChoices(view: StudentReenrollment): GroupChoices {
-  const choices: GroupChoices = {}
-  for (const subject of [...view.eligibility.recursado, ...view.eligibility.pending]) {
-    if (subject.code) choices[subject.code] = ''
-  }
-  for (const item of view.request?.items ?? []) choices[item.subject_code] = item.group.id
-  return choices
+interface FormProps {
+  view: StudentReenrollment
+  /** The mutation lives above the keyed Form: the refetch after a send remounts this component. */
+  submit: ReturnType<typeof useSubmitReenrollment>
+  onSend: (payload: ReturnType<typeof buildSubmission>, kind: SubmitKind) => void
 }
 
-function Form({ view }: { view: StudentReenrollment }) {
-  const submit = useSubmitReenrollment()
+function Form({ view, submit, onSend }: FormProps) {
+  const t = useStudentT()
+  const [confirming, setConfirming] = useState(false)
   const me = useStudentMe()
   const [mainGroup, setMainGroup] = useState<number | null>(view.request?.main_group.id ?? null)
-  const [choices, setChoices] = useState<GroupChoices>(() => initialChoices(view))
-  const setChoice = (code: string, group: number | '') => setChoices((current) => ({ ...current, [code]: group }))
   const { eligibility, request } = view
   const locked = !view.window?.is_open || request?.status === 'realizada'
+  // Registro adds every recursado and pendiente subject, so the receipt and the amounts count all of them.
   const receipt = buildReceipt({
-    eligibility, choices, termCode: view.window?.term_code, studentName: me.data?.full_name, documentNumber: me.data?.document_number,
-  })
-  const amounts = estimateAmounts(eligibility, choices)
-  const problem = submissionProblem(view, mainGroup)
-  const clash = locked ? null : firstChoiceClash(view.main_groups.find((group) => group.id === mainGroup), choices, view.groups_by_semester)
-  const hasRecursado = eligibility.recursado.length > 0
-  const hasPending = eligibility.pending.length > 0
-  const pendingStep = hasRecursado ? 3 : 2
-  const chipsStep = pendingStep + (hasPending ? 1 : 0)
+    eligibility, choices: offeredChoices(eligibility), termCode: view.window?.term_code, studentName: me.data?.full_name, documentNumber: me.data?.document_number,
+  }, t)
+  const amounts = estimateAmounts(eligibility)
+  const problem = submissionProblem(view, mainGroup, t)
+  // Only the main group's own blocks can clash here: the extra subjects get their group from Registro.
+  const clash = locked ? null : firstChoiceClash(view.main_groups.find((group) => group.id === mainGroup), {}, view.groups_by_semester, t)
+  const hasExtra = eligibility.recursado.length + eligibility.pending.length > 0
+  const chipsStep = hasExtra ? 3 : 2
   const blocked = eligibility.blocked ?? []
   const blockedStep = chipsStep + (eligibility.regular.length > 0 ? 1 : 0)
-  const chosenExtra = [...eligibility.recursado, ...eligibility.pending].filter((subject) => subject.code && choices[subject.code]).length
+  const mainOption = view.main_groups.find((group) => group.id === mainGroup)
+  const extraLines = [
+    ...eligibility.recursado.map((subject) => t('rm.extraLine.recursado', { name: subject.name })),
+    ...eligibility.pending.map((subject) => t('rm.extraLine.pendiente', { name: subject.name })),
+  ]
+  const kind = submitKind(request)
+  const extraCount = eligibility.recursado.length + eligibility.pending.length
 
   return (
     <form className="rm-form" onSubmit={(event) => {
       event.preventDefault()
-      if (mainGroup !== null) submit.mutate(buildSubmission(mainGroup, choices))
+      if (mainGroup !== null && !problem) setConfirming(true)
     }}>
       <div className="rm-grid">
         <div className="rm-main">
-          <RmSection fieldset step={1} id="rm-group" title={`Semestre ${eligibility.target_semester}: elegí tu grupo`}
-            description="Cursás las materias del semestre con este grupo." disabled={locked}>
+          <RmSection fieldset step={1} id="rm-group" title={t('rm.groupTitle', { n: eligibility.target_semester ?? '' })}
+            description={t('rm.groupDesc')} disabled={locked}>
             <GroupCards groups={view.main_groups} mainGroup={mainGroup} onChange={setMainGroup} disabled={locked} />
           </RmSection>
-          {hasRecursado && (
-            <RmSection step={2} id="rm-recursado" title="Materias para recursar" description="Elegí en qué grupo y turno las recursás.">
-              <RecursadoPicker kind="recursado" subjects={eligibility.recursado} groupsBySemester={view.groups_by_semester}
-                choices={choices} setChoice={setChoice} disabled={locked} />
-              <p className="rm-note"><Info aria-hidden="true" />Antes de que Registro complete tu rematrícula tenés que haber pagado el recursado en caja.</p>
-            </RmSection>
-          )}
-          {hasPending && (
-            <RmSection step={pendingStep} id="rm-pending" title="Materias pendientes"
-              description="Materias de semestres anteriores de las que te retiraste.">
-              <RecursadoPicker kind="pendiente" subjects={eligibility.pending} groupsBySemester={view.groups_by_semester}
-                choices={choices} setChoice={setChoice} disabled={locked} />
-              <p className="rm-note"><Info aria-hidden="true" />No tienen costo de recursado.</p>
+          {hasExtra && (
+            <RmSection step={2} id="rm-extra" title={t('rm.extraTitle')}
+              description={t('rm.extraDesc')}>
+              <ExtraSubjects recursado={eligibility.recursado} pending={eligibility.pending} items={request?.items ?? []} />
+              {eligibility.recursado.length > 0 && (
+                <p className="rm-note"><Info aria-hidden="true" />{t('rm.noteRecursado')}</p>
+              )}
+              {eligibility.pending.length > 0 && <p className="rm-note"><Info aria-hidden="true" />{t('rm.notePending')}</p>}
             </RmSection>
           )}
           {eligibility.regular.length > 0 && (
-            <RmSection step={chipsStep} id="rm-regular" title={`Materias del semestre (${eligibility.regular.length})`}
-              description="Van incluidas con tu grupo. Pasá el cursor o tocá una para ver el detalle.">
+            <RmSection step={chipsStep} id="rm-regular" title={t('rm.regularTitle', { n: eligibility.regular.length })}
+              description={t('rm.regularDesc')}>
               <SubjectChips subjects={eligibility.regular} />
             </RmSection>
           )}
           {blocked.length > 0 && (
-            <RmSection step={blockedStep} id="rm-blocked" title={`Materias bloqueadas (${blocked.length})`}
-              description="No podés cursarlas todavía: te falta aprobar sus requisitos.">
+            <RmSection step={blockedStep} id="rm-blocked" title={t('rm.blockedTitle', { n: blocked.length })}
+              description={t('rm.blockedDesc')}>
               <BlockedSubjects subjects={blocked} />
             </RmSection>
           )}
         </div>
-        <aside className="rm-side" aria-label="Resumen de montos">
-          <SummarySheet title="Resumen de montos (informativo)" limitNote={receipt.limitNote} amounts={amounts} eligibility={eligibility}>
+        <aside className="rm-side" aria-label={t('sum.aside')}>
+          <SummarySheet title={t('sum.title')} limitNote={receipt.limitNote} amounts={amounts} eligibility={eligibility}>
             <PrintReceipt className="mx-auto" title={receipt.title} subtitle={receipt.subtitle} items={receipt.items} total={receipt.total} notes={receipt.notes} />
           </SummarySheet>
         </aside>
       </div>
 
       {clash && <Alert variant="error" role="alert"><AlertTitle>{clash}</AlertTitle></Alert>}
-      {submit.isError && <Alert variant="error" role="alert"><AlertTitle>{apiErrorMessage(submit.error, 'No se pudo enviar tu solicitud.')}</AlertTitle></Alert>}
-      {submit.isSuccess && (
-        <Alert variant="success" role="status">
-          <CheckCircle2 aria-hidden="true" /><AlertTitle>Solicitud enviada. Registro la va a revisar y vas a ver el estado acá.</AlertTitle>
-        </Alert>
-      )}
+      {submit.isError && <Alert variant="error" role="alert"><AlertTitle>{apiErrorMessage(submit.error, t('rm.sendError'))}</AlertTitle></Alert>}
       {submit.isPending && (
         // R3 as a panel: centered over the page, above the bottom bar, while the request is on its way.
         <div className="rm-sending">
           <Sheet depth={3} padding="md" className="rm-sending-card">
-            <ThermalLoader label="Enviando tu solicitud a Registro…" />
+            <ThermalLoader label={t('rm.sending')} />
             <div className="rm-sending-text" aria-hidden="true">
-              <p>Enviando tu solicitud a Registro…</p>
-              <p>No cerrés esta pantalla. Tu solicitud queda guardada cuando Registro la confirme.</p>
+              <p>{t('rm.sending')}</p>
+              <p>{t('rm.sendingNote')}</p>
             </div>
           </Sheet>
         </div>
       )}
       {!locked && (
-        <SubmitBar state={request ? `Solicitud ${requestFlow(request.status).label.toLowerCase()}` : 'Solicitud nueva'}
-          summary={chosenSummary(view.main_groups.find((group) => group.id === mainGroup), chosenExtra)}
+        <SubmitBar state={request ? t('sbar.request', { status: requestFlow(request.status, t).label.toLowerCase() }) : t('sbar.new')}
+          summary={chosenSummary(view.main_groups.find((group) => group.id === mainGroup), extraCount, t)}
           total={formatBs(amounts.cuotasTotal + amounts.recursadoTotal)} problem={problem ?? clash} loading={submit.isPending}
-          label={request && request.status !== 'anulada' ? 'Guardar cambios' : 'Enviar solicitud'} />
+          label={t(request && request.status !== 'anulada' ? 'confirm.save' : 'confirm.send')} />
       )}
+      <ConfirmAlertDialog
+        summary={confirming ? confirmSubmitSummary({
+          kind, semester: eligibility.target_semester,
+          groupLabel: mainOption ? `${mainOption.code} · ${shiftLabel(mainOption.shift, t)}` : t('chosen.none'),
+          extras: extraLines, total: formatBs(amounts.cuotasTotal + amounts.recursadoTotal),
+        }, t) : null}
+        description={t('rm.confirmDesc')}
+        cancelLabel={t('rm.back')}
+        onConfirm={() => {
+          setConfirming(false)
+          if (mainGroup !== null) onSend(buildSubmission(mainGroup), kind)
+        }}
+        onCancel={() => setConfirming(false)}
+      />
     </form>
   )
 }
 
 export function StudentReenrollmentPage() {
+  const t = useStudentT()
   const view = useStudentReenrollment()
   const window = view.data?.window
   const request = view.data?.request
@@ -141,14 +154,14 @@ export function StudentReenrollmentPage() {
   return (
     <>
       <PageHeader as="h1" className="rm-head"
-        breadcrumb={semester != null ? <Eyebrow>Semestre {semester}</Eyebrow> : undefined}
-        title={`Rematrícula${window ? ` ${window.term_code}` : ''}`}
-        description={window ? `Abierta del ${formatDateInBolivia(window.starts_on)} al ${formatDateInBolivia(window.ends_on)}.` : 'Elegí tu grupo y las materias que vas a cursar el próximo período.'}
+        breadcrumb={semester != null ? <Eyebrow>{t('home.chip.semester', { n: semester })}</Eyebrow> : undefined}
+        title={window ? t('home.poster.title', { term: window.term_code }) : t('home.poster.titlePlain')}
+        description={window ? t('rm.window', { from: formatDateInBolivia(window.starts_on), to: formatDateInBolivia(window.ends_on) }) : t('rm.windowNone')}
         actions={request && <StatusPill request={request} />}
       />
-      {view.isError && <Alert variant="error" role="alert"><AlertTitle>No se pudo cargar la rematrícula.</AlertTitle></Alert>}
+      {view.isError && <Alert variant="error" role="alert"><AlertTitle>{t('rm.loadError')}</AlertTitle></Alert>}
       {!view.isError && !view.data && (
-        <div role="status" aria-label="Cargando rematrícula" className="rm-skeleton">
+        <div role="status" aria-label={t('rm.loading')} className="rm-skeleton">
           <Skeleton className="h-28 w-full rounded-2xl" />
           <div className="rm-skeleton-grid">
             <Skeleton className="h-36 rounded-2xl" />
@@ -163,6 +176,7 @@ export function StudentReenrollmentPage() {
 }
 
 function CancelRequest({ view }: { view: StudentReenrollment }) {
+  const t = useStudentT()
   const cancel = useCancelReenrollment()
   const [confirming, setConfirming] = useState(false)
   const { request, window } = view
@@ -171,22 +185,23 @@ function CancelRequest({ view }: { view: StudentReenrollment }) {
     <>
       {canCancelRequest(request.status, window?.is_open ?? false) && (
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className="text-sm text-muted-foreground">¿Ya no vas a rematricularte? Anulá tu solicitud y liberás tus cupos.</p>
-          <Button type="button" variant="outline" onClick={() => { cancel.reset(); setConfirming(true) }}>Anular solicitud</Button>
+          <p className="text-sm text-muted-foreground">{t('rm.cancelAsk')}</p>
+          <Button type="button" variant="outline" onClick={() => { cancel.reset(); setConfirming(true) }}>{t('rm.cancelButton')}</Button>
         </div>
       )}
-      {cancel.isError && <Alert variant="error" role="alert"><AlertTitle>{apiErrorMessage(cancel.error, 'No se pudo anular tu solicitud.')}</AlertTitle></Alert>}
+      {cancel.isError && <Alert variant="error" role="alert"><AlertTitle>{apiErrorMessage(cancel.error, t('rm.cancelError'))}</AlertTitle></Alert>}
       <ConfirmAlertDialog
         summary={confirming ? {
-          title: 'Anular solicitud', confirmLabel: 'Anular solicitud', tone: 'destructive',
+          title: t('rm.cancelButton'), confirmLabel: t('rm.cancelButton'), tone: 'destructive',
           rows: [
-            { label: 'Período', value: request.term_code },
-            { label: 'Grupo', value: request.main_group.code },
+            { label: t('rm.cancelPeriod'), value: request.term_code },
+            { label: t('confirm.group'), value: request.main_group.code },
           ],
-          consequence: 'Liberás tus cupos. Mientras la rematrícula siga abierta podés enviar la solicitud de nuevo, si hay lugar.',
+          consequence: t('rm.cancelConsequence'),
         } : null}
         pending={cancel.isPending}
-        cancelLabel="Volver"
+        description={t('dlg.review')}
+        cancelLabel={t('rm.back')}
         onConfirm={() => cancel.mutate(undefined, { onSettled: () => setConfirming(false) })}
         onCancel={() => setConfirming(false)}
       />
@@ -195,31 +210,35 @@ function CancelRequest({ view }: { view: StudentReenrollment }) {
 }
 
 function ReenrollmentContent({ view }: { view: StudentReenrollment }) {
-  const { window, request, eligibility, payment } = view
+  const t = useStudentT()
+  const { window, request, eligibility, payment, gates } = view
+  const submit = useSubmitReenrollment()
+  const [sent, setSent] = useState<SubmitKind | null>(null)
+  const send = (payload: ReturnType<typeof buildSubmission>, kind: SubmitKind) => {
+    setSent(null)
+    submit.mutate(payload, { onSuccess: () => setSent(kind) })
+  }
+  const submissions = useStudentMigrationSubmissions(gates.is_foreign)
+  const enablement = enablementSteps(view, submissions.data?.items, t)
+  const gateLocked = gatesLockRequest(enablement, { window, request })
+  const requestStep = enablement.steps.at(-1)
   return (
     <>
-      {!window && <Alert variant="info"><AlertTitle>Todavía no hay una rematrícula programada.</AlertTitle></Alert>}
-      {window && !window.is_open && <Alert variant="info"><AlertTitle>La rematrícula no está abierta en este momento.</AlertTitle></Alert>}
+      {window && <EnablementTracker enablement={enablement} payment={payment} />}
+      {!window && gates.is_foreign && <MigrationSubmissionCard />}
+      {/* While a step is missing the tracker says what to do; the panel would repeat it. */}
+      {!gateLocked && (
+        <NextActionPanel window={window} windowEnds={window ? formatDateInBolivia(window.ends_on) : undefined} request={request}
+          paymentStatus={payment?.status} paymentReasons={payment?.reasons} />
+      )}
+      {sent && (!request || request.status === 'pendiente') && <SentNotice kind={sent} onDismiss={() => setSent(null)} />}
       {request && <StatusFlow request={request} window={window} />}
-      {window && payment && <PaymentStatusCard payment={payment} />}
       {request && <ReceiptDownload />}
       <CancelRequest view={view} />
-      {request?.status === 'anulada' && (
-        <Alert variant="info"><AlertTitle>Anulaste tu solicitud.{window?.is_open ? ' Podés enviarla de nuevo cuando quieras.' : ''}</AlertTitle></Alert>
-      )}
-      {request?.status === 'realizada' && (
-        <Alert variant="success"><AlertTitle>Tu rematrícula fue realizada por Registro.</AlertTitle></Alert>
-      )}
-      {request?.status === 'observada' && (
-        <Alert variant="error" role="alert" className="rm-observation">
-          <TriangleAlert aria-hidden="true" />
-          <AlertTitle>Observación de Registro: {request.observation_label}</AlertTitle>
-          <AlertDescription>{request.observation_message} Cuando lo resuelvas, guardá tu solicitud de nuevo.</AlertDescription>
-        </Alert>
-      )}
       {eligibility.target_semester === null
-        ? <Alert variant="warning"><AlertTitle>No encontramos tu historial académico; acercate a Registro.</AlertTitle></Alert>
-        : window && <Form key={request?.submitted_at ?? 'new'} view={view} />}
+        ? <Alert variant="warning"><AlertTitle>{t('sub.noHistory')}</AlertTitle></Alert>
+        : gateLocked && requestStep ? <RequestLockedNotice step={requestStep} />
+        : window && <Form key={request?.submitted_at ?? 'new'} view={view} submit={submit} onSend={send} />}
     </>
   )
 }

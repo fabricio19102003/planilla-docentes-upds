@@ -10,8 +10,9 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.models.academic_records import Student
-from app.models.migration_documents import MigrationDocumentType, StudentMigrationDocument
+from app.models.migration_documents import MigrationDocumentType, StudentMigrationDocument, StudentMigrationSubmission
 from app.models.user import User
+from app.services import migration_submissions
 
 MAX_NAME = 120
 NAME_REQUIRED = "El nombre del documento es obligatorio"
@@ -25,6 +26,8 @@ NOT_FOREIGN = "El estudiante no es extranjero"
 EXPIRY_REQUIRED = "La fecha de vencimiento es obligatoria para este documento"
 NOT_RECORDED = "El estudiante no tiene ese documento registrado"
 BLOCKED_PREFIX = "Documentos migratorios pendientes: "
+SUBMISSION_PENDING = ("Documento migratorio pendiente: sube tu documento migratorio y espera la aprobación de "
+                      "Registro")
 
 
 # ── Catalog ──────────────────────────────────────────────────────────────────
@@ -132,31 +135,52 @@ def _document_state(doc_type: MigrationDocumentType, document: Optional[StudentM
 
 
 def _build_status(student: Student, active_types: list[MigrationDocumentType],
-                  documents: dict[int, StudentMigrationDocument], today: date) -> dict[str, Any]:
+                  documents: dict[int, StudentMigrationDocument], today: date,
+                  submissions: Optional[list[StudentMigrationSubmission]] = None) -> dict[str, Any]:
     if not student.is_foreign:
-        return {"applies": False, "regularizado": True, "missing": [], "expired": [], "documents": []}
+        return {"applies": False, "regularizado": True, "missing": [], "expired": [], "documents": [],
+                "submissions": [], "cleared_by": None}
+    submissions = submissions or []
     rows = [_document_state(t, documents.get(t.id), today) for t in active_types]
+    # Legacy rule: every active staff-recorded type present and unexpired (needs at least one type configured).
+    legacy_ok = bool(rows) and all(row["state"] == "present" for row in rows)
+    submission_ok = any(item.status == "aprobado" and (item.expires_on is None or item.expires_on >= today)
+                        for item in submissions)
     return {
         "applies": True,
-        "regularizado": all(row["state"] == "present" for row in rows),
+        "regularizado": submission_ok or legacy_ok,
+        "cleared_by": "submission" if submission_ok else "legacy" if legacy_ok else None,
         "missing": [row["name"] for row in rows if row["state"] == "missing"],
         "expired": [{"name": row["name"], "expires_on": row["expires_on"]} for row in rows if row["state"] == "expired"],
         "documents": rows,
+        "submissions": [submission_payload(item) for item in submissions],
     }
 
 
+def submission_payload(item: StudentMigrationSubmission) -> dict[str, Any]:
+    return migration_submissions.payload(item)
+
+
 def statuses(db: Session, students: Iterable[Student], today: date) -> dict[int, dict[str, Any]]:
-    """Status of several students with one query for the list and one for their documents."""
+    """Status of several students with one query for the list and one each for their documents and uploads."""
     students = list(students)
     foreign_ids = [s.id for s in students if s.is_foreign]
     active_types = [t for t in _ordered_types(db) if t.active] if foreign_ids else []
     by_student: dict[int, dict[int, StudentMigrationDocument]] = {}
-    if foreign_ids and active_types:
-        for document in (
-            db.query(StudentMigrationDocument).filter(StudentMigrationDocument.student_id.in_(foreign_ids))
+    submissions: dict[int, list[StudentMigrationSubmission]] = {}
+    if foreign_ids:
+        if active_types:
+            for document in (
+                db.query(StudentMigrationDocument).filter(StudentMigrationDocument.student_id.in_(foreign_ids))
+            ):
+                by_student.setdefault(document.student_id, {})[document.document_type_id] = document
+        for item in (
+            db.query(StudentMigrationSubmission).filter(StudentMigrationSubmission.student_id.in_(foreign_ids))
+            .order_by(StudentMigrationSubmission.created_at.desc(), StudentMigrationSubmission.id.desc())
         ):
-            by_student.setdefault(document.student_id, {})[document.document_type_id] = document
-    return {s.id: _build_status(s, active_types, by_student.get(s.id, {}), today) for s in students}
+            submissions.setdefault(item.student_id, []).append(item)
+    return {s.id: _build_status(s, active_types, by_student.get(s.id, {}), today, submissions.get(s.id))
+            for s in students}
 
 
 def status(db: Session, student: Student, today: date) -> dict[str, Any]:
@@ -175,7 +199,8 @@ def pending_labels(result: dict[str, Any]) -> list[str]:
 
 
 def blocked_detail(result: dict[str, Any]) -> str:
-    return BLOCKED_PREFIX + ", ".join(pending_labels(result))
+    labels = pending_labels(result)
+    return BLOCKED_PREFIX + ", ".join(labels) if labels else SUBMISSION_PENDING
 
 
 # ── Student documents ────────────────────────────────────────────────────────

@@ -2,6 +2,7 @@ import { useRef, useState, type CSSProperties, type KeyboardEvent } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import type { LucideIcon } from 'lucide-react'
 
+import { useStudentT } from '@/i18n/student/useStudentLanguage'
 import { cn } from '@/lib/utils'
 import { nextRovingIndex, notchPosition, pickActiveIndex } from './student-helpers'
 
@@ -27,8 +28,9 @@ interface NotchTabBarProps {
 }
 
 /** R1 · Bottom tab bar with notch: the active tab rises into a bubble and the bar is cut beneath it. */
-export function NotchTabBar({ items, label = 'Navegación', size = 16, speed = 1, fixed = true, className }: NotchTabBarProps) {
+export function NotchTabBar({ items, label, size = 16, speed = 1, fixed = true, className }: NotchTabBarProps) {
   const { pathname } = useLocation()
+  const t = useStudentT()
   const activeIndex = pickActiveIndex(items, pathname)
   const [roving, setRoving] = useState({ base: activeIndex, index: activeIndex })
   // The tab that holds the tab stop follows the route; arrow keys move it until the route changes.
@@ -53,7 +55,7 @@ export function NotchTabBar({ items, label = 'Navegación', size = 16, speed = 1
 
   return (
     <div className={cn('sp-notch-dock', fixed && 'sp-notch-dock--fixed', className)}>
-      <nav className="sp-notch" aria-label={label} data-active={activeIndex === -1 ? 'none' : undefined} style={style} onKeyDown={onKeyDown}>
+      <nav className="sp-notch" aria-label={label ?? t('nav.label')} data-active={activeIndex === -1 ? 'none' : undefined} style={style} onKeyDown={onKeyDown}>
         <div className="sp-notch-shade" aria-hidden="true">
           <div className="sp-notch-bar" />
         </div>

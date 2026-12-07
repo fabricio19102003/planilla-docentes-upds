@@ -18,9 +18,17 @@ const VARIANT_CLASS = {
   brand: 'border-brand-foreground/30 bg-brand-foreground/10 text-brand-foreground hover:bg-brand-foreground/20 hover:text-brand-foreground',
 } as const
 
-export function ThemeToggle({ variant = 'default', className }: { variant?: keyof typeof VARIANT_CLASS; className?: string }) {
+/** Visible texts; the staff portal uses the Spanish defaults, the student portal passes its translation. */
+export type ThemeToggleLabels = { title: string; group: string } & Record<ThemePreference, string>
+
+const DEFAULT_LABELS: ThemeToggleLabels = { title: 'Tema', group: 'Tema de la interfaz', light: 'Claro', dark: 'Oscuro', system: 'Sistema' }
+
+export function ThemeToggle({ variant = 'default', className, labels = DEFAULT_LABELS }: {
+  variant?: keyof typeof VARIANT_CLASS; className?: string; labels?: ThemeToggleLabels
+}) {
   const { preference, setPreference } = useTheme()
-  const current = OPTIONS.find((option) => option.value === preference) ?? OPTIONS[2]
+  const options = OPTIONS.map((option) => ({ ...option, label: labels[option.value] }))
+  const current = options.find((option) => option.value === preference) ?? options[2]
   const CurrentIcon = current.Icon
 
   return (
@@ -31,8 +39,8 @@ export function ThemeToggle({ variant = 'default', className }: { variant?: keyo
             type="button"
             variant={variant === 'brand' ? 'outline' : 'ghost'}
             size="icon"
-            aria-label={`Tema: ${current.label}`}
-            title={`Tema: ${current.label}`}
+            aria-label={`${labels.title}: ${current.label}`}
+            title={`${labels.title}: ${current.label}`}
             className={cn(VARIANT_CLASS[variant], className)}
           />
         }
@@ -41,12 +49,12 @@ export function ThemeToggle({ variant = 'default', className }: { variant?: keyo
       </MenuTrigger>
       <MenuPopup align="end" className="min-w-40">
         <MenuRadioGroup
-          aria-label="Tema de la interfaz"
+          aria-label={labels.group}
           value={preference}
           onValueChange={(next) => setPreference(next as ThemePreference)}
         >
-          {OPTIONS.map(({ value, label, Icon }) => (
-            <MenuRadioItem key={value} value={value} aria-label={`Tema: ${label}`}>
+          {options.map(({ value, label, Icon }) => (
+            <MenuRadioItem key={value} value={value} aria-label={`${labels.title}: ${label}`}>
               <span className="flex items-center gap-2"><Icon aria-hidden="true" />{label}</span>
             </MenuRadioItem>
           ))}

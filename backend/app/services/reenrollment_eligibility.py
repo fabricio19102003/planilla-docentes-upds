@@ -36,7 +36,7 @@ SCHOLARSHIPS = (  # (category, label, average must exceed, fee per cuota)
 NO_SCHOLARSHIP = ("sin_beca", "Sin beca", None, 1600)
 
 
-def _plan(db: Session, student: Student) -> CurriculumPlan:
+def plan_for(db: Session, student: Student) -> CurriculumPlan:
     if student.curriculum_plan_id:
         return db.get(CurriculumPlan, student.curriculum_plan_id)
     return academic_records_service.load_default_curriculum(db)
@@ -56,10 +56,29 @@ def _item(slot: CurriculumSubject, elective: Optional[AcademicSubject] = None) -
     }
 
 
+def graded_average(records: list[StudentSubjectRecord]) -> Optional[float]:
+    """Average of the final grades (``aprobado``/``reprobado``); the scholarship and the history share it."""
+    grades = [record.grade for record in records if record.status in ("aprobado", "reprobado") and record.grade is not None]
+    return round(sum(grades) / len(grades), 2) if grades else None
+
+
+def semester_by_code(plan: CurriculumPlan) -> dict[str, int]:
+    return {slot.subject.code: slot.semester for slot in plan.subjects if slot.subject}
+
+
+def studied_semester(term_records: list[StudentSubjectRecord], semester_of: dict[str, int]) -> Optional[int]:
+    """The curriculum semester with the most distinct subjects among a term's records, ties to the higher."""
+    per_semester: dict[int, set[str]] = {}
+    for record in term_records:
+        semester = semester_of.get(_code(record))
+        if semester is not None:
+            per_semester.setdefault(semester, set()).add(_code(record))
+    return max(per_semester, key=lambda s: (len(per_semester[s]), s)) if per_semester else None
+
+
 def _scholarship(records: list[StudentSubjectRecord], graded: list[StudentSubjectRecord]) -> dict[str, Any]:
     never_failed = all(record.status != "reprobado" for record in records)
-    grades = [record.grade for record in graded if record.status in ("aprobado", "reprobado") and record.grade is not None]
-    average = round(sum(grades) / len(grades), 2) if grades else None
+    average = graded_average(graded)
     category, label, _, cuota = NO_SCHOLARSHIP
     if never_failed and average is not None:
         for option in SCHOLARSHIPS:
@@ -80,9 +99,9 @@ def evaluate(db: Session, student: Student, window: Optional[ReenrollmentWindow]
         .filter(StudentSubjectRecord.student_id == student.id)
         .all()
     )
-    plan = _plan(db, student)
+    plan = plan_for(db, student)
     slots = sorted(plan.subjects, key=lambda slot: (slot.semester, slot.position))
-    semester_of = {slot.subject.code: slot.semester for slot in slots if slot.subject}
+    semester_of = semester_by_code(plan)
 
     regular_terms = sorted({r.term for r in records if r.term.kind in REGULAR_KINDS}, key=term_sort_key)
     last_term = regular_terms[-1] if regular_terms else None
@@ -91,15 +110,10 @@ def evaluate(db: Session, student: Student, window: Optional[ReenrollmentWindow]
     )]
     graded_term = graded_terms[-1] if graded_terms else None
 
-    primary: Optional[int] = None
-    if last_term is not None:
-        per_semester: dict[int, set[str]] = {}
-        for record in records:
-            semester = semester_of.get(_code(record))
-            if record.term_id == last_term.id and semester is not None:
-                per_semester.setdefault(semester, set()).add(_code(record))
-        if per_semester:
-            primary = max(per_semester, key=lambda s: (len(per_semester[s]), s))
+    primary = (
+        studied_semester([r for r in records if r.term_id == last_term.id], semester_of)
+        if last_term is not None else None
+    )
     target = min(primary + 1, plan.total_semesters) if primary is not None else None
 
     statuses: dict[str, set[str]] = {}

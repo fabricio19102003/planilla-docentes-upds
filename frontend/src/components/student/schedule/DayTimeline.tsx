@@ -3,27 +3,29 @@ import type { CSSProperties } from 'react'
 
 import { InfoTip, Sheet } from '@/components/student'
 import { Badge } from '@/components/ui/badge'
+import { useStudentT } from '@/i18n/student/useStudentLanguage'
 import { buildDayTimeline, clockLabel, type DayBlock } from '@/lib/studentDayTimeline'
 import { boliviaClock, countdownLabel, type TodayClass } from '@/lib/studentHomeState'
-import { activityLabel, sourceBadge, teacherLabel, timeRange, type ScheduleEntry } from '@/lib/studentScheduleState'
+import { timeRange, type ScheduleEntry } from '@/lib/studentScheduleState'
+import { activityName, sourceLabel, teacherName } from '../student-labels'
 import '@/styles/student/schedule.css'
 
-const NOW_STATE_NOTE = {
-  before: 'Todavía no empezaron tus clases de hoy.',
-  after: 'Ya terminaron tus clases de hoy.',
-} as const
+const NOW_STATE_NOTE = { before: 'day.before', after: 'today.done' } as const
 
 function BlockBadge({ block, current }: { block: DayBlock<ScheduleEntry>; current: TodayClass | null }) {
+  const t = useStudentT()
   if (current?.entry === block.entry) {
-    return <Badge variant={current.state === 'in_progress' ? 'success' : 'info'} className="sp-day-badge">{countdownLabel(current)}</Badge>
+    return <Badge variant={current.state === 'in_progress' ? 'success' : 'info'} className="sp-day-badge">{countdownLabel(current, t)}</Badge>
   }
-  if (block.status === 'done') return <Badge variant="outline" className="sp-day-badge"><Check aria-hidden="true" />Finalizada</Badge>
+  if (block.status === 'done') return <Badge variant="outline" className="sp-day-badge"><Check aria-hidden="true" />{t('day.done')}</Badge>
   return null
 }
 
 function ClassBlock({ block, current }: { block: DayBlock<ScheduleEntry>; current: TodayClass | null }) {
+  const t = useStudentT()
   const { entry } = block
-  const source = sourceBadge(entry.source)
+  const source = sourceLabel(entry.source, t)
+  const teacher = teacherName(entry.teacher_name, t)
   const style = { '--sp-top': `${block.top}px`, '--sp-h': `${block.height}px`, '--sp-lane': block.lane, '--sp-lanes': block.lanes } as CSSProperties
   return (
     <li
@@ -39,15 +41,15 @@ function ClassBlock({ block, current }: { block: DayBlock<ScheduleEntry>; curren
       </p>
       <h3 className="sp-day-title">{entry.subject_name}</h3>
       <p className="sp-day-sub">
-        {entry.subject_code} · Grupo {entry.group_code} · {activityLabel(entry.activity_type)}
+        {t('day.sub', { code: entry.subject_code, group: entry.group_code, activity: activityName(entry.activity_type, t) })}
         {source && <Badge variant={source.variant} className="sp-day-badge">{source.label}</Badge>}
       </p>
       <p className="sp-day-meta">
-        <InfoTip content={`${entry.classroom.name} (código ${entry.classroom.code}).`} label={`Aula: ${entry.classroom.name}`}>
+        <InfoTip content={t('day.classroom', { name: entry.classroom.name, code: entry.classroom.code })} label={t('day.classroomLabel', { name: entry.classroom.name })}>
           <button type="button" className="sp-day-chip"><MapPin aria-hidden="true" />{entry.classroom.name}</button>
         </InfoTip>
-        <InfoTip content={`Docente: ${teacherLabel(entry.teacher_name)}.`} label={`Docente: ${teacherLabel(entry.teacher_name)}`}>
-          <button type="button" className="sp-day-chip"><User aria-hidden="true" />{teacherLabel(entry.teacher_name)}</button>
+        <InfoTip content={t('day.teacher', { name: teacher })} label={t('day.teacherLabel', { name: teacher })}>
+          <button type="button" className="sp-day-chip"><User aria-hidden="true" />{teacher}</button>
         </InfoTip>
       </p>
     </li>
@@ -66,16 +68,17 @@ interface DayTimelineProps {
 
 /** The Horario "Hoy" sheet: an hourly axis, one block per class placed by time and colored by subject, and a "now" line. */
 export function DayTimeline({ label, entries, now, current }: DayTimelineProps) {
+  const t = useStudentT()
   const timeline = buildDayTimeline(entries, boliviaClock(now).minutes)
   if (!timeline) return null
   const { blocks, ticks, now: position } = timeline
-  const note = position && position.state !== 'within' ? NOW_STATE_NOTE[position.state] : null
+  const note = position && position.state !== 'within' ? t(NOW_STATE_NOTE[position.state]) : null
   return (
     <Sheet as="section" depth={2} padding="none" className="sp-day-sheet">
       <header className="sp-day-head">
         <h2 className="sp-title-2">{label}</h2>
         <p className="sp-day-summary">
-          {blocks.length} {blocks.length === 1 ? 'clase' : 'clases'} · de {clockLabel(timeline.startMinutes)} a {clockLabel(timeline.endMinutes)}
+          {t(blocks.length === 1 ? 'day.summary.one' : 'day.summary.other', { n: blocks.length, from: clockLabel(timeline.startMinutes), to: clockLabel(timeline.endMinutes) })}
           {note && <span className="sp-day-note">{note}</span>}
         </p>
       </header>
@@ -92,7 +95,7 @@ export function DayTimeline({ label, entries, now, current }: DayTimelineProps) 
         </ol>
         {position?.top != null && (
           <div aria-hidden="true" className="sp-day-now" style={{ '--sp-top': `${position.top}px` } as CSSProperties}>
-            <span>Ahora {position.label}</span>
+            <span>{t('day.now', { label: position.label })}</span>
           </div>
         )}
       </div>

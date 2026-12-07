@@ -88,6 +88,12 @@
   font-weight: 600;
 }
 
+.rm-sent { position: relative; scroll-margin-block: 6rem; }
+.rm-sent:focus { outline: none; }
+.rm-sent .rm-sent-close { position: absolute; top: 0.5rem; right: 0.5rem; min-height: 2.75rem; min-width: 2.75rem; }
+.rm-next [data-slot='alert-title'] { font-weight: 800; }
+.rm-next-list { margin: 0.25rem 0 0; padding-left: 1.25rem; list-style: disc; }
+
 .rm-observation [data-slot='alert-title'] { font-size: 1.125rem; font-weight: 900; letter-spacing: -0.02em; }
 
 @media (min-width: 40rem) {
@@ -325,6 +331,26 @@
 .rm-switch[aria-checked='true']:not(:disabled):active .rm-switch-track::after { transform: translateX(1.125rem); }
 
 .rm-rec-pick { display: grid; gap: 0.5rem; }
+
+/* Recursado / pendiente subjects scheduled by Registro: read-only list ---- */
+.rm-extra { display: grid; gap: 1rem; }
+.rm-extra-intro { font-size: 1rem; font-weight: 600; line-height: 1.5; color: var(--sp-ink-2); }
+.rm-extra-title { font-size: 0.75rem; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; color: var(--sp-ink-2); }
+.rm-rec-sched {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  color: var(--sp-ink-2);
+  overflow-wrap: anywhere;
+}
+.rm-rec-sched svg { flex: none; width: 1.125rem; height: 1.125rem; margin-top: 0.125rem; color: var(--sp-violet-text); }
+
+/* Payment guide and paid amounts ------------------------------------------ */
+.rm-pay-guide { font-size: 0.875rem; line-height: 1.5; color: var(--sp-ink-2); }
+.rm-pay-guide a { font-weight: 800; color: var(--sp-violet-text); text-decoration: underline; text-underline-offset: 3px; }
+.rm-pay-guide a:focus-visible { outline: 3px solid var(--student-accent-ring); outline-offset: 2px; border-radius: 0.25rem; }
 .rm-label { font-size: 0.75rem; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; color: var(--sp-ink-2); }
 
 .rm-select {

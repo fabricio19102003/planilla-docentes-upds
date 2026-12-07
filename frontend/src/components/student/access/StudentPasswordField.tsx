@@ -1,6 +1,7 @@
 import { Eye, EyeOff, Lock } from 'lucide-react'
 import type { ReactNode } from 'react'
 
+import { useStudentT } from '@/i18n/student/useStudentLanguage'
 import { InfoTip } from '../InfoTip'
 import { AccessInput } from './AccessInput'
 import { eyeLabel } from './student-access'
@@ -12,7 +13,7 @@ interface StudentPasswordFieldProps {
   placeholder: string
   visible: boolean
   onToggle: () => void
-  /** The eye toggles several fields at once: "Mostrar contraseñas". */
+  /** The eye toggles several fields at once ("show passwords"). */
   plural?: boolean
   disabled?: boolean
   invalid?: boolean
@@ -22,7 +23,7 @@ interface StudentPasswordFieldProps {
 
 /** Password field with a leading lock and an eye toggle that names its action in an InfoTip. */
 export function StudentPasswordField({ id, value, onChange, placeholder, visible, onToggle, plural, disabled, invalid, autoComplete, icon }: StudentPasswordFieldProps) {
-  const label = eyeLabel(visible, plural)
+  const label = eyeLabel(visible, plural, useStudentT())
   return (
     <AccessInput
       id={id} value={value} onChange={onChange} placeholder={placeholder} type={visible ? 'text' : 'password'}

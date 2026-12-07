@@ -32,6 +32,7 @@ import { ReenrollmentPage } from './pages/ReenrollmentPage'
 import { IntensiveCoursesPage } from './pages/IntensiveCoursesPage'
 import { GroupOpeningPage } from './pages/GroupOpeningPage'
 import { MigrationDocumentsPage } from './pages/MigrationDocumentsPage'
+import { StudentLanguageRoot } from './i18n/student/StudentLanguageProvider'
 import { StudentChangePasswordPage } from './pages/student/StudentChangePasswordPage'
 import { StudentHistoryPage } from './pages/student/StudentHistoryPage'
 import { StudentHomePage } from './pages/student/StudentHomePage'
@@ -78,15 +79,17 @@ function AppRoutes() {
           <Route path="/login" element={<LoginPage />} />
           <Route path="/change-password" element={<ForceChangePasswordPage />} />
           {/* Student portal: its own session (student_token), never the staff one. */}
-          <Route path="/estudiante/login" element={<StudentLoginPage />} />
-          <Route path="/estudiante/cambiar-clave" element={<StudentChangePasswordPage />} />
-          <Route path="/estudiante" element={<StudentPortalLayout />}>
-            <Route path="/estudiante" element={<StudentHomePage />} />
-            <Route path="/estudiante/historial" element={<StudentHistoryPage />} />
-            <Route path="/estudiante/rematricula" element={<StudentReenrollmentPage />} />
-            <Route path="/estudiante/horario" element={<StudentSchedulePage />} />
-            <Route path="/estudiante/intensivos" element={<StudentIntensivePage />} />
-            <Route path="/estudiante/*" element={<StudentNotFoundPage />} />
+          <Route element={<StudentLanguageRoot />}>
+            <Route path="/estudiante/login" element={<StudentLoginPage />} />
+            <Route path="/estudiante/cambiar-clave" element={<StudentChangePasswordPage />} />
+            <Route path="/estudiante" element={<StudentPortalLayout />}>
+              <Route path="/estudiante" element={<StudentHomePage />} />
+              <Route path="/estudiante/historial" element={<StudentHistoryPage />} />
+              <Route path="/estudiante/rematricula" element={<StudentReenrollmentPage />} />
+              <Route path="/estudiante/horario" element={<StudentSchedulePage />} />
+              <Route path="/estudiante/intensivos" element={<StudentIntensivePage />} />
+              <Route path="/estudiante/*" element={<StudentNotFoundPage />} />
+            </Route>
           </Route>
 
           {/* Admin routes */}

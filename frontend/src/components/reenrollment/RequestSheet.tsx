@@ -1,7 +1,13 @@
-import { Download } from 'lucide-react'
+import {
+  BookOpen, CreditCard, Download, FileCheck2, History, IdCard, Info, Phone, Wallet,
+} from 'lucide-react'
 import { useState } from 'react'
 
-import { useDownloadRequestReceipt, useHandleRequest, useRequestDetail } from '@/api/hooks/useReenrollment'
+import {
+  useAddNote, useAssignRequest, useDownloadRequestReceipt, useHandleRequest, useRequestDetail, useRequestEvents, useStaff,
+} from '@/api/hooks/useReenrollment'
+import { useAuth } from '@/context/AuthContext'
+import { assigneeLabel, canTake, eventTitle } from '@/lib/reenrollmentBoard'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -10,35 +16,122 @@ import { Sheet, SheetDescription, SheetFooter, SheetHeader, SheetPanel, SheetPop
 import { Textarea } from '@/components/ui/textarea'
 import { completeBlockReason, documentBadge, formatExpiry, regularizadoBadge } from '@/lib/migrationDocumentsState'
 import {
-  OBSERVATION_REASONS, formatBs, lastImportLabel, manualReviewText, paymentBadge, paymentBlockReason, requestStatus,
-  type ObservationReason,
+  OBSERVATION_REASONS, formatBs, formatImportTime, lastImportLabel, manualReviewText, paymentBadge, paymentBlockReason, requestStatus,
+  type Assignee, type ObservationReason,
 } from '@/lib/reenrollmentState'
 import { apiErrorMessage } from '@/lib/userCredentials'
+import { cn } from '@/lib/utils'
+
+import { SubmissionReview } from '@/components/migration-documents/SubmissionReview'
+import { RecursadoScheduling } from './RecursadoScheduling'
+import { AssigneeAvatar, EVENT_ICONS, SectionCard, SectionHeader } from './TicketParts'
 
 const selectClass = 'h-9 w-full rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
 
 /** The detail endpoint also returns the migration status of the student. */
 
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
+function Section({ title, icon, children }: { title: string; icon: React.ComponentProps<typeof SectionHeader>['icon']; children: React.ReactNode }) {
   return (
-    <section className="space-y-2">
-      <h3 className="text-sm font-semibold text-foreground">{title}</h3>
-      {children}
+    <section className="space-y-3">
+      <SectionHeader icon={icon} title={title} />
+      <SectionCard>{children}</SectionCard>
     </section>
   )
 }
 
-/** Request detail with the staff actions: mark done, observe with a reason, reopen. */
-export function RequestSheet({ requestId, onClose }: { requestId: number | null; onClose: () => void }) {
+/** Who is responsible for the ticket: take it, hand it to a colleague or free it. Sits inline in the sheet header. */
+function AssigneeControl({ requestId, assignee }: { requestId: number; assignee: Assignee | null }) {
+  const { user } = useAuth()
+  const staff = useStaff()
+  const assign = useAssignRequest()
+  const set = (userId: number | null) => assign.mutate({ id: requestId, userId })
+  return (
+    <div className="space-y-2 rounded-lg border bg-muted/30 p-3" role="group" aria-label="Responsable">
+      <div className="flex flex-wrap items-center gap-2">
+        <AssigneeAvatar assignee={assignee} size="md" />
+        <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Responsable</span>
+        <span className={assignee ? 'text-sm font-medium text-foreground' : 'text-sm text-muted-foreground'}>{assigneeLabel(assignee)}</span>
+        <span className="ml-auto flex items-center gap-1">
+          {canTake(assignee, user?.id) && user && <Button size="sm" variant="outline" disabled={assign.isPending} onClick={() => set(user.id)}>Tomar</Button>}
+          {assignee && <Button size="sm" variant="ghost" disabled={assign.isPending} onClick={() => set(null)}>Quitar</Button>}
+        </span>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <Label htmlFor="assignee-select" className="shrink-0 text-xs text-muted-foreground">Asignar a</Label>
+        <select id="assignee-select" className={cn(selectClass, 'h-8 min-w-0 flex-1')} value={assignee?.id ?? ''} disabled={assign.isPending || !staff.data}
+          onChange={(event) => set(event.target.value ? Number(event.target.value) : null)}>
+          <option value="">Sin asignar</option>
+          {staff.data?.map((member) => <option key={member.id} value={member.id}>{member.full_name}</option>)}
+        </select>
+      </div>
+      {assign.isError && <Alert variant="error" role="alert"><AlertTitle>{apiErrorMessage(assign.error, 'No se pudo cambiar el responsable.')}</AlertTitle></Alert>}
+    </div>
+  )
+}
+
+/** Chronological history of the request with the internal note composer; notes never reach the student. */
+function HistorySection({ requestId }: { requestId: number }) {
+  const events = useRequestEvents(requestId)
+  const addNote = useAddNote()
+  const [note, setNote] = useState('')
+  const text = note.trim()
+  return (
+    <Section title="Historial y notas internas" icon={History}>
+      {events.isError && <Alert variant="error" role="alert"><AlertTitle>{apiErrorMessage(events.error, 'No se pudo cargar el historial.')}</AlertTitle></Alert>}
+      {!events.data && !events.isError && <p role="status" className="text-sm text-muted-foreground">Cargando historial…</p>}
+      {events.data && (
+        <ol className="space-y-4" aria-label="Historial">
+          {events.data.map((event, index) => {
+            const { icon: Icon, tone } = EVENT_ICONS[event.kind]
+            return (
+              <li key={event.id} className="relative flex gap-3 text-sm">
+                {index < events.data.length - 1 && <span aria-hidden="true" className="absolute left-3 top-7 -bottom-4 w-px bg-border" />}
+                <span aria-hidden="true" className={cn('z-10 inline-flex size-6 shrink-0 items-center justify-center rounded-full', tone)}>
+                  <Icon aria-hidden className="size-3.5" />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="font-medium text-foreground">{eventTitle(event)}</p>
+                  <p className="text-xs text-muted-foreground">{formatImportTime(event.created_at)}</p>
+                  {event.message && <p className={cn('mt-1 whitespace-pre-wrap rounded-md border px-2.5 py-1.5', event.kind === 'note' ? 'border-info/30 bg-info/8' : 'bg-muted/60')}>{event.message}</p>}
+                </div>
+              </li>
+            )
+          })}
+        </ol>
+      )}
+      <form
+        className="space-y-2 border-t pt-3"
+        onSubmit={(event) => {
+          event.preventDefault()
+          if (text) addNote.mutate({ id: requestId, message: text }, { onSuccess: () => setNote('') })
+        }}
+      >
+        <Label htmlFor="request-note">Nota interna</Label>
+        <Textarea id="request-note" value={note} maxLength={2000} onChange={(event) => setNote(event.target.value)}
+          placeholder="Solo la ve el personal de Registro; el estudiante no la recibe." />
+        <Button type="submit" size="sm" disabled={addNote.isPending || text.length === 0}>Agregar nota</Button>
+        {addNote.isError && <Alert variant="error" role="alert"><AlertTitle>{apiErrorMessage(addNote.error, 'No se pudo guardar la nota.')}</AlertTitle></Alert>}
+      </form>
+    </Section>
+  )
+}
+
+/** Request detail with the staff actions: assign, mark done, observe with a reason, reopen, add notes. */
+export function RequestSheet({ requestId, onClose, startObserving = false }: {
+  requestId: number | null; onClose: () => void
+  /** Open with the observation form already shown (a card dropped on «Observada»). */
+  startObserving?: boolean
+}) {
   const detail = useRequestDetail(requestId)
   const handle = useHandleRequest()
   const receipt = useDownloadRequestReceipt()
-  const [observing, setObserving] = useState(false)
+  const [observing, setObserving] = useState(startObserving)
   const [reason, setReason] = useState<ObservationReason>('documentos_migracion')
   const [message, setMessage] = useState('')
   const data = detail.data
   const blockReason = completeBlockReason(data?.migration)
   const paymentReason = paymentBlockReason(data?.payment)
+  const scheduleReason = data && data.unscheduled_count > 0 ? `Asigná grupo a las ${data.unscheduled_count} materia(s) de recursado o pendientes` : null
   const regularizado = data ? regularizadoBadge(data.migration) : null
 
   const act = (action: 'complete' | 'observe' | 'reopen') => {
@@ -49,29 +142,52 @@ export function RequestSheet({ requestId, onClose }: { requestId: number | null;
     )
   }
 
+  const footerReason = data && data.status === 'pendiente' && !observing ? (blockReason ?? paymentReason ?? scheduleReason) : null
+
   return (
     <Sheet open={requestId !== null} onOpenChange={(open) => { if (!open) { setObserving(false); onClose() } }}>
-      <SheetPopup className="sm:max-w-xl">
-        <SheetHeader>
+      <SheetPopup className="sm:max-w-2xl lg:max-w-3xl">
+        <SheetHeader className="border-b bg-card">
+          <div className="flex items-center gap-2 pr-10">
+            {data && <span className="rounded-sm bg-muted px-1.5 py-0.5 font-mono text-xs font-medium text-muted-foreground">#{data.id}</span>}
+            {data && <Badge variant={requestStatus(data.status).variant}>{requestStatus(data.status).label}</Badge>}
+            {data?.student.is_foreign && <Badge variant="warning">Extranjero</Badge>}
+            {regularizado && <Badge variant={regularizado.variant}>{regularizado.label}</Badge>}
+          </div>
           <SheetTitle>{data ? data.student.full_name : 'Solicitud de rematrícula'}</SheetTitle>
           <SheetDescription>
-            {data && (
-              <span className="flex flex-wrap items-center gap-2">
-                {data.student.document_number} · {data.term_code} · semestre {data.target_semester}
-                <Badge variant={requestStatus(data.status).variant}>{requestStatus(data.status).label}</Badge>
-                {data.student.is_foreign && <Badge variant="warning">Extranjero</Badge>}
-                {regularizado && <Badge variant={regularizado.variant}>{regularizado.label}</Badge>}
-              </span>
-            )}
+            {data && <>{data.student.document_number} · {data.term_code} · semestre {data.target_semester}</>}
           </SheetDescription>
+          {data && <AssigneeControl requestId={data.id} assignee={data.assignee} />}
         </SheetHeader>
-        <SheetPanel className="space-y-5">
+        <SheetPanel className="space-y-6">
           {detail.isError && <Alert variant="error" role="alert"><AlertTitle>{apiErrorMessage(detail.error, 'No se pudo cargar la solicitud.')}</AlertTitle></Alert>}
           {!data && !detail.isError && <p role="status" className="text-sm text-muted-foreground">Cargando solicitud…</p>}
           {data && (
             <>
+              {data.status === 'observada' && (
+                <Alert variant="error">
+                  <AlertTitle>Observada: {data.observation_label}</AlertTitle>
+                  <AlertDescription>{data.observation_message}</AlertDescription>
+                </Alert>
+              )}
+              <Section title="Pago" icon={CreditCard}>
+                <p className="flex flex-wrap items-center gap-2 text-sm">
+                  <Badge variant={paymentBadge(data.payment.status).variant}>{paymentBadge(data.payment.status).label}</Badge>
+                  <span className="text-xs text-muted-foreground">{lastImportLabel(data.payment.last_import_at)}</span>
+                </p>
+                {data.payment.reasons.length > 0 && (
+                  <ul className="list-disc space-y-0.5 pl-5 text-sm">{data.payment.reasons.map((reason) => <li key={reason}>{reason}</li>)}</ul>
+                )}
+                {data.payment.status === 'sin_configurar' && paymentReason && (
+                  <Alert variant="warning"><AlertDescription>{paymentReason}.</AlertDescription></Alert>
+                )}
+                {data.payment.manual_review.length > 0 && (
+                  <Alert variant="warning"><AlertDescription>{manualReviewText(data.payment.manual_review)}. No cuentan como pago ni bloquean.</AlertDescription></Alert>
+                )}
+              </Section>
               {data.migration.applies && (
-                <Section title="Documentos migratorios">
+                <Section title="Documentos migratorios" icon={IdCard}>
                   {data.migration.documents.length === 0
                     ? <p className="text-sm text-muted-foreground">No hay documentos requeridos activos.</p>
                     : (
@@ -92,53 +208,23 @@ export function RequestSheet({ requestId, onClose }: { requestId: number | null;
                       <AlertDescription>{blockReason}. Registralos desde el detalle del estudiante antes de marcarla como realizada.</AlertDescription>
                     </Alert>
                   )}
+                  <SubmissionReview studentId={data.student.id} />
                 </Section>
               )}
-              <Section title="Pagos">
-                <p className="flex flex-wrap items-center gap-2 text-sm">
-                  <Badge variant={paymentBadge(data.payment.status).variant}>{paymentBadge(data.payment.status).label}</Badge>
-                  <span className="text-xs text-muted-foreground">{lastImportLabel(data.payment.last_import_at)}</span>
-                </p>
-                {data.payment.reasons.length > 0 && (
-                  <ul className="list-disc space-y-0.5 pl-5 text-sm">{data.payment.reasons.map((reason) => <li key={reason}>{reason}</li>)}</ul>
-                )}
-                {data.payment.status === 'sin_configurar' && paymentReason && (
-                  <Alert variant="warning"><AlertDescription>{paymentReason}.</AlertDescription></Alert>
-                )}
-                {data.payment.manual_review.length > 0 && (
-                  <Alert variant="warning"><AlertDescription>{manualReviewText(data.payment.manual_review)}. No cuentan como pago ni bloquean.</AlertDescription></Alert>
-                )}
-              </Section>
-              {data.status === 'observada' && (
-                <Alert variant="error">
-                  <AlertTitle>Observada: {data.observation_label}</AlertTitle>
-                  <AlertDescription>{data.observation_message}</AlertDescription>
-                </Alert>
-              )}
-              <Section title="Grupos elegidos">
+              <Section title="Materias y grupos" icon={BookOpen}>
                 <ul className="divide-y rounded-lg border text-sm">
                   <li className="flex justify-between gap-3 px-3 py-2">
                     <span>Semestre {data.target_semester} (materias del semestre)</span>
                     <span className="font-medium">{data.main_group.code} · {data.main_group.shift}</span>
                   </li>
-                  {data.items.map((item) => (
-                    <li key={item.subject_code} className="flex justify-between gap-3 px-3 py-2">
-                      <span>
-                        {item.subject_name} <span className="text-xs text-muted-foreground">{item.subject_code} · sem. {item.semester}</span>
-                        <Badge variant={item.kind === 'recursado' ? 'error' : 'info'} size="sm" className="ml-2">
-                          {item.kind === 'recursado' ? 'Recursado' : 'Pendiente'}
-                        </Badge>
-                      </span>
-                      <span className="shrink-0 font-medium">{item.group.code} · {item.group.shift}</span>
-                    </li>
-                  ))}
                 </ul>
                 {data.items.some((item) => item.kind === 'recursado') && (
-                  <p className="text-xs text-muted-foreground">Verificá en caja el pago de las materias de recursado antes de marcarla como realizada.</p>
+                  <p className="flex items-start gap-1.5 text-xs text-muted-foreground"><Info aria-hidden className="mt-0.5 size-3.5 shrink-0" />Verificá en caja el pago de las materias de recursado antes de marcarla como realizada.</p>
                 )}
+                <RecursadoScheduling request={data} />
               </Section>
-              <Section title="Beca y montos (informativo)">
-                <dl className="grid grid-cols-2 gap-2 text-sm">
+              <Section title="Beca y montos (informativo)" icon={Wallet}>
+                <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm sm:grid-cols-[auto_1fr_auto_1fr]">
                   <dt className="text-muted-foreground">Categoría</dt><dd>{data.snapshot.scholarship.label}</dd>
                   <dt className="text-muted-foreground">Promedio último período</dt><dd>{data.snapshot.scholarship.average ?? '—'}</dd>
                   <dt className="text-muted-foreground">Cuota</dt><dd>{formatBs(data.snapshot.scholarship.cuota)} × {data.snapshot.scholarship.cuotas}</dd>
@@ -150,11 +236,12 @@ export function RequestSheet({ requestId, onClose }: { requestId: number | null;
                 </Button>
                 {receipt.isError && <Alert variant="error" role="alert"><AlertTitle>No se pudo descargar el comprobante.</AlertTitle></Alert>}
               </Section>
-              <Section title="Contacto">
+              <Section title="Contacto" icon={Phone}>
                 <p className="text-sm">{data.student.phone ?? 'Sin celular'} · {data.student.personal_email ?? data.student.academic_email ?? 'Sin correo'}</p>
               </Section>
+              <HistorySection requestId={data.id} />
               {observing && (
-                <Section title="Observar solicitud">
+                <Section title="Observar solicitud" icon={FileCheck2}>
                   <div className="space-y-3">
                     <div>
                       <Label htmlFor="observation-reason">Motivo</Label>
@@ -175,7 +262,12 @@ export function RequestSheet({ requestId, onClose }: { requestId: number | null;
           )}
         </SheetPanel>
         {data && (
-          <SheetFooter>
+          <SheetFooter className="sm:flex-wrap sm:items-center">
+            {footerReason && (
+              <p id="complete-block-reason" role="status" className="flex items-start gap-1.5 text-sm text-warning-foreground sm:mr-auto sm:max-w-md">
+                <Info aria-hidden className="mt-0.5 size-4 shrink-0" />{footerReason}
+              </p>
+            )}
             {observing ? (
               <>
                 <Button variant="outline" onClick={() => setObserving(false)}>Cancelar</Button>
@@ -184,7 +276,14 @@ export function RequestSheet({ requestId, onClose }: { requestId: number | null;
             ) : data.status === 'pendiente' ? (
               <>
                 <Button variant="outline" onClick={() => setObserving(true)}>Observar</Button>
-                <Button disabled={handle.isPending || blockReason !== null || paymentReason !== null} title={blockReason ?? paymentReason ?? undefined} onClick={() => act('complete')}>Marcar como realizada</Button>
+                <Button
+                  disabled={handle.isPending || blockReason !== null || paymentReason !== null || scheduleReason !== null}
+                  aria-describedby={footerReason ? 'complete-block-reason' : undefined}
+                  title={blockReason ?? paymentReason ?? scheduleReason ?? undefined}
+                  onClick={() => act('complete')}
+                >
+                  Marcar como realizada
+                </Button>
               </>
             ) : (
               <Button variant="outline" disabled={handle.isPending} onClick={() => act('reopen')}>Reabrir como pendiente</Button>

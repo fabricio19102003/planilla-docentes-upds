@@ -14,7 +14,7 @@ from tests.test_reenrollment_eligibility import I_2026, _load
 from tests.test_student_accounts import _as
 
 CANCEL = f"{PORTAL}/reenrollment/request/cancel"
-CANCEL_REFUSED = "Solo podés anular una solicitud pendiente u observada mientras la rematrícula está abierta"
+CANCEL_REFUSED = "Solo puedes anular una solicitud pendiente u observada mientras la rematrícula está abierta"
 
 
 @pytest.fixture(autouse=True)

@@ -3,10 +3,12 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import test from 'node:test'
 
+import { expandMessages } from './check-student-i18n-source.mjs'
+
 // S1/S2/S4/S6/S9/S10: the student portal shell (brand band, icon top nav, mobile notch bar, account menu, 404).
 
 const root = resolve(import.meta.dirname, '..')
-const read = (path) => readFileSync(resolve(root, path), 'utf8')
+const read = (path) => expandMessages(readFileSync(resolve(root, path), 'utf8'))
 const layout = read('src/pages/student/StudentPortalLayout.tsx')
 const notFound = read('src/pages/student/StudentNotFoundPage.tsx')
 const app = read('src/App.tsx')

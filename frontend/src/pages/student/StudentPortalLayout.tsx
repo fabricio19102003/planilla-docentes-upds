@@ -7,36 +7,38 @@ import { STUDENT_TOKEN_KEY } from '@/api/studentClient'
 import { Logo } from '@/components/layout/Logo'
 import { ThemeToggle } from '@/components/layout/ThemeToggle'
 import { InfoTip, NotchTabBar } from '@/components/student'
+import { LanguageSwitch } from '@/components/student/LanguageSwitch'
 import { Button } from '@/components/ui/button'
 import { Menu, MenuGroup, MenuGroupLabel, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from '@/components/ui/menu'
+import { useStudentT } from '@/i18n/student/useStudentLanguage'
+import type { MessageKey } from '@/i18n/student/core'
 import { cn } from '@/lib/utils'
 import '@/styles/student/shell.css'
 
 interface Destination {
   to: string
   /** Label of the desktop top nav (full from lg up). */
-  label: string
+  label: MessageKey
   /** Label of the mobile bar and of the desktop nav below lg. */
-  short: string
+  short: MessageKey
   icon: LucideIcon
   end: boolean
 }
 
 const DESTINATIONS: Destination[] = [
-  { to: '/estudiante', label: 'Inicio', short: 'Inicio', icon: House, end: true },
-  { to: '/estudiante/horario', label: 'Mi horario', short: 'Horario', icon: CalendarDays, end: false },
-  { to: '/estudiante/rematricula', label: 'Rematrícula', short: 'Rematrícula', icon: ClipboardPen, end: false },
-  { to: '/estudiante/historial', label: 'Historial académico', short: 'Historial', icon: GraduationCap, end: false },
-  { to: '/estudiante/intensivos', label: 'Cursos de verano e invierno', short: 'Cursos', icon: Sun, end: false },
+  { to: '/estudiante', label: 'nav.home', short: 'nav.home', icon: House, end: true },
+  { to: '/estudiante/horario', label: 'nav.schedule', short: 'nav.schedule.short', icon: CalendarDays, end: false },
+  { to: '/estudiante/rematricula', label: 'nav.reenroll', short: 'nav.reenroll', icon: ClipboardPen, end: false },
+  { to: '/estudiante/historial', label: 'nav.history', short: 'nav.history.short', icon: GraduationCap, end: false },
+  { to: '/estudiante/intensivos', label: 'nav.courses', short: 'nav.courses.short', icon: Sun, end: false },
 ]
-
-const BAR_ITEMS = DESTINATIONS.map(({ to, short, icon, end }) => ({ to, label: short, icon, end }))
 
 const initials = (name: string) =>
   name.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]!.toUpperCase()).join('')
 
 export function StudentPortalLayout() {
   const navigate = useNavigate()
+  const t = useStudentT()
   const { pathname } = useLocation()
   const me = useStudentMe()
   const logout = useStudentLogout()
@@ -44,6 +46,8 @@ export function StudentPortalLayout() {
 
   if (!localStorage.getItem(STUDENT_TOKEN_KEY)) return <Navigate to="/estudiante/login" replace />
   if (me.data?.must_change_password) return <Navigate to="/estudiante/cambiar-clave" replace />
+
+  const barItems = DESTINATIONS.map(({ to, short, icon, end }) => ({ to, label: t(short), icon, end }))
 
   // Same end state with reduced motion: the underline lands on the active item without sliding.
   const slide = reduceMotion ? { duration: 0 } : { type: 'spring' as const, stiffness: 420, damping: 36 }
@@ -55,22 +59,23 @@ export function StudentPortalLayout() {
           <div className="flex min-w-0 items-center gap-4">
             <Logo size="sm" />
             <span className="hidden items-center gap-2 border-l border-brand-foreground/20 pl-4 text-sm font-extrabold tracking-wide text-brand-foreground sm:flex">
-              <GraduationCap aria-hidden="true" />Portal del estudiante
+              <GraduationCap aria-hidden="true" />{t('portal.title')}
             </span>
           </div>
           <div className="flex items-center gap-2">
-            <InfoTip content="Cambiar tema" side="bottom">
+            <InfoTip content={t('shell.theme')} side="bottom">
               <span className="inline-flex">
-                <ThemeToggle variant="brand" />
+                <ThemeToggle variant="brand" labels={{ title: t('theme.title'), group: t('theme.group'), light: t('theme.light'), dark: t('theme.dark'), system: t('theme.system') }} />
               </span>
             </InfoTip>
+            <LanguageSwitch />
             <Menu>
               <MenuTrigger
                 render={
                   <Button
                     type="button"
                     variant="outline"
-                    aria-label={me.data ? `Cuenta de ${me.data.full_name}` : 'Cuenta'}
+                    aria-label={me.data ? t('shell.accountOf', { name: me.data.full_name }) : t('shell.account')}
                     className="sps-account h-11 gap-2 border-brand-foreground/30 bg-brand-foreground/10 px-1.5 text-brand-foreground hover:bg-brand-foreground/20 hover:text-brand-foreground active:scale-95 motion-reduce:active:scale-100 sm:h-10 md:pr-3"
                   />
                 }
@@ -88,27 +93,27 @@ export function StudentPortalLayout() {
                       <span aria-hidden="true" className="sps-avatar sps-avatar--lg">{initials(me.data.full_name)}</span>
                       <span className="sps-menu-who">
                         <b className="truncate">{me.data.full_name}</b>
-                        {me.data.document_number && <span><IdCard aria-hidden="true" />Doc. {me.data.document_number}</span>}
-                        {me.data.curriculum_plan && <span><ClipboardCheck aria-hidden="true" />Plan {me.data.curriculum_plan}</span>}
+                        {me.data.document_number && <span><IdCard aria-hidden="true" />{t('shell.doc', { number: me.data.document_number })}</span>}
+                        {me.data.curriculum_plan && <span><ClipboardCheck aria-hidden="true" />{t('shell.plan', { plan: me.data.curriculum_plan })}</span>}
                       </span>
                     </MenuGroupLabel>
                   )}
                   <MenuItem className="sps-menu-item min-h-11 sm:min-h-11" onClick={() => navigate('/estudiante/cambiar-clave')}>
-                    <KeyRound aria-hidden="true" />Cambiar contraseña
+                    <KeyRound aria-hidden="true" />{t('shell.changePassword')}
                   </MenuItem>
                   <MenuSeparator />
                   <MenuItem
                     className="sps-menu-item sps-menu-item--danger min-h-11 sm:min-h-11"
                     onClick={() => { logout(); navigate('/estudiante/login', { replace: true }) }}
                   >
-                    <LogOut aria-hidden="true" />Salir
+                    <LogOut aria-hidden="true" />{t('shell.logout')}
                   </MenuItem>
                 </MenuGroup>
               </MenuPopup>
             </Menu>
           </div>
         </div>
-        <nav aria-label="Principal" className="mx-auto hidden max-w-5xl gap-1 px-4 md:flex">
+        <nav aria-label={t('nav.main')} className="mx-auto hidden max-w-5xl gap-1 px-4 md:flex">
           {DESTINATIONS.map(({ to, label, short, icon: Icon, end }) => (
             <NavLink
               key={to}
@@ -126,8 +131,8 @@ export function StudentPortalLayout() {
                     aria-hidden="true"
                     className="size-5 transition-transform duration-300 ease-out group-hover:-translate-y-0.5 group-focus-visible:-translate-y-0.5 motion-reduce:transition-none motion-reduce:group-hover:translate-y-0 motion-reduce:group-focus-visible:translate-y-0"
                   />
-                  <span className="lg:hidden">{short}</span>
-                  <span className="hidden lg:inline">{label}</span>
+                  <span className="lg:hidden">{t(short)}</span>
+                  <span className="hidden lg:inline">{t(label)}</span>
                   {isActive && (
                     <motion.span
                       layoutId="student-nav-underline"
@@ -148,7 +153,7 @@ export function StudentPortalLayout() {
       >
         <Outlet />
       </main>
-      <NotchTabBar items={BAR_ITEMS} label="Navegación" className="md:hidden" />
+      <NotchTabBar items={barItems} label={t('nav.label')} className="md:hidden" />
     </div>
   )
 }

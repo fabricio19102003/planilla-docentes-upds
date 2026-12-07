@@ -19,8 +19,11 @@ WEEKDAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", 
 SOURCE_ORDER = {"grupo": 0, "recursado": 1, "pendiente": 2, "intensivo": 3}
 
 
+NOT_PUBLISHED = "El horario de {term_code} todavía no fue publicado."
+
+
 def _not_published(term_code: str) -> str:
-    return f"El horario de {term_code} todavía no fue publicado."
+    return NOT_PUBLISHED.format(term_code=term_code)
 
 
 def _status(code: str, message: Optional[str]) -> dict[str, Any]:
@@ -88,7 +91,7 @@ def _request_entries(db: Session, request: ReenrollmentRequest, today: date) -> 
     regular = {item["code"] for item in (request.snapshot or {}).get("regular", []) if item.get("code")}
     wanted = [("grupo", request.main_group_id, lambda code: code in regular)]
     wanted += [(item.kind, item.group_id, lambda code, item=item: code == item.subject_code)
-               for item in request.items]
+               for item in request.items if item.group_id is not None]
     entries: list[dict[str, Any]] = []
     seen: set[int] = set()
     for source, group_id, subject_matches in wanted:

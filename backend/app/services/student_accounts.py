@@ -17,7 +17,11 @@ from app.services.auth_service import auth_service
 SCOPE = "student"
 MAX_BULK = 100
 LOGIN_FAILED = "Documento o contraseña incorrectos"
-ACCOUNT_DISABLED = "Tu cuenta está deshabilitada. Acercate a Registro para habilitarla."
+ACCOUNT_DISABLED = "Tu cuenta está deshabilitada. Acércate a Registro para habilitarla."
+INVALID_SESSION = "Sesión inválida o expirada"
+MUST_CHANGE_PASSWORD = "Debes cambiar tu contraseña antes de continuar"
+WRONG_CURRENT_PASSWORD = "Contraseña actual incorrecta"
+SAME_PASSWORD = "La nueva contraseña debe ser diferente de la actual"
 # Unambiguous characters: staff read these passwords out loud or print them.
 _ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789"
 # Temporary passwords are random (about 64 bits), so a lower bcrypt cost keeps bulk issuing fast
@@ -36,7 +40,7 @@ def _cost(hashed: str) -> str:
 def _invalid_session() -> HTTPException:
     return HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
-        detail="Sesión inválida o expirada",
+        detail=INVALID_SESSION,
         headers={"WWW-Authenticate": "Bearer"},
     )
 
@@ -129,9 +133,9 @@ def account_from_token(db: Session, token: str) -> StudentAccount:
 
 def change_password(db: Session, account: StudentAccount, current: str, new: str) -> dict[str, Any]:
     if not auth_service.verify_password(current, account.password_hash):
-        raise HTTPException(status_code=400, detail="Contraseña actual incorrecta")
+        raise HTTPException(status_code=400, detail=WRONG_CURRENT_PASSWORD)
     if auth_service.verify_password(new, account.password_hash):
-        raise HTTPException(status_code=400, detail="La nueva contraseña debe ser diferente de la actual")
+        raise HTTPException(status_code=400, detail=SAME_PASSWORD)
     account.password_hash = auth_service.hash_password(new)
     account.must_change_password = False
     account.token_version += 1

@@ -48,7 +48,9 @@
     "test:e2e": "playwright test",
     "test:e2e:install": "playwright install chromium",
     "preview": "vite preview",
+    "test:reenrollment-design": "node --experimental-strip-types --test scripts/check-reenrollment-design.mjs",
     "test:reenrollment": "node --experimental-strip-types --test scripts/check-reenrollment.mjs",
+    "test:student-i18n": "node --experimental-strip-types --test scripts/check-student-i18n.mjs",
     "test:student-ui": "node --experimental-strip-types --test scripts/check-student-ui.mjs",
     "test:student-components": "node --experimental-strip-types --test scripts/check-student-components.mjs",
     "test:student-shell": "node --experimental-strip-types --test scripts/check-student-shell.mjs",
@@ -78,6 +80,7 @@
     "test:student-schedule": "node --experimental-strip-types --test scripts/check-student-schedule.mjs",
     "test:group-opening": "node --experimental-strip-types --test scripts/check-group-opening.mjs",
     "test:migration-documents": "node --experimental-strip-types --test scripts/check-migration-documents.mjs",
+    "test:migration-submissions": "node --experimental-strip-types --test scripts/check-migration-submissions.mjs",
     "test:classroom-reservations": "node --experimental-strip-types --test scripts/check-classroom-reservations.mjs",
     "test:classroom-reservations-admin": "node --experimental-strip-types --test scripts/check-classroom-reservations-admin.mjs"
   },

@@ -1,5 +1,6 @@
 // Pure helpers behind the student Inicio: today's next class (in Bolivia time) and small display rules.
 
+import { tEs, type Translate } from '../i18n/student/core.ts'
 import type { ScheduleEntry } from './studentScheduleState.ts'
 
 const BOLIVIA_TIME_ZONE = 'America/La_Paz'
@@ -59,11 +60,11 @@ export function nextClassToday(entries: ScheduleEntry[], now: Date): TodayClasse
   }
 }
 
-export function countdownLabel({ state, minutes }: Pick<TodayClass, 'state' | 'minutes'>): string {
-  if (state === 'in_progress') return 'En curso'
-  if (minutes < 60) return `En ${minutes} min`
+export function countdownLabel({ state, minutes }: Pick<TodayClass, 'state' | 'minutes'>, t: Translate = tEs): string {
+  if (state === 'in_progress') return t('countdown.inProgress')
+  if (minutes < 60) return t('countdown.min', { n: minutes })
   const rest = minutes % 60
-  return rest === 0 ? `En ${minutes / 60} h` : `En ${Math.floor(minutes / 60)} h ${rest} min`
+  return rest === 0 ? t('countdown.h', { n: minutes / 60 }) : t('countdown.hm', { h: Math.floor(minutes / 60), m: rest })
 }
 
 export function formatAverage(average: number | null): string {
@@ -71,7 +72,7 @@ export function formatAverage(average: number | null): string {
 }
 
 /** Label of the hero link to Rematrícula: the open-window actions, or a plain "Ver mi rematrícula". */
-export function rematriculaCta(window: { is_open: boolean } | null | undefined, request: { status: string } | null | undefined): string {
-  if (!window?.is_open) return 'Ver mi rematrícula'
-  return request ? 'Ver o editar mi solicitud' : 'Solicitar rematrícula'
+export function rematriculaCta(window: { is_open: boolean } | null | undefined, request: { status: string } | null | undefined, t: Translate = tEs): string {
+  if (!window?.is_open) return t('cta.view')
+  return request ? t('cta.edit') : t('cta.request')
 }

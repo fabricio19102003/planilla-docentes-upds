@@ -3,6 +3,8 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import test from 'node:test'
 
+import { expandMessages } from './check-student-i18n-source.mjs'
+
 import { averageDecimals, historyCounts, periodTone } from '../src/components/student/history/history-view.ts'
 import {
   buildDayTimeline,
@@ -18,7 +20,7 @@ import {
 // with a time axis, a "now" line and subject-colored blocks. The layout math is pure and lives in lib.
 
 const root = resolve(import.meta.dirname, '..')
-const read = (path) => readFileSync(resolve(root, path), 'utf8')
+const read = (path) => expandMessages(readFileSync(resolve(root, path), 'utf8'))
 const filesIn = (dir) =>
   existsSync(resolve(root, dir))
     ? readdirSync(resolve(root, dir), { recursive: true, withFileTypes: true })
@@ -184,9 +186,9 @@ test('the period average shows only the decimals it has, and a period has one to
 
 // ---- Static: the generic lists are gone and the editorial pieces are used ----------------------
 
-const HISTORY_FILES = ['src/components/students/StudentHistoryTimeline.tsx', ...filesIn('src/components/student/history')]
+const HISTORY_FILES = [...filesIn('src/components/student/history')]
 const SCHEDULE_FILES = ['src/pages/student/StudentSchedulePage.tsx', ...filesIn('src/components/student/schedule')]
-const source = (files) => files.map((file) => (existsSync(file) ? readFileSync(file, 'utf8') : read(file))).join('\n')
+const source = (files) => files.map((file) => (existsSync(file) ? expandMessages(readFileSync(file, 'utf8')) : read(file))).join('\n')
 
 test('Historial and Horario have no divide-y lists left', () => {
   assert.doesNotMatch(source(HISTORY_FILES), /divide-y/)
@@ -202,7 +204,7 @@ test('Historial uses the Timeline primitives, figures, rings and meters for the 
   assert.match(code, /<ProgressRing\b/)
   assert.match(code, /<Meter\b/)
   assert.match(code, /<Sheet\b/)
-  assert.ok(code.includes('Promedio general') && code.includes('Materias aprobadas'))
+  assert.ok(code.includes('Promedio del período') && code.includes('Materias aprobadas'))
 })
 
 test('Historial explains "Fuera de malla" and the subject code with an InfoTip', () => {

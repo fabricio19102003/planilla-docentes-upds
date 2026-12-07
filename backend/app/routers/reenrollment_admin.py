@@ -6,7 +6,7 @@ from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile
 from fastapi.responses import JSONResponse, Response
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy.orm import Session
 
 from app.database import get_db
@@ -14,7 +14,7 @@ from app.models.user import User
 from app.services import academic_records_queries as records_queries
 from app.services import (
     migration_documents, reenrollment, reenrollment_electives, reenrollment_export, reenrollment_payments,
-    reenrollment_receipt_pdf,
+    reenrollment_receipt_pdf, reenrollment_tickets,
 )
 from app.services.payment_portal_report import ReportError
 from app.services.activity_logger import log_activity
@@ -48,19 +48,47 @@ class ElectiveAssignment(BaseModel):
 
 
 class PaymentConfig(BaseModel):
-    new_plantilla: Optional[str] = Field(None, max_length=reenrollment_payments.MAX_NAME)
-    previous_plantillas: list[str] = Field(default_factory=list, max_length=20)
-
-    @model_validator(mode="after")
-    def _short_names(self):
-        if any(len(name.strip()) > reenrollment_payments.MAX_NAME for name in self.previous_plantillas):
-            raise ValueError("Cada plantilla admite hasta 80 caracteres")
-        return self
+    """The payment-portal period («Año», «Periodo») of the window; both or none."""
+    year: Optional[int] = None
+    period: Optional[int] = None
 
 
 class Observation(BaseModel):
     reason: Literal["documentos_migracion", "pago_pendiente", "otro"]
     message: str = Field(..., min_length=5, max_length=1000)
+
+
+class AssigneeChange(BaseModel):
+    user_id: Optional[int] = None  # none frees the request
+
+
+class ItemGroupChange(BaseModel):
+    group_id: Optional[int] = None  # none removes the group
+
+
+class NoteCreate(BaseModel):
+    message: str = Field(..., max_length=reenrollment_tickets.NOTE_MAX_LENGTH * 2)
+
+    @field_validator("message")
+    @classmethod
+    def _trimmed(cls, value: str) -> str:
+        text = value.strip()
+        if not text or len(text) > reenrollment_tickets.NOTE_MAX_LENGTH:
+            raise ValueError(f"La nota debe tener entre 1 y {reenrollment_tickets.NOTE_MAX_LENGTH} caracteres")
+        return text
+
+
+def _assignee_filter(assignee: Optional[str], admin: User):
+    """The ``assignee`` query value as a user id, ``"none"`` or ``None`` (no filter)."""
+    if assignee is None or assignee == "":
+        return None
+    if assignee == "me":
+        return admin.id
+    if assignee == "none":
+        return "none"
+    if assignee.isascii() and assignee.isdigit():
+        return int(assignee)
+    raise HTTPException(status_code=422, detail="El responsable debe ser «me», «none» o el número de un usuario")
 
 
 def _log(db: Session, request: Request, admin: User, action: str, description: str, details: dict) -> None:
@@ -81,6 +109,17 @@ def create_window(payload: WindowCreate, request: Request, db: Session = Depends
          {"window_id": window.id, "starts_on": str(window.starts_on), "ends_on": str(window.ends_on)})
     db.commit()
     return reenrollment.window_payload(window)
+
+
+@router.get("/windows/{window_id}/metrics")
+def window_metrics(window_id: int, db: Session = Depends(get_db), _admin: User = Depends(require_admin)):
+    return reenrollment_tickets.metrics(db, reenrollment.get_window(db, window_id))
+
+
+@router.get("/staff")
+def list_staff(db: Session = Depends(get_db), _admin: User = Depends(require_admin)):
+    """Active staff users a request can be assigned to."""
+    return reenrollment_tickets.staff_list(db)
 
 
 @router.get("/windows/{window_id}/readiness")
@@ -117,10 +156,10 @@ def assign_elective(window_id: int, payload: ElectiveAssignment, request: Reques
 def update_payment_config(window_id: int, payload: PaymentConfig, request: Request, db: Session = Depends(get_db),
                           admin: User = Depends(require_admin)):
     window = reenrollment.get_window(db, window_id)
-    reenrollment_payments.set_config(window, payload.new_plantilla, payload.previous_plantillas)
+    reenrollment_payments.set_config(window, payload.year, payload.period)
     config = reenrollment_payments.window_config(window)
     _log(db, request, admin, "update_reenrollment_payment_config",
-         f"Cambió las plantillas de pago de la rematrícula de {window.term_code}", {"window_id": window.id, **config})
+         f"Cambió el período de pago de la rematrícula de {window.term_code}", {"window_id": window.id, **config})
     db.commit()
     return {**reenrollment.window_payload(window), "payment_config": config}
 
@@ -168,13 +207,15 @@ def list_requests(
     group_id: Optional[int] = None,
     foreign: Optional[bool] = None,
     search: Optional[str] = Query(None, max_length=120),
+    assignee: Optional[str] = Query(None, max_length=10),
     page: int = Query(1, ge=1),
     page_size: int = Query(25, ge=1, le=100),
     db: Session = Depends(get_db),
-    _admin: User = Depends(require_admin),
+    admin: User = Depends(require_admin),
 ):
     return reenrollment.inbox(db, window_id=window_id, status=status, semester=semester, group_id=group_id,
-                              foreign=foreign, search=search, page=page, page_size=page_size)
+                              foreign=foreign, search=search, page=page, page_size=page_size,
+                              assignee=_assignee_filter(assignee, admin))
 
 
 @router.get("/requests/export.xlsx")
@@ -186,16 +227,18 @@ def export_requests(
     group_id: Optional[int] = None,
     foreign: Optional[bool] = None,
     search: Optional[str] = Query(None, max_length=120),
+    assignee: Optional[str] = Query(None, max_length=10),
     db: Session = Depends(get_db),
     admin: User = Depends(require_admin),
 ):
     """Every request matching the inbox filters (no pages) as an Excel file."""
     window, rows, payments = reenrollment.export_requests(
-        db, window_id=window_id, status=status, semester=semester, group_id=group_id, foreign=foreign, search=search)
+        db, window_id=window_id, status=status, semester=semester, group_id=group_id, foreign=foreign, search=search,
+        assignee=_assignee_filter(assignee, admin))
     content = reenrollment_export.requests_workbook(rows, payments)
     _log(db, request, admin, "export_reenrollment_requests", "Exportó las solicitudes de rematrícula en Excel",
          {"window_id": window.id if window else None, "rows": len(rows), "status": status, "semester": semester,
-          "group_id": group_id, "foreign": foreign, "search": search})
+          "group_id": group_id, "foreign": foreign, "search": search, "assignee": assignee})
     db.commit()
     return Response(content=content, media_type=XLSX_TYPE, headers={
         "Content-Disposition": f'attachment; filename="{reenrollment_export.export_filename(window)}"',
@@ -223,7 +266,64 @@ def get_request(request_id: int, db: Session = Depends(get_db), _admin: User = D
     detail = records_queries.student_detail(db, found.student)
     migration = migration_documents.status(db, found.student, reenrollment.bolivia_today())
     payment = reenrollment_payments.status_for_students(db, found.window, [found.student])[found.student_id]
-    return {**reenrollment.serialize_request(found), **detail, "migration": migration, "payment": payment}
+    return {**reenrollment.serialize_request(found, db), **detail, "migration": migration, "payment": payment,
+            "assignee": reenrollment_tickets.assignee_payload(found)}
+
+
+@router.put("/requests/{request_id}/assignee")
+def change_assignee(request_id: int, payload: AssigneeChange, request: Request, db: Session = Depends(get_db),
+                    admin: User = Depends(require_admin)):
+    found = reenrollment.get_request(db, request_id)
+    target = reenrollment_tickets.set_assignee(db, found, admin, payload.user_id)
+    if target is None:
+        _log(db, request, admin, "unassign_reenrollment_request", "Quitó el responsable de una solicitud de rematrícula",
+             {"request_id": found.id, "student_id": found.student_id})
+    else:
+        _log(db, request, admin, "assign_reenrollment_request",
+             f"Asignó una solicitud de rematrícula a {target.full_name}",
+             {"request_id": found.id, "student_id": found.student_id, "assignee_id": target.id})
+    db.commit()
+    return {"id": found.id, "assignee": reenrollment_tickets.assignee_payload(found)}
+
+
+@router.get("/requests/{request_id}/items/{item_id}/groups")
+def item_candidate_groups(request_id: int, item_id: int, db: Session = Depends(get_db),
+                          _admin: User = Depends(require_admin)):
+    """Groups Registro can give a recursado or pendiente subject: places, blocks and clash with the rest of the request."""
+    return reenrollment.item_candidates(db, reenrollment.get_request(db, request_id), item_id)
+
+
+@router.put("/requests/{request_id}/items/{item_id}/group")
+def assign_item_group(request_id: int, item_id: int, payload: ItemGroupChange, request: Request,
+                      db: Session = Depends(get_db), admin: User = Depends(require_admin)):
+    found = reenrollment.get_request(db, request_id)
+    item = reenrollment.assign_item_group(db, found, item_id, payload.group_id, admin)
+    if item.group is None:
+        _log(db, request, admin, "unassign_reenrollment_item_group",
+             f"Quitó el grupo de {item.subject_code} en una solicitud de rematrícula",
+             {"request_id": found.id, "student_id": found.student_id, "item_id": item.id})
+    else:
+        _log(db, request, admin, "assign_reenrollment_item_group",
+             f"Asignó el grupo {item.group.code} a {item.subject_code} en una solicitud de rematrícula",
+             {"request_id": found.id, "student_id": found.student_id, "item_id": item.id, "group_id": item.group.id})
+    db.commit()
+    return {**reenrollment.serialize_request(found, db), "assignee": reenrollment_tickets.assignee_payload(found)}
+
+
+@router.get("/requests/{request_id}/events")
+def request_events(request_id: int, db: Session = Depends(get_db), _admin: User = Depends(require_admin)):
+    return reenrollment_tickets.list_events(db, reenrollment.get_request(db, request_id))
+
+
+@router.post("/requests/{request_id}/notes", status_code=201)
+def add_note(request_id: int, payload: NoteCreate, request: Request, db: Session = Depends(get_db),
+             admin: User = Depends(require_admin)):
+    found = reenrollment.get_request(db, request_id)
+    note = reenrollment_tickets.add_note(db, found, admin, payload.message)
+    _log(db, request, admin, "note_reenrollment_request", "Agregó una nota interna a una solicitud de rematrícula",
+         {"request_id": found.id, "student_id": found.student_id})
+    db.commit()
+    return note
 
 
 def _transition(db: Session, request: Request, admin: User, request_id: int, status: str, action: str,
@@ -233,7 +333,7 @@ def _transition(db: Session, request: Request, admin: User, request_id: int, sta
     _log(db, request, admin, action, description, {"request_id": found.id, "student_id": found.student_id,
                                                     "reason": reason})
     db.commit()
-    return reenrollment.serialize_request(found)
+    return {**reenrollment.serialize_request(found, db), "assignee": reenrollment_tickets.assignee_payload(found)}
 
 
 @router.post("/requests/{request_id}/complete")

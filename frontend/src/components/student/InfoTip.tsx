@@ -1,6 +1,7 @@
 import { Info } from 'lucide-react'
 import { isValidElement, useId, useRef, useState, type PointerEvent, type ReactElement, type ReactNode } from 'react'
 
+import { useStudentT } from '@/i18n/student/useStudentLanguage'
 import { Tooltip, TooltipPopup, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
 
@@ -19,7 +20,8 @@ interface InfoTipProps {
  * Glass tooltip on the ui/tooltip primitive. Opens on hover and keyboard focus (base-ui), on tap on touch screens
  * and closes with Escape or a second tap. The trigger is a 44px button; the text is also its aria-describedby.
  */
-export function InfoTip({ content, label = 'Más información', children, side = 'top', className }: InfoTipProps) {
+export function InfoTip({ content, label, children, side = 'top', className }: InfoTipProps) {
+  const t = useStudentT()
   const [open, setOpen] = useState(false)
   const pointerType = useRef('')
   const descriptionId = useId()
@@ -38,7 +40,7 @@ export function InfoTip({ content, label = 'Más información', children, side =
   return (
     <Tooltip open={open} onOpenChange={setOpen}>
       <TooltipTrigger
-        render={custom ? children : <button type="button" aria-label={label} className={cn('sp-infotip-trigger', className)} />}
+        render={custom ? children : <button type="button" aria-label={label ?? t('common.moreInfo')} className={cn('sp-infotip-trigger', className)} />}
         aria-describedby={descriptionId}
         onPointerDown={onPointerDown}
         onClick={onClick}

@@ -1,6 +1,8 @@
 """Student portal API: login, password change, own profile and academic history."""
 from __future__ import annotations
 
+from typing import Optional
+
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
@@ -11,7 +13,8 @@ from app.models.student_portal import StudentAccount
 from app.schemas.auth import PasswordChange
 from app.services import academic_records_queries as records_queries
 from app.services import (
-    intensive_courses, migration_documents, reenrollment, reenrollment_receipt_pdf, student_accounts, student_schedule,
+    intensive_courses, migration_documents, reenrollment, reenrollment_receipt_pdf, student_accounts, student_history,
+    student_i18n, student_schedule,
 )
 from app.services.activity_logger import log_activity
 from app.utils.student_auth import require_student, require_student_session
@@ -19,6 +22,11 @@ from app.utils.student_auth import require_student, require_student_session
 router = APIRouter(prefix="/api/student-portal", tags=["student-portal"])
 
 CATEGORY = "student_portal"
+
+
+def _localized(request: Request, payload):
+    """The prose of a student payload in the language the request asks for (Spanish unless pt-BR)."""
+    return student_i18n.localize(payload, student_i18n.language_from(request))
 
 
 class StudentLoginRequest(BaseModel):
@@ -60,22 +68,24 @@ def me(db: Session = Depends(get_db), account: StudentAccount = Depends(require_
 
 @router.get("/history")
 def history(db: Session = Depends(get_db), account: StudentAccount = Depends(require_student)):
-    return {"history": records_queries.student_detail(db, account.student)["history"]}
+    return student_history.student_history(db, account.student)
 
 
 class RequestItem(BaseModel):
     subject_code: str = Field(..., min_length=1, max_length=30)
-    group_id: int
+    group_id: Optional[int] = None
 
 
 class ReenrollmentSubmission(BaseModel):
+    """The student only chooses the main group; ``items`` is accepted for old clients and ignored (Registro schedules)."""
     main_group_id: int
     items: list[RequestItem] = Field(default_factory=list, max_length=30)
 
 
 @router.get("/reenrollment")
-def reenrollment_view(db: Session = Depends(get_db), account: StudentAccount = Depends(require_student)):
-    return reenrollment.student_view(db, account)
+def reenrollment_view(request: Request, db: Session = Depends(get_db),
+                      account: StudentAccount = Depends(require_student)):
+    return _localized(request, reenrollment.student_view(db, account))
 
 
 @router.post("/reenrollment/request")
@@ -83,14 +93,14 @@ def submit_reenrollment(
     payload: ReenrollmentSubmission, request: Request, db: Session = Depends(get_db),
     account: StudentAccount = Depends(require_student),
 ):
-    submitted = reenrollment.submit(db, account, payload.main_group_id, [i.model_dump() for i in payload.items])
+    submitted = reenrollment.submit(db, account, payload.main_group_id)
     log_activity(
         db, action="submit_reenrollment_request", category="reenrollment",
         description=f"Envió su solicitud de rematrícula para {submitted.window.term_code}",
         details={"request_id": submitted.id, "student_id": account.student_id}, request=request,
     )
     db.commit()
-    return reenrollment.serialize_request(submitted)
+    return _localized(request, reenrollment.serialize_request(submitted, db))
 
 
 @router.get("/reenrollment/receipt.pdf")
@@ -121,17 +131,19 @@ def cancel_reenrollment(request: Request, db: Session = Depends(get_db),
         details={"request_id": cancelled.id, "student_id": account.student_id}, request=request,
     )
     db.commit()
-    return reenrollment.serialize_request(cancelled)
+    return _localized(request, reenrollment.serialize_request(cancelled, db))
 
 
 @router.get("/schedule")
-def schedule_view(db: Session = Depends(get_db), account: StudentAccount = Depends(require_student)):
-    return student_schedule.student_schedule(db, account)
+def schedule_view(request: Request, db: Session = Depends(get_db),
+                  account: StudentAccount = Depends(require_student)):
+    return _localized(request, student_schedule.student_schedule(db, account))
 
 
 @router.get("/intensive-courses")
-def intensive_courses_view(db: Session = Depends(get_db), account: StudentAccount = Depends(require_student)):
-    return intensive_courses.student_view(db, account)
+def intensive_courses_view(request: Request, db: Session = Depends(get_db),
+                           account: StudentAccount = Depends(require_student)):
+    return _localized(request, intensive_courses.student_view(db, account))
 
 
 def _intensive_action(db: Session, request: Request, account: StudentAccount, course_id: int, action: str,
@@ -143,7 +155,7 @@ def _intensive_action(db: Session, request: Request, account: StudentAccount, co
         details={"course_id": course_id, "student_id": account.student_id}, request=request,
     )
     db.commit()
-    return result
+    return _localized(request, result)
 
 
 @router.post("/intensive-courses/{course_id}/enroll")

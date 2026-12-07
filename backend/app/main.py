@@ -6,10 +6,12 @@ from pathlib import Path
 from alembic.config import Config as AlembicConfig
 from alembic.migration import MigrationContext
 from alembic.script import ScriptDirectory
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.exception_handlers import http_exception_handler
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.config import settings
 from app.database import SessionLocal, create_tables, engine
@@ -44,7 +46,9 @@ from app.routers.classroom_reservations import (
 )
 from app.routers.designation_admin import router as designation_admin_router
 from app.routers.academic_records import router as academic_records_router
+from app.services import student_i18n
 from app.routers.student_portal import router as student_portal_router
+from app.routers.student_migration_documents import router as student_migration_documents_router
 from app.routers.reenrollment_admin import router as reenrollment_admin_router
 from app.routers.intensive_courses_admin import router as intensive_courses_admin_router
 from app.routers.migration_documents_admin import router as migration_documents_admin_router
@@ -403,6 +407,15 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+
+@app.exception_handler(StarletteHTTPException)
+async def student_localized_http_exception(request: Request, exc: StarletteHTTPException):
+    """Student-portal errors follow the request's Accept-Language (Spanish by default); other routes are unchanged."""
+    if isinstance(exc, HTTPException):
+        exc = student_i18n.localized_error(request, exc)
+    return await http_exception_handler(request, exc)
+
+
 # CORS middleware — allows frontend dev servers to call the API
 app.add_middleware(
     CORSMiddleware,
@@ -444,6 +457,7 @@ app.include_router(admin_whatsapp_router)
 app.include_router(academic_management_router)
 app.include_router(academic_records_router)
 app.include_router(student_portal_router)
+app.include_router(student_migration_documents_router)
 app.include_router(reenrollment_admin_router)
 app.include_router(intensive_courses_admin_router)
 app.include_router(migration_documents_admin_router)

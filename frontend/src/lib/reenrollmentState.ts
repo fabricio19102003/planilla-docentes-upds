@@ -18,10 +18,10 @@ export interface TemporaryCredential {
   temporary_password: string
 }
 
-/** The payment-portal plantillas a window's completion gate looks at. */
+/** The payment-portal period («Año», «Periodo») whose plantillas a window's completion gate looks at. */
 export interface PaymentConfig {
-  new_plantilla: string | null
-  previous_plantillas: string[]
+  year: number | null
+  period: number | null
 }
 
 export interface ReenrollmentWindow {
@@ -43,10 +43,28 @@ export interface ManualReviewCuota {
   codigo_cuota: string
 }
 
+/** What the student paid in one live plantilla of the window's period. */
+export interface PaidPlantilla {
+  plantilla: string
+  cuotas: number
+  pagadas: number
+  monto_total: number
+  monto_pagado: number
+}
+
+/** Paid amounts of the window's period from the imported reports; no plantillas before a report or without cuotas. */
+export interface PaidSummary {
+  plantillas: PaidPlantilla[]
+  totals: { monto_total: number; monto_pagado: number; monto_pendiente: number }
+}
+
 /** Payment status of a student for a window, from the last payment-portal reports. */
 export interface PaymentSummary {
   status: PaymentStatusValue
-  /** "Cuota 1 de {plantilla} sin pagar", "{n} cuota(s) vencida(s) en {plantilla}". */
+  /** Paid amounts per plantilla and in total (sent by the API with every status). */
+  paid?: PaidSummary
+  /** "Cuota 1 de {plantilla} sin pagar", "{n} cuota(s) vencida(s) en {plantilla} ({año}/{periodo})"; when not
+   *  controlled yet, what is missing ("Importá el reporte del portal de pagos…"). */
   reasons: string[]
   manual_review: ManualReviewCuota[]
   /** When the last report was imported (UTC, no zone suffix); null before the first import. */
@@ -157,6 +175,25 @@ export interface GroupOption {
 
 export interface GroupRef { id: number; code: string; shift: string }
 
+/** The group Registro assigned to a recursado/pendiente subject, with the published blocks of that subject in it. */
+export interface ItemGroup extends GroupRef { blocks: GroupBlock[] }
+
+/** A recursado or pendiente subject of a request; the group is null until Registro assigns one. */
+export interface RequestItem {
+  id: number
+  kind: 'recursado' | 'pendiente'
+  subject_code: string
+  subject_name: string
+  semester: number
+  group: ItemGroup | null
+}
+
+/** A group Registro can give an item: places, the item's blocks and the clash it would cause, if any. */
+export interface CandidateGroup extends GroupOption {
+  clash: string | null
+  selected: boolean
+}
+
 export interface ReenrollmentRequest {
   id: number
   window_id: number
@@ -164,7 +201,9 @@ export interface ReenrollmentRequest {
   target_semester: number
   status: RequestStatusValue
   main_group: GroupRef
-  items: { kind: 'recursado' | 'pendiente'; subject_code: string; subject_name: string; semester: number; group: GroupRef }[]
+  items: RequestItem[]
+  /** Items still without a group; completing the request needs none. */
+  unscheduled_count: number
   observation_reason: ObservationReason | null
   observation_label: string | null
   observation_message: string | null
@@ -187,9 +226,47 @@ export interface InboxRow {
   status: RequestStatusValue
   recursado_count: number
   pending_count: number
+  /** Subjects of the request still without a group (Registro assigns them). */
+  unscheduled_count: number
   scholarship_label: string | null
   submitted_at: string
   payment: PaymentSummary
+  /** The staff member responsible for the ticket; null while nobody took it. */
+  assignee: Assignee | null
+}
+
+export interface Assignee {
+  id: number
+  full_name: string
+}
+
+export type RequestEventKind =
+  | 'submitted' | 'resubmitted' | 'cancelled' | 'completed' | 'observed' | 'reopened' | 'assigned' | 'unassigned' | 'note' | 'scheduled'
+
+/** One entry of a request's history; notes are internal and never reach the student. */
+export interface RequestEvent {
+  id: number
+  kind: RequestEventKind
+  actor_user_id: number | null
+  actor_name: string
+  message: string | null
+  details: Record<string, unknown> | null
+  /** UTC, no zone suffix. */
+  created_at: string
+}
+
+export interface WindowMetrics {
+  window_id: number
+  term_code: string
+  total: number
+  by_status: Record<RequestStatusValue, number>
+  pending_by_payment: Record<PaymentStatusValue, number>
+  pending_unassigned: number
+  open_by_assignee: { user_id: number | null; full_name: string | null; pendiente: number; observada: number }[]
+  completed_per_day: { date: string; count: number }[]
+  /** Hours from submitting to the first staff answer (median); null before any request was handled. */
+  median_hours_to_handle: number | null
+  by_semester: ({ semester: number } & Record<RequestStatusValue, number>)[]
 }
 
 export interface Inbox {
@@ -248,6 +325,8 @@ export interface InboxFilters {
   search: string
   foreign: 'all' | 'national' | 'foreign'
   page: number
+  /** «me», «none» or a user id as text; empty for everyone. */
+  assignee?: string
 }
 
 export function inboxQueryParams(filters: InboxFilters): Record<string, string | number | boolean> {
@@ -256,6 +335,7 @@ export function inboxQueryParams(filters: InboxFilters): Record<string, string |
   if (filters.semester) params.semester = Number(filters.semester)
   if (filters.search.trim()) params.search = filters.search.trim()
   if (filters.foreign !== 'all') params.foreign = filters.foreign === 'foreign'
+  if (filters.assignee) params.assignee = filters.assignee
   return { ...params, page: filters.page, page_size: INBOX_PAGE_SIZE }
 }
 
@@ -278,7 +358,7 @@ export function windowState(window: ReenrollmentWindow, today: string): { label:
 const PAYMENT_BADGES: Record<PaymentStatusValue, { label: string; variant: BadgeVariant }> = {
   al_dia: { label: 'Al día', variant: 'success' },
   no_al_dia: { label: 'Con pagos pendientes', variant: 'error' },
-  sin_configurar: { label: 'Pago sin configurar', variant: 'outline' },
+  sin_configurar: { label: 'Pagos sin controlar', variant: 'outline' },
 }
 
 export function paymentBadge(status: PaymentStatusValue) {
@@ -288,7 +368,7 @@ export function paymentBadge(status: PaymentStatusValue) {
 /** Why staff cannot mark the request as done yet, as the API says it; null when payment allows it. */
 export function paymentBlockReason(payment: Pick<PaymentSummary, 'status' | 'reasons'> | undefined): string | null {
   if (!payment || payment.status === 'al_dia') return null
-  if (payment.status === 'sin_configurar') return 'Configurá la plantilla de pago de la ventana antes de completar rematrículas'
+  if (payment.status === 'sin_configurar') return payment.reasons[0] ?? 'Configurá el período de pago de la ventana antes de completar rematrículas'
   return `No se puede completar: ${payment.reasons.join('; ')}`
 }
 
@@ -313,21 +393,19 @@ export function manualReviewText(cuotas: ManualReviewCuota[]): string {
   return `Revisión manual: ${cuotas.map((c) => `${c.codigo_cuota} (${c.plantilla})`).join(', ')}`
 }
 
-/** The plantillas as one per line text, and back (commas also separate; blanks and repeats are dropped). */
-export function plantillasText(plantillas: string[]): string {
-  return plantillas.join('\n')
+/** The payment period typed by staff: both a 4-digit year and a period 1-9, or both empty; null when invalid. */
+export function paymentPeriodPayload(yearText: string, periodText: string): PaymentConfig | null {
+  const year = yearText.trim()
+  const period = periodText.trim()
+  if (!year && !period) return { year: null, period: null }
+  if (!/^\d{4}$/.test(year) || !/^[1-9]$/.test(period)) return null
+  return { year: Number(year), period: Number(period) }
 }
 
-export function parsePlantillas(text: string): string[] {
-  const result: string[] = []
-  for (const name of text.split(/[\n,;]/).map((part) => part.trim())) {
-    if (name && !result.some((known) => known.toLowerCase() === name.toLowerCase())) result.push(name)
-  }
-  return result
-}
-
-export function paymentConfigPayload(newPlantilla: string, previousText: string): PaymentConfig {
-  return { new_plantilla: newPlantilla.trim() || null, previous_plantillas: parsePlantillas(previousText) }
+/** "Año 2026 · Periodo 2", as the payment portal names its columns. */
+export function paymentPeriodLabel(config: PaymentConfig | undefined): string {
+  if (!config || config.year === null || config.period === null) return 'Sin período de pago'
+  return `Año ${config.year} · Periodo ${config.period}`
 }
 
 const importTimeFormatter = new Intl.DateTimeFormat('es-BO', {
@@ -382,5 +460,78 @@ export function importRefusal(error: unknown): ImportRefusal | null {
     message: response.data.message,
     errors: errors.filter((item): item is { row: number; message: string } =>
       typeof item?.row === 'number' && typeof item?.message === 'string'),
+  }
+}
+
+// ── Recursado and pendiente subjects scheduled by Registro ───────────────────
+
+const SHIFT_NAMES: Record<string, string> = { M: 'Mañana', T: 'Tarde', N: 'Noche' }
+const WEEKDAY_NAMES: Record<string, string> = {
+  monday: 'lunes', tuesday: 'martes', wednesday: 'miércoles', thursday: 'jueves', friday: 'viernes', saturday: 'sábado', sunday: 'domingo',
+}
+export const UNSCHEDULED_LABEL = 'Por asignar'
+export const UNSCHEDULED_HINT = 'Horario por asignar'
+
+/** «lunes 08:00–10:00». */
+export function blockLine(block: Pick<GroupBlock, 'weekday' | 'start_time' | 'end_time'>): string {
+  return `${WEEKDAY_NAMES[block.weekday] ?? block.weekday} ${block.start_time}–${block.end_time}`
+}
+
+/** «M-01 · Mañana», or «Por asignar» while Registro has not given the subject a group. */
+export function itemGroupLabel(item: Pick<RequestItem, 'group'>): string {
+  if (!item.group) return UNSCHEDULED_LABEL
+  return `${item.group.code} · ${SHIFT_NAMES[item.group.shift] ?? item.group.shift}`
+}
+
+/** The schedule lines of an item's group: its blocks, or «Horario por asignar» when nothing is assigned yet. */
+export const UNPUBLISHED_HINT = 'Grupo asignado; el horario se publica pronto'
+
+export function itemScheduleLines(item: Pick<RequestItem, 'group'>): string[] {
+  if (!item.group) return [UNSCHEDULED_HINT]
+  // A group without published blocks for this subject: assigned, but its timetable is not out yet.
+  if (item.group.blocks.length === 0) return [UNPUBLISHED_HINT]
+  return item.group.blocks.map(blockLine)
+}
+
+/** One option of the group select: «M-01 · Mañana · 3 cupos libres», plus «· choca con …» when it clashes. */
+export function candidateLabel(group: Pick<CandidateGroup, 'code' | 'shift' | 'free' | 'is_full' | 'clash'>): string {
+  const base = `${group.code} · ${SHIFT_NAMES[group.shift] ?? group.shift}`
+  const seats = group.free === null ? '' : group.is_full ? ' · sin cupos' : ` · ${group.free} ${group.free === 1 ? 'cupo libre' : 'cupos libres'}`
+  return `${base}${seats}${group.clash ? ' · con choque de horario' : ''}`
+}
+
+/** A candidate Registro cannot pick: full (unless it is already the selected one) or clashing. */
+export function candidateDisabled(group: Pick<CandidateGroup, 'is_full' | 'clash' | 'selected'>): boolean {
+  return !group.selected && (group.is_full || group.clash !== null)
+}
+
+/** «2 de 3 materias con grupo», or null when the request has no recursado or pendiente subject. */
+export function schedulingProgress(items: Pick<RequestItem, 'group'>[]): string | null {
+  if (items.length === 0) return null
+  return `${items.filter((item) => item.group).length} de ${items.length} materias con grupo`
+}
+
+// ── What the student already paid ────────────────────────────────────────────
+
+export interface PaidLine { plantilla: string; detail: string; amount: string }
+export interface PaidView {
+  lines: PaidLine[]
+  paid: string
+  pending: string
+  total: string
+}
+
+/** The paid amounts as the student's summary shows them; null when the reports have no cuota of the period yet. */
+export function paidView(paid: PaidSummary | undefined): PaidView | null {
+  if (!paid || paid.plantillas.length === 0) return null
+  return {
+    lines: paid.plantillas.map((item) => ({
+      plantilla: item.plantilla,
+      detail: `${item.pagadas} de ${item.cuotas} ${item.cuotas === 1 ? 'cuota pagada' : 'cuotas pagadas'}`,
+      amount: formatBs(item.monto_pagado),
+    })),
+    paid: formatBs(paid.totals.monto_pagado),
+    pending: formatBs(paid.totals.monto_pendiente),
+    total: formatBs(paid.totals.monto_total),
   }
 }

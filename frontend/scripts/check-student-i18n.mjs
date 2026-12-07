@@ -1,0 +1,195 @@
+// Student portal i18n: dictionaries stay in sync, neutral Spanish (no voseo), no hard-coded UI text, language switch, Accept-Language.
+import assert from 'node:assert/strict'
+import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { join, relative } from 'node:path'
+import test from 'node:test'
+
+import {
+  HTML_LANG,
+  STUDENT_LANG_KEY,
+  interpolate,
+  makeTranslator,
+  plural,
+  readStudentLang,
+  translate,
+  writeStudentLang,
+} from '../src/i18n/student/core.ts'
+import { es } from '../src/i18n/student/es.ts'
+import { ptBR } from '../src/i18n/student/pt-BR.ts'
+
+const root = new URL('..', import.meta.url).pathname
+const read = (path) => readFileSync(join(root, path), 'utf8')
+
+test('every Spanish key exists in Portuguese and the other way round', () => {
+  const spanish = Object.keys(es)
+  const portuguese = Object.keys(ptBR)
+  assert.deepEqual(spanish.filter((key) => !(key in ptBR)), [], 'missing in pt-BR')
+  assert.deepEqual(portuguese.filter((key) => !(key in es)), [], 'missing in es')
+  assert.ok(spanish.length > 200)
+})
+
+test('no dictionary value is empty and both languages use the same {placeholders}', () => {
+  const placeholders = (text) => [...text.matchAll(/\{(\w+)\}/g)].map((match) => match[1]).sort().join(',')
+  for (const key of Object.keys(es)) {
+    assert.ok(es[key].trim() !== '' && ptBR[key].trim() !== '', `${key} is empty`)
+    assert.equal(placeholders(ptBR[key]), placeholders(es[key]), `${key} placeholders differ`)
+  }
+})
+
+// Final stressed vowel of voseo imperatives (elegí, tocá, revisá, volvé) and of the -ás/-és/-ís present forms (tenés, podés).
+const VOSEO_EXPLICIT = new Set((
+  'tenés podés elegí tocá subí revisá acercate querés sabés hacé mirá recordá completá ingresá descargá volvé esperá corregí reenviá anulá cerrá guardá mandá pagá presentá '
+  + 'entrá usá pedí intentá repetí repetila corregila fijate dejá escribí seleccioná confirmá abrí contactá consultá cargá probá buscá verificá cambiá creá aguardá vení andá salí decí ponete tomá empezá seguí enviá adjuntá arrastrá soltá reemplazá '
+  + 'soltalo arrastrá vos'
+).split(' '))
+// Tú forms and ordinary words that also end in a stressed vowel + s, or in -rá (future tense).
+const STRESSED_OK = new Set([
+  'está', 'estás', 'esté', 'será', 'sí', 'aquí', 'allí', 'así', 'ahí', 'qué', 'café', 'sé', 'té', 'dé', 'además', 'más', 'después', 'también',
+  'quizás', 'atrás', 'detrás', 'jamás', 'través', 'interés', 'inglés', 'país', 'allá', 'acá', 'mamá', 'papá', 'menú', 'según', 'cuál', 'cómo', 'dónde', 'quién',
+])
+
+test('Spanish is neutral: «tú» forms, no voseo anywhere', () => {
+  const found = []
+  for (const [key, value] of Object.entries(es)) {
+    for (const word of value.normalize('NFC').match(/\p{L}+/gu) ?? []) {
+      const lower = word.toLowerCase()
+      const voseo = VOSEO_EXPLICIT.has(lower) || (/[áéí]s?$/.test(lower) && !STRESSED_OK.has(lower) && !/rás?$/.test(lower))
+      if (voseo) found.push(`${key}: «${word}» in ${value}`)
+    }
+  }
+  assert.deepEqual(found, [])
+})
+
+test('the neutral Spanish uses the «tú» forms the portal promises', () => {
+  const all = Object.values(es).join(' ')
+  for (const word of ['elige', 'tienes', 'puedes', 'toca', 'revisa']) assert.match(all, new RegExp(`\\b${word}\\b`, 'i'), word)
+})
+
+test('interpolation, plural and fallback are pure and testable without React', () => {
+  assert.equal(interpolate('Hola {name}, {n}', { name: 'Ana', n: 3 }), 'Hola Ana, 3')
+  assert.equal(interpolate('Sin {falta}', { otro: 1 }), 'Sin {falta}')
+  assert.equal(interpolate('Sin params'), 'Sin params')
+  const t = makeTranslator('pt-BR')
+  assert.equal(t('lang.label'), ptBR['lang.label'])
+  assert.equal(translate('es', 'lang.label'), es['lang.label'])
+  assert.equal(plural(makeTranslator('es'), 1, 'history.subjects.one', 'history.subjects.other'), '1 materia')
+  assert.equal(plural(makeTranslator('pt-BR'), 2, 'history.subjects.one', 'history.subjects.other'), '2 disciplinas')
+  assert.deepEqual(HTML_LANG, { es: 'es', 'pt-BR': 'pt-BR' })
+})
+
+test('the language persists under sipad.student.lang and survives a blocked storage', () => {
+  assert.equal(STUDENT_LANG_KEY, 'sipad.student.lang')
+  const store = new Map()
+  const storage = { getItem: (key) => store.get(key) ?? null, setItem: (key, value) => void store.set(key, value) }
+  assert.equal(readStudentLang(storage), 'es')
+  writeStudentLang('pt-BR', storage)
+  assert.equal(store.get('sipad.student.lang'), 'pt-BR')
+  assert.equal(readStudentLang(storage), 'pt-BR')
+  store.set('sipad.student.lang', 'fr')
+  assert.equal(readStudentLang(storage), 'es')
+  const blocked = { getItem: () => { throw new Error('blocked') }, setItem: () => { throw new Error('blocked') } }
+  assert.equal(readStudentLang(blocked), 'es')
+  assert.doesNotThrow(() => writeStudentLang('pt-BR', blocked))
+})
+
+test('the student API client sends Accept-Language from the persisted language', () => {
+  const client = read('src/api/studentClient.ts')
+  assert.match(client, /Accept-Language/)
+  assert.match(client, /readStudentLang\(\)/)
+})
+
+test('the language switch renders both flags with labels, on the shell and on the login page', () => {
+  const switcher = read('src/components/student/LanguageSwitch.tsx')
+  assert.match(switcher, /role="radiogroup"/)
+  assert.match(switcher, /aria-label=\{t\('lang\.label'\)\}/)
+  assert.match(switcher, /<SpainFlag/)
+  assert.match(switcher, /<BrazilFlag/)
+  assert.match(switcher, /role="radio"/)
+  assert.match(switcher, /aria-checked/)
+  assert.match(read('src/styles/student/language.css'), /\.sp-lang-opt:focus-visible/)
+  assert.match(switcher, /lang\.flag\.es/)
+  assert.match(switcher, /lang\.flag\.pt/)
+  const flags = read('src/components/student/flags.tsx')
+  // Spain: red, yellow (double), red bands in 1:2:1.
+  assert.match(flags, /height="5"[\s\S]*height="10"[\s\S]*height="5"/)
+  assert.match(flags, /<polygon/)
+  assert.match(flags, /<circle/)
+  assert.equal(es['lang.label'], 'Idioma')
+  assert.equal(ptBR['lang.label'], 'Idioma do portal')
+  assert.ok(es['lang.flag.es'] && es['lang.flag.pt'] && ptBR['lang.flag.es'] && ptBR['lang.flag.pt'])
+  assert.match(read('src/pages/student/StudentPortalLayout.tsx'), /<LanguageSwitch/)
+  assert.match(read('src/pages/student/StudentLoginPage.tsx'), /<LanguageSwitch/)
+  assert.match(read('src/pages/student/StudentChangePasswordPage.tsx'), /<LanguageSwitch/)
+  assert.match(read('src/App.tsx'), /StudentLanguageRoot/)
+})
+
+// --- Heuristic scan: no hard-coded Spanish UI text left in the student scope -----------------------------------------
+
+const SCOPE_DIRS = ['src/pages/student', 'src/components/student']
+const SCOPE_FILES = [
+  'src/lib/studentPortalState.ts', 'src/lib/studentHomeState.ts', 'src/lib/studentHistorySummary.ts',
+  'src/lib/studentReceipt.ts', 'src/lib/migrationSubmissions.ts',
+]
+// Student-facing strings of helpers shared with the staff screens stay Spanish there; they are listed here on purpose.
+const ALLOW = new Set([
+  'UPDS', 'UPDS COBIJA', 'Bs', 'PDF', 'JPG', 'PNG', 'WebP', 'SIPAD', 'es-BO', 'MERCOSUR', 'B', 'KB', 'MB', 'min', 'h',
+])
+const ATTRS = 'aria-label|aria-description|aria-valuetext|title|alt|placeholder|label|content|description|eyebrow|hint|caption|text|subtitle|lead|heading'
+const SPANISH_WORDS = /\b(tu|tus|para|sin|una|que|con|los|las|del|por|mi|mis|ver|hay|ya|aún|cargando|inicio|historial|horario|nota|notas|materia|materias|semestre|rematrícula|rematricula|estado|archivo|subir|enviar|cerrar|volver|guardar|cancelar|todavía|registro|elige|toca|abierta|cerrada|solicitud|pago|pagos|cuota|cuotas|grupo|grupos|aprobado|rechazado|revisión|documento|migratorio|contraseña|clave|salir|ingresar|portal|estudiante)\b/i
+const SPANISH_CHARS = /[áéíóúñ¿¡«»ÁÉÍÓÚÑ]/
+
+function walk(dir) {
+  return readdirSync(join(root, dir)).flatMap((name) => {
+    const path = join(dir, name)
+    if (statSync(join(root, path)).isDirectory()) return walk(path)
+    return /\.(ts|tsx)$/.test(name) ? [path] : []
+  })
+}
+
+/** Regions between `// i18n-staff-start` and `// i18n-staff-end` hold staff-facing Spanish that must stay as it is. */
+function stripStaff(source) {
+  return source.replace(/\/\/ i18n-staff-start[\s\S]*?\/\/ i18n-staff-end/g, '')
+}
+
+function stripComments(source) {
+  return stripStaff(source)
+    .replace(/\/\*[\s\S]*?\*\//g, (match) => match.replace(/[^\n]/g, ' '))
+    .replace(/(^|[^:'"`\\])\/\/[^\n]*/g, '$1')
+    .replace(/^\s*import[\s\S]*?from\s+['"][^'"]+['"]/gm, (match) => match.replace(/[^\n]/g, ' '))
+}
+
+function looksSpanish(text) {
+  const clean = text.replace(/\$\{[^}]*\}/g, ' ').replace(/\{\w+\}/g, ' ').trim()
+  if (clean === '' || ALLOW.has(clean)) return false
+  return SPANISH_CHARS.test(clean) || (/\s/.test(clean) && SPANISH_WORDS.test(clean))
+}
+
+function hardCoded(source) {
+  const code = stripComments(source)
+  const hits = []
+  for (const match of code.matchAll(/'([^'\n\\]*(?:\\.[^'\n\\]*)*)'|"([^"\n\\]*(?:\\.[^"\n\\]*)*)"|`([^`\\]*(?:\\.[^`\\]*)*)`/g)) {
+    const text = match[1] ?? match[2] ?? match[3] ?? ''
+    if (looksSpanish(text)) hits.push(text.trim())
+  }
+  // JSX text right after a tag, and plain word attributes (label="Inicio").
+  for (const match of code.matchAll(/(?:<\/?[A-Za-z][^<>]*?>|\/>)([^<>{}=;]+)(?=<)/g)) {
+    const text = match[1].replace(/\s+/g, ' ').trim()
+    // Code that merely sits between a `>` and a `<` (ternaries, type members, generics) is not JSX text.
+    if (/[&|]|^[:,?)]|\?$|^[\w.?]+: \w+$/.test(text)) continue
+    if (/\p{L}{2,}/u.test(text) && !text.includes('(') && !ALLOW.has(text)) hits.push(text)
+  }
+  for (const match of code.matchAll(new RegExp(`\\s(?:${ATTRS})="([^"]*\\p{L}{2,}[^"]*)"`, 'gu'))) {
+    if (!ALLOW.has(match[1].trim())) hits.push(match[1].trim())
+  }
+  return [...new Set(hits)]
+}
+
+test('no hard-coded Spanish UI text is left in the student portal sources', () => {
+  const files = [...SCOPE_DIRS.flatMap(walk), ...SCOPE_FILES]
+  assert.ok(files.length > 60)
+  const offenders = files
+    .map((file) => ({ file: relative('.', file), hits: hardCoded(read(file)) }))
+    .filter(({ hits }) => hits.length > 0)
+    .map(({ file, hits }) => `${file}: ${hits.slice(0, 6).map((hit) => `«${hit}»`).join(' ')}`)
+  assert.deepEqual(offenders, [])
+})

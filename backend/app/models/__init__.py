@@ -51,9 +51,10 @@ from app.models.academic_records import (
 )
 from app.models.intensive_courses import IntensiveCourse, IntensiveCourseSettings, IntensiveEnrollment
 from app.models.payment_portal import PaymentPortalImport, PaymentPortalInstallment
-from app.models.migration_documents import MigrationDocumentType, StudentMigrationDocument
+from app.models.migration_documents import MigrationDocumentType, StudentMigrationDocument, StudentMigrationSubmission
 from app.models.student_portal import (
     ReenrollmentRequest,
+    ReenrollmentRequestEvent,
     ReenrollmentRequestItem,
     ReenrollmentWindow,
     ReenrollmentWindowElective,
@@ -63,10 +64,12 @@ from app.models.student_portal import (
 __all__ = [
     "MigrationDocumentType",
     "StudentMigrationDocument",
+    "StudentMigrationSubmission",
     "IntensiveCourse",
     "IntensiveCourseSettings",
     "IntensiveEnrollment",
     "ReenrollmentRequest",
+    "ReenrollmentRequestEvent",
     "ReenrollmentRequestItem",
     "ReenrollmentWindow",
     "ReenrollmentWindowElective",

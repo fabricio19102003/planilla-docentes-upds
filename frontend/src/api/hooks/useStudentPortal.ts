@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { STUDENT_TOKEN_KEY, studentApi } from '@/api/studentClient'
 import type { StudentDetail } from '@/lib/academicRecordsState'
+import type { StudentHistoryPayload } from '@/lib/studentHistorySummary'
 import type { PendingDocuments } from '@/lib/migrationDocumentsState'
 import type { StudentIntensiveView } from '@/lib/intensiveCoursesState'
 import type { StudentScheduleView } from '@/lib/studentScheduleState'
@@ -18,6 +19,8 @@ export interface StudentReenrollment {
   groups_by_semester: Record<string, GroupOption[]>
   request: ReenrollmentRequest | null
   payment: PaymentSummary
+  /** Besides payment: a foreign student needs a cleared migration status before sending. */
+  gates: { is_foreign: boolean; migration_regularizado: boolean | null }
 }
 
 function useSession() {
@@ -69,10 +72,19 @@ export function useStudentMe() {
   })
 }
 
+/** The whole history payload: the terms (with the semester studied) and the average of the period before the window. */
+export function useStudentHistoryPayload() {
+  return useQuery({
+    queryKey: [...key, 'history'],
+    queryFn: async () => (await studentApi.get<StudentHistoryPayload>('/history')).data,
+  })
+}
+
 export function useStudentHistory() {
   return useQuery({
     queryKey: [...key, 'history'],
-    queryFn: async () => (await studentApi.get<Pick<StudentDetail, 'history'>>('/history')).data.history,
+    queryFn: async () => (await studentApi.get<StudentHistoryPayload>('/history')).data,
+    select: (payload) => payload.history,
   })
 }
 
@@ -86,7 +98,7 @@ export function useStudentReenrollment() {
 export function useSubmitReenrollment() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: async (payload: { main_group_id: number; items: { subject_code: string; group_id: number }[] }) =>
+    mutationFn: async (payload: { main_group_id: number }) =>
       (await studentApi.post<ReenrollmentRequest>('/reenrollment/request', payload)).data,
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: [...key, 'reenrollment'] }),
   })

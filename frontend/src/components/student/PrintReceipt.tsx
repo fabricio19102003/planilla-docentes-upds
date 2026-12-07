@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { Printer } from 'lucide-react'
 import { useReducedMotion } from 'motion/react'
 
+import { useStudentT } from '@/i18n/student/useStudentLanguage'
 import { cn } from '@/lib/utils'
 
 export interface ReceiptItem {
@@ -35,15 +36,16 @@ export function PrintReceipt({
   subtitle = [],
   items,
   total,
-  totalLabel = 'Total',
+  totalLabel,
   notes,
   footer,
-  buttonLabel = 'Imprimir comprobante',
+  buttonLabel,
   size = 16,
   speed = 1,
   className,
 }: PrintReceiptProps) {
   const reduceMotion = useReducedMotion()
+  const t = useStudentT()
   const root = useRef<HTMLDivElement>(null)
   const ticket = useRef<HTMLDivElement>(null)
   const fallback = useRef<number | undefined>(undefined)
@@ -54,7 +56,7 @@ export function PrintReceipt({
   const finish = () => {
     window.clearTimeout(fallback.current)
     root.current?.classList.remove('pg')
-    setAnnouncement('Comprobante impreso')
+    setAnnouncement(t('receipt.printed'))
   }
 
   const print = () => {
@@ -103,7 +105,7 @@ export function PrintReceipt({
               ))}
             </ul>
             <p className="sp-receipt-total">
-              <span>{totalLabel}</span>
+              <span>{totalLabel ?? t('receipt.total')}</span>
               <b>{total}</b>
             </p>
             {notes && (
@@ -118,7 +120,7 @@ export function PrintReceipt({
         </div>
         <button type="button" className="sp-receipt-button" onClick={print}>
           <Printer aria-hidden="true" />
-          {buttonLabel}
+          {buttonLabel ?? t('receipt.print')}
         </button>
       </div>
       <span className="sp-sr-only" role="status" aria-live="polite">

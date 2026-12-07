@@ -43,7 +43,7 @@ def world(client, db_session):
     _window(client)
     token = _student_token(client, failing)
     sent = client.post(f"{PORTAL}/reenrollment/request", headers=_as(token), json={
-        "main_group_id": main.id, "items": [{"subject_code": "LIN 0130", "group_id": retakes.id}],
+        "main_group_id": main.id,
     })
     assert sent.status_code == 200, sent.text
     return {"failing": failing, "idle": idle, "token": token, "request": sent.json(), "main": main}

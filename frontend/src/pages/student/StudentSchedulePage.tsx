@@ -11,24 +11,17 @@ import { useNow } from '@/components/student/use-now'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
-import { termLabel } from '@/lib/intensiveCoursesState'
+import { useStudentT } from '@/i18n/student/useStudentLanguage'
 import { toneIndex } from '@/lib/studentDayTimeline'
 import { nextClassToday } from '@/lib/studentHomeState'
-import {
-  activityLabel,
-  emptyMessage,
-  sourceBadge,
-  teacherLabel,
-  timeRange,
-  upcomingNote,
-  type ScheduleEntry,
-  type StudentScheduleView,
-} from '@/lib/studentScheduleState'
-import { defaultScheduleMode, scheduleViewDays, scheduleViewEmpty, type ScheduleViewMode } from '@/lib/studentScheduleView'
+import { timeRange, type ScheduleDay, type ScheduleEntry, type StudentScheduleView } from '@/lib/studentScheduleState'
+import { activityName, sourceLabel, teacherName, termName, upcomingText, weekdayTitle } from '@/components/student/student-labels'
+import { defaultScheduleMode, scheduleViewDays, type ScheduleViewMode } from '@/lib/studentScheduleView'
 import '@/styles/student/schedule.css'
 
 function EntryRow({ entry }: { entry: ScheduleEntry }) {
-  const badge = sourceBadge(entry.source)
+  const t = useStudentT()
+  const badge = sourceLabel(entry.source, t)
   return (
     <li className="sp-sched-row sp-week-row grid gap-2 p-4 text-sm sm:grid-cols-[9rem_1fr] sm:gap-4" data-tone={toneIndex(entry.subject_code)}>
       <p className="flex items-center gap-2 font-medium tabular-nums">
@@ -42,15 +35,15 @@ function EntryRow({ entry }: { entry: ScheduleEntry }) {
           {badge && <Badge variant={badge.variant} size="sm">{badge.label}</Badge>}
         </p>
         <p className="text-muted-foreground">
-          Grupo {entry.group_code} · {activityLabel(entry.activity_type)}
-          {entry.source === 'intensivo' && ` · ${termLabel(entry.term_code)}`}
+          {t('sched.entryGroup', { code: entry.group_code, activity: activityName(entry.activity_type, t) })}
+          {entry.source === 'intensivo' && ` · ${termName(entry.term_code, t)}`}
         </p>
         <p className="flex flex-wrap gap-x-4 gap-y-1.5 text-muted-foreground">
           <span className="inline-flex items-center gap-2">
             <span aria-hidden="true" className="sp-week-chip"><MapPin className="size-3.5" /></span>{entry.classroom.name}
           </span>
           <span className="inline-flex items-center gap-2">
-            <span aria-hidden="true" className="sp-week-chip"><User className="size-3.5" /></span>{teacherLabel(entry.teacher_name)}
+            <span aria-hidden="true" className="sp-week-chip"><User className="size-3.5" /></span>{teacherName(entry.teacher_name, t)}
           </span>
         </p>
       </div>
@@ -59,18 +52,19 @@ function EntryRow({ entry }: { entry: ScheduleEntry }) {
 }
 
 export function StudentSchedulePage() {
+  const t = useStudentT()
   const view = useStudentSchedule()
 
   return (
     <>
       <PageHeader as="h1" className="sp-sched-head"
-        breadcrumb={<Eyebrow icon={<CalendarDays />}>Clases y aulas</Eyebrow>}
-        title="Mi horario"
-        description="Horario publicado de tu grupo, de las materias que recursás o tenés pendientes y de tus cursos de verano e invierno."
+        breadcrumb={<Eyebrow icon={<CalendarDays />}>{t('sched.eyebrow')}</Eyebrow>}
+        title={t('nav.schedule')}
+        description={t('sched.lead')}
       />
-      {view.isError && <Alert variant="error" role="alert"><AlertTitle>No se pudo cargar tu horario.</AlertTitle></Alert>}
+      {view.isError && <Alert variant="error" role="alert"><AlertTitle>{t('today.loadError')}</AlertTitle></Alert>}
       {!view.isError && !view.data && (
-        <div role="status" aria-label="Cargando horario" className="space-y-4">
+        <div role="status" aria-label={t('sched.loading')} className="space-y-4">
           <Skeleton className="h-40 w-full rounded-xl" />
           <Skeleton className="h-40 w-full rounded-xl" />
         </div>
@@ -81,35 +75,47 @@ export function StudentSchedulePage() {
 }
 
 const PANEL_ID = 'schedule-panel'
-const MODE_OPTIONS: GlassSwitchOption<ScheduleViewMode>[] = [
-  { value: 'today', label: 'Hoy', icon: Sun, controls: PANEL_ID },
-  { value: 'week', label: 'Semana', icon: CalendarDays, controls: PANEL_ID },
-  { value: 'upcoming', label: 'Próximo', icon: Flag, controls: PANEL_ID },
-]
+
+/** The days of a view with their headings in the student's language («Hoy · Lunes» in Hoy, «Lunes» otherwise). */
+function localizedDays(days: ScheduleDay[], mode: ScheduleViewMode, t: ReturnType<typeof useStudentT>): ScheduleDay[] {
+  return days.map((day) => {
+    const name = weekdayTitle(day.weekday, t)
+    return { ...day, label: mode === 'today' ? t('sched.today', { day: name }) : name }
+  })
+}
 
 function ScheduleContent({ view }: { view: StudentScheduleView }) {
+  const t = useStudentT()
   const { entries, unscheduled } = view
+  const modeOptions: GlassSwitchOption<ScheduleViewMode>[] = [
+    { value: 'today', label: t('sched.mode.today'), icon: Sun, controls: PANEL_ID },
+    { value: 'week', label: t('sched.mode.week'), icon: CalendarDays, controls: PANEL_ID },
+    { value: 'upcoming', label: t('sched.mode.upcoming'), icon: Flag, controls: PANEL_ID },
+  ]
   const now = useNow()
   const [mode, setMode] = useState<ScheduleViewMode>(() => defaultScheduleMode(entries, new Date()))
-  const days = scheduleViewDays(entries, mode, now)
-  const message = days.length === 0 ? (mode === 'week' ? emptyMessage(view) : scheduleViewEmpty(mode)) : null
-  const upcoming = upcomingNote(entries)
+  const days = localizedDays(scheduleViewDays(entries, mode, now), mode, t)
+  // Server text (the status message) is shown as received; the fixed messages come from the dictionary.
+  const emptyKey = mode === 'today' ? 'schedule.emptyToday' : mode === 'week' ? 'schedule.emptyWeek' : 'schedule.emptyUpcoming'
+  const weekEmpty = view.entries.length === 0 ? (view.status.message ?? (unscheduled.length ? null : t(emptyKey))) : null
+  const message = days.length === 0 ? (mode === 'week' ? weekEmpty : t(emptyKey)) : null
+  const upcoming = upcomingText(entries, t)
   // In Hoy the class in progress (or the next one) says how long is left, in its block.
   const current = mode === 'today' ? nextClassToday(entries, now).next : null
 
   return (
     <>
       <GlassStage wallpaper="aurora" className="sp-switch-stage">
-        <GlassSwitch id="schedule" label="Vista del horario" options={MODE_OPTIONS} value={mode} onChange={setMode} />
+        <GlassSwitch id="schedule" label={t('sched.view')} options={modeOptions} value={mode} onChange={setMode} />
       </GlassStage>
       {upcoming && (
         <Alert variant="info" role="status">
           <AlertTitle>{upcoming}</AlertTitle>
-          <AlertDescription>Este horario todavía no empezó a regir; puede cambiar hasta esa fecha.</AlertDescription>
+          <AlertDescription>{t('sched.upcomingDesc')}</AlertDescription>
         </Alert>
       )}
       <div id={PANEL_ID} role="tabpanel" aria-labelledby={`schedule-${mode}`} className="space-y-6">
-        {message && <EmptyState illustration="empty-calendar" icon={CalendarX} title="Sin clases para mostrar" description={message} />}
+        {message && <EmptyState illustration="empty-calendar" icon={CalendarX} title={t('sched.emptyTitle')} description={message} />}
         {mode === 'today' && days.map((day) => (
           <DayTimeline key={day.weekday} label={day.label} entries={day.entries} now={now} current={current} />
         ))}
@@ -126,16 +132,16 @@ function ScheduleContent({ view }: { view: StudentScheduleView }) {
         ))}
         {mode === 'week' && unscheduled.length > 0 && (
           <Sheet as="section" depth={2} padding="none" className="sp-week-sheet">
-            <h2 className="sp-title-2 sp-week-head">Cursos intensivos sin horario publicado</h2>
+            <h2 className="sp-title-2 sp-week-head">{t('sched.unscheduledTitle')}</h2>
             <ul className="sp-week-list">
               {unscheduled.map((course) => (
                 <li key={`${course.term_code}-${course.subject_code}`} className="sp-week-row p-4 text-sm" data-tone={toneIndex(course.subject_code)}>
                   <p className="sp-week-title flex flex-wrap items-center gap-2">
                     {course.subject_name}
                     <span className="text-xs font-normal text-muted-foreground">{course.subject_code}</span>
-                    <Badge variant="success" size="sm">Intensivo</Badge>
+                    <Badge variant="success" size="sm">{t('source.intensivo')}</Badge>
                   </p>
-                  <p className="text-muted-foreground">{termLabel(course.term_code)} · El horario todavía no fue publicado.</p>
+                  <p className="text-muted-foreground">{t('sched.unscheduledNote', { term: termName(course.term_code, t) })}</p>
                 </li>
               ))}
             </ul>

@@ -1,5 +1,8 @@
 import { expect, test, type Page } from '@playwright/test'
 
+import { es } from '../src/i18n/student/es'
+import { ptBR } from '../src/i18n/student/pt-BR'
+
 // S1/S2/S4/S6/S9: the redesigned student shell (desktop top nav, mobile notch bar, 404).
 
 const studentProfile = {
@@ -147,10 +150,10 @@ test('Inicio shows the glass hero, the stats strip and does not overflow', async
   await expect(cuota).toContainText('Bs')
   await expect(cuota).toContainText('1.150')
   await expect(cuota).toContainText('× 5')
-  await expect(cuota).toContainText('Montos informativos; el pago se realiza en caja.')
-  await expect(page.getByText('No tenés clases hoy.')).toBeVisible()
+  await expect(cuota).toContainText(es['stats.informative'])
+  await expect(page.getByText(es['schedule.emptyToday'])).toBeVisible()
   await expect(page.getByRole('link', { name: 'Ver mi horario' })).toBeVisible()
-  await expect(page.getByText('Todavía no tenés materias en tu historial académico.')).toBeVisible()
+  await expect(page.getByText(es['history.emptyText'])).toBeVisible()
   expect(await noHorizontalOverflow(page)).toBe(true)
 })
 
@@ -169,6 +172,8 @@ const reenrollmentWithRecursado = {
   main_groups: [group(7, 'M-01', 4)],
   groups_by_semester: { '2': [group(3, 'R-01', 2)] },
   request: null,
+  payment: { status: 'al_dia', reasons: [], manual_review: [], last_import_at: null, paid: { plantillas: [], totals: { monto_total: 0, monto_pagado: 0, monto_pendiente: 0 } } },
+  gates: { is_foreign: false, migration_regularizado: null },
 }
 
 test('Rematrícula prints the receipt with the total, shows the sending state and does not overflow', async ({ page }, testInfo) => {
@@ -191,31 +196,25 @@ test('Rematrícula prints the receipt with the total, shows the sending state an
   await expect(subtotal).toHaveText('8.000 Bs')
   const lineHeight = await subtotal.evaluate((el) => parseFloat(getComputedStyle(el).lineHeight))
   expect((await subtotal.boundingBox())?.height ?? 0).toBeLessThanOrEqual(lineHeight * 1.2)
-  await expect(receipt.locator('.sp-receipt-total')).toContainText('8.000 Bs')
+  await expect(receipt.locator('.sp-receipt-total')).toContainText('9.200 Bs')
   await expect(receipt).toContainText('Montos informativos')
 
-  // The recursado picker is a switch plus a custom combobox named with the subject (no native select).
+  // Registro adds and schedules the recursado and pendiente subjects: the student picks nothing for them.
   await expect(page.locator('select')).toHaveCount(0)
-  await page.getByRole('switch', { name: 'Recursar Lingüística' }).click()
-  const picker = page.getByRole('combobox', { name: 'Grupo y turno de Lingüística' })
-  await expect(picker).toBeVisible()
+  await expect(page.getByRole('switch')).toHaveCount(0)
+  await expect(page.getByText('Materias que vas a cursar además de tu semestre')).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Lingüística' })).toBeVisible()
+  await expect(page.getByText('Horario por asignar').first()).toBeVisible()
   await expect(receipt).toContainText('Recursado: Lingüística')
   await expect(receipt.locator('.sp-receipt-total')).toContainText('9.200 Bs')
   expect(await noHorizontalOverflow(page)).toBe(true)
 
-  // "No la curso este período" drops the subject from the receipt; turning it on again picks the group.
-  await picker.click()
-  await page.getByRole('option', { name: 'No la curso este período' }).click()
-  await expect(receipt).not.toContainText('Recursado: Lingüística')
-  await expect(receipt.locator('.sp-receipt-total')).toContainText('8.000 Bs')
-  await page.getByRole('switch', { name: 'Recursar Lingüística' }).click()
-  await picker.click()
-  await page.getByRole('option', { name: /R-01/ }).click()
-  await expect(receipt).toContainText('Recursado: Lingüística')
-  await expect(receipt.locator('.sp-receipt-total')).toContainText('9.200 Bs')
-
-  await page.getByRole('radio').check()
+  await page.getByRole('main').getByRole('radio').check()
   await page.getByRole('button', { name: 'Enviar solicitud' }).click()
+  // A confirmation dialog summarizes the choice before sending.
+  const confirm = page.getByRole('alertdialog')
+  await expect(confirm).toContainText('Total informativo')
+  await confirm.getByRole('button', { name: 'Enviar solicitud' }).click()
   await expect(page.getByRole('status').filter({ hasText: 'Enviando tu solicitud a Registro…' })).toBeVisible()
   // The loader is a centered panel, fully inside the viewport and above the bottom bar.
   const loader = page.locator('.sp-printer')
@@ -227,7 +226,7 @@ test('Rematrícula prints the receipt with the total, shows the sending state an
   if (await bar.isVisible()) expect(loaderBox.y + loaderBox.height).toBeLessThanOrEqual((await bar.boundingBox())!.y)
   await expect(page.getByText('Enviando tu solicitud a Registro…')).toHaveCount(2)
   await expect(page.getByRole('button', { name: /Enviar solicitud/ })).toBeDisabled()
-  await expect(page.getByText('Solicitud enviada. Registro la va a revisar y vas a ver el estado acá.')).toBeVisible()
+  await expect(page.getByText(es['sent.sent.title'])).toBeVisible()
   expect(await noHorizontalOverflow(page)).toBe(true)
 })
 
@@ -301,6 +300,7 @@ const history = {
       ],
     },
   ],
+  period_average: { term_code: 'I/2026', average: 90, subjects: 1 },
 }
 const intensiveCourse = (id: number, term: string, over: Record<string, unknown> = {}) => ({
   id, term_code: term, subject: { id, code: `MED 3${id}0`, name: id === 1 ? 'Fisiología humana con laboratorio integrado' : 'Bioquímica' },
@@ -337,9 +337,9 @@ test('Historial collapses a period and keeps the metrics', async ({ page }) => {
   await mockStudent(page, { '/api/student-portal/history': history })
   await page.goto('/estudiante/historial')
 
-  await expect(page.getByText('Promedio general').first()).toBeVisible()
+  await expect(page.getByText('Promedio del período I/2026').first()).toBeVisible()
   await expect(page.getByText('Materias aprobadas').first()).toBeVisible()
-  const first = page.getByRole('button', { name: /^Segundo semestre 2026/ })
+  const first = page.getByRole('button', { name: /^II\/2026/ })
   await expect(first).toHaveAttribute('aria-expanded', 'true')
   await expect(page.getByText('Bioquímica')).toBeVisible()
   await first.click()
@@ -389,3 +389,39 @@ for (const [name, path] of [['Inicio', '/estudiante'], ['Rematrícula', '/estudi
     expect(await fitsLayoutWidth(page), `${path} overflows at 320px`).toBe(true)
   })
 }
+
+test('the language switch changes the portal to Português, persists and sends Accept-Language', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop-chromium', 'Desktop navigation behavior')
+  await mockStudent(page)
+  const sent: string[] = []
+  page.on('request', (request) => {
+    if (request.url().includes('/api/student-portal/')) sent.push(request.headers()['accept-language'] ?? '')
+  })
+  await page.goto('/estudiante')
+
+  const nav = page.getByRole('navigation', { name: 'Principal' })
+  const group = page.getByRole('radiogroup', { name: es['lang.label'] })
+  await expect(group.getByRole('radio', { name: es['lang.es'] })).toBeChecked()
+  await expect(group.getByRole('img', { name: es['lang.flag.es'] })).toBeVisible()
+  await expect(group.getByRole('img', { name: es['lang.flag.pt'] })).toBeVisible()
+  await expect(page.locator('html')).toHaveAttribute('lang', 'es')
+
+  await group.getByRole('radio', { name: ptBR['lang.pt'] }).click()
+  await expect(page.getByRole('radiogroup', { name: ptBR['lang.label'] })).toBeVisible()
+  await expect(nav.getByRole('link', { name: ptBR['nav.schedule'] })).toBeVisible()
+  await expect(page.locator('html')).toHaveAttribute('lang', 'pt-BR')
+  expect(await page.evaluate(() => window.localStorage.getItem('sipad.student.lang'))).toBe('pt-BR')
+  await expect.poll(() => sent.at(-1)).toBe('pt-BR')
+
+  await page.reload()
+  await expect(nav.getByRole('link', { name: ptBR['nav.schedule'] })).toBeVisible()
+  await expect(page.locator('html')).toHaveAttribute('lang', 'pt-BR')
+})
+
+test('the login page offers the language switch', async ({ page }) => {
+  await page.goto('/estudiante/login')
+  const group = page.getByRole('radiogroup', { name: es['lang.label'] })
+  await group.getByRole('radio', { name: ptBR['lang.pt'] }).click()
+  await expect(page.getByRole('heading', { name: ptBR['portal.title'] })).toBeVisible()
+  await expect(page.getByRole('button', { name: ptBR['login.submit'] })).toBeVisible()
+})

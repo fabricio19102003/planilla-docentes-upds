@@ -1,5 +1,7 @@
 // Pure helpers behind the Cursos de verano e invierno cards. No React, so they run under node --test.
 
+import { tEs, type Translate } from '../../../i18n/student/core.ts'
+
 export type SeasonTone = 'summer' | 'winter' | 'other'
 export type StatusTone = 'ok' | 'info' | 'warn' | 'muted' | 'bad'
 export type MeterTone = 'default' | 'warn' | 'bad'
@@ -24,14 +26,14 @@ export interface SeatsMeter {
 }
 
 /** Free seats out of the capacity: "N cupos libres", amber when 20 % or less is left, "Sin cupos" when none. */
-export function seatsMeter(course: { free: number; capacity: number; is_full: boolean }): SeatsMeter {
+export function seatsMeter(course: { free: number; capacity: number; is_full: boolean }, t: Translate = tEs): SeatsMeter {
   const max = Math.max(course.capacity, 1)
   const full = course.is_full || course.free <= 0
   const value = full ? 0 : Math.min(course.free, max)
-  const valueText = `${value} de ${max} cupos libres`
-  if (full) return { value, max, tone: 'bad', label: 'Sin cupos', valueText, few: false }
+  const valueText = t('seats.valueText', { value, max })
+  if (full) return { value, max, tone: 'bad', label: t('cc.noSeats'), valueText, few: false }
   const few = value / max <= FEW_SEATS
-  return { value, max, tone: few ? 'warn' : 'default', label: value === 1 ? '1 cupo libre' : `${value} cupos libres`, valueText, few }
+  return { value, max, tone: few ? 'warn' : 'default', label: value === 1 ? t('seats.one') : t('seats.other', { n: value }), valueText, few }
 }
 
 const STATUS_TONE: Record<string, StatusTone> = { success: 'ok', info: 'info', warning: 'warn', outline: 'muted', error: 'bad' }

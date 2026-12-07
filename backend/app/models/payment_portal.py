@@ -22,6 +22,10 @@ class PaymentPortalInstallment(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     codigo_cuota: Mapped[str] = mapped_column(String(80), nullable=False)
     plantilla: Mapped[str] = mapped_column(String(80), nullable=False, index=True)
+    # The period and number the portal reports ("Año", "Periodo", "Cuota N"); null on cuotas imported before them.
+    anio: Mapped[Optional[int]] = mapped_column(Integer)
+    periodo: Mapped[Optional[int]] = mapped_column(Integer)
+    numero_cuota: Mapped[Optional[int]] = mapped_column(Integer)
     documento_normalizado: Mapped[str] = mapped_column(String(80), nullable=False, index=True)
     documento_original: Mapped[str] = mapped_column(String(80), nullable=False)
     monto: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)

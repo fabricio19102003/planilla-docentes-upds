@@ -1,9 +1,11 @@
 import { Skeleton } from '@/components/ui/skeleton'
+import { useStudentT } from '@/i18n/student/useStudentLanguage'
 
 /** Content-shaped placeholder of Inicio below the hero: stats strip, "Hoy" sheet and career track. */
 export function HomeSkeleton() {
+  const t = useStudentT()
   return (
-    <div role="status" aria-label="Cargando tu resumen" className="sph-skeleton">
+    <div role="status" aria-label={t('home.skeleton')} className="sph-skeleton">
       <div className="sph-strip sph-strip--skeleton" aria-hidden="true">
         {[0, 1, 2, 3].map((cell) => (
           <div key={cell} className="sph-stat">
