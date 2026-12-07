@@ -69,7 +69,7 @@ test('the empty message is the backend status, or a generic one when the schedul
   const ok = { code: 'ok', message: null }
   assert.equal(emptyMessage({ status: { code: 'no_request', message: 'Todavía no enviaste tu solicitud de rematrícula.' }, entries: [], unscheduled: [] }),
     'Todavía no enviaste tu solicitud de rematrícula.')
-  assert.equal(emptyMessage({ status: ok, entries: [], unscheduled: [] }), 'No tenés clases en el horario publicado.')
+  assert.equal(emptyMessage({ status: ok, entries: [], unscheduled: [] }), 'No tienes clases en el horario publicado.')
   assert.equal(emptyMessage({ status: ok, entries: [entry()], unscheduled: [] }), null)
   // A status explaining a missing request does not hide entries that exist (intensive courses).
   assert.equal(emptyMessage({ status: { code: 'no_request', message: 'x' }, entries: [entry()], unscheduled: [] }), null)

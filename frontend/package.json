@@ -50,6 +50,7 @@
     "preview": "vite preview",
     "test:reenrollment-design": "node --experimental-strip-types --test scripts/check-reenrollment-design.mjs",
     "test:reenrollment": "node --experimental-strip-types --test scripts/check-reenrollment.mjs",
+    "test:student-i18n": "node --experimental-strip-types --test scripts/check-student-i18n.mjs",
     "test:student-ui": "node --experimental-strip-types --test scripts/check-student-ui.mjs",
     "test:student-components": "node --experimental-strip-types --test scripts/check-student-components.mjs",
     "test:student-shell": "node --experimental-strip-types --test scripts/check-student-shell.mjs",

@@ -3,6 +3,8 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import test from 'node:test'
 
+import { expandMessages } from './check-student-i18n-source.mjs'
+
 import {
   GLASS_SPRING,
   WALLPAPERS,
@@ -18,7 +20,7 @@ import {
 // settings as props with those defaults, work on phones, in both themes, with keyboard and reduced motion.
 
 const root = resolve(import.meta.dirname, '..')
-const read = (path) => readFileSync(resolve(root, path), 'utf8')
+const read = (path) => expandMessages(readFileSync(resolve(root, path), 'utf8'))
 const css = read('src/index.css')
 const COMPONENTS = ['NotchTabBar', 'PrintReceipt', 'ThermalLoader', 'ClinicNotFound', 'GlassStage', 'GlassCard', 'GlassSwitch']
 const sources = Object.fromEntries(COMPONENTS.map((name) => [name, read(`src/components/student/${name}.tsx`)]))
@@ -168,8 +170,8 @@ test('R1 notch bar: reference geometry, easing and mask, driven by --sp-notch-x'
 
 test('R1 NotchTabBar: links with aria-current, default label, roving tabindex and keys', () => {
   const code = sources.NotchTabBar
-  assert.match(code, /label = 'Navegación'/)
-  assert.match(code, /aria-label=\{label\}/)
+  assert.match(code, /label \?\? 'Navegación'/)
+  assert.match(code, /aria-label=\{label \?\? 'Navegación'\}/)
   assert.match(code, /aria-current=\{active \? 'page' : undefined\}/)
   assert.match(code, /tabIndex=\{index === tabbable \? 0 : -1\}/)
   assert.match(code, /nextRovingIndex\(/)
@@ -193,7 +195,7 @@ test('R2 receipt: printer, ticket zigzag, 18-step feed and LED blink like the re
 test('R2 PrintReceipt: Spanish defaults, replay by reflow and polite announcement', () => {
   const code = sources.PrintReceipt
   assert.match(code, /title = 'UPDS COBIJA'/)
-  assert.match(code, /buttonLabel = 'Imprimir comprobante'/)
+  assert.match(code, /buttonLabel \?\? 'Imprimir comprobante'/)
   assert.match(code, /Comprobante impreso/)
   assert.match(code, /role="status"/)
   assert.match(code, /aria-live="polite"/)
@@ -212,7 +214,7 @@ test('R3 thermal loader: reference timings and feed keyframes', () => {
 
 test('R3 ThermalLoader: role=status with a visually hidden label', () => {
   const code = sources.ThermalLoader
-  assert.match(code, /label = 'Enviando tu solicitud'/)
+  assert.match(code, /label \?\? 'Enviando tu solicitud'/)
   assert.match(code, /role="status"/)
   assert.match(code, /sp-printer-sr/)
   assert.match(code, /aria-hidden="true"/)
@@ -225,10 +227,10 @@ test('R4 clinic 404: ECG path verbatim, default Spanish copy, link to reception'
     'ECG path is the reference path',
   )
   assert.match(code, /pathLength="1000"/)
-  assert.match(code, /title = 'Esta página no tiene pulso\.'/)
-  assert.match(code, /Hicimos todos los estudios y no hay nada más que hacer\. Vos, en cambio, estás de diez\./)
-  assert.match(code, /tag = 'URGENCIAS · DIAGNÓSTICO 404'/)
-  assert.match(code, /ctaLabel = 'Volver a recepción'/)
+  assert.match(code, /title \?\? 'Esta página no tiene pulso\.'/)
+  assert.match(code, /Hicimos todos los estudios y no hay nada más que hacer\. Tú, en cambio, estás de diez\./)
+  assert.match(code, /tag \?\? 'URGENCIAS · DIAGNÓSTICO 404'/)
+  assert.match(code, /ctaLabel \?\? 'Volver a recepción'/)
   assert.match(code, /ctaTo = '\/estudiante'/)
   assert.match(code, /contained/)
   assert.match(code, /sp-404--contained/)

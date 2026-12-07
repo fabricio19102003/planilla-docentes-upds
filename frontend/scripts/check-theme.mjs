@@ -77,7 +77,9 @@ test('the staff header and the student band render the toggle', () => {
 test('the toggle offers Claro, Oscuro and Sistema with accessible labels and stays token-only', () => {
   const toggle = read('src/components/layout/ThemeToggle.tsx')
   for (const label of ['Claro', 'Oscuro', 'Sistema']) assert.match(toggle, new RegExp(label))
-  assert.match(toggle, /Tema: /)
+  // «Tema: Claro» by default; the student portal passes translated labels.
+  assert.match(toggle, /title: 'Tema'/)
+  assert.match(toggle, /\$\{labels\.title\}: \$\{current\.label\}/)
   assert.match(toggle, /aria-label/)
   assert.doesNotMatch(toggle, /#[0-9a-fA-F]{3,8}\b/)
   assert.doesNotMatch(toggle, /gradient/)

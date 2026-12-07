@@ -1,5 +1,6 @@
 import type { CSSProperties } from 'react'
 
+import { useStudentT } from '@/i18n/student/useStudentLanguage'
 import { cn } from '@/lib/utils'
 
 interface ThermalLoaderProps {
@@ -16,11 +17,12 @@ interface ThermalLoaderProps {
 const LINES = ['52%', '68%', '44%', '60%'] as const
 
 /** R3 · Thermal receipt printer loader: a receipt feeds out in short jerks and is torn off. */
-export function ThermalLoader({ label = 'Enviando tu solicitud', size = 16, speed = 1, className }: ThermalLoaderProps) {
+export function ThermalLoader({ label, size = 16, speed = 1, className }: ThermalLoaderProps) {
+  const t = useStudentT()
   const style = { '--s': `${size}px`, '--k': speed } as CSSProperties
   return (
     <div className={cn('sp-printer', className)} role="status" style={style}>
-      <span className="sp-printer-sr">{label}</span>
+      <span className="sp-printer-sr">{label ?? t('loader.sending')}</span>
       <div className="sp-printer-body" aria-hidden="true">
         <i className="sp-printer-led" />
         <i className="sp-printer-slot" />

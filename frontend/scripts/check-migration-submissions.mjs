@@ -3,6 +3,8 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import test from 'node:test'
 
+import { expandMessages } from './check-student-i18n-source.mjs'
+
 import {
   ALTERNATIVES,
   ALTERNATIVE_CARDS,
@@ -33,7 +35,7 @@ test('the three alternatives keep the user wording', () => {
 test('file validation mirrors the server limits', () => {
   assert.equal(fileProblem({ size: 1000, type: 'application/pdf' }), null)
   assert.equal(fileProblem({ size: MAX_FILE_BYTES, type: 'image/webp' }), null)
-  assert.match(fileProblem(null), /Elegí un archivo/)
+  assert.match(fileProblem(null), /Elige un archivo/)
   assert.match(fileProblem({ size: 0, type: 'image/png' }), /vacío/)
   assert.match(fileProblem({ size: MAX_FILE_BYTES + 1, type: 'image/png' }), /máximo es 10 MB/)
   assert.match(fileProblem({ size: 10, type: 'image/gif' }), /PDF o una foto/)
@@ -54,7 +56,7 @@ test('status badges and texts', () => {
   assert.equal(studentStatusText({ status: 'aprobado', expires_on: null, rejection_reason: null }), 'Aprobado')
   assert.equal(
     studentStatusText({ status: 'rechazado', expires_on: null, rejection_reason: 'Foto borrosa' }),
-    'Rechazado: Foto borrosa. Volvé a subir el documento.',
+    'Rechazado: Foto borrosa. Vuelve a subir el documento.',
   )
   assert.match(studentStatusText({ status: 'en_revision', expires_on: null, rejection_reason: null }), /^En revisión/)
   assert.equal(staffStatusText({ status: 'aprobado', expires_on: null, rejection_reason: null }), 'Aprobado, sin vencimiento')
@@ -79,7 +81,7 @@ test('upload is blocked only while a document is in review; approval depends on 
 // student-portal-polish S1: drag-and-drop zone, alternative cards, preview, progress, timeline.
 
 const root = resolve(import.meta.dirname, '..')
-const read = (path) => readFileSync(resolve(root, path), 'utf8')
+const read = (path) => expandMessages(readFileSync(resolve(root, path), 'utf8'))
 
 test('every alternative has a card with a title, a description and an icon', () => {
   for (const value of ALTERNATIVES) {
@@ -127,7 +129,7 @@ test('the timeline lists the newest submission first with its tone and text, and
   assert.deepEqual(timeline.map((entry) => entry.item.id), [3, 2, 1])
   assert.deepEqual(timeline.map((entry) => entry.tone), ['warn', 'bad', 'bad'])
   assert.deepEqual(timeline.map((entry) => entry.title), ['En revisión', 'Rechazado', 'Rechazado'])
-  assert.equal(timeline[1].text, 'Rechazado: Falta el reverso. Volvé a subir el documento.')
+  assert.equal(timeline[1].text, 'Rechazado: Falta el reverso. Vuelve a subir el documento.')
   assert.deepEqual(timeline.map((entry) => entry.retry), [false, false, false], 'no retry while another document is in review')
   const rejectedOnly = submissionTimeline(items.slice(0, 1))
   assert.equal(rejectedOnly[0].retry, true)

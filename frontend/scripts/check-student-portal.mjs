@@ -38,11 +38,11 @@ test('payment and the migration document stop the student from sending, with the
   assert.equal(sendGateProblem({}), null)
   assert.equal(sendGateProblem({ payment: { status: 'al_dia', reasons: [] }, gates: { is_foreign: false, migration_regularizado: null } }), null)
   assert.equal(sendGateProblem({ payment: { status: 'sin_configurar', reasons: ['x'] } }),
-    'Registro todavía no cargó el control de pagos. Volvé a intentar más tarde.')
+    'Registro todavía no cargó el control de pagos. Vuelve a intentar más tarde.')
   assert.equal(sendGateProblem({ payment: { status: 'no_al_dia', reasons: ['Cuota 1 de MED sin pagar', 'otra'] } }),
-    'Para enviar tu rematrícula tenés que estar al día en el portal de pagos: Cuota 1 de MED sin pagar')
+    'Para enviar tu rematrícula debes estar al día en el portal de pagos: Cuota 1 de MED sin pagar')
   assert.equal(sendGateProblem({ payment: { status: 'al_dia', reasons: [] }, gates: { is_foreign: true, migration_regularizado: false } }),
-    'Para enviar tu rematrícula tenés que tener aprobado un documento migratorio.')
+    'Para enviar tu rematrícula debes tener aprobado un documento migratorio.')
   assert.equal(sendGateProblem({ gates: { is_foreign: true, migration_regularizado: true } }), null)
   assert.equal(PAYMENTS_URL, 'https://pagos.upds.edu.bo/')
 })
@@ -61,14 +61,14 @@ test('groups show shift and free places', () => {
 
 test('the form explains what is missing before sending', () => {
   const view = { window: { is_open: true }, eligibility, main_groups: [{ id: 7 }], request: null }
-  assert.equal(submissionProblem(view, null), 'Elegí el grupo de tu semestre.')
+  assert.equal(submissionProblem(view, null), 'Elige el grupo de tu semestre.')
   const debt = { status: 'no_al_dia', reasons: ['Cuota 1 de MED sin pagar'] }
-  assert.match(submissionProblem({ ...view, payment: debt }, 7), /^Para enviar tu rematrícula tenés que estar al día/)
-  assert.match(submissionProblem({ ...view, payment: debt }, null), /^Para enviar tu rematrícula tenés que estar al día/, 'payment comes before the group')
+  assert.match(submissionProblem({ ...view, payment: debt }, 7), /^Para enviar tu rematrícula debes estar al día/)
+  assert.match(submissionProblem({ ...view, payment: debt }, null), /^Para enviar tu rematrícula debes estar al día/, 'payment comes before the group')
   assert.equal(submissionProblem(view, 7), null)
   assert.equal(submissionProblem({ ...view, window: { is_open: false } }, 7), 'La rematrícula no está abierta.')
   assert.equal(submissionProblem({ ...view, request: { status: 'realizada' } }, 7), 'Tu rematrícula ya fue realizada.')
-  assert.equal(submissionProblem({ ...view, main_groups: [] }, null), 'Todavía no hay grupos abiertos para tu semestre; consultá en Registro.')
+  assert.equal(submissionProblem({ ...view, main_groups: [] }, null), 'Todavía no hay grupos abiertos para tu semestre; consulta en Registro.')
   assert.equal(submissionProblem({ ...view, eligibility: { ...eligibility, target_semester: null } }, null),
-    'No encontramos tu historial académico; acercate a Registro.')
+    'No encontramos tu historial académico; acércate a Registro.')
 })

@@ -1,6 +1,7 @@
 import { FileImage, FileText, FileUp, X } from 'lucide-react'
 import { useEffect, useId, useRef, useState, type DragEvent, type KeyboardEvent } from 'react'
 
+import { useStudentT } from '@/i18n/student/useStudentLanguage'
 import { ACCEPT, MAX_FILE_BYTES, dropProblem, fileKind, fileTypeLabel, formatSize } from '@/lib/migrationSubmissions'
 
 interface DropZoneProps {
@@ -31,6 +32,7 @@ function FileThumb({ file }: { file: File }) {
 
 /** Drag-and-drop area that also opens the file picker with a click, Enter or Space. */
 export function DropZone({ file, problem, disabled = false, onFile, onDropProblem }: DropZoneProps) {
+  const t = useStudentT()
   const input = useRef<HTMLInputElement>(null)
   const id = useId()
   const [over, setOver] = useState(false)
@@ -53,7 +55,7 @@ export function DropZone({ file, problem, disabled = false, onFile, onDropProble
     setOver(false)
     if (disabled) return
     const files = event.dataTransfer.files
-    const message = dropProblem(files.length)
+    const message = dropProblem(files.length, t)
     onDropProblem(message)
     if (!message && files.length === 1) onFile(files[0])
   }
@@ -79,9 +81,9 @@ export function DropZone({ file, problem, disabled = false, onFile, onDropProble
       >
         <span aria-hidden="true" className="gt-drop-icon"><FileUp /></span>
         <span id={`${id}-label`} className="gt-drop-title">
-          {over ? 'Soltalo acá' : file ? 'Cambiar el archivo' : 'Arrastrá tu documento acá o tocá para elegirlo'}
+          {over ? t('drop.over') : file ? t('drop.change') : t('drop.idle')}
         </span>
-        <span id={`${id}-hint`} className="gt-drop-hint">PDF, JPG, PNG o WebP de hasta {formatSize(MAX_FILE_BYTES)}. Que se lea bien y esté completo.</span>
+        <span id={`${id}-hint`} className="gt-drop-hint">{t('drop.hint', { max: formatSize(MAX_FILE_BYTES) })}</span>
         <input ref={input} type="file" accept={ACCEPT} tabIndex={-1} aria-hidden="true" className="gt-drop-input" disabled={disabled}
           onClick={(event) => event.stopPropagation()}
           onChange={(event) => { onDropProblem(null); onFile(event.target.files?.[0] ?? null); event.target.value = '' }} />
@@ -92,10 +94,10 @@ export function DropZone({ file, problem, disabled = false, onFile, onDropProble
           <FileThumb key={`${file.name}-${file.size}-${file.lastModified}`} file={file} />
           <span className="gt-file-meta">
             <b className="gt-file-name">{file.name}</b>
-            <small>{fileTypeLabel(file.type)} · {formatSize(file.size)}</small>
+            <small>{fileTypeLabel(file.type, t)} · {formatSize(file.size)}</small>
           </span>
           <button type="button" className="gt-file-clear" disabled={disabled} onClick={() => { onDropProblem(null); onFile(null) }}>
-            <X aria-hidden="true" /><span className="gt-sr">Quitar el archivo</span>
+            <X aria-hidden="true" /><span className="gt-sr">{t('drop.remove')}</span>
           </button>
         </div>
       )}

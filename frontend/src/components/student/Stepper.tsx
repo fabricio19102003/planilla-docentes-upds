@@ -1,5 +1,6 @@
 import { Check, type LucideIcon } from 'lucide-react'
 
+import { useStudentT } from '@/i18n/student/useStudentLanguage'
 import { cn } from '@/lib/utils'
 import { stepperStates, type StepState } from './student-editorial'
 
@@ -22,10 +23,11 @@ interface StepperProps {
   className?: string
 }
 
-const STATE_TEXT: Record<StepState, string> = { done: 'completado', current: 'actual', pending: 'pendiente' }
+const STATE_KEY = { done: 'step.done', current: 'step.current', pending: 'step.pending' } as const satisfies Record<StepState, string>
 
 /** Vertical stepper: done / current / pending nodes joined by a line. The current step carries aria-current="step". */
 export function Stepper({ steps, current, inverse = false, label, className }: StepperProps) {
+  const t = useStudentT()
   const states = stepperStates(steps.length, current)
   return (
     <ol aria-label={label} className={cn('sp-stepper', inverse ? 'sp-stepper--inverse' : undefined, className)}>
@@ -40,7 +42,7 @@ export function Stepper({ steps, current, inverse = false, label, className }: S
             <span>
               <span className="sp-step-label">
                 {step.label}
-                <span className="sp-sr-only">{` (${STATE_TEXT[state]})`}</span>
+                <span className="sp-sr-only">{` (${t(STATE_KEY[state])})`}</span>
               </span>
               {step.note ? <span className="sp-step-note">{step.note}</span> : null}
             </span>

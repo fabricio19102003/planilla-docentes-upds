@@ -3,6 +3,8 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import test from 'node:test'
 
+import { expandMessages } from './check-student-i18n-source.mjs'
+
 // S1: the student portal pages follow the same page rules as the docente pages (theme tokens only,
 // shared PageHeader, Skeleton while loading, Alert errors and EmptyState results).
 
@@ -13,7 +15,7 @@ const PAGES = ['StudentHomePage', 'StudentHistoryPage', 'StudentReenrollmentPage
 const HEADER_PAGES = PAGES.filter((name) => name !== 'StudentHomePage')
 
 const sources = Object.fromEntries(
-  PAGES.map((name) => [name, readFileSync(resolve(root, `src/pages/student/${name}.tsx`), 'utf8')]),
+  PAGES.map((name) => [name, expandMessages(readFileSync(resolve(root, `src/pages/student/${name}.tsx`), 'utf8'))]),
 )
 
 const HEX = /#[0-9a-fA-F]{3,8}\b/g
@@ -87,7 +89,7 @@ test('the pages keep their titles and key texts', () => {
     StudentHistoryPage: ['Historial académico'],
     StudentReenrollmentPage: ['Rematrícula', 'No se pudo cargar la rematrícula.'],
     StudentSchedulePage: ['Mi horario', 'No se pudo cargar tu horario.'],
-    StudentIntensivePage: ['Cursos de verano e invierno', 'Mis inscripciones', 'Cursos disponibles para vos'],
+    StudentIntensivePage: ['Cursos de verano e invierno', 'Mis inscripciones', 'Cursos disponibles para ti'],
   })) {
     for (const text of texts) assert.ok(sources[name].includes(text), `${name} keeps "${text}"`)
   }

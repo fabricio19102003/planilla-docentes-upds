@@ -3,6 +3,9 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import test from 'node:test'
 
+import { es } from '../src/i18n/student/es.ts'
+import { expandMessages } from './check-student-i18n-source.mjs'
+
 import {
   REQUEST_STEPS,
   STAT_TIPS,
@@ -23,7 +26,7 @@ import {
 // career track, Mis datos icon grid and a content-shaped skeleton, all on tokens and the sp- editorial classes.
 
 const root = resolve(import.meta.dirname, '..')
-const read = (path) => readFileSync(resolve(root, path), 'utf8')
+const read = (path) => expandMessages(readFileSync(resolve(root, path), 'utf8'))
 const homeDir = resolve(root, 'src/components/student/home')
 const homeFiles = existsSync(homeDir) ? readdirSync(homeDir).filter((name) => name.endsWith('.tsx')) : []
 const homeSources = Object.fromEntries(homeFiles.map((name) => [name, read(`src/components/student/home/${name}`)]))
@@ -37,7 +40,7 @@ const homeTsx = [page, ...Object.values(homeSources)].join('\n')
 // --- request stepper: Enviada -> En revisión -> Realizada from the real request status --------------------------
 
 test('the stepper has the three request steps in order', () => {
-  assert.deepEqual(REQUEST_STEPS, ['Enviada', 'En revisión', 'Realizada'])
+  assert.deepEqual(REQUEST_STEPS.map((key) => es[key]), ['Enviada', 'En revisión', 'Realizada'])
 })
 
 test('no request: nothing is done and the first step is the current one', () => {
@@ -73,7 +76,7 @@ test('career semesters: done before the current one, then current, next and pend
   const track = careerSemesters({ primary: 3, target: 4, retake: [2] })
   assert.equal(track.length, 10)
   assert.deepEqual(track.slice(0, 5).map((item) => [item.semester, item.state]), [[1, 'done'], [2, 'retake'], [3, 'current'], [4, 'next'], [5, 'pending']])
-  assert.equal(track[1].tip, 'Semestre 2 · tenés materias por recursar.')
+  assert.equal(track[1].tip, 'Semestre 2 · tienes materias por recursar.')
   assert.equal(track[2].tip, 'Estás aquí: semestre 3.')
   assert.equal(track[3].tip, 'Te corresponde cursar el semestre 4.')
   assert.equal(track[0].tip, 'Semestre 1 · completo.')
@@ -118,7 +121,7 @@ test('class progress is the elapsed share of an in-progress class and 0 before i
 
 test('each stat explains itself with a tip', () => {
   assert.deepEqual(Object.keys(STAT_TIPS).sort(), ['aprobadas', 'avance', 'cuota', 'promedio'])
-  for (const text of Object.values(STAT_TIPS)) assert.ok(text.length > 30 && text.endsWith('.'), text)
+  for (const key of Object.values(STAT_TIPS)) assert.ok(es[key].length > 30 && es[key].endsWith('.'), key)
 })
 
 test('the stats strip shows the four figures with DisplayFigure, a ring and one InfoTip each', () => {
@@ -187,11 +190,11 @@ test('plain text links became link-buttons with an icon', () => {
 
 test('copy and behaviour guarantees stay: loading, errors, empty states and the observada alert', () => {
   for (const text of [
-    'Hola', 'Montos informativos; el pago se realiza en caja.', 'No tenés clases hoy', 'Ya terminaron tus clases de hoy.',
+    'Hola', 'Montos informativos; el pago se realiza en caja.', 'No tienes clases hoy', 'Ya terminaron tus clases de hoy.',
     'Ver mi horario', 'Ver historial', 'No se pudo cargar tu horario.', 'No se pudo cargar tu avance.',
-    'No se pudo cargar tu rematrícula.', 'Todavía no tenés materias en tu historial académico.',
-    'Cargando tu rematrícula', 'Documentos migratorios', 'Mis datos', 'Si algo está mal, avisá en Registro.',
-    'Presentalos en Registro para poder completar tu rematrícula.',
+    'No se pudo cargar tu rematrícula.', 'Todavía no tienes materias en tu historial académico.',
+    'Cargando tu rematrícula', 'Documentos migratorios', 'Mis datos', 'Si algo está mal, avisa en Registro.',
+    'Preséntalos en Registro para poder completar tu rematrícula.',
   ]) assert.ok(homeTsx.includes(text), `keeps "${text}"`)
   assert.match(page, /<RequestNotice\b/, 'the observada alert is unified into the dismissible notice')
   assert.doesNotMatch(page, /request\?\.status === 'observada'/, 'no second observada alert on the page')
@@ -206,7 +209,7 @@ test('copy and behaviour guarantees stay: loading, errors, empty states and the 
 
 test('the migration documents are a styled checklist', () => {
   const list = homeSources['MigrationChecklist.tsx']
-  assert.match(list, /pendingLabels\(/)
+  assert.match(list, /migration\.missing,[\s\S]*migration\.expired/)
   assert.match(list, /<Sheet\b/)
   assert.match(list, /sph-check/)
   assert.match(list, /regularizado/)
@@ -219,7 +222,7 @@ test('the "Hoy" sheet counts down with a figure, keeps the later classes and the
   assert.match(today, /<Meter\b/)
   assert.match(today, /<InfoTip\b/)
   assert.match(today, /useNow/)
-  assert.match(today, /teacherLabel\(/)
+  assert.match(today, /teacherName\(/)
 })
 
 test('the career track is an ordered list with a tip per semester and aria-current on the current one', () => {
@@ -290,7 +293,7 @@ test('an observed request shows its reason and message with a link to fix it', (
   assert.deepEqual(requestNotice(noticeRequest(), null), {
     key: '7:observada:2026-12-09T16:30:00', tone: 'error',
     title: 'Tu solicitud de rematrícula tiene una observación: Pago pendiente',
-    message: 'Falta la cuota 1. Corregila desde Rematrícula o acercate a Registro.',
+    message: 'Falta la cuota 1. Corrígela desde Rematrícula o acércate a Registro.',
     link: { to: '/estudiante/rematricula', label: 'Ir a Rematrícula' },
   })
 })
@@ -299,7 +302,7 @@ test('a done request says it was completed and links to Mi horario', () => {
   assert.deepEqual(requestNotice(noticeRequest({ status: 'realizada', observation_label: null, observation_message: null }), null), {
     key: '7:realizada:2026-12-09T16:30:00', tone: 'success',
     title: 'Tu rematrícula I/2027 fue realizada',
-    message: 'Registro completó tu solicitud. Ya podés ver tu horario en «Mi horario».',
+    message: 'Registro completó tu solicitud. Ya puedes ver tu horario en «Mi horario».',
     link: { to: '/estudiante/horario', label: 'Mi horario' },
   })
 })

@@ -1,6 +1,7 @@
 import type { CSSProperties } from 'react'
 import { Link } from 'react-router-dom'
 
+import { useStudentT } from '@/i18n/student/useStudentLanguage'
 import { cn } from '@/lib/utils'
 
 interface ClinicNotFoundProps {
@@ -21,20 +22,21 @@ const ECG =
 
 /** R4 · Clinic 404: a heart monitor line beats twice, draws a huge 404 and goes flat. */
 export function ClinicNotFound({
-  title = 'Esta página no tiene pulso.',
-  message = 'Hicimos todos los estudios y no hay nada más que hacer. Vos, en cambio, estás de diez.',
-  tag = 'URGENCIAS · DIAGNÓSTICO 404',
-  ctaLabel = 'Volver a recepción',
+  title,
+  message,
+  tag,
+  ctaLabel,
   ctaTo = '/estudiante',
   contained = false,
   speed = 1,
   className,
 }: ClinicNotFoundProps) {
+  const t = useStudentT()
   return (
     <div
       className={cn('sp-404', contained && 'sp-404--contained', className)}
       role="region"
-      aria-label="Error 404"
+      aria-label={t('notFound.region')}
       style={{ '--k': speed } as CSSProperties}
     >
       <div className="sp-404-copy">
@@ -43,11 +45,11 @@ export function ClinicNotFound({
           <path className="sp-404-trail" pathLength="1000" d={ECG} />
           <path className="sp-404-beam" pathLength="1000" d={ECG} />
         </svg>
-        <span className="sp-404-tag">{tag}</span>
-        <h1 className="sp-404-title">{title}</h1>
-        <p className="sp-404-sub">{message}</p>
+        <span className="sp-404-tag">{tag ?? t('notFound.tag')}</span>
+        <h1 className="sp-404-title">{title ?? t('notFound.title')}</h1>
+        <p className="sp-404-sub">{message ?? t('notFound.message')}</p>
         <Link className="sp-404-cta" to={ctaTo}>
-          {ctaLabel}
+          {ctaLabel ?? t('notFound.cta')}
         </Link>
       </div>
     </div>
