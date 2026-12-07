@@ -1,7 +1,8 @@
 import { Eyebrow, Sheet } from '@/components/student'
 import { studentPaymentCopy, type PaymentSummary } from '@/lib/reenrollmentState'
+import { PAYMENTS_URL } from '@/lib/studentPortalState'
 
-/** The student's own payment status from the payment-portal report, with the time of the last import. */
+/** The student's own payment status from the payment-portal report, how to pay, and when the report was imported. */
 export function PaymentStatusCard({ payment }: { payment: PaymentSummary }) {
   const copy = studentPaymentCopy(payment)
   return (
@@ -19,9 +20,12 @@ export function PaymentStatusCard({ payment }: { payment: PaymentSummary }) {
             {copy.reasons.map((reason) => <li key={reason}>{reason}</li>)}
           </ul>
         )}
-        <p className="text-xs text-muted-foreground">
-          {copy.updated}. Registro la actualiza con el reporte del portal de pagos; si pagaste hace poco puede tardar en aparecer.
+        <p className="rm-pay-guide">
+          Para enviar tu rematrícula tenés que estar al día. Pagá en el portal de pagos de la UPDS:{' '}
+          <a href={PAYMENTS_URL} target="_blank" rel="noopener noreferrer">pagos.upds.edu.bo</a>.
+          Tu estado se actualiza cuando Registro importa el próximo reporte, así que si pagaste hace poco puede tardar en aparecer.
         </p>
+        <p className="text-xs text-muted-foreground">{copy.updated}.</p>
       </Sheet>
     </section>
   )

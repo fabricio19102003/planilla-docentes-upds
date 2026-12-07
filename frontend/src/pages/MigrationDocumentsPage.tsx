@@ -7,6 +7,7 @@ import {
   useSaveMigrationDocumentType,
   type TypeChanges,
 } from '@/api/hooks/useMigrationDocuments'
+import { SubmissionList } from '@/components/migration-documents/SubmissionReview'
 import { EmptyState } from '@/components/shared/EmptyState'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { TableCard } from '@/components/shared/TableCard'
@@ -102,7 +103,7 @@ export function MigrationDocumentsPage() {
   const list = types.data ?? []
   return (
     <div className="space-y-5">
-      <PageHeader title="Documentos migratorios" description="Lista de documentos que deben presentar los estudiantes extranjeros. Un estudiante está regularizado cuando tiene todos los documentos activos y ninguno está vencido." />
+      <PageHeader title="Documentos migratorios" description="Un estudiante extranjero está regularizado cuando tiene un documento subido por él aprobado y vigente, o cuando tiene registrados todos los documentos activos de esta lista y ninguno está vencido." />
       <Card>
         <CardHeader>
           <CardTitle className="text-base">Nuevo documento</CardTitle>
@@ -112,7 +113,7 @@ export function MigrationDocumentsPage() {
       </Card>
       {types.isError && <Alert variant="error" role="alert"><AlertTitle>{apiErrorMessage(types.error, 'No se pudo cargar la lista de documentos.')}</AlertTitle></Alert>}
       {types.isSuccess && list.length === 0 && (
-        <EmptyState illustration="empty-document" icon={FileText} title="Todavía no definiste documentos" description="Agregá los documentos migratorios que se exigen; mientras no haya ninguno activo todos los estudiantes cuentan como regularizados." />
+        <EmptyState illustration="empty-document" icon={FileText} title="Todavía no definiste documentos" description="Es opcional: los estudiantes se regularizan subiendo su documento y Registro lo aprueba. Agregá documentos acá solo si querés registrarlos a mano." />
       )}
       {list.length > 0 && (
         <TableCard tableClassName="min-w-[760px]" footer={<p className="text-sm text-muted-foreground">El orden de esta lista es el que se usa al nombrar los documentos pendientes.</p>}>
@@ -129,6 +130,13 @@ export function MigrationDocumentsPage() {
           </TableBody>
         </TableCard>
       )}
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Documentos subidos por estudiantes</CardTitle>
+          <CardDescription>Los extranjeros suben una foto o PDF desde su portal. Un documento aprobado y vigente les permite enviar la rematrícula; los pendientes aparecen primero.</CardDescription>
+        </CardHeader>
+        <CardContent><SubmissionList emptyText="Todavía no hay documentos subidos." /></CardContent>
+      </Card>
     </div>
   )
 }

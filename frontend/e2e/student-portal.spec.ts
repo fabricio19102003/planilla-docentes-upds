@@ -169,6 +169,8 @@ const reenrollmentWithRecursado = {
   main_groups: [group(7, 'M-01', 4)],
   groups_by_semester: { '2': [group(3, 'R-01', 2)] },
   request: null,
+  payment: { status: 'al_dia', reasons: [], manual_review: [], last_import_at: null, paid: { plantillas: [], totals: { monto_total: 0, monto_pagado: 0, monto_pendiente: 0 } } },
+  gates: { is_foreign: false, migration_regularizado: null },
 }
 
 test('Rematrícula prints the receipt with the total, shows the sending state and does not overflow', async ({ page }, testInfo) => {
@@ -194,25 +196,15 @@ test('Rematrícula prints the receipt with the total, shows the sending state an
   await expect(receipt.locator('.sp-receipt-total')).toContainText('8.000 Bs')
   await expect(receipt).toContainText('Montos informativos')
 
-  // The recursado picker is a switch plus a custom combobox named with the subject (no native select).
+  // Registro adds and schedules the recursado and pendiente subjects: the student picks nothing for them.
   await expect(page.locator('select')).toHaveCount(0)
-  await page.getByRole('switch', { name: 'Recursar Lingüística' }).click()
-  const picker = page.getByRole('combobox', { name: 'Grupo y turno de Lingüística' })
-  await expect(picker).toBeVisible()
+  await expect(page.getByRole('switch')).toHaveCount(0)
+  await expect(page.getByText('Materias que vas a cursar además de tu semestre')).toBeVisible()
+  await expect(page.getByText('Lingüística')).toBeVisible()
+  await expect(page.getByText('Horario por asignar').first()).toBeVisible()
   await expect(receipt).toContainText('Recursado: Lingüística')
   await expect(receipt.locator('.sp-receipt-total')).toContainText('9.200 Bs')
   expect(await noHorizontalOverflow(page)).toBe(true)
-
-  // "No la curso este período" drops the subject from the receipt; turning it on again picks the group.
-  await picker.click()
-  await page.getByRole('option', { name: 'No la curso este período' }).click()
-  await expect(receipt).not.toContainText('Recursado: Lingüística')
-  await expect(receipt.locator('.sp-receipt-total')).toContainText('8.000 Bs')
-  await page.getByRole('switch', { name: 'Recursar Lingüística' }).click()
-  await picker.click()
-  await page.getByRole('option', { name: /R-01/ }).click()
-  await expect(receipt).toContainText('Recursado: Lingüística')
-  await expect(receipt.locator('.sp-receipt-total')).toContainText('9.200 Bs')
 
   await page.getByRole('radio').check()
   await page.getByRole('button', { name: 'Enviar solicitud' }).click()

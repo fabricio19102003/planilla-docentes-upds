@@ -25,11 +25,15 @@ export function dropAction(from: RequestStatusValue, to: RequestStatusValue): Dr
 }
 
 /** Why a card cannot be completed from the board (documents, payment), as the sheet words it; null when it can. */
-export function boardCompleteBlock(row: Pick<InboxRow, 'is_foreign' | 'migration_regularizado' | 'payment'>): string | null {
+export function boardCompleteBlock(
+  row: Pick<InboxRow, 'is_foreign' | 'migration_regularizado' | 'payment'> & Partial<Pick<InboxRow, 'unscheduled_count'>>,
+): string | null {
   if (row.is_foreign && row.migration_regularizado === false) {
     return 'Documentos migratorios pendientes. Registralos desde el detalle del estudiante antes de marcarla como realizada.'
   }
-  return paymentBlockReason(row.payment)
+  const payment = paymentBlockReason(row.payment)
+  if (payment) return payment
+  return (row.unscheduled_count ?? 0) > 0 ? 'Asigná grupo a las materias de recursado' : null
 }
 
 export function parseView(value: string | null): InboxView {
@@ -101,6 +105,7 @@ const EVENT_LABELS: Record<RequestEvent['kind'], string> = {
   assigned: 'Asignó la solicitud',
   unassigned: 'Quitó el responsable',
   note: 'Nota interna',
+  scheduled: 'Asignó un grupo',
 }
 
 /** One line of the history: «Ana Pérez · Observó la solicitud (Pago pendiente)». */

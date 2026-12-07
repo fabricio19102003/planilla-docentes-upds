@@ -18,6 +18,8 @@ export interface StudentReenrollment {
   groups_by_semester: Record<string, GroupOption[]>
   request: ReenrollmentRequest | null
   payment: PaymentSummary
+  /** Besides payment: a foreign student needs a cleared migration status before sending. */
+  gates: { is_foreign: boolean; migration_regularizado: boolean | null }
 }
 
 function useSession() {
@@ -86,7 +88,7 @@ export function useStudentReenrollment() {
 export function useSubmitReenrollment() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: async (payload: { main_group_id: number; items: { subject_code: string; group_id: number }[] }) =>
+    mutationFn: async (payload: { main_group_id: number }) =>
       (await studentApi.post<ReenrollmentRequest>('/reenrollment/request', payload)).data,
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: [...key, 'reenrollment'] }),
   })

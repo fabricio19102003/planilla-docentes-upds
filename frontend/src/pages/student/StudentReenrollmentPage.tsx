@@ -6,11 +6,12 @@ import { ConfirmAlertDialog } from '@/components/shared/ConfirmAlertDialog'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { Eyebrow, PrintReceipt, Sheet, ThermalLoader } from '@/components/student'
 import { BlockedSubjects } from '@/components/student/reenrollment/BlockedSubjects'
+import { ExtraSubjects } from '@/components/student/reenrollment/ExtraSubjects'
 import { ReceiptDownload } from '@/components/student/reenrollment/ReceiptDownload'
+import { MigrationSubmissionCard } from '@/components/student/migration/MigrationSubmissionCard'
 import { NextActionPanel } from '@/components/student/reenrollment/NextActionPanel'
 import { PaymentStatusCard } from '@/components/student/reenrollment/PaymentStatusCard'
 import { GroupCards } from '@/components/student/reenrollment/GroupCards'
-import { RecursadoPicker } from '@/components/student/reenrollment/RecursadoPicker'
 import { RmSection } from '@/components/student/reenrollment/RmSection'
 import { SentNotice } from '@/components/student/reenrollment/SentNotice'
 import { StatusFlow, StatusPill } from '@/components/student/reenrollment/StatusFlow'
@@ -23,19 +24,10 @@ import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { formatDateInBolivia } from '@/lib/boliviaDates'
 import { formatBs } from '@/lib/reenrollmentState'
-import { buildSubmission, estimateAmounts, shiftLabel, submissionProblem, type GroupChoices } from '@/lib/studentPortalState'
+import { buildSubmission, estimateAmounts, offeredChoices, shiftLabel, submissionProblem } from '@/lib/studentPortalState'
 import { buildReceipt } from '@/lib/studentReceipt'
 import { apiErrorMessage } from '@/lib/userCredentials'
 import '@/styles/student/reenrollment.css'
-
-function initialChoices(view: StudentReenrollment): GroupChoices {
-  const choices: GroupChoices = {}
-  for (const subject of [...view.eligibility.recursado, ...view.eligibility.pending]) {
-    if (subject.code) choices[subject.code] = ''
-  }
-  for (const item of view.request?.items ?? []) choices[item.subject_code] = item.group.id
-  return choices
-}
 
 interface FormProps {
   view: StudentReenrollment
@@ -48,34 +40,27 @@ function Form({ view, submit, onSend }: FormProps) {
   const [confirming, setConfirming] = useState(false)
   const me = useStudentMe()
   const [mainGroup, setMainGroup] = useState<number | null>(view.request?.main_group.id ?? null)
-  const [choices, setChoices] = useState<GroupChoices>(() => initialChoices(view))
-  const setChoice = (code: string, group: number | '') => setChoices((current) => ({ ...current, [code]: group }))
   const { eligibility, request } = view
   const locked = !view.window?.is_open || request?.status === 'realizada'
+  // Registro adds every recursado and pendiente subject, so the receipt and the amounts count all of them.
   const receipt = buildReceipt({
-    eligibility, choices, termCode: view.window?.term_code, studentName: me.data?.full_name, documentNumber: me.data?.document_number,
+    eligibility, choices: offeredChoices(eligibility), termCode: view.window?.term_code, studentName: me.data?.full_name, documentNumber: me.data?.document_number,
   })
-  const amounts = estimateAmounts(eligibility, choices)
+  const amounts = estimateAmounts(eligibility)
   const problem = submissionProblem(view, mainGroup)
-  const clash = locked ? null : firstChoiceClash(view.main_groups.find((group) => group.id === mainGroup), choices, view.groups_by_semester)
-  const hasRecursado = eligibility.recursado.length > 0
-  const hasPending = eligibility.pending.length > 0
-  const pendingStep = hasRecursado ? 3 : 2
-  const chipsStep = pendingStep + (hasPending ? 1 : 0)
+  // Only the main group's own blocks can clash here: the extra subjects get their group from Registro.
+  const clash = locked ? null : firstChoiceClash(view.main_groups.find((group) => group.id === mainGroup), {}, view.groups_by_semester)
+  const hasExtra = eligibility.recursado.length + eligibility.pending.length > 0
+  const chipsStep = hasExtra ? 3 : 2
   const blocked = eligibility.blocked ?? []
   const blockedStep = chipsStep + (eligibility.regular.length > 0 ? 1 : 0)
   const mainOption = view.main_groups.find((group) => group.id === mainGroup)
-  const groupById = new Map(Object.values(view.groups_by_semester).flat().map((group) => [group.id, group]))
   const extraLines = [
-    ...eligibility.recursado.map((subject) => ({ subject, kind: 'recursado' })),
-    ...eligibility.pending.map((subject) => ({ subject, kind: 'pendiente' })),
-  ].flatMap(({ subject, kind }) => {
-    const groupId = subject.code ? choices[subject.code] : ''
-    const group = groupId ? groupById.get(groupId) : undefined
-    return group ? [`${subject.name} (${kind}) · ${group.code}`] : []
-  })
+    ...eligibility.recursado.map((subject) => `${subject.name} (recursado)`),
+    ...eligibility.pending.map((subject) => `${subject.name} (pendiente)`),
+  ]
   const kind = submitKind(request)
-  const chosenExtra = [...eligibility.recursado, ...eligibility.pending].filter((subject) => subject.code && choices[subject.code]).length
+  const extraCount = eligibility.recursado.length + eligibility.pending.length
 
   return (
     <form className="rm-form" onSubmit={(event) => {
@@ -88,19 +73,14 @@ function Form({ view, submit, onSend }: FormProps) {
             description="Cursás las materias del semestre con este grupo." disabled={locked}>
             <GroupCards groups={view.main_groups} mainGroup={mainGroup} onChange={setMainGroup} disabled={locked} />
           </RmSection>
-          {hasRecursado && (
-            <RmSection step={2} id="rm-recursado" title="Materias para recursar" description="Elegí en qué grupo y turno las recursás.">
-              <RecursadoPicker kind="recursado" subjects={eligibility.recursado} groupsBySemester={view.groups_by_semester}
-                choices={choices} setChoice={setChoice} disabled={locked} />
-              <p className="rm-note"><Info aria-hidden="true" />Antes de que Registro complete tu rematrícula tenés que haber pagado el recursado en caja.</p>
-            </RmSection>
-          )}
-          {hasPending && (
-            <RmSection step={pendingStep} id="rm-pending" title="Materias pendientes"
-              description="Materias de semestres anteriores de las que te retiraste.">
-              <RecursadoPicker kind="pendiente" subjects={eligibility.pending} groupsBySemester={view.groups_by_semester}
-                choices={choices} setChoice={setChoice} disabled={locked} />
-              <p className="rm-note"><Info aria-hidden="true" />No tienen costo de recursado.</p>
+          {hasExtra && (
+            <RmSection step={2} id="rm-extra" title="Materias que vas a cursar además de tu semestre"
+              description="No elegís horario para estas materias.">
+              <ExtraSubjects recursado={eligibility.recursado} pending={eligibility.pending} items={request?.items ?? []} />
+              {eligibility.recursado.length > 0 && (
+                <p className="rm-note"><Info aria-hidden="true" />Antes de que Registro complete tu rematrícula tenés que haber pagado el recursado en caja.</p>
+              )}
+              {eligibility.pending.length > 0 && <p className="rm-note"><Info aria-hidden="true" />No tienen costo de recursado.</p>}
             </RmSection>
           )}
           {eligibility.regular.length > 0 && (
@@ -117,7 +97,8 @@ function Form({ view, submit, onSend }: FormProps) {
           )}
         </div>
         <aside className="rm-side" aria-label="Resumen de montos">
-          <SummarySheet title="Resumen de montos (informativo)" limitNote={receipt.limitNote} amounts={amounts} eligibility={eligibility}>
+          <SummarySheet title="Resumen de montos (informativo)" limitNote={receipt.limitNote} amounts={amounts} eligibility={eligibility}
+            paid={view.payment?.paid}>
             <PrintReceipt className="mx-auto" title={receipt.title} subtitle={receipt.subtitle} items={receipt.items} total={receipt.total} notes={receipt.notes} />
           </SummarySheet>
         </aside>
@@ -139,7 +120,7 @@ function Form({ view, submit, onSend }: FormProps) {
       )}
       {!locked && (
         <SubmitBar state={request ? `Solicitud ${requestFlow(request.status).label.toLowerCase()}` : 'Solicitud nueva'}
-          summary={chosenSummary(view.main_groups.find((group) => group.id === mainGroup), chosenExtra)}
+          summary={chosenSummary(view.main_groups.find((group) => group.id === mainGroup), extraCount)}
           total={formatBs(amounts.cuotasTotal + amounts.recursadoTotal)} problem={problem ?? clash} loading={submit.isPending}
           label={request && request.status !== 'anulada' ? 'Guardar cambios' : 'Enviar solicitud'} />
       )}
@@ -153,7 +134,7 @@ function Form({ view, submit, onSend }: FormProps) {
         cancelLabel="Volver"
         onConfirm={() => {
           setConfirming(false)
-          if (mainGroup !== null) onSend(buildSubmission(mainGroup, choices), kind)
+          if (mainGroup !== null) onSend(buildSubmission(mainGroup), kind)
         }}
         onCancel={() => setConfirming(false)}
       />
@@ -224,7 +205,7 @@ function CancelRequest({ view }: { view: StudentReenrollment }) {
 }
 
 function ReenrollmentContent({ view }: { view: StudentReenrollment }) {
-  const { window, request, eligibility, payment } = view
+  const { window, request, eligibility, payment, gates } = view
   const submit = useSubmitReenrollment()
   const [sent, setSent] = useState<SubmitKind | null>(null)
   const send = (payload: ReturnType<typeof buildSubmission>, kind: SubmitKind) => {
@@ -234,7 +215,9 @@ function ReenrollmentContent({ view }: { view: StudentReenrollment }) {
   return (
     <>
       <NextActionPanel window={window} windowEnds={window ? formatDateInBolivia(window.ends_on) : undefined} request={request}
-        paymentStatus={payment?.status} paymentReasons={payment?.reasons} />
+        paymentStatus={payment?.status} paymentReasons={payment?.reasons}
+        migrationPending={Boolean(gates?.is_foreign && gates.migration_regularizado === false)} />
+      {view.gates.is_foreign && <MigrationSubmissionCard />}
       {sent && request?.status === 'pendiente' && <SentNotice kind={sent} onDismiss={() => setSent(null)} />}
       {request && <StatusFlow request={request} window={window} />}
       {window && payment && <PaymentStatusCard payment={payment} />}

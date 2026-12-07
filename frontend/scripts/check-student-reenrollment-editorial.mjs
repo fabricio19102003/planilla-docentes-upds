@@ -89,17 +89,24 @@ test('the recursado cap shown in the tip is the one the receipt charges', () => 
   assert.equal(receipt.limitNote, `Se cobran como máximo ${RECURSADO_CHARGED_MAX} materias.`)
 })
 
-test('Rematrícula leaves no native select or details: the picker, switch and chips replace them', () => {
+test('Rematrícula leaves no native select or details: group cards and chips replace them and the extra subjects are informative', () => {
   assert.doesNotMatch(ui, /<select\b/)
   assert.doesNotMatch(ui, /<option\b/)
   assert.doesNotMatch(ui, /<details\b/)
   assert.doesNotMatch(ui, /<summary\b/)
   assert.doesNotMatch(ui, /list-disc/)
-  assert.match(ui, /role="switch"/)
-  assert.match(ui, /from '@\/components\/ui\/select'/, 'the group picker is built on the base-ui Select (listbox + keyboard)')
-  assert.match(ui, /<SelectItem\b/)
-  assert.ok(ui.includes('No la curso este período'))
+  assert.doesNotMatch(ui, /role="switch"|No la curso este período/, 'the student no longer opts in or out of recursado subjects')
   assert.match(ui, /sp-chip|rm-chip/)
+})
+
+test('the extra subjects section says Registro enrolls and schedules them and shows the assigned group and schedule', () => {
+  assert.match(page, /<ExtraSubjects\b/)
+  assert.ok(page.includes('Materias que vas a cursar además de tu semestre'))
+  const extra = read('src/components/student/reenrollment/ExtraSubjects.tsx')
+  assert.match(extra, /Registro las inscribe y te asigna el grupo y el horario/)
+  assert.match(extra, /Cuando estén asignadas\s+vas a ver el detalle acá/)
+  assert.ok(extra.includes('Horario por asignar'))
+  assert.match(extra, /itemScheduleLines\(/)
 })
 
 test('group cards are keyboard radios with a turno icon, a seats meter and the selected state', () => {
@@ -145,11 +152,12 @@ test('the page keeps its guards: one PageHeader h1, Skeleton, Alerts, key string
   assert.match(page, /import \{[^}]*\bAlert\b[^}]*\} from '@\/components\/ui\/alert'/)
   for (const text of ['No se pudo cargar la rematrícula.', 'No encontramos tu historial académico; acercate a Registro.',
     'No se pudo enviar tu solicitud.', 'Guardar cambios', 'Enviar solicitud', 'Materias para recursar', 'Materias pendientes',
+    'Materias que vas a cursar además de tu semestre',
     'Antes de que Registro complete tu rematrícula tenés que haber pagado el recursado en caja.',
     'No tienen costo de recursado.']) {
     assert.ok(ui.includes(text), `keeps "${text}"`)
   }
-  assert.match(page, /buildSubmission\(mainGroup, choices\)/)
+  assert.match(page, /buildSubmission\(mainGroup\)/)
   assert.match(page, /submissionProblem\(view, mainGroup\)/)
   assert.match(page, /buildReceipt\(/)
 })
@@ -273,6 +281,19 @@ test('the next-action panel says the situation and the one next step for every c
   assert.equal(pendingBlocked.tone, 'warning')
   assert.match(pendingBlocked.body, /pag/)
   assert.deepEqual(pendingBlocked.details, ['Cuota 1 sin pagar'])
+  const payFirst = nextAction({ ...base, window: open, request: null, paymentStatus: 'no_al_dia', paymentReasons: ['Cuota 1 de MED sin pagar'] })
+  assert.equal(payFirst.title, 'Primero pagá en el portal de pagos de la UPDS.')
+  assert.equal(payFirst.tone, 'warning')
+  assert.match(payFirst.body, /pagos\.upds\.edu\.bo/)
+  assert.match(payFirst.body, /próximo reporte/)
+  assert.deepEqual(payFirst.details, ['Cuota 1 de MED sin pagar'])
+  const noControl = nextAction({ ...base, window: open, request: null, paymentStatus: 'sin_configurar' })
+  assert.equal(noControl.title, 'Registro todavía no cargó el control de pagos.')
+  const migration = nextAction({ ...base, window: open, request: null, migrationPending: true })
+  assert.equal(migration.title, 'Presentá tu documento migratorio.')
+  assert.equal(nextAction({ ...base, window: open, request: { status: 'anulada' }, migrationPending: true }).title, 'Presentá tu documento migratorio.')
+  assert.equal(nextAction({ ...base, window: closed, request: null, paymentStatus: 'no_al_dia' }).title, 'La rematrícula no está abierta en este momento.')
+  assert.equal(nextAction({ ...base, window: open, request: { status: 'pendiente' }, migrationPending: true }).title, 'Registro está revisando tu solicitud.')
   const pendingUnknown = nextAction({ ...base, window: open, request: { status: 'pendiente' }, paymentStatus: 'sin_configurar' })
   assert.equal(pendingUnknown.tone, 'info')
   const observed = nextAction({ ...base, window: open, request: { status: 'observada', observation_label: 'Pago pendiente', observation_message: 'Falta la cuota 2.' } })
@@ -332,4 +353,27 @@ test('the confirmation lives at page level, outside the keyed form, and sending 
   assert.doesNotMatch(form, /onSubmit=\{[^}]*submit\.mutate/, 'the form submit only opens the dialog')
   assert.match(read('src/components/student/reenrollment/SentNotice.tsx'), /role="status"/)
   assert.match(content, /<NextActionPanel\b/)
+})
+
+// reenrollment-student-gates S5: what the student already paid and how to pay.
+
+test('the payment card links to the payment portal in a new tab and says the status updates with the next report', () => {
+  const card = read('src/components/student/reenrollment/PaymentStatusCard.tsx')
+  assert.match(card, /href=\{PAYMENTS_URL\}[^>]*target="_blank"[^>]*rel="noopener noreferrer"/)
+  assert.match(card, /Pagá en el portal de pagos de la UPDS/)
+  assert.match(card, /cuando Registro importa el próximo reporte/)
+})
+
+test('the amounts summary shows what was paid per plantilla and in total, and keeps the estimate as the fallback', () => {
+  const sheet = read('src/components/student/reenrollment/SummarySheet.tsx')
+  assert.match(sheet, /paidView\(paid\)/)
+  for (const text of ['Lo que ya pagaste', 'Pagado', 'Pendiente']) assert.ok(sheet.includes(text), `shows "${text}"`)
+  assert.match(sheet, /paidAmounts && /, 'without paid data only the estimate shows')
+  assert.match(page, /paid=\{view\.payment\?\.paid\}/)
+})
+
+test('the page mounts the migration document card for foreign students and tells the submit bar why it is disabled', () => {
+  assert.match(page, /view\.gates\.is_foreign && <MigrationSubmissionCard \/>/)
+  assert.match(page, /migrationPending=\{/)
+  assert.match(page, /submissionProblem\(view, mainGroup\)/)
 })
