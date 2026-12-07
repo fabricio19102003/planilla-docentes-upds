@@ -87,7 +87,7 @@ Podés importar el mismo archivo, o uno más nuevo, las veces que haga falta: lo
 4. Para corregir fechas usá **Cambiar fechas** (el período no se puede cambiar).
 5. Con la ventana seleccionada, revisá la tarjeta de grupos: **Grupos sin habilitar** lista los grupos del período que el estudiante no va a ver y el motivo (*Sin cupo definido*, *Sin horario publicado* o *Inactivo*). **Electivas sin materia** lista los espacios de electiva sin materia asignada.
 6. En **Electivas de la malla** asigná a cada espacio de electiva la materia que se dicta esa gestión. El estudiante la ve como parte de su semestre y sus bloques cuentan para los choques de horario y para **Mi horario**. Un espacio *Sin asignar* se sigue mostrando solo con el nombre de la electiva. Una misma materia no puede ocupar dos espacios de electiva de la misma ventana.
-7. En la tarjeta de pagos completá la **Plantilla de la gestión nueva**, con el nombre exacto que figura en el reporte del portal de pagos, y las **Plantillas de gestiones anteriores** (una por línea). Tocá **Guardar plantillas**. Sin la plantilla nueva no se puede completar ninguna rematrícula.
+7. En la tarjeta de pagos revisá el **período de pago**: el **Año** y el **Periodo** son las columnas del reporte del portal de pagos y se completan solos con la gestión de la ventana (I/2027 → Año 2027, Periodo 1; II/2026 → Año 2026, Periodo 2). Cambialos y tocá **Guardar período** solo si Finanzas numera distinto. Sin período no se puede completar ninguna rematrícula.
 
 Fuera de la ventana el estudiante solo ve su historial y el estado de su solicitud. Dentro de ella, en **Rematrícula** de su portal:
 
@@ -106,7 +106,7 @@ Fuera de la ventana el estudiante solo ve su historial y el estado de su solicit
    - **Grupos elegidos**: el grupo del semestre y uno por cada materia *Recursado* o *Pendiente*.
    - **Beca y montos (informativo)**: categoría, promedio del último período, cuota × cuotas y costo del recursado.
    - **Contacto** del estudiante.
-   - **Pago**: *Al día*, *Con pagos pendientes* (con los motivos) o *Pago sin configurar*, y las cuotas anuladas que quedan para **revisión manual**.
+   - **Pago**: *Al día*, *Con pagos pendientes* (con los motivos) o *Pagos sin controlar* (falta el período o todavía no se importó ningún reporte), y las cuotas anuladas que quedan para **revisión manual**.
 3. Importá el reporte del portal de pagos (ver abajo). Registrá la rematrícula en el sistema académico anterior y volvé a SIPAD. Si todo está correcto y el pago está *Al día*, tocá **Marcar como realizada**.
    - Desde el detalle también podés **Descargar comprobante (PDF)**.
    - Con **Exportar Excel** descargás la bandeja con los filtros aplicados, una fila por solicitud, incluido el estado de pago.
@@ -116,14 +116,14 @@ Fuera de la ventana el estudiante solo ve su historial y el estado de su solicit
 
 **Importar el reporte del portal de pagos** (varias veces durante la ventana):
 
-1. Descargá del portal de pagos el reporte de cuotas en Excel (.xlsx). El reporte debe traer las columnas `Plantilla`, `Documento de Identidad`, `Monto`, `Código Cuota`, `Estado Pago Nombre` y `Fecha Pago`; las demás se ignoran.
+1. Descargá del portal de pagos el reporte de cuotas en Excel (.xlsx). El reporte debe traer las columnas `Plantilla`, `Año`, `Periodo`, `Documento de Identidad`, `Monto`, `Código Cuota`, `Cuota`, `Estado Pago Nombre` y `Fecha Pago`; las demás se ignoran. Podés importar un archivo por plantilla (sin beca, becas, descuentos, recursados, rotación): cada importación suma sus cuotas a las anteriores.
 2. En **Rematrícula**, tarjeta de pagos, elegí el archivo en **Reporte del portal de pagos (.xlsx)** y tocá **Importar reporte**.
 3. Si alguna fila es inválida no se importa nada, y se listan las **Filas con errores** con su número de fila.
 4. Si el archivo es válido, ves cuántas cuotas son nuevas, actualizadas y pagadas, las alertas y los documentos que no corresponden a ningún estudiante. **Últimas importaciones** muestra quién importó cada reporte y cuándo.
 
 Reimportar el mismo reporte no duplica nada: cada cuota se reconoce por su **Código Cuota**. Una cuota que alguna vez figuró *PAGADO* queda pagada para siempre. Si un reporte posterior la muestra con otro estado, ese estado se registra y aparece como alerta.
 
-**Cuándo está al día un estudiante:** cuando alguna cuota de la plantilla de la gestión nueva figuró *PAGADO* y ninguna cuota de las plantillas anteriores está *VENCIDO* sin haberse pagado nunca. Las cuotas *ANULADO* que nunca se pagaron no bloquean ni cuentan como pago: quedan para revisión manual.
+**Cuándo está al día un estudiante:** cuando en **cada plantilla del período de pago** en la que tiene cuotas vigentes (colegiatura, becas o descuentos, recursados y rotación) la **Cuota 1** figuró *PAGADO*, y ninguna cuota de un período anterior está *VENCIDO* sin haberse pagado nunca. Una plantilla anulada completa (por ejemplo, cuando el estudiante pasó a otra categoría) no cuenta. Las cuotas *ANULADO* que nunca se pagaron, en una plantilla que sigue vigente, no bloquean ni cuentan como pago: quedan para revisión manual.
 
 **Becas y montos (informativos):**
 
@@ -174,8 +174,9 @@ Las dos becas exigen **no haber reprobado nunca una materia**; el promedio es el
 |-----------|----------|-----------|
 | Intentás **Marcar como realizada** la rematrícula de un extranjero no regularizado | El botón está deshabilitado y, si se fuerza, la API responde «Documentos migratorios pendientes: Visa de estudiante, Carnet de extranjero (vencido el 15/10/2026)» | Registrá o renová los documentos en el detalle del estudiante y volvé a marcar la solicitud |
 | Creás una ventana para un período sin grupos listos | «No hay grupos listos para I/2027: cada grupo necesita cupo y horario publicado» | Cargá la capacidad de los grupos y publicá el horario del período |
-| **Marcar como realizada** sin plantilla de pago en la ventana | «Configurá la plantilla de pago de la ventana antes de completar rematrículas» | Completá la **Plantilla de la gestión nueva** y guardá |
-| **Marcar como realizada** a un estudiante que no está al día | «No se puede completar: Cuota 1 de … sin pagar; 2 cuota(s) vencida(s) en …» | Importá un reporte más reciente o pedile que regularice el pago |
+| **Marcar como realizada** sin período de pago en la ventana | «Configurá el período de pago de la ventana antes de completar rematrículas» | Completá el **Año** y el **Periodo** y guardá |
+| **Marcar como realizada** antes de importar ningún reporte | «Importá el reporte del portal de pagos antes de completar rematrículas» | Importá el reporte de pagos |
+| **Marcar como realizada** a un estudiante que no está al día | «No se puede completar: Cuota 1 de MEDICINAROT sin pagar; 2 cuota(s) vencida(s) en MED SIN BECA (2026/1)» o «Sin cuotas del período 2027/1 en el reporte de pagos» | Importá un reporte más reciente o pedile que regularice el pago |
 | El estudiante elige un grupo que no está listo | «El grupo X todavía no está habilitado para la rematrícula» | Cargá el cupo o publicá el horario del grupo |
 | El estudiante elige grupos que se superponen | «Choque de horario: A (grupo) y B (grupo) el lunes de 08:00 a 10:00» | Que elija otro grupo para una de las materias |
 | El estudiante elige una materia sin las correlativas aprobadas | «X requiere aprobar Y, Z» | No puede cursarla esta gestión |
