@@ -81,6 +81,9 @@ def create_window(db: Session, term_code: str, starts_on: date, ends_on: date, a
             detail=f"No hay grupos listos para {term_code}: cada grupo necesita cupo y horario publicado",
         )
     window = ReenrollmentWindow(term_code=term_code, starts_on=starts_on, ends_on=ends_on, created_by=actor.id)
+    period = reenrollment_payments.period_of_term(term_code)
+    if period is not None:
+        window.payment_year, window.payment_period = period
     db.add(window)
     db.flush()
     return window
@@ -514,14 +517,10 @@ def get_request(db: Session, request_id: int) -> ReenrollmentRequest:
 
 
 def _ensure_paid(db: Session, request: ReenrollmentRequest) -> None:
-    """Completing needs the window's payment configured and the student al día in the payment-portal report."""
-    window = request.window
-    if not window.new_plantilla:
-        raise HTTPException(
-            status_code=409,
-            detail="Configurá la plantilla de pago de la ventana antes de completar rematrículas",
-        )
-    payment = reenrollment_payments.status_for_students(db, window, [request.student])[request.student_id]
+    """Completing needs the window's payment period, an imported report and the student al día in it."""
+    payment = reenrollment_payments.status_for_students(db, request.window, [request.student])[request.student_id]
+    if payment["status"] == "sin_configurar":
+        raise HTTPException(status_code=409, detail=payment["reasons"][0])
     if payment["status"] != "al_dia":
         raise HTTPException(status_code=409, detail=f"No se puede completar: {'; '.join(payment['reasons'])}")
 

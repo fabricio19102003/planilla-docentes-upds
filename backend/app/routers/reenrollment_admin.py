@@ -48,14 +48,9 @@ class ElectiveAssignment(BaseModel):
 
 
 class PaymentConfig(BaseModel):
-    new_plantilla: Optional[str] = Field(None, max_length=reenrollment_payments.MAX_NAME)
-    previous_plantillas: list[str] = Field(default_factory=list, max_length=20)
-
-    @model_validator(mode="after")
-    def _short_names(self):
-        if any(len(name.strip()) > reenrollment_payments.MAX_NAME for name in self.previous_plantillas):
-            raise ValueError("Cada plantilla admite hasta 80 caracteres")
-        return self
+    """The payment-portal period («Año», «Periodo») of the window; both or none."""
+    year: Optional[int] = None
+    period: Optional[int] = None
 
 
 class Observation(BaseModel):
@@ -117,10 +112,10 @@ def assign_elective(window_id: int, payload: ElectiveAssignment, request: Reques
 def update_payment_config(window_id: int, payload: PaymentConfig, request: Request, db: Session = Depends(get_db),
                           admin: User = Depends(require_admin)):
     window = reenrollment.get_window(db, window_id)
-    reenrollment_payments.set_config(window, payload.new_plantilla, payload.previous_plantillas)
+    reenrollment_payments.set_config(window, payload.year, payload.period)
     config = reenrollment_payments.window_config(window)
     _log(db, request, admin, "update_reenrollment_payment_config",
-         f"Cambió las plantillas de pago de la rematrícula de {window.term_code}", {"window_id": window.id, **config})
+         f"Cambió el período de pago de la rematrícula de {window.term_code}", {"window_id": window.id, **config})
     db.commit()
     return {**reenrollment.window_payload(window), "payment_config": config}
 

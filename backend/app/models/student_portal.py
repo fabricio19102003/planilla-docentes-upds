@@ -53,9 +53,9 @@ class ReenrollmentWindow(TimestampedCatalog, Base):
     starts_on: Mapped[date] = mapped_column(Date, nullable=False)
     ends_on: Mapped[date] = mapped_column(Date, nullable=False)
     created_by: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
-    # Payment-portal plantillas the completion gate looks at: the new term's and the previous terms'.
-    new_plantilla: Mapped[Optional[str]] = mapped_column(String(80))
-    previous_plantillas: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list, server_default="[]")
+    # Payment-portal period ("Año", "Periodo") whose plantillas the completion gate looks at; filled from the term.
+    payment_year: Mapped[Optional[int]] = mapped_column(Integer)
+    payment_period: Mapped[Optional[int]] = mapped_column(Integer)
 
 
 class ReenrollmentWindowElective(TimestampedCatalog, Base):

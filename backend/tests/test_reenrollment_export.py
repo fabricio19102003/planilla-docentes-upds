@@ -148,7 +148,7 @@ def test_the_payment_status_column_follows_the_payment_control(client, world):
     pay(client, world["ids"]["good"])
     after = {row["CI"]: row["Estado de pago"] for row in _rows(client.get(EXPORT))}
 
-    assert set(before.values()) == {"Pago sin configurar"}
+    assert set(before.values()) == {"Pagos sin controlar"}
     assert after["GOOD-XLS"] == "Al día"
     assert after["FAIL-XLS"] == "Con pagos pendientes"
 

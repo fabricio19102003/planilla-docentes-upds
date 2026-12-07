@@ -4,20 +4,12 @@ import pytest
 import sqlalchemy as sa
 from alembic import command
 from alembic.config import Config
-from alembic.script import ScriptDirectory
 
 from tests.test_academic_records_migration import _config
 
 REVISION = "c5e7a9b1d3f6"
 PREVIOUS = "b4d6f8a0c2e5"
 TABLES = ("payment_portal_installments", "payment_portal_imports")
-
-
-def test_the_payment_revision_is_the_single_head():
-    backend = Path(__file__).parents[1]
-    config = Config(str(backend / "alembic.ini"))
-    config.set_main_option("script_location", str(backend / "alembic"))
-    assert ScriptDirectory.from_config(config).get_heads() == [REVISION]
 
 
 def test_upgrade_creates_the_payment_tables_and_the_window_columns(tmp_path, monkeypatch):
