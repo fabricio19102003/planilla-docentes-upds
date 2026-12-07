@@ -192,43 +192,12 @@ export interface NextActionInput {
   request: { status: RequestStatus; observation_label?: string | null; observation_message?: string | null } | null
   paymentStatus?: string
   paymentReasons?: string[]
-  /** A foreign student whose migration document is not approved yet cannot send. */
-  migrationPending?: boolean
 }
 
-/** The student cannot send yet: pay first (or wait for the payment control), then present the migration document. */
-function sendBlock({ paymentStatus, paymentReasons = [], migrationPending }: NextActionInput): NextAction | null {
-  if (paymentStatus === 'no_al_dia') {
-    return {
-      tone: 'warning', title: 'Primero pagá en el portal de pagos de la UPDS.',
-      body: 'Sin los pagos al día no podés enviar tu rematrícula. Pagá en pagos.upds.edu.bo; tu estado se actualiza cuando Registro importa el próximo reporte.',
-      details: paymentReasons,
-    }
-  }
-  if (paymentStatus === 'sin_configurar') {
-    return {
-      tone: 'info', title: 'Registro todavía no cargó el control de pagos.',
-      body: 'Todavía no podés enviar tu solicitud. Volvé a intentar más tarde: cuando Registro cargue el reporte de pagos vas a poder enviarla si estás al día.',
-      details: [],
-    }
-  }
-  if (migrationPending) {
-    return {
-      tone: 'warning', title: 'Presentá tu documento migratorio.',
-      body: 'Subí una foto o un PDF de uno de los documentos que te pedimos; cuando Registro lo apruebe vas a poder enviar tu solicitud.',
-      details: [],
-    }
-  }
-  return null
-}
-
-/** Where the student stands and what to do next: no window, closed, not sent, pending, observed, completed or cancelled. */
+/** Where the student stands and what to do next: no window, closed, not sent, pending, observed, completed or cancelled. The send gates (migration, payment) live in the enablement tracker. */
 export function nextAction(input: NextActionInput): NextAction {
   const { window, windowEnds, request, paymentStatus, paymentReasons = [] } = input
   const open = window?.is_open ?? false
-  const canSend = open && (!request || request.status === 'anulada')
-  const blocked = canSend ? sendBlock(input) : null
-  if (blocked) return blocked
   if (!request) {
     if (!window) {
       return { tone: 'info', title: 'Todavía no hay una rematrícula programada.', body: 'Cuando Registro abra una rematrícula vas a poder elegir tu grupo acá.', details: [] }
@@ -318,4 +287,97 @@ export function confirmSubmitSummary({ kind, semester, groupLabel, extras, total
       ? 'Registro la revisa y el resultado aparece en esta página. El total es informativo: el cobro real lo define Registro.'
       : 'Registro revisa de nuevo tu solicitud con estos cambios. El total es informativo: el cobro real lo define Registro.',
   }
+}
+
+export type EnablementKey = 'migration' | 'payment' | 'request'
+export type EnablementState = 'done' | 'current' | 'locked'
+
+export interface EnablementStep {
+  key: EnablementKey
+  label: string
+  state: EnablementState
+  /** Short state label shown as a badge: "Falta subir", "En revisión", "Pendiente", "Bloqueado"... */
+  status: string
+  /** The situation, or why the step is locked and what to do next. */
+  text: string
+  /** Extra lines, e.g. the payment reasons. */
+  details: string[]
+}
+
+export interface Enablement {
+  steps: EnablementStep[]
+  /** The migration document (foreign) and the payment are done: the request can be built and sent. */
+  unlocked: boolean
+}
+
+export interface EnablementView {
+  payment?: { status: string; reasons: string[] }
+  gates?: { is_foreign: boolean; migration_regularizado: boolean | null }
+  request: { status: RequestStatus } | null
+}
+
+export interface SubmissionLike {
+  id?: number
+  status: 'en_revision' | 'aprobado' | 'rechazado'
+  rejection_reason?: string | null
+}
+
+function migrationStep(regularizado: boolean, submissions: SubmissionLike[]): EnablementStep {
+  const base = { key: 'migration' as const, label: 'Documento migratorio', details: [] }
+  if (regularizado) return { ...base, state: 'done', status: 'Aprobado', text: 'Registro aprobó tu documento migratorio.' }
+  if (submissions.some((item) => item.status === 'en_revision')) {
+    return { ...base, state: 'current', status: 'En revisión', text: 'Registro está revisando tu documento. Cuando lo apruebe se habilita el pago.' }
+  }
+  const rejected = submissions.filter((item) => item.status === 'rechazado').sort((a, b) => (b.id ?? 0) - (a.id ?? 0))[0]
+  if (rejected) {
+    return { ...base, state: 'current', status: 'Rechazado', text: `Registro rechazó tu documento: ${rejected.rejection_reason ?? 'sin motivo'}. Volvé a subirlo.` }
+  }
+  return {
+    ...base, state: 'current', status: 'Falta subir',
+    text: 'Subí una foto o un PDF de uno de tus documentos migratorios. Cuando Registro lo apruebe se habilita el pago.',
+  }
+}
+
+function paymentStep(payment: EnablementView['payment'], locked: boolean): EnablementStep {
+  const base = { key: 'payment' as const, label: 'Pago', details: [] as string[] }
+  if (locked) return { ...base, state: 'locked', status: 'Bloqueado', text: 'Se habilita cuando Registro apruebe tu documento migratorio.' }
+  if (payment?.status === 'al_dia') return { ...base, state: 'done', status: 'Confirmado', text: 'Tus pagos están al día.' }
+  if (payment?.status === 'no_al_dia') {
+    return {
+      ...base, state: 'current', status: 'Pendiente',
+      text: 'Pagá en el portal de pagos de la UPDS. Tu estado se actualiza cuando Registro importa el próximo reporte.',
+      details: payment.reasons,
+    }
+  }
+  return { ...base, state: 'current', status: 'Sin controlar', text: 'Registro todavía no cargó el control de pagos. Volvé a intentar más tarde.' }
+}
+
+/** The three steps to send the request, in order: migration document (foreign only), payment, request. A step waits for the previous. */
+export function enablementSteps(view: EnablementView, submissions: SubmissionLike[] = []): Enablement {
+  const foreign = view.gates?.is_foreign === true
+  const migration = foreign ? migrationStep(view.gates?.migration_regularizado === true, submissions) : null
+  const migrationDone = migration === null || migration.state === 'done'
+  const payment = paymentStep(view.payment, !migrationDone)
+  const unlocked = migrationDone && payment.state === 'done'
+  const live = view.request !== null && view.request.status !== 'anulada'
+  const base = { key: 'request' as const, label: 'Solicitud', details: [] }
+  let request: EnablementStep
+  if (live) request = { ...base, state: 'done', status: 'Enviada', text: 'Tu solicitud ya está en Registro.' }
+  else if (unlocked) request = { ...base, state: 'current', status: 'Disponible', text: 'Elegí tu grupo, revisá el resumen y enviá tu solicitud.' }
+  else {
+    request = {
+      ...base, state: 'locked', status: 'Bloqueada',
+      text: migrationDone ? 'Se habilita cuando tus pagos estén al día.' : 'Se habilita cuando tu documento migratorio esté aprobado y tus pagos al día.',
+    }
+  }
+  return { steps: [...(migration ? [migration] : []), payment, request], unlocked }
+}
+
+/** The group selection and the form stay locked while the student could send a request but a previous step is missing. */
+export function gatesLockRequest(
+  enablement: Pick<Enablement, 'unlocked'>,
+  { window, request }: { window: { is_open: boolean } | null | undefined; request: { status: RequestStatus } | null },
+): boolean {
+  const canSend = (window?.is_open ?? false) && (!request || request.status === 'anulada')
+  return canSend && !enablement.unlocked
 }

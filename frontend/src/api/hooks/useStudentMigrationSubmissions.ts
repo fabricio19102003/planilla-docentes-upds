@@ -11,9 +11,11 @@ export interface StudentSubmissions {
 
 const key = ['student-migration-submissions'] as const
 
-export function useStudentMigrationSubmissions() {
+/** `enabled` is false for students who do not need the document (the re-enrollment page then skips the request). */
+export function useStudentMigrationSubmissions(enabled = true) {
   return useQuery({
     queryKey: key,
+    enabled,
     queryFn: async () => (await studentApi.get<StudentSubmissions>('/migration-submissions')).data,
   })
 }
@@ -22,13 +24,14 @@ export function useStudentMigrationSubmissions() {
 export function useUploadMigrationSubmission() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: async (input: { alternative: SubmissionAlternative; file: File }) => {
+    mutationFn: async (input: { alternative: SubmissionAlternative; file: File; onProgress?: (loaded: number, total: number | undefined) => void }) => {
       const form = new FormData()
       form.append('alternative', input.alternative)
       form.append('file', input.file)
       // The multipart boundary is set by the browser, so the JSON default is dropped.
       return (await studentApi.post<MigrationSubmission>('/migration-submissions', form, {
         headers: { 'Content-Type': undefined },
+        onUploadProgress: (event) => input.onProgress?.(event.loaded, event.total),
       })).data
     },
     onSuccess: () => {

@@ -386,6 +386,20 @@ def test_a_foreign_student_without_an_approved_migration_document_cannot_send(cl
     assert db_session.query(ReenrollmentRequest).count() == 0
 
 
+def test_a_foreign_student_not_cleared_and_not_al_dia_is_told_about_the_migration_document_first(client, db_session):
+    student, main, token = _unpaid_world(client, db_session)
+    student.is_foreign = True
+    db_session.flush()
+    report = xlsx([row(document=student.document_number, code="U-1", estado="PENDIENTE")])
+    assert upload(client, report).status_code == 200
+
+    response = _send(client, token, main)
+
+    assert (response.status_code, response.json()["detail"]) == (
+        409, "Para enviar tu rematrícula tenés que tener aprobado un documento migratorio.")
+    assert db_session.query(ReenrollmentRequest).count() == 0
+
+
 def test_a_foreign_student_cleared_by_the_migration_status_can_send(client, db_session, world, monkeypatch):
     world["ana"].is_foreign = True
     db_session.flush()

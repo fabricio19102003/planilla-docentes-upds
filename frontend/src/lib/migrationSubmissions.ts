@@ -96,3 +96,74 @@ export function canUpload(items: Pick<MigrationSubmission, 'status'>[]): boolean
 export function hasApproved(items: Pick<MigrationSubmission, 'status' | 'expires_on'>[], today: string): boolean {
   return items.some((item) => item.status === 'aprobado' && (item.expires_on === null || item.expires_on >= today))
 }
+
+export type AlternativeIcon = 'id-card' | 'passport' | 'file-clock'
+
+/** The selectable card of each alternative: short title, what it is and its icon (mapped to a lucide icon by the UI). */
+export const ALTERNATIVE_CARDS: Record<SubmissionAlternative, { title: string; description: string; icon: AlternativeIcon }> = {
+  visto_fronterizo: {
+    title: 'Tarjeta vecinal fronteriza',
+    description: 'El visto fronterizo que te dieron en migración.',
+    icon: 'id-card',
+  },
+  documento_mercosur: {
+    title: 'Residencia MERCOSUR',
+    description: 'Tu documento de residencia MERCOSUR vigente.',
+    icon: 'passport',
+  },
+  constancia_tramite: {
+    title: 'Hoja de entrada a trámite',
+    description: 'La constancia de que iniciaste el trámite del visto fronterizo o de la residencia MERCOSUR.',
+    icon: 'file-clock',
+  },
+}
+
+/** Whole percent (0-100) of an upload; null while the total is unknown. */
+export function uploadPercent(loaded: number, total: number | undefined): number | null {
+  if (!total || total <= 0) return null
+  return Math.min(100, Math.max(0, Math.round((loaded / total) * 100)))
+}
+
+export type FileKind = 'pdf' | 'image' | 'other'
+
+export function fileKind(type: string): FileKind {
+  if (type === 'application/pdf') return 'pdf'
+  return type.startsWith('image/') ? 'image' : 'other'
+}
+
+const TYPE_LABELS: Record<string, string> = { 'application/pdf': 'PDF', 'image/jpeg': 'JPG', 'image/png': 'PNG', 'image/webp': 'WebP' }
+
+export function fileTypeLabel(type: string): string {
+  return TYPE_LABELS[type] ?? 'Archivo'
+}
+
+/** One document per upload: dropping several files asks for one at a time. */
+export function dropProblem(count: number): string | null {
+  return count > 1 ? 'Subí un solo archivo a la vez.' : null
+}
+
+export type TimelineTone = 'ok' | 'warn' | 'bad'
+
+export interface TimelineEntry {
+  item: MigrationSubmission
+  tone: TimelineTone
+  title: string
+  text: string
+  /** Offer «Volver a subir»: the newest submission was rejected and none is waiting for review. */
+  retry: boolean
+}
+
+const TIMELINE_TONES: Record<SubmissionStatus, TimelineTone> = { en_revision: 'warn', aprobado: 'ok', rechazado: 'bad' }
+
+/** The student's submissions newest first, each with its tone and the text of its status. */
+export function submissionTimeline(items: MigrationSubmission[]): TimelineEntry[] {
+  const sorted = [...items].sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id - a.id)
+  const canRetry = canUpload(items)
+  return sorted.map((item, index) => ({
+    item,
+    tone: TIMELINE_TONES[item.status],
+    title: STATUS_BADGES[item.status].label,
+    text: studentStatusText(item),
+    retry: canRetry && index === 0 && item.status === 'rechazado',
+  }))
+}
