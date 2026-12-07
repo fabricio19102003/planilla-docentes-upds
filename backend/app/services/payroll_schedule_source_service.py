@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import re
+import unicodedata
 from dataclasses import dataclass, field
 from datetime import date, time, timedelta
 from types import SimpleNamespace
@@ -13,6 +15,7 @@ from app.services.effective_schedule_service import (
     load_effective_schedule_period,
     resolve_effective_schedule_slots,
 )
+from app.utils.academic_semester import semester_number
 
 
 @dataclass(frozen=True)
@@ -70,6 +73,57 @@ class PayrollScheduleSource:
         )
 
 
+def _fold(value: object) -> str:
+    text = unicodedata.normalize("NFKD", str(value or "").strip().casefold())
+    return "".join(char for char in text if not unicodedata.combining(char))
+
+
+_PRACTICE_SUFFIX = re.compile(r"[\s\-–—]*\bpractica\b[\s\-–—]*$")
+_GROUP = re.compile(r"([mtn])\s*-?\s*0*(\d+)")
+
+
+def normalized_subject_key(subject: object, *, activity: str) -> str:
+    """Subject without accents, case, hyphens and (for practice) the «PRACTICA» suffix."""
+    text = re.sub(r"[\s\-–—]+", " ", _fold(subject)).strip()
+    if activity == "practice":
+        text = _PRACTICE_SUFFIX.sub("", text).strip()
+    return text
+
+
+def normalized_group_key(group: object) -> str:
+    """``T-02``, ``t2`` and ``T-2`` are the same group; other codes only fold case."""
+    text = _fold(group).strip()
+    match = _GROUP.fullmatch(text)
+    return f"{match.group(1)}{int(match.group(2))}" if match else text
+
+
+def normalized_semester_key(semester: object) -> str:
+    number = semester_number(semester)
+    return str(number) if number is not None else _fold(semester).strip()
+
+
+def practice_scope_key(subject: object, group: object, semester: object) -> tuple[str, str, str, str]:
+    """Scope of a practice designation or block: the same group, whatever the spelling."""
+    return (
+        "practice",
+        normalized_subject_key(subject, activity="practice"),
+        normalized_group_key(group),
+        normalized_semester_key(semester),
+    )
+
+
+def _scope(subject: object, group: object, semester: object, activity: str) -> tuple[str, ...]:
+    """Published-coverage scope; theory keeps its historical exact spelling."""
+    if activity == "practice":
+        return practice_scope_key(subject, group, semester)
+    return (
+        "theory",
+        str(subject).casefold().strip(),
+        str(group).casefold().strip(),
+        str(semester).casefold().strip(),
+    )
+
+
 def _slot_schedule(slot: EffectiveScheduleSlot) -> dict[str, object]:
     return {
         "dia": slot.weekday,
@@ -98,10 +152,28 @@ def payroll_schedule_sources(
     # The institution's schedule is loaded once; each day is resolved in memory.
     loaded = load_effective_schedule_period(db, academic_period)
     legacy_by_id = {item.id: item for item in loaded.designation_rows}
+    days: list[tuple[date, list[EffectiveScheduleSlot]]] = []
     current = period_start
     while current <= period_end:
-        for slot in resolve_effective_schedule_slots(loaded, current, include_practice=True):
+        days.append((current, resolve_effective_schedule_slots(loaded, current, include_practice=True)))
+        current += timedelta(days=1)
+    # A published practice block is the authority of its group even when the
+    # designation spells the subject or group differently («… PRACTICA», T-02).
+    published_practice = {
+        practice_scope_key(slot.subject, slot.group_code, slot.semester)
+        for _, day_slots in days
+        for slot in day_slots
+        if slot.source_type == "published" and slot.activity_type == "practice"
+    }
+    for current, day_slots in days:
+        for slot in day_slots:
             if slot.activity_type != activity_kind:
+                continue
+            if (
+                activity_kind == "practice"
+                and slot.source_type == "legacy"
+                and practice_scope_key(slot.subject, slot.group_code, slot.semester) in published_practice
+            ):
                 continue
             key = f"{slot.source_type}:{slot.source_id}"
             source = groups.get(key)
@@ -142,7 +214,6 @@ def payroll_schedule_sources(
                 )
                 if payable not in source.payable_slots:
                     source.payable_slots.append(payable)
-        current += timedelta(days=1)
 
     for key, source in groups.items():
         source.effective_from = min(active_dates[key])
@@ -154,18 +225,14 @@ def payroll_schedule_sources(
             source.monthly_hours = sum(item.academic_hours for item in source.payable_slots)
 
     published_scopes = {
-        (item.subject.casefold().strip(), item.group_code.casefold().strip(), str(item.semester).casefold().strip())
+        _scope(item.subject, item.group_code, item.semester, item.activity_kind)
         for item in groups.values()
         if item.source_kind == "published"
     }
     for designation in legacy_by_id.values():
         legacy_activity = "practice" if designation.designation_type == "practice" else "theory"
         key = f"legacy:{designation.id}"
-        scope = (
-            designation.subject.casefold().strip(),
-            designation.group_code.casefold().strip(),
-            str(designation.semester).casefold().strip(),
-        )
+        scope = _scope(designation.subject, designation.group_code, designation.semester, legacy_activity)
         if legacy_activity != activity_kind or key in groups or scope in published_scopes:
             continue
         if explicit_cutoff and not overlaps_cutoff(

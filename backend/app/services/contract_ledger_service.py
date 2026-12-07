@@ -26,6 +26,7 @@ from app.services import app_settings_service
 from app.services.payroll_schedule_source_service import (
     PayrollScheduleSource,
     payroll_schedule_sources,
+    practice_scope_key,
 )
 
 TEMPLATE_VERSION = "contract-ledger-v4"
@@ -232,12 +233,55 @@ def _snapshot_line(
     )
 
 
+def _official_practice_hours(
+    db: Session,
+    sources: list[PayrollScheduleSource],
+    subject_labels: dict[str, str],
+    teacher_ci: str | None,
+    academic_period: str | None,
+) -> dict[str, tuple[tuple[str, ...], int]]:
+    """Official semester hours of each practice source, by source key.
+
+    A practice line takes the hours of the teacher's practice designation of the
+    same subject (without the «PRACTICA» suffix), group and semester. An
+    ambiguous match (two designations for one group) states no official hours,
+    so the schedule hours stay.
+    """
+    if teacher_ci is None or academic_period is None:
+        return {}
+    practice = [source for source in sources if source.activity_kind == "practice"]
+    if not practice:
+        return {}
+    by_scope: dict[tuple[str, ...], list[int]] = {}
+    for row in db.query(Designation).filter(
+        Designation.teacher_ci == teacher_ci,
+        Designation.academic_period == academic_period,
+        Designation.designation_type == "practice",
+        Designation.semester_hours > 0,
+    ).order_by(Designation.id):
+        scope = practice_scope_key(row.subject, row.group_code, row.semester)
+        by_scope.setdefault(scope, []).append(int(row.semester_hours))
+    official: dict[str, tuple[tuple[str, ...], int]] = {}
+    for source in practice:
+        for subject in (subject_labels.get(source.source_key), source.subject):
+            scope = practice_scope_key(subject, source.group_code, source.semester)
+            matches = by_scope.get(scope, [])
+            if len(matches) == 1:
+                official[source.source_key] = (scope, matches[0])
+                break
+    return official
+
+
 def _contract_terms(
     db: Session,
     sources: list[PayrollScheduleSource],
     publications: dict[int, dict[str, Any]],
     period_start: date,
     period_end: date,
+    *,
+    teacher_ci: str | None = None,
+    academic_period: str | None = None,
+    subject_labels: dict[str, str] | None = None,
 ) -> dict[str, ContractTerm]:
     """Resolve each source's contract dates and term hours as the legal template states them."""
     designation_ids = {
@@ -253,13 +297,19 @@ def _contract_terms(
             Designation.semester_hours,
             Designation.subject,
             Designation.semester,
+            Designation.designation_type,
         ).filter(Designation.id.in_(designation_ids)).all()
     } if designation_ids else {}
     # Start dates of designations with official semester hours, per subject.
-    official_starts: dict[tuple[str, str], list[date]] = {}
+    # The activity keeps a theory and a practice designation of one subject apart.
+    official_starts: dict[tuple[str, str, str], list[date]] = {}
     for row in designations.values():
         if row.semester_hours and row.semester_hours > 0 and row.contract_start_date:
-            key = (row.subject.casefold().strip(), str(row.semester).casefold().strip())
+            key = (
+                "practice" if row.designation_type == "practice" else "theory",
+                row.subject.casefold().strip(),
+                str(row.semester).casefold().strip(),
+            )
             official_starts.setdefault(key, []).append(row.contract_start_date)
     assignment_ids = {
         source.published_assignment_id for source in sources
@@ -291,7 +341,8 @@ def _contract_terms(
                 elif any(
                     later > end
                     for later in official_starts.get(
-                        (designation.subject.casefold().strip(),
+                        (source.activity_kind,
+                         designation.subject.casefold().strip(),
                          str(designation.semester).casefold().strip()),
                         (),
                     )
@@ -316,6 +367,26 @@ def _contract_terms(
         terms[source.source_key] = ContractTerm(
             start=start, end=end, hours=hours, load_end=load_end,
         )
+    # The official hours of a practice group are stated once, on its last
+    # segment (as a theory group continued under another designation does);
+    # the earlier segments keep their dates and state no hours of their own.
+    segments: dict[tuple[str, ...], list[PayrollScheduleSource]] = {}
+    official = _official_practice_hours(
+        db, sources, subject_labels or {}, teacher_ci, academic_period,
+    )
+    for source in sources:
+        if source.source_key in official:
+            segments.setdefault(official[source.source_key][0], []).append(source)
+    for scope, group in segments.items():
+        last = max(group, key=lambda item: (
+            terms[item.source_key].end, terms[item.source_key].start, item.source_key,
+        ))
+        for source in group:
+            current = terms[source.source_key]
+            terms[source.source_key] = ContractTerm(
+                start=current.start, end=current.end, load_end=current.load_end,
+                hours=official[source.source_key][1] if source is last else 0,
+            )
     return terms
 
 
@@ -446,13 +517,16 @@ def build_contract_snapshot(
             f"Falta procedencia de revisión publicada para las publicaciones {missing_publications}."
         )
 
-    line_terms = _contract_terms(db, teacher_sources, publications, period_start, period_end)
+    subject_labels = _subject_labels(db, teacher_sources)
+    line_terms = _contract_terms(
+        db, teacher_sources, publications, period_start, period_end,
+        teacher_ci=teacher_ci, academic_period=academic_period, subject_labels=subject_labels,
+    )
     teacher_sources = _current_sources(
         teacher_sources,
         line_terms,
         _latest_designation_update(db, academic_period, period_start, period_end),
     )
-    subject_labels = _subject_labels(db, teacher_sources)
     lines = tuple(sorted(
         (
             _snapshot_line(

@@ -17,4 +17,7 @@ assert.match(hooks, /download_url/)
 assert.doesNotMatch(detail, /ContractDateEditor|Fecha de inicio de contrato|Contrato inicio \/ fin/)
 assert.doesNotMatch(teacherHooks, /contract-dates|useUpdateDesignationContractDates/)
 
+const linesTable = readFileSync(new URL('../src/components/contracts/ContractLinesTable.tsx', import.meta.url), 'utf8')
+assert.match(linesTable, /contractSubjectLabel\(line\.subject_label, line\.activity_kind\)/)
+
 console.log('Contract ledger frontend checks passed')

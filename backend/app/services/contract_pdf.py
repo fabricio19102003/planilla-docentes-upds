@@ -9,6 +9,7 @@ Output: backend/data/contracts/Contrato_{TeacherName}_{date}.pdf
 from __future__ import annotations
 
 import logging
+import re
 import io
 from collections import defaultdict
 from calendar import monthrange
@@ -964,10 +965,23 @@ def _activity_groups(lines: list[dict]) -> list[tuple[str | None, list[dict]]]:
     return groups
 
 
+_PRACTICE_SUFFIX = re.compile(r"[\s\-–—]*\bpr[aá]ctica\b[\s\-–—]*$", re.IGNORECASE)
+_ACTIVITY_LABELS = {"theory": "Teórica", "practice": "Práctica"}
+
+
+def contract_subject_label(subject_label: str, activity_kind: str) -> str:
+    """«<Materia> Práctica» or «<Materia> Teórica»; a «PRACTICA» suffix is not repeated."""
+    subject = " ".join(str(subject_label).split())
+    if activity_kind == "practice":
+        subject = _PRACTICE_SUFFIX.sub("", subject).strip() or subject
+    return f"{subject} {_ACTIVITY_LABELS[activity_kind]}"
+
+
 def _subject_rows(lines: list[dict]) -> list[tuple[str, str, str]]:
+    """One row per subject and activity: a practice and a theory subject never add up."""
     subject_map: dict = defaultdict(lambda: {"semester": "", "total_hours": Decimal(0)})
     for line in lines:
-        info = subject_map[line["subject_label"]]
+        info = subject_map[contract_subject_label(line["subject_label"], line["activity_kind"])]
         info["semester"] = line["semester_label"]
         info["total_hours"] += _line_term_hours(line)
     return [

@@ -25,6 +25,7 @@
     "test:designation-room-import": "node --experimental-strip-types --test scripts/check-designation-room-import.mjs",
     "test:schedule-conflicts": "node --experimental-strip-types --test scripts/check-schedule-conflicts.mjs",
     "test:designation-bootstrap": "node --experimental-strip-types --test scripts/check-designation-bootstrap.mjs",
+    "test:contract-subject-label": "node --experimental-strip-types --test scripts/check-contract-subject-label.mjs",
     "test:contract-ledger": "node scripts/check-contract-ledger.mjs",
     "test:admin-request-resolution": "node --experimental-strip-types --test scripts/check-admin-request-resolution.mjs",
     "test:report-preview": "node --test scripts/check-report-preview.mjs",
