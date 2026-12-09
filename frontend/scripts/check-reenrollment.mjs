@@ -49,6 +49,17 @@ test('observation reasons match the API values', () => {
   ])
 })
 
+test('Registro must choose the observation reason: nothing is preselected and the form needs a reason and a message', async () => {
+  const { observationReady } = await import('../src/lib/reenrollmentState.ts')
+  assert.equal(observationReady('', 'Falta la cuota 5.'), false)
+  assert.equal(observationReady('pago_pendiente', 'x'), false)
+  assert.equal(observationReady('pago_pendiente', '  Falta  '), true)
+  const sheet = readFileSync(resolve(import.meta.dirname, '../src/components/reenrollment/RequestSheet.tsx'), 'utf8')
+  assert.match(sheet, /useState<ObservationReason \| ''>\(''\)/)
+  assert.match(sheet, /<option value="" disabled>Elegí el motivo<\/option>/)
+  assert.match(sheet, /disabled=\{handle\.isPending \|\| !observationReady\(reason, message\)\}/)
+})
+
 test('portal account status covers every state', () => {
   assert.deepEqual(accountStatus(null), { label: 'Sin cuenta', variant: 'outline' })
   const base = { is_active: true, must_change_password: false, temporary_issued_at: null, last_login: null }

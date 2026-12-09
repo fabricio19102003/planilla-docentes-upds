@@ -238,6 +238,10 @@ def test_staff_observe_and_complete_requests_and_the_student_sees_it(client, db_
 
     short = client.post(f"{ADMIN}/requests/{request_id}/observe", json={"reason": "pago_pendiente", "message": "x"})
     assert short.status_code == 422
+    # Registro must choose the reason: none is assumed.
+    no_reason = client.post(f"{ADMIN}/requests/{request_id}/observe", json={"message": "Falta el pago del recursado."})
+    assert no_reason.status_code == 422
+    assert client.get(f"{ADMIN}/requests/{request_id}").json()["status"] == "pendiente"
     observed = client.post(f"{ADMIN}/requests/{request_id}/observe", json={
         "reason": "pago_pendiente", "message": "Falta el pago del recursado de Inglés Técnico I en caja.",
     })

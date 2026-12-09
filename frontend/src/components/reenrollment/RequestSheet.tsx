@@ -16,7 +16,7 @@ import { Sheet, SheetDescription, SheetFooter, SheetHeader, SheetPanel, SheetPop
 import { Textarea } from '@/components/ui/textarea'
 import { completeBlockReason, documentBadge, formatExpiry, regularizadoBadge } from '@/lib/migrationDocumentsState'
 import {
-  OBSERVATION_REASONS, formatBs, formatImportTime, lastImportLabel, manualReviewText, paymentBadge, paymentBlockReason, requestStatus,
+  OBSERVATION_REASONS, formatBs, observationReady, formatImportTime, lastImportLabel, manualReviewText, paymentBadge, paymentBlockReason, requestStatus,
   type Assignee, type ObservationReason,
 } from '@/lib/reenrollmentState'
 import { apiErrorMessage } from '@/lib/userCredentials'
@@ -126,7 +126,7 @@ export function RequestSheet({ requestId, onClose, startObserving = false }: {
   const handle = useHandleRequest()
   const receipt = useDownloadRequestReceipt()
   const [observing, setObserving] = useState(startObserving)
-  const [reason, setReason] = useState<ObservationReason>('documentos_migracion')
+  const [reason, setReason] = useState<ObservationReason | ''>('')
   const [message, setMessage] = useState('')
   const data = detail.data
   const blockReason = completeBlockReason(data?.migration)
@@ -137,8 +137,8 @@ export function RequestSheet({ requestId, onClose, startObserving = false }: {
   const act = (action: 'complete' | 'observe' | 'reopen') => {
     if (requestId === null) return
     handle.mutate(
-      { id: requestId, action, reason, message: message.trim() },
-      { onSuccess: () => { setObserving(false); setMessage('') } },
+      { id: requestId, action, reason: reason || undefined, message: message.trim() },
+      { onSuccess: () => { setObserving(false); setMessage(''); setReason('') } },
     )
   }
 
@@ -246,6 +246,7 @@ export function RequestSheet({ requestId, onClose, startObserving = false }: {
                     <div>
                       <Label htmlFor="observation-reason">Motivo</Label>
                       <select id="observation-reason" className={selectClass} value={reason} onChange={(event) => setReason(event.target.value as ObservationReason)}>
+                        <option value="" disabled>Elegí el motivo</option>
                         {OBSERVATION_REASONS.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
                       </select>
                     </div>
@@ -271,11 +272,11 @@ export function RequestSheet({ requestId, onClose, startObserving = false }: {
             {observing ? (
               <>
                 <Button variant="outline" onClick={() => setObserving(false)}>Cancelar</Button>
-                <Button disabled={handle.isPending || message.trim().length < 5} onClick={() => act('observe')}>Enviar observación</Button>
+                <Button disabled={handle.isPending || !observationReady(reason, message)} onClick={() => act('observe')}>Enviar observación</Button>
               </>
             ) : data.status === 'pendiente' ? (
               <>
-                <Button variant="outline" onClick={() => setObserving(true)}>Observar</Button>
+                <Button variant="outline" onClick={() => { setReason(''); setObserving(true) }}>Observar</Button>
                 <Button
                   disabled={handle.isPending || blockReason !== null || paymentReason !== null || scheduleReason !== null}
                   aria-describedby={footerReason ? 'complete-block-reason' : undefined}
