@@ -304,8 +304,8 @@ export const es = {
   "cta.choose": "Elige tu grupo",
   "cta.fix": "Corregir mi solicitud",
   "cta.schedule": "Ver mi horario",
-  "career.last": "Cursado",
-  "career.enrolling": "Te inscribes",
+  "career.last": "Último",
+  "career.enrolling": "Próximo",
   "career.tip.last": "Último semestre que cursaste: {n}.",
   "stats.careerAverage": "Promedio de toda tu carrera: {average}",
   // labels of codes (student-ux-pass S6): logo, scholarship categories

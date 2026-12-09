@@ -306,8 +306,8 @@ export const ptBR = {
   "cta.choose": "Escolha sua turma",
   "cta.fix": "Corrigir minha solicitação",
   "cta.schedule": "Ver meu horário",
-  "career.last": "Cursado",
-  "career.enrolling": "Inscrição",
+  "career.last": "Último",
+  "career.enrolling": "Próximo",
   "career.tip.last": "Último semestre que você cursou: {n}.",
   "stats.careerAverage": "Média de todo o seu curso: {average}",
   // labels of codes (student-ux-pass S6): logo, scholarship categories

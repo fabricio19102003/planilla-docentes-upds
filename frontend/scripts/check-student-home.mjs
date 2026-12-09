@@ -314,8 +314,8 @@ test('the «Hoy» card only shows when a schedule is published', () => {
 
 test('the career track says which semester was studied and which one comes next, without «Ahora» next to «Rumbo al»', () => {
   const track = careerSemesters({ primary: 3, target: 4, retake: [] })
-  assert.equal(track[2].label, 'Cursado')
-  assert.equal(track[3].label, 'Te inscribes')
+  assert.equal(track[2].label, 'Último')
+  assert.equal(track[3].label, 'Próximo')
   assert.equal(careerSemesters({ primary: 3, target: null, retake: [] })[2].label, 'Ahora')
 })
 
