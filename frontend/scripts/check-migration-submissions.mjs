@@ -45,7 +45,7 @@ test('sizes are readable', () => {
   assert.equal(formatSize(512), '512 B')
   assert.equal(formatSize(2048), '2 KB')
   assert.equal(formatSize(10 * 1024 * 1024), '10 MB')
-  assert.equal(formatSize(1.5 * 1024 * 1024), '1.5 MB')
+  assert.equal(formatSize(1.5 * 1024 * 1024), '1,5 MB')
 })
 
 test('status badges and texts', () => {
@@ -158,4 +158,22 @@ test('the upload card is a keyboard-operable drop zone with progress, preview, s
   assert.match(css, /\.gt-drop\[data-over='true'\]/)
   assert.match(css, /prefers-reduced-motion: reduce/)
   assert.match(css, /focus-visible/)
+})
+
+// ---- student-ux-pass S6 (H19): one message at a time and sizes with comma decimals. ----
+
+import { uploadHint } from '../src/lib/migrationSubmissions.ts'
+
+test('sizes use the es-BO decimal comma («10,5 MB») and drop a trailing ,0', () => {
+  assert.equal(formatSize(10.5 * 1024 * 1024), '10,5 MB')
+  assert.equal(formatSize(10 * 1024 * 1024), '10 MB')
+  assert.equal(formatSize(1.04 * 1024 * 1024), '1 MB')
+  assert.match(fileProblem({ size: 10.5 * 1024 * 1024, type: 'image/png' }), /10,5 MB/)
+})
+
+test('the upload form shows one message at a time: a file problem hides the «elige primero» hint', () => {
+  assert.equal(uploadHint({ alternative: null, file: null, problem: null }), 'Elige primero qué documento vas a subir.')
+  assert.equal(uploadHint({ alternative: 'visto_fronterizo', file: null, problem: null }), 'Elige el archivo para continuar.')
+  assert.equal(uploadHint({ alternative: null, file: { size: 1 }, problem: 'El archivo es muy grande' }), null)
+  assert.equal(uploadHint({ alternative: 'visto_fronterizo', file: { size: 1 }, problem: null }), null)
 })

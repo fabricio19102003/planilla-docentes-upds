@@ -47,7 +47,8 @@ export const ALTERNATIVES = Object.keys(ALTERNATIVE_LABELS) as SubmissionAlterna
 export function formatSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`
   if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`
-  return `${(bytes / (1024 * 1024)).toFixed(1).replace('.0', '')} MB`
+  // es-BO decimal comma, and no trailing ,0: «10,5 MB», «10 MB».
+  return `${String(Number((bytes / (1024 * 1024)).toFixed(1))).replace('.', ',')} MB`
 }
 
 /** First problem with the chosen file, in the student's language, or null when it can be uploaded. */
@@ -57,6 +58,19 @@ export function fileProblem(file: { size: number; type: string } | null, t: Tran
   if (file.size > MAX_FILE_BYTES) return t('mig.file.tooBig', { size: formatSize(file.size), max: formatSize(MAX_FILE_BYTES) })
   if (!(ALLOWED_TYPES as readonly string[]).includes(file.type)) return t('mig.file.type')
   return null
+}
+
+/**
+ * The hint under the upload button, or null. One message at a time: while the file has a problem (shown by the drop
+ * zone) the form does not also ask to choose the document type.
+ */
+export function uploadHint(
+  { alternative, file, problem }: { alternative: SubmissionAlternative | null; file: unknown; problem: string | null },
+  t: Translate = tEs,
+): string | null {
+  if (problem) return null
+  if (alternative === null) return t('msc.pickFirst')
+  return file === null ? t('msc.pickFile') : null
 }
 
 /** Student label of an alternative («Tarjeta vecinal fronteriza (visto fronterizo)»). */

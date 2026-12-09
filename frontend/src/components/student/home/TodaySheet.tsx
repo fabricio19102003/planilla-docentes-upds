@@ -4,7 +4,7 @@ import { useStudentSchedule } from '@/api/hooks/useStudentPortal'
 import { Eyebrow, InfoTip, Meter, Sheet } from '@/components/student'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useStudentT } from '@/i18n/student/useStudentLanguage'
-import { countdownLabel, nextClassToday } from '@/lib/studentHomeState'
+import { countdownLabel, nextClassToday, showTodaySheet } from '@/lib/studentHomeState'
 import { teacherName } from '../student-labels'
 import { useNow } from '../use-now'
 import { classProgress, countdownParts } from './home-state'
@@ -20,6 +20,8 @@ export function TodaySheet() {
   const next = today?.next
   const parts = next ? countdownParts(next, t) : null
   const teacher = next ? teacherName(next.entry.teacher_name, t) : ''
+  // Without a published schedule (e.g. during re-enrollment) the card has nothing to say: Home hides it.
+  if (!showTodaySheet(view)) return null
 
   return (
     <section aria-labelledby="sph-hoy">

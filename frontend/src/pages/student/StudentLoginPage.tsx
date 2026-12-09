@@ -52,7 +52,8 @@ export function StudentLoginPage() {
           {login.isError && (
             <Alert variant="error" role="alert">
               <AlertCircle aria-hidden="true" />
-              <AlertDescription>{apiErrorMessage(login.error, t('login.error'))}</AlertDescription>
+              {/* Strong red text, not the muted grey of the alert: AA contrast on the pink tint in both themes. */}
+              <AlertDescription className="font-bold text-(--sp-bad)">{apiErrorMessage(login.error, t('login.error'))}</AlertDescription>
             </Alert>
           )}
           <Button type="submit" size="lg" loading={login.isPending} disabled={!documentNumber.trim() || !password}
