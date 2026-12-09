@@ -288,6 +288,8 @@ export interface EnablementView {
   payment?: { status: string; reasons: string[] }
   gates?: { is_foreign: boolean; migration_regularizado: boolean | null }
   request: { status: RequestStatus; observation_label?: string | null; observation_message?: string | null } | null
+  /** Last day of the open window, already formatted; the open request step says it. */
+  windowEnds?: string
 }
 
 export interface SubmissionLike {
@@ -335,7 +337,10 @@ export function enablementSteps(view: EnablementView, submissions: SubmissionLik
     request = { ...base, state: 'current', tone: 'bad', status: t('enab.req.observed'), text: message ? t('enab.req.observedText', { label, message }) : label }
   } else if (view.request?.status === 'realizada') request = { ...base, state: 'done', status: t('enab.req.done'), text: t('enab.req.doneText') }
   else if (live) request = { ...base, state: 'done', status: t('enab.req.sent'), text: t('enab.req.sentText') }
-  else if (unlocked) request = { ...base, state: 'current', status: t('enab.req.available'), text: t('enab.req.availableText') }
+  else if (unlocked) {
+    const until = view.windowEnds ? t('next.notSent.until', { date: view.windowEnds }) : ''
+    request = { ...base, state: 'current', status: t('enab.req.available'), text: `${t('enab.req.availableText')}${until}` }
+  }
   else {
     request = {
       ...base, state: 'locked', status: t('enab.req.locked'),
