@@ -73,11 +73,15 @@ export function careerSemesters({ primary, target, retake }: CareerInput, t: Tra
   const total = Math.max(DEFAULT_SEMESTERS, primary ?? 0, target ?? 0)
   return Array.from({ length: total }, (_, index) => {
     const semester = index + 1
+    // With a target the student is enrolling: the current node is the semester already studied, not «Ahora».
+    const enrolling = target !== null && target !== current
     if (current !== null && semester === current) {
-      return { semester, state: 'current', label: t('career.now'), tip: t('career.tip.current', { n: semester }) }
+      return enrolling
+        ? { semester, state: 'current', label: t('career.last'), tip: t('career.tip.last', { n: semester }) }
+        : { semester, state: 'current', label: t('career.now'), tip: t('career.tip.current', { n: semester }) }
     }
     if (target !== null && semester === target) {
-      return { semester, state: 'next', label: t('career.next'), tip: t('career.tip.target', { n: semester }) }
+      return { semester, state: 'next', label: t('career.enrolling'), tip: t('career.tip.target', { n: semester }) }
     }
     if (current !== null && semester < current) {
       return retake.includes(semester)

@@ -20,8 +20,9 @@ export function RequestNotice({ request }: { request: NoticeRequest | null | und
 
   return (
     <Alert variant={notice.tone} role={notice.tone === 'error' ? 'alert' : 'status'}>
-      <AlertTitle>{notice.title}</AlertTitle>
-      <AlertDescription>
+      <AlertTitle className="font-bold">{notice.title}</AlertTitle>
+      {/* Body in the foreground color, not muted grey: AA on the tinted alert. */}
+      <AlertDescription className="text-foreground">
         <p>{notice.message}</p>
         <div className="mt-2 flex flex-wrap items-center gap-3">
           <LinkButton to={notice.link.to}>{notice.link.label}</LinkButton>

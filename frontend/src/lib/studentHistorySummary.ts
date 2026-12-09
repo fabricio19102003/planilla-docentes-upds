@@ -64,7 +64,7 @@ export function semesterLabel(semester: number, t: Translate = tEs): string {
 
 /** Average with the es-BO decimal comma and only the decimals it has: 78.4 -> «78,4». */
 export function formatAverage(average: number): string {
-  return String(average).replace('.', ',')
+  return String(Number(average.toFixed(2))).replace('.', ',')
 }
 
 export function periodAverageLabel(termCode: string, t: Translate = tEs): string {

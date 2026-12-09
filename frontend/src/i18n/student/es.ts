@@ -288,6 +288,32 @@ export const es = {
   "home.error.text": "Inténtalo de nuevo en unos minutos; el resto de tu resumen sigue disponible.",
   "home.skeleton": "Cargando tu resumen",
 
+  // home hero (student-ux-pass S4): the lead and the main button follow the re-enrollment enablement steps
+  "home.hero.migMissing": "Tu rematrícula {term} está abierta. **Sube tu documento migratorio**: cuando Registro lo apruebe se habilita el pago.",
+  "home.hero.migRejected": "Registro rechazó tu documento migratorio: {reason}. **Sube tu documento migratorio** de nuevo para seguir con tu rematrícula {term}.",
+  "home.hero.migReview": "Registro está revisando tu documento migratorio. Cuando lo apruebe se habilita el pago de tu rematrícula {term}.",
+  "home.hero.payPending": "Tu rematrícula {term} está abierta. **Pago pendiente**: paga tus cuotas en pagos.upds.edu.bo; tu estado se actualiza cuando Registro importa el próximo reporte.",
+  "home.hero.payUnknown": "Tu rematrícula {term} está abierta. Registro todavía no cargó el control de pagos; vuelve a intentar más tarde.",
+  "home.hero.choose": "Tu rematrícula {term} está abierta y ya puedes enviarla. **Elige tu grupo** antes del {date}.",
+  "home.hero.observed": "Tu solicitud de rematrícula {term} está **observada**: {label}. Revisa la observación y corrígela.",
+  "home.hero.observedNoLabel": "Tu solicitud de rematrícula {term} está **observada**. Revisa la observación y corrígela.",
+  "home.hero.done": "Tu rematrícula {term} está **realizada**. Ya puedes ver tu horario en «Mi horario».",
+  "home.hero.closedNone": "La rematrícula {term} está cerrada y no enviaste una solicitud.",
+  "cta.upload": "Sube tu documento migratorio",
+  "cta.pay": "Ver mi pago pendiente",
+  "cta.choose": "Elige tu grupo",
+  "cta.fix": "Corregir mi solicitud",
+  "cta.schedule": "Ver mi horario",
+  "career.last": "Último",
+  "career.enrolling": "Próximo",
+  "career.tip.last": "Último semestre que cursaste: {n}.",
+  "stats.careerAverage": "Promedio de toda tu carrera: {average}",
+  // labels of codes (student-ux-pass S6): logo, scholarship categories
+  "logo.subtitle": "Portal del estudiante",
+  "scholarship.sin_beca": "Sin beca",
+  "scholarship.desafio": "Beca Desafío",
+  "scholarship.fundador": "Beca Fundador",
+
   // countdown
   "countdown.inProgress": "En curso",
   "countdown.min": "En {n} min",
@@ -325,7 +351,6 @@ export const es = {
 
   // career
   "career.now": "Ahora",
-  "career.next": "Próximo",
   "career.sem": "Sem {n}",
   "career.tip.current": "Estás aquí: semestre {n}.",
   "career.tip.target": "Te corresponde cursar el semestre {n}.",
@@ -333,7 +358,7 @@ export const es = {
   "career.tip.done": "Semestre {n} · completo.",
   "career.tip.pending": "Semestre {n} · todavía no cursado.",
   "career.eyebrow": "Tu carrera",
-  "career.toSemester": "Rumbo al semestre {n}",
+  "career.toSemester": "Te inscribes al semestre {n}",
   "career.progress": "Tu avance de carrera",
   "career.subjectsOf": "{approved} de {total} materias",
   "career.trackLabel": "Avance por semestre",
@@ -347,10 +372,10 @@ export const es = {
   "career.viewHistory": "Ver historial",
 
   // stat
-  "stat.tip.promedio": "Promedio de las notas finales de las materias aprobadas y reprobadas de todo tu historial.",
+  "stat.tip.promedio": "Promedio de las notas finales de tu último período concluido: es el que define tu beca.",
   "stat.tip.avance": "Porcentaje de las materias de tu historial que ya aprobaste. Se actualiza cuando Registro carga tus notas.",
   "stat.tip.aprobadas": "Materias distintas que aprobaste al menos una vez, sobre el total de materias de tu historial.",
-  "stat.tip.cuota": "Cuota mensual con tu beca aplicada, por la cantidad de cuotas del período. Son montos informativos; el pago se realiza en caja.",
+  "stat.tip.cuota": "Cuota mensual con tu beca aplicada, por la cantidad de cuotas del período. Son montos estimados; las cuotas se pagan en pagos.upds.edu.bo.",
 
   // notice
   "notice.observedTitle": "Tu solicitud de rematrícula tiene una observación: {label}",
@@ -376,21 +401,13 @@ export const es = {
 
   // migcheck
   "migcheck.eyebrow": "Estado migratorio",
-  "migcheck.title": "Documentos migratorios",
-  "migcheck.ok": "Tienes todos tus documentos migratorios al día.",
-  "migcheck.missing": "Te faltan documentos o alguno está vencido.",
-  "migcheck.pendingLabel": "Documentos pendientes",
-  "migcheck.tagMissing": "Falta",
-  "migcheck.tagExpired": "Vencido",
-  "migcheck.bring": "Preséntalos en Registro para poder completar tu rematrícula.",
-  "migcheck.expiredOn": "{name} (vencido el {date})",
 
   // stats
   "stats.summary": "Resumen académico",
   "stats.average": "Promedio",
   "stats.averageTip": "Qué es el promedio",
   "stats.noFinal": "Sin notas finales en tu último período.",
-  "stats.lastPeriod": "Promedio de tu último período ({term}): {average}",
+  "stats.lastPeriod": "Promedio de {term}, el que define tu beca",
   "stats.noGrades": "Sin notas",
   "stats.progress": "Avance de carrera",
   "stats.progressTip": "Qué es el avance de carrera",
@@ -404,7 +421,7 @@ export const es = {
   "stats.feeTip": "Qué es la cuota mensual",
   "stats.feeTotal": "{label} · total {total}",
   "stats.scholarshipNote": "Las becas requieren no haber reprobado ninguna materia.",
-  "stats.informative": "Montos informativos; el pago se realiza en caja.",
+  "stats.informative": "Montos estimados; las cuotas se pagan en pagos.upds.edu.bo.",
 
   // today
   "today.eyebrow": "Hoy · siguiente clase",

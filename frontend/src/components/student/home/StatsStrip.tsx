@@ -5,11 +5,13 @@ import { DisplayFigure, InfoTip, ProgressRing } from '@/components/student'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useStudentT } from '@/i18n/student/useStudentLanguage'
 import { formatBs, type Eligibility } from '@/lib/reenrollmentState'
-import type { HistorySummary } from '@/lib/studentHistorySummary'
+import type { HistorySummary, PeriodAverage } from '@/lib/studentHistorySummary'
+import { averageFigure, formatDecimal } from '@/lib/studentHomeState'
+import { scholarshipName } from '../student-labels'
 import { STAT_TIPS } from './home-state'
 
 interface StatsStripProps {
-  history: { summary: HistorySummary | null; isError: boolean }
+  history: { summary: HistorySummary | null; periodAverage: PeriodAverage | null; isError: boolean }
   eligibility: { data: Eligibility | null; isError: boolean }
 }
 
@@ -43,6 +45,11 @@ export function StatsStrip({ history, eligibility }: StatsStripProps) {
   const empty = summary !== null && summary.total === 0
   const loadingHistory = summary === null && !history.isError
   const loadingScholarship = !scholarship && !eligibility.isError
+  // The big figure is the average that defines the scholarship (last concluded period), not the whole-career one.
+  const graded = eligibility.data?.graded_term
+  const figure = averageFigure(history.periodAverage
+    ?? (graded && scholarship?.average != null ? { term_code: graded, average: scholarship.average, subjects: 0 } : null))
+  const careerAverage = summary?.average != null ? t('stats.careerAverage', { average: formatDecimal(summary.average) }) : null
 
   return (
     <ul aria-label={t('stats.summary')} className="sph-strip">
@@ -50,12 +57,15 @@ export function StatsStrip({ history, eligibility }: StatsStripProps) {
         label={t('stats.average')}
         tip={t(STAT_TIPS.promedio)}
         tipLabel={t('stats.averageTip')}
-        sub={eligibility.data ? (scholarship?.average == null
-          ? t('stats.noFinal')
-          : t('stats.lastPeriod', { term: eligibility.data.graded_term ?? '', average: scholarship?.average ?? '' })) : undefined}
+        sub={loadingHistory ? undefined : (
+          <>
+            {figure ? t('stats.lastPeriod', { term: figure.term }) : t('stats.noFinal')}
+            {careerAverage ? <span className="sph-stat-note">{careerAverage}</span> : null}
+          </>
+        )}
       >
-        {loadingHistory ? <Skeleton className="sph-skel-fig" /> : summary && summary.average !== null
-          ? <DisplayFigure value={summary.average} decimals={1} size="lg" />
+        {loadingHistory ? <Skeleton className="sph-skel-fig" /> : figure
+          ? <DisplayFigure value={figure.value} decimals={figure.decimals} size="lg" />
           : <Missing>{t('stats.noGrades')}</Missing>}
       </StatCell>
       <StatCell label={t('stats.progress')} tip={t(STAT_TIPS.avance)} tipLabel={t('stats.progressTip')} sub={summary && !empty ? t('stats.progressSub') : undefined}>
@@ -74,7 +84,7 @@ export function StatsStrip({ history, eligibility }: StatsStripProps) {
         tipLabel={t('stats.feeTip')}
         sub={scholarship ? (
           <>
-            {t('stats.feeTotal', { label: scholarship.label, total: formatBs(scholarship.total) })}
+            {t('stats.feeTotal', { label: scholarshipName(scholarship.category, t), total: formatBs(scholarship.total) })}
             {!scholarship.never_failed ? <span className="sph-stat-note">{t('stats.scholarshipNote')}</span> : null}
             <span className="sph-stat-note">{t('stats.informative')}</span>
           </>

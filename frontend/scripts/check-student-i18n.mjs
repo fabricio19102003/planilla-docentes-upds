@@ -193,3 +193,38 @@ test('no hard-coded Spanish UI text is left in the student portal sources', () =
     .map(({ file, hits }) => `${file}: ${hits.slice(0, 6).map((hit) => `«${hit}»`).join(' ')}`)
   assert.deepEqual(offenders, [])
 })
+
+// ---- student-ux-pass S6 (H18, H20, H22): logo, Portuguese labels of codes, contrast. ----
+
+import { scholarshipName, shiftName, shiftTurno } from '../src/components/student/student-labels.ts'
+
+test('the portal logo reads «Portal del estudiante» in both languages', () => {
+  assert.equal(es['logo.subtitle'], 'Portal del estudiante')
+  assert.equal(ptBR['logo.subtitle'], 'Portal do estudante')
+})
+
+test('scholarship categories are translated from their codes, not shown as stored Spanish', () => {
+  const pt = makeTranslator('pt-BR')
+  assert.equal(scholarshipName('sin_beca'), 'Sin beca')
+  assert.equal(scholarshipName('desafio'), 'Beca Desafío')
+  assert.equal(scholarshipName('fundador'), 'Beca Fundador')
+  assert.equal(scholarshipName('sin_beca', pt), 'Sem bolsa')
+  assert.equal(scholarshipName('desafio', pt), 'Bolsa Desafio')
+  assert.equal(scholarshipName('fundador', pt), 'Bolsa Fundador')
+  // «EXTRA» reads the same in both languages («Turno EXTRA»): the code stays.
+  assert.equal(shiftName('EXTRA', pt), 'EXTRA')
+  assert.equal(shiftTurno('EXTRA', pt), 'Turno EXTRA')
+  const home = read('src/pages/student/StudentHomePage.tsx') + read('src/components/student/home/StatsStrip.tsx')
+  assert.doesNotMatch(home, /scholarship\.label/, 'Home shows the translated category, not the stored label')
+})
+
+test('the selected language reads dark ink on the white pill in both themes (WCAG AA)', () => {
+  const css = read('src/styles/student/language.css')
+  const selected = css.slice(css.indexOf(".sp-lang-opt[aria-checked='true']"))
+  assert.match(selected.slice(0, selected.indexOf('}')), /color:\s*var\(--brand-surface\)/, 'in dark mode --brand is a light tint; --brand-surface stays dark')
+})
+
+test('the login error is strong text on the alert, not muted grey on pink (WCAG AA)', () => {
+  const login = read('src/pages/student/StudentLoginPage.tsx')
+  assert.match(login, /<AlertDescription className="[^"]*\btext-\(--sp-bad\)[^"]*"/)
+})

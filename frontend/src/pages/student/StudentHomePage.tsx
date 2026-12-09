@@ -1,53 +1,49 @@
 import { Award, ClipboardCheck, GraduationCap, History, TriangleAlert } from 'lucide-react'
 import { useMemo } from 'react'
 
-import { useStudentHistory, useStudentMe, useStudentMigrationDocuments, useStudentReenrollment } from '@/api/hooks/useStudentPortal'
+import { useStudentMigrationSubmissions } from '@/api/hooks/useStudentMigrationSubmissions'
+import { useStudentHistoryPayload, useStudentMe, useStudentMigrationDocuments, useStudentReenrollment } from '@/api/hooks/useStudentPortal'
 import { Eyebrow, GlassCard, GlassStage, InfoTip } from '@/components/student'
 import { CareerSheet } from '@/components/student/home/CareerSheet'
 import { DataGrid } from '@/components/student/home/DataGrid'
 import { heroDateLabel } from '@/components/student/home/home-state'
 import { HomeSkeleton } from '@/components/student/home/HomeSkeleton'
 import { LinkButton } from '@/components/student/home/LinkButton'
-import { MigrationChecklist } from '@/components/student/home/MigrationChecklist'
 import { MigrationSubmissionCard } from '@/components/student/migration/MigrationSubmissionCard'
 import { RequestNotice } from '@/components/student/home/RequestNotice'
 import { RequestStepper } from '@/components/student/home/RequestStepper'
 import { StatsStrip } from '@/components/student/home/StatsStrip'
 import { TodaySheet } from '@/components/student/home/TodaySheet'
-import { requestStatusLabel } from '@/components/student/student-labels'
+import { requestFlow } from '@/components/student/reenrollment/reenrollment-view'
+import { requestStatusLabel, scholarshipName } from '@/components/student/student-labels'
 import { useNow } from '@/components/student/use-now'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Skeleton } from '@/components/ui/skeleton'
 import { RichText } from '@/i18n/student/RichText'
 import { useStudentLanguage } from '@/i18n/student/useStudentLanguage'
-import type { Translate } from '@/i18n/student/core'
 import { formatDateInBolivia } from '@/lib/boliviaDates'
-import type { ReenrollmentRequest, ReenrollmentWindow } from '@/lib/reenrollmentState'
 import { summarizeHistory } from '@/lib/studentHistorySummary'
-import { rematriculaCta } from '@/lib/studentHomeState'
+import { formatDecimal, homeHero } from '@/lib/studentHomeState'
 import '@/styles/student/home.css'
-
-/** One line about the rematrícula window and the state of the request, built from the real data. */
-function heroLead(window: ReenrollmentWindow | null, request: ReenrollmentRequest | null, t: Translate) {
-  if (!window) return t('home.noWindow')
-  const state = t(window.is_open ? 'home.open' : 'home.closed')
-  const closes = window.is_open ? t('home.closes', { date: formatDateInBolivia(window.ends_on) }) : ''
-  if (!request) return t('home.notSent', { term: window.term_code, state })
-  return <RichText text={t('home.sent', { term: window.term_code, state, status: requestStatusLabel(request.status, t).toLowerCase(), closes })} />
-}
 
 export function StudentHomePage() {
   const { t, lang } = useStudentLanguage()
   const me = useStudentMe()
   const view = useStudentReenrollment()
-  const historyQuery = useStudentHistory()
+  const historyQuery = useStudentHistoryPayload()
   const migration = useStudentMigrationDocuments().data
   const now = useNow()
   const data = view.data
   const request = data?.request
-  const summary = useMemo(() => (historyQuery.data ? summarizeHistory(historyQuery.data) : null), [historyQuery.data])
+  // Same inputs as the re-enrollment page: the hero follows its enablement steps (migration document, payment, request).
+  const submissions = useStudentMigrationSubmissions(data?.gates.is_foreign === true)
+  const hero = data ? homeHero(data, submissions.data?.items, t) : null
+  const history = historyQuery.data?.history
+  const summary = useMemo(() => (history ? summarizeHistory(history) : null), [history])
   const semester = data?.eligibility.target_semester
+  // TODO(student-ux-pass T3): name, tone and icon from unit A's shared status helper (same as Rematrícula).
   const statusLabel = request ? requestStatusLabel(request.status, t) : null
+  const statusTone = request ? requestFlow(request.status).tone : 'none'
 
   return (
     <>
@@ -57,7 +53,7 @@ export function StudentHomePage() {
           <h1 id="sph-hola" className="sp-display sph-hola">
             {me.data ? t('home.helloName', { name: me.data.first_names }) : t('home.hello')}
           </h1>
-          <p className="sp-lead">{data ? heroLead(data.window, data.request, t) : t('home.welcome')}</p>
+          <p className="sp-lead">{hero ? <RichText text={hero.lead} /> : t('home.welcome')}</p>
           <div className="sph-chips">
             {semester && (
               <InfoTip content={t('home.chip.semesterTip', { n: semester })}>
@@ -65,8 +61,8 @@ export function StudentHomePage() {
               </InfoTip>
             )}
             {data && (
-              <InfoTip content={data.eligibility.scholarship.average === null ? t('home.chip.scholarshipNone') : t('home.chip.scholarship', { term: data.eligibility.graded_term ?? '', average: data.eligibility.scholarship.average ?? '' })}>
-                <span className="sph-chip sp-pop" tabIndex={0}><Award aria-hidden="true" />{data.eligibility.scholarship.label}</span>
+              <InfoTip content={data.eligibility.scholarship.average === null ? t('home.chip.scholarshipNone') : t('home.chip.scholarship', { term: data.eligibility.graded_term ?? '', average: formatDecimal(data.eligibility.scholarship.average) })}>
+                <span className="sph-chip sp-pop" tabIndex={0}><Award aria-hidden="true" />{scholarshipName(data.eligibility.scholarship.category, t)}</span>
               </InfoTip>
             )}
             {me.data?.curriculum_plan && (
@@ -76,7 +72,7 @@ export function StudentHomePage() {
             )}
           </div>
           <div className="sph-actions">
-            <LinkButton to="/estudiante/rematricula" variant="primary">{rematriculaCta(data?.window, request, t)}</LinkButton>
+            <LinkButton to={hero?.cta.to ?? '/estudiante/rematricula'} variant="primary">{hero?.cta.label ?? t('cta.view')}</LinkButton>
             <LinkButton to="/estudiante/historial" icon={History}>{t('home.history')}</LinkButton>
           </div>
         </div>
@@ -96,7 +92,7 @@ export function StudentHomePage() {
                   <>
                     <div className="sph-poster-top">
                       <h2 className="sph-poster-title">{data.window ? t('home.poster.title', { term: data.window.term_code }) : t('home.poster.titlePlain')}</h2>
-                      <span className="sph-pill sph-pill--on-glass sp-pop" data-tone={request?.status ?? 'none'}>
+                      <span className="sph-pill sph-pill--on-glass sp-pop" data-tone={statusTone}>
                         <span aria-hidden="true" className="sph-dot-pulse" />{statusLabel ?? t(data.window?.is_open ? 'home.pill.unsent' : 'home.pill.noRequest')}
                       </span>
                     </div>
@@ -105,7 +101,7 @@ export function StudentHomePage() {
                         status={request?.status}
                         submittedOn={request ? formatDateInBolivia(request.submitted_at) : undefined}
                         handledOn={request?.handled_at ? formatDateInBolivia(request.handled_at) : null}
-                        closesOn={data.window?.is_open ? formatDateInBolivia(data.window.ends_on) : null}
+                        closesOn={data.window?.is_open && request?.status !== 'realizada' ? formatDateInBolivia(data.window.ends_on) : null}
                         observationLabel={request?.observation_label}
                       />
                     ) : (
@@ -137,7 +133,7 @@ export function StudentHomePage() {
       {view.isLoading ? <HomeSkeleton /> : (
         <>
           <StatsStrip
-            history={{ summary, isError: historyQuery.isError }}
+            history={{ summary, periodAverage: historyQuery.data?.period_average ?? null, isError: historyQuery.isError }}
             eligibility={{ data: data?.eligibility ?? null, isError: view.isError }}
           />
           <div className="sph-row">
@@ -145,12 +141,11 @@ export function StudentHomePage() {
             <CareerSheet
               history={{ summary, isError: historyQuery.isError }}
               eligibility={data?.eligibility ?? null}
-              window={data?.window}
+              window={request?.status === 'realizada' ? null : data?.window}
             />
           </div>
         </>
       )}
-      {migration?.applies && <MigrationChecklist migration={migration} />}
       {migration?.applies && !migration.regularizado && <MigrationSubmissionCard compact />}
       {me.data && <DataGrid data={me.data} />}
     </>

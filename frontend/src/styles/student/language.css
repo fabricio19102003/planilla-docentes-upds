@@ -36,10 +36,11 @@
     background: color-mix(in oklab, var(--brand-foreground) 14%, transparent);
   }
 
+  /* --brand turns into a light tint in dark mode; --brand-surface stays dark in both themes (AA on the white pill). */
   .sp-lang-opt[aria-checked='true'] {
     opacity: 1;
     background: var(--brand-foreground);
-    color: var(--brand);
+    color: var(--brand-surface);
   }
 
   .sp-lang-opt:active {

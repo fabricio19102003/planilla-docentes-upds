@@ -77,7 +77,7 @@ test('career semesters: done before the current one, then current, next and pend
   assert.equal(track.length, 10)
   assert.deepEqual(track.slice(0, 5).map((item) => [item.semester, item.state]), [[1, 'done'], [2, 'retake'], [3, 'current'], [4, 'next'], [5, 'pending']])
   assert.equal(track[1].tip, 'Semestre 2 · tienes materias por recursar.')
-  assert.equal(track[2].tip, 'Estás aquí: semestre 3.')
+  assert.equal(track[2].tip, 'Último semestre que cursaste: 3.')
   assert.equal(track[3].tip, 'Te corresponde cursar el semestre 4.')
   assert.equal(track[0].tip, 'Semestre 1 · completo.')
   assert.equal(track[9].tip, 'Semestre 10 · todavía no cursado.')
@@ -152,11 +152,11 @@ test('Inicio keeps exactly one h1 "Hola" in the page and the request stepper sit
 })
 
 test('the page composes the editorial sections from the existing hooks', () => {
-  for (const name of ['StatsStrip', 'TodaySheet', 'CareerSheet', 'DataGrid', 'MigrationChecklist', 'HomeSkeleton', 'LinkButton']) {
+  for (const name of ['StatsStrip', 'TodaySheet', 'CareerSheet', 'DataGrid', 'HomeSkeleton', 'LinkButton']) {
     assert.ok(homeSources[`${name}.tsx`], `${name}.tsx exists`)
     assert.match(page, new RegExp(`<${name}\\b`), `the page renders ${name}`)
   }
-  for (const hook of ['useStudentSchedule', 'useStudentHistory', 'useStudentMigrationDocuments', 'useStudentReenrollment', 'useStudentMe']) {
+  for (const hook of ['useStudentSchedule', 'useStudentHistoryPayload', 'useStudentMigrationDocuments', 'useStudentReenrollment', 'useStudentMe']) {
     assert.ok(homeTsx.includes(`${hook}()`), `${hook} still feeds Inicio`)
   }
   assert.match(homeSources['TodaySheet.tsx'], /nextClassToday\(/)
@@ -190,11 +190,10 @@ test('plain text links became link-buttons with an icon', () => {
 
 test('copy and behaviour guarantees stay: loading, errors, empty states and the observada alert', () => {
   for (const text of [
-    'Hola', 'Montos informativos; el pago se realiza en caja.', 'No tienes clases hoy', 'Ya terminaron tus clases de hoy.',
+    'Hola', 'Montos estimados; las cuotas se pagan en pagos.upds.edu.bo.', 'No tienes clases hoy', 'Ya terminaron tus clases de hoy.',
     'Ver mi horario', 'Ver historial', 'No se pudo cargar tu horario.', 'No se pudo cargar tu avance.',
     'No se pudo cargar tu rematrícula.', 'Todavía no tienes materias en tu historial académico.',
-    'Cargando tu rematrícula', 'Documentos migratorios', 'Mis datos', 'Si algo está mal, avisa en Registro.',
-    'Preséntalos en Registro para poder completar tu rematrícula.',
+    'Cargando tu rematrícula', 'Mis datos', 'Si algo está mal, avisa en Registro.',
   ]) assert.ok(homeTsx.includes(text), `keeps "${text}"`)
   assert.match(page, /<RequestNotice\b/, 'the observada alert is unified into the dismissible notice')
   assert.doesNotMatch(page, /request\?\.status === 'observada'/, 'no second observada alert on the page')
@@ -204,15 +203,7 @@ test('copy and behaviour guarantees stay: loading, errors, empty states and the 
   assert.match(homeSources['HomeSkeleton.tsx'], /role="status"/)
   assert.match(homeSources['HomeSkeleton.tsx'], /<Skeleton\b/)
   assert.match(homeSources['HomeSkeleton.tsx'], /aria-label="Cargando tu resumen"/)
-  assert.match(page, /rematriculaCta\(/)
-})
-
-test('the migration documents are a styled checklist', () => {
-  const list = homeSources['MigrationChecklist.tsx']
-  assert.match(list, /migration\.missing,[\s\S]*migration\.expired/)
-  assert.match(list, /<Sheet\b/)
-  assert.match(list, /sph-check/)
-  assert.match(list, /regularizado/)
+  assert.match(page, /homeHero\(/)
 })
 
 test('the "Hoy" sheet counts down with a figure, keeps the later classes and the empty copy', () => {
