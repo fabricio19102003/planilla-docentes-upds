@@ -13,6 +13,7 @@ from app.models.academic_records import Student
 from app.models.student_portal import StudentAccount
 from app.models.user import User
 from app.services.auth_service import auth_service
+from app.services.payment_portal_report import normalize_document
 
 SCOPE = "student"
 MAX_BULK = 100
@@ -103,8 +104,28 @@ def _token(account: StudentAccount) -> str:
     return auth_service.create_access_token({"sub": str(account.id), "scope": SCOPE, "ver": account.token_version})
 
 
+def _student_by_document(db: Session, document_number: str) -> Optional[Student]:
+    """The student whose document is the one typed, ignoring case, hyphens, dots and spaces.
+
+    The exact spelling wins; otherwise the normalized document must match exactly one student (two documents that
+    only differ by those characters are ambiguous and never log in by the loose match).
+    """
+    typed = document_number.strip()
+    exact = db.query(Student).filter(Student.document_number == typed).one_or_none()
+    if exact is not None:
+        return exact
+    wanted = normalize_document(typed)
+    if not wanted:
+        return None
+    matches = [
+        student_id for student_id, document in db.query(Student.id, Student.document_number)
+        if normalize_document(document or "") == wanted
+    ]
+    return db.get(Student, matches[0]) if len(matches) == 1 else None
+
+
 def login(db: Session, document_number: str, password: str) -> dict[str, Any]:
-    student = db.query(Student).filter(Student.document_number == document_number.strip()).one_or_none()
+    student = _student_by_document(db, document_number)
     account = get_account(db, student) if student else None
     target = account.password_hash if account else _DUMMY_CHOSEN
     valid = auth_service.verify_password(password, target)

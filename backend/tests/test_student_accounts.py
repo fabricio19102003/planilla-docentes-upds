@@ -179,11 +179,12 @@ def test_every_failed_login_costs_the_same_bcrypt_work(client, students, monkeyp
                         lambda plain, hashed: seen.append(hashed.split("$")[2]) or real(plain, hashed))
 
     costs = []
-    for document in ("NO-EXISTE", RAIMUNDA_DOC, CARLOS_DOC):
+    # «i11626046» reaches Raimunda through the loose match: it must cost the same as the others.
+    for document in ("NO-EXISTE", RAIMUNDA_DOC, CARLOS_DOC, "i11626046"):
         seen.clear()
         assert _login(client, document, "incorrecta").status_code == 401
         costs.append(sorted(seen))
-    assert costs[0] == costs[1] == costs[2], costs
+    assert costs[0] == costs[1] == costs[2] == costs[3], costs
     assert temporary  # the account under test still has its temporary password
 
 
@@ -195,3 +196,47 @@ def test_a_new_temporary_password_does_not_re_enable_a_disabled_account(client, 
 
     assert _login(client, RAIMUNDA_DOC, password).status_code == 403
     assert client.get(f"{ADMIN}/students/{students[RAIMUNDA_DOC]}").json()["account"]["is_active"] is False
+
+
+# ── The document is matched without case, hyphens, dots or spaces ───────────
+
+@pytest.mark.parametrize("typed", ["I-11626046", "i-11626046", "I11626046", " i 11626046 ", "I.11626046"])
+def test_a_student_logs_in_however_the_document_is_typed(client, students, typed):
+    password = _issue(client, students[RAIMUNDA_DOC])
+
+    response = _login(client, typed, password)
+
+    assert response.status_code == 200, response.text
+    token = response.json()["access_token"]
+    assert client.get(f"{PORTAL}/me", headers=_as(token)).json()["document_number"] == RAIMUNDA_DOC
+
+
+def test_a_differently_typed_document_with_a_wrong_password_still_fails_with_the_same_message(client, students):
+    _issue(client, students[RAIMUNDA_DOC])
+
+    response = _login(client, "i11626046", "NoEsLaClave1")
+
+    assert (response.status_code, response.json()["detail"]) == (401, "Documento o contraseña incorrectos")
+
+
+def test_two_students_with_the_same_normalized_document_never_log_in_by_the_loose_match(client, db_session, students):
+    # «I-11626046» and «I11626046» would be the same once normalized: only the exact spelling may log in.
+    from app.models.academic_records import Student
+    raimunda = db_session.get(Student, students[RAIMUNDA_DOC])
+    twin = Student(document_number="I11626046", document_type=raimunda.document_type, first_names="Homónimo",
+                   last_names="Documento", is_foreign=True, curriculum_plan_id=raimunda.curriculum_plan_id)
+    db_session.add(twin)
+    db_session.flush()
+    password = _issue(client, students[RAIMUNDA_DOC])
+
+    assert _login(client, "i-11626046", password).status_code == 401
+    assert _login(client, RAIMUNDA_DOC, password).status_code == 200
+
+
+@pytest.mark.parametrize("typed", ["---", "   ", "."])
+def test_a_document_without_letters_or_digits_never_logs_in(client, students, typed):
+    _issue(client, students[RAIMUNDA_DOC])
+
+    response = _login(client, typed, "cualquiera")
+
+    assert (response.status_code, response.json()["detail"]) == (401, "Documento o contraseña incorrectos")

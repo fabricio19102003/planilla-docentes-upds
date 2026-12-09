@@ -68,7 +68,7 @@ Podés importar el mismo archivo, o uno más nuevo, las veces que haga falta: lo
 
 1. En el detalle del estudiante, tarjeta **Portal del estudiante** (estado *Sin cuenta*), tocá **Generar clave temporal**.
 2. Se abre «Clave temporal generada». Copiala con **Copiar clave** y entregásela **en persona**: se muestra una sola vez.
-3. El estudiante entra con su número de documento y esa clave, y debe cambiarla en su primer ingreso (mientras tanto el estado es *Con clave temporal*).
+3. El estudiante entra con su número de documento (da igual si lo escribe con mayúsculas o minúsculas, con o sin guiones, puntos o espacios: `I-11626046`, `i11626046` e `I 11626046` son el mismo) y esa clave, y debe cambiarla en su primer ingreso (mientras tanto el estado es *Con clave temporal*).
 
 **Varios a la vez (hasta 100):**
 
