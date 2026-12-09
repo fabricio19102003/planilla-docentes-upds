@@ -24,6 +24,8 @@ const reenrollment = {
     recursado_fee: {},
   },
   main_groups: [], groups_by_semester: {}, request: null,
+  payment: { status: 'al_dia', reasons: [], manual_review: [], last_import_at: null, paid: { plantillas: [], totals: { monto_total: 0, monto_pagado: 0, monto_pendiente: 0 } } },
+  gates: { is_foreign: false, migration_regularizado: null },
 }
 
 async function mockStudent(page: Page, extra: Record<string, unknown> = {}) {
@@ -143,7 +145,8 @@ test('Inicio shows the glass hero, the stats strip and does not overflow', async
   await page.goto('/estudiante')
 
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Hola, Valeria')
-  await expect(page.getByRole('link', { name: 'Solicitar rematrícula' })).toHaveAttribute('href', '/estudiante/rematricula')
+  // The hero follows the enablement steps: payments up to date and no request yet, so the next action is the group.
+  await expect(page.getByRole('link', { name: es['cta.choose'] })).toHaveAttribute('href', '/estudiante/rematricula')
   await expect(page.getByRole('heading', { level: 2, name: 'Rematrícula' })).toBeVisible()
   // The cuota is a stat of the strip: its label, the figure with the Bs prefix and the number of cuotas.
   const cuota = page.getByRole('list', { name: 'Resumen académico' }).getByRole('listitem').filter({ hasText: 'Cuota mensual' })
@@ -151,10 +154,39 @@ test('Inicio shows the glass hero, the stats strip and does not overflow', async
   await expect(cuota).toContainText('1.150')
   await expect(cuota).toContainText('× 5')
   await expect(cuota).toContainText(es['stats.informative'])
-  await expect(page.getByText(es['schedule.emptyToday'])).toBeVisible()
-  await expect(page.getByRole('link', { name: 'Ver mi horario' })).toBeVisible()
+  // No published schedule: the «Hoy» card is hidden instead of saying there are no classes.
+  await expect(page.getByText(es['today.eyebrow'])).toHaveCount(0)
   await expect(page.getByText(es['history.emptyText'])).toBeVisible()
   expect(await noHorizontalOverflow(page)).toBe(true)
+})
+
+test('Inicio with a completed request offers «Ver mi horario» and no deadline; the logo reads «Portal del estudiante»', async ({ page }) => {
+  const done = {
+    id: 5, window_id: 1, term_code: 'I/2027', target_semester: 4, status: 'realizada',
+    main_group: { id: 7, code: 'M-01', shift: 'M' }, items: [], unscheduled_count: 0,
+    observation_reason: null, observation_label: null, observation_message: null,
+    snapshot: { scholarship: reenrollment.eligibility.scholarship, recursado_fee: {}, regular: [], recursado: [], pending: [] },
+    submitted_at: '2027-01-12T14:00:00Z', handled_at: '2027-01-13T14:00:00Z',
+  }
+  await mockStudent(page, {
+    '/api/student-portal/reenrollment': { ...reenrollment, request: done },
+    '/api/student-portal/schedule': { status: { code: 'ok', message: null }, effective_from: null, entries: [], unscheduled: [] },
+    '/api/student-portal/history': history,
+    '/api/student-portal/migration-documents': { applies: false },
+  })
+  await page.goto('/estudiante')
+
+  const hero = page.locator('.sph-hero-copy')
+  await expect(hero.getByRole('link', { name: es['cta.schedule'] })).toHaveAttribute('href', '/estudiante/horario')
+  await expect(hero).toContainText('realizada')
+  await expect(hero).not.toContainText('25/01/2027')
+  await expect(page.getByText(es['career.editBefore'])).toHaveCount(0)
+  await expect(page.locator('header').getByText(es['logo.subtitle'])).toBeVisible()
+  await expect(page.getByText('Sistema de Pago', { exact: false })).toHaveCount(0)
+  // The big average is the one of the period that defines the scholarship (I/2026: 90), with comma decimals elsewhere.
+  const average = page.getByRole('list', { name: 'Resumen académico' }).getByRole('listitem').filter({ hasText: 'Promedio' }).first()
+  await expect(average).toContainText('90')
+  await expect(average).toContainText('I/2026')
 })
 
 // S1/S2/S8/S9: Rematrícula receipt + sending state, Horario switch.
@@ -178,15 +210,20 @@ const reenrollmentWithRecursado = {
 
 test('Rematrícula prints the receipt with the total, shows the sending state and does not overflow', async ({ page }, testInfo) => {
   await page.setViewportSize(testInfo.project.name === 'mobile-chromium' ? { width: 320, height: 640 } : { width: 1280, height: 800 })
-  await mockStudent(page, { '/api/student-portal/reenrollment': reenrollmentWithRecursado })
-  // The request takes a moment, so the sending state can be seen.
+  const mocks: Record<string, unknown> = { '/api/student-portal/reenrollment': reenrollmentWithRecursado }
+  await mockStudent(page, mocks)
+  // The request takes a moment, so the sending state can be seen; afterwards the page reads the pending request.
   await page.route((url) => url.pathname === '/api/student-portal/reenrollment/request', async (route) => {
     await new Promise((resolve) => setTimeout(resolve, 1500))
+    mocks['/api/student-portal/reenrollment'] = { ...reenrollmentWithRecursado, request: pendingRequest() }
     await route.fulfill({ status: 200, contentType: 'application/json', body: '{}' })
   })
   await page.goto('/estudiante/rematricula')
 
-  await expect(page.getByText('Resumen de montos (informativo)')).toBeVisible()
+  // S1: the estimate is labelled as such, the recursado rule in normal text, no «Total a pagar en caja».
+  await expect(page.getByRole('heading', { name: 'Costo estimado del semestre' })).toBeVisible()
+  await expect(page.getByText('Recursado: 1 materia · se cobra 1 × 1.200 Bs')).toBeVisible()
+  await expect(page.getByText('Total a pagar en caja')).toHaveCount(0)
   const receipt = page.locator('.sp-receipt-ticket')
   await expect(receipt).toContainText('UPDS COBIJA')
   await expect(receipt).toContainText('Valeria Mamani · 9876543')
@@ -213,7 +250,8 @@ test('Rematrícula prints the receipt with the total, shows the sending state an
   await page.getByRole('button', { name: 'Enviar solicitud' }).click()
   // A confirmation dialog summarizes the choice before sending.
   const confirm = page.getByRole('alertdialog')
-  await expect(confirm).toContainText('Total informativo')
+  await expect(confirm).toContainText('Costo estimado del semestre')
+  await expect(confirm).toContainText('1 materia · se cobra 1 × 1.200 Bs (1.200 Bs, en caja)')
   await confirm.getByRole('button', { name: 'Enviar solicitud' }).click()
   await expect(page.getByRole('status').filter({ hasText: 'Enviando tu solicitud a Registro…' })).toBeVisible()
   // The loader is a centered panel, fully inside the viewport and above the bottom bar.
@@ -226,7 +264,49 @@ test('Rematrícula prints the receipt with the total, shows the sending state an
   if (await bar.isVisible()) expect(loaderBox.y + loaderBox.height).toBeLessThanOrEqual((await bar.boundingBox())!.y)
   await expect(page.getByText('Enviando tu solicitud a Registro…')).toHaveCount(2)
   await expect(page.getByRole('button', { name: /Enviar solicitud/ })).toBeDisabled()
-  await expect(page.getByText(es['sent.sent.title'])).toBeVisible()
+  // S2/S3: one status block says it was sent and what is still needed: the recursado, en caja.
+  const block = page.getByRole('status', { name: 'Qué sigue' })
+  await expect(block).toContainText(es['sent.sent.title'])
+  await expect(block).toContainText('En revisión')
+  await expect(block).toContainText('Paga el recursado en caja (1 materia, 1.200 Bs) para que Registro complete tu rematrícula.')
+  await expect(block).not.toContainText('No tienes que hacer nada más')
+  expect(await noHorizontalOverflow(page)).toBe(true)
+})
+
+const pendingRequest = (over: Record<string, unknown> = {}) => ({
+  id: 41, window_id: 1, term_code: 'I/2027', target_semester: 4, status: 'pendiente',
+  main_group: { id: 7, code: 'M-01', shift: 'M' },
+  items: [{ id: 1, kind: 'recursado', subject_code: 'LIN 0130', subject_name: 'Lingüística', semester: 2, group: null }],
+  unscheduled_count: 1, observation_reason: null, observation_label: null, observation_message: null,
+  snapshot: { ...reenrollmentWithRecursado.eligibility, regular: [{ code: 'FUN 0400', name: 'Fisiología II', semester: 4, is_elective: false }] },
+  submitted_at: '2027-01-12T10:00:00', handled_at: null, ...over,
+})
+
+test('Rematrícula: an observed request leads with its reason-based step; a completed one shows the final view only', async ({ page }) => {
+  const mocks: Record<string, unknown> = {
+    '/api/student-portal/reenrollment': { ...reenrollmentWithRecursado, request: pendingRequest({
+      status: 'observada', observation_reason: 'pago_pendiente', observation_label: 'Pago pendiente', observation_message: 'Falta la cuota 5.',
+    }) },
+  }
+  await mockStudent(page, mocks)
+  await page.goto('/estudiante/rematricula')
+  const alert = page.getByRole('alert', { name: 'Qué sigue' })
+  await expect(alert).toContainText('Registro observó tu solicitud: Pago pendiente.')
+  await expect(alert).toContainText('Falta la cuota 5. Paga lo pendiente: las cuotas en pagos.upds.edu.bo y el recursado en caja.')
+  const tracker = page.getByRole('list', { name: 'Pasos para tu rematrícula' })
+  await expect(tracker.locator('.gt-step[data-tone="bad"]')).toContainText('Observada')
+  const alertBox = (await alert.boundingBox())!
+  expect(alertBox.y).toBeLessThan((await tracker.boundingBox())!.y)
+
+  mocks['/api/student-portal/reenrollment'] = { ...reenrollmentWithRecursado, request: pendingRequest({ status: 'realizada', handled_at: '2027-01-14T10:00:00',
+    items: [{ id: 1, kind: 'recursado', subject_code: 'LIN 0130', subject_name: 'Lingüística', semester: 2, group: { id: 3, code: 'R-01', shift: 'M', blocks: [] } }] }) }
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'Tu grupo: M-01 · Mañana' })).toBeVisible()
+  await expect(page.getByText('Fisiología II')).toBeVisible()
+  await expect(page.getByRole('main').getByRole('radio')).toHaveCount(0)
+  await expect(page.getByText('Costo estimado del semestre')).toHaveCount(0)
+  await expect(page.getByText(/Abierta del/)).toHaveCount(0)
+  await expect(page.getByRole('link', { name: 'Ver mi horario' })).toBeVisible()
   expect(await noHorizontalOverflow(page)).toBe(true)
 })
 

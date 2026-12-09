@@ -38,6 +38,11 @@ export function blockLine(block: Pick<GroupBlock, 'weekday' | 'start_time' | 'en
   return `${weekdayName(block.weekday, t)} ${block.start_time}–${block.end_time}`
 }
 
+/** «Sin beca» / «Beca Desafío» / «Beca Fundador» from the category code, so Portuguese does not show the stored Spanish label. */
+export function scholarshipName(category: 'fundador' | 'desafio' | 'sin_beca', t: Translate = tEs): string {
+  return t(`scholarship.${category}`)
+}
+
 export function recordStatusLabel(status: RecordStatus, t: Translate = tEs): string {
   return t(`record.${status}`)
 }

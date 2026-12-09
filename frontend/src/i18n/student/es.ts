@@ -152,7 +152,7 @@ export const es = {
   "record.pendiente": "En curso",
 
   // request
-  "request.pendiente": "Pendiente",
+  "request.pendiente": "En revisión",
   "request.realizada": "Realizada",
   "request.observada": "Observada",
   "request.anulada": "Anulada",
@@ -288,6 +288,32 @@ export const es = {
   "home.error.text": "Inténtalo de nuevo en unos minutos; el resto de tu resumen sigue disponible.",
   "home.skeleton": "Cargando tu resumen",
 
+  // home hero (student-ux-pass S4): the lead and the main button follow the re-enrollment enablement steps
+  "home.hero.migMissing": "Tu rematrícula {term} está abierta. **Sube tu documento migratorio**: cuando Registro lo apruebe se habilita el pago.",
+  "home.hero.migRejected": "Registro rechazó tu documento migratorio: {reason}. **Sube tu documento migratorio** de nuevo para seguir con tu rematrícula {term}.",
+  "home.hero.migReview": "Registro está revisando tu documento migratorio. Cuando lo apruebe se habilita el pago de tu rematrícula {term}.",
+  "home.hero.payPending": "Tu rematrícula {term} está abierta. **Pago pendiente**: paga tus cuotas en pagos.upds.edu.bo; tu estado se actualiza cuando Registro importa el próximo reporte.",
+  "home.hero.payUnknown": "Tu rematrícula {term} está abierta. Registro todavía no cargó el control de pagos; vuelve a intentar más tarde.",
+  "home.hero.choose": "Tu rematrícula {term} está abierta y ya puedes enviarla. **Elige tu grupo** antes del {date}.",
+  "home.hero.observed": "Tu solicitud de rematrícula {term} está **observada**: {label}. Revisa la observación y corrígela.",
+  "home.hero.observedNoLabel": "Tu solicitud de rematrícula {term} está **observada**. Revisa la observación y corrígela.",
+  "home.hero.done": "Tu rematrícula {term} está **realizada**. Ya puedes ver tu horario en «Mi horario».",
+  "home.hero.closedNone": "La rematrícula {term} está cerrada y no enviaste una solicitud.",
+  "cta.upload": "Sube tu documento migratorio",
+  "cta.pay": "Ver mi pago pendiente",
+  "cta.choose": "Elige tu grupo",
+  "cta.fix": "Corregir mi solicitud",
+  "cta.schedule": "Ver mi horario",
+  "career.last": "Último",
+  "career.enrolling": "Próximo",
+  "career.tip.last": "Último semestre que cursaste: {n}.",
+  "stats.careerAverage": "Promedio de toda tu carrera: {average}",
+  // labels of codes (student-ux-pass S6): logo, scholarship categories
+  "logo.subtitle": "Portal del estudiante",
+  "scholarship.sin_beca": "Sin beca",
+  "scholarship.desafio": "Beca Desafío",
+  "scholarship.fundador": "Beca Fundador",
+
   // countdown
   "countdown.inProgress": "En curso",
   "countdown.min": "En {n} min",
@@ -325,7 +351,6 @@ export const es = {
 
   // career
   "career.now": "Ahora",
-  "career.next": "Próximo",
   "career.sem": "Sem {n}",
   "career.tip.current": "Estás aquí: semestre {n}.",
   "career.tip.target": "Te corresponde cursar el semestre {n}.",
@@ -333,7 +358,7 @@ export const es = {
   "career.tip.done": "Semestre {n} · completo.",
   "career.tip.pending": "Semestre {n} · todavía no cursado.",
   "career.eyebrow": "Tu carrera",
-  "career.toSemester": "Rumbo al semestre {n}",
+  "career.toSemester": "Te inscribes al semestre {n}",
   "career.progress": "Tu avance de carrera",
   "career.subjectsOf": "{approved} de {total} materias",
   "career.trackLabel": "Avance por semestre",
@@ -347,10 +372,10 @@ export const es = {
   "career.viewHistory": "Ver historial",
 
   // stat
-  "stat.tip.promedio": "Promedio de las notas finales de las materias aprobadas y reprobadas de todo tu historial.",
+  "stat.tip.promedio": "Promedio de las notas finales de tu último período concluido: es el que define tu beca.",
   "stat.tip.avance": "Porcentaje de las materias de tu historial que ya aprobaste. Se actualiza cuando Registro carga tus notas.",
   "stat.tip.aprobadas": "Materias distintas que aprobaste al menos una vez, sobre el total de materias de tu historial.",
-  "stat.tip.cuota": "Cuota mensual con tu beca aplicada, por la cantidad de cuotas del período. Son montos informativos; el pago se realiza en caja.",
+  "stat.tip.cuota": "Cuota mensual con tu beca aplicada, por la cantidad de cuotas del período. Son montos estimados; las cuotas se pagan en pagos.upds.edu.bo.",
 
   // notice
   "notice.observedTitle": "Tu solicitud de rematrícula tiene una observación: {label}",
@@ -376,21 +401,13 @@ export const es = {
 
   // migcheck
   "migcheck.eyebrow": "Estado migratorio",
-  "migcheck.title": "Documentos migratorios",
-  "migcheck.ok": "Tienes todos tus documentos migratorios al día.",
-  "migcheck.missing": "Te faltan documentos o alguno está vencido.",
-  "migcheck.pendingLabel": "Documentos pendientes",
-  "migcheck.tagMissing": "Falta",
-  "migcheck.tagExpired": "Vencido",
-  "migcheck.bring": "Preséntalos en Registro para poder completar tu rematrícula.",
-  "migcheck.expiredOn": "{name} (vencido el {date})",
 
   // stats
   "stats.summary": "Resumen académico",
   "stats.average": "Promedio",
   "stats.averageTip": "Qué es el promedio",
   "stats.noFinal": "Sin notas finales en tu último período.",
-  "stats.lastPeriod": "Promedio de tu último período ({term}): {average}",
+  "stats.lastPeriod": "Promedio de {term}, el que define tu beca",
   "stats.noGrades": "Sin notas",
   "stats.progress": "Avance de carrera",
   "stats.progressTip": "Qué es el avance de carrera",
@@ -404,7 +421,7 @@ export const es = {
   "stats.feeTip": "Qué es la cuota mensual",
   "stats.feeTotal": "{label} · total {total}",
   "stats.scholarshipNote": "Las becas requieren no haber reprobado ninguna materia.",
-  "stats.informative": "Montos informativos; el pago se realiza en caja.",
+  "stats.informative": "Montos estimados; las cuotas se pagan en pagos.upds.edu.bo.",
 
   // today
   "today.eyebrow": "Hoy · siguiente clase",
@@ -444,7 +461,7 @@ export const es = {
   "receipt.noCharge": "Sin cobro",
   "receipt.term": "Rematrícula {term}",
   "receipt.note1": "Montos informativos",
-  "receipt.note2": "se paga en caja",
+  "receipt.note2": "Cuotas: pagos.upds.edu.bo",
   "receipt.limit": "Se cobran como máximo {n} materias.",
 
   // seats
@@ -456,7 +473,7 @@ export const es = {
   "flow.step.done": "Realizada",
   "flow.step.observed": "Observada",
   "flow.step.cancelled": "Anulada",
-  "flow.hint.pendiente": "Pendiente: Registro todavía no completó tu rematrícula.",
+  "flow.hint.pendiente": "En revisión: Registro todavía no completó tu rematrícula.",
   "flow.hint.realizada": "Realizada: Registro completó tu rematrícula.",
   "flow.hint.observada": "Observada: Registro encontró algo que resolver antes de completar tu rematrícula.",
   "flow.hint.anulada": "Anulada: cancelaste tu solicitud y liberaste tus cupos. Puedes enviarla de nuevo mientras la rematrícula esté abierta.",
@@ -478,7 +495,7 @@ export const es = {
   "next.notSent.body": "Elige tu grupo, revisa el resumen y toca «Enviar solicitud».{until}",
   "next.notSent.until": " Tienes tiempo hasta el {date}.",
   "next.done.title": "Tu rematrícula fue realizada por Registro.",
-  "next.done.body": "No tienes que hacer nada más. Puedes descargar tu comprobante.",
+  "next.done.body": "No tienes que hacer nada más. Abajo ves tu grupo, tus materias y tu comprobante.",
   "next.cancelled.title": "Anulaste tu solicitud.",
   "next.cancelled.open": "Puedes enviarla de nuevo cuando quieras, mientras la rematrícula siga abierta.",
   "next.cancelled.closed": "La rematrícula no está abierta en este momento, así que por ahora no puedes enviarla.",
@@ -487,15 +504,13 @@ export const es = {
   "next.observed.open": "{message}Corrige lo indicado y reenvía tu solicitud con «Guardar cambios».",
   "next.observed.closed": "{message}La rematrícula ya no está abierta: acércate a Registro para resolverlo.",
   "next.review.title": "Registro está revisando tu solicitud.",
-  "next.review.unpaid": "Para que pueda completarla debes regularizar tus pagos. Cuando lo hagas, Registro la completa y el resultado aparece aquí.",
-  "next.review.paid": "Tus pagos están al día. No tienes que hacer nada más: el resultado aparece en esta página.",
-  "next.review.wait": "No tienes que hacer nada más por ahora: el resultado aparece en esta página.",
+  "next.review.unpaid": "Para que pueda completarla debes regularizar tus cuotas en pagos.upds.edu.bo. Revisa esta página: aquí verás el resultado.",
+  "next.review.paid": "Tus pagos están al día. No tienes que hacer nada más. Revisa esta página: aquí verás el resultado.",
+  "next.review.wait": "No tienes que hacer nada más por ahora. Revisa esta página: aquí verás el resultado.",
 
   // sent
-  "sent.saved.title": "Cambios guardados. Registro los va a revisar y verás el estado aquí.",
-  "sent.saved.body": "Registro ya tiene tu solicitud actualizada. Cuando la revise, el resultado aparece en esta página.",
-  "sent.sent.title": "Solicitud enviada. Registro la va a revisar y verás el estado aquí.",
-  "sent.sent.body": "Tu solicitud llegó a Registro. No tienes que hacer nada más: cuando la revise, el resultado aparece en esta página.",
+  "sent.saved.title": "Cambios guardados",
+  "sent.sent.title": "Solicitud enviada",
 
   // confirm
   "confirm.send": "Enviar solicitud",
@@ -504,9 +519,9 @@ export const es = {
   "confirm.group": "Grupo",
   "confirm.extras": "Materias extra",
   "confirm.none": "Ninguna",
-  "confirm.total": "Total informativo",
-  "confirm.sendConsequence": "Registro la revisa y el resultado aparece en esta página. El total es informativo: el cobro real lo define Registro.",
-  "confirm.saveConsequence": "Registro revisa de nuevo tu solicitud con estos cambios. El total es informativo: el cobro real lo define Registro.",
+  "confirm.total": "Costo estimado del semestre",
+  "confirm.sendConsequence": "Registro la revisa y el resultado aparece en esta página. Los montos son estimados: las cuotas se pagan en pagos.upds.edu.bo y el recursado en caja.",
+  "confirm.saveConsequence": "Registro revisa de nuevo tu solicitud con estos cambios. Los montos son estimados: las cuotas se pagan en pagos.upds.edu.bo y el recursado en caja.",
 
   // enab
   "enab.migration": "Documento migratorio",
@@ -564,28 +579,20 @@ export const es = {
 
   // paycard
   "paycard.label": "Estado de tus pagos",
-  "paycard.paid": "Pagado",
-  "paycard.pending": "Pendiente",
-  "paycard.total": "Total",
   "paycard.ring": "Monto pagado",
-  "paycard.byTemplate": "Pagos por plantilla",
-  "paycard.installments.one": "{paid} de {total} cuota pagada",
-  "paycard.installments.other": "{paid} de {total} cuotas pagadas",
   "paycard.installmentsLabel": "Cuotas pagadas de {name}",
   "paycard.installmentsText": "{paid} de {total} cuotas",
-  "paycard.amountOf": "{paid} de {total}",
   "paycard.reasons": "Qué falta pagar",
   "paycard.goPay": "Ir al portal de pagos",
   "paycard.newTab": " (se abre en una pestaña nueva)",
   "paycard.note": "Paga en pagos.upds.edu.bo. Tu estado se actualiza cuando Registro importa el próximo reporte, así que si pagaste hace poco puede tardar en aparecer.",
 
   // dl
-  "dl.text": "Descarga el comprobante de tu solicitud. Los montos son informativos; el pago se realiza en caja.",
+  "dl.text": "Descarga el comprobante de tu solicitud. Los montos son estimados: las cuotas se pagan en pagos.upds.edu.bo y el recursado en caja.",
   "dl.button": "Descargar comprobante (PDF)",
   "dl.error": "No se pudo descargar el comprobante. Inténtalo de nuevo en unos minutos.",
 
   // flow
-  "flow.pillTip": "Qué significa {label}",
   "flow.noteCancelledBy": "La anulaste tú",
   "flow.noteReviewed": "Registro la revisó",
   "flow.until": "Hasta el {date}",
@@ -603,15 +610,11 @@ export const es = {
 
   // sum
   "sum.eyebrow": "Comprobante · informativo",
-  "sum.title": "Resumen de montos (informativo)",
+  "sum.title": "Costo estimado del semestre",
   "sum.aside": "Resumen de montos",
-  "sum.fees": "{n} cuotas × {amount}",
   "sum.feesTip": "Cómo se calcula la cuota",
-  "sum.feesTipText": "Tu cuota depende de tu beca ({label}). El total de cuotas es {total} y se paga en caja.",
-  "sum.recursado": "Recursado ({n})",
-  "sum.recursadoTip": "Cómo se cobra el recursado",
-  "sum.recursadoTipText": "Cada materia recursada cuesta {amount} (valor informativo). Se cobran como máximo {max} materias.",
-  "sum.totalDue": "Total a pagar en caja",
+  "sum.feesTipText": "Tu cuota depende de la beca estimada por tu promedio ({label}). El total de cuotas es {total}; se pagan en pagos.upds.edu.bo.",
+  "sum.totalDue": "Total estimado",
 
   // rm
   "rm.groupTitle": "Semestre {n}: elige tu grupo",
@@ -632,7 +635,7 @@ export const es = {
   "rm.confirmDesc": "Revisa lo que vas a enviar a Registro.",
   "rm.back": "Volver",
   "rm.window": "Abierta del {from} al {to}.",
-  "rm.windowNone": "Elige tu grupo y las materias que vas a cursar el próximo período.",
+  "rm.windowNone": "No hay una rematrícula abierta ahora.",
   "rm.loadError": "No se pudo cargar la rematrícula.",
   "rm.loading": "Cargando rematrícula",
   "rm.cancelAsk": "¿Ya no vas a rematricularte? Anula tu solicitud y liberas tus cupos.",
@@ -641,12 +644,55 @@ export const es = {
   "rm.cancelPeriod": "Período",
   "rm.cancelConsequence": "Liberas tus cupos. Mientras la rematrícula siga abierta puedes enviar la solicitud de nuevo, si hay lugar.",
 
+  // student-ux-pass (re-enrollment: money, next action, status, group choice)
+  "money.paid.title": "Ya pagaste",
+  "money.paid.source": "Según el reporte de pagos · {updated}",
+  "money.plan": "Plan en el reporte de pagos",
+  "money.planText": "{paid} de {total} cuotas · {paidAmount} de {totalAmount}",
+  "money.due.title": "Te falta pagar",
+  "money.due.none": "Nada pendiente según el último reporte.",
+  "money.due.channel": "Las cuotas se pagan en pagos.upds.edu.bo.",
+  "money.estimate.scholarship": "Beca estimada por tu promedio: {label}",
+  "money.estimate.fees": "{n} cuotas × {amount}",
+  "money.estimate.recursado": "Recursado: {text}",
+  "money.estimate.note": "Estimación de SIPAD según tu beca y tus materias; el cobro real lo define Registro.",
+  "money.channel.fees": "Se pagan en pagos.upds.edu.bo",
+  "money.channel.recursado": "Se paga en caja",
+  "money.recursado.one": "{count} materia · se cobra {charged} × {amount}",
+  "money.recursado.other": "{count} materias · se cobran {charged} × {amount}",
+  "money.collapsed": "Ya pagaste {paid} · te falta {due}",
+  "next.review.recursado": "Paga el recursado en caja ({subjects}, {amount}) para que Registro complete tu rematrícula. Revisa esta página: aquí verás el resultado.",
+  "next.recursadoSubjects.one": "{count} materia",
+  "next.recursadoSubjects.other": "{count} materias",
+  "next.recursadoLine": "Recursado en caja: {subjects}, {amount}",
+  "next.observed.docs": "{message}Sube o corrige tu documento migratorio en el paso «Documento migratorio». Cuando Registro lo apruebe, completa tu rematrícula.",
+  "next.observed.pay": "{message}Paga lo pendiente: las cuotas en pagos.upds.edu.bo y el recursado en caja. Cuando el pago aparezca en el reporte, Registro completa tu rematrícula.",
+  "enab.req.observed": "Observada",
+  "enab.req.observedText": "{label}: {message}",
+  "enab.req.done": "Realizada",
+  "enab.req.doneText": "Registro completó tu rematrícula.",
+  "tracker.showDetail": "Ver detalle",
+  "tracker.hideDetail": "Ocultar detalle",
+  "groupCard.extraName": "Grupo especial",
+  "groupCard.extra": "Grupo especial; consulta en Registro si te corresponde.",
+  "confirm.recursado": "Recursado",
+  "confirm.recursadoValue": "{text} ({amount}, en caja)",
+  "sbar.total": "Costo estimado",
+  "done.eyebrow": "Tu rematrícula",
+  "done.group": "Tu grupo: {group}",
+  "done.subjects": "Tus materias",
+  "done.kind.regular": "Del semestre",
+  "done.kind.recursado": "Recursado",
+  "done.kind.pendiente": "Pendiente",
+  "done.unassigned": "Grupo por asignar",
+  "done.schedule": "Ver mi horario",
+
   // mig
   "mig.file.pick": "Elige un archivo para subir.",
   "mig.file.empty": "El archivo está vacío.",
   "mig.file.tooBig": "El archivo pesa {size}; el máximo es {max}.",
   "mig.file.type": "Sube un PDF o una foto JPG, PNG o WebP.",
-  "mig.status.review": "En revisión: Registro lo revisa y te avisamos aquí.",
+  "mig.status.review": "En revisión: Registro lo revisa. Revisa esta página: aquí verás el resultado.",
   "mig.status.approvedExp": "Aprobado (vence {date})",
   "mig.status.approved": "Aprobado",
   "mig.status.rejected": "Rechazado: {reason}. Vuelve a subir el documento.",

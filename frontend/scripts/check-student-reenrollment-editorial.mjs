@@ -62,9 +62,9 @@ test('the request flow marks the step of each status and keeps Registro\'s obser
   const pending = requestFlow('pendiente')
   assert.deepEqual(pending.steps.map((step) => step.label), ['Enviada', 'En revisión', 'Realizada'])
   assert.equal(pending.current, 1)
-  assert.equal(pending.label, 'Pendiente')
+  assert.equal(pending.label, 'En revisión')
   assert.equal(pending.tone, 'warn')
-  assert.equal(pending.hint, 'Pendiente: Registro todavía no completó tu rematrícula.')
+  assert.equal(pending.hint, 'En revisión: Registro todavía no completó tu rematrícula.')
   const done = requestFlow('realizada')
   assert.equal(done.current, 3)
   assert.equal(done.label, 'Realizada')
@@ -128,9 +128,9 @@ test('group cards are keyboard radios with a turno icon, a seats meter and the s
 test('the summary sheet shows the total as a display figure with tips on the cuota and recursado fee rules', () => {
   assert.match(ui, /<DisplayFigure\b/)
   assert.match(ui, /<InfoTip\b/)
-  assert.ok(ui.includes('Resumen de montos (informativo)'))
+  assert.ok(ui.includes('Costo estimado del semestre'))
   assert.match(ui, /<PrintReceipt\b/)
-  assert.match(ui, /Se cobran como máximo/)
+  assert.match(ui, /semesterEstimate\(/, 'the recursado cap reads in normal text in the estimate lines (S1)')
   assert.match(ui, /receipt\.limitNote/)
 })
 
@@ -311,13 +311,9 @@ test('the sent notice says it reached Registro and what happens next, for a new 
   assert.equal(submitKind({ status: 'anulada' }), 'enviada')
   assert.equal(submitKind({ status: 'pendiente' }), 'guardada')
   assert.equal(submitKind({ status: 'observada' }), 'guardada')
-  const sent = sentNotice('enviada')
-  assert.equal(sent.title, 'Solicitud enviada. Registro la va a revisar y verás el estado aquí.')
-  assert.match(sent.body, /Registro/)
-  assert.match(sent.body, /esta página/)
-  const saved = sentNotice('guardada')
-  assert.match(saved.title, /^Cambios guardados/)
-  assert.match(saved.body, /esta página/)
+  // One short line inside the status block (S3): the block itself says what happens next.
+  assert.equal(sentNotice('enviada'), 'Solicitud enviada')
+  assert.equal(sentNotice('guardada'), 'Cambios guardados')
 })
 
 test('the confirm summary lists semester, group, extra subjects and the informative total', () => {
@@ -328,25 +324,26 @@ test('the confirm summary lists semester, group, extra subjects and the informat
     { label: 'Semestre', value: '4' },
     { label: 'Grupo', value: 'M-01 · Mañana' },
     { label: 'Materias extra', value: 'Anatomía (recursado) · T-02' },
-    { label: 'Total informativo', value: '9.200 Bs' },
+    { label: 'Costo estimado del semestre', value: '9.200 Bs' },
   ])
   const none = confirmSubmitSummary({ kind: 'guardada', semester: 4, groupLabel: 'M-01 · Mañana', extras: [], total: '0 Bs' })
   assert.equal(none.confirmLabel, 'Guardar cambios')
   assert.equal(none.rows[2].value, 'Ninguna')
+  assert.equal(none.rows.length, 4, 'no recursado row without recursado')
 })
 
 test('the confirmation lives at page level, outside the keyed form, and sending asks first', () => {
   const content = page.slice(page.indexOf('function ReenrollmentContent'))
   assert.match(content, /useSubmitReenrollment\(\)/, 'the mutation is lifted above the keyed Form')
-  assert.match(content, /<SentNotice\b/)
-  assert.ok(content.indexOf('<SentNotice') < content.indexOf('<Form key='), 'the notice renders above, not inside, the keyed form')
+  assert.match(content, /justSent=\{sent\}/, 'the status block says it was just sent')
+  assert.ok(content.indexOf('<NextActionPanel') < content.indexOf('<Form key='), 'the status block renders above, not inside, the keyed form')
   const form = page.slice(page.indexOf('function Form'), page.indexOf('export function StudentReenrollmentPage'))
   assert.doesNotMatch(form, /isSuccess/)
   assert.doesNotMatch(form, /useSubmitReenrollment\(\)/)
-  assert.match(form, /<ConfirmAlertDialog/)
+  assert.match(form, /<ConfirmSendDialog/)
   assert.match(form, /confirmSubmitSummary\(/)
   assert.doesNotMatch(form, /onSubmit=\{[^}]*submit\.mutate/, 'the form submit only opens the dialog')
-  assert.match(read('src/components/student/reenrollment/SentNotice.tsx'), /role="status"/)
+  assert.match(read('src/components/student/reenrollment/NextActionPanel.tsx'), /role=\{critical \? 'alert' : 'status'\}/)
   assert.match(content, /<NextActionPanel\b/)
 })
 
@@ -363,7 +360,7 @@ test('what was paid per plantilla lives in the payment card only; the amounts su
   const sheet = read('src/components/student/reenrollment/SummarySheet.tsx')
   assert.doesNotMatch(sheet, /paidView|Lo que ya pagaste/)
   assert.doesNotMatch(page, /paid=\{view\.payment\?\.paid\}/)
-  assert.match(sheet, /Total a pagar en caja/)
+  assert.doesNotMatch(sheet, /Total a pagar en caja/)
 })
 
 test('the page mounts the migration document card for foreign students and tells the submit bar why it is disabled', () => {
@@ -467,4 +464,190 @@ test('the payment card shows per-plantilla progress, a state badge, totals and a
   assert.match(card, /href=\{PAYMENTS_URL\}[^>]*target="_blank"[^>]*rel="noopener noreferrer"/)
   assert.match(card, /copy\.updated/, 'only the real import date is shown')
   assert.match(read('src/styles/student/gates.css'), /prefers-reduced-motion: reduce/)
+})
+
+// student-ux-pass T1 (S1, S2, S3, S5): money told once and right, the next action is never wrong, one status, clear group choice.
+
+const view = await import('../src/components/student/reenrollment/reenrollment-view.ts')
+const { requestStatusView } = await import('../src/components/student/status.ts')
+const pt = (await import('../src/i18n/student/core.ts')).makeTranslator('pt-BR')
+const esSource = readFileSync(resolve(root, 'src/i18n/student/es.ts'), 'utf8')
+const subj = (n, semester = 2) => ({ code: `MRF 010${n}`, name: `Materia ${n}`, semester, is_elective: false })
+const eligibility = (recursado = 5) => ({
+  target_semester: 4, regular: [], pending: [], recursado: Array.from({ length: recursado }, (_, i) => subj(i + 1)),
+  scholarship: { category: 'sin_beca', label: 'Sin beca', average: 40.8, never_failed: false, cuota: 1650, cuotas: 5, total: 8250 },
+  recursado_fee: { per_subject: 1200, subjects: recursado, charged_subjects: Math.min(recursado, 3), total: Math.min(recursado, 3) * 1200 },
+})
+const report = {
+  status: 'al_dia', reasons: [], manual_review: [], last_import_at: '2026-12-07T12:35:00',
+  paid: { plantillas: [{ plantilla: 'MED SIN BECA', cuotas: 5, pagadas: 5, monto_total: 7500, monto_pagado: 7500 }], totals: { monto_total: 7500, monto_pagado: 7500, monto_pendiente: 0 } },
+}
+
+test('S1 recursado reads «5 materias · se cobran 3 × 1.200 Bs» in normal text and is paid en caja', () => {
+  const charge = view.recursadoCharge(eligibility(5))
+  assert.deepEqual({ ...charge }, { subjects: 5, charged: 3, total: 3600, text: '5 materias · se cobran 3 × 1.200 Bs' })
+  assert.equal(view.recursadoCharge(eligibility(1)).text, '1 materia · se cobra 1 × 1.200 Bs')
+  assert.equal(view.recursadoCharge(eligibility(2)).text, '2 materias · se cobran 2 × 1.200 Bs')
+  assert.equal(view.recursadoCharge(eligibility(0)), null)
+  assert.equal(view.recursadoCharge(eligibility(4), pt).text, '4 disciplinas · são cobradas 3 × 1.200 Bs')
+})
+
+test('S1 the semester estimate is labelled as an estimate, names the scholarship by its source and one channel per concept', () => {
+  const estimate = view.semesterEstimate(eligibility(5))
+  assert.equal(estimate.title, 'Costo estimado del semestre')
+  assert.equal(estimate.scholarship, 'Beca estimada por tu promedio: Sin beca')
+  assert.deepEqual(estimate.lines, [
+    { key: 'cuotas', label: '5 cuotas × 1.650 Bs', amount: '8.250 Bs', channel: 'Se pagan en pagos.upds.edu.bo' },
+    { key: 'recursado', label: 'Recursado: 5 materias · se cobran 3 × 1.200 Bs', amount: '3.600 Bs', channel: 'Se paga en caja' },
+  ])
+  assert.equal(estimate.total, 11850)
+  assert.equal(estimate.totalLabel, 'Total estimado')
+  assert.deepEqual(view.semesterEstimate(eligibility(0)).lines.map((line) => line.key), ['cuotas'])
+  assert.equal(view.semesterEstimate(eligibility(5), pt).title, 'Custo estimado do semestre')
+})
+
+test('S1 the payment report says what was paid and what is left, with its source, plan and date; never «en caja» for cuotas', () => {
+  const blocks = view.paymentBlocks(report)
+  assert.equal(blocks.paid.title, 'Ya pagaste')
+  assert.equal(blocks.paid.amount, '7.500 Bs')
+  assert.match(blocks.paid.source, /^Según el reporte de pagos · Último reporte importado el 07\/12\/2026/)
+  assert.deepEqual(blocks.paid.plans, [{ name: 'MED SIN BECA', text: '5 de 5 cuotas · 7.500 Bs de 7.500 Bs', done: true, pagadas: 5, cuotas: 5 }])
+  assert.equal(blocks.paid.planLabel, 'Plan en el reporte de pagos')
+  assert.equal(blocks.due.title, 'Te falta pagar')
+  assert.equal(blocks.due.amount, '0 Bs')
+  assert.equal(blocks.due.text, 'Nada pendiente según el último reporte.')
+  assert.equal(blocks.due.channel, 'Las cuotas se pagan en pagos.upds.edu.bo.')
+  const owing = view.paymentBlocks({ ...report, status: 'no_al_dia', reasons: ['Cuota 5 de MED sin pagar'],
+    paid: { ...report.paid, totals: { monto_total: 7500, monto_pagado: 6000, monto_pendiente: 1500 } } })
+  assert.equal(owing.due.amount, '1.500 Bs')
+  assert.deepEqual(owing.due.reasons, ['Cuota 5 de MED sin pagar'])
+  assert.equal(view.paymentBlocks({ ...report, paid: { plantillas: [], totals: { monto_total: 0, monto_pagado: 0, monto_pendiente: 0 } } }).paid, null)
+  for (const key of ['sum.totalDue', 'sum.feesTipText', 'receipt.note2', 'dl.text', 'paycard.note']) {
+    assert.doesNotMatch(esSource.match(new RegExp(`"${key.replace('.', '\\.')}": "([^"]*)"`))[1], /Total a pagar en caja|cuotas?[^.]*en caja|se paga en caja$/i, `${key} never sends cuotas to caja`)
+  }
+})
+
+test('S1 the page shows the three money blocks and drops «Total a pagar en caja»', () => {
+  const sheet = read('src/components/student/reenrollment/SummarySheet.tsx')
+  assert.match(sheet, /semesterEstimate\(/)
+  assert.doesNotMatch(ui, /Total a pagar en caja/)
+  const card = read('src/components/student/reenrollment/PaymentStatusCard.tsx')
+  assert.match(card, /paymentBlocks\(/)
+})
+
+test('S2 a pending request with recursado says to pay it, not «No tienes que hacer nada más»', () => {
+  const open = { is_open: true }
+  const recursado = view.recursadoCharge(eligibility(5))
+  const pending = nextAction({ window: open, request: { status: 'pendiente' }, paymentStatus: 'al_dia', recursado })
+  assert.equal(pending.tone, 'warning')
+  assert.equal(pending.body, 'Paga el recursado en caja (5 materias, 3.600 Bs) para que Registro complete tu rematrícula. Revisa esta página: aquí verás el resultado.')
+  assert.doesNotMatch(pending.body, /nada más/)
+  const both = nextAction({ window: open, request: { status: 'pendiente' }, paymentStatus: 'no_al_dia', paymentReasons: ['Cuota 5 sin pagar'], recursado })
+  assert.deepEqual(both.details, ['Cuota 5 sin pagar', 'Recursado en caja: 5 materias, 3.600 Bs'])
+  const clean = nextAction({ window: open, request: { status: 'pendiente' }, paymentStatus: 'al_dia', recursado: null })
+  assert.match(clean.body, /Revisa esta página: aquí verás el resultado\./)
+})
+
+test('S2 an observed request tells what to do by its reason', () => {
+  const open = { is_open: true }
+  const observed = (reason) => nextAction({ window: open, request: { status: 'observada', observation_reason: reason, observation_label: 'x', observation_message: 'Detalle.' } })
+  assert.equal(observed('documentos_migracion').body, 'Detalle. Sube o corrige tu documento migratorio en el paso «Documento migratorio». Cuando Registro lo apruebe, completa tu rematrícula.')
+  assert.equal(observed('pago_pendiente').body, 'Detalle. Paga lo pendiente: las cuotas en pagos.upds.edu.bo y el recursado en caja. Cuando el pago aparezca en el reporte, Registro completa tu rematrícula.')
+  assert.equal(observed('otro').body, 'Detalle. Corrige lo indicado y reenvía tu solicitud con «Guardar cambios».')
+  assert.equal(observed(null).body, 'Detalle. Corrige lo indicado y reenvía tu solicitud con «Guardar cambios».')
+  assert.match(nextAction({ window: { is_open: false }, request: { status: 'observada', observation_reason: 'pago_pendiente' } }).body, /acércate a Registro/)
+})
+
+test('S2 a completed request offers no editing, no deadline and no payment; the page has a final view', () => {
+  const done = nextAction({ window: { is_open: true }, windowEnds: '20/12/2026', request: { status: 'realizada' } })
+  assert.doesNotMatch(`${done.title} ${done.body}`, /20\/12|editar|Guardar/)
+  const final = view.completedView(
+    { main_group: { id: 7, code: 'M-02', shift: 'M' }, items: [
+      { id: 1, kind: 'recursado', subject_code: 'MRF 0101', subject_name: 'Materia 1', semester: 2, group: { id: 9, code: 'T-01', shift: 'T', blocks: [{ subject_code: 'MRF 0101', subject_name: 'Materia 1', weekday: 'monday', start_time: '14:00', end_time: '16:00' }] } },
+      { id: 2, kind: 'pendiente', subject_code: 'MRF 0102', subject_name: 'Materia 2', semester: 2, group: null },
+    ], snapshot: { regular: [{ code: 'FUN 0400', name: 'Fisiología II', semester: 4, is_elective: false }, { code: 'INF 0410', name: 'Informática II', semester: 4, is_elective: false }] } },
+    [{ id: 7, code: 'M-02', shift: 'M', blocks: [{ subject_code: 'FUN 0400', subject_name: 'Fisiología II', weekday: 'tuesday', start_time: '08:00', end_time: '10:00' }] }],
+  )
+  assert.equal(final.group, 'M-02 · Mañana')
+  assert.deepEqual(final.subjects.map((s) => [s.name, s.kind, s.group, s.schedule.join(' · ')]), [
+    ['Fisiología II', 'regular', 'M-02 · Mañana', 'martes 08:00–10:00'],
+    ['Informática II', 'regular', 'M-02 · Mañana', 'Horario por asignar'],
+    ['Materia 1', 'recursado', 'T-01 · Tarde', 'lunes 14:00–16:00'],
+    ['Materia 2', 'pendiente', null, 'Horario por asignar'],
+  ])
+  const content = page.slice(page.indexOf('function ReenrollmentContent'))
+  assert.match(content, /<CompletedView\b/)
+  assert.match(content, /realizada/)
+})
+
+test('S2 no open window says there is no re-enrollment open; «te avisamos aquí» is gone', () => {
+  const es = esSource
+  assert.match(es, /"rm\.windowNone": "No hay una rematrícula abierta ahora\."/)
+  assert.doesNotMatch(es, /te avisamos aquí/)
+  assert.match(es, /"mig\.status\.review": "En revisión: Registro lo revisa\. Revisa esta página: aquí verás el resultado\."/)
+})
+
+test('S3 Home and the page share one status name, tone and icon', () => {
+  assert.deepEqual(requestStatusView('pendiente'), { status: 'pendiente', label: 'En revisión', tone: 'warn', icon: 'hourglass', hint: 'En revisión: Registro todavía no completó tu rematrícula.' })
+  assert.deepEqual({ ...requestStatusView('observada'), hint: '' }, { status: 'observada', label: 'Observada', tone: 'bad', icon: 'alert', hint: '' })
+  assert.equal(requestStatusView('realizada').tone, 'ok')
+  assert.equal(requestStatusView('anulada').tone, 'neutral')
+  assert.equal(requestStatusView('observada', pt).label, 'Com observação')
+  for (const status of ['pendiente', 'observada', 'realizada', 'anulada']) {
+    assert.equal(requestFlow(status).label, requestStatusView(status).label)
+    assert.equal(requestFlow(status).tone, requestStatusView(status).tone)
+  }
+})
+
+test('S3 the «Solicitud» step reflects the real status: Enviada, Observada in red with the reason, Realizada', () => {
+  const step = (request) => enablementSteps({ payment: alDia, gates: local, request }).steps.at(-1)
+  assert.deepEqual([step({ status: 'pendiente' }).state, step({ status: 'pendiente' }).status], ['done', 'Enviada'])
+  const observed = step({ status: 'observada', observation_label: 'Pago pendiente', observation_message: 'Falta la cuota 5.' })
+  assert.equal(observed.state, 'current')
+  assert.equal(observed.tone, 'bad')
+  assert.equal(observed.status, 'Observada')
+  assert.equal(observed.text, 'Pago pendiente: Falta la cuota 5.')
+  const done = step({ status: 'realizada' })
+  assert.deepEqual([done.state, done.status, done.text], ['done', 'Realizada', 'Registro completó tu rematrícula.'])
+})
+
+test('S3 the status is shown once: no header pill, no separate success box, done steps collapse, observed notice first', () => {
+  assert.doesNotMatch(page, /<StatusPill\b/)
+  const content = page.slice(page.indexOf('function ReenrollmentContent'))
+  assert.doesNotMatch(content, /<SentNotice\b/)
+  assert.ok(content.indexOf('<NextActionPanel') < content.indexOf('<EnablementTracker'), 'the status block leads the page')
+  const tracker = read('src/components/student/reenrollment/EnablementTracker.tsx')
+  assert.match(tracker, /aria-expanded/)
+  assert.match(tracker, /data-tone=\{step\.tone\}/)
+  assert.match(read('src/styles/student/gates.css'), /\.gt-step\[data-tone='bad'\]/)
+})
+
+test('S5 regular shifts come first and EXTRA groups are explained; sections are not numbered', () => {
+  const groups = [group({ id: 1, code: 'EXTRA', shift: 'EXTRA' }), group({ id: 2, code: 'N-01', shift: 'N' }), group({ id: 3, code: 'M-02' }), group({ id: 4, code: 'M-01' }), group({ id: 5, code: 'T-01', shift: 'T' })]
+  assert.deepEqual(view.orderGroups(groups).map((g) => g.code), ['M-01', 'M-02', 'T-01', 'N-01', 'EXTRA'])
+  assert.equal(view.isExtraGroup(groups[0]), true)
+  assert.equal(view.isExtraGroup(groups[1]), false)
+  const es = esSource
+  assert.match(es, /"groupCard\.extra": "Grupo especial; consulta en Registro si te corresponde\."/)
+  assert.match(read('src/components/student/reenrollment/GroupCards.tsx'), /orderGroups\(/)
+  assert.doesNotMatch(read('src/components/student/reenrollment/RmSection.tsx'), /rm-sec-num/)
+})
+
+test('S5 the confirm dialog is the portal\'s own and lists the recursado line; the mobile bar is one compact line', () => {
+  const summary = confirmSubmitSummary({ kind: 'enviada', semester: 4, groupLabel: 'M-01 · Mañana', extras: [], recursado: '5 materias · se cobran 3 × 1.200 Bs (3.600 Bs, en caja)', total: '11.850 Bs' })
+  assert.deepEqual(summary.rows.map((row) => row.label), ['Semestre', 'Grupo', 'Materias extra', 'Recursado', 'Costo estimado del semestre'])
+  assert.equal(confirmSubmitSummary({ kind: 'enviada', semester: 4, groupLabel: 'x', extras: [], total: '1 Bs' }).rows.length, 4)
+  const form = page.slice(page.indexOf('function Form'), page.indexOf('export function StudentReenrollmentPage'))
+  assert.match(form, /<ConfirmSendDialog\b/)
+  assert.match(read('src/components/student/reenrollment/ConfirmSendDialog.tsx'), /sp-sheet|rm-confirm/)
+  assert.match(css, /@media \(max-width: 47\.99rem\)[\s\S]*\.rm-sbar \{[^}]*flex-wrap: nowrap/)
+  assert.match(css, /scroll-padding-bottom/)
+})
+
+test('the open request step says the deadline itself and the page shows no second «not sent» box', () => {
+  const steps = enablementSteps({ payment: { status: 'al_dia', reasons: [] }, gates: { is_foreign: false, migration_regularizado: null }, request: null, windowEnds: '20/12/2026' }).steps
+  const request = steps.find((step) => step.key === 'request')
+  assert.equal(request.text, 'Elige tu grupo, revisa el resumen y envía tu solicitud. Tienes tiempo hasta el 20/12/2026.')
+  const page = readFileSync(new URL('../src/pages/student/StudentReenrollmentPage.tsx', import.meta.url), 'utf8')
+  assert.match(page, /!request && !gateLocked && !window\?\.is_open && <NextActionPanel/)
 })

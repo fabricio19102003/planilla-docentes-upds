@@ -1,9 +1,12 @@
 // Pure view helpers of the editorial Rematrícula (turno icons, seats meter, request flow). No React, so they run under node --test.
 
-import { tEs, type MessageKey, type Translate } from '../../../i18n/student/core.ts'
-import type { GroupBlock, GroupOption } from '../../../lib/reenrollmentState.ts'
+import { plural, tEs, type MessageKey, type Translate } from '../../../i18n/student/core.ts'
+import { formatBs, formatImportTime, type GroupBlock, type GroupOption, type ObservationReason, type PaymentSummary, type RequestItem } from '../../../lib/reenrollmentState.ts'
 import { shiftLabel, type GroupChoices } from '../../../lib/studentPortalState.ts'
-import { shiftTurno, weekdayName } from '../student-labels.ts'
+import { requestStatusView, type RequestStatus } from '../status.ts'
+import { blockLine, itemGroupText, itemScheduleText, scholarshipName, shiftTurno, weekdayName } from '../student-labels.ts'
+
+export type { RequestStatus } from '../status.ts'
 
 export type ShiftIcon = 'sun' | 'sunset' | 'moon'
 export type SeatsTone = 'ok' | 'warn' | 'bad'
@@ -59,29 +62,26 @@ export function groupSeats(group: SeatsSource, t: Translate = tEs): GroupSeats |
   }
 }
 
-export type RequestStatus = 'pendiente' | 'realizada' | 'observada' | 'anulada'
-
 export interface RequestFlow {
   steps: { label: string }[]
   /** Index of the current step; steps.length marks all of them as done. */
   current: number
   label: string
-  tone: 'warn' | 'ok' | 'bad'
+  tone: 'warn' | 'ok' | 'bad' | 'neutral'
   hint: string
 }
 
 interface FlowSpec {
   steps: MessageKey[]
   current: number
-  tone: RequestFlow['tone']
 }
 
 const MAIN_STEPS: MessageKey[] = ['flow.step.sent', 'flow.step.review', 'flow.step.done']
 const FLOWS: Record<RequestStatus, FlowSpec> = {
-  pendiente: { steps: MAIN_STEPS, current: 1, tone: 'warn' },
-  realizada: { steps: MAIN_STEPS, current: 3, tone: 'ok' },
-  observada: { steps: ['flow.step.sent', 'flow.step.observed', 'flow.step.done'], current: 1, tone: 'bad' },
-  anulada: { steps: ['flow.step.sent', 'flow.step.cancelled'], current: 1, tone: 'warn' },
+  pendiente: { steps: MAIN_STEPS, current: 1 },
+  realizada: { steps: MAIN_STEPS, current: 3 },
+  observada: { steps: ['flow.step.sent', 'flow.step.observed', 'flow.step.done'], current: 1 },
+  anulada: { steps: ['flow.step.sent', 'flow.step.cancelled'], current: 1 },
 }
 
 /** The student can cancel a pending or observed request only while the window is open. */
@@ -90,8 +90,9 @@ export function canCancelRequest(status: RequestStatus, windowOpen: boolean): bo
 }
 
 export function requestFlow(status: RequestStatus, t: Translate = tEs): RequestFlow {
-  const { steps, current, tone } = FLOWS[status]
-  return { steps: steps.map((key) => ({ label: t(key) })), current, label: t(`request.${status}`), tone, hint: t(`flow.hint.${status}`) }
+  const { steps, current } = FLOWS[status]
+  const look = requestStatusView(status, t)
+  return { steps: steps.map((key) => ({ label: t(key) })), current, label: look.label, tone: look.tone, hint: look.hint }
 }
 
 interface GroupLike {
@@ -171,14 +172,22 @@ export interface NextActionInput {
   window: { is_open: boolean } | null
   /** The closing date, already formatted for the student; omitted when unknown. */
   windowEnds?: string
-  request: { status: RequestStatus; observation_label?: string | null; observation_message?: string | null } | null
+  request: { status: RequestStatus; observation_reason?: ObservationReason | null; observation_label?: string | null; observation_message?: string | null } | null
   paymentStatus?: string
   paymentReasons?: string[]
+  /** The recursado still to pay en caja (from `recursadoCharge`); null or omitted when there is none. */
+  recursado?: Pick<RecursadoCharge, 'subjects' | 'total'> | null
+}
+
+const OBSERVED_BODY: Record<ObservationReason, MessageKey> = {
+  documentos_migracion: 'next.observed.docs',
+  pago_pendiente: 'next.observed.pay',
+  otro: 'next.observed.open',
 }
 
 /** Where the student stands and what to do next: no window, closed, not sent, pending, observed, completed or cancelled. The send gates (migration, payment) live in the enablement tracker. */
 export function nextAction(input: NextActionInput, t: Translate = tEs): NextAction {
-  const { window, windowEnds, request, paymentStatus, paymentReasons = [] } = input
+  const { window, windowEnds, request, paymentStatus, paymentReasons = [], recursado } = input
   const open = window?.is_open ?? false
   if (!request) {
     if (!window) return { tone: 'info', title: t('home.noWindow'), body: t('next.noWindow.body'), details: [] }
@@ -195,11 +204,18 @@ export function nextAction(input: NextActionInput, t: Translate = tEs): NextActi
   if (request.status === 'observada') {
     const label = request.observation_label ?? t('next.observed.fallback')
     const message = request.observation_message ? `${request.observation_message} ` : ''
-    return { tone: 'error', title: t('next.observed.title', { label }), body: t(open ? 'next.observed.open' : 'next.observed.closed', { message }), details: [] }
+    const body: MessageKey = open ? OBSERVED_BODY[request.observation_reason ?? 'otro'] : 'next.observed.closed'
+    return { tone: 'error', title: t('next.observed.title', { label }), body: t(body, { message }), details: [] }
   }
+  const owed = recursado && recursado.total > 0 ? {
+    subjects: plural(t, recursado.subjects, 'next.recursadoSubjects.one', 'next.recursadoSubjects.other', { count: recursado.subjects }),
+    amount: formatBs(recursado.total),
+  } : null
   if (paymentStatus === 'no_al_dia') {
-    return { tone: 'warning', title: t('next.review.title'), body: t('next.review.unpaid'), details: paymentReasons }
+    const details = owed ? [...paymentReasons, t('next.recursadoLine', owed)] : paymentReasons
+    return { tone: 'warning', title: t('next.review.title'), body: t('next.review.unpaid'), details }
   }
+  if (owed) return { tone: 'warning', title: t('next.review.title'), body: t('next.review.recursado', owed), details: [] }
   if (paymentStatus === 'al_dia') return { tone: 'info', title: t('next.review.title'), body: t('next.review.paid'), details: [] }
   return { tone: 'info', title: t('next.review.title'), body: t('next.review.wait'), details: [] }
 }
@@ -211,10 +227,9 @@ export function submitKind(request: { status: RequestStatus } | null | undefined
   return request && request.status !== 'anulada' ? 'guardada' : 'enviada'
 }
 
-/** What the student reads once the request reached Registro; it must outlive the refetch that remounts the form. */
-export function sentNotice(kind: SubmitKind, t: Translate = tEs): { title: string; body: string } {
-  const key = kind === 'guardada' ? 'saved' : 'sent'
-  return { title: t(`sent.${key}.title`), body: t(`sent.${key}.body`) }
+/** The one line the status block adds right after a send or a save; it must outlive the refetch that remounts the form. */
+export function sentNotice(kind: SubmitKind, t: Translate = tEs): string {
+  return t(kind === 'guardada' ? 'sent.saved.title' : 'sent.sent.title')
 }
 
 export interface ConfirmSubmitInput {
@@ -223,12 +238,14 @@ export interface ConfirmSubmitInput {
   groupLabel: string
   /** One line per extra subject: "Anatomía (recursado) · T-02". */
   extras: string[]
+  /** «5 materias · se cobran 3 × 1.200 Bs (3.600 Bs, en caja)»; omitted when there is no recursado. */
+  recursado?: string | null
   /** Formatted informative total. */
   total: string
 }
 
 /** The summary the confirmation dialog shows before sending: what the student is about to send. */
-export function confirmSubmitSummary({ kind, semester, groupLabel, extras, total }: ConfirmSubmitInput, t: Translate = tEs) {
+export function confirmSubmitSummary({ kind, semester, groupLabel, extras, recursado, total }: ConfirmSubmitInput, t: Translate = tEs) {
   const sending = kind === 'enviada'
   return {
     title: t(sending ? 'confirm.send' : 'confirm.save'),
@@ -237,6 +254,7 @@ export function confirmSubmitSummary({ kind, semester, groupLabel, extras, total
       { label: t('confirm.semester'), value: semester === null ? '—' : String(semester) },
       { label: t('confirm.group'), value: groupLabel },
       { label: t('confirm.extras'), value: extras.length > 0 ? extras.join(', ') : t('confirm.none') },
+      ...(recursado ? [{ label: t('confirm.recursado'), value: recursado }] : []),
       { label: t('confirm.total'), value: total },
     ],
     consequence: t(sending ? 'confirm.sendConsequence' : 'confirm.saveConsequence'),
@@ -256,6 +274,8 @@ export interface EnablementStep {
   text: string
   /** Extra lines, e.g. the payment reasons. */
   details: string[]
+  /** 'bad' paints a step that needs attention red (an observed request). */
+  tone?: 'bad'
 }
 
 export interface Enablement {
@@ -267,7 +287,9 @@ export interface Enablement {
 export interface EnablementView {
   payment?: { status: string; reasons: string[] }
   gates?: { is_foreign: boolean; migration_regularizado: boolean | null }
-  request: { status: RequestStatus } | null
+  request: { status: RequestStatus; observation_label?: string | null; observation_message?: string | null } | null
+  /** Last day of the open window, already formatted; the open request step says it. */
+  windowEnds?: string
 }
 
 export interface SubmissionLike {
@@ -309,8 +331,16 @@ export function enablementSteps(view: EnablementView, submissions: SubmissionLik
   const live = view.request !== null && view.request.status !== 'anulada'
   const base = { key: 'request' as const, label: t('enab.request'), details: [] }
   let request: EnablementStep
-  if (live) request = { ...base, state: 'done', status: t('enab.req.sent'), text: t('enab.req.sentText') }
-  else if (unlocked) request = { ...base, state: 'current', status: t('enab.req.available'), text: t('enab.req.availableText') }
+  if (view.request?.status === 'observada') {
+    const label = view.request.observation_label ?? t('next.observed.fallback')
+    const message = view.request.observation_message
+    request = { ...base, state: 'current', tone: 'bad', status: t('enab.req.observed'), text: message ? t('enab.req.observedText', { label, message }) : label }
+  } else if (view.request?.status === 'realizada') request = { ...base, state: 'done', status: t('enab.req.done'), text: t('enab.req.doneText') }
+  else if (live) request = { ...base, state: 'done', status: t('enab.req.sent'), text: t('enab.req.sentText') }
+  else if (unlocked) {
+    const until = view.windowEnds ? t('next.notSent.until', { date: view.windowEnds }) : ''
+    request = { ...base, state: 'current', status: t('enab.req.available'), text: `${t('enab.req.availableText')}${until}` }
+  }
   else {
     request = {
       ...base, state: 'locked', status: t('enab.req.locked'),
@@ -327,4 +357,160 @@ export function gatesLockRequest(
 ): boolean {
   const canSend = (window?.is_open ?? false) && (!request || request.status === 'anulada')
   return canSend && !enablement.unlocked
+}
+
+// student-ux-pass S1: money told once and right. Each block names its source: the imported payment report (what was paid and
+// what is left) or the SIPAD estimate (scholarship by average + recursado). Cuotas are paid at pagos.upds.edu.bo, recursado en caja.
+
+export interface RecursadoCharge {
+  subjects: number
+  charged: number
+  total: number
+  /** «5 materias · se cobran 3 × 1.200 Bs» */
+  text: string
+}
+
+interface ChargeSource {
+  recursado: unknown[]
+  recursado_fee: { per_subject: number }
+}
+
+/** The recursado fee as the student reads it, in normal text; null without recursado subjects. */
+export function recursadoCharge(eligibility: ChargeSource, t: Translate = tEs): RecursadoCharge | null {
+  const subjects = eligibility.recursado.length
+  if (subjects === 0) return null
+  const perSubject = eligibility.recursado_fee.per_subject ?? 0
+  const charged = Math.min(subjects, RECURSADO_CHARGED_MAX)
+  const text = plural(t, subjects, 'money.recursado.one', 'money.recursado.other', { count: subjects, charged, amount: formatBs(perSubject) })
+  return { subjects, charged, total: charged * perSubject, text }
+}
+
+export interface EstimateLine {
+  key: 'cuotas' | 'recursado'
+  label: string
+  amount: string
+  /** Where it is paid. */
+  channel: string
+}
+
+export interface SemesterEstimate {
+  title: string
+  /** «Beca estimada por tu promedio: Sin beca» */
+  scholarship: string
+  lines: EstimateLine[]
+  total: number
+  totalLabel: string
+  note: string
+}
+
+interface EstimateSource extends ChargeSource {
+  scholarship: { label: string; cuota: number; cuotas: number; total: number; category?: 'fundador' | 'desafio' | 'sin_beca' }
+}
+
+/** «Costo estimado del semestre»: the cuotas by the estimated scholarship plus the charged recursado. Informative only. */
+export function semesterEstimate(eligibility: EstimateSource, t: Translate = tEs): SemesterEstimate {
+  const { scholarship } = eligibility
+  const lines: EstimateLine[] = []
+  if (scholarship.cuotas > 0) {
+    lines.push({ key: 'cuotas', label: t('money.estimate.fees', { n: scholarship.cuotas, amount: formatBs(scholarship.cuota) }), amount: formatBs(scholarship.total), channel: t('money.channel.fees') })
+  }
+  const charge = recursadoCharge(eligibility, t)
+  if (charge) lines.push({ key: 'recursado', label: t('money.estimate.recursado', { text: charge.text }), amount: formatBs(charge.total), channel: t('money.channel.recursado') })
+  return {
+    title: t('sum.title'),
+    scholarship: t('money.estimate.scholarship', { label: scholarship.category ? scholarshipName(scholarship.category, t) : scholarship.label }),
+    lines,
+    total: scholarship.total + (charge?.total ?? 0),
+    totalLabel: t('sum.totalDue'),
+    note: t('money.estimate.note'),
+  }
+}
+
+export interface PaymentBlocks {
+  paid: {
+    title: string
+    amount: string
+    /** «Según el reporte de pagos · Último reporte importado el 07/12/2026 08:35» */
+    source: string
+    planLabel: string
+    plans: { name: string; text: string; done: boolean; pagadas: number; cuotas: number }[]
+  } | null
+  due: { title: string; amount: string; text: string | null; reasons: string[]; channel: string }
+}
+
+/** «Ya pagaste» and «Te falta pagar», both from the imported payment report; `paid` is null before a report with cuotas. */
+export function paymentBlocks(payment: Pick<PaymentSummary, 'paid' | 'reasons' | 'status' | 'last_import_at'>, t: Translate = tEs): PaymentBlocks {
+  const report = payment.paid && payment.paid.plantillas.length > 0 ? payment.paid : null
+  const updated = payment.last_import_at ? t('pay.lastImport', { date: formatImportTime(payment.last_import_at) }) : t('pay.noImport')
+  const pending = report?.totals.monto_pendiente ?? 0
+  const reasons = payment.status === 'no_al_dia' ? payment.reasons : []
+  return {
+    paid: report && {
+      title: t('money.paid.title'),
+      amount: formatBs(report.totals.monto_pagado),
+      source: t('money.paid.source', { updated }),
+      planLabel: t('money.plan'),
+      plans: report.plantillas.map((item) => ({
+        name: item.plantilla,
+        text: t('money.planText', { paid: item.pagadas, total: item.cuotas, paidAmount: formatBs(item.monto_pagado), totalAmount: formatBs(item.monto_total) }),
+        done: item.pagadas >= item.cuotas,
+        pagadas: item.pagadas,
+        cuotas: item.cuotas,
+      })),
+    },
+    due: {
+      title: t('money.due.title'),
+      amount: formatBs(pending),
+      text: pending === 0 && reasons.length === 0 ? t('money.due.none') : null,
+      reasons,
+      channel: t('money.due.channel'),
+    },
+  }
+}
+
+// student-ux-pass S5: regular shifts first (mañana, tarde, noche), special groups such as EXTRA last.
+
+const SHIFT_ORDER = ['M', 'T', 'N']
+
+/** A group outside the mañana/tarde/noche shifts (e.g. EXTRA): Registro's special group. */
+export function isExtraGroup(group: { shift: string }): boolean {
+  return !SHIFT_ORDER.includes(group.shift)
+}
+
+export function orderGroups<G extends { shift: string; code: string }>(groups: G[]): G[] {
+  const rank = (group: G) => (isExtraGroup(group) ? SHIFT_ORDER.length : SHIFT_ORDER.indexOf(group.shift))
+  return [...groups].sort((a, b) => rank(a) - rank(b) || a.code.localeCompare(b.code, 'es'))
+}
+
+// student-ux-pass S2: the final view of a completed request: the group, every subject with its group and schedule.
+
+export interface CompletedSubject {
+  name: string
+  code: string | null
+  kind: 'regular' | 'recursado' | 'pendiente'
+  /** «M-02 · Mañana», or null while Registro has not assigned one. */
+  group: string | null
+  schedule: string[]
+}
+
+interface CompletedRequest {
+  main_group: { id: number; code: string; shift: string }
+  items: Pick<RequestItem, 'kind' | 'subject_code' | 'subject_name' | 'group'>[]
+  snapshot?: { regular: { code: string | null; name: string }[] }
+}
+
+export function completedView(request: CompletedRequest, mainGroups: { id: number; blocks?: GroupBlock[] }[], t: Translate = tEs) {
+  const main = request.main_group
+  const group = `${main.code} · ${shiftLabel(main.shift, t)}`
+  const blocks = mainGroups.find((option) => option.id === main.id)?.blocks ?? []
+  const regular: CompletedSubject[] = (request.snapshot?.regular ?? []).map((subject) => {
+    const own = blocks.filter((block) => block.subject_code === subject.code)
+    return { name: subject.name, code: subject.code, kind: 'regular', group, schedule: own.length > 0 ? own.map((block) => blockLine(block, t)) : [t('item.scheduleTbd')] }
+  })
+  const extras: CompletedSubject[] = request.items.map((item) => ({
+    name: item.subject_name, code: item.subject_code, kind: item.kind,
+    group: item.group ? itemGroupText(item, t) : null,
+    schedule: itemScheduleText(item, t),
+  }))
+  return { group, subjects: [...regular, ...extras] }
 }

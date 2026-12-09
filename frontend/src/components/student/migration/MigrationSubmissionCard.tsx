@@ -7,7 +7,7 @@ import { RichText } from '@/i18n/student/RichText'
 import { useStudentT } from '@/i18n/student/useStudentLanguage'
 import { Alert, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
-import { canUpload, fileProblem, uploadPercent, type SubmissionAlternative } from '@/lib/migrationSubmissions'
+import { canUpload, fileProblem, uploadHint, uploadPercent, type SubmissionAlternative } from '@/lib/migrationSubmissions'
 import { apiErrorMessage } from '@/lib/userCredentials'
 import '@/styles/student/gates.css'
 import { AlternativePicker } from './AlternativePicker'
@@ -51,7 +51,7 @@ function UploadForm({ onDone }: { onDone: () => void }) {
   const [percent, setPercent] = useState<number | null>(null)
   const problem = dropMessage ?? (file ? fileProblem(file, t) : null)
   const ready = alternative !== null && file !== null && problem === null
-  const hint = alternative === null ? t('msc.pickFirst') : file === null ? t('msc.pickFile') : null
+  const hint = uploadHint({ alternative, file, problem }, t)
 
   return (
     <form
@@ -76,8 +76,11 @@ function UploadForm({ onDone }: { onDone: () => void }) {
   )
 }
 
-/** Upload and follow the migration document that clears a foreign student for re-enrollment. */
-export function MigrationSubmissionCard({ compact = false }: { compact?: boolean }) {
+/**
+ * Upload and follow the migration document that clears a foreign student for re-enrollment. `embedded` (inside the step
+ * line, which already names the step and says its status) drops the card's own heading so the status is not repeated.
+ */
+export function MigrationSubmissionCard({ compact = false, embedded = false }: { compact?: boolean; embedded?: boolean }) {
   const t = useStudentT()
   const query = useStudentMigrationSubmissions()
   const [justSent, setJustSent] = useState(false)
@@ -88,13 +91,15 @@ export function MigrationSubmissionCard({ compact = false }: { compact?: boolean
   const showForm = query.isSuccess && !approved && canUpload(items) && (!justSent || retrying)
 
   return (
-    <section aria-labelledby="migration-submission-title" className="gt-card">
+    <section aria-labelledby={embedded ? undefined : 'migration-submission-title'} aria-label={embedded ? t('msc.title') : undefined} className="gt-card">
       <Sheet depth={2} padding={compact ? 'sm' : 'md'}>
-        <header className="gt-head">
-          <Eyebrow>{t('migcheck.eyebrow')}</Eyebrow>
-          <h2 id="migration-submission-title" className="sp-title gt-title"><FileText aria-hidden="true" className="size-5" />{t('msc.title')}</h2>
-        </header>
-        {!approved && (
+        {!embedded && (
+          <header className="gt-head">
+            <Eyebrow>{t('migcheck.eyebrow')}</Eyebrow>
+            <h2 id="migration-submission-title" className="sp-title gt-title"><FileText aria-hidden="true" className="size-5" />{t('msc.title')}</h2>
+          </header>
+        )}
+        {!approved && (!embedded || canUpload(items)) && (
           <p className="gt-lead">
             <RichText text={t('msc.lead')} />
           </p>

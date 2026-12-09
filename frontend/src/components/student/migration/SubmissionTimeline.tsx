@@ -19,7 +19,8 @@ export function SubmissionTimeline({ items, onRetry }: { items: MigrationSubmiss
             <span aria-hidden="true" className="gt-tl-node"><Icon /></span>
             <div className="gt-tl-body">
               <p className="gt-tl-title"><b>{title}</b> · {alternativeLabel(item.alternative, t)}</p>
-              {text !== title && <p className="gt-tl-text">{text}</p>}
+              {/* In review, the title and the step line above already say it (S3: one status). */}
+              {text !== title && tone !== 'warn' && <p className="gt-tl-text">{text}</p>}
               <p className="gt-tl-file">{item.original_name} · {formatSize(item.size_bytes)}</p>
               <div className="gt-tl-actions">
                 <Button type="button" size="sm" variant="ghost" onClick={() => void openOwnSubmissionFile(item.id)}>{t('tl.viewFile')}</Button>
