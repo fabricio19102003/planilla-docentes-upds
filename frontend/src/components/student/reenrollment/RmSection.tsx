@@ -1,8 +1,6 @@
 import type { ReactNode } from 'react'
 
 interface RmSectionProps {
-  /** Big outlined step number. */
-  step: number
   id: string
   title: string
   description?: string
@@ -12,11 +10,10 @@ interface RmSectionProps {
   children: ReactNode
 }
 
-/** Numbered section of the form: outlined display number + title, as in the artboard. */
-export function RmSection({ step, id, title, description, fieldset = false, disabled, children }: RmSectionProps) {
+/** Section of the form: title and description. Not numbered: the step line above already numbers the steps. */
+export function RmSection({ id, title, description, fieldset = false, disabled, children }: RmSectionProps) {
   const head = (
     <div className="rm-sec-head">
-      <span aria-hidden="true" className="rm-sec-num">{step}</span>
       <div>
         <h2 id={id} className="rm-sec-title">{title}</h2>
         {description && <p className="rm-sec-desc">{description}</p>}

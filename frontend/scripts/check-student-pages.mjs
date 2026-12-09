@@ -32,7 +32,7 @@ test('without recursado the receipt has the cuotas line and the total is the cuo
   assert.deepEqual(result.subtitle, ['Rematrícula I/2027', 'Valeria Mamani · 9876543'])
   assert.deepEqual(result.items, [{ qty: 5, label: 'Cuotas × 1.600 Bs', amount: '8.000 Bs' }])
   assert.equal(result.total, '8.000 Bs')
-  assert.deepEqual(result.notes, ['Montos informativos', 'se paga en caja'])
+  assert.deepEqual(result.notes, ['Montos informativos', 'Cuotas: pagos.upds.edu.bo'])
   assert.equal(result.limitNote, null)
 })
 
@@ -135,7 +135,7 @@ test('Rematrícula prints the receipt and shows the thermal loader while sending
   assert.match(code, /<ThermalLoader\b/)
   assert.match(code, /Enviando tu solicitud a Registro…/)
   assert.match(code, /submit\.isPending/)
-  assert.ok(code.includes('Resumen de montos (informativo)'))
+  assert.match(code, /<SummarySheet\b/, 'the summary sheet holds «Costo estimado del semestre»')
   assert.doesNotMatch(code, /<select\b/, 'no native select on the page')
   assert.match(code, /<ExtraSubjects\b/, 'recursado and pendiente subjects are listed, not picked')
   const extra = read('src/components/student/reenrollment/ExtraSubjects.tsx')
