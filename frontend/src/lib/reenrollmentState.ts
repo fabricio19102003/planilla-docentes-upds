@@ -285,6 +285,11 @@ export const OBSERVATION_REASONS: { value: ObservationReason; label: string }[] 
   { value: 'otro', label: 'Otro' },
 ]
 
+/** The observe form sends only with a reason chosen by Registro (none is preselected) and a message of 5+ characters. */
+export function observationReady(reason: ObservationReason | '', message: string): boolean {
+  return reason !== '' && message.trim().length >= 5
+}
+
 const REQUEST_STATUSES: Record<RequestStatusValue, { label: string; variant: BadgeVariant }> = {
   pendiente: { label: 'Pendiente', variant: 'warning' },
   realizada: { label: 'Realizada', variant: 'success' },
