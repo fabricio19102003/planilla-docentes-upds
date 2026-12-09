@@ -2,7 +2,7 @@
 
 import { tEs, type Translate } from '../i18n/student/core.ts'
 import { enablementSteps, type EnablementView, type RequestStatus, type SubmissionLike } from '../components/student/reenrollment/reenrollment-view.ts'
-import { requestStatusLabel } from '../components/student/student-labels.ts'
+import { requestStatusView } from '../components/student/status.ts'
 import { formatDateInBolivia } from './boliviaDates.ts'
 import type { PeriodAverage } from './studentHistorySummary.ts'
 import type { ScheduleEntry } from './studentScheduleState.ts'
@@ -123,8 +123,8 @@ export function homeHero(input: HomeHeroInput, submissions: SubmissionLike[] = [
     return { lead, cta: view(t(window.is_open ? 'cta.fix' : 'cta.view')) }
   }
   if (request?.status === 'pendiente') {
-    // TODO(student-ux-pass T3): switch to unit A's shared status helper so Home and Rematrícula use the same names.
-    const status = requestStatusLabel(request.status, t).toLowerCase()
+    // Same name as the re-enrollment page (shared status helper).
+    const status = requestStatusView(request.status, t).label.toLowerCase()
     return { lead: t('home.sent', { term, state, status, closes }), cta: view(t(window.is_open ? 'cta.edit' : 'cta.view')) }
   }
   if (!window.is_open) return { lead: t('home.hero.closedNone', { term }), cta: view(t('cta.view')) }

@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 
 import { Logo } from '@/components/layout/Logo'
+import { useStudentT } from '@/i18n/student/useStudentLanguage'
 import { cn } from '@/lib/utils'
 import { Eyebrow } from '../Eyebrow'
 
@@ -18,10 +19,11 @@ interface AccessCardProps {
 
 /** Glass sheet of the student access pages: logo, tile, eyebrow, 900-weight title and lead over the brand background. */
 export function AccessCard({ icon, eyebrow, title, lead, shake = false, className, children }: AccessCardProps) {
+  const t = useStudentT()
   return (
     <>
       <div className="sa-logo">
-        <Logo />
+        <Logo subtitle={t('logo.subtitle')} />
       </div>
       <section className={cn('sa-card sp-glass-sheet', className)} data-shake={shake}>
         <span aria-hidden="true" className="sa-tile">{icon}</span>

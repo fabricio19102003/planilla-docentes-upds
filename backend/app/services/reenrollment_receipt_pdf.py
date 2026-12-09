@@ -19,7 +19,7 @@ from app.services.reenrollment_eligibility import RECURSADO_CHARGED_MAX
 
 NAVY = colors.HexColor("#003366")
 STATUS_LABELS = {"pendiente": "Pendiente", "realizada": "Realizada", "observada": "Observada", "anulada": "Anulada"}
-NOTES = ["Montos informativos", "se paga en caja"]
+NOTES = ["Montos informativos", "Cuotas: pagos.upds.edu.bo", "Recursado: en caja"]
 
 
 def format_bs(amount: float) -> str:

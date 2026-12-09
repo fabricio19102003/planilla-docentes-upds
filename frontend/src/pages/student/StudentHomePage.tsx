@@ -14,8 +14,8 @@ import { RequestNotice } from '@/components/student/home/RequestNotice'
 import { RequestStepper } from '@/components/student/home/RequestStepper'
 import { StatsStrip } from '@/components/student/home/StatsStrip'
 import { TodaySheet } from '@/components/student/home/TodaySheet'
-import { requestFlow } from '@/components/student/reenrollment/reenrollment-view'
-import { requestStatusLabel, scholarshipName } from '@/components/student/student-labels'
+import { requestStatusView } from '@/components/student/status'
+import { scholarshipName } from '@/components/student/student-labels'
 import { useNow } from '@/components/student/use-now'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -41,9 +41,10 @@ export function StudentHomePage() {
   const history = historyQuery.data?.history
   const summary = useMemo(() => (history ? summarizeHistory(history) : null), [history])
   const semester = data?.eligibility.target_semester
-  // TODO(student-ux-pass T3): name, tone and icon from unit A's shared status helper (same as Rematrícula).
-  const statusLabel = request ? requestStatusLabel(request.status, t) : null
-  const statusTone = request ? requestFlow(request.status).tone : 'none'
+  // Name and tone from the shared status helper, the same as the re-enrollment page.
+  const statusView = request ? requestStatusView(request.status, t) : null
+  const statusLabel = statusView?.label ?? null
+  const statusTone = statusView?.tone ?? 'none'
 
   return (
     <>

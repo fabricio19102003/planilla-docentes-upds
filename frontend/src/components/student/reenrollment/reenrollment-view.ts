@@ -4,7 +4,7 @@ import { plural, tEs, type MessageKey, type Translate } from '../../../i18n/stud
 import { formatBs, formatImportTime, type GroupBlock, type GroupOption, type ObservationReason, type PaymentSummary, type RequestItem } from '../../../lib/reenrollmentState.ts'
 import { shiftLabel, type GroupChoices } from '../../../lib/studentPortalState.ts'
 import { requestStatusView, type RequestStatus } from '../status.ts'
-import { blockLine, itemGroupText, itemScheduleText, shiftTurno, weekdayName } from '../student-labels.ts'
+import { blockLine, itemGroupText, itemScheduleText, scholarshipName, shiftTurno, weekdayName } from '../student-labels.ts'
 
 export type { RequestStatus } from '../status.ts'
 
@@ -399,7 +399,7 @@ export interface SemesterEstimate {
 }
 
 interface EstimateSource extends ChargeSource {
-  scholarship: { label: string; cuota: number; cuotas: number; total: number }
+  scholarship: { label: string; cuota: number; cuotas: number; total: number; category?: 'fundador' | 'desafio' | 'sin_beca' }
 }
 
 /** «Costo estimado del semestre»: the cuotas by the estimated scholarship plus the charged recursado. Informative only. */
@@ -413,7 +413,7 @@ export function semesterEstimate(eligibility: EstimateSource, t: Translate = tEs
   if (charge) lines.push({ key: 'recursado', label: t('money.estimate.recursado', { text: charge.text }), amount: formatBs(charge.total), channel: t('money.channel.recursado') })
   return {
     title: t('sum.title'),
-    scholarship: t('money.estimate.scholarship', { label: scholarship.label }),
+    scholarship: t('money.estimate.scholarship', { label: scholarship.category ? scholarshipName(scholarship.category, t) : scholarship.label }),
     lines,
     total: scholarship.total + (charge?.total ?? 0),
     totalLabel: t('sum.totalDue'),
