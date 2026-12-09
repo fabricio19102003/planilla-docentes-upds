@@ -16,7 +16,7 @@ interface SubmitBarProps {
   label: string
 }
 
-/** Sticky glass bar: what is being sent, the total and the submit button. Sits above the mobile tab bar and is safe-area aware. */
+/** Sticky glass bar: what is being sent, the estimated cost and the submit button. Above the mobile tab bar, safe-area aware, one line on mobile. */
 export function SubmitBar({ state, summary, total, problem, loading, label }: SubmitBarProps) {
   const t = useStudentT()
   return (
@@ -26,7 +26,7 @@ export function SubmitBar({ state, summary, total, problem, loading, label }: Su
         <span>{problem ?? summary}</span>
       </div>
       <div className="rm-sbar-total">
-        <small>{t('receipt.total')}</small>
+        <small>{t('sbar.total')}</small>
         <b>{total}</b>
       </div>
       <Button type="submit" size="lg" className="rm-sbar-button active:scale-95 motion-reduce:active:scale-100" loading={loading} disabled={problem !== null}>

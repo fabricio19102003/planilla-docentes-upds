@@ -14,19 +14,20 @@ import { EnablementTracker, RequestLockedNotice } from '@/components/student/ree
 import { NextActionPanel } from '@/components/student/reenrollment/NextActionPanel'
 import { GroupCards } from '@/components/student/reenrollment/GroupCards'
 import { RmSection } from '@/components/student/reenrollment/RmSection'
-import { SentNotice } from '@/components/student/reenrollment/SentNotice'
-import { StatusFlow, StatusPill } from '@/components/student/reenrollment/StatusFlow'
+import { CompletedView } from '@/components/student/reenrollment/CompletedView'
+import { ConfirmSendDialog } from '@/components/student/reenrollment/ConfirmSendDialog'
+import { StatusFlow } from '@/components/student/reenrollment/StatusFlow'
 import { SubjectChips } from '@/components/student/reenrollment/SubjectChips'
 import { SubmitBar } from '@/components/student/reenrollment/SubmitBar'
 import { SummarySheet } from '@/components/student/reenrollment/SummarySheet'
-import { canCancelRequest, chosenSummary, confirmSubmitSummary, enablementSteps, firstChoiceClash, gatesLockRequest, requestFlow, submitKind, type SubmitKind } from '@/components/student/reenrollment/reenrollment-view'
+import { canCancelRequest, chosenSummary, confirmSubmitSummary, enablementSteps, firstChoiceClash, gatesLockRequest, recursadoCharge, requestFlow, semesterEstimate, submitKind, type SubmitKind } from '@/components/student/reenrollment/reenrollment-view'
 import { Alert, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useStudentT } from '@/i18n/student/useStudentLanguage'
 import { formatDateInBolivia } from '@/lib/boliviaDates'
 import { formatBs } from '@/lib/reenrollmentState'
-import { buildSubmission, estimateAmounts, offeredChoices, shiftLabel, submissionProblem } from '@/lib/studentPortalState'
+import { buildSubmission, offeredChoices, shiftLabel, submissionProblem } from '@/lib/studentPortalState'
 import { buildReceipt } from '@/lib/studentReceipt'
 import { apiErrorMessage } from '@/lib/userCredentials'
 import '@/styles/student/reenrollment.css'
@@ -49,14 +50,13 @@ function Form({ view, submit, onSend }: FormProps) {
   const receipt = buildReceipt({
     eligibility, choices: offeredChoices(eligibility), termCode: view.window?.term_code, studentName: me.data?.full_name, documentNumber: me.data?.document_number,
   }, t)
-  const amounts = estimateAmounts(eligibility)
+  const estimate = semesterEstimate(eligibility, t)
+  const charge = recursadoCharge(eligibility, t)
   const problem = submissionProblem(view, mainGroup, t)
   // Only the main group's own blocks can clash here: the extra subjects get their group from Registro.
   const clash = locked ? null : firstChoiceClash(view.main_groups.find((group) => group.id === mainGroup), {}, view.groups_by_semester, t)
   const hasExtra = eligibility.recursado.length + eligibility.pending.length > 0
-  const chipsStep = hasExtra ? 3 : 2
   const blocked = eligibility.blocked ?? []
-  const blockedStep = chipsStep + (eligibility.regular.length > 0 ? 1 : 0)
   const mainOption = view.main_groups.find((group) => group.id === mainGroup)
   const extraLines = [
     ...eligibility.recursado.map((subject) => t('rm.extraLine.recursado', { name: subject.name })),
@@ -72,12 +72,12 @@ function Form({ view, submit, onSend }: FormProps) {
     }}>
       <div className="rm-grid">
         <div className="rm-main">
-          <RmSection fieldset step={1} id="rm-group" title={t('rm.groupTitle', { n: eligibility.target_semester ?? '' })}
+          <RmSection fieldset id="rm-group" title={t('rm.groupTitle', { n: eligibility.target_semester ?? '' })}
             description={t('rm.groupDesc')} disabled={locked}>
             <GroupCards groups={view.main_groups} mainGroup={mainGroup} onChange={setMainGroup} disabled={locked} />
           </RmSection>
           {hasExtra && (
-            <RmSection step={2} id="rm-extra" title={t('rm.extraTitle')}
+            <RmSection id="rm-extra" title={t('rm.extraTitle')}
               description={t('rm.extraDesc')}>
               <ExtraSubjects recursado={eligibility.recursado} pending={eligibility.pending} items={request?.items ?? []} />
               {eligibility.recursado.length > 0 && (
@@ -87,20 +87,20 @@ function Form({ view, submit, onSend }: FormProps) {
             </RmSection>
           )}
           {eligibility.regular.length > 0 && (
-            <RmSection step={chipsStep} id="rm-regular" title={t('rm.regularTitle', { n: eligibility.regular.length })}
+            <RmSection id="rm-regular" title={t('rm.regularTitle', { n: eligibility.regular.length })}
               description={t('rm.regularDesc')}>
               <SubjectChips subjects={eligibility.regular} />
             </RmSection>
           )}
           {blocked.length > 0 && (
-            <RmSection step={blockedStep} id="rm-blocked" title={t('rm.blockedTitle', { n: blocked.length })}
+            <RmSection id="rm-blocked" title={t('rm.blockedTitle', { n: blocked.length })}
               description={t('rm.blockedDesc')}>
               <BlockedSubjects subjects={blocked} />
             </RmSection>
           )}
         </div>
         <aside className="rm-side" aria-label={t('sum.aside')}>
-          <SummarySheet title={t('sum.title')} limitNote={receipt.limitNote} amounts={amounts} eligibility={eligibility}>
+          <SummarySheet limitNote={receipt.limitNote} eligibility={eligibility}>
             <PrintReceipt className="mx-auto" title={receipt.title} subtitle={receipt.subtitle} items={receipt.items} total={receipt.total} notes={receipt.notes} />
           </SummarySheet>
         </aside>
@@ -123,14 +123,15 @@ function Form({ view, submit, onSend }: FormProps) {
       {!locked && (
         <SubmitBar state={request ? t('sbar.request', { status: requestFlow(request.status, t).label.toLowerCase() }) : t('sbar.new')}
           summary={chosenSummary(view.main_groups.find((group) => group.id === mainGroup), extraCount, t)}
-          total={formatBs(amounts.cuotasTotal + amounts.recursadoTotal)} problem={problem ?? clash} loading={submit.isPending}
+          total={formatBs(estimate.total)} problem={problem ?? clash} loading={submit.isPending}
           label={t(request && request.status !== 'anulada' ? 'confirm.save' : 'confirm.send')} />
       )}
-      <ConfirmAlertDialog
+      <ConfirmSendDialog
         summary={confirming ? confirmSubmitSummary({
           kind, semester: eligibility.target_semester,
           groupLabel: mainOption ? `${mainOption.code} · ${shiftLabel(mainOption.shift, t)}` : t('chosen.none'),
-          extras: extraLines, total: formatBs(amounts.cuotasTotal + amounts.recursadoTotal),
+          extras: extraLines, total: formatBs(estimate.total),
+          recursado: charge ? t('confirm.recursadoValue', { text: charge.text, amount: formatBs(charge.total) }) : null,
         }, t) : null}
         description={t('rm.confirmDesc')}
         cancelLabel={t('rm.back')}
@@ -150,14 +151,15 @@ export function StudentReenrollmentPage() {
   const window = view.data?.window
   const request = view.data?.request
   const semester = view.data?.eligibility.target_semester
+  // A completed request reads as final: no window dates or deadline to edit before.
+  const done = request?.status === 'realizada'
 
   return (
     <>
       <PageHeader as="h1" className="rm-head"
         breadcrumb={semester != null ? <Eyebrow>{t('home.chip.semester', { n: semester })}</Eyebrow> : undefined}
         title={window ? t('home.poster.title', { term: window.term_code }) : t('home.poster.titlePlain')}
-        description={window ? t('rm.window', { from: formatDateInBolivia(window.starts_on), to: formatDateInBolivia(window.ends_on) }) : t('rm.windowNone')}
-        actions={request && <StatusPill request={request} />}
+        description={done ? undefined : window ? t('rm.window', { from: formatDateInBolivia(window.starts_on), to: formatDateInBolivia(window.ends_on) }) : t('rm.windowNone')}
       />
       {view.isError && <Alert variant="error" role="alert"><AlertTitle>{t('rm.loadError')}</AlertTitle></Alert>}
       {!view.isError && !view.data && (
@@ -222,21 +224,30 @@ function ReenrollmentContent({ view }: { view: StudentReenrollment }) {
   const enablement = enablementSteps(view, submissions.data?.items, t)
   const gateLocked = gatesLockRequest(enablement, { window, request })
   const requestStep = enablement.steps.at(-1)
+  const done = request?.status === 'realizada'
+  // The recursado to pay en caja: from what the request recorded, or the current estimate before sending.
+  const recursado = recursadoCharge(request?.snapshot ?? eligibility, t)
+  const panel = {
+    window, windowEnds: window ? formatDateInBolivia(window.ends_on) : undefined,
+    paymentStatus: payment?.status, paymentReasons: payment?.reasons, recursado,
+  }
   return (
     <>
-      {window && <EnablementTracker enablement={enablement} payment={payment} />}
-      {!window && gates.is_foreign && <MigrationSubmissionCard />}
-      {/* While a step is missing the tracker says what to do; the panel would repeat it. */}
-      {!gateLocked && (
-        <NextActionPanel window={window} windowEnds={window ? formatDateInBolivia(window.ends_on) : undefined} request={request}
-          paymentStatus={payment?.status} paymentReasons={payment?.reasons} />
+      {/* One status block: the request status, the next action and the status line. An observed request leads the page. */}
+      {request && (
+        <NextActionPanel {...panel} request={request} justSent={sent} onDismissSent={() => setSent(null)}>
+          <StatusFlow request={request} window={window} />
+        </NextActionPanel>
       )}
-      {sent && (!request || request.status === 'pendiente') && <SentNotice kind={sent} onDismiss={() => setSent(null)} />}
-      {request && <StatusFlow request={request} window={window} />}
+      {window && !done && <EnablementTracker enablement={enablement} payment={payment} />}
+      {!window && gates.is_foreign && !done && <MigrationSubmissionCard />}
+      {/* While a step is missing the tracker says what to do; the panel would repeat it. */}
+      {!request && !gateLocked && <NextActionPanel {...panel} request={null} />}
       {request && <ReceiptDownload />}
       <CancelRequest view={view} />
       {eligibility.target_semester === null
         ? <Alert variant="warning"><AlertTitle>{t('sub.noHistory')}</AlertTitle></Alert>
+        : done && request ? <CompletedView request={request} mainGroups={view.main_groups} />
         : gateLocked && requestStep ? <RequestLockedNotice step={requestStep} />
         : window && <Form key={request?.submitted_at ?? 'new'} view={view} submit={submit} onSend={send} />}
     </>
