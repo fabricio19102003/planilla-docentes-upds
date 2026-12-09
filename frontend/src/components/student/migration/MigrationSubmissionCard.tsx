@@ -7,7 +7,7 @@ import { RichText } from '@/i18n/student/RichText'
 import { useStudentT } from '@/i18n/student/useStudentLanguage'
 import { Alert, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
-import { canUpload, fileProblem, uploadPercent, type SubmissionAlternative } from '@/lib/migrationSubmissions'
+import { canUpload, fileProblem, uploadHint, uploadPercent, type SubmissionAlternative } from '@/lib/migrationSubmissions'
 import { apiErrorMessage } from '@/lib/userCredentials'
 import '@/styles/student/gates.css'
 import { AlternativePicker } from './AlternativePicker'
@@ -51,7 +51,7 @@ function UploadForm({ onDone }: { onDone: () => void }) {
   const [percent, setPercent] = useState<number | null>(null)
   const problem = dropMessage ?? (file ? fileProblem(file, t) : null)
   const ready = alternative !== null && file !== null && problem === null
-  const hint = alternative === null ? t('msc.pickFirst') : file === null ? t('msc.pickFile') : null
+  const hint = uploadHint({ alternative, file, problem }, t)
 
   return (
     <form

@@ -290,6 +290,9 @@ export const ptBR = {
   "home.error.text": "Tente novamente em alguns minutos; o restante do seu resumo continua disponível.",
   "home.skeleton": "Carregando seu resumo",
 
+  // logo of the student portal (student-ux-pass S6)
+  "logo.subtitle": "Portal do estudante",
+
   // countdown
   "countdown.inProgress": "Em andamento",
   "countdown.min": "Em {n} min",

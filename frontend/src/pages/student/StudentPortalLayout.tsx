@@ -57,10 +57,7 @@ export function StudentPortalLayout() {
       <header className="sps-header bg-brand shadow-lg shadow-brand-surface/20">
         <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-3 md:py-4">
           <div className="flex min-w-0 items-center gap-4">
-            <Logo size="sm" />
-            <span className="hidden items-center gap-2 border-l border-brand-foreground/20 pl-4 text-sm font-extrabold tracking-wide text-brand-foreground sm:flex">
-              <GraduationCap aria-hidden="true" />{t('portal.title')}
-            </span>
+            <Logo size="sm" subtitle={t('logo.subtitle')} />
           </div>
           <div className="flex items-center gap-2">
             <InfoTip content={t('shell.theme')} side="bottom">

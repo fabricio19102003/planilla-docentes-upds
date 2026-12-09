@@ -288,6 +288,9 @@ export const es = {
   "home.error.text": "Inténtalo de nuevo en unos minutos; el resto de tu resumen sigue disponible.",
   "home.skeleton": "Cargando tu resumen",
 
+  // logo of the student portal (student-ux-pass S6)
+  "logo.subtitle": "Portal del estudiante",
+
   // countdown
   "countdown.inProgress": "En curso",
   "countdown.min": "En {n} min",
