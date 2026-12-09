@@ -179,11 +179,12 @@ def test_every_failed_login_costs_the_same_bcrypt_work(client, students, monkeyp
                         lambda plain, hashed: seen.append(hashed.split("$")[2]) or real(plain, hashed))
 
     costs = []
-    for document in ("NO-EXISTE", RAIMUNDA_DOC, CARLOS_DOC):
+    # «i11626046» reaches Raimunda through the loose match: it must cost the same as the others.
+    for document in ("NO-EXISTE", RAIMUNDA_DOC, CARLOS_DOC, "i11626046"):
         seen.clear()
         assert _login(client, document, "incorrecta").status_code == 401
         costs.append(sorted(seen))
-    assert costs[0] == costs[1] == costs[2], costs
+    assert costs[0] == costs[1] == costs[2] == costs[3], costs
     assert temporary  # the account under test still has its temporary password
 
 
@@ -230,3 +231,12 @@ def test_two_students_with_the_same_normalized_document_never_log_in_by_the_loos
 
     assert _login(client, "i-11626046", password).status_code == 401
     assert _login(client, RAIMUNDA_DOC, password).status_code == 200
+
+
+@pytest.mark.parametrize("typed", ["---", "   ", "."])
+def test_a_document_without_letters_or_digits_never_logs_in(client, students, typed):
+    _issue(client, students[RAIMUNDA_DOC])
+
+    response = _login(client, typed, "cualquiera")
+
+    assert (response.status_code, response.json()["detail"]) == (401, "Documento o contraseña incorrectos")
