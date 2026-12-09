@@ -191,8 +191,10 @@
     color: color-mix(in oklab, var(--student-accent) 62%, black);
   }
 
-  .sph-pill--on-glass[data-tone='realizada'] { background: var(--student-accent-foreground); color: color-mix(in oklab, var(--sp-fill-ok) 55%, black); }
-  .sph-pill--on-glass[data-tone='observada'] { background: var(--sp-fill-warn); color: color-mix(in oklab, var(--sp-fill-warn) 20%, black); }
+  /* Same tones as the status of the Rematrícula page (requestFlow): pendiente warn, realizada ok, observada bad. */
+  .sph-pill--on-glass[data-tone='ok'] { background: var(--student-accent-foreground); color: color-mix(in oklab, var(--sp-fill-ok) 55%, black); }
+  .sph-pill--on-glass[data-tone='warn'] { background: var(--student-accent-foreground); color: color-mix(in oklab, var(--sp-fill-warn) 45%, black); }
+  .sph-pill--on-glass[data-tone='bad'] { background: var(--student-accent-foreground); color: color-mix(in oklab, var(--sp-fill-bad) 70%, black); }
 
   .sph-dot-pulse {
     width: 0.5rem;
@@ -383,6 +385,11 @@
 
   .sph-row > * {
     min-width: 0;
+  }
+
+  /* The «Hoy» card hides without a published schedule: the career sheet then takes the whole row. */
+  .sph-row > :only-child {
+    grid-column: 1 / -1;
   }
 
   .sph-today,

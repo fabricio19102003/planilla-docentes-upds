@@ -24,6 +24,8 @@ const reenrollment = {
     recursado_fee: {},
   },
   main_groups: [], groups_by_semester: {}, request: null,
+  payment: { status: 'al_dia', reasons: [], manual_review: [], last_import_at: null, paid: { plantillas: [], totals: { monto_total: 0, monto_pagado: 0, monto_pendiente: 0 } } },
+  gates: { is_foreign: false, migration_regularizado: null },
 }
 
 async function mockStudent(page: Page, extra: Record<string, unknown> = {}) {
@@ -143,7 +145,8 @@ test('Inicio shows the glass hero, the stats strip and does not overflow', async
   await page.goto('/estudiante')
 
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Hola, Valeria')
-  await expect(page.getByRole('link', { name: 'Solicitar rematrícula' })).toHaveAttribute('href', '/estudiante/rematricula')
+  // The hero follows the enablement steps: payments up to date and no request yet, so the next action is the group.
+  await expect(page.getByRole('link', { name: es['cta.choose'] })).toHaveAttribute('href', '/estudiante/rematricula')
   await expect(page.getByRole('heading', { level: 2, name: 'Rematrícula' })).toBeVisible()
   // The cuota is a stat of the strip: its label, the figure with the Bs prefix and the number of cuotas.
   const cuota = page.getByRole('list', { name: 'Resumen académico' }).getByRole('listitem').filter({ hasText: 'Cuota mensual' })
@@ -151,10 +154,39 @@ test('Inicio shows the glass hero, the stats strip and does not overflow', async
   await expect(cuota).toContainText('1.150')
   await expect(cuota).toContainText('× 5')
   await expect(cuota).toContainText(es['stats.informative'])
-  await expect(page.getByText(es['schedule.emptyToday'])).toBeVisible()
-  await expect(page.getByRole('link', { name: 'Ver mi horario' })).toBeVisible()
+  // No published schedule: the «Hoy» card is hidden instead of saying there are no classes.
+  await expect(page.getByText(es['today.eyebrow'])).toHaveCount(0)
   await expect(page.getByText(es['history.emptyText'])).toBeVisible()
   expect(await noHorizontalOverflow(page)).toBe(true)
+})
+
+test('Inicio with a completed request offers «Ver mi horario» and no deadline; the logo reads «Portal del estudiante»', async ({ page }) => {
+  const done = {
+    id: 5, window_id: 1, term_code: 'I/2027', target_semester: 4, status: 'realizada',
+    main_group: { id: 7, code: 'M-01', shift: 'M' }, items: [], unscheduled_count: 0,
+    observation_reason: null, observation_label: null, observation_message: null,
+    snapshot: { scholarship: reenrollment.eligibility.scholarship, recursado_fee: {}, regular: [], recursado: [], pending: [] },
+    submitted_at: '2027-01-12T14:00:00Z', handled_at: '2027-01-13T14:00:00Z',
+  }
+  await mockStudent(page, {
+    '/api/student-portal/reenrollment': { ...reenrollment, request: done },
+    '/api/student-portal/schedule': { status: { code: 'ok', message: null }, effective_from: null, entries: [], unscheduled: [] },
+    '/api/student-portal/history': history,
+    '/api/student-portal/migration-documents': { applies: false },
+  })
+  await page.goto('/estudiante')
+
+  const hero = page.locator('.sph-hero-copy')
+  await expect(hero.getByRole('link', { name: es['cta.schedule'] })).toHaveAttribute('href', '/estudiante/horario')
+  await expect(hero).toContainText('realizada')
+  await expect(hero).not.toContainText('25/01/2027')
+  await expect(page.getByText(es['career.editBefore'])).toHaveCount(0)
+  await expect(page.locator('header').getByText(es['logo.subtitle'])).toBeVisible()
+  await expect(page.getByText('Sistema de Pago', { exact: false })).toHaveCount(0)
+  // The big average is the one of the period that defines the scholarship (I/2026: 90), with comma decimals elsewhere.
+  const average = page.getByRole('list', { name: 'Resumen académico' }).getByRole('listitem').filter({ hasText: 'Promedio' }).first()
+  await expect(average).toContainText('90')
+  await expect(average).toContainText('I/2026')
 })
 
 // S1/S2/S8/S9: Rematrícula receipt + sending state, Horario switch.

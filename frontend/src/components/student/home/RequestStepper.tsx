@@ -21,7 +21,8 @@ export function RequestStepper({ status, submittedOn, handledOn, closesOn, obser
   const flow = requestFlow(status)
   const notes = requestStepNotes(status, { submittedOn, handledOn, closesOn, observationLabel }, t)
   const steps: StepperStep[] = REQUEST_STEPS.map((labelKey, index) => ({
-    label: t(labelKey),
+    // An observed request names the step «Observada», like the Rematrícula page, instead of «En revisión».
+    label: flow.alert && index === flow.current ? t('request.observada') : t(labelKey),
     note: notes[index],
     icon: flow.alert && index === flow.current ? TriangleAlert : ICONS[index],
   }))

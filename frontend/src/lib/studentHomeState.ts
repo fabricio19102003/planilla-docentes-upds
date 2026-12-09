@@ -1,6 +1,10 @@
 // Pure helpers behind the student Inicio: today's next class (in Bolivia time) and small display rules.
 
 import { tEs, type Translate } from '../i18n/student/core.ts'
+import { enablementSteps, type EnablementView, type RequestStatus, type SubmissionLike } from '../components/student/reenrollment/reenrollment-view.ts'
+import { requestStatusLabel } from '../components/student/student-labels.ts'
+import { formatDateInBolivia } from './boliviaDates.ts'
+import type { PeriodAverage } from './studentHistorySummary.ts'
 import type { ScheduleEntry } from './studentScheduleState.ts'
 
 const BOLIVIA_TIME_ZONE = 'America/La_Paz'
@@ -67,12 +71,79 @@ export function countdownLabel({ state, minutes }: Pick<TodayClass, 'state' | 'm
   return rest === 0 ? t('countdown.h', { n: minutes / 60 }) : t('countdown.hm', { h: Math.floor(minutes / 60), m: rest })
 }
 
-export function formatAverage(average: number | null): string {
-  return average === null ? '—' : average.toFixed(1).replace('.', ',')
+/** es-BO decimal: comma, only the decimals the value has, at most two («63,67», «40,8», «74»); a dash when there is none. */
+export function formatDecimal(value: number | null | undefined): string {
+  if (value === null || value === undefined) return '—'
+  return String(Number(value.toFixed(2))).replace('.', ',')
 }
 
-/** Label of the hero link to Rematrícula: the open-window actions, or a plain "Ver mi rematrícula". */
-export function rematriculaCta(window: { is_open: boolean } | null | undefined, request: { status: string } | null | undefined, t: Translate = tEs): string {
-  if (!window?.is_open) return t('cta.view')
-  return request ? t('cta.edit') : t('cta.request')
+/** The big Promedio of Home: the average of the concluded period that defines the scholarship, with its own decimals. */
+export function averageFigure(period: PeriodAverage | null | undefined): { value: number; decimals: number; term: string } | null {
+  if (!period) return null
+  const value = Number(period.average.toFixed(2))
+  const decimals = Number.isInteger(value) ? 0 : Number.isInteger(value * 10) ? 1 : 2
+  return { value, decimals, term: period.term_code }
+}
+
+/** The «Hoy» card only makes sense with a published schedule; while it loads the skeleton shows. */
+export function showTodaySheet(view: { entries: unknown[] } | null | undefined): boolean {
+  return !view || view.entries.length > 0
+}
+
+export interface HomeHeroInput extends EnablementView {
+  window: { is_open: boolean; term_code: string; ends_on: string } | null | undefined
+  request: { status: RequestStatus; observation_label?: string | null } | null
+}
+
+export interface HomeHero {
+  /** One line with **bold** marks (RichText). */
+  lead: string
+  cta: { label: string; to: string }
+}
+
+const REENROLL = '/estudiante/rematricula'
+const SCHEDULE = '/estudiante/horario'
+
+/**
+ * Hero lead and main button of Home from the same enablement steps as the re-enrollment page (migration document,
+ * payment, request), so Home never offers «Solicitar rematrícula» while a previous step is missing.
+ */
+export function homeHero(input: HomeHeroInput, submissions: SubmissionLike[] = [], t: Translate = tEs): HomeHero {
+  const { window, request } = input
+  const term = window?.term_code ?? ''
+  const view = (label: string, to = REENROLL) => ({ label, to })
+  if (request?.status === 'realizada') return { lead: t('home.hero.done', { term }), cta: view(t('cta.schedule'), SCHEDULE) }
+  if (!window) return { lead: t('home.noWindow'), cta: view(t('cta.view')) }
+  const state = t(window.is_open ? 'home.open' : 'home.closed')
+  const closes = window.is_open ? t('home.closes', { date: formatDateInBolivia(window.ends_on) }) : ''
+  if (request?.status === 'observada') {
+    const lead = request.observation_label
+      ? t('home.hero.observed', { term, label: request.observation_label })
+      : t('home.hero.observedNoLabel', { term })
+    return { lead, cta: view(t(window.is_open ? 'cta.fix' : 'cta.view')) }
+  }
+  if (request?.status === 'pendiente') {
+    // TODO(student-ux-pass T3): switch to unit A's shared status helper so Home and Rematrícula use the same names.
+    const status = requestStatusLabel(request.status, t).toLowerCase()
+    return { lead: t('home.sent', { term, state, status, closes }), cta: view(t(window.is_open ? 'cta.edit' : 'cta.view')) }
+  }
+  if (!window.is_open) return { lead: t('home.hero.closedNone', { term }), cta: view(t('cta.view')) }
+
+  // Open window and no live request (none or cancelled): the first step still missing decides.
+  const enablement = enablementSteps(input, submissions, t)
+  const step = enablement.steps.find((item) => item.state === 'current')
+  if (step?.key === 'migration') {
+    if (submissions.some((item) => item.status === 'en_revision')) return { lead: t('home.hero.migReview', { term }), cta: view(t('cta.view')) }
+    const rejected = submissions.filter((item) => item.status === 'rechazado').sort((a, b) => (b.id ?? 0) - (a.id ?? 0))[0]
+    const lead = rejected
+      ? t('home.hero.migRejected', { term, reason: rejected.rejection_reason ?? t('enab.mig.noReason') })
+      : t('home.hero.migMissing', { term })
+    return { lead, cta: view(t('cta.upload')) }
+  }
+  if (step?.key === 'payment') {
+    return input.payment?.status === 'no_al_dia'
+      ? { lead: t('home.hero.payPending', { term }), cta: view(t('cta.pay')) }
+      : { lead: t('home.hero.payUnknown', { term }), cta: view(t('cta.view')) }
+  }
+  return { lead: t('home.hero.choose', { term, date: formatDateInBolivia(window.ends_on) }), cta: view(t('cta.choose')) }
 }

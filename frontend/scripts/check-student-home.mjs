@@ -8,9 +8,7 @@ import { expandMessages } from './check-student-i18n-source.mjs'
 import {
   boliviaClock,
   countdownLabel,
-  formatAverage,
   nextClassToday,
-  rematriculaCta,
 } from '../src/lib/studentHomeState.ts'
 
 // S1/S2/S8/S9: the redesigned Inicio (glass hero with the request stepper, stats strip, Hoy sheet, career sheet).
@@ -109,20 +107,6 @@ test('countdown labels read as minutes, whole hours or hours and minutes', () =>
   assert.equal(countdownLabel({ state: 'in_progress', minutes: 30 }), 'En curso')
 })
 
-test('the average uses a decimal comma and a dash when there is none', () => {
-  assert.equal(formatAverage(74.2), '74,2')
-  assert.equal(formatAverage(74), '74,0')
-  assert.equal(formatAverage(null), '—')
-})
-
-test('the hero call to action keeps the open-window copy and falls back to "Ver mi rematrícula"', () => {
-  assert.equal(rematriculaCta({ is_open: true }, null), 'Solicitar rematrícula')
-  assert.equal(rematriculaCta({ is_open: true }, { status: 'pendiente' }), 'Ver o editar mi solicitud')
-  assert.equal(rematriculaCta({ is_open: false }, null), 'Ver mi rematrícula')
-  assert.equal(rematriculaCta(null, null), 'Ver mi rematrícula')
-  assert.equal(rematriculaCta(undefined, { status: 'realizada' }), 'Ver mi rematrícula')
-})
-
 const page = read('src/pages/student/StudentHomePage.tsx')
 const card = read('src/components/student/HomeCard.tsx')
 const css = read('src/index.css')
@@ -142,11 +126,11 @@ test('Inicio has exactly one h1 in the hero, with the request stepper on a glass
   const hero = page.slice(page.indexOf('<section className="sph-hero"'), page.indexOf('</section>'))
   assert.ok(hero.includes('<h1') && hero.includes('<GlassCard') && hero.includes('<RequestStepper'), 'the h1 and the glass request card live in the hero')
   assert.ok(hero.indexOf('<GlassStage') < hero.indexOf('<GlassCard') && hero.indexOf('<GlassCard') < hero.indexOf('<RequestStepper'), 'the stepper sits on the glass card on the stage')
-  assert.match(page, /to="\/estudiante\/rematricula"/)
-  assert.match(page, /rematriculaCta\(/)
+  assert.match(page, /'\/estudiante\/rematricula'/)
+  assert.match(page, /homeHero\(/)
 })
 
-test('Inicio shows the Rematrícula request, the four stats, the Hoy and career sheets, migration documents and Mis datos, each with its icon', () => {
+test('Inicio shows the Rematrícula request, the four stats, the Hoy and career sheets and Mis datos, each with its icon', () => {
   assert.ok(page.includes('Rematrícula'), 'the request card is titled Rematrícula')
   assert.match(page, /<RequestStepper\b/)
   const stats = home('StatsStrip.tsx')
@@ -155,15 +139,13 @@ test('Inicio shows the Rematrícula request, the four stats, the Hoy and career 
   assert.match(page, /<StatsStrip\b/)
   assert.match(page, /<TodaySheet\b/)
   assert.match(page, /<CareerSheet\b/)
-  assert.match(page, /<MigrationChecklist\b/)
   assert.match(page, /<DataGrid\b/)
   assert.ok(home('TodaySheet.tsx').includes('Hoy · siguiente clase'))
-  assert.ok(home('MigrationChecklist.tsx').includes('Documentos migratorios'))
   assert.ok(home('DataGrid.tsx').includes('Mis datos'))
   for (const icon of ['CalendarCheck', 'Clock', 'MapPin']) assert.match(home('TodaySheet.tsx'), new RegExp(`\\b${icon}\\b`), `Hoy uses ${icon}`)
   assert.match(page, /GraduationCap|Award|ClipboardCheck/)
   for (const [text, file] of [
-    ['Montos informativos; el pago se realiza en caja.', 'StatsStrip.tsx'],
+    ['Montos estimados; las cuotas se pagan en pagos.upds.edu.bo.', 'StatsStrip.tsx'],
     ['No tienes clases hoy', 'TodaySheet.tsx'],
     ['Ver mi horario', 'TodaySheet.tsx'],
     ['Ver historial', 'CareerSheet.tsx'],
@@ -173,7 +155,7 @@ test('Inicio shows the Rematrícula request, the four stats, the Hoy and career 
 
 test('Inicio reuses the schedule and history data with the pure helpers', () => {
   assert.match(home('TodaySheet.tsx'), /useStudentSchedule\(\)/)
-  assert.match(page, /useStudentHistory\(\)/)
+  assert.match(page, /useStudentHistoryPayload\(\)/)
   assert.match(home('TodaySheet.tsx'), /nextClassToday\(/)
   assert.match(page, /summarizeHistory\(/)
   assert.match(home('StatsStrip.tsx'), /<ProgressRing\b/, 'the career progress is a ring')
@@ -217,4 +199,133 @@ test('Inicio keeps colors in tokens: no hex, gradients or palette classes in the
   const wide = homeCss.slice(homeCss.indexOf('@media (min-width: 60rem)'))
   assert.match(wide, /\.sph-row \{[^}]*grid-template-columns: minmax\(0, 26rem\) minmax\(0, 1fr\)/, 'two columns only from 60rem')
   assert.match(homeCss, /\.sph-data \{[^}]*grid-template-columns: minmax\(0, 1fr\)/, 'Mis datos is one column on phones')
+})
+
+// ---- student-ux-pass S4 (H3, H4, H5, H14, H16): Home follows the re-enrollment enablement steps. ----
+
+import { averageFigure, formatDecimal, homeHero, showTodaySheet } from '../src/lib/studentHomeState.ts'
+import { careerSemesters } from '../src/components/student/home/home-state.ts'
+import { makeTranslator } from '../src/i18n/student/core.ts'
+
+const OPEN = { is_open: true, term_code: 'II/2026', ends_on: '2026-12-20' }
+const CLOSED = { is_open: false, term_code: 'II/2026', ends_on: '2026-12-20' }
+const PAID = { status: 'al_dia', reasons: [] }
+const UNPAID = { status: 'no_al_dia', reasons: ['Cuota 5 vencida'] }
+const FOREIGN = { is_foreign: true, migration_regularizado: false }
+const CLEARED = { is_foreign: true, migration_regularizado: true }
+const NATIONAL = { is_foreign: false, migration_regularizado: null }
+const hero = (over = {}, submissions = []) => homeHero({ window: OPEN, request: null, payment: PAID, gates: NATIONAL, ...over }, submissions)
+const plain = (text) => text.replaceAll('**', '')
+
+test('Home hero: a foreign student without the migration document is told to upload it, not to request', () => {
+  const view = hero({ gates: FOREIGN, payment: UNPAID })
+  assert.match(plain(view.lead), /Sube tu documento migratorio/)
+  assert.equal(view.cta.label, 'Sube tu documento migratorio')
+  assert.equal(view.cta.to, '/estudiante/rematricula')
+  assert.doesNotMatch(view.cta.label, /Solicitar/)
+})
+
+test('Home hero: a document in review waits for Registro; a rejected one asks to upload again with the reason', () => {
+  const review = hero({ gates: FOREIGN }, [{ id: 1, status: 'en_revision' }])
+  assert.match(plain(review.lead), /Registro está revisando tu documento migratorio/)
+  assert.equal(review.cta.label, 'Ver mi rematrícula')
+  const rejected = hero({ gates: FOREIGN }, [{ id: 2, status: 'rechazado', rejection_reason: 'Foto borrosa' }])
+  assert.match(plain(rejected.lead), /Foto borrosa/)
+  assert.equal(rejected.cta.label, 'Sube tu documento migratorio')
+})
+
+test('Home hero: with the document approved but payments due the step is «Pago pendiente»', () => {
+  const view = hero({ gates: CLEARED, payment: UNPAID })
+  assert.match(plain(view.lead), /Pago pendiente/)
+  assert.match(plain(view.lead), /pagos\.upds\.edu\.bo/)
+  assert.equal(view.cta.label, 'Ver mi pago pendiente')
+})
+
+test('Home hero: every step done and the window open means «Elige tu grupo» with the closing date', () => {
+  const view = hero({ gates: CLEARED })
+  assert.match(plain(view.lead), /Elige tu grupo/)
+  assert.match(plain(view.lead), /20\/12\/2026/)
+  assert.equal(view.cta.label, 'Elige tu grupo')
+  assert.equal(hero().cta.label, 'Elige tu grupo', 'a national student only needs the payment')
+})
+
+test('Home hero: a sent request shows its status and can be edited while the window is open', () => {
+  const view = hero({ request: { status: 'pendiente' } })
+  assert.match(plain(view.lead), /pendiente/)
+  assert.match(plain(view.lead), /20\/12\/2026/)
+  assert.equal(view.cta.label, 'Ver o editar mi solicitud')
+  assert.equal(hero({ window: CLOSED, request: { status: 'pendiente' } }).cta.label, 'Ver mi rematrícula')
+})
+
+test('Home hero: an observed request says so and asks to fix it', () => {
+  const view = hero({ request: { status: 'observada', observation_label: 'Pago' } })
+  assert.match(plain(view.lead), /observada/)
+  assert.match(plain(view.lead), /Pago/)
+  assert.equal(view.cta.label, 'Corregir mi solicitud')
+})
+
+test('Home hero: a completed request has no deadline and its main button is «Ver mi horario»', () => {
+  for (const window of [OPEN, CLOSED, null]) {
+    const view = hero({ window, request: { status: 'realizada' } })
+    assert.match(plain(view.lead), /realizada/)
+    assert.doesNotMatch(plain(view.lead), /20\/12|hasta el/)
+    assert.deepEqual(view.cta, { label: 'Ver mi horario', to: '/estudiante/horario' })
+  }
+})
+
+test('Home hero: no window and a closed window without request keep «Ver mi rematrícula»', () => {
+  assert.equal(hero({ window: null }).lead, 'Todavía no hay una rematrícula programada.')
+  assert.equal(hero({ window: null }).cta.label, 'Ver mi rematrícula')
+  const closed = hero({ window: CLOSED })
+  assert.match(plain(closed.lead), /cerrada/)
+  assert.equal(closed.cta.label, 'Ver mi rematrícula')
+})
+
+test('Home hero: a cancelled request goes back to the enablement steps', () => {
+  assert.equal(hero({ request: { status: 'anulada' } }).cta.label, 'Elige tu grupo')
+})
+
+test('Home hero speaks Portuguese', () => {
+  const pt = makeTranslator('pt-BR')
+  const view = homeHero({ window: OPEN, request: { status: 'realizada' }, payment: PAID, gates: NATIONAL }, [], pt)
+  assert.equal(view.cta.label, 'Ver meu horário')
+})
+
+test('decimals use the es-BO comma with only the decimals the value has (at most two)', () => {
+  assert.equal(formatDecimal(63.67), '63,67')
+  assert.equal(formatDecimal(40.8), '40,8')
+  assert.equal(formatDecimal(74), '74')
+  assert.equal(formatDecimal(66.666666), '66,67')
+  assert.equal(formatDecimal(null), '—')
+})
+
+test('the big average is the one that defines the scholarship (previous concluded period), not the career average', () => {
+  const figure = averageFigure({ term_code: 'I/2026', average: 63.67, subjects: 6 }, 40.8)
+  assert.deepEqual(figure, { value: 63.67, decimals: 2, term: 'I/2026' })
+  assert.deepEqual(averageFigure({ term_code: 'I/2026', average: 70, subjects: 6 }, 40.8), { value: 70, decimals: 0, term: 'I/2026' })
+  assert.equal(averageFigure(null, 40.8), null)
+})
+
+test('the «Hoy» card only shows when a schedule is published', () => {
+  assert.equal(showTodaySheet(undefined), true, 'while loading the skeleton is shown')
+  assert.equal(showTodaySheet({ entries: [] }), false)
+  assert.equal(showTodaySheet({ entries: [entry()] }), true)
+})
+
+test('the career track says which semester was studied and which one comes next, without «Ahora» next to «Rumbo al»', () => {
+  const track = careerSemesters({ primary: 3, target: 4, retake: [] })
+  assert.equal(track[2].label, 'Cursado')
+  assert.equal(track[3].label, 'Te inscribes')
+  assert.equal(careerSemesters({ primary: 3, target: null, retake: [] })[2].label, 'Ahora')
+})
+
+test('Home wires the hero, the average and the cards to the shared logic', () => {
+  assert.match(page, /homeHero\(/)
+  assert.match(page, /useStudentMigrationSubmissions\(/)
+  assert.match(page, /useStudentHistoryPayload\(\)/)
+  assert.doesNotMatch(page, /<MigrationChecklist\b/, 'the legacy «Preséntalos en Registro» card is gone')
+  assert.match(page, /<MigrationSubmissionCard\b/, 'the upload card stays')
+  assert.match(home('TodaySheet.tsx'), /showTodaySheet\(/)
+  assert.match(home('StatsStrip.tsx'), /averageFigure\(|formatDecimal\(/)
+  assert.doesNotMatch(home('StatsStrip.tsx'), /scholarship\?\.average \?\? ''/, 'no raw «63.67» in the sub line')
 })

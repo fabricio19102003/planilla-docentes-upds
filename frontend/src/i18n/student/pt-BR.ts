@@ -290,8 +290,31 @@ export const ptBR = {
   "home.error.text": "Tente novamente em alguns minutos; o restante do seu resumo continua disponível.",
   "home.skeleton": "Carregando seu resumo",
 
-  // logo of the student portal (student-ux-pass S6)
+  // home hero (student-ux-pass S4): the lead and the main button follow the re-enrollment enablement steps
+  "home.hero.migMissing": "Sua rematrícula {term} está aberta. **Envie seu documento migratório**: quando o Registro o aprovar, o pagamento é liberado.",
+  "home.hero.migRejected": "O Registro recusou seu documento migratório: {reason}. **Envie seu documento migratório** de novo para seguir com sua rematrícula {term}.",
+  "home.hero.migReview": "O Registro está analisando seu documento migratório. Quando o aprovar, o pagamento da sua rematrícula {term} é liberado.",
+  "home.hero.payPending": "Sua rematrícula {term} está aberta. **Pagamento pendente**: pague suas parcelas em pagos.upds.edu.bo; sua situação é atualizada quando o Registro importa o próximo relatório.",
+  "home.hero.payUnknown": "Sua rematrícula {term} está aberta. O Registro ainda não carregou o controle de pagamentos; tente novamente mais tarde.",
+  "home.hero.choose": "Sua rematrícula {term} está aberta e você já pode enviá-la. **Escolha sua turma** até {date}.",
+  "home.hero.observed": "Sua solicitação de rematrícula {term} está **com observação**: {label}. Revise a observação e corrija-a.",
+  "home.hero.observedNoLabel": "Sua solicitação de rematrícula {term} está **com observação**. Revise a observação e corrija-a.",
+  "home.hero.done": "Sua rematrícula {term} está **concluída**. Você já pode ver seu horário em «Meu horário».",
+  "home.hero.closedNone": "A rematrícula {term} está fechada e você não enviou uma solicitação.",
+  "cta.upload": "Envie seu documento migratório",
+  "cta.pay": "Ver meu pagamento pendente",
+  "cta.choose": "Escolha sua turma",
+  "cta.fix": "Corrigir minha solicitação",
+  "cta.schedule": "Ver meu horário",
+  "career.last": "Cursado",
+  "career.enrolling": "Inscrição",
+  "career.tip.last": "Último semestre que você cursou: {n}.",
+  "stats.careerAverage": "Média de todo o seu curso: {average}",
+  // labels of codes (student-ux-pass S6): logo, scholarship categories
   "logo.subtitle": "Portal do estudante",
+  "scholarship.sin_beca": "Sem bolsa",
+  "scholarship.desafio": "Bolsa Desafio",
+  "scholarship.fundador": "Bolsa Fundador",
 
   // countdown
   "countdown.inProgress": "Em andamento",
@@ -330,7 +353,6 @@ export const ptBR = {
 
   // career
   "career.now": "Agora",
-  "career.next": "Próximo",
   "career.sem": "Sem. {n}",
   "career.tip.current": "Você está aqui: semestre {n}.",
   "career.tip.target": "Você deve cursar o semestre {n}.",
@@ -338,7 +360,7 @@ export const ptBR = {
   "career.tip.done": "Semestre {n} · completo.",
   "career.tip.pending": "Semestre {n} · ainda não cursado.",
   "career.eyebrow": "Seu curso",
-  "career.toSemester": "Rumo ao semestre {n}",
+  "career.toSemester": "Você se inscreve no semestre {n}",
   "career.progress": "Seu avanço no curso",
   "career.subjectsOf": "{approved} de {total} disciplinas",
   "career.trackLabel": "Avanço por semestre",
@@ -352,10 +374,10 @@ export const ptBR = {
   "career.viewHistory": "Ver histórico",
 
   // stat
-  "stat.tip.promedio": "Média das notas finais das disciplinas aprovadas e reprovadas de todo o seu histórico.",
+  "stat.tip.promedio": "Média das notas finais do seu último período concluído: é a que define sua bolsa.",
   "stat.tip.avance": "Porcentagem das disciplinas do seu histórico que você já aprovou. É atualizada quando o Registro lança suas notas.",
   "stat.tip.aprobadas": "Disciplinas distintas que você aprovou pelo menos uma vez, sobre o total de disciplinas do seu histórico.",
-  "stat.tip.cuota": "Mensalidade com sua bolsa aplicada, vezes o número de parcelas do período. São valores informativos; o pagamento é feito no caixa.",
+  "stat.tip.cuota": "Mensalidade com sua bolsa aplicada, vezes o número de parcelas do período. São valores estimados; as parcelas são pagas em pagos.upds.edu.bo.",
 
   // notice
   "notice.observedTitle": "Sua solicitação de rematrícula tem uma observação: {label}",
@@ -381,21 +403,13 @@ export const ptBR = {
 
   // migcheck
   "migcheck.eyebrow": "Situação migratória",
-  "migcheck.title": "Documentos migratórios",
-  "migcheck.ok": "Você está com todos os seus documentos migratórios em dia.",
-  "migcheck.missing": "Faltam documentos ou algum está vencido.",
-  "migcheck.pendingLabel": "Documentos pendentes",
-  "migcheck.tagMissing": "Falta",
-  "migcheck.tagExpired": "Vencido",
-  "migcheck.bring": "Apresente-os ao Registro para poder concluir sua rematrícula.",
-  "migcheck.expiredOn": "{name} (vencido em {date})",
 
   // stats
   "stats.summary": "Resumo acadêmico",
   "stats.average": "Média",
   "stats.averageTip": "O que é a média",
   "stats.noFinal": "Sem notas finais no seu último período.",
-  "stats.lastPeriod": "Média do seu último período ({term}): {average}",
+  "stats.lastPeriod": "Média de {term}, a que define sua bolsa",
   "stats.noGrades": "Sem notas",
   "stats.progress": "Avanço do curso",
   "stats.progressTip": "O que é o avanço do curso",
@@ -409,7 +423,7 @@ export const ptBR = {
   "stats.feeTip": "O que é a mensalidade",
   "stats.feeTotal": "{label} · total {total}",
   "stats.scholarshipNote": "As bolsas exigem não ter reprovado em nenhuma disciplina.",
-  "stats.informative": "Valores informativos; o pagamento é feito no caixa.",
+  "stats.informative": "Valores estimados; as parcelas são pagas em pagos.upds.edu.bo.",
 
   // today
   "today.eyebrow": "Hoje · próxima aula",
