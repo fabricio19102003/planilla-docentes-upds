@@ -643,3 +643,11 @@ test('S5 the confirm dialog is the portal\'s own and lists the recursado line; t
   assert.match(css, /@media \(max-width: 47\.99rem\)[\s\S]*\.rm-sbar \{[^}]*flex-wrap: nowrap/)
   assert.match(css, /scroll-padding-bottom/)
 })
+
+test('the open request step says the deadline itself and the page shows no second «not sent» box', () => {
+  const steps = enablementSteps({ payment: { status: 'al_dia', reasons: [] }, gates: { is_foreign: false, migration_regularizado: null }, request: null, windowEnds: '20/12/2026' }).steps
+  const request = steps.find((step) => step.key === 'request')
+  assert.equal(request.text, 'Elige tu grupo, revisa el resumen y envía tu solicitud. Tienes tiempo hasta el 20/12/2026.')
+  const page = readFileSync(new URL('../src/pages/student/StudentReenrollmentPage.tsx', import.meta.url), 'utf8')
+  assert.match(page, /!request && !gateLocked && !window\?\.is_open && <NextActionPanel/)
+})

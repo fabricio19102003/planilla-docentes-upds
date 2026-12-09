@@ -77,7 +77,7 @@ def test_the_receipt_lists_cuotas_recursado_total_status_and_notes():
     assert result["total"] == "9.200 Bs"
     assert result["status"] == "Pendiente"
     assert result["sent_on"] == "09/12/2026 21:30"
-    assert result["notes"] == ["Montos informativos", "se paga en caja"]
+    assert result["notes"] == ["Montos informativos", "Cuotas: pagos.upds.edu.bo", "Recursado: en caja"]
     assert result["limit_note"] is None
 
 
@@ -113,7 +113,7 @@ def test_the_student_downloads_the_pdf_of_their_own_request(client, db_session, 
     text = _text(response.content)
     for expected in ("UPDS COBIJA", "Rematrícula I/2027", world["failing"].full_name, "FAIL-PDF", "Semestre 3",
                      "N-01", "Cuotas × 1.650 Bs", "8.250 Bs", "Recursado: Inglés Técnico I", "1.200 Bs",
-                     "9.450 Bs", "Pendiente", "Montos informativos", "se paga en caja"):
+                     "9.450 Bs", "Pendiente", "Montos informativos", "Cuotas: pagos.upds.edu.bo", "Recursado: en caja"):
         assert expected in text, expected
     assert db_session.query(ActivityLog).filter_by(action="download_reenrollment_receipt").count() == 1
 

@@ -221,7 +221,9 @@ function ReenrollmentContent({ view }: { view: StudentReenrollment }) {
     submit.mutate(payload, { onSuccess: () => setSent(kind) })
   }
   const submissions = useStudentMigrationSubmissions(gates.is_foreign)
-  const enablement = enablementSteps(view, submissions.data?.items, t)
+  const enablement = enablementSteps(
+    { ...view, windowEnds: window?.is_open ? formatDateInBolivia(window.ends_on) : undefined }, submissions.data?.items, t,
+  )
   const gateLocked = gatesLockRequest(enablement, { window, request })
   const requestStep = enablement.steps.at(-1)
   const done = request?.status === 'realizada'
@@ -241,8 +243,8 @@ function ReenrollmentContent({ view }: { view: StudentReenrollment }) {
       )}
       {window && !done && <EnablementTracker enablement={enablement} payment={payment} />}
       {!window && gates.is_foreign && !done && <MigrationSubmissionCard />}
-      {/* While a step is missing the tracker says what to do; the panel would repeat it. */}
-      {!request && !gateLocked && <NextActionPanel {...panel} request={null} />}
+      {/* While the window is open the tracker's request step says what to do and until when; the panel would repeat it. */}
+      {!request && !gateLocked && !window?.is_open && <NextActionPanel {...panel} request={null} />}
       {request && <ReceiptDownload />}
       <CancelRequest view={view} />
       {eligibility.target_semester === null

@@ -251,7 +251,7 @@ test('Home hero: every step done and the window open means «Elige tu grupo» wi
 
 test('Home hero: a sent request shows its status and can be edited while the window is open', () => {
   const view = hero({ request: { status: 'pendiente' } })
-  assert.match(plain(view.lead), /pendiente/)
+  assert.match(plain(view.lead), /en revisión/)
   assert.match(plain(view.lead), /20\/12\/2026/)
   assert.equal(view.cta.label, 'Ver o editar mi solicitud')
   assert.equal(hero({ window: CLOSED, request: { status: 'pendiente' } }).cta.label, 'Ver mi rematrícula')

@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import { DisplayFigure, Eyebrow, InfoTip, Sheet } from '@/components/student'
 import { useStudentT } from '@/i18n/student/useStudentLanguage'
 import { formatBs, type Eligibility } from '@/lib/reenrollmentState'
+import { scholarshipName } from '@/components/student/student-labels'
 import { semesterEstimate } from './reenrollment-view'
 
 interface SummarySheetProps {
@@ -27,7 +28,7 @@ export function SummarySheet({ limitNote, children, eligibility }: SummarySheetP
       <h2 className="rm-summary-title">{estimate.title}</h2>
       <p className="rm-scholarship">
         {estimate.scholarship}
-        <InfoTip label={t('sum.feesTip')} content={t('sum.feesTipText', { label: scholarship.label, total: formatBs(scholarship.total) })} />
+        <InfoTip label={t('sum.feesTip')} content={t('sum.feesTipText', { label: scholarship.category ? scholarshipName(scholarship.category, t) : scholarship.label, total: formatBs(scholarship.total) })} />
       </p>
       <ul className="rm-lines">
         {estimate.lines.map((line) => (

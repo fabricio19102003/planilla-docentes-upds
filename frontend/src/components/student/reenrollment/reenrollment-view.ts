@@ -4,7 +4,7 @@ import { plural, tEs, type MessageKey, type Translate } from '../../../i18n/stud
 import { formatBs, formatImportTime, type GroupBlock, type GroupOption, type ObservationReason, type PaymentSummary, type RequestItem } from '../../../lib/reenrollmentState.ts'
 import { shiftLabel, type GroupChoices } from '../../../lib/studentPortalState.ts'
 import { requestStatusView, type RequestStatus } from '../status.ts'
-import { blockLine, itemGroupText, itemScheduleText, shiftTurno, weekdayName } from '../student-labels.ts'
+import { blockLine, itemGroupText, itemScheduleText, scholarshipName, shiftTurno, weekdayName } from '../student-labels.ts'
 
 export type { RequestStatus } from '../status.ts'
 
@@ -288,6 +288,8 @@ export interface EnablementView {
   payment?: { status: string; reasons: string[] }
   gates?: { is_foreign: boolean; migration_regularizado: boolean | null }
   request: { status: RequestStatus; observation_label?: string | null; observation_message?: string | null } | null
+  /** Last day of the open window, already formatted; the open request step says it. */
+  windowEnds?: string
 }
 
 export interface SubmissionLike {
@@ -335,7 +337,10 @@ export function enablementSteps(view: EnablementView, submissions: SubmissionLik
     request = { ...base, state: 'current', tone: 'bad', status: t('enab.req.observed'), text: message ? t('enab.req.observedText', { label, message }) : label }
   } else if (view.request?.status === 'realizada') request = { ...base, state: 'done', status: t('enab.req.done'), text: t('enab.req.doneText') }
   else if (live) request = { ...base, state: 'done', status: t('enab.req.sent'), text: t('enab.req.sentText') }
-  else if (unlocked) request = { ...base, state: 'current', status: t('enab.req.available'), text: t('enab.req.availableText') }
+  else if (unlocked) {
+    const until = view.windowEnds ? t('next.notSent.until', { date: view.windowEnds }) : ''
+    request = { ...base, state: 'current', status: t('enab.req.available'), text: `${t('enab.req.availableText')}${until}` }
+  }
   else {
     request = {
       ...base, state: 'locked', status: t('enab.req.locked'),
@@ -399,7 +404,7 @@ export interface SemesterEstimate {
 }
 
 interface EstimateSource extends ChargeSource {
-  scholarship: { label: string; cuota: number; cuotas: number; total: number }
+  scholarship: { label: string; cuota: number; cuotas: number; total: number; category?: 'fundador' | 'desafio' | 'sin_beca' }
 }
 
 /** «Costo estimado del semestre»: the cuotas by the estimated scholarship plus the charged recursado. Informative only. */
@@ -413,7 +418,7 @@ export function semesterEstimate(eligibility: EstimateSource, t: Translate = tEs
   if (charge) lines.push({ key: 'recursado', label: t('money.estimate.recursado', { text: charge.text }), amount: formatBs(charge.total), channel: t('money.channel.recursado') })
   return {
     title: t('sum.title'),
-    scholarship: t('money.estimate.scholarship', { label: scholarship.label }),
+    scholarship: t('money.estimate.scholarship', { label: scholarship.category ? scholarshipName(scholarship.category, t) : scholarship.label }),
     lines,
     total: scholarship.total + (charge?.total ?? 0),
     totalLabel: t('sum.totalDue'),
