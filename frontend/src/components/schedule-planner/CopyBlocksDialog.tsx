@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Dialog, DialogDescription, DialogHeader, DialogPanel, DialogPopup, DialogTitle } from '@/components/ui/dialog'
 import { Label } from '@/components/ui/label'
+import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from '@/components/ui/select'
 import {
   buildCopyEntries,
   copyAvailability,
@@ -28,7 +29,7 @@ import type { CopyEntry, CopyMode, CopyResolution } from '@/lib/schedulePlannerB
 import { SCHEDULE_WEEKDAYS } from '@/lib/schedulePlannerState'
 import { cn } from '@/lib/utils'
 
-import { contextOf, SELECT_CLASS } from './plannerUi'
+import { contextOf } from './plannerUi'
 import type { PlannerData } from './plannerUi'
 import type { BulkActions } from './useBulkActions'
 
@@ -102,6 +103,7 @@ function CopyBody({ data, blockIds, mode, actions, onMoveInstead, onDone, onClos
   const pickingDays = mode === 'days' || target === 'other'
   const ready = !explain && (target === 'same' || (groupId !== null && groupAvailability[groupId]?.canCopy))
   const needsRoom = pickingDays && single !== null && classroomId === null
+  const roomItems = data.classrooms.map((room) => ({ value: String(room.id), label: `${room.code}${room.id === single?.classroom_id ? ' (la del bloque)' : ''}` }))
   const { assignmentsByBlock, referenceDate, groups, classrooms } = data
   const entries = useMemo(() => {
     if (!ready || needsRoom) return []
@@ -239,10 +241,12 @@ function CopyBody({ data, blockIds, mode, actions, onMoveInstead, onDone, onClos
               {pickingDays && single && (
                 <div>
                   <Label htmlFor="copy-classroom">Aula de las copias</Label>
-                  <select id="copy-classroom" value={classroomId ?? ''} onChange={(event) => setPickedRoom(Number(event.target.value))} className={`mt-1 ${SELECT_CLASS}`}>
-                    {classroomId === null && <option value="" disabled>Elegí un aula libre</option>}
-                    {data.classrooms.map((room) => <option key={room.id} value={room.id}>{room.code}{room.id === single.classroom_id ? ' (la del bloque)' : ''}</option>)}
-                  </select>
+                  <Select value={classroomId === null ? null : String(classroomId)} items={roomItems} onValueChange={(value) => { if (value) setPickedRoom(Number(value)) }}>
+                    <SelectTrigger id="copy-classroom" className="mt-1"><SelectValue placeholder="Elegí un aula libre" /></SelectTrigger>
+                    <SelectPopup>
+                      {roomItems.map((item) => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}
+                    </SelectPopup>
+                  </Select>
                 </div>
               )}
               {hasTeacher && (

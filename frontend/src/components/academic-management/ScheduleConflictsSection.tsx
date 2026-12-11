@@ -10,12 +10,13 @@ import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Select, SelectGroup, SelectGroupLabel, SelectItem, SelectPopup, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { getTodayInBolivia } from '@/lib/boliviaDates'
 import { clashDescription, clashLabel, filterFreeSlots, weekdayLabel } from '@/lib/scheduleConflictsState'
 import { apiErrorText } from '@/lib/teacherChangeState'
 
-const selectClass = 'h-10 w-full rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50'
+const SOURCE_ITEMS = [{ value: 'current', label: 'Vigente' }, { value: 'draft', label: 'Borrador' }]
 
 function Summary({ report }: { report: ScheduleConflictsReport }) {
   const items = [
@@ -77,15 +78,29 @@ function FreeSlots({ report }: { report: ScheduleConflictsReport }) {
   }, [report])
   const rooms = useMemo(() => [...new Set(report.free_slots.rooms.map((item) => item.classroom_code ?? ''))], [report])
   const slots = filterFreeSlots(report.free_slots, selection)
+  const targetItems = [
+    { value: null, label: 'Seleccione un grupo o un aula' },
+    ...groups.map(([value, label]) => ({ value, label })),
+    ...rooms.map((code) => ({ value: `room:${code}`, label: code })),
+  ]
   return (
     <div className="flex flex-col gap-3">
       <div className="flex max-w-sm flex-col gap-1.5">
         <Label htmlFor="free-slots-target">Grupo o aula</Label>
-        <select id="free-slots-target" className={selectClass} value={selection} onChange={(event) => setSelection(event.target.value)}>
-          <option value="">Seleccione un grupo o un aula</option>
-          <optgroup label="Grupos">{groups.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</optgroup>
-          <optgroup label="Aulas">{rooms.map((code) => <option key={code} value={`room:${code}`}>{code}</option>)}</optgroup>
-        </select>
+        <Select value={selection || null} items={targetItems} onValueChange={(value) => setSelection(value ?? '')}>
+          <SelectTrigger id="free-slots-target"><SelectValue placeholder="Seleccione un grupo o un aula" /></SelectTrigger>
+          <SelectPopup>
+            <SelectItem value={null}>Seleccione un grupo o un aula</SelectItem>
+            <SelectGroup>
+              <SelectGroupLabel>Grupos</SelectGroupLabel>
+              {groups.map(([value, label]) => <SelectItem key={value} value={value}>{label}</SelectItem>)}
+            </SelectGroup>
+            <SelectGroup>
+              <SelectGroupLabel>Aulas</SelectGroupLabel>
+              {rooms.map((code) => <SelectItem key={code} value={`room:${code}`}>{code}</SelectItem>)}
+            </SelectGroup>
+          </SelectPopup>
+        </Select>
       </div>
       {report.summary.blocks_without_room > 0 && selection.startsWith('room:') && (
         <p className="text-sm text-warning-foreground">
@@ -120,6 +135,7 @@ export function ScheduleConflictsSection() {
   const drafts = useScheduleDrafts()
   const report = useScheduleConflicts({ period, source, draftId, date, threshold })
   const periodDrafts = (drafts.data ?? []).filter((item) => item.academic_period === period && item.status !== 'archived')
+  const draftItems = [{ value: null, label: 'Seleccione un borrador' }, ...periodDrafts.map((item) => ({ value: String(item.id), label: item.name }))]
   const data = report.data
 
   return (
@@ -140,18 +156,22 @@ export function ScheduleConflictsSection() {
         </div>
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="conflicts-source">Fuente</Label>
-          <select id="conflicts-source" className={selectClass} value={source} onChange={(event) => setSource(event.target.value as 'current' | 'draft')}>
-            <option value="current">Vigente</option>
-            <option value="draft">Borrador</option>
-          </select>
+          <Select value={source} items={SOURCE_ITEMS} onValueChange={(value) => setSource((value ?? 'current') as 'current' | 'draft')}>
+            <SelectTrigger id="conflicts-source"><SelectValue /></SelectTrigger>
+            <SelectPopup>
+              {SOURCE_ITEMS.map((item) => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}
+            </SelectPopup>
+          </Select>
         </div>
         {source === 'draft' && (
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="conflicts-draft">Borrador</Label>
-            <select id="conflicts-draft" className={selectClass} value={draftId ?? ''} onChange={(event) => setDraftId(Number(event.target.value) || null)}>
-              <option value="">Seleccione un borrador</option>
-              {periodDrafts.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-            </select>
+            <Select value={draftId ? String(draftId) : null} items={draftItems} onValueChange={(value) => setDraftId(Number(value) || null)}>
+              <SelectTrigger id="conflicts-draft"><SelectValue /></SelectTrigger>
+              <SelectPopup>
+                {draftItems.map((item) => <SelectItem key={item.value ?? 'none'} value={item.value}>{item.label}</SelectItem>)}
+              </SelectPopup>
+            </Select>
           </div>
         )}
         <div className="flex flex-col gap-1.5">

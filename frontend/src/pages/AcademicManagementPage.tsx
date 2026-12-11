@@ -31,6 +31,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Dialog, DialogDescription, DialogHeader, DialogPanel, DialogPopup, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { SchedulesSection } from '@/components/academic-management/SchedulesSection'
 import { TeacherChangeSection } from '@/components/academic-management/TeacherChangeSection'
@@ -133,6 +134,13 @@ function CatalogSection<T extends AcademicCatalogBase>({
   const submit = async (event: FormEvent) => {
     event.preventDefault()
     setError(null)
+    // A Base UI select is not a native required field, so an empty required select is checked here.
+    const missing = fields.filter((field) => field.type === 'select'
+      && (typeof field.required === 'function' ? field.required(form) : field.required) && !form[field.name])
+    if (missing.length) {
+      setError(`Seleccione ${missing.map((field) => field.label.toLowerCase()).join(', ')} antes de guardar.`)
+      return
+    }
     try {
       await save.mutateAsync({ id: editing?.id, payload: toPayload(form) })
       setOpen(false)
@@ -237,18 +245,18 @@ function CatalogSection<T extends AcademicCatalogBase>({
                   <div key={field.name} className="flex flex-col gap-1.5">
                     <Label htmlFor={id}>{field.label}{required ? ' *' : ''}</Label>
                     {field.type === 'select' ? (
-                      <select
-                        id={id}
-                        value={form[field.name] ?? ''}
-                        required={required}
-                        aria-invalid={Boolean(error)}
-                        aria-describedby={error ? errorId : undefined}
-                        onChange={(event) => setForm((current) => ({ ...current, [field.name]: event.target.value }))}
-                        className="h-10 rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      <Select
+                        value={form[field.name] || null}
+                        items={field.options ?? []}
+                        onValueChange={(value) => setForm((current) => ({ ...current, [field.name]: value ?? '' }))}
                       >
-                        <option value="">Seleccione una opción</option>
-                        {field.options?.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-                      </select>
+                        <SelectTrigger id={id} aria-invalid={Boolean(error)} aria-describedby={error ? errorId : undefined}>
+                          <SelectValue placeholder="Seleccione una opción" />
+                        </SelectTrigger>
+                        <SelectPopup>
+                          {field.options?.map((option) => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}
+                        </SelectPopup>
+                      </Select>
                     ) : (
                       <Input
                         id={id}
@@ -299,6 +307,11 @@ function AvailabilitySection() {
   const [error, setError] = useState<string | null>(null)
   const canSubmit = Boolean(teacherCi && academicPeriod && form.start_time && form.end_time)
   const teacherPages = Math.max(1, Math.ceil((teachers.data?.total ?? 0) / TEACHER_SEARCH_PAGE_SIZE))
+  const teacherItems: Option[] = [
+    // Keep the chosen teacher listed while a new search page does not include them.
+    ...(teacherCi && !teachers.data?.items.some((teacher) => teacher.ci === teacherCi) ? [{ value: teacherCi, label: selectedTeacherLabel || teacherCi }] : []),
+    ...(teachers.data?.items.map((teacher) => ({ value: teacher.ci, label: `${teacher.full_name} — ${teacher.ci}` })) ?? []),
+  ]
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -345,22 +358,22 @@ function AvailabilitySection() {
           {teachers.isError && <div role="alert" className="flex items-center justify-between gap-2 rounded-md border border-destructive/32 bg-destructive/4 p-2 text-sm text-destructive-foreground"><span>No se pudieron cargar los docentes.</span><Button type="button" size="sm" variant="outline" onClick={() => void teachers.refetch()}>Reintentar</Button></div>}
           {!teachers.isFetching && !teachers.isError && teachers.data?.items.length === 0 && <p role="status" className="text-sm text-muted-foreground">No se encontraron docentes para esta búsqueda.</p>}
           <Label htmlFor="availability-teacher">Docente *</Label>
-          <select
-            id="availability-teacher"
-            required
-            value={teacherCi}
+          <Select
+            value={teacherCi || null}
+            items={teacherItems}
             disabled={teachers.isFetching || teachers.isError}
-            onChange={(event) => {
-              const teacher = teachers.data?.items.find((item) => item.ci === event.target.value)
-              setTeacherCi(event.target.value)
+            onValueChange={(value) => {
+              const ci = value ?? ''
+              const teacher = teachers.data?.items.find((item) => item.ci === ci)
+              setTeacherCi(ci)
               setSelectedTeacherLabel(teacher ? `${teacher.full_name} — ${teacher.ci}` : selectedTeacherLabel)
             }}
-            className="h-10 rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
-            <option value="">Seleccione un docente</option>
-            {teacherCi && !teachers.data?.items.some((teacher) => teacher.ci === teacherCi) && <option value={teacherCi}>{selectedTeacherLabel || teacherCi}</option>}
-            {teachers.data?.items.map((teacher) => <option key={teacher.ci} value={teacher.ci}>{teacher.full_name} — {teacher.ci}</option>)}
-          </select>
+            <SelectTrigger id="availability-teacher"><SelectValue placeholder="Seleccione un docente" /></SelectTrigger>
+            <SelectPopup>
+              {teacherItems.map((item) => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}
+            </SelectPopup>
+          </Select>
           {!teachers.isError && (teachers.data?.total ?? 0) > TEACHER_SEARCH_PAGE_SIZE && (
             <div className="flex items-center justify-between gap-2" aria-label="Paginación de docentes">
               <Button type="button" size="sm" variant="outline" disabled={teacherPage <= 1 || teachers.isFetching} onClick={() => setTeacherPage((page) => page - 1)}>Anterior</Button>
@@ -371,9 +384,12 @@ function AvailabilitySection() {
         </div>
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="availability-weekday">Día *</Label>
-          <select id="availability-weekday" required value={form.weekday} onChange={(event) => setForm((current) => ({ ...current, weekday: event.target.value }))} className="h-10 rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-            {weekdays.map((day) => <option key={day.value} value={day.value}>{day.label}</option>)}
-          </select>
+          <Select value={form.weekday} items={weekdays} onValueChange={(value) => setForm((current) => ({ ...current, weekday: value ?? current.weekday }))}>
+            <SelectTrigger id="availability-weekday"><SelectValue /></SelectTrigger>
+            <SelectPopup>
+              {weekdays.map((day) => <SelectItem key={day.value} value={day.value}>{day.label}</SelectItem>)}
+            </SelectPopup>
+          </Select>
         </div>
         <div className="grid grid-cols-2 gap-3">
           <div className="flex flex-col gap-1.5"><Label htmlFor="availability-start">Hora de inicio *</Label><Input id="availability-start" type="time" required value={form.start_time} aria-invalid={Boolean(error)} aria-describedby={error ? 'availability-error' : undefined} onChange={(event) => setForm((current) => ({ ...current, start_time: event.target.value }))} /></div>

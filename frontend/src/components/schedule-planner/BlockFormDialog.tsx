@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogDescription, DialogHeader, DialogPanel, DialogPopup, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { plannerErrorMessage } from '@/lib/schedulePlannerBulk'
 import {
   addMinutes,
@@ -21,8 +22,9 @@ import {
 } from '@/lib/schedulePlannerState'
 import type { ScheduleBlockForm } from '@/lib/schedulePlannerState'
 
-import { SELECT_CLASS } from './plannerUi'
 import type { PlannerData } from './plannerUi'
+
+const ACTIVITY_ITEMS = [{ value: 'theory', label: 'Teoría' }, { value: 'practice', label: 'Práctica' }]
 
 interface BlockFormDialogProps {
   open: boolean
@@ -58,11 +60,25 @@ function BlockFormBody({ data, editingBlock, initialForm, onClose }: Omit<BlockF
       ? legacyPaidHours(blockForm.start_time, blockForm.end_time)
       : defaultAcademicHours(blockForm.start_time, blockForm.end_time, academicHourMinutes)
 
+  const offeringItems = data.offerings.map((item) => ({ value: String(item.id), label: `${item.subject.code} · ${item.subject.name}` }))
+  const groupItems = data.groups.map((item) => ({ value: String(item.id), label: `${item.code} · Semestre ${item.semester}` }))
+  const classroomItems = data.classrooms.map((item) => ({ value: String(item.id), label: `${item.code} · Cap. ${item.capacity ?? 'No aplica'}` }))
+
   const submit = async (event: FormEvent) => {
     event.preventDefault()
     setError(null)
     if (blockFormError) {
       setError(blockFormError)
+      return
+    }
+    // A Base UI select is not a native required field, so the empty ones are caught here.
+    const missing = [
+      !blockForm.offering_id && 'la oferta académica',
+      !blockForm.group_id && 'el grupo',
+      !blockForm.classroom_id && 'el aula',
+    ].filter(Boolean)
+    if (missing.length) {
+      setError(`Elegí ${missing.join(', ')} antes de guardar.`)
       return
     }
     try {
@@ -76,11 +92,11 @@ function BlockFormBody({ data, editingBlock, initialForm, onClose }: Omit<BlockF
       <DialogHeader><DialogTitle>{editingBlock ? 'Editar bloque' : 'Agregar bloque'}</DialogTitle><DialogDescription>Cualquier horario entre 06:00 y 23:30 en pasos de 5 minutos (de 15 minutos a 6 horas).</DialogDescription></DialogHeader>
       <DialogPanel>
         <form onSubmit={submit} className="grid gap-4 sm:grid-cols-2">
-          <div className="sm:col-span-2"><Label htmlFor="block-offering">Oferta académica</Label><select id="block-offering" required value={blockForm.offering_id} onChange={(event) => setBlockForm((value) => ({ ...value, offering_id: event.target.value }))} className={`mt-1 ${SELECT_CLASS}`}><option value="">Elegí…</option>{data.offerings.map((item) => <option key={item.id} value={item.id}>{item.subject.code} · {item.subject.name}</option>)}</select></div>
-          <div><Label htmlFor="block-group">Grupo</Label><select id="block-group" required value={blockForm.group_id} onChange={(event) => setBlockForm((value) => ({ ...value, group_id: event.target.value }))} className={`mt-1 ${SELECT_CLASS}`}><option value="">Elegí…</option>{data.groups.map((item) => <option key={item.id} value={item.id}>{item.code} · Semestre {item.semester}</option>)}</select></div>
-          <div><Label htmlFor="block-classroom">Aula</Label><select id="block-classroom" required value={blockForm.classroom_id} onChange={(event) => setBlockForm((value) => ({ ...value, classroom_id: event.target.value }))} className={`mt-1 ${SELECT_CLASS}`}><option value="">Elegí…</option>{data.classrooms.map((item) => <option key={item.id} value={item.id}>{item.code} · Cap. {item.capacity ?? 'No aplica'}</option>)}</select></div>
-          <div><Label htmlFor="block-activity">Actividad</Label><select id="block-activity" value={blockForm.activity_type} onChange={(event) => setBlockForm((value) => ({ ...value, activity_type: event.target.value as ScheduleActivityType }))} className={`mt-1 ${SELECT_CLASS}`}><option value="theory">Teoría</option><option value="practice">Práctica</option></select></div>
-          <div><Label htmlFor="block-day">Día</Label><select id="block-day" value={blockForm.weekday} onChange={(event) => setBlockForm((value) => ({ ...value, weekday: event.target.value as ScheduleWeekday }))} className={`mt-1 ${SELECT_CLASS}`}>{SCHEDULE_WEEKDAYS.map((day) => <option key={day.value} value={day.value}>{day.label}</option>)}</select></div>
+          <div className="sm:col-span-2"><Label htmlFor="block-offering">Oferta académica</Label><Select value={blockForm.offering_id || null} items={offeringItems} onValueChange={(selected) => setBlockForm((value) => ({ ...value, offering_id: selected ?? '' }))}><SelectTrigger id="block-offering" className="mt-1"><SelectValue placeholder="Elegí…" /></SelectTrigger><SelectPopup>{offeringItems.map((item) => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}</SelectPopup></Select></div>
+          <div><Label htmlFor="block-group">Grupo</Label><Select value={blockForm.group_id || null} items={groupItems} onValueChange={(selected) => setBlockForm((value) => ({ ...value, group_id: selected ?? '' }))}><SelectTrigger id="block-group" className="mt-1"><SelectValue placeholder="Elegí…" /></SelectTrigger><SelectPopup>{groupItems.map((item) => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}</SelectPopup></Select></div>
+          <div><Label htmlFor="block-classroom">Aula</Label><Select value={blockForm.classroom_id || null} items={classroomItems} onValueChange={(selected) => setBlockForm((value) => ({ ...value, classroom_id: selected ?? '' }))}><SelectTrigger id="block-classroom" className="mt-1"><SelectValue placeholder="Elegí…" /></SelectTrigger><SelectPopup>{classroomItems.map((item) => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}</SelectPopup></Select></div>
+          <div><Label htmlFor="block-activity">Actividad</Label><Select value={blockForm.activity_type} items={ACTIVITY_ITEMS} onValueChange={(selected) => setBlockForm((value) => ({ ...value, activity_type: (selected ?? 'theory') as ScheduleActivityType }))}><SelectTrigger id="block-activity" className="mt-1"><SelectValue /></SelectTrigger><SelectPopup>{ACTIVITY_ITEMS.map((item) => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}</SelectPopup></Select></div>
+          <div><Label htmlFor="block-day">Día</Label><Select value={blockForm.weekday} items={SCHEDULE_WEEKDAYS} onValueChange={(selected) => setBlockForm((value) => ({ ...value, weekday: (selected ?? value.weekday) as ScheduleWeekday }))}><SelectTrigger id="block-day" className="mt-1"><SelectValue /></SelectTrigger><SelectPopup>{SCHEDULE_WEEKDAYS.map((day) => <SelectItem key={day.value} value={day.value}>{day.label}</SelectItem>)}</SelectPopup></Select></div>
           <div><Label htmlFor="block-start">Inicio</Label><Input id="block-start" type="time" step={300} min="06:00" max="23:30" required value={blockForm.start_time} onChange={(event) => setBlockForm((value) => ({ ...value, start_time: event.target.value }))} className="mt-1" /></div>
           <div><Label htmlFor="block-end">Fin</Label><Input id="block-end" type="time" step={300} min="06:00" max="23:30" required value={blockForm.end_time} aria-invalid={Boolean(blockFormError)} aria-describedby="block-time-help" onChange={(event) => setBlockForm((value) => ({ ...value, end_time: event.target.value }))} className="mt-1" /></div>
           <div className="sm:col-span-2 flex flex-wrap items-center gap-2" role="group" aria-label="Duración rápida">

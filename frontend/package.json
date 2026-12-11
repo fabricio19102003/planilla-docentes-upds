@@ -41,6 +41,8 @@
     "test:user-credentials": "node --experimental-strip-types --test scripts/check-user-credentials.mjs",
     "test:coss-foundation": "node --test scripts/check-coss-foundation.mjs",
     "test:animated-select": "node --test scripts/check-animated-select.mjs",
+    "test:no-native-select": "node --test scripts/check-no-native-select.mjs",
+    "test:animated-select": "node --test scripts/check-animated-select.mjs",
     "test:chat-ui": "node --experimental-strip-types --test scripts/check-chat-ui.mjs",
     "test:ui-shared": "node --test scripts/check-ui-shared.mjs",
     "test:ui-cierre": "node --experimental-strip-types --test scripts/check-ui-cierre.mjs",

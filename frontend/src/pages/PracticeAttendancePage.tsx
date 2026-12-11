@@ -98,27 +98,29 @@ function formatFullDate(dateStr: string): string {
   return `${dayName} ${day} de ${monthName} de ${year}`
 }
 
+// The trigger carries its own dark background; repeat the chip background under `dark:` so the status tint survives.
+const darkTinted = (chip: string) => chip.replace(/(^|\s)(bg-\S+)/, '$1$2 dark:$2')
+
 function StatusSelect({ entry, disabled, onChange }: {
   entry: PracticeAttendanceEntry
   disabled: boolean
   onChange: (status: string) => void
 }) {
   const cfg = STATUS_CONFIG[entry.status] ?? STATUS_CONFIG.absent
+  const items = Object.entries(STATUS_CONFIG).map(([value, sc]) => ({ value, label: sc.label }))
   return (
-    <select
-      aria-label={`Estado de ${entry.teacher_name ?? entry.teacher_ci}`}
-      className={cn(
-        'h-7 cursor-pointer rounded-full border border-transparent px-3 text-xs font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default disabled:opacity-64',
-        TONE_CHIP[cfg.tone],
-      )}
-      value={entry.status}
-      onChange={(e) => onChange(e.target.value)}
-      disabled={disabled}
-    >
-      {Object.entries(STATUS_CONFIG).map(([value, sc]) => (
-        <option key={value} value={value}>{sc.label}</option>
-      ))}
-    </select>
+    <Select value={entry.status} items={items} onValueChange={(value) => { if (value) onChange(value) }} disabled={disabled}>
+      <SelectTrigger
+        size="sm"
+        aria-label={`Estado de ${entry.teacher_name ?? entry.teacher_ci}`}
+        className={cn('min-h-7 w-auto min-w-0 cursor-pointer rounded-full border-transparent text-xs font-semibold shadow-none sm:min-h-7', darkTinted(TONE_CHIP[cfg.tone]))}
+      >
+        <SelectValue />
+      </SelectTrigger>
+      <SelectPopup>
+        {items.map((item) => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}
+      </SelectPopup>
+    </Select>
   )
 }
 

@@ -14,6 +14,7 @@ import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import {
   LEGACY_ENROLLMENT_STATUSES,
@@ -24,7 +25,13 @@ import {
 import type { TemporaryCredential } from '@/lib/reenrollmentState'
 import { apiErrorMessage } from '@/lib/userCredentials'
 
-const selectClass = 'h-9 w-full rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
+const ALL = 'all'
+const STATUS_ITEMS = [{ value: ALL, label: 'Todos' }, ...LEGACY_ENROLLMENT_STATUSES.map((status) => ({ value: status, label: status }))]
+const NATIONALITY_ITEMS: { value: NationalityFilter; label: string }[] = [
+  { value: 'all', label: 'Todas' },
+  { value: 'national', label: 'Bolivianos' },
+  { value: 'foreign', label: 'Extranjeros' },
+]
 
 export function StudentsPage() {
   const [filters, setFilters] = useState<StudentFilters>({ search: '', status: '', nationality: 'all', page: 1 })
@@ -77,18 +84,21 @@ export function StudentsPage() {
         </div>
         <div>
           <Label htmlFor="students-status">Estado de inscripción</Label>
-          <select id="students-status" className={selectClass} value={filters.status} onChange={(event) => update({ status: event.target.value })}>
-            <option value="">Todos</option>
-            {LEGACY_ENROLLMENT_STATUSES.map((status) => <option key={status} value={status}>{status}</option>)}
-          </select>
+          <Select value={filters.status || ALL} items={STATUS_ITEMS} onValueChange={(value) => update({ status: !value || value === ALL ? '' : value })}>
+            <SelectTrigger id="students-status"><SelectValue /></SelectTrigger>
+            <SelectPopup>
+              {STATUS_ITEMS.map((item) => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}
+            </SelectPopup>
+          </Select>
         </div>
         <div>
           <Label htmlFor="students-nationality">Nacionalidad</Label>
-          <select id="students-nationality" className={selectClass} value={filters.nationality} onChange={(event) => update({ nationality: event.target.value as NationalityFilter })}>
-            <option value="all">Todas</option>
-            <option value="national">Bolivianos</option>
-            <option value="foreign">Extranjeros</option>
-          </select>
+          <Select value={filters.nationality} items={NATIONALITY_ITEMS} onValueChange={(value) => update({ nationality: (value ?? 'all') as NationalityFilter })}>
+            <SelectTrigger id="students-nationality"><SelectValue /></SelectTrigger>
+            <SelectPopup>
+              {NATIONALITY_ITEMS.map((item) => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}
+            </SelectPopup>
+          </Select>
         </div>
       </div>
 

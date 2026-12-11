@@ -6,9 +6,8 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Dialog, DialogDescription, DialogFooter, DialogHeader, DialogPanel, DialogPopup, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { slotFormProblem, slotPayload, type SlotForm, type SlotPayload } from '@/lib/curriculumEditing'
-
-const selectClass = 'h-9 w-full rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
 
 /** Add or edit one curriculum subject; `initial` null closes the dialog. */
 export function SlotDialog({ initial, title, totalSemesters, pending, error, onSave, onClose }: {
@@ -32,6 +31,7 @@ function SlotFormBody({ initial, title, totalSemesters, pending, error, onSave, 
   const [form, setForm] = useState(initial)
   const set = (patch: Partial<SlotForm>) => setForm((current) => ({ ...current, ...patch }))
   const problem = slotFormProblem(form)
+  const semesterItems = Array.from({ length: totalSemesters }, (_, i) => ({ value: String(i + 1), label: String(i + 1) }))
   const number = (id: string, label: string, field: 'theory_hours' | 'practice_hours' | 'credits') => (
     <div>
       <Label htmlFor={id}>{label}</Label>
@@ -52,9 +52,12 @@ function SlotFormBody({ initial, title, totalSemesters, pending, error, onSave, 
           </div>
           <div>
             <Label htmlFor="slot-semester">Semestre</Label>
-            <select id="slot-semester" className={selectClass} value={form.semester} onChange={(event) => set({ semester: event.target.value })}>
-              {Array.from({ length: totalSemesters }, (_, i) => <option key={i + 1} value={String(i + 1)}>{i + 1}</option>)}
-            </select>
+            <Select value={form.semester || null} items={semesterItems} onValueChange={(value) => set({ semester: value ?? '' })}>
+              <SelectTrigger id="slot-semester"><SelectValue /></SelectTrigger>
+              <SelectPopup>
+                {semesterItems.map((item) => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}
+              </SelectPopup>
+            </Select>
           </div>
         </div>
         <label className="flex items-center gap-2 text-sm">

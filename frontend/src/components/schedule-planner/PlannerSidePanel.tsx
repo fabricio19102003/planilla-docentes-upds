@@ -8,13 +8,13 @@ import { TONE_TEXT } from '@/components/shared/tones'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { formatHours } from '@/lib/displayFormat'
 import { draftStatusTone, workloadSegments } from '@/lib/schedulePlannerView'
 import { cn } from '@/lib/utils'
 
 import { OfferingCard } from './OfferingCard'
-import { SELECT_CLASS } from './plannerUi'
 import { WorkloadBar } from './WorkloadBar'
 
 /** Left column: draft and reference date pickers, the activities to drag into the grid and the weekly load per teacher. */
@@ -47,14 +47,17 @@ export function PlannerSidePanel({
   onAddOffering: (offeringId: number, activityType: ScheduleActivityType) => void
   workload: { isLoading: boolean; isError: boolean; data: ScheduleWorkloadResponse | undefined }
 }) {
+  const draftItems = [{ value: null, label: 'Elegí un borrador' }, ...drafts.map((draft) => ({ value: String(draft.id), label: `${draft.name} · ${draft.academic_period}` }))]
   return (
     <aside className="flex flex-col gap-4">
       <div className="rounded-xl border bg-card p-4">
         <Label htmlFor="schedule-draft">Borrador activo</Label>
-        <select id="schedule-draft" value={draftId ?? ''} onChange={(event) => onSelectDraft(event.target.value ? Number(event.target.value) : null)} className={`mt-2 ${SELECT_CLASS}`}>
-          <option value="">Elegí un borrador</option>
-          {drafts.map((draft) => <option key={draft.id} value={draft.id}>{draft.name} · {draft.academic_period}</option>)}
-        </select>
+        <Select value={draftId === null ? null : String(draftId)} items={draftItems} onValueChange={(value) => onSelectDraft(value ? Number(value) : null)}>
+          <SelectTrigger id="schedule-draft" className="mt-2"><SelectValue /></SelectTrigger>
+          <SelectPopup>
+            {draftItems.map((item) => <SelectItem key={item.value ?? 'none'} value={item.value}>{item.label}</SelectItem>)}
+          </SelectPopup>
+        </Select>
         {selectedDraft && (
           <div className="mt-3 flex items-center justify-between gap-2">
             <StatusBadge tone={draftStatusTone(selectedDraft.status)}>

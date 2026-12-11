@@ -9,9 +9,6 @@ import type {
 } from '@/api/types'
 import type { PlannerContext, PreviewProblem, Slot } from '@/lib/schedulePlannerBulk'
 
-// One look for every native <select> in the planner, so the draft picker and the dialog fields match.
-export const SELECT_CLASS = 'h-10 w-full rounded-md border bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-info/32'
-
 // Height of one 30-minute drop cell (h-12); blocks are positioned against it.
 export const CELL_HEIGHT_PX = 48
 

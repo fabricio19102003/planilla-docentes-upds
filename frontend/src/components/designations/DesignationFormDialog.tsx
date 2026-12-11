@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogDescription, DialogFooter, DialogHeader, DialogPanel, DialogPopup, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { TEACHER_SEARCH_PAGE_SIZE } from '@/lib/academicManagementState'
 import {
   DAY_OPTIONS,
@@ -32,7 +33,9 @@ import {
 } from '@/lib/designationAdminState'
 import type { DesignationRoomItem } from '@/lib/designationRoomImport'
 
-const selectClass = 'h-9 w-full rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50'
+const DAY_ITEMS = DAY_OPTIONS.map((day) => ({ value: day.value, label: day.label }))
+const TYPE_ITEMS = [{ value: 'regular', label: 'Teoría' }, { value: 'practice', label: 'Práctica' }]
+const semesterLabel = (value: string) => value.charAt(0) + value.slice(1).toLowerCase()
 const GROUP_SUGGESTIONS = ['M-1', 'M-2', 'M-3', 'M-4', 'T-1', 'T-2', 'T-3', 'N-1', 'N-2', 'N-3', 'G.E.', 'EXTRA']
 
 function Section({ title, description, children }: { title: string; description?: string; children: React.ReactNode }) {
@@ -58,10 +61,12 @@ function SlotRow({ index, slot, canRemove, onChange, onRemove }: {
     <div className="grid grid-cols-2 items-end gap-2 sm:grid-cols-[1.3fr_1fr_1fr_auto_auto]">
       <div className="col-span-2 sm:col-span-1">
         <Label htmlFor={`slot-${index}-day`} className="text-xs">{label}: día</Label>
-        <select id={`slot-${index}-day`} className={selectClass} value={slot.dia} onChange={(event) => onChange({ ...slot, dia: event.target.value })}>
-          <option value="">Elegí un día</option>
-          {DAY_OPTIONS.map((day) => <option key={day.value} value={day.value}>{day.label}</option>)}
-        </select>
+        <Select value={slot.dia || null} items={DAY_ITEMS} onValueChange={(value) => onChange({ ...slot, dia: value ?? '' })}>
+          <SelectTrigger id={`slot-${index}-day`}><SelectValue placeholder="Elegí un día" /></SelectTrigger>
+          <SelectPopup>
+            {DAY_ITEMS.map((day) => <SelectItem key={day.value} value={day.value}>{day.label}</SelectItem>)}
+          </SelectPopup>
+        </Select>
       </div>
       <div>
         <Label htmlFor={`slot-${index}-start`} className="text-xs">Desde</Label>
@@ -107,6 +112,7 @@ export function DesignationFormDialog({ open, onOpenChange, item, initialForm, s
   const weekly = weeklyHours(form.slots)
   const monthlySuggestion = suggestedMonthlyHours(weekly)
   const semesterSuggestion = suggestedSemesterHours(Number(form.monthlyHours) || monthlySuggestion)
+  const semesterItems = [...new Set([...SEMESTER_OPTIONS, ...(form.semester ? [form.semester] : [])])].map((value) => ({ value, label: semesterLabel(value) }))
 
   const set = <K extends keyof DesignationForm>(key: K, value: DesignationForm[K]) => {
     setProblems(null)
@@ -209,12 +215,12 @@ export function DesignationFormDialog({ open, onOpenChange, item, initialForm, s
               <div className="grid gap-3 sm:grid-cols-3">
                 <div>
                   <Label htmlFor="designation-semester">Semestre</Label>
-                  <select id="designation-semester" className={selectClass} value={form.semester} onChange={(event) => set('semester', event.target.value)}>
-                    <option value="">Elegí</option>
-                    {[...new Set([...SEMESTER_OPTIONS, ...(form.semester ? [form.semester] : [])])].map((value) => (
-                      <option key={value} value={value}>{value.charAt(0) + value.slice(1).toLowerCase()}</option>
-                    ))}
-                  </select>
+                  <Select value={form.semester || null} items={semesterItems} onValueChange={(value) => set('semester', value ?? '')}>
+                    <SelectTrigger id="designation-semester"><SelectValue placeholder="Elegí" /></SelectTrigger>
+                    <SelectPopup>
+                      {semesterItems.map((item) => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}
+                    </SelectPopup>
+                  </Select>
                 </div>
                 <div>
                   <Label htmlFor="designation-group">Grupo</Label>
@@ -223,10 +229,12 @@ export function DesignationFormDialog({ open, onOpenChange, item, initialForm, s
                 </div>
                 <div>
                   <Label htmlFor="designation-type">Tipo</Label>
-                  <select id="designation-type" className={selectClass} value={form.designationType} onChange={(event) => { setTypeTouched(true); set('designationType', event.target.value as DesignationForm['designationType']) }}>
-                    <option value="regular">Teoría</option>
-                    <option value="practice">Práctica</option>
-                  </select>
+                  <Select value={form.designationType} items={TYPE_ITEMS} onValueChange={(value) => { setTypeTouched(true); set('designationType', (value ?? 'regular') as DesignationForm['designationType']) }}>
+                    <SelectTrigger id="designation-type"><SelectValue /></SelectTrigger>
+                    <SelectPopup>
+                      {TYPE_ITEMS.map((item) => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}
+                    </SelectPopup>
+                  </Select>
                 </div>
               </div>
             </Section>

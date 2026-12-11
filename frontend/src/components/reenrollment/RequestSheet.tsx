@@ -12,6 +12,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
+import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Sheet, SheetDescription, SheetFooter, SheetHeader, SheetPanel, SheetPopup, SheetTitle } from '@/components/ui/sheet'
 import { Textarea } from '@/components/ui/textarea'
 import { completeBlockReason, documentBadge, formatExpiry, regularizadoBadge } from '@/lib/migrationDocumentsState'
@@ -25,8 +26,6 @@ import { cn } from '@/lib/utils'
 import { SubmissionReview } from '@/components/migration-documents/SubmissionReview'
 import { RecursadoScheduling } from './RecursadoScheduling'
 import { AssigneeAvatar, EVENT_ICONS, SectionCard, SectionHeader } from './TicketParts'
-
-const selectClass = 'h-9 w-full rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
 
 /** The detail endpoint also returns the migration status of the student. */
 
@@ -45,6 +44,7 @@ function AssigneeControl({ requestId, assignee }: { requestId: number; assignee:
   const staff = useStaff()
   const assign = useAssignRequest()
   const set = (userId: number | null) => assign.mutate({ id: requestId, userId })
+  const assigneeItems = [{ value: null, label: 'Sin asignar' }, ...(staff.data?.map((member) => ({ value: String(member.id), label: member.full_name })) ?? [])]
   return (
     <div className="space-y-2 rounded-lg border bg-muted/30 p-3" role="group" aria-label="Responsable">
       <div className="flex flex-wrap items-center gap-2">
@@ -58,11 +58,13 @@ function AssigneeControl({ requestId, assignee }: { requestId: number; assignee:
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <Label htmlFor="assignee-select" className="shrink-0 text-xs text-muted-foreground">Asignar a</Label>
-        <select id="assignee-select" className={cn(selectClass, 'h-8 min-w-0 flex-1')} value={assignee?.id ?? ''} disabled={assign.isPending || !staff.data}
-          onChange={(event) => set(event.target.value ? Number(event.target.value) : null)}>
-          <option value="">Sin asignar</option>
-          {staff.data?.map((member) => <option key={member.id} value={member.id}>{member.full_name}</option>)}
-        </select>
+        <Select value={assignee ? String(assignee.id) : null} items={assigneeItems} disabled={assign.isPending || !staff.data}
+          onValueChange={(value) => set(value ? Number(value) : null)}>
+          <SelectTrigger id="assignee-select" size="sm" className="min-w-0 flex-1"><SelectValue /></SelectTrigger>
+          <SelectPopup>
+            {assigneeItems.map((item) => <SelectItem key={item.value ?? 'none'} value={item.value}>{item.label}</SelectItem>)}
+          </SelectPopup>
+        </Select>
       </div>
       {assign.isError && <Alert variant="error" role="alert"><AlertTitle>{apiErrorMessage(assign.error, 'No se pudo cambiar el responsable.')}</AlertTitle></Alert>}
     </div>
@@ -256,10 +258,12 @@ export function RequestSheet({ requestId, onClose, startObserving = false }: {
                   <div className="space-y-3">
                     <div>
                       <Label htmlFor="observation-reason">Motivo</Label>
-                      <select id="observation-reason" className={selectClass} value={reason} onChange={(event) => setReason(event.target.value as ObservationReason)}>
-                        <option value="" disabled>Elegí el motivo</option>
-                        {OBSERVATION_REASONS.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
-                      </select>
+                      <Select value={reason || null} items={OBSERVATION_REASONS} onValueChange={(value) => setReason((value ?? '') as ObservationReason | '')}>
+                        <SelectTrigger id="observation-reason"><SelectValue placeholder="Elegí el motivo" /></SelectTrigger>
+                        <SelectPopup>
+                          {OBSERVATION_REASONS.map((r) => <SelectItem key={r.value} value={r.value}>{r.label}</SelectItem>)}
+                        </SelectPopup>
+                      </Select>
                     </div>
                     <div>
                       <Label htmlFor="observation-message">Mensaje para el estudiante</Label>
