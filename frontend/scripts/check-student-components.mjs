@@ -22,7 +22,7 @@ import {
 const root = resolve(import.meta.dirname, '..')
 const read = (path) => expandMessages(readFileSync(resolve(root, path), 'utf8'))
 const css = read('src/index.css')
-const COMPONENTS = ['NotchTabBar', 'PrintReceipt', 'ThermalLoader', 'ClinicNotFound', 'GlassStage', 'GlassCard', 'GlassSwitch']
+const COMPONENTS = ['NotchTabBar', 'ThermalLoader', 'ClinicNotFound', 'GlassStage', 'GlassCard', 'GlassSwitch']
 const sources = Object.fromEntries(COMPONENTS.map((name) => [name, read(`src/components/student/${name}.tsx`)]))
 
 /** Rule bodies for a selector (exact selector text before `{`). */
@@ -182,29 +182,6 @@ test('R1 NotchTabBar: links with aria-current, default label, roving tabindex an
   assert.doesNotMatch(code, /10%|30%|70%|90%/, 'bubble position comes from the active index')
 })
 
-test('R2 receipt: printer, ticket zigzag, 18-step feed and LED blink like the reference', () => {
-  assert.match(rules('.sp-receipt-ticket'), /transform:\s*translateY\(-101%\)/)
-  assert.match(css, /\.sp-receipt\.on \.sp-receipt-ticket[\s\S]*?transition:\s*transform calc\(2\.4s \/ var\(--k\)\) steps\(18,\s*end\)/)
-  assert.match(css, /conic-gradient\(from -45deg at bottom,\s*#0000,\s*#000 1deg 89deg,\s*#0000 90deg\) 50%\/\.9em 100%/)
-  assert.match(css, /@keyframes sp-receipt-led/)
-  assert.match(rules('.sp-receipt-button'), /min-height:\s*44px/)
-  assert.match(rules('.sp-receipt-printer'), /width:\s*16em/)
-  assert.match(rules('.sp-receipt-paper'), /width:\s*13\.4em/)
-})
-
-test('R2 PrintReceipt: Spanish defaults, replay by reflow and polite announcement', () => {
-  const code = sources.PrintReceipt
-  assert.match(code, /title = 'UPDS COBIJA'/)
-  assert.match(code, /buttonLabel \?\? 'Imprimir comprobante'/)
-  assert.match(code, /Comprobante impreso/)
-  assert.match(code, /role="status"/)
-  assert.match(code, /aria-live="polite"/)
-  assert.match(code, /classList\.remove\('on', 'pg'\)/)
-  assert.match(code, /offsetWidth/, 'reflow restarts the transition')
-  assert.match(code, /classList\.add\('on', 'pg'\)/)
-  assert.match(code, /useReducedMotion/)
-})
-
 test('R3 thermal loader: reference timings and feed keyframes', () => {
   assert.match(rules('.sp-printer-paper'), /animation:\s*sp-printer-feed calc\(3\.4s \/ var\(--k\)\) infinite/)
   assert.match(css, /@keyframes sp-printer-feed[\s\S]*?steps\(14,\s*end\)[\s\S]*?translateY\(2\.6em\) rotate\(7deg\)/)
@@ -292,7 +269,6 @@ test('R6 GlassSwitch: tablist semantics, stretching pill and keyboard', () => {
 test('every component has a prefers-reduced-motion rule that keeps the final state', () => {
   const reduced = reducedMotionCss()
   assert.match(reduced, /\.sp-notch-bar,[\s\S]*?\.sp-notch-bubble/)
-  assert.match(reduced, /\.sp-receipt,\s*\.sp-receipt \*/)
   assert.match(reduced, /\.sp-printer,\s*\.sp-printer \*/)
   assert.match(reduced, /\.sp-printer-paper\s*\{[^}]*animation:\s*none!important[^}]*transform:\s*none/)
   assert.match(reduced, /\.sp-404 \*/)

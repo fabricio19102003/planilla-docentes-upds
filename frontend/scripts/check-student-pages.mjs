@@ -5,6 +5,7 @@ import test from 'node:test'
 
 import { expandMessages } from './check-student-i18n-source.mjs'
 
+import { makeTranslator } from '../src/i18n/student/core.ts'
 import { buildReceipt } from '../src/lib/studentReceipt.ts'
 import { defaultScheduleMode, scheduleViewDays, scheduleViewEmpty } from '../src/lib/studentScheduleView.ts'
 
@@ -14,63 +15,85 @@ import { defaultScheduleMode, scheduleViewDays, scheduleViewEmpty } from '../src
 const root = resolve(import.meta.dirname, '..')
 const read = (path) => expandMessages(readFileSync(resolve(root, path), 'utf8'))
 
-const subject = (code, name) => ({ code, name, semester: 2 })
+const subject = (code, name, semester = 2) => ({ code, name, semester, is_elective: false })
 const eligibility = (over = {}) => ({
   target_semester: 4,
-  recursado: [subject('LIN 0130', 'Lingüística'), subject('MRF 0110', 'Morfología'), subject('MRF 0120', 'Fisiología'), subject('MRF 0200', 'Histología')],
+  regular: [subject('FUN 0400', 'Fisiología II', 4), subject('INF 0410', 'Informática II', 4), subject(null, 'Electiva sin código', 4)],
+  recursado: [subject('LIN 0130', 'Lingüística'), subject('MRF 0110', 'Morfología')],
   pending: [subject('CBC 0200', 'Bioquímica')],
-  scholarship: { label: 'Sin beca', cuota: 1600, cuotas: 5, total: 8000 },
-  recursado_fee: { per_subject: 1200 },
   ...over,
 })
+const plans = {
+  semester: { category: 'diferenciado_20', label: 'Diferenciado 20%', cuota: 1320, cuotas: 5, total: 6600, counted_subjects: 4 },
+  reprobadas: { subjects: 2, charged: 2, cuota: 480, cuotas: 5, total: 2400 },
+}
 const student = { termCode: 'I/2027', studentName: 'Valeria Mamani', documentNumber: '9876543' }
-const receipt = (choices, over = {}) => buildReceipt({ eligibility: eligibility(over.eligibility), choices, ...student })
+const all = { regular: ['FUN 0400', 'INF 0410'], recursado: ['LIN 0130', 'MRF 0110'] }
+const receipt = (over = {}, t) => buildReceipt({ eligibility: eligibility(), choice: all, plans, ...student, ...over }, t)
 
-test('without recursado the receipt has the cuotas line and the total is the cuotas total', () => {
-  const result = receipt({})
+test('S2 the receipt is a ticket: UPDS/SIPAD header with the term, student data, subjects, plan lines, total and the payment note', () => {
+  const result = receipt()
   assert.equal(result.title, 'UPDS COBIJA')
-  assert.deepEqual(result.subtitle, ['Rematrícula I/2027', 'Valeria Mamani · 9876543'])
-  assert.deepEqual(result.items, [{ qty: 5, label: 'Cuotas × 1.600 Bs', amount: '8.000 Bs' }])
-  assert.equal(result.total, '8.000 Bs')
-  assert.deepEqual(result.notes, ['Montos informativos', 'Cuotas: pagos.upds.edu.bo'])
-  assert.equal(result.limitNote, null)
-})
-
-test('each chosen recursado subject is a line with its fee; pending subjects never are', () => {
-  const result = receipt({ 'LIN 0130': 1, 'MRF 0110': '', 'CBC 0200': 4 })
-  assert.deepEqual(result.items, [
-    { qty: 5, label: 'Cuotas × 1.600 Bs', amount: '8.000 Bs' },
-    { qty: 1, label: 'Recursado: Lingüística', amount: '1.200 Bs' },
+  assert.equal(result.subtitle, 'SIPAD')
+  assert.equal(result.term, 'Rematrícula I/2027')
+  assert.deepEqual(result.student, [
+    { label: 'Estudiante', value: 'Valeria Mamani' },
+    { label: 'Documento', value: '9876543' },
+    { label: 'Semestre', value: '4' },
   ])
-  assert.equal(result.total, '9.200 Bs')
+  assert.equal(result.subjectsTitle, 'Materias (6)')
+  assert.equal(result.planTitle, 'Plan de pagos')
+  assert.deepEqual(result.plans.map((line) => [line.label, line.detail, line.amount]), [
+    ['Plan diferenciado 20%', '5 cuotas × 1.320 Bs', '6.600 Bs'],
+    ['Reprobadas · 2 materias', '5 cuotas × 480 Bs', '2.400 Bs'],
+  ])
+  assert.equal(result.total, '9.000 Bs')
+  assert.equal(result.totalLabel, 'Total')
+  assert.deepEqual(result.footer, ['Montos informativos', 'Todas las cuotas se pagan en pagos.upds.edu.bo', 'Puedes pagar todo de una vez o cuota por cuota.'])
   assert.equal(result.limitNote, null)
 })
 
-test('three recursado subjects are all charged and four charge only three', () => {
-  const three = receipt({ 'LIN 0130': 1, 'MRF 0110': 1, 'MRF 0120': 1 })
-  assert.deepEqual(three.items.map((item) => item.amount), ['8.000 Bs', '1.200 Bs', '1.200 Bs', '1.200 Bs'])
-  assert.equal(three.total, '11.600 Bs')
-  assert.equal(three.limitNote, null)
+test('S4 the ticket lists the subjects chosen: regular and recursado that are checked, pendientes always, with code and kind', () => {
+  const result = receipt({ choice: { regular: ['INF 0410'], recursado: ['MRF 0110'] } })
+  assert.deepEqual(result.subjects.map((item) => [item.code, item.name, item.kind, item.kindLabel]), [
+    ['INF 0410', 'Informática II', 'regular', 'Regular'],
+    [null, 'Electiva sin código', 'regular', 'Regular'],
+    ['MRF 0110', 'Morfología', 'recursado', 'Recursado'],
+    ['CBC 0200', 'Bioquímica', 'pendiente', 'Pendiente'],
+  ])
+  assert.equal(result.subjectsTitle, 'Materias (4)')
+})
 
-  const four = receipt({ 'LIN 0130': 1, 'MRF 0110': 1, 'MRF 0120': 1, 'MRF 0200': 2 })
-  assert.deepEqual(four.items.map((item) => item.amount), ['8.000 Bs', '1.200 Bs', '1.200 Bs', '1.200 Bs', 'Sin cobro'])
-  assert.equal(four.items[4].label, 'Recursado: Histología')
-  assert.equal(four.total, '11.600 Bs')
+test('S9 one reprobada reads in the singular and more chosen than charged leaves the limit note; no recursado leaves no reprobadas line', () => {
+  const one = receipt({ plans: { ...plans, reprobadas: { subjects: 1, charged: 1, cuota: 240, cuotas: 5, total: 1200 } } })
+  assert.equal(one.plans[1].label, 'Reprobadas · 1 materia')
+  assert.equal(one.total, '7.800 Bs')
+  const four = receipt({ plans: { ...plans, reprobadas: { subjects: 4, charged: 3, cuota: 720, cuotas: 5, total: 3600 } } })
   assert.equal(four.limitNote, 'Se cobran como máximo 3 materias.')
+  assert.equal(four.total, '10.200 Bs')
+  const none = receipt({ plans: { semester: plans.semester, reprobadas: null }, choice: { regular: ['FUN 0400'], recursado: [] } })
+  assert.deepEqual(none.plans.map((line) => line.label), ['Plan diferenciado 20%'])
+  assert.equal(none.total, '6.600 Bs')
 })
 
-test('zero cuotas leave no cuotas line and the total only has the recursado fees', () => {
-  const none = receipt({}, { eligibility: { scholarship: { label: 'Beca completa', cuota: 0, cuotas: 0, total: 0 } } })
-  assert.deepEqual(none.items, [])
-  assert.equal(none.total, '0 Bs')
-  const some = receipt({ 'LIN 0130': 1 }, { eligibility: { scholarship: { label: 'Beca completa', cuota: 0, cuotas: 0, total: 0 } } })
-  assert.deepEqual(some.items, [{ qty: 1, label: 'Recursado: Lingüística', amount: '1.200 Bs' }])
-  assert.equal(some.total, '1.200 Bs')
+test('the ticket says the plan is not ready while the plans are loading, and skips the header data not known yet', () => {
+  const loading = receipt({ plans: null })
+  assert.deepEqual(loading.plans, [])
+  assert.equal(loading.total, '—')
+  assert.equal(loading.noPlan, 'Tu plan aparece cuando eliges tus materias.')
+  assert.equal(receipt().noPlan, null)
+  const unknown = receipt({ termCode: undefined, studentName: undefined, documentNumber: undefined })
+  assert.equal(unknown.term, null)
+  assert.deepEqual(unknown.student, [{ label: 'Semestre', value: '4' }])
 })
 
-test('the receipt header skips what is not known yet', () => {
-  assert.deepEqual(buildReceipt({ eligibility: eligibility(), choices: {}, termCode: 'I/2027' }).subtitle, ['Rematrícula I/2027'])
-  assert.deepEqual(buildReceipt({ eligibility: eligibility(), choices: {} }).subtitle, [])
+test('the ticket reads in Portuguese with the same lines', () => {
+  const pt = makeTranslator('pt-BR')
+  const result = receipt({}, pt)
+  assert.equal(result.term, 'Rematrícula I/2027')
+  assert.equal(result.plans[0].detail, '5 parcelas × 1.320 Bs')
+  assert.equal(result.planTitle, 'Plano de pagamentos')
+  assert.equal(result.footer[1], 'Todas as parcelas são pagas em pagos.upds.edu.bo')
 })
 
 // 2027-02-01 is a Monday; Bolivia is UTC-4, so 12:00Z is 08:00 in La Paz.
@@ -128,19 +151,18 @@ test('the switch starts on Hoy when there are classes today and on Semana otherw
   assert.equal(defaultScheduleMode([], MONDAY_NOON), 'week')
 })
 
-test('Rematrícula prints the receipt and shows the thermal loader while sending', () => {
+test('Rematrícula shows the receipt ticket and the thermal loader while sending', () => {
   const code = read('src/pages/student/StudentReenrollmentPage.tsx')
-  assert.match(code, /<PrintReceipt\b/)
+  assert.match(code, /<ReceiptTicket\b/)
   assert.match(code, /buildReceipt\(/)
   assert.match(code, /<ThermalLoader\b/)
   assert.match(code, /Enviando tu solicitud a Registro…/)
   assert.match(code, /submit\.isPending/)
   assert.match(code, /<SummarySheet\b/, 'the summary sheet holds «Costo estimado del semestre»')
   assert.doesNotMatch(code, /<select\b/, 'no native select on the page')
-  assert.match(code, /<ExtraSubjects\b/, 'recursado and pendiente subjects are listed, not picked')
-  const extra = read('src/components/student/reenrollment/ExtraSubjects.tsx')
-  assert.doesNotMatch(extra, /<select\b|role="switch"|<Select\b/, 'the student chooses nothing for these subjects')
-  assert.ok(extra.includes('Horario por asignar'))
+  assert.match(code, /<SubjectChoice\b/, 'the student checks the regular and recursado subjects')
+  const choice = read('src/components/student/reenrollment/SubjectChoice.tsx')
+  assert.doesNotMatch(choice, /<select\b|role="switch"|<Select\b/, 'checkboxes, not switches or selects')
   assert.doesNotMatch(code, /<dl\b/, 'the amounts live in the receipt now')
 })
 

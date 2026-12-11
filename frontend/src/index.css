@@ -1122,10 +1122,6 @@
   initial-value: 10%;
 }
 
-@keyframes sp-receipt-led {
-  50% { opacity: 0.3; }
-}
-
 @keyframes sp-printer-led {
   50% { opacity: 0.25; }
 }
@@ -1327,217 +1323,6 @@
     .sp-notch {
       width: 100%;
     }
-  }
-
-  /* R2 · Printing receipt card --------------------------------- */
-  .sp-receipt-wrap {
-    --c1: #e4572e;
-    --c2: #2d2a26;
-    --fg: var(--student-fg);
-    --s: 16px;
-    --k: 1;
-    position: relative;
-    width: 16em;
-    max-width: 100%;
-    font-size: var(--s);
-  }
-
-  .sp-receipt {
-    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", system-ui, sans-serif;
-    font-size: var(--s);
-    color: var(--fg);
-    -webkit-tap-highlight-color: transparent;
-    display: grid;
-    justify-items: center;
-    width: 16em;
-    max-width: 100%;
-  }
-
-  .sp-receipt-printer {
-    position: relative;
-    z-index: 1;
-    width: 16em;
-    max-width: 100%;
-    height: 2.6em;
-    border-radius: 1em 1em .5em .5em;
-    background: linear-gradient(180deg,color-mix(in srgb,var(--c2) 75%,#fff),var(--c2) 60%);
-    box-shadow: 0 .8em 1.4em -.8em rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.25),0 0 0 1px color-mix(in srgb,var(--fg) 10%,transparent);
-  }
-
-  .sp-receipt-slot {
-    position: absolute;
-    left: 1.2em;
-    right: 1.2em;
-    bottom: .45em;
-    height: .3em;
-    border-radius: 1em;
-    background: #0b0a09;
-    box-shadow: inset 0 .1em .2em #000;
-  }
-
-  .sp-receipt-led {
-    position: absolute;
-    right: 1em;
-    top: .7em;
-    width: .45em;
-    height: .45em;
-    border-radius: 50%;
-    background: color-mix(in srgb,var(--c1) 35%,#333);
-  }
-
-  .sp-receipt.pg .sp-receipt-led {
-    background: var(--c1);
-    box-shadow: 0 0 .5em var(--c1);
-    animation: sp-receipt-led calc(0.4s / var(--k)) steps(1) infinite;
-  }
-
-  .sp-receipt-paper {
-    width: 13.4em;
-    max-width: 92%;
-    margin-top: -.75em;
-    overflow: hidden;
-    filter: drop-shadow(0 .5em .5em rgba(0,0,0,.16));
-  }
-
-  .sp-receipt-ticket {
-    padding: 1.6em 1.1em 1.9em;
-    font-family: ui-monospace,"SF Mono",Menlo,Consolas,monospace;
-    font-size: .72em;
-    line-height: 1.5;
-    color: #2a2622;
-    background: linear-gradient(180deg,rgba(0,0,0,.14),transparent 1.4em),#fffef8;
-    transform: translateY(-101%);
-    -webkit-mask: conic-gradient(from -45deg at bottom,#0000,#000 1deg 89deg,#0000 90deg) 50%/.9em 100%;
-    mask: conic-gradient(from -45deg at bottom,#0000,#000 1deg 89deg,#0000 90deg) 50%/.9em 100%;
-  }
-
-  .sp-receipt.on .sp-receipt-ticket {
-    transform: none;
-    transition: transform calc(2.4s / var(--k)) steps(18,end);
-  }
-
-  .sp-receipt-ticket p {
-    margin: 0;
-  }
-
-  .sp-receipt-head {
-    display: grid;
-    justify-items: center;
-    text-align: center;
-    margin-bottom: .9em!important;
-  }
-
-  .sp-receipt-head b {
-    font-size: 1.5em;
-    letter-spacing: .08em;
-    text-transform: uppercase;
-  }
-
-  .sp-receipt-ticket ul {
-    list-style: none;
-    margin: 0;
-    padding: .7em 0;
-    display: grid;
-    gap: .15em;
-    border-block: 1px dashed rgba(42,38,34,.45);
-  }
-
-  .sp-receipt-ticket li {
-    display: grid;
-    font-size: .9em;
-    grid-template-columns: 1.4em 1fr auto;
-    gap: .4em;
-  }
-
-  /* The label may wrap; the subtotal never does. */
-  .sp-receipt-ticket li > :nth-child(2) {
-    min-width: 0;
-    overflow-wrap: anywhere;
-  }
-
-  .sp-receipt-ticket li > :last-child {
-    white-space: nowrap;
-  }
-
-  .sp-receipt-total {
-    display: flex;
-    justify-content: space-between;
-    margin: .6em 0 .1em!important;
-    font-size: 1.35em;
-    font-weight: 700;
-  }
-
-  .sp-receipt-total b {
-    color: var(--c1);
-    /* Large text: keeps 3:1 against the paper. */
-    font-size: 1.25em;
-  }
-
-  .sp-receipt-notes {
-    display: flex;
-    justify-content: space-between;
-    font-size: .9em;
-    opacity: .7;
-  }
-
-  .sp-receipt-barcode {
-    display: block;
-    height: 3em;
-    margin: 1em .4em .8em;
-    background: repeating-linear-gradient(90deg,#2a2622 0 2px,transparent 2px 3px,#2a2622 3px 4px,transparent 4px 7px,#2a2622 7px 10px,transparent 10px 11px);
-  }
-
-  .sp-receipt-footer {
-    text-align: center;
-    letter-spacing: .1em;
-  }
-
-  .sp-receipt-button {
-    font: inherit;
-    color: inherit;
-    border: 0;
-    margin: 0;
-    background: none;
-    cursor: pointer;
-    -webkit-tap-highlight-color: transparent;
-    display: inline-flex;
-    align-items: center;
-    gap: .45em;
-    margin-top: 1.1em;
-    padding: .7em 1.25em;
-    border-radius: 2em;
-    font-weight: 700;
-    color: #fff;
-    background: var(--c1);
-    box-shadow: 0 .5em 1em -.5em var(--c1);
-    transition: transform calc(0.3s / var(--k)) cubic-bezier(.34,1.56,.64,1);
-    /* Large bold text (3:1) and a 44px target. */
-    font-size: 1.2em;
-    min-height: 44px;
-    white-space: nowrap;
-  }
-
-  .sp-receipt-button svg {
-    width: 1.15em;
-    height: 1.15em;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 1.8;
-    stroke-linecap: round;
-    stroke-linejoin: round;
-  }
-
-  .sp-receipt-button:hover {
-    transform: translateY(-2px);
-  }
-
-  .sp-receipt-button:active {
-    transform: scale(.95);
-  }
-
-  .sp-receipt-button:focus-visible {
-    outline: 2px solid var(--c1);
-    outline-offset: 3px;
   }
 
   /* R3 · Thermal receipt printer loader ------------------------ */
@@ -2262,15 +2047,6 @@
       transition-duration: .01ms!important;
     }
 
-    .sp-receipt,
-    .sp-receipt *,
-    .sp-receipt *::before,
-    .sp-receipt *::after {
-      animation-duration: .01ms!important;
-      animation-iteration-count: 1!important;
-      transition-duration: .01ms!important;
-    }
-
     .sp-printer,
     .sp-printer *,
     .sp-printer *::before,
@@ -2324,7 +2100,6 @@
     .sp-home-cta svg,
     .sp-glass-switch-tab,
     .sp-glass-switch-icon,
-    .sp-receipt-button,
     .sp-404-cta {
       transform: none!important;
       transition: none!important;

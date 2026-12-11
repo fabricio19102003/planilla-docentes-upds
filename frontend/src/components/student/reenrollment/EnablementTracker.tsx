@@ -6,30 +6,32 @@ import { Sheet } from '@/components/student'
 import { useStudentT } from '@/i18n/student/useStudentLanguage'
 import { formatBs, type PaymentSummary } from '@/lib/reenrollmentState'
 import '@/styles/student/gates.css'
-import { PaymentStatusCard } from './PaymentStatusCard'
+import { PaymentStatusCard, type PaymentQuote } from './PaymentStatusCard'
 import type { Enablement, EnablementKey, EnablementStep } from './reenrollment-view'
 
 interface EnablementTrackerProps {
   enablement: Enablement
   payment?: PaymentSummary
+  /** The plans and the amount missing for the subjects the student has checked. */
+  quote?: PaymentQuote
 }
 
 /** The step's own action: the upload card for the document, the payment card for the payment. Locked steps hold none. */
-function stepAction(step: EnablementStep, payment: PaymentSummary | undefined): ReactNode {
+function stepAction(step: EnablementStep, payment: PaymentSummary | undefined, quote: PaymentQuote | undefined): ReactNode {
   if (step.state === 'locked') return null
   const actions: Record<EnablementKey, ReactNode> = {
     migration: <MigrationSubmissionCard embedded />,
-    payment: payment ? <PaymentStatusCard payment={payment} /> : null,
+    payment: payment ? <PaymentStatusCard payment={payment} quote={quote} /> : null,
     request: null,
   }
   return actions[step.key]
 }
 
-function TrackerStep({ step, index, current, payment }: { step: EnablementStep; index: number; current: boolean; payment?: PaymentSummary }) {
+function TrackerStep({ step, index, current, payment, quote }: { step: EnablementStep; index: number; current: boolean; payment?: PaymentSummary; quote?: PaymentQuote }) {
   const t = useStudentT()
   // A done step collapses to one line; its card (document, payment report) opens on demand.
   const [open, setOpen] = useState(false)
-  const action = stepAction(step, payment)
+  const action = stepAction(step, payment, quote)
   const collapsible = step.state === 'done' && action !== null
   const showAction = action !== null && (!collapsible || open)
   const panelId = `gt-step-${step.key}`
@@ -62,13 +64,13 @@ function TrackerStep({ step, index, current, payment }: { step: EnablementStep; 
 }
 
 /** The steps to rematricularse in order: each one says its state, why it is locked and what to do next; the current one holds its action. */
-export function EnablementTracker({ enablement, payment }: EnablementTrackerProps) {
+export function EnablementTracker({ enablement, payment, quote }: EnablementTrackerProps) {
   const t = useStudentT()
   const currentKey = enablement.steps.find((step) => step.state === 'current')?.key
   return (
     <ol className="gt-track" aria-label={t('tracker.label')}>
       {enablement.steps.map((step, index) => (
-        <TrackerStep key={step.key} step={step} index={index} current={step.key === currentKey} payment={payment} />
+        <TrackerStep key={step.key} step={step} index={index} current={step.key === currentKey} payment={payment} quote={quote} />
       ))}
     </ol>
   )

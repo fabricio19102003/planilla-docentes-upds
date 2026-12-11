@@ -447,10 +447,6 @@ div:has(> .rm-list)::before { display: none; }
 .rm-summary > * { min-width: 0; }
 /* 320px: the aside is 288px wide, so the sheet gives back some padding and the receipt shrinks to what is left. */
 @media (max-width: 22rem) { .rm-summary.sp-sheet { padding: 1rem; } }
-.rm-summary .sp-receipt-wrap, .rm-summary .sp-receipt, .rm-summary .sp-receipt-printer { max-width: 100%; }
-.rm-summary .sp-receipt-button { max-width: 100%; white-space: normal; justify-content: center; text-align: center; }
-/* The print button is secondary to «Enviar solicitud»: outlined violet, not a filled orange pill. */
-.rm-summary .sp-receipt-button { color: var(--sp-violet-text); background: transparent; box-shadow: inset 0 0 0 2px var(--sp-violet); font-size: 1em; }
 .rm-summary-title { font-size: 1.375rem; font-weight: 900; letter-spacing: -0.035em; line-height: 1.1; color: var(--sp-ink); }
 
 .rm-lines { display: grid; gap: 0.25rem; margin: 0; padding: 0; list-style: none; }
@@ -616,3 +612,139 @@ html:has(.rm-sbar) { scroll-padding-bottom: calc(11rem + env(safe-area-inset-bot
     transform: none !important;
   }
 }
+
+/* Total of the summary: an error says why the plan is missing. */
+.rm-total-note[data-error] { font-weight: 700; color: var(--sp-bad); }
+
+/* Subject choice: checkboxes by group ------------------------------- */
+.rm-picks { display: grid; gap: 1.75rem; }
+.rm-pickset { display: grid; gap: 0.75rem; min-width: 0; margin: 0; padding: 0; border: 0; }
+.rm-pickset-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.25rem 0.75rem; padding: 0; font-size: 0.75rem; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; color: var(--sp-ink-2); }
+.rm-pickset-count { font-size: 0.8125rem; font-weight: 800; letter-spacing: 0; text-transform: none; color: var(--sp-violet-text); }
+.rm-picklist { display: grid; gap: 0.5rem; margin: 0; padding: 0; list-style: none; }
+
+.rm-pick {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+  min-height: 3.25rem;
+  padding: 0.5rem 1rem 0.5rem 0.75rem;
+  border: 1px solid var(--sp-line);
+  border-radius: 0.875rem;
+  background: var(--sp-sheet-2);
+  color: var(--sp-ink);
+  cursor: pointer;
+  transition: border-color 0.15s, background-color 0.15s, transform 0.2s var(--sp-spring);
+}
+
+.rm-pick:hover { border-color: var(--sp-violet); }
+.rm-pick[data-checked] { border-color: var(--sp-violet); background: var(--sp-tint); }
+.rm-pick:has(.rm-pick-input:focus-visible) { outline: 3px solid var(--student-accent-ring); outline-offset: 2px; }
+.rm-pick[data-locked] { cursor: not-allowed; }
+.rm-pick[data-locked]:hover { border-color: var(--sp-line); }
+.rm-pick[data-locked][data-checked]:hover { border-color: var(--sp-violet); }
+.rm-pick-input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: inherit; }
+
+.rm-pick-box {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border: 2px solid var(--sp-ink-2);
+  border-radius: 0.5rem;
+  color: transparent;
+  transition: background-color 0.15s, border-color 0.15s, color 0.15s;
+}
+
+.rm-pick-box svg { width: 1rem; height: 1rem; stroke-width: 3; }
+.rm-pick[data-checked] .rm-pick-box { border-color: var(--sp-violet); background: var(--sp-violet); color: var(--sp-paper); }
+.rm-pick-text { display: grid; flex: 1 1 auto; min-width: 0; gap: 0.0625rem; }
+.rm-pick-text b { font-size: 1rem; font-weight: 800; line-height: 1.2; overflow-wrap: anywhere; }
+.rm-pick-text small { font-size: 0.8125rem; font-weight: 600; color: var(--sp-ink-2); }
+.rm-pick-text code { font-family: inherit; font-weight: 800; color: var(--sp-ink); }
+.rm-pick-tag { flex: none; font-size: 0.8125rem; font-weight: 700; color: var(--sp-ink-2); }
+.rm-pick-tag:empty { display: none; }
+.rm-pick:not([data-checked]) .rm-pick-text { opacity: 0.7; }
+.rm-pick-problem { display: flex; align-items: flex-start; gap: 0.5rem; margin-top: 1rem; padding: 0.75rem 1rem; border-radius: 0.875rem; background: color-mix(in oklab, var(--sp-fill-bad) 10%, var(--sp-sheet)); font-size: 0.9375rem; font-weight: 700; color: var(--sp-bad); }
+.rm-pick-problem svg { flex: none; width: 1.125rem; height: 1.125rem; margin-top: 0.125rem; }
+
+/* Comprobante: a narrow receipt ticket ------------------------------ */
+.rm-ticket-wrap { display: grid; justify-items: center; gap: 1.25rem; }
+
+.rm-ticket {
+  --rm-ticket-bg: var(--sp-sheet-2);
+  position: relative;
+  width: min(100%, 22rem);
+  padding: 1.25rem 1.125rem 1.5rem;
+  border: 1px solid var(--sp-line);
+  border-bottom: 0;
+  border-radius: 0.5rem 0.5rem 0 0;
+  background: var(--rm-ticket-bg);
+  color: var(--sp-ink);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+
+/* Torn bottom edge. */
+.rm-ticket::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 -0.5rem;
+  height: 0.5rem;
+  background:
+    linear-gradient(135deg, var(--rm-ticket-bg) 0.375rem, transparent 0) 0 0 / 0.75rem 100%,
+    linear-gradient(225deg, var(--rm-ticket-bg) 0.375rem, transparent 0) 0 0 / 0.75rem 100%;
+}
+
+.rm-ticket p, .rm-ticket h3, .rm-ticket dl, .rm-ticket ul { margin: 0; }
+.rm-ticket-head { display: grid; justify-items: center; text-align: center; }
+.rm-ticket-head b { font-size: 1.125rem; font-weight: 800; letter-spacing: 0.12em; }
+.rm-ticket-head span { font-weight: 700; letter-spacing: 0.08em; color: var(--sp-ink-2); }
+.rm-ticket-sep { margin: 0.75rem 0; border-top: 2px dashed var(--sp-line); }
+.rm-ticket-student { display: grid; gap: 0.125rem; }
+.rm-ticket-student div { display: flex; justify-content: space-between; gap: 0.75rem; }
+.rm-ticket-student dt { color: var(--sp-ink-2); }
+.rm-ticket-student dd { margin: 0; font-weight: 800; text-align: right; overflow-wrap: anywhere; }
+.rm-ticket-title { margin-bottom: 0.375rem; font-size: 0.75rem; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; color: var(--sp-ink-2); }
+.rm-ticket-lines { display: grid; gap: 0.375rem; padding: 0; list-style: none; }
+.rm-ticket-lines li { display: flex; justify-content: space-between; align-items: flex-start; gap: 0.75rem; }
+.rm-ticket-main { display: grid; min-width: 0; font-weight: 700; overflow-wrap: anywhere; }
+.rm-ticket-main code { font-family: inherit; font-weight: 800; color: var(--sp-violet-text); }
+.rm-ticket-main small { font-size: 0.75rem; font-weight: 600; color: var(--sp-ink-2); }
+.rm-ticket-kind { flex: none; color: var(--sp-ink-2); }
+.rm-ticket-lines b { flex: none; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rm-ticket-empty, .rm-ticket-limit { margin-top: 0.375rem; font-size: 0.75rem; color: var(--sp-ink-2); }
+.rm-ticket-total { display: flex; justify-content: space-between; align-items: baseline; gap: 0.75rem; font-size: 1.125rem; font-weight: 800; }
+.rm-ticket-total b { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rm-ticket-foot { display: grid; gap: 0.25rem; text-align: center; font-size: 0.75rem; color: var(--sp-ink-2); }
+.rm-ticket-foot p:nth-child(2) { font-weight: 800; color: var(--sp-ink); }
+@media (max-width: 22rem) { .rm-ticket { padding-inline: 0.875rem; } }
+
+.rm-ticket-action { display: grid; justify-items: center; gap: 0.5rem; width: min(100%, 22rem); }
+.rm-ticket-button { width: 100%; max-width: 100%; white-space: normal; text-align: center; color: var(--sp-violet-text); box-shadow: inset 0 0 0 2px var(--sp-violet); }
+.rm-ticket-status { min-height: 1.25rem; font-size: 0.8125rem; font-weight: 700; color: var(--sp-ink-2); }
+.rm-ticket-status:empty { display: none; }
+
+/* Read-only while Registro reviews the request ---------------------- */
+.rm-lock {
+  display: flex;
+  align-items: flex-start;
+  gap: 1rem;
+  padding: 1.25rem;
+  border: 3px solid var(--sp-fill-warn);
+  border-radius: 1.25rem;
+  background: color-mix(in oklab, var(--sp-fill-warn) 14%, var(--sp-sheet));
+  color: var(--sp-ink);
+}
+
+.rm-lock-icon { display: grid; flex: none; place-items: center; width: 3rem; height: 3rem; border-radius: 1rem; background: var(--sp-fill-warn); color: var(--sp-paper); }
+.rm-lock-icon svg { width: 1.5rem; height: 1.5rem; }
+.rm-lock-body { display: grid; gap: 0.5rem; min-width: 0; font-size: 1rem; font-weight: 600; line-height: 1.5; }
+.rm-lock-body p { margin: 0; }
+.rm-lock-badge { justify-self: start; padding: 0.125rem 0.75rem; border-radius: 999px; background: var(--sp-fill-warn); font-size: 0.75rem; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: var(--sp-paper); }
+.rm-lock-title { margin: 0; font-size: clamp(1.25rem, 1.05rem + 1vw, 1.625rem); font-weight: 900; letter-spacing: -0.03em; line-height: 1.15; color: var(--sp-ink); }
+.rm-lock-how { font-weight: 800; }
+.rm-picks[data-locked] .rm-pickset-count { color: var(--sp-ink-2); }
