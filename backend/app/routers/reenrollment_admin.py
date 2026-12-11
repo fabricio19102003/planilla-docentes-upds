@@ -13,8 +13,8 @@ from app.database import get_db
 from app.models.user import User
 from app.services import academic_records_queries as records_queries
 from app.services import (
-    migration_documents, reenrollment, reenrollment_electives, reenrollment_export, reenrollment_payments,
-    reenrollment_receipt_pdf, reenrollment_tickets,
+    migration_documents, reenrollment, reenrollment_electives, reenrollment_export, reenrollment_leaderboard,
+    reenrollment_payments, reenrollment_receipt_pdf, reenrollment_tickets,
 )
 from app.services.payment_portal_report import ReportError
 from app.services.activity_logger import log_activity
@@ -114,6 +114,13 @@ def create_window(payload: WindowCreate, request: Request, db: Session = Depends
 @router.get("/windows/{window_id}/metrics")
 def window_metrics(window_id: int, db: Session = Depends(get_db), _admin: User = Depends(require_admin)):
     return reenrollment_tickets.metrics(db, reenrollment.get_window(db, window_id))
+
+
+@router.get("/leaderboard")
+def staff_leaderboard(period: Literal["week", "month", "window"], window_id: Optional[int] = None,
+                      db: Session = Depends(get_db), _admin: User = Depends(require_admin)):
+    """Staff ranked by the re-enrollment requests they completed or observed (last 7 days, 30 days or one window)."""
+    return reenrollment_leaderboard.leaderboard(db, period, window_id)
 
 
 @router.get("/staff")

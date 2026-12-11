@@ -40,7 +40,7 @@ Branch `feat/beui-components` from `origin/master` af9e0df. Delivery: work-unit 
 - T2 · S2 · migrate native selects in the 22 files + their tests/e2e · worker · commit —
 - T3 · S3 · @beui/file-upload + @floating-ui/dom + student migration upload, tests · worker · commit —
 - T4 · S4 · leaderboard endpoint + card, tests · worker · commit —
-- T5 · all · verify (unit, build, e2e, visual on the local copy) · verify · —
+- T5 · all · verify: backend 2318 passed; frontend all test:* + tsc + lint + build; e2e 100 passed, 14 failed identical to master af9e0df (first-login voseo, nav count, chat) · parent · —
 
 ## Log
 
