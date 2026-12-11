@@ -17,6 +17,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Tabs, TabsList, TabsPanel, TabsTab } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
 import { getTodayInBolivia } from '@/lib/boliviaDates'
@@ -37,7 +38,6 @@ import {
 
 export { ImpactTable } from '@/components/academic-management/teacher-change/ImpactTable'
 
-const selectClass = 'h-10 w-full rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50'
 /** The preview runs by itself once the form is complete; waiting avoids one request per keystroke. */
 const PREVIEW_DELAY_MS = 350
 
@@ -209,15 +209,17 @@ export function TeacherChangeSection() {
                   </div>
                   <div>
                     <Label htmlFor="teacher-change-period">Período académico</Label>
-                    <select
-                      id="teacher-change-period"
-                      className={selectClass}
-                      value={period}
+                    <Select
+                      value={period || null}
+                      items={periods.map((item) => ({ value: item, label: item }))}
                       disabled={settings.isLoading}
-                      onChange={(event) => { setChosenPeriod(event.target.value); resetSelection() }}
+                      onValueChange={(value) => { setChosenPeriod(value ?? ''); resetSelection() }}
                     >
-                      {periods.map((item) => <option key={item} value={item}>{item}</option>)}
-                    </select>
+                      <SelectTrigger id="teacher-change-period"><SelectValue /></SelectTrigger>
+                      <SelectPopup>
+                        {periods.map((item) => <SelectItem key={item} value={item}>{item}</SelectItem>)}
+                      </SelectPopup>
+                    </Select>
                   </div>
                   <div>
                     <Label htmlFor="teacher-change-date">Fecha del cambio</Label>
@@ -228,17 +230,18 @@ export function TeacherChangeSection() {
                   </div>
                   <div>
                     <Label htmlFor="teacher-change-reason">Motivo <span className="font-normal text-muted-foreground">(obligatorio)</span></Label>
-                    <select
-                      id="teacher-change-reason"
-                      className={selectClass}
-                      value={reason}
-                      aria-invalid={reason === '' ? undefined : reasonProblem !== null}
-                      aria-describedby="teacher-change-reason-help"
-                      onChange={(event) => setReason(event.target.value)}
-                    >
-                      <option value="">Elegí un motivo…</option>
-                      {REASON_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-                    </select>
+                    <Select value={reason || null} items={REASON_OPTIONS} onValueChange={(value) => setReason(value ?? '')}>
+                      <SelectTrigger
+                        id="teacher-change-reason"
+                        aria-invalid={reason === '' ? undefined : reasonProblem !== null}
+                        aria-describedby="teacher-change-reason-help"
+                      >
+                        <SelectValue placeholder="Elegí un motivo…" />
+                      </SelectTrigger>
+                      <SelectPopup>
+                        {REASON_OPTIONS.map((option) => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}
+                      </SelectPopup>
+                    </Select>
                     <p id="teacher-change-reason-help" className={`mt-1 text-xs ${reason && reasonProblem ? 'text-destructive-foreground' : 'text-muted-foreground'}`}>
                       {reason && reasonProblem ? reasonProblem : 'Queda en el historial para saber después por qué se hizo el cambio.'}
                     </p>

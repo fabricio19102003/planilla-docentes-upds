@@ -6,12 +6,14 @@ import { useScheduleDrafts } from '@/api/hooks/useSchedulePlanner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { WeeklyScheduleGrid } from '@/components/academic-management/WeeklyScheduleGrid'
 import { getTodayInBolivia } from '@/lib/boliviaDates'
 import { groupBlocksBySchedule, subjectColor } from '@/lib/academicScheduleGrid'
 import type { ScheduleFilters, ScheduleSource } from '@/lib/academicScheduleGrid'
 
-const selectClass = 'h-10 rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50'
+const ALL = 'all'
+const SOURCE_ITEMS = [{ value: 'current', label: 'Vigente' }, { value: 'draft', label: 'Borrador' }]
 const semesterLabel = (semester: number | null) => (semester === null ? 'Sin semestre' : `${semester}.º semestre`)
 
 const errorText = (error: unknown) => {
@@ -38,6 +40,12 @@ export function SchedulesSection() {
   const subjects = useMemo(() => [...new Set((view.data?.blocks ?? []).map((block) => block.subject_name))].sort(), [view.data])
   const periodDrafts = (drafts.data ?? []).filter((item) => item.academic_period === period && item.status !== 'archived')
   const needsDraft = source === 'draft' && !draftId
+  const draftItems = [{ value: null, label: 'Seleccione un borrador' }, ...periodDrafts.map((item) => ({ value: String(item.id), label: item.name }))]
+  const semesterItems = [
+    { value: ALL, label: 'Todos los semestres' },
+    ...semesters.filter((item) => item.semester !== null).map((item) => ({ value: String(item.semester), label: `${semesterLabel(item.semester)} · ${item.groups.length}` })),
+  ]
+  const groupItems = [{ value: ALL, label: 'Todos los grupos' }, ...groups.map((code) => ({ value: code, label: code }))]
 
   const runDownload = async () => {
     setDownloadError(null)
@@ -71,18 +79,22 @@ export function SchedulesSection() {
         </div>
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="schedule-source">Fuente</Label>
-          <select id="schedule-source" className={selectClass} value={source} onChange={(event) => { setSource(event.target.value as ScheduleSource); setSemester(null); setGroup('') }}>
-            <option value="current">Vigente</option>
-            <option value="draft">Borrador</option>
-          </select>
+          <Select value={source} items={SOURCE_ITEMS} onValueChange={(value) => { setSource((value ?? 'current') as ScheduleSource); setSemester(null); setGroup('') }}>
+            <SelectTrigger id="schedule-source"><SelectValue /></SelectTrigger>
+            <SelectPopup>
+              {SOURCE_ITEMS.map((item) => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}
+            </SelectPopup>
+          </Select>
         </div>
         {source === 'draft' ? (
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="schedule-draft">Borrador</Label>
-            <select id="schedule-draft" className={selectClass} value={draftId ?? ''} disabled={drafts.isLoading} onChange={(event) => { setDraftId(event.target.value ? Number(event.target.value) : null); setSemester(null); setGroup('') }}>
-              <option value="">Seleccione un borrador</option>
-              {periodDrafts.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-            </select>
+            <Select value={draftId === null ? null : String(draftId)} items={draftItems} disabled={drafts.isLoading} onValueChange={(value) => { setDraftId(value ? Number(value) : null); setSemester(null); setGroup('') }}>
+              <SelectTrigger id="schedule-draft"><SelectValue /></SelectTrigger>
+              <SelectPopup>
+                {draftItems.map((item) => <SelectItem key={item.value ?? 'none'} value={item.value}>{item.label}</SelectItem>)}
+              </SelectPopup>
+            </Select>
           </div>
         ) : null}
         <div className="flex flex-col gap-1.5">
@@ -91,17 +103,21 @@ export function SchedulesSection() {
         </div>
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="schedule-semester">Semestre</Label>
-          <select id="schedule-semester" className={selectClass} value={semester ?? ''} disabled={!semesters.length} onChange={(event) => { setSemester(event.target.value ? Number(event.target.value) : null); setGroup('') }}>
-            <option value="">Todos los semestres</option>
-            {semesters.filter((item) => item.semester !== null).map((item) => <option key={item.semester} value={item.semester ?? ''}>{semesterLabel(item.semester)} · {item.groups.length}</option>)}
-          </select>
+          <Select value={semester === null ? ALL : String(semester)} items={semesterItems} disabled={!semesters.length} onValueChange={(value) => { setSemester(!value || value === ALL ? null : Number(value)); setGroup('') }}>
+            <SelectTrigger id="schedule-semester"><SelectValue /></SelectTrigger>
+            <SelectPopup>
+              {semesterItems.map((item) => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}
+            </SelectPopup>
+          </Select>
         </div>
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="schedule-group">Grupo</Label>
-          <select id="schedule-group" className={selectClass} value={group} disabled={semester === null} onChange={(event) => setGroup(event.target.value)}>
-            <option value="">Todos los grupos</option>
-            {groups.map((code) => <option key={code} value={code}>{code}</option>)}
-          </select>
+          <Select value={group || ALL} items={groupItems} disabled={semester === null} onValueChange={(value) => setGroup(!value || value === ALL ? '' : value)}>
+            <SelectTrigger id="schedule-group"><SelectValue /></SelectTrigger>
+            <SelectPopup>
+              {groupItems.map((item) => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}
+            </SelectPopup>
+          </Select>
         </div>
       </div>
 

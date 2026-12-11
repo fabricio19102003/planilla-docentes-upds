@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogDescription, DialogFooter, DialogHeader, DialogPanel, DialogPopup, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from '@/components/ui/select'
 import {
   courseFormFrom,
   courseFormProblem,
@@ -19,8 +20,6 @@ import {
   type CourseForm,
 } from '@/lib/intensiveCoursesState'
 import { apiErrorMessage } from '@/lib/userCredentials'
-
-const selectClass = 'h-9 w-full rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60'
 
 export type CourseDialogTarget = { mode: 'create' } | { mode: 'edit'; course: AdminIntensiveCourse }
 
@@ -34,6 +33,12 @@ function CourseFormBody({ target, onClose }: { target: CourseDialogTarget; onClo
   const set = (patch: Partial<CourseForm>) => { save.reset(); setForm((current) => ({ ...current, ...patch })) }
   const slots = (plan.data?.semesters ?? []).flatMap((semester) => semester.subjects.filter((slot) => slot.code))
   const slot = slots.find((candidate) => candidate.code === form.subject_code)
+  const subjectItems = [
+    // The subject of an existing course is fixed, so it is listed as the first and only needed choice.
+    ...(editing ? [{ value: form.subject_code, label: form.subject_code }] : []),
+    ...slots.filter((candidate) => !editing || candidate.code !== form.subject_code).map((candidate) => ({ value: candidate.code ?? '', label: `${candidate.code} · ${candidate.name}` })),
+  ]
+  const teacherItems = (teachers.data?.items ?? []).map((teacher) => ({ value: teacher.ci, label: `${teacher.full_name} (${teacher.ci})` }))
   const problem = courseFormProblem(form, editing ? 'edit' : 'create')
 
   const submit = () => {
@@ -70,20 +75,27 @@ function CourseFormBody({ target, onClose }: { target: CourseDialogTarget; onClo
           </div>
           <div>
             <Label htmlFor="course-subject">Materia</Label>
-            <select id="course-subject" className={selectClass} value={form.subject_code} disabled={editing}
-              onChange={(event) => set({ subject_code: event.target.value })}>
-              <option value="">{plan.isLoading ? 'Cargando materias…' : 'Elegí la materia'}</option>
-              {editing && <option value={form.subject_code}>{form.subject_code}</option>}
-              {slots.map((candidate) => <option key={candidate.id} value={candidate.code ?? ''}>{candidate.code} · {candidate.name}</option>)}
-            </select>
+            <Select value={form.subject_code || null} items={subjectItems} disabled={editing}
+              onValueChange={(value) => set({ subject_code: value ?? '' })}>
+              <SelectTrigger id="course-subject">
+                <SelectValue placeholder={plan.isLoading ? 'Cargando materias…' : 'Elegí la materia'} />
+              </SelectTrigger>
+              <SelectPopup>
+                {subjectItems.map((item) => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}
+              </SelectPopup>
+            </Select>
           </div>
         </div>
         <div>
           <Label htmlFor="course-teacher">Docente</Label>
-          <select id="course-teacher" className={selectClass} value={form.teacher_ci} onChange={(event) => set({ teacher_ci: event.target.value })}>
-            <option value="">{teachers.isLoading ? 'Cargando docentes…' : 'Elegí el docente'}</option>
-            {(teachers.data?.items ?? []).map((teacher) => <option key={teacher.ci} value={teacher.ci}>{teacher.full_name} ({teacher.ci})</option>)}
-          </select>
+          <Select value={form.teacher_ci || null} items={teacherItems} onValueChange={(value) => set({ teacher_ci: value ?? '' })}>
+            <SelectTrigger id="course-teacher">
+              <SelectValue placeholder={teachers.isLoading ? 'Cargando docentes…' : 'Elegí el docente'} />
+            </SelectTrigger>
+            <SelectPopup>
+              {teacherItems.map((item) => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}
+            </SelectPopup>
+          </Select>
         </div>
         <div className="grid gap-3 sm:grid-cols-3">
           <div>

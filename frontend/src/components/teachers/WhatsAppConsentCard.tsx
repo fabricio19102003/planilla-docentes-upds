@@ -7,6 +7,14 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from '@/components/ui/select'
+
+type ConsentSource = 'written_record' | 'verbal_record' | 'other_documented'
+const CONSENT_SOURCE_ITEMS: { value: ConsentSource; label: string }[] = [
+  { value: 'written_record', label: 'Registro escrito' },
+  { value: 'verbal_record', label: 'Registro verbal' },
+  { value: 'other_documented', label: 'Otro documento' },
+]
 
 function errorMessage(error: unknown) {
   const detail = (error as { response?: { data?: { detail?: string } } })?.response?.data?.detail
@@ -19,7 +27,7 @@ export function WhatsAppConsentCard({ ci }: { ci: string }) {
   const optOut = useOptOutWhatsAppPreference()
   const [phoneE164, setPhoneE164] = useState('')
   const [consentEvidenceReference, setConsentEvidenceReference] = useState('')
-  const [consentSource, setConsentSource] = useState<'written_record' | 'verbal_record' | 'other_documented'>('written_record')
+  const [consentSource, setConsentSource] = useState<ConsentSource>('written_record')
   const [consentedAt, setConsentedAt] = useState('')
   const [optOutEvidenceReference, setOptOutEvidenceReference] = useState('')
   const [message, setMessage] = useState('')
@@ -115,11 +123,12 @@ export function WhatsAppConsentCard({ ci }: { ci: string }) {
             </div>
             <div className="space-y-1">
               <Label htmlFor="whatsapp-consent-source">Fuente del consentimiento</Label>
-              <select id="whatsapp-consent-source" value={consentSource} onChange={(event) => setConsentSource(event.target.value as typeof consentSource)} aria-invalid={Boolean(error)} aria-describedby={fieldError} className="h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm">
-                <option value="written_record">Registro escrito</option>
-                <option value="verbal_record">Registro verbal</option>
-                <option value="other_documented">Otro documento</option>
-              </select>
+              <Select value={consentSource} items={CONSENT_SOURCE_ITEMS} onValueChange={(value) => setConsentSource((value ?? 'written_record') as ConsentSource)}>
+                <SelectTrigger id="whatsapp-consent-source" aria-invalid={Boolean(error)} aria-describedby={fieldError}><SelectValue /></SelectTrigger>
+                <SelectPopup>
+                  {CONSENT_SOURCE_ITEMS.map((item) => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}
+                </SelectPopup>
+              </Select>
             </div>
             <div className="space-y-1">
               <Label htmlFor="whatsapp-consented-at">Fecha y hora del consentimiento</Label>

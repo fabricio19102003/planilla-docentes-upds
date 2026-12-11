@@ -184,3 +184,19 @@ export function submissionTimeline(items: MigrationSubmission[], t: Translate = 
     retry: canRetry && index === 0 && item.status === 'rechazado',
   }))
 }
+
+export type UploadPhase = 'idle' | 'uploading' | 'success' | 'error'
+
+export interface UploadQueueState {
+  status: 'queued' | 'uploading' | 'success' | 'error'
+  progress: number
+  error?: string
+}
+
+/** State of the queue row of the chosen file: the real upload percent while sending, 100 once received, the message on error. */
+export function uploadQueueState(phase: UploadPhase, percent: number | null, error?: string | null): UploadQueueState {
+  if (phase === 'uploading') return { status: 'uploading', progress: percent ?? 0 }
+  if (phase === 'success') return { status: 'success', progress: 100 }
+  if (phase === 'error') return { status: 'error', progress: 0, error: error ?? undefined }
+  return { status: 'queued', progress: 0 }
+}

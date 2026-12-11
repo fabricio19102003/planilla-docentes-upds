@@ -3,10 +3,9 @@ import { useAssignElective, useWindowElectives } from '@/api/hooks/useReenrollme
 import { Alert, AlertTitle } from '@/components/ui/alert'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Label } from '@/components/ui/label'
+import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { electiveSlotLabel, electivesSummary } from '@/lib/reenrollmentState'
 import { apiErrorMessage } from '@/lib/userCredentials'
-
-const selectClass = 'h-9 w-full rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
 
 /** The admin fixes the subject of each elective slot of the curriculum for the selected window. */
 export function ElectivesCard({ windowId }: { windowId: number }) {
@@ -17,6 +16,12 @@ export function ElectivesCard({ windowId }: { windowId: number }) {
   if (!electives.data) return null
   const { term_code, slots } = electives.data
   const options = (subjects.data ?? []).filter((subject) => subject.active)
+  // «Sin asignar» clears the slot; the current subject stays listed even when it is no longer active.
+  const subjectItems = (current: { id: number; code: string; name: string } | null | undefined) => [
+    { value: null, label: 'Sin asignar' },
+    ...(current && !options.some((subject) => subject.id === current.id) ? [{ value: String(current.id), label: `${current.code} · ${current.name}` }] : []),
+    ...options.map((subject) => ({ value: String(subject.id), label: `${subject.code} · ${subject.name}` })),
+  ]
   return (
     <Card>
       <CardHeader>
@@ -31,15 +36,14 @@ export function ElectivesCard({ windowId }: { windowId: number }) {
             {slots.map((slot) => (
               <li key={slot.slot_id} className="grid items-center gap-2 px-4 py-3 sm:grid-cols-[1fr_minmax(0,22rem)]">
                 <Label htmlFor={`elective-${slot.slot_id}`} className="font-medium text-foreground">{electiveSlotLabel(slot)}</Label>
-                <select id={`elective-${slot.slot_id}`} className={selectClass} value={slot.subject?.id ?? ''}
+                <Select value={slot.subject ? String(slot.subject.id) : null} items={subjectItems(slot.subject)}
                   disabled={assign.isPending || subjects.isLoading}
-                  onChange={(event) => assign.mutate({ slotId: slot.slot_id, subjectId: event.target.value ? Number(event.target.value) : null })}>
-                  <option value="">Sin asignar</option>
-                  {slot.subject && !options.some((subject) => subject.id === slot.subject?.id) && (
-                    <option value={slot.subject.id}>{slot.subject.code} · {slot.subject.name}</option>
-                  )}
-                  {options.map((subject) => <option key={subject.id} value={subject.id}>{subject.code} · {subject.name}</option>)}
-                </select>
+                  onValueChange={(value) => assign.mutate({ slotId: slot.slot_id, subjectId: value ? Number(value) : null })}>
+                  <SelectTrigger id={`elective-${slot.slot_id}`}><SelectValue /></SelectTrigger>
+                  <SelectPopup>
+                    {subjectItems(slot.subject).map((item) => <SelectItem key={item.value ?? 'none'} value={item.value}>{item.label}</SelectItem>)}
+                  </SelectPopup>
+                </Select>
               </li>
             ))}
           </ul>

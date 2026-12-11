@@ -54,13 +54,16 @@ test('keeps files in browser memory and exposes accessible states and confirmati
   assert.match(dialog, /disabled=\{!confirmed \|\| busy\}/)
 })
 
-test('resolves aliases entirely in-app with native labeled controls', () => {
+test('resolves aliases entirely in-app with labeled shared Select controls', () => {
   assert.match(api, /designation-bootstrap\/resolution-context/)
   assert.match(api, /designation-bootstrap\/alias-artifact/)
   assert.match(preview, /Resolver coincidencias/)
   assert.match(resolver, /Resolver coincidencias exactas/)
   assert.match(resolver, /<Label htmlFor=/)
-  assert.match(resolver, /<select/)
+  assert.match(resolver, /from '@\/components\/ui\/select'/)
+  assert.match(resolver, /<Select\b/)
+  assert.match(resolver, /<SelectTrigger id=\{id\}/)
+  assert.doesNotMatch(resolver, /<select/)
   assert.match(resolver, /Seleccione una coincidencia/)
   assert.match(resolver, /Seleccione una materia/)
   assert.match(dialog, /new File\(\[artifact\], 'designation-alias-v2\.json'/)

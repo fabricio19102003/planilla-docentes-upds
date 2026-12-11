@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page, type Route } from '@playwright/test'
 
 import { es } from '../src/i18n/student/es'
 import { ptBR } from '../src/i18n/student/pt-BR'
@@ -697,4 +697,169 @@ test('the login page offers the language switch', async ({ page }) => {
   await group.getByRole('radio', { name: ptBR['lang.pt'] }).click()
   await expect(page.getByRole('heading', { name: ptBR['portal.title'] })).toBeVisible()
   await expect(page.getByRole('button', { name: ptBR['login.submit'] })).toBeVisible()
+})
+
+// beui-components S3: the migration document goes through the beUI upload queue; it is sent only on «Subir documento».
+
+const migrationHome = {
+  '/api/student-portal/reenrollment': reenrollment,
+  '/api/student-portal/schedule': { status: { code: 'ok', message: null }, effective_from: null, entries: [], unscheduled: [] },
+  '/api/student-portal/history': { history: [] },
+  '/api/student-portal/migration-documents': { applies: true, regularizado: false, missing: ['visto_fronterizo'], expired: [] },
+}
+const submissionsPath = '/api/student-portal/migration-submissions'
+const sentSubmission = {
+  id: 9, student_id: 7, alternative: 'visto_fronterizo', alternative_label: 'Tarjeta vecinal fronteriza (visto fronterizo)',
+  original_name: 'visto.pdf', content_type: 'application/pdf', size_bytes: 2048, status: 'en_revision', rejection_reason: null,
+  expires_on: null, reviewed_at: null, created_at: '2026-12-11T10:00:00Z',
+}
+const visaPdf = { name: 'visto.pdf', mimeType: 'application/pdf', buffer: Buffer.alloc(2048, 1) }
+
+/** Student home with the upload card. `onPost` answers the upload; every POST is counted in `posts`. */
+async function openMigrationUpload(page: Page, onPost: (route: Route, posts: number) => Promise<void> | void) {
+  await mockStudent(page, migrationHome)
+  const state = { posts: 0 }
+  await page.route((url) => url.pathname === submissionsPath, async (route) => {
+    if (route.request().method() === 'POST') {
+      state.posts += 1
+      await onPost(route, state.posts)
+      return
+    }
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ alternatives: [], max_bytes: 10485760, items: [] }) })
+  })
+  await page.goto('/estudiante')
+  await page.locator('.gt-alt-input').first().check()
+  return state
+}
+const fulfilSent = (route: Route) => route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify(sentSubmission) })
+const queueInput = (page: Page) => page.locator('.gt-upload input[type=file]')
+const queueZone = (page: Page) => page.locator('.gt-upload button').first()
+
+test('migration upload: choosing a file queues it, nothing is sent until the submit button, then the success state', async ({ page }) => {
+  let release: () => void = () => undefined
+  const held = new Promise<void>((resolve) => { release = resolve })
+  const state = await openMigrationUpload(page, async (route) => { await held; await fulfilSent(route) })
+
+  await queueInput(page).setInputFiles(visaPdf)
+  const row = page.locator('.gt-upload li')
+  await expect(row).toContainText('visto.pdf')
+  await expect(row).toContainText('PDF')
+  await expect(row).toContainText(es['upl.queued'])
+  await expect(row.getByRole('progressbar')).toHaveCount(0)
+  await page.waitForTimeout(300)
+  expect(state.posts, 'no request on add').toBe(0)
+
+  await page.getByRole('button', { name: es['msc.submit'] }).click()
+  await expect(row.getByRole('progressbar')).toBeVisible()
+  await expect(row).toContainText(es['upl.uploading'])
+  expect(state.posts).toBe(1)
+  release()
+  await expect(page.getByText(es['msc.received'])).toBeVisible()
+  expect(state.posts).toBe(1)
+})
+
+test('migration upload: a wrong type, a big file or several files are not queued and say why', async ({ page }) => {
+  const state = await openMigrationUpload(page, fulfilSent)
+  await queueInput(page).setInputFiles({ name: 'nota.txt', mimeType: 'text/plain', buffer: Buffer.from('hola') })
+  await expect(page.getByRole('alert').filter({ hasText: es['mig.file.type'] })).toBeVisible()
+  await expect(page.locator('.gt-upload li')).toHaveCount(0)
+
+  await queueInput(page).setInputFiles({ name: 'grande.pdf', mimeType: 'application/pdf', buffer: Buffer.alloc(10 * 1024 * 1024 + 1, 1) })
+  await expect(page.getByRole('alert').filter({ hasText: 'El archivo pesa 10 MB' })).toBeVisible()
+  await expect(page.locator('.gt-upload li')).toHaveCount(0)
+
+  await queueZone(page).evaluate((zone) => {
+    const data = new DataTransfer()
+    data.items.add(new File(['a'], 'a.pdf', { type: 'application/pdf' }))
+    data.items.add(new File(['b'], 'b.pdf', { type: 'application/pdf' }))
+    zone.dispatchEvent(new DragEvent('drop', { dataTransfer: data, bubbles: true, cancelable: true }))
+  })
+  await expect(page.getByRole('alert').filter({ hasText: es['mig.drop.one'] })).toBeVisible()
+  await expect(page.locator('.gt-upload li')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: es['msc.submit'] })).toBeDisabled()
+  expect(state.posts).toBe(0)
+})
+
+test('migration upload: drop and paste queue one file; remove clears it and lets the student choose again', async ({ page }) => {
+  await openMigrationUpload(page, fulfilSent)
+  await queueZone(page).evaluate((zone) => {
+    const data = new DataTransfer()
+    data.items.add(new File(['a'], 'foto.png', { type: 'image/png' }))
+    zone.dispatchEvent(new DragEvent('dragenter', { dataTransfer: data, bubbles: true, cancelable: true }))
+    zone.dispatchEvent(new DragEvent('drop', { dataTransfer: data, bubbles: true, cancelable: true }))
+  })
+  const row = page.locator('.gt-upload li')
+  await expect(row).toContainText('foto.png')
+  await expect(queueZone(page)).toBeDisabled()
+
+  await row.getByRole('button', { name: es['upl.remove'].replace('{name}', 'foto.png') }).click()
+  await expect(row).toHaveCount(0)
+  await expect(queueZone(page)).toBeEnabled()
+
+  await page.evaluate(() => {
+    const data = new DataTransfer()
+    data.items.add(new File(['b'], 'captura.webp', { type: 'image/webp' }))
+    document.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }))
+  })
+  await expect(row).toContainText('captura.webp')
+  await expect(page.getByRole('button', { name: es['msc.submit'] })).toBeEnabled()
+})
+
+test('migration upload: Enter on the zone opens the file picker', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop-chromium', 'Keyboard behavior')
+  await openMigrationUpload(page, fulfilSent)
+  await queueZone(page).focus()
+  const chooser = page.waitForEvent('filechooser')
+  await page.keyboard.press('Enter')
+  const picker = await chooser
+  expect(picker.isMultiple()).toBe(false)
+})
+
+test('migration upload: a failed upload shows the error, retry sends it again and remove clears it', async ({ page }) => {
+  const state = await openMigrationUpload(page, (route, posts) =>
+    posts === 1
+      ? route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ detail: 'Servidor ocupado' }) })
+      : fulfilSent(route))
+  await queueInput(page).setInputFiles(visaPdf)
+  await page.getByRole('button', { name: es['msc.submit'] }).click()
+
+  const row = page.locator('.gt-upload li')
+  await expect(row).toContainText('Servidor ocupado')
+  await expect(row).toContainText(es['upl.error'])
+  expect(state.posts).toBe(1)
+  await row.getByRole('button', { name: es['upl.retry'].replace('{name}', 'visto.pdf') }).click()
+  await expect(page.getByText(es['msc.received'])).toBeVisible()
+  expect(state.posts).toBe(2)
+})
+
+test('migration upload: remove cancels an upload in flight', async ({ page }) => {
+  const state = await openMigrationUpload(page, async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 1500))
+    await route.abort().catch(() => undefined)
+  })
+  await queueInput(page).setInputFiles(visaPdf)
+  await page.getByRole('button', { name: es['msc.submit'] }).click()
+  const row = page.locator('.gt-upload li')
+  await expect(row).toContainText(es['upl.uploading'])
+  await row.getByRole('button', { name: es['upl.remove'].replace('{name}', 'visto.pdf') }).click()
+  await expect(row).toHaveCount(0)
+  await expect(queueZone(page)).toBeEnabled()
+  expect(state.posts).toBe(1)
+})
+
+test('migration upload speaks Portuguese', async ({ page }) => {
+  await page.addInitScript(() => window.localStorage.setItem('sipad.student.lang', 'pt-BR'))
+  await openMigrationUpload(page, fulfilSent)
+  await expect(page.getByText(ptBR['drop.idle'])).toBeVisible()
+  await expect(page.getByText(ptBR['upl.browse'], { exact: true })).toBeVisible()
+  await queueInput(page).setInputFiles(visaPdf)
+  await expect(page.locator('.gt-upload li')).toContainText(ptBR['upl.queued'])
+})
+
+test('migration upload: a long file name does not overflow the card at 320px', async ({ page }) => {
+  await page.setViewportSize(phone)
+  await openMigrationUpload(page, fulfilSent)
+  await queueInput(page).setInputFiles({ ...visaPdf, name: 'visto-fronterizo-de-valeria-mamani-quispe-con-nombre-muy-largo-escaneado-2026.pdf' })
+  await expect(page.locator('.gt-upload li')).toContainText('visto-fronterizo')
+  expect(await fitsLayoutWidth(page)).toBe(true)
 })

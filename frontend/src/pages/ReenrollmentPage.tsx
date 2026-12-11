@@ -17,6 +17,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { SegmentedControl, SegmentedControlItem } from '@/components/ui/segmented-control'
+import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useAuth } from '@/context/AuthContext'
@@ -36,7 +37,23 @@ import { VIEW_STORAGE_KEY, assigneeLabel, parseView, type InboxView } from '@/li
 import { inboxRegularizadoBadge } from '@/lib/migrationDocumentsState'
 import { apiErrorMessage } from '@/lib/userCredentials'
 
-const selectClass = 'h-9 w-full rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
+const ALL = 'all'
+const STATUS_ITEMS = [
+  { value: ALL, label: 'Todos' },
+  { value: 'pendiente', label: 'Pendientes' },
+  { value: 'observada', label: 'Observadas' },
+  { value: 'realizada', label: 'Realizadas' },
+  { value: 'anulada', label: 'Anuladas' },
+]
+const SEMESTER_ITEMS = [
+  { value: ALL, label: 'Todos' },
+  ...Array.from({ length: 10 }, (_, i) => ({ value: String(i + 1), label: `Semestre ${i + 1}` })),
+]
+const FOREIGN_ITEMS = [
+  { value: 'all', label: 'Todas' },
+  { value: 'national', label: 'Bolivianos' },
+  { value: 'foreign', label: 'Extranjeros' },
+]
 const EMPTY_FORM = { id: undefined as number | undefined, term_code: '', starts_on: '', ends_on: '' }
 
 function WindowForm({ initial, onDone }: { initial: typeof EMPTY_FORM; onDone: () => void }) {
@@ -177,6 +194,12 @@ export function ReenrollmentPage() {
   const inbox = useInbox(activeId, filters, view === 'table')
   const exportRequests = useExportRequests()
   const update = (patch: Partial<InboxFilters>) => setFilters((current) => ({ ...current, page: 1, ...patch }))
+  const assigneeItems = [
+    { value: ALL, label: 'Todos' },
+    { value: 'me', label: `Mis solicitudes${user ? ` (${user.full_name})` : ''}` },
+    { value: 'none', label: 'Sin asignar' },
+    ...(staff.data?.filter((member) => member.id !== user?.id).map((member) => ({ value: String(member.id), label: member.full_name })) ?? []),
+  ]
   const total = inbox.data?.total ?? 0
   const pages = Math.max(1, Math.ceil(total / INBOX_PAGE_SIZE))
 
@@ -212,37 +235,43 @@ export function ReenrollmentPage() {
           <div className="grid gap-3 rounded-lg border p-4 sm:grid-cols-2 lg:grid-cols-5" role="search">
             {view === 'table' && <div>
               <Label htmlFor="inbox-status">Estado</Label>
-              <select id="inbox-status" className={selectClass} value={filters.status} onChange={(event) => update({ status: event.target.value as RequestStatusValue | '' })}>
-                <option value="">Todos</option>
-                <option value="pendiente">Pendientes</option>
-                <option value="observada">Observadas</option>
-                <option value="realizada">Realizadas</option>
-                <option value="anulada">Anuladas</option>
-              </select>
+              <Select value={filters.status || ALL} items={STATUS_ITEMS}
+                onValueChange={(value) => update({ status: !value || value === ALL ? '' : (value as RequestStatusValue) })}>
+                <SelectTrigger id="inbox-status"><SelectValue /></SelectTrigger>
+                <SelectPopup>
+                  {STATUS_ITEMS.map((item) => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}
+                </SelectPopup>
+              </Select>
             </div>}
             <div>
               <Label htmlFor="inbox-semester">Semestre</Label>
-              <select id="inbox-semester" className={selectClass} value={filters.semester} onChange={(event) => update({ semester: event.target.value })}>
-                <option value="">Todos</option>
-                {Array.from({ length: 10 }, (_, i) => <option key={i + 1} value={String(i + 1)}>Semestre {i + 1}</option>)}
-              </select>
+              <Select value={filters.semester || ALL} items={SEMESTER_ITEMS}
+                onValueChange={(value) => update({ semester: !value || value === ALL ? '' : value })}>
+                <SelectTrigger id="inbox-semester"><SelectValue /></SelectTrigger>
+                <SelectPopup>
+                  {SEMESTER_ITEMS.map((item) => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}
+                </SelectPopup>
+              </Select>
             </div>
             <div>
               <Label htmlFor="inbox-foreign">Nacionalidad</Label>
-              <select id="inbox-foreign" className={selectClass} value={filters.foreign} onChange={(event) => update({ foreign: event.target.value as InboxFilters['foreign'] })}>
-                <option value="all">Todas</option>
-                <option value="national">Bolivianos</option>
-                <option value="foreign">Extranjeros</option>
-              </select>
+              <Select value={filters.foreign} items={FOREIGN_ITEMS}
+                onValueChange={(value) => update({ foreign: (value ?? 'all') as InboxFilters['foreign'] })}>
+                <SelectTrigger id="inbox-foreign"><SelectValue /></SelectTrigger>
+                <SelectPopup>
+                  {FOREIGN_ITEMS.map((item) => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}
+                </SelectPopup>
+              </Select>
             </div>
             <div>
               <Label htmlFor="inbox-assignee">Responsable</Label>
-              <select id="inbox-assignee" className={selectClass} value={filters.assignee ?? ''} onChange={(event) => update({ assignee: event.target.value })}>
-                <option value="">Todos</option>
-                <option value="me">Mis solicitudes{user ? ` (${user.full_name})` : ''}</option>
-                <option value="none">Sin asignar</option>
-                {staff.data?.filter((member) => member.id !== user?.id).map((member) => <option key={member.id} value={String(member.id)}>{member.full_name}</option>)}
-              </select>
+              <Select value={filters.assignee || ALL} items={assigneeItems}
+                onValueChange={(value) => update({ assignee: !value || value === ALL ? '' : value })}>
+                <SelectTrigger id="inbox-assignee"><SelectValue /></SelectTrigger>
+                <SelectPopup>
+                  {assigneeItems.map((item) => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}
+                </SelectPopup>
+              </Select>
             </div>
             <div>
               <Label htmlFor="inbox-search">Buscar</Label>

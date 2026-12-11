@@ -12,13 +12,12 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { formatDateInBolivia, getTodayInBolivia } from '@/lib/boliviaDates'
 import { activeWindowId, capacityLabel, differenceBadge, groupSizeProblem, shiftLabel } from '@/lib/groupOpeningState'
 import { windowState } from '@/lib/reenrollmentState'
 import { apiErrorMessage } from '@/lib/userCredentials'
-
-const selectClass = 'h-9 w-full rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
 
 function GroupSizeForm({ current }: { current: number }) {
   const [value, setValue] = useState(String(current))
@@ -44,6 +43,7 @@ export function GroupOpeningPage() {
   const [selected, setSelected] = useState<number | undefined>()
   const list = windows.data ?? []
   const windowId = activeWindowId(list, selected)
+  const windowItems = list.map((w) => ({ value: String(w.id), label: w.term_code }))
   const opening = useGroupOpening(windows.isSuccess ? windowId : undefined)
   const today = getTodayInBolivia()
   const data = opening.data
@@ -62,11 +62,13 @@ export function GroupOpeningPage() {
         <CardContent className="grid gap-4 sm:grid-cols-2">
           <div>
             <Label htmlFor="opening-window">Ventana de rematrícula</Label>
-            <select id="opening-window" className={selectClass} value={windowId ?? ''} disabled={list.length === 0}
-              onChange={(event) => setSelected(Number(event.target.value))}>
-              {list.length === 0 && <option value="">Sin ventanas</option>}
-              {list.map((w) => <option key={w.id} value={w.id}>{w.term_code}</option>)}
-            </select>
+            <Select value={windowId === undefined ? null : String(windowId)} items={windowItems} disabled={list.length === 0}
+              onValueChange={(value) => { if (value) setSelected(Number(value)) }}>
+              <SelectTrigger id="opening-window"><SelectValue placeholder="Sin ventanas" /></SelectTrigger>
+              <SelectPopup>
+                {windowItems.map((item) => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}
+              </SelectPopup>
+            </Select>
             {data?.window && state && (
               <p className="mt-1 flex items-center gap-2 text-xs text-muted-foreground">
                 <Badge variant={state.variant} size="sm">{state.label}</Badge>

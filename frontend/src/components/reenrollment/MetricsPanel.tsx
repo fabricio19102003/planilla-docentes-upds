@@ -5,6 +5,7 @@ import { Alert, AlertTitle } from '@/components/ui/alert'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { StaffLeaderboard } from '@/components/reenrollment/StaffLeaderboard'
 import { seriesColor } from '@/lib/chartPalette'
 import { completedChartData, metricTiles, paymentChartData } from '@/lib/reenrollmentBoard'
 import { apiErrorMessage } from '@/lib/userCredentials'
@@ -79,8 +80,8 @@ export function MetricsPanel({ windowId }: { windowId: number }) {
           </ChartBox>
         </div>
 
-        <div className="grid gap-3 lg:grid-cols-2">
-          <div className="overflow-x-auto rounded-lg border">
+        <div className="grid gap-3 lg:grid-cols-2 lg:grid-rows-[auto_1fr]">
+          <div className="overflow-x-auto rounded-lg border lg:col-start-1 lg:self-start">
             <Table aria-label="Solicitudes por semestre y estado">
               <TableHeader>
                 <TableRow className="bg-muted/40 hover:bg-muted/40">
@@ -105,7 +106,7 @@ export function MetricsPanel({ windowId }: { windowId: number }) {
               </TableBody>
             </Table>
           </div>
-          <div className="rounded-lg border">
+          <div className="rounded-lg border lg:col-start-1 lg:self-start">
             <h3 className="border-b px-3 py-2 text-sm font-semibold text-foreground">Carga abierta por responsable</h3>
             {metrics.open_by_assignee.length === 0
               ? <p className="px-3 py-6 text-center text-sm text-muted-foreground">No hay solicitudes abiertas.</p>
@@ -119,6 +120,9 @@ export function MetricsPanel({ windowId }: { windowId: number }) {
                   ))}
                 </ul>
               )}
+          </div>
+          <div className="lg:col-start-2 lg:row-span-2 lg:row-start-1">
+            <StaffLeaderboard windowId={windowId} />
           </div>
         </div>
       </CardContent>
