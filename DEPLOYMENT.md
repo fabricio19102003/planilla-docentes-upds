@@ -66,6 +66,29 @@ be unique and temporary.
 
 Email remains disabled until the provider key and verified sender are ready. Never enable `EMAIL_TEST_MODE` without a dedicated test recipient.
 
+### Exam system sign-in (optional)
+
+SIPAD can hand logged-in staff and students over to the exam system with a ticket valid for
+60 seconds, signed with ES256 (P-256). SIPAD keeps the private key; the exam system only
+receives the public half. The "Exámenes" entries stay visible, but they answer with a plain
+"not configured" message until both settings below are set.
+
+```bash
+openssl ecparam -name prime256v1 -genkey -noout | openssl pkcs8 -topk8 -nocrypt -out exams-sso-private.pem
+openssl ec -in exams-sso-private.pem -pubout -out exams-sso-public.pem
+chmod 600 exams-sso-private.pem
+```
+
+| Setting | Where | Value |
+|---|---|---|
+| `EXAMS_SSO_PRIVATE_KEY` | SIPAD (`deploy/.env.production`) | Contents of `exams-sso-private.pem`. In an env file write it on one line with `\n` between lines (`awk 'NF {printf "%s\\n", $0}' exams-sso-private.pem`). Never log, commit or share it. |
+| `EXAMS_BASE_URL` | SIPAD (`deploy/.env.production`) | Public URL of the exam system, for example `https://examenes.example.edu`; a trailing `/` is ignored. |
+| `SIPAD_SSO_PUBLIC_KEY` | Exam system | Contents of `exams-sso-public.pem` (public, safe to share). |
+| `SIPAD_BASE_URL` | Exam system | Public URL of SIPAD. |
+
+Delete `exams-sso-private.pem` from the machine where it was generated once it is stored in
+the protected environment file. To rotate the key, generate a new pair and update both sides.
+
 ## Read-only VPS preflight
 
 The two VPS reports are historical. Certificate renewal, ports, capacity, services, and the existing application must be verified again without changing the server.
