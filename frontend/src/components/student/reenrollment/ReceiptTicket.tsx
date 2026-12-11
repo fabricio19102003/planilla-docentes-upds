@@ -44,6 +44,12 @@ export function ReceiptTicket({ receipt, action }: { receipt: StudentReceipt; ac
         <Separator />
         <section aria-label={receipt.planTitle}>
           <h3 className="rm-ticket-title">{receipt.planTitle}</h3>
+          {receipt.review && (
+            <div className="rm-ticket-review" role="note">
+              <b>{receipt.review.title}</b>
+              <span>{receipt.review.detail}</span>
+            </div>
+          )}
           {receipt.noPlan && <p className="rm-ticket-empty">{receipt.noPlan}</p>}
           <ul className="rm-ticket-lines">
             {receipt.plans.map((line) => (

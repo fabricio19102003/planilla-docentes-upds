@@ -34,6 +34,12 @@ export function SummarySheet({ plans, updating, error, children }: SummarySheetP
           <InfoTip label={t('sum.feesTip')} content={t('sum.feesTipText', { total: formatBs(plansTotal(plans)) })} />
         </p>
       )}
+      {estimate.review && (
+        <div className="rm-review" role="note">
+          <b>{estimate.review.title}</b>
+          <span>{estimate.review.detail}</span>
+        </div>
+      )}
       <div className="rm-total" aria-live="polite">
         <span className="rm-total-label">{estimate.totalLabel}</span>
         {plans && <DisplayFigure value={estimate.total} prefix="Bs" size="lg" className="rm-total-figure" />}

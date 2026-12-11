@@ -50,9 +50,14 @@ Branch `feat/reenrollment-payment-plans` from `origin/master` 4d3c8f3. Delivery:
   los dos tipos de beca que se le ofrece entonces automaticamente pasa a un estudiante sin beca hasta que el en su solicitud de
   rematricula elija entre 5 o 6 materias o 4 materia so menos y ahi entra como candidato a aplicarse uno de los planes
   diferenciados que ofrecemos". Counted subjects (user decision): regular + recursadas chosen (pendientes do not count).
-  Rule: Fundador if never failed and average > 64 (825 × 5); else Desafío if never failed and average ≥ 61 (1320 × 5); else by
-  chosen count: 1–4 → Diferenciado 50% (825 × 5), 5–6 → Diferenciado 20% (1320 × 5), ≥ 7 → Sin beca (1650 × 5). A student with
-  a beca keeps it whatever the count. The average is the existing one (last regular term with final grades).
+  Rule (corrected, see L6): Fundador if never failed and average > 64 (825 × 5); else Desafío if never failed and average ≥ 61
+  (1320 × 5); else by the share of the target semester: counted = chosen regular + recursadas (pendientes do not count),
+  total = subjects of the target semester in the malla (elective slots included); counted/total ≤ 50% → Diferenciado 50%
+  (825 × 5); > 50% and ≤ 75% → Diferenciado 20% (1320 × 5); > 75% → Sin beca (1650 × 5). Examples: 8 subjects 1-4 / 5-6 / 7-8;
+  6 subjects (5th) 1-3 / 4 / 5-6; 9 subjects 1-4 / 5-6 / 7-9. A student with a beca keeps it whatever the count. The average
+  is the existing one (last regular term with final grades). A diferenciado plan is applied automatically, and the receipt
+  (student and staff PDF and the on-screen comprobante) and the staff request view highlight it so Registro reviews it before
+  completing the request.
 - **S9 · Reprobadas.** "se esta cobrando hasta un maximo de 3 materias reprobadas aunque el estudiante haya reprobado 8 o 9 pero
   nosotros solo le cobraremos un maximo de 3 materias reprobadas y las demas son gratias para que el pueda decidir cual llevarlas
   tambien: - plan de pago reprobada 1 -> 5 cuotas de 240bs - plan de pago reprobada 2 -> 5 cuotas de 480bs - plan de pago
@@ -84,6 +89,7 @@ Branch `feat/reenrollment-payment-plans` from `origin/master` 4d3c8f3. Delivery:
   portal note; tests · worker (after T1) · commit f79e5c7
 - T3 · S1–S7, S10–S12 (UI) · frontend: subject choice, clearer subjects, plan and payment display, "te falta pagar", receipt-like
   comprobante with «Descargar comprobante», remove upper download, group lock message, i18n es/pt-BR; tests · worker · commit 0dbf693
+- T5 · S8 (L6) · diferenciado by share of the semester + highlight for Registro (backend plans, PDF, UI, staff view); tests · worker · commit (see chain PR 04)
 - T4 · all · verify end to end on the local simulation DB + e2e · verify · PASS S2-S12; S1/S9 receipt of pre-change requests fixed (see L5)
 
 ## API contract (T1 provides, T2/T3 consume)
@@ -129,3 +135,12 @@ Branch `feat/reenrollment-payment-plans` from `origin/master` 4d3c8f3. Delivery:
   existed (no `snapshot.plans`): it printed only the scholarship line and dropped the reprobadas plan (e.g. I-470990, 6 recursadas:
   PDF 8.250 Bs vs screen 10.200 Bs). Fixed by computing those plans with `reenrollment_plans.plans_for` from the stored subjects;
   regression tests added; checked against I-470990 in the simulation DB (Plan diferenciado 20% + Materias reprobadas (6)).
+- L6 (user, verbatim): "Respondiendo a tu pregunta, en este caso se implemento de manera incorrecta porque el tema del diferenciado
+  20% y 50% es mas para estudiantes que se encuentran en una situacion acedmica compleja y que por ciertas razones no pueden llevar
+  todas sus materias de su semestre regular. preguntame lo que tengas dudas, por mas que el 5to semstre tenga 6 materias no debe de
+  entrar directamente a lo de 20% o 50%, tal vez seria mejor decir que los estudiantes que solo llevan el 60% de sus materias de su
+  semestre regular o con materias de diferentes semestres ellos si pueden obtar por la 20% off y los que llevan el 50% de las
+  materias pueden obtar por la de diferenciado 50% off". Decisions: base = subjects of the semester in the malla; count = regular +
+  recursadas; cuts «≤50% → 50%; >50% y <100% → 20%» "pero que el 7 y 8 entren directamente a sin beca", generalized as
+  «≤50% / ≤75% / más»; "que sea automatico pero que en le ticket se detalle o se resalte para que le personal de registro lo revise
+  antes de realizar la matriculacion". Merge of PRs #272-#274 held until fixed.

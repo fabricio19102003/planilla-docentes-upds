@@ -75,6 +75,12 @@ export function PaymentStatusCard({ payment, quote }: { payment: PaymentSummary;
           {plansBlock && (
             <section className="gt-money-block" aria-labelledby="gt-money-plans">
               <h3 id="gt-money-plans" className="gt-money-title">{plansBlock.title}</h3>
+              {plansBlock.review && (
+                <div className="gt-plan-review" role="note">
+                  <b>{plansBlock.review.title}</b>
+                  <span>{plansBlock.review.detail}</span>
+                </div>
+              )}
               <ul className="gt-plan-lines" aria-label={plansBlock.title}>
                 {plansBlock.lines.map((line) => (
                   <li key={line.key}>

@@ -842,6 +842,8 @@ export const ptBR = {
   "plan.sin_beca": "Plano sem bolsa",
   "plan.diferenciado_20": "Plano diferenciado 20%",
   "plan.diferenciado_50": "Plano diferenciado 50%",
+  "plan.review.title": "Plano diferenciado: o Registro irá revisá-lo antes de realizar a matrícula",
+  "plan.review.detail": "{counted} de {total} disciplinas do semestre ({percent}%)",
   "money.estimate.plan": "Seu plano: {label}",
   "money.estimate.reprobadas": "Reprovadas ({count}): {n} parcelas × {amount}",
   "money.plans.title": "Seu plano de pagamentos",

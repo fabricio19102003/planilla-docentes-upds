@@ -7,7 +7,7 @@ import {
   readStoredChoice, sameChoice, toggleSubject, writeStoredChoice,
 } from '../src/lib/reenrollmentChoice.ts'
 import {
-  dueSummary, planLines, plansLimitNote, plansTotal, receiptDownloadRequest, receiptFilename, requestLocked,
+  dueSummary, planLines, planReview, plansLimitNote, plansTotal, receiptDownloadRequest, receiptFilename, requestLocked,
 } from '../src/lib/reenrollmentPlans.ts'
 import { makeTranslator } from '../src/i18n/student/core.ts'
 
@@ -224,4 +224,33 @@ test('S1 the file is saved as comprobante-rematricula-<term>.pdf', () => {
   assert.equal(receiptFilename('I/2027'), 'comprobante-rematricula-I-2027.pdf')
   assert.equal(receiptFilename('VER/2027'), 'comprobante-rematricula-VER-2027.pdf')
   assert.equal(receiptFilename(undefined), 'comprobante-rematricula.pdf')
+})
+
+// reenrollment-payment-plans S8 (L6): a diferenciado plan is applied automatically and highlighted so Registro reviews it.
+
+const diferenciado = (counted, total) => ({
+  category: 'diferenciado_50', label: 'Diferenciado 50%', cuota: 825, cuotas: 5, total: 4125,
+  counted_subjects: counted, total_subjects: total, review_required: true, review_reason: `Diferenciado: ${counted} de ${total} materias del semestre`,
+})
+
+test('S8 the review highlight says Registro reviews the plan and how many subjects of the semester are taken, in Spanish and Portuguese', () => {
+  assert.deepEqual(planReview({ semester: diferenciado(3, 6), reprobadas: null }), {
+    title: 'Plan diferenciado: Registro lo revisará antes de realizar la matrícula',
+    detail: '3 de 6 materias del semestre (50%)',
+  })
+  assert.deepEqual(planReview({ semester: diferenciado(3, 6), reprobadas: null }, pt), {
+    title: 'Plano diferenciado: o Registro irá revisá-lo antes de realizar a matrícula',
+    detail: '3 de 6 disciplinas do semestre (50%)',
+  })
+  assert.equal(planReview({ semester: diferenciado(4, 7), reprobadas: null }).detail, '4 de 7 materias del semestre (57%)')
+  assert.equal(planReview({ semester: diferenciado(1, 8), reprobadas: null }).detail, '1 de 8 materias del semestre (13%)')
+})
+
+test('S8 only a plan flagged for review is highlighted: beca, sin beca, plans stored before the rule and no plans are not', () => {
+  const sinBeca = { category: 'sin_beca', label: 'Sin beca', cuota: 1650, cuotas: 5, total: 8250, counted_subjects: 8, total_subjects: 7, review_required: false, review_reason: null }
+  const beca = { ...desafio, total_subjects: 6, review_required: false, review_reason: null }
+  const old = { category: 'diferenciado_20', label: 'Diferenciado 20%', cuota: 1320, cuotas: 5, total: 6600, counted_subjects: 5 }
+  for (const semester of [sinBeca, beca, old]) assert.equal(planReview({ semester, reprobadas: null }), null)
+  assert.equal(planReview(null), null)
+  assert.equal(planReview(undefined), null)
 })

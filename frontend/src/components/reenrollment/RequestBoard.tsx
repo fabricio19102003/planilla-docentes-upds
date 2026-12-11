@@ -11,7 +11,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { toastManager } from '@/components/ui/toast'
 import { BOARD_COLUMNS, assigneeLabel, boardCompleteBlock, dropAction } from '@/lib/reenrollmentBoard'
 import {
-  formatImportTime, paymentBadge, requestStatus, type InboxFilters, type InboxRow, type RequestStatusValue,
+  formatImportTime, paymentBadge, planReviewBadge, requestStatus, type InboxFilters, type InboxRow, type RequestStatusValue,
 } from '@/lib/reenrollmentState'
 import { apiErrorMessage } from '@/lib/userCredentials'
 import { cn } from '@/lib/utils'
@@ -68,6 +68,7 @@ function BoardCard({ row, onOpen }: { row: InboxRow; onOpen: (id: number) => voi
       </div>
       <div className="flex flex-wrap items-center gap-1 pb-2 pl-4 pr-3">
         <Badge variant={payment.variant} size="sm" title={row.payment.reasons.join('; ') || undefined}>{payment.label}</Badge>
+        {planReviewBadge(row) && <Badge variant="warning" size="sm" title={row.review_reason ?? undefined}>{planReviewBadge(row)?.label}</Badge>}
         {row.is_foreign && <Badge variant="warning" size="sm">Extranjero</Badge>}
         {row.is_foreign && row.migration_regularizado === false && (row.status === 'pendiente' || row.status === 'observada') && <Badge variant="outline" size="sm">Migración pendiente</Badge>}
         {row.recursado_count > 0 && <Badge variant="error" size="sm">Recursado ({row.recursado_count})</Badge>}

@@ -1,7 +1,7 @@
 // Pure view helpers of the editorial Rematrícula (turno icons, seats meter, request flow). No React, so they run under node --test.
 
 import { tEs, type MessageKey, type Translate } from '../../../i18n/student/core.ts'
-import { dueSummary, planLines, plansLimitNote, plansTotal, planName } from '../../../lib/reenrollmentPlans.ts'
+import { dueSummary, planLines, planReview, plansLimitNote, plansTotal, planName, type PlanReview } from '../../../lib/reenrollmentPlans.ts'
 import {
   formatBs, formatImportTime, type GroupBlock, type GroupOption, type ObservationReason, type PaymentDue, type PaymentSummary,
   type ReenrollmentPlans, type RequestItem,
@@ -365,6 +365,8 @@ export interface SemesterEstimate {
   total: number
   totalLabel: string
   note: string
+  /** The «Registro lo revisará» highlight of a diferenciado plan. */
+  review: PlanReview | null
 }
 
 /** «Costo estimado del semestre»: the plans of the API (semester + reprobadas). Informative only. */
@@ -376,6 +378,7 @@ export function semesterEstimate(plans: ReenrollmentPlans | null | undefined, t:
     total: plansTotal(plans),
     totalLabel: t('sum.totalDue'),
     note: t('money.estimate.note'),
+    review: planReview(plans, t),
   }
 }
 
@@ -389,7 +392,7 @@ export interface PaymentBlocks {
     plantillas: { name: string; text: string; done: boolean; pagadas: number; cuotas: number; stateLabel: string }[]
   } | null
   due: { title: string; amount: string; text: string | null; source: string | null; lines: { label: string; amount: string }[]; reasons: string[]; channel: string }
-  plans: { title: string; lines: ReturnType<typeof planLines>; total: string; note: string; limitNote: string | null } | null
+  plans: { title: string; lines: ReturnType<typeof planLines>; total: string; note: string; limitNote: string | null; review: PlanReview | null } | null
 }
 
 interface PaymentBlocksOptions {
@@ -442,6 +445,7 @@ export function paymentBlocks(
       total: formatBs(plansTotal(plans)),
       note: t('money.plans.payNote'),
       limitNote: plansLimitNote(plans, t),
+      review: planReview(plans, t),
     },
   }
 }

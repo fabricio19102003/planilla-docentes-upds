@@ -216,3 +216,32 @@ test('the portal scopes the violet accent, keeps the notch edge visible and the 
   assert.match(css, /\.sp-notch-shade \{[^}]*drop-shadow/)
   assert.match(css, /\.sp-glass-switch-tab \{[^}]*width: 74px/)
 })
+
+// reenrollment-payment-plans S8 (L6): the comprobante highlights a diferenciado plan for Registro.
+
+const flagged = { semester: { ...plans.semester, counted_subjects: 3, total_subjects: 6, review_required: true, review_reason: 'Diferenciado: 3 de 6 materias del semestre (50%)' }, reprobadas: null }
+
+test('S8 the ticket highlights a diferenciado plan with the share of the semester, in Spanish and Portuguese', () => {
+  assert.deepEqual(receipt({ plans: flagged }).review, {
+    title: 'Plan diferenciado: Registro lo revisará antes de realizar la matrícula',
+    detail: '3 de 6 materias del semestre (50%)',
+  })
+  assert.deepEqual(receipt({ plans: flagged }, makeTranslator('pt-BR')).review, {
+    title: 'Plano diferenciado: o Registro irá revisá-lo antes de realizar a matrícula',
+    detail: '3 de 6 disciplinas do semestre (50%)',
+  })
+})
+
+test('S8 the ticket has no highlight for sin beca, a beca, a plan stored before the rule or no plans', () => {
+  const sinBeca = { semester: { category: 'sin_beca', label: 'Sin beca', cuota: 1650, cuotas: 5, total: 8250, counted_subjects: 8, total_subjects: 7, review_required: false, review_reason: null }, reprobadas: null }
+  assert.equal(receipt({ plans: sinBeca }).review, null)
+  assert.equal(receipt().review, null, 'a plan without the review fields')
+  assert.equal(receipt({ plans: null }).review, null)
+})
+
+test('S8 the ticket component draws the highlight inside the plan section and the styles box it', () => {
+  const ticket = read('src/components/student/reenrollment/ReceiptTicket.tsx')
+  assert.match(ticket, /receipt\.review && \(/)
+  assert.match(ticket, /className="rm-ticket-review" role="note"/)
+  assert.match(read('src/styles/student/reenrollment.css'), /\.rm-ticket-review/)
+})

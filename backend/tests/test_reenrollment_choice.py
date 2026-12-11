@@ -57,9 +57,24 @@ def _observe(client, request_id):
     assert response.status_code == 200, response.text
 
 
-def _plan(category, label, cuota, counted):
+SEMESTER_SIZE = 7  # the 3rd semester of the bundled malla
+
+
+def _plan(category, label, cuota, counted, total=SEMESTER_SIZE, reason=None):
+    """A semester plan; ``reason`` is the review note of a diferenciado plan (none: no review needed)."""
     return {"category": category, "label": label, "cuota": cuota, "cuotas": 5, "total": cuota * 5,
-            "counted_subjects": counted}
+            "counted_subjects": counted, "total_subjects": total, "review_required": reason is not None,
+            "review_reason": reason}
+
+
+def _d50(counted):
+    return _plan("diferenciado_50", "Diferenciado 50%", 825, counted,
+                 reason=f"Diferenciado: {counted} de 7 materias del semestre ({round(counted * 100 / 7)}%)")
+
+
+def _d20(counted):
+    return _plan("diferenciado_20", "Diferenciado 20%", 1320, counted,
+                 reason=f"Diferenciado: {counted} de 7 materias del semestre ({round(counted * 100 / 7)}%)")
 
 
 def _reprobadas(subjects, charged, cuota):
@@ -98,6 +113,7 @@ def test_the_view_carries_the_plans_of_the_default_choice_and_keeps_its_keys(cli
     regular, recursado = _offered(client, world["token"])
     assert (len(regular), recursado) == (7, ["LIN 0130"])
     assert body["plans"] == {"semester": _plan("sin_beca", "Sin beca", 1650, 8), "reprobadas": _reprobadas(1, 1, 240)}
+    assert body["plans"]["semester"]["review_required"] is False
     assert {"window", "eligibility", "main_groups", "groups_by_semester", "request", "payment", "gates"} <= set(body)
     assert body["eligibility"]["scholarship"]["category"] == "sin_beca"
 
@@ -107,7 +123,37 @@ def test_the_view_plans_of_a_student_with_beca_and_without_recursadas(client, go
 
     assert body["plans"]["semester"]["category"] == "fundador"
     assert (body["plans"]["semester"]["cuota"], body["plans"]["semester"]["counted_subjects"]) == (825, 7)
+    assert body["plans"]["semester"]["review_required"] is False
     assert body["plans"]["reprobadas"] is None
+
+
+def test_the_view_flags_a_diferenciado_default_choice_for_review(client, db_session, world):
+    # Four of the seven regular subjects blocked: the default choice is 3 regular + 1 recursada = 4 of 7.
+    _prerequisites(client, db_session, [(code, "LIN 0130") for code in ("FUN 0300", "FUN 0310", "CIR 0300", "SCP 0300")])
+
+    plans = _view(client, world["token"]).json()["plans"]
+
+    assert plans["semester"] == _d20(4)
+    assert plans["semester"]["review_reason"] == "Diferenciado: 4 de 7 materias del semestre (57%)"
+
+
+def test_the_review_reason_speaks_portuguese_on_request(client, db_session, world):
+    _prerequisites(client, db_session, [(code, "LIN 0130") for code in ("FUN 0300", "FUN 0310", "CIR 0300", "SCP 0300")])
+
+    plans = _view(client, world["token"], PT).json()["plans"]
+    quoted = _quote(client, world["token"], {"regular": ["CBC 0300"], "recursado": []}, PT).json()["plans"]
+
+    assert plans["semester"]["review_reason"] == "Diferenciado: 4 de 7 disciplinas do semestre (57%)"
+    assert quoted["semester"]["review_reason"] == "Diferenciado: 1 de 7 disciplinas do semestre (14%)"
+
+
+def test_the_blocked_subjects_still_count_in_the_size_of_the_semester(client, db_session, world):
+    _prerequisites(client, db_session, [("FUN 0300", "LIN 0130")])
+
+    plans = _view(client, world["token"]).json()["plans"]
+
+    assert plans["semester"]["total_subjects"] == 7
+    assert plans["semester"]["counted_subjects"] == 7  # 6 regular + 1 recursada
 
 
 # ── S12 · quote ──────────────────────────────────────────────────────────────
@@ -118,25 +164,41 @@ def test_the_quote_gives_the_plans_and_the_due_of_the_choice_without_storing_any
     response = _quote(client, world["token"], {"regular": regular[:4], "recursado": ["LIN 0130"]})
 
     assert response.status_code == 200, response.text
-    assert response.json()["plans"] == {
-        "semester": _plan("diferenciado_20", "Diferenciado 20%", 1320, 5), "reprobadas": _reprobadas(1, 1, 240),
-    }
+    assert response.json()["plans"] == {"semester": _d20(5), "reprobadas": _reprobadas(1, 1, 240)}
+    assert response.json()["plans"]["semester"]["review_required"] is True
     assert response.json()["due"] == {"amount": 0, "source": "report", "lines": []}  # Ana is al día
     assert db_session.query(ReenrollmentRequest).count() == 0
 
 
-@pytest.mark.parametrize("count,category,label,cuota", [
-    (1, "diferenciado_50", "Diferenciado 50%", 825), (4, "diferenciado_50", "Diferenciado 50%", 825),
-    (5, "diferenciado_20", "Diferenciado 20%", 1320), (6, "diferenciado_20", "Diferenciado 20%", 1320),
-    (7, "sin_beca", "Sin beca", 1650),
+@pytest.mark.parametrize("count,expected", [
+    (1, _d50(1)), (3, _d50(3)), (4, _d20(4)), (5, _d20(5)), (6, _plan("sin_beca", "Sin beca", 1650, 6)),
+    (7, _plan("sin_beca", "Sin beca", 1650, 7)),
 ])
-def test_the_quote_counts_regular_plus_recursado_chosen(client, world, count, category, label, cuota):
+def test_the_quote_follows_the_share_of_the_semester_taken_by_regular_plus_recursado_chosen(
+        client, world, count, expected):
     regular, _ = _offered(client, world["token"])
 
     body = _quote(client, world["token"], {"regular": regular[:count], "recursado": []}).json()
 
-    assert body["plans"]["semester"] == _plan(category, label, cuota, count)
+    assert body["plans"]["semester"] == expected
     assert body["plans"]["reprobadas"] is None
+
+
+def test_the_quote_counts_the_recursadas_but_never_the_pendientes(client, world):
+    regular, _ = _offered(client, world["token"])
+
+    three_regular = _quote(client, world["token"], {"regular": regular[:3], "recursado": []}).json()
+    # CBC 0200 is pendiente: it is in the offer but does not count. 3 regular + 1 recursada is 4 of 7.
+    with_recursada = _quote(client, world["token"], {"regular": regular[:3], "recursado": ["LIN 0130"]}).json()
+
+    assert three_regular["plans"]["semester"] == _d50(3)
+    assert with_recursada["plans"]["semester"] == _d20(4)
+
+
+def test_a_student_with_a_beca_taking_few_subjects_gets_no_review_flag(client, good):
+    plan = _quote(client, good[1], {"regular": ["FUN 0300"], "recursado": []}).json()["plans"]["semester"]
+
+    assert plan == _plan("fundador", "Beca Fundador", 825, 1)
 
 
 def test_the_quote_without_lists_means_everything_offered(client, world):
@@ -198,7 +260,7 @@ def test_submitting_a_subset_stores_only_the_chosen_subjects_and_their_plans(cli
     assert _codes(snapshot["regular"]) == regular[:4]
     assert snapshot["recursado"] == []
     assert _codes(snapshot["pending"]) == ["CBC 0200"]
-    assert snapshot["plans"] == {"semester": _plan("diferenciado_50", "Diferenciado 50%", 825, 4), "reprobadas": None}
+    assert snapshot["plans"] == {"semester": _d20(4), "reprobadas": None}
     assert snapshot["recursado_fee"] == {"per_subject": 1200, "subjects": 0, "charged_subjects": 0, "total": 0}
     assert [(i["kind"], i["subject_code"]) for i in response.json()["items"]] == [("pendiente", "CBC 0200")]
     assert [(i.kind, i.subject_code) for i in db_session.query(ReenrollmentRequest).one().items] == [
@@ -214,7 +276,8 @@ def test_submitting_a_chosen_recursado_makes_it_an_item_and_counts_in_the_reprob
     assert [(i["kind"], i["subject_code"]) for i in response.json()["items"]] == [
         ("recursado", "LIN 0130"), ("pendiente", "CBC 0200")]
     assert response.json()["snapshot"]["plans"] == {
-        "semester": _plan("diferenciado_50", "Diferenciado 50%", 825, 3), "reprobadas": _reprobadas(1, 1, 240)}
+        "semester": _d50(3), "reprobadas": _reprobadas(1, 1, 240)}
+    assert response.json()["snapshot"]["plans"]["semester"]["review_required"] is True
 
 
 def test_submitting_without_lists_keeps_taking_everything_offered(client, db_session, world):
@@ -290,10 +353,34 @@ def test_staff_see_the_plans_and_only_the_chosen_subjects(client, world):
     detail = client.get(f"{ADMIN}/requests/{request_id}").json()
     sheet = load_workbook(BytesIO(client.get(f"{ADMIN}/requests/export.xlsx").content)).active
 
-    assert detail["snapshot"]["plans"]["semester"]["category"] == "diferenciado_50"
+    assert detail["snapshot"]["plans"]["semester"]["category"] == "diferenciado_20"
+    assert detail["snapshot"]["plans"]["semester"]["review_required"] is True
     assert [i["subject_code"] for i in detail["items"]] == ["CBC 0200"]
-    assert sheet["I2"].value in (None, "")
-    assert sheet["J2"].value == "CBC 0200 Caso Básico Clínico II (Por asignar)"
+    headers = [cell.value for cell in sheet[1]]
+    assert sheet.cell(2, headers.index("Materias recursadas") + 1).value in (None, "")
+    assert sheet.cell(2, headers.index("Materias pendientes") + 1).value == "CBC 0200 Caso Básico Clínico II (Por asignar)"
+
+
+def test_staff_see_the_review_flag_in_the_inbox_the_detail_and_the_export(client, world, good):
+    regular, _ = _offered(client, world["token"])
+    flagged = _submit(client, world["token"], world["main"], regular=regular[:4], recursado=[]).json()["id"]
+    plain = _submit(client, good[1], world["main"]).json()["id"]
+    reason = "Diferenciado: 4 de 7 materias del semestre (57%)"
+
+    rows = {row["id"]: row for row in client.get(f"{ADMIN}/requests").json()["items"]}
+    detail = client.get(f"{ADMIN}/requests/{flagged}").json()["snapshot"]["plans"]["semester"]
+    sheet = load_workbook(BytesIO(client.get(f"{ADMIN}/requests/export.xlsx").content)).active
+    headers = [cell.value for cell in sheet[1]]
+    exported = {row[0]: dict(zip(headers, row)) for row in sheet.iter_rows(min_row=2, values_only=True)}
+
+    assert (rows[flagged]["review_required"], rows[flagged]["review_reason"]) == (True, reason)
+    assert (rows[plain]["review_required"], rows[plain]["review_reason"]) == (False, None)
+    assert (detail["review_required"], detail["review_reason"]) == (True, reason)
+    assert (exported["PLAN-GOOD"]["Plan del semestre"], exported["PLAN-GOOD"]["Revisión de Registro"]) == (
+        "Beca Fundador", None)
+    assert exported["PLAN-GOOD"]["Beca"] == "Beca Fundador"
+    assert (exported[world["ana"].document_number]["Plan del semestre"],
+            exported[world["ana"].document_number]["Revisión de Registro"]) == ("Diferenciado 20%", reason)
 
 
 # ── S6 · the lock ────────────────────────────────────────────────────────────
