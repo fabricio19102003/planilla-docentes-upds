@@ -79,12 +79,12 @@ Branch `feat/reenrollment-payment-plans` from `origin/master` 4d3c8f3. Delivery:
 
 - T1 · S6, S7, S8, S9, S12 (server) · backend rules + API: plan computation, desafío ≥ 61, subject selection on submit (optional
   field, default = all offered, for old clients), quote endpoint, snapshot with plans, group/content lock, cuota-1 amount; tests ·
-  worker · commit —
+  worker · commit 8d5b607
 - T2 · S1, S2, S5, S11 (PDF) · backend receipt PDF: receipt look, quote (pre-send) and sent-request variants, es/pt-BR, pagos
-  portal note; tests · worker (after T1) · commit —
+  portal note; tests · worker (after T1) · commit f79e5c7
 - T3 · S1–S7, S10–S12 (UI) · frontend: subject choice, clearer subjects, plan and payment display, "te falta pagar", receipt-like
-  comprobante with «Descargar comprobante», remove upper download, group lock message, i18n es/pt-BR; tests · worker · commit —
-- T4 · all · verify end to end on the local simulation DB + e2e · verify · —
+  comprobante with «Descargar comprobante», remove upper download, group lock message, i18n es/pt-BR; tests · worker · commit 0dbf693
+- T4 · all · verify end to end on the local simulation DB + e2e · verify · PASS S2-S12; S1/S9 receipt of pre-change requests fixed (see L5)
 
 ## API contract (T1 provides, T2/T3 consume)
 
@@ -125,3 +125,7 @@ Branch `feat/reenrollment-payment-plans` from `origin/master` 4d3c8f3. Delivery:
   recursado/pendiente, so chosen regular subjects live in the request snapshot (no migration).
 - L4 (parent decision, flagged to user): with S8 as stated, a student without beca who takes all 5–6 subjects of a short semester
   (e.g. 5th has 6) gets Diferenciado 20%; implemented literally.
+- L5 (verify T4): all specs PASS on the I/2026 simulation copy except the sent-request PDF of requests stored before plans
+  existed (no `snapshot.plans`): it printed only the scholarship line and dropped the reprobadas plan (e.g. I-470990, 6 recursadas:
+  PDF 8.250 Bs vs screen 10.200 Bs). Fixed by computing those plans with `reenrollment_plans.plans_for` from the stored subjects;
+  regression tests added; checked against I-470990 in the simulation DB (Plan diferenciado 20% + Materias reprobadas (6)).
