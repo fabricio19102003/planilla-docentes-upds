@@ -209,13 +209,34 @@ def test_a_request_without_reprobadas_has_one_plan_line_only():
     assert "Total por cuota 1.320 Bs" in text and "Total 6.600 Bs" in text
 
 
-def test_a_request_sent_before_the_plans_existed_still_prints_with_its_scholarship():
-    request = _fake_request(snapshot={"scholarship": {"label": "Sin beca", "cuota": 1600, "cuotas": 5, "total": 8000}})
+def _legacy_subjects(prefix, count):
+    return [{"code": f"{prefix} {n:04d}", "name": f"Materia {prefix}{n}", "semester": 3} for n in range(count)]
+
+
+def test_a_request_sent_before_the_plans_existed_prints_the_plans_of_its_subjects():
+    request = _fake_request(snapshot={
+        "scholarship": {"category": "sin_beca", "label": "Sin beca", "cuota": 1650, "cuotas": 5, "total": 8250},
+        "regular": [], "recursado": _legacy_subjects("REC", 6), "pending": [],
+    })
 
     text = _text(receipt_pdf.generate_receipt_pdf(request))
 
-    assert "5 cuotas × 1.600 Bs = 8.000 Bs" in text
-    assert "Total 8.000 Bs" in text
+    assert "Plan diferenciado 20%" in text and "5 cuotas × 1.320 Bs = 6.600 Bs" in text
+    assert "Materias reprobadas (6)" in text and "5 cuotas × 720 Bs = 3.600 Bs" in text
+    assert "Total 10.200 Bs" in text
+
+
+def test_a_request_sent_before_the_plans_existed_keeps_its_beca():
+    request = _fake_request(snapshot={
+        "scholarship": {"category": "fundador", "label": "Beca Fundador", "cuota": 825, "cuotas": 5, "total": 4125},
+        "regular": _legacy_subjects("REG", 8), "recursado": [], "pending": [],
+    })
+
+    text = _text(receipt_pdf.generate_receipt_pdf(request))
+
+    assert "5 cuotas × 825 Bs = 4.125 Bs" in text
+    assert "Materias reprobadas" not in text
+    assert "Total 4.125 Bs" in text
 
 
 def test_the_admin_filename_still_names_the_term_and_the_document():

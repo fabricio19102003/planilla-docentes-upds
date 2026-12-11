@@ -19,7 +19,7 @@ from reportlab.platypus import BaseDocTemplate, Flowable, Frame, PageTemplate, P
 from sqlalchemy.orm import Session
 
 from app.models.student_portal import ReenrollmentRequest, StudentAccount
-from app.services import reenrollment, student_i18n
+from app.services import reenrollment, reenrollment_plans, student_i18n
 from app.services import reenrollment_eligibility as eligibility
 
 SPANISH, PORTUGUESE = student_i18n.SPANISH, student_i18n.PORTUGUESE
@@ -98,13 +98,12 @@ def _subject(item: dict[str, Any]) -> tuple[Optional[str], str]:
     return item.get("code"), item.get("name") or ""
 
 
-def _legacy_plans(snapshot: dict[str, Any]) -> Optional[dict[str, Any]]:
-    """The semester line of a request sent before the plans were stored: only its scholarship is known."""
+def _legacy_plans(snapshot: dict[str, Any], recursado_count: int) -> Optional[dict[str, Any]]:
+    """The plans of a request sent before they were stored, from its scholarship and the subjects it holds."""
     scholarship = snapshot.get("scholarship") or {}
-    if (scholarship.get("cuotas") or 0) <= 0:
+    if not scholarship.get("category"):
         return None
-    return {"semester": {"category": None, "label": scholarship.get("label") or "", "cuota": scholarship["cuota"],
-                         "cuotas": scholarship["cuotas"], "total": scholarship["total"]}, "reprobadas": None}
+    return reenrollment_plans.plans_for(scholarship, len(snapshot.get("regular") or []), recursado_count)
 
 
 def request_content(request: ReenrollmentRequest, due: Optional[dict[str, Any]] = None) -> dict[str, Any]:
@@ -125,7 +124,7 @@ def request_content(request: ReenrollmentRequest, due: Optional[dict[str, Any]] 
         "document": request.student.document_number, "semester": request.target_semester,
         "group": f"{group.code} ({group.shift})" if group else None, "status": request.status,
         "sent_on": reenrollment.bolivia_label(request.submitted_at), "draft": False, "subjects": subjects,
-        "plans": snapshot.get("plans") or _legacy_plans(snapshot), "due": due,
+        "plans": snapshot.get("plans") or _legacy_plans(snapshot, len(subjects["recursado"])), "due": due,
     }
 
 
