@@ -1,4 +1,4 @@
-import { CalendarDays, ChevronDown, ClipboardCheck, ClipboardPen, GraduationCap, House, IdCard, KeyRound, LogOut, Sun, type LucideIcon } from 'lucide-react'
+import { CalendarDays, ChevronDown, ClipboardCheck, ClipboardPen, GraduationCap, House, IdCard, KeyRound, LogOut, NotebookPen, Sun, type LucideIcon } from 'lucide-react'
 import { motion, useReducedMotion } from 'motion/react'
 import { NavLink, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom'
 
@@ -31,6 +31,7 @@ const DESTINATIONS: Destination[] = [
   { to: '/estudiante/rematricula', label: 'nav.reenroll', short: 'nav.reenroll', icon: ClipboardPen, end: false },
   { to: '/estudiante/historial', label: 'nav.history', short: 'nav.history.short', icon: GraduationCap, end: false },
   { to: '/estudiante/intensivos', label: 'nav.courses', short: 'nav.courses.short', icon: Sun, end: false },
+  { to: '/estudiante/examenes', label: 'nav.exams', short: 'nav.exams', icon: NotebookPen, end: false },
 ]
 
 const initials = (name: string) =>

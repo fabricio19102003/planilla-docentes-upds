@@ -23,6 +23,8 @@ export function consumePostLoginReturnUrl(role: 'admin' | 'docente'): string | n
   if (!returnUrl) return null
 
   const pathname = new URL(returnUrl, window.location.origin).pathname
+  // The exam system's "Ingresar con SIPAD" button lands on /examenes, which both staff roles may open.
+  if (pathname === '/examenes') return returnUrl
   if (role === 'docente') {
     return pathname === '/portal' || pathname.startsWith('/portal/') ? returnUrl : null
   }

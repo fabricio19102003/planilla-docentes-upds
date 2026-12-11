@@ -39,6 +39,7 @@ import { StudentHomePage } from './pages/student/StudentHomePage'
 import { StudentLoginPage } from './pages/student/StudentLoginPage'
 import { StudentNotFoundPage } from './pages/student/StudentNotFoundPage'
 import { StudentPortalLayout } from './pages/student/StudentPortalLayout'
+import { StudentExamsPage } from './pages/student/StudentExamsPage'
 import { StudentIntensivePage } from './pages/student/StudentIntensivePage'
 import { StudentSchedulePage } from './pages/student/StudentSchedulePage'
 import { StudentReenrollmentPage } from './pages/student/StudentReenrollmentPage'
@@ -49,6 +50,7 @@ import { ClassroomReservationsAdminPage } from './pages/ClassroomReservationsAdm
 // Pages — Auth
 import { LoginPage } from './pages/LoginPage'
 import { ForceChangePasswordPage } from './pages/ForceChangePasswordPage'
+import { ExamsHandoffPage } from './pages/ExamsHandoffPage'
 
 // Pages — Docente portal
 import { BillingPage } from './pages/BillingPage'
@@ -88,9 +90,20 @@ function AppRoutes() {
               <Route path="/estudiante/rematricula" element={<StudentReenrollmentPage />} />
               <Route path="/estudiante/horario" element={<StudentSchedulePage />} />
               <Route path="/estudiante/intensivos" element={<StudentIntensivePage />} />
+              <Route path="/estudiante/examenes" element={<StudentExamsPage />} />
               <Route path="/estudiante/*" element={<StudentNotFoundPage />} />
             </Route>
           </Route>
+
+          {/* Exam system handoff: any staff role; without a session the login returns here. */}
+          <Route
+            path="/examenes"
+            element={
+              <ProtectedRoute returnTo="/examenes">
+                <ExamsHandoffPage />
+              </ProtectedRoute>
+            }
+          />
 
           {/* Admin routes */}
           <Route

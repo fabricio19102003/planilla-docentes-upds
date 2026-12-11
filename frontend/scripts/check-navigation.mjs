@@ -75,6 +75,7 @@ test('admin sidebar groups pages by task, in the agreed order', () => {
         ['Gestión académica', '/academic-management'],
         ['Planificador de horarios', '/schedule-planner'],
         ['Reservas de aulas', '/classroom-reservations'],
+        ['Exámenes', '/examenes'],
       ],
     },
     {

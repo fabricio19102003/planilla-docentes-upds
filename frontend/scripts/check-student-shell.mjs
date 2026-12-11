@@ -20,6 +20,7 @@ const DESTINATIONS = [
   ['/estudiante/rematricula', 'Rematrícula'],
   ['/estudiante/historial', 'Historial académico'],
   ['/estudiante/intensivos', 'Cursos de verano e invierno'],
+  ['/estudiante/examenes', 'Exámenes'],
 ]
 
 test('the layout keeps the session guards, the brand toggle and the page-enter outlet', () => {
@@ -30,13 +31,13 @@ test('the layout keeps the session guards, the brand toggle and the page-enter o
   assert.match(layout, /me\.data\.full_name/, 'the student name stays in the band')
 })
 
-test('five destinations feed both the top nav and the mobile bar, with their icons and short labels', () => {
+test('six destinations feed both the top nav and the mobile bar, with their icons and short labels', () => {
   for (const [to, label] of DESTINATIONS) {
     assert.ok(layout.includes(`to: '${to}'`), `${to} is a destination`)
     assert.ok(layout.includes(`'${label}'`), `${label} label`)
   }
-  assert.equal(layout.match(/\bto: '\/estudiante[^']*'/g)?.length, 5, 'exactly five destinations in the config')
-  for (const icon of ['House', 'CalendarDays', 'ClipboardPen', 'GraduationCap', 'Sun']) {
+  assert.equal(layout.match(/\bto: '\/estudiante[^']*'/g)?.length, 6, 'exactly six destinations in the config')
+  for (const icon of ['House', 'CalendarDays', 'ClipboardPen', 'GraduationCap', 'Sun', 'NotebookPen']) {
     assert.match(layout, new RegExp(`\\b${icon}\\b`), `${icon} icon`)
   }
   for (const short of ['Horario', 'Historial', 'Cursos']) assert.ok(layout.includes(`'${short}'`), `${short} short label`)
