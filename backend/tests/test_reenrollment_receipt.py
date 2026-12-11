@@ -87,9 +87,15 @@ def _assert_pdf(response):
 
 # ── Pure content: a request built by hand ────────────────────────────────────
 
-def _plan(label, cuota, category="sin_beca", counted=8):
+def _plan(label, cuota, category="sin_beca", counted=8, total_subjects=7, review=False):
+    reason = f"Diferenciado: {counted} de {total_subjects} materias del semestre" if review else None
     return {"category": category, "label": label, "cuota": cuota, "cuotas": 5, "total": cuota * 5,
-            "counted_subjects": counted}
+            "counted_subjects": counted, "total_subjects": total_subjects, "review_required": review,
+            "review_reason": reason}
+
+
+REVIEW_ES = "Plan diferenciado: Registro lo revisará antes de realizar la matrícula"
+REVIEW_PT = "Plano diferenciado: o Registro irá revisá-lo antes de realizar a matrícula"
 
 
 def _fake_request(plans=None, status="pendiente", regular=2, recursado=1, pending=1, snapshot=None):
@@ -209,21 +215,73 @@ def test_a_request_without_reprobadas_has_one_plan_line_only():
     assert "Total por cuota 1.320 Bs" in text and "Total 6.600 Bs" in text
 
 
+def test_a_diferenciado_plan_is_highlighted_for_registro_with_its_share_of_the_semester():
+    plans = {"semester": _plan("Diferenciado 50%", 825, category="diferenciado_50", counted=3, total_subjects=6,
+                               review=True), "reprobadas": None}
+
+    spanish = _text(receipt_pdf.generate_receipt_pdf(_fake_request(plans=plans, recursado=0)))
+    portuguese = _text(receipt_pdf.generate_receipt_pdf(_fake_request(plans=plans, recursado=0), lang="pt-BR"))
+
+    assert REVIEW_ES in spanish and "3 de 6 materias del semestre (50%)" in spanish
+    assert "Plan diferenciado 50%" in spanish and "5 cuotas × 825 Bs = 4.125 Bs" in spanish
+    assert REVIEW_PT in portuguese and "3 de 6 disciplinas do semestre (50%)" in portuguese
+    assert "Registro lo revisará" not in portuguese and "materias del semestre" not in portuguese
+
+
+@pytest.mark.parametrize("plans", [
+    {"semester": _plan("Sin beca", 1650, counted=8, total_subjects=7), "reprobadas": None},
+    {"semester": _plan("Beca Fundador", 825, category="fundador", counted=3, total_subjects=6), "reprobadas": None},
+    {"semester": _plan("Beca Desafío", 1320, category="desafio", counted=3, total_subjects=6), "reprobadas": None},
+])
+def test_a_sin_beca_or_beca_plan_carries_no_review_highlight(plans):
+    for lang, review in (("es", REVIEW_ES), ("pt-BR", REVIEW_PT)):
+        text = _text(receipt_pdf.generate_receipt_pdf(_fake_request(plans=plans), lang=lang))
+
+        assert review not in text
+        assert "revisará" not in text and "revisá-lo" not in text
+        assert "del semestre (" not in text and "do semestre (" not in text
+
+
+def test_a_plan_stored_without_the_review_fields_has_no_highlight():
+    plans = {"semester": {"category": "diferenciado_20", "label": "Diferenciado 20%", "cuota": 1320, "cuotas": 5,
+                          "total": 6600, "counted_subjects": 5}, "reprobadas": None}
+
+    assert REVIEW_ES not in _text(receipt_pdf.generate_receipt_pdf(_fake_request(plans=plans)))
+
+
 def _legacy_subjects(prefix, count):
     return [{"code": f"{prefix} {n:04d}", "name": f"Materia {prefix}{n}", "semester": 3} for n in range(count)]
 
 
-def test_a_request_sent_before_the_plans_existed_prints_the_plans_of_its_subjects():
-    request = _fake_request(snapshot={
-        "scholarship": {"category": "sin_beca", "label": "Sin beca", "cuota": 1650, "cuotas": 5, "total": 8250},
-        "regular": [], "recursado": _legacy_subjects("REC", 6), "pending": [],
+def _legacy_request(monkeypatch, regular, recursado, size, category="sin_beca"):
+    monkeypatch.setattr(receipt_pdf, "_semester_size", lambda request: size)
+    return _fake_request(snapshot={
+        "scholarship": {"category": category, "label": "Sin beca", "cuota": 1650, "cuotas": 5, "total": 8250},
+        "regular": _legacy_subjects("REG", regular), "recursado": _legacy_subjects("REC", recursado), "pending": [],
     })
+
+
+def test_a_request_sent_before_the_plans_existed_prints_the_plans_of_its_subjects(monkeypatch):
+    request = _legacy_request(monkeypatch, regular=0, recursado=6, size=8)  # 6 of 8: Diferenciado 20%
 
     text = _text(receipt_pdf.generate_receipt_pdf(request))
 
     assert "Plan diferenciado 20%" in text and "5 cuotas × 1.320 Bs = 6.600 Bs" in text
     assert "Materias reprobadas (6)" in text and "5 cuotas × 720 Bs = 3.600 Bs" in text
     assert "Total 10.200 Bs" in text
+    assert REVIEW_ES in text and "6 de 8 materias del semestre (75%)" in text
+
+
+@pytest.mark.parametrize("regular,recursado,size,plan,cuota", [
+    (3, 0, 6, "Plan diferenciado 50%", "825"), (4, 0, 6, "Plan diferenciado 20%", "1.320"),
+    (6, 0, 6, "Plan sin beca", "1.650"), (6, 3, 6, "Plan sin beca", "1.650"),
+])
+def test_a_request_sent_before_the_plans_existed_follows_the_size_of_its_semester(
+        monkeypatch, regular, recursado, size, plan, cuota):
+    text = _text(receipt_pdf.generate_receipt_pdf(_legacy_request(monkeypatch, regular, recursado, size)))
+
+    assert plan in text and f"5 cuotas × {cuota} Bs" in text
+    assert (REVIEW_ES in text) is (plan != "Plan sin beca")
 
 
 def test_a_request_sent_before_the_plans_existed_keeps_its_beca():
@@ -277,6 +335,51 @@ def test_the_sent_ticket_prints_the_stored_plans_and_does_not_recompute_them(cli
     assert "Total 4.995 Bs" in text
 
 
+def _resend_with_a_subset(client, world, count):
+    cancelled = client.post(f"{PORTAL}/reenrollment/request/cancel", headers=_as(world["token"]))
+    assert cancelled.status_code == 200, cancelled.text
+    codes = [code for code, _ in _subjects(world, "regular")][:count]
+    sent = client.post(f"{PORTAL}/reenrollment/request", headers=_as(world["token"]),
+                       json={"main_group_id": world["main"].id, "regular": codes, "recursado": []})
+    assert sent.status_code == 200, sent.text
+    return sent.json()["id"]
+
+
+def test_the_sent_ticket_of_the_student_and_the_admin_highlight_a_diferenciado_plan(client, world):
+    request_id = _resend_with_a_subset(client, world, 4)
+
+    student = _text(_own_pdf(client, world["token"]).content)
+    student_pt = _text(_own_pdf(client, world["token"], lang="pt-BR").content)
+    admin = _text(client.get(f"{ADMIN}/requests/{request_id}/receipt.pdf").content)
+
+    for text in (student, admin):
+        assert REVIEW_ES in text and "4 de 7 materias del semestre (57%)" in text
+        assert "Plan diferenciado 20%" in text
+    assert REVIEW_PT in student_pt and "4 de 7 disciplinas do semestre (57%)" in student_pt
+
+
+def test_the_sent_ticket_of_a_sin_beca_request_has_no_highlight(client, world):
+    text = _text(_own_pdf(client, world["token"]).content)
+
+    assert "Plan sin beca" in text
+    assert REVIEW_ES not in text and "del semestre (" not in text
+
+
+def test_a_request_stored_before_the_plans_existed_follows_the_semester_of_the_student_plan(
+        client, db_session, world):
+    request_id = _resend_with_a_subset(client, world, 4)
+    stored = db_session.get(ReenrollmentRequest, request_id)
+    snapshot = copy.deepcopy(stored.snapshot)
+    del snapshot["plans"]
+    stored.snapshot = snapshot
+    db_session.commit()
+
+    text = _text(_own_pdf(client, world["token"]).content)
+
+    assert "Plan diferenciado 20%" in text and "5 cuotas × 1.320 Bs = 6.600 Bs" in text
+    assert REVIEW_ES in text and "4 de 7 materias del semestre (57%)" in text
+
+
 def test_the_student_ticket_speaks_portuguese_with_the_lang_parameter_or_the_header(client, world):
     by_parameter = _text(_own_pdf(client, world["token"], lang="pt-BR").content)
     by_header = _text(_own_pdf(client, world["token"], headers=PT).content)
@@ -312,8 +415,9 @@ def test_the_quote_ticket_reflects_a_subset_choice_and_is_a_draft(client, db_ses
     text = _assert_pdf(response)
     for expected in ("UPDS · SIPAD", "Comprobante de rematrícula", "Rematrícula I/2027", "INFORMATIVO",
                      f"Estudiante: {world['failing'].full_name}", "Documento: FAIL-PDF", "Semestre: 3",
-                     "Borrador — aún no enviada", "Regulares (4)", "Plan diferenciado 50%",
-                     "5 cuotas × 825 Bs = 4.125 Bs", "Total por cuota 825 Bs", "Total 4.125 Bs",
+                     "Borrador — aún no enviada", "Regulares (4)", "Plan diferenciado 20%",
+                     "5 cuotas × 1.320 Bs = 6.600 Bs", "Total por cuota 1.320 Bs", "Total 6.600 Bs",
+                     REVIEW_ES, "4 de 7 materias del semestre (57%)",
                      "Puedes pagar todo de una vez o cuota por cuota", PORTAL_URL,
                      "Documento informativo; no es comprobante de pago"):
         assert expected in text, expected
@@ -334,6 +438,13 @@ def test_the_quote_ticket_with_a_recursado_adds_the_reprobadas_plan(client, worl
     assert "Regulares (1)" in text and "Recursadas (1)" in text and "LIN 0130" in text
     assert "Materias reprobadas (1)" in text and "5 cuotas × 240 Bs = 1.200 Bs" in text
     assert "Plan diferenciado 50%" in text and "Total por cuota 1.065 Bs" in text and "Total 5.325 Bs" in text
+    assert REVIEW_ES in text and "2 de 7 materias del semestre (29%)" in text
+
+
+def test_the_quote_ticket_without_a_diferenciado_plan_has_no_highlight(client, world):
+    text = _assert_pdf(_quote_pdf(client, world["token"], {}))
+
+    assert REVIEW_ES not in text and "del semestre (" not in text
 
 
 def test_the_quote_ticket_without_lists_means_everything_offered(client, world):
@@ -351,7 +462,8 @@ def test_the_quote_ticket_speaks_portuguese_with_the_lang_parameter_or_the_heade
 
     for text in (by_parameter, by_header):
         for expected in ("Comprovante de rematrícula", "Rascunho — ainda não enviada", "Repetições (1)",
-                         "Plano diferenciado 50%", "5 parcelas × 825 Bs = 4.125 Bs", "Disciplinas reprovadas (1)"):
+                         "Plano diferenciado 50%", "5 parcelas × 825 Bs = 4.125 Bs", "Disciplinas reprovadas (1)",
+                         REVIEW_PT, "2 de 7 disciplinas do semestre (29%)"):
             assert expected in text, expected
         assert "cuotas" not in text
 

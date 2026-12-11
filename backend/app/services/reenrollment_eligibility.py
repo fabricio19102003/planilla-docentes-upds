@@ -64,6 +64,11 @@ def graded_average(records: list[StudentSubjectRecord]) -> Optional[float]:
     return round(sum(grades) / len(grades), 2) if grades else None
 
 
+def semester_size(plan: CurriculumPlan, semester: Optional[int]) -> int:
+    """How many subjects the semester has in the plan: every slot, elective ones included."""
+    return sum(1 for slot in plan.subjects if slot.semester == semester)
+
+
 def semester_by_code(plan: CurriculumPlan) -> dict[str, int]:
     return {slot.subject.code: slot.semester for slot in plan.subjects if slot.subject}
 
@@ -168,6 +173,7 @@ def evaluate(db: Session, student: Student, window: Optional[ReenrollmentWindow]
         "graded_term": graded_term.code if graded_term else None,
         "primary_semester": primary,
         "target_semester": target,
+        "semester_size": semester_size(plan, target) if target is not None else None,
         "regular": regular,
         "recursado": recursado,
         "pending": pending,

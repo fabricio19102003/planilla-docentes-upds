@@ -73,7 +73,14 @@ export interface SemesterPlan {
   cuota: number
   cuotas: number
   total: number
+  /** Regular + recursado subjects chosen (pendientes do not count). */
   counted_subjects: number
+  /** Subjects of the target semester in the student's plan. Absent in requests stored before the share rule. */
+  total_subjects?: number
+  /** A diferenciado plan is applied automatically; Registro reviews it before completing the request. */
+  review_required?: boolean
+  /** «Diferenciado: 3 de 6 materias del semestre (50%)»; null when no review is needed. */
+  review_reason?: string | null
 }
 
 /** The reprobadas plan: one cuota per charged recursado subject, at most three. */
@@ -254,6 +261,18 @@ export interface ReenrollmentRequest {
   handled_at: string | null
 }
 
+/** The staff badge of a request whose plan Registro must review; null for any other plan. */
+export function planReviewBadge(row: Pick<InboxRow, 'review_required' | 'review_reason'> | undefined): { label: string; variant: 'warning'; title: string | undefined } | null {
+  if (!row?.review_required) return null
+  return { label: 'Plan diferenciado: revisar', variant: 'warning', title: row.review_reason ?? undefined }
+}
+
+/** What the staff detail says about the semester plan of a request: the plan, why it needs a review and how many subjects it covers. */
+export function planReviewNotice(plan: Pick<SemesterPlan, 'label' | 'review_required' | 'review_reason'> | undefined): { title: string; reason: string | null } | null {
+  if (!plan?.review_required) return null
+  return { title: `${plan.label}: revisar el plan antes de marcar la solicitud como realizada`, reason: plan.review_reason ?? null }
+}
+
 export interface InboxRow {
   id: number
   student_id: number
@@ -271,6 +290,9 @@ export interface InboxRow {
   /** Subjects of the request still without a group (Registro assigns them). */
   unscheduled_count: number
   scholarship_label: string | null
+  /** The semester plan is a diferenciado one: Registro reviews it before completing the request. */
+  review_required: boolean
+  review_reason: string | null
   submitted_at: string
   payment: PaymentSummary
   /** The staff member responsible for the ticket; null while nobody took it. */

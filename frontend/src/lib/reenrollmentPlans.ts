@@ -54,6 +54,23 @@ export function plansLimitNote(plans: ReenrollmentPlans | null | undefined, t: T
   return reprobadas && reprobadas.subjects > reprobadas.charged ? t('receipt.limit', { n: reprobadas.charged }) : null
 }
 
+export interface PlanReview {
+  /** «Plan diferenciado: Registro lo revisará antes de realizar la matrícula» */
+  title: string
+  /** «3 de 6 materias del semestre (50%)» */
+  detail: string
+}
+
+/** The highlight of a diferenciado plan: applied automatically, but Registro reviews it before completing the request. Null for any other plan. */
+export function planReview(plans: ReenrollmentPlans | null | undefined, t: Translate = tEs): PlanReview | null {
+  const semester = plans?.semester
+  if (!semester?.review_required || !semester.total_subjects) return null
+  const counted = semester.counted_subjects
+  const total = semester.total_subjects
+  const percent = Math.floor((200 * counted + total) / (2 * total))
+  return { title: t('plan.review.title'), detail: t('plan.review.detail', { counted, total, percent }) }
+}
+
 type DueSource = Pick<PaymentSummary, 'status'> & Partial<Pick<PaymentSummary, 'due' | 'paid'>>
 
 /**

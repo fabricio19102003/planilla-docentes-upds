@@ -840,6 +840,8 @@ export const es = {
   "plan.sin_beca": "Plan sin beca",
   "plan.diferenciado_20": "Plan diferenciado 20%",
   "plan.diferenciado_50": "Plan diferenciado 50%",
+  "plan.review.title": "Plan diferenciado: Registro lo revisará antes de realizar la matrícula",
+  "plan.review.detail": "{counted} de {total} materias del semestre ({percent}%)",
   "money.estimate.plan": "Tu plan: {label}",
   "money.estimate.reprobadas": "Reprobadas ({count}): {n} cuotas × {amount}",
   "money.plans.title": "Tu plan de pagos",

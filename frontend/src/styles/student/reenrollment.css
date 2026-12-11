@@ -717,6 +717,10 @@ html:has(.rm-sbar) { scroll-padding-bottom: calc(11rem + env(safe-area-inset-bot
 .rm-ticket-kind { flex: none; color: var(--sp-ink-2); }
 .rm-ticket-lines b { flex: none; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .rm-ticket-empty, .rm-ticket-limit { margin-top: 0.375rem; font-size: 0.75rem; color: var(--sp-ink-2); }
+/* A diferenciado plan is applied automatically; the box says Registro reviews it before the matrícula. */
+.rm-ticket-review, .rm-review { display: grid; gap: 0.125rem; margin: 0.375rem 0; padding: 0.5rem 0.625rem; border: 2px solid var(--sp-warn); border-radius: 0.5rem; background: color-mix(in oklab, var(--sp-fill-warn) 16%, transparent); font-size: 0.8125rem; color: var(--sp-ink); }
+.rm-ticket-review b, .rm-review b { font-weight: 800; color: var(--sp-warn); }
+.rm-ticket-review span, .rm-review span { font-weight: 600; }
 .rm-ticket-total { display: flex; justify-content: space-between; align-items: baseline; gap: 0.75rem; font-size: 1.125rem; font-weight: 800; }
 .rm-ticket-total b { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .rm-ticket-foot { display: grid; gap: 0.25rem; text-align: center; font-size: 0.75rem; color: var(--sp-ink-2); }

@@ -16,7 +16,7 @@ from reportlab.lib.enums import TA_CENTER, TA_RIGHT
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.units import mm
 from reportlab.platypus import BaseDocTemplate, Flowable, Frame, PageTemplate, Paragraph, Spacer, Table, TableStyle
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, object_session
 
 from app.models.student_portal import ReenrollmentRequest, StudentAccount
 from app.services import reenrollment, reenrollment_plans, student_i18n
@@ -37,7 +37,9 @@ TEXTS: dict[str, dict[str, Any]] = {
         "statuses": {"pendiente": "En revisión", "realizada": "Realizada", "observada": "Observada",
                      "anulada": "Anulada"},
         "regular": "Regulares ({n})", "recursado": "Recursadas ({n})", "pendiente": "Pendientes ({n})",
-        "plans": "Plan de pagos", "plan_line": "{n} cuotas × {cuota} = {total}",
+        "plans": "Plan de pagos",
+        "review": "Plan diferenciado: Registro lo revisará antes de realizar la matrícula",
+        "review_share": "{counted} de {total} materias del semestre ({percent}%)", "plan_line": "{n} cuotas × {cuota} = {total}",
         "reprobadas": "Materias reprobadas ({count})", "limit": "Se cobran como máximo {n} materias.",
         "plan_names": {"fundador": "Beca Fundador (50%)", "desafio": "Beca Desafío (20%)", "sin_beca": "Plan sin beca",
                        "diferenciado_20": "Plan diferenciado 20%", "diferenciado_50": "Plan diferenciado 50%"},
@@ -54,7 +56,9 @@ TEXTS: dict[str, dict[str, Any]] = {
         "statuses": {"pendiente": "Em análise", "realizada": "Concluída", "observada": "Com observação",
                      "anulada": "Cancelada"},
         "regular": "Regulares ({n})", "recursado": "Repetições ({n})", "pendiente": "Pendentes ({n})",
-        "plans": "Plano de pagamentos", "plan_line": "{n} parcelas × {cuota} = {total}",
+        "plans": "Plano de pagamentos",
+        "review": "Plano diferenciado: o Registro irá revisá-lo antes de realizar a matrícula",
+        "review_share": "{counted} de {total} disciplinas do semestre ({percent}%)", "plan_line": "{n} parcelas × {cuota} = {total}",
         "reprobadas": "Disciplinas reprovadas ({count})", "limit": "São cobradas no máximo {n} disciplinas.",
         "plan_names": {"fundador": "Bolsa Fundador (50%)", "desafio": "Bolsa Desafio (20%)", "sin_beca": "Plano sem bolsa",
                        "diferenciado_20": "Plano diferenciado 20%", "diferenciado_50": "Plano diferenciado 50%"},
@@ -98,12 +102,22 @@ def _subject(item: dict[str, Any]) -> tuple[Optional[str], str]:
     return item.get("code"), item.get("name") or ""
 
 
-def _legacy_plans(snapshot: dict[str, Any], recursado_count: int) -> Optional[dict[str, Any]]:
+def _semester_size(request: ReenrollmentRequest) -> int:
+    """The subjects of the request's target semester in the student's curriculum plan (requests stored before the
+    plans carry no size: it is derived, never stored)."""
+    plan = eligibility.plan_for(object_session(request), request.student)
+    return eligibility.semester_size(plan, request.target_semester)
+
+
+def _legacy_plans(request: ReenrollmentRequest, snapshot: dict[str, Any],
+                  recursado_count: int) -> Optional[dict[str, Any]]:
     """The plans of a request sent before they were stored, from its scholarship and the subjects it holds."""
     scholarship = snapshot.get("scholarship") or {}
     if not scholarship.get("category"):
         return None
-    return reenrollment_plans.plans_for(scholarship, len(snapshot.get("regular") or []), recursado_count)
+    # A beca ignores the size of the semester: it is only looked up when the share decides the plan.
+    size = 0 if scholarship["category"] in reenrollment_plans.BECA_CATEGORIES else _semester_size(request)
+    return reenrollment_plans.plans_for(scholarship, len(snapshot.get("regular") or []), recursado_count, size)
 
 
 def request_content(request: ReenrollmentRequest, due: Optional[dict[str, Any]] = None) -> dict[str, Any]:
@@ -124,12 +138,22 @@ def request_content(request: ReenrollmentRequest, due: Optional[dict[str, Any]] 
         "document": request.student.document_number, "semester": request.target_semester,
         "group": f"{group.code} ({group.shift})" if group else None, "status": request.status,
         "sent_on": reenrollment.bolivia_label(request.submitted_at), "draft": False, "subjects": subjects,
-        "plans": snapshot.get("plans") or _legacy_plans(snapshot, len(subjects["recursado"])), "due": due,
+        "plans": snapshot.get("plans") or _legacy_plans(request, snapshot, len(subjects["recursado"])), "due": due,
     }
 
 
 def _plan_name(plan: dict[str, Any], texts: dict[str, Any]) -> str:
     return texts["plan_names"].get(plan.get("category")) or plan.get("label") or ""
+
+
+def _review_note(plans: dict[str, Any], texts: dict[str, Any]) -> Optional[tuple[str, str]]:
+    """(headline, «3 de 6 materias del semestre (50%)») when Registro must review the semester plan."""
+    semester = plans["semester"]
+    if not semester.get("review_required"):
+        return None
+    counted, total = semester["counted_subjects"], semester["total_subjects"]
+    return texts["review"], texts["review_share"].format(
+        counted=counted, total=total, percent=reenrollment_plans.share_percent(counted, total))
 
 
 def _plan_lines(plans: dict[str, Any], texts: dict[str, Any]) -> list[tuple[str, str]]:
@@ -180,9 +204,22 @@ def _styles() -> dict[str, ParagraphStyle]:
         "total": ParagraphStyle("total", parent=base, fontName="Courier-Bold", fontSize=11, leading=13),
         "total_right": ParagraphStyle("total_right", parent=base, fontName="Courier-Bold", fontSize=11, leading=13,
                                       alignment=TA_RIGHT),
+        "notice": ParagraphStyle("notice", parent=base, fontName="Courier-Bold"),
+        "notice_detail": ParagraphStyle("notice_detail", parent=base, fontSize=7, leading=8.5),
         "foot": ParagraphStyle("foot", parent=base, fontName="Courier-Bold", fontSize=7, leading=8.5,
                                alignment=TA_CENTER),
     }
+
+
+def _notice(headline: str, detail: str, styles: dict[str, ParagraphStyle]) -> Table:
+    """A boxed, shaded note that stands out on the ticket."""
+    table = Table([[Paragraph(escape(headline), styles["notice"])], [Paragraph(escape(detail), styles["notice_detail"])]],
+                  colWidths=[CONTENT_WIDTH])
+    table.setStyle(TableStyle([("BOX", (0, 0), (-1, -1), 1.4, colors.black),
+                               ("BACKGROUND", (0, 0), (-1, -1), colors.Color(0.88, 0.88, 0.88)),
+                               ("LEFTPADDING", (0, 0), (-1, -1), 3), ("RIGHTPADDING", (0, 0), (-1, -1), 3),
+                               ("TOPPADDING", (0, 0), (-1, -1), 2), ("BOTTOMPADDING", (0, 0), (-1, -1), 2)]))
+    return table
 
 
 def _amount_row(label: str, amount: str, left: str, right: str, styles: dict[str, ParagraphStyle]) -> Table:
@@ -239,6 +276,9 @@ def _story(content: dict[str, Any], lang: str) -> list[Flowable]:
     plans = content["plans"]
     if plans:
         story.append(Paragraph(escape(texts["plans"]), styles["bold"]))
+        review = _review_note(plans, texts)
+        if review:
+            story += [Spacer(1, 2), _notice(*review, styles), Spacer(1, 3)]
         for title, line in _plan_lines(plans, texts):
             story += [Paragraph(f"<b>{escape(title)}</b>", styles["body"]), Paragraph(escape(line), styles["body"]),
                       Spacer(1, 2)]

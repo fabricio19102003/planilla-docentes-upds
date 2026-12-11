@@ -2,7 +2,7 @@
 
 import { plural, tEs, type Translate } from '../i18n/student/core.ts'
 import type { SubjectChoice } from './reenrollmentChoice.ts'
-import { planName, plansLimitNote, plansTotal } from './reenrollmentPlans.ts'
+import { planName, planReview, plansLimitNote, plansTotal, type PlanReview } from './reenrollmentPlans.ts'
 import { formatBs, type CurriculumItem, type Eligibility, type ReenrollmentPlans } from './reenrollmentState.ts'
 
 export type ReceiptSubjectKind = 'regular' | 'recursado' | 'pendiente'
@@ -37,6 +37,8 @@ export interface StudentReceipt {
   total: string
   /** Shown under the plans when more reprobadas are chosen than are charged. */
   limitNote: string | null
+  /** The «Registro lo revisará» highlight of a diferenciado plan; null for any other plan. */
+  review: PlanReview | null
   /** The informative note and the payment portal note: every cuota is paid at pagos.upds.edu.bo. */
   footer: string[]
 }
@@ -90,6 +92,7 @@ export function buildReceipt({ eligibility, choice, plans, termCode, studentName
     totalLabel: t('receipt.total'),
     total: plans ? formatBs(plansTotal(plans)) : '—',
     limitNote: plansLimitNote(plans, t),
+    review: planReview(plans, t),
     footer: [t('receipt.note1'), t('receipt.payAt'), t('receipt.payHow')],
   }
 }

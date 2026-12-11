@@ -327,7 +327,8 @@ def student_view(db: Session, account: StudentAccount) -> dict[str, Any]:
     student = account.student
     plans = None
     if result["target_semester"] is not None:
-        plans = reenrollment_plans.plans_for(result["scholarship"], len(result["regular"]), len(result["recursado"]))
+        plans = reenrollment_plans.plans_for(
+            result["scholarship"], len(result["regular"]), len(result["recursado"]), result["semester_size"])
     payment = reenrollment_payments.status_for_students(db, window, [student])[account.student_id]
     return {
         "window": window_payload(window), "eligibility": result, "main_groups": main_groups,
@@ -428,7 +429,8 @@ def quote(db: Session, account: StudentAccount, regular: Optional[list[str]],
     if result["target_semester"] is None:
         raise HTTPException(status_code=422, detail=NO_HISTORY)
     chosen_regular, chosen_recursado = resolve_choice(result, regular, recursado, require_subject=True)
-    plans = reenrollment_plans.plans_for(result["scholarship"], len(chosen_regular), len(chosen_recursado))
+    plans = reenrollment_plans.plans_for(
+        result["scholarship"], len(chosen_regular), len(chosen_recursado), result["semester_size"])
     return {"plans": plans, "due": due_for(db, account.student, window, plans)}
 
 
@@ -525,7 +527,8 @@ def submit(db: Session, account: StudentAccount, main_group_id: int,
         "regular": chosen_regular, "recursado": chosen_recursado,
         "recursado_fee": {"per_subject": eligibility.RECURSADO_FEE, "subjects": len(chosen_recursado),
                           "charged_subjects": charged, "total": charged * eligibility.RECURSADO_FEE},
-        "plans": reenrollment_plans.plans_for(result["scholarship"], len(chosen_regular), len(chosen_recursado)),
+        "plans": reenrollment_plans.plans_for(
+            result["scholarship"], len(chosen_regular), len(chosen_recursado), result["semester_size"]),
     }
     request.submitted_at = datetime.utcnow()
     request.handled_by = None
@@ -608,6 +611,11 @@ def filtered_requests(db: Session, *, window_id: Optional[int], status: Optional
     return window, query
 
 
+def semester_plan_of(request: ReenrollmentRequest) -> dict[str, Any]:
+    """The semester plan stored with the request (none for requests sent before plans were stored)."""
+    return ((request.snapshot or {}).get("plans") or {}).get("semester") or {}
+
+
 def inbox(db: Session, *, window_id: Optional[int], status: Optional[str], semester: Optional[int],
           group_id: Optional[int], foreign: Optional[bool], search: Optional[str], page: int, page_size: int,
           assignee: Union[int, Literal["none"], None] = None):
@@ -633,6 +641,8 @@ def inbox(db: Session, *, window_id: Optional[int], status: Optional[str], semes
             "unscheduled_count": sum(1 for i in r.items if i.group_id is None),
             "pending_count": sum(1 for i in r.items if i.kind == "pendiente"),
             "scholarship_label": (r.snapshot.get("scholarship") or {}).get("label"),
+            "review_required": semester_plan_of(r).get("review_required", False),
+            "review_reason": semester_plan_of(r).get("review_reason"),
             "submitted_at": r.submitted_at, "payment": payments[r.student_id],
             "assignee": reenrollment_tickets.assignee_payload(r),
         }

@@ -109,6 +109,7 @@ def _student_messages() -> list[str]:
         reenrollment.NO_REQUEST_YET, reenrollment.REQUEST_LOCKED, reenrollment.CHOICE_EMPTY,
         reenrollment.SUBJECT_NOT_OFFERED.format(code="MRF 0100"),
         reenrollment_plans.DUE_SEMESTER.format(plan="Beca Fundador"), reenrollment_plans.DUE_REPROBADAS,
+        reenrollment_plans.REVIEW_REASON.format(counted=3, total=6, percent=50),
         reenrollment.GROUP_FULL.format(code="M-01"), reenrollment.GROUP_NOT_READY.format(code="M-01"),
         reenrollment_payments.NO_PERIOD, reenrollment_payments.NO_IMPORT,
         reenrollment_payments.NO_QUOTAS.format(year=2026, period=2),

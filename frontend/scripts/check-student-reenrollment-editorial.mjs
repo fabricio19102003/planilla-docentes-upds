@@ -750,3 +750,30 @@ test('S1/S3 the only download is the button of the comprobante: «Descargar comp
   assert.match(css, /\.rm-ticket\b/)
   assert.match(css, /\.rm-ticket-sep \{[^}]*dashed/, 'dashed separators')
 })
+
+// reenrollment-payment-plans S8 (L6): the estimate and the plans block of the payment card highlight a diferenciado plan.
+
+const flaggedPlans = {
+  semester: { category: 'diferenciado_20', label: 'Diferenciado 20%', cuota: 1320, cuotas: 5, total: 6600, counted_subjects: 4, total_subjects: 6, review_required: true, review_reason: 'x' },
+  reprobadas: null,
+}
+
+test('S8 the semester estimate and the payment plans block carry the Registro review highlight of a diferenciado plan', () => {
+  const highlight = { title: 'Plan diferenciado: Registro lo revisará antes de realizar la matrícula', detail: '4 de 6 materias del semestre (67%)' }
+  assert.deepEqual(view.semesterEstimate(flaggedPlans).review, highlight)
+  assert.deepEqual(view.paymentBlocks(report, { plans: flaggedPlans }).plans.review, highlight)
+  assert.equal(view.semesterEstimate(flaggedPlans, pt).review.detail, '4 de 6 disciplinas do semestre (67%)')
+  assert.equal(view.semesterEstimate(plans).review, null)
+  assert.equal(view.paymentBlocks(report, { plans }).plans.review, null)
+  assert.equal(view.paymentBlocks(report).plans, null)
+})
+
+test('S8 the summary sheet and the payment card render the highlight', () => {
+  const sheet = readFileSync(resolve(root, 'src/components/student/reenrollment/SummarySheet.tsx'), 'utf8')
+  const card = readFileSync(resolve(root, 'src/components/student/reenrollment/PaymentStatusCard.tsx'), 'utf8')
+  assert.match(sheet, /estimate\.review && \(/)
+  assert.match(sheet, /className="rm-review" role="note"/)
+  assert.match(card, /plansBlock\.review && \(/)
+  assert.match(card, /className="gt-plan-review" role="note"/)
+  assert.match(readFileSync(resolve(root, 'src/styles/student/gates.css'), 'utf8'), /\.gt-plan-review/)
+})

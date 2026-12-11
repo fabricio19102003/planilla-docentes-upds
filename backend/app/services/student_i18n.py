@@ -62,6 +62,7 @@ _PAIRS: list[tuple[str, str]] = [
     (reenrollment.CHOICE_EMPTY, "Escolha pelo menos uma disciplina regular ou a refazer"),
     (reenrollment_plans.DUE_SEMESTER, "Parcela 1 do plano {plan}"),
     (reenrollment_plans.DUE_REPROBADAS, "Parcela 1 de disciplinas reprovadas"),
+    (reenrollment_plans.REVIEW_REASON, "Diferenciado: {counted} de {total} disciplinas do semestre ({percent}%)"),
     (reenrollment.OBSERVATION_LABELS["documentos_migracion"], "Documentos migratórios"),
     (reenrollment.OBSERVATION_LABELS["pago_pendiente"], "Pagamento pendente"),
     (reenrollment.OBSERVATION_LABELS["otro"], "Outro"),
@@ -145,7 +146,7 @@ def translate(message: str, language: str) -> str:
 
 
 # Prose fields of the student payloads; every other value is stored data and is never touched.
-_PROSE_KEYS = frozenset({"reasons", "observation_label", "alternative_label", "label", "status_message"})
+_PROSE_KEYS = frozenset({"reasons", "observation_label", "alternative_label", "label", "status_message", "review_reason"})
 
 
 def localize(payload: Any, language: str) -> Any:
