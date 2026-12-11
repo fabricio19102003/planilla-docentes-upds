@@ -24,6 +24,7 @@ import {
   LogOut,
   MessageSquare,
   MessagesSquare,
+  NotebookPen,
   Receipt,
   School,
   Search,
@@ -129,6 +130,7 @@ const navIcons: Record<NavIconName, LucideIcon> = {
   students: BookUser,
   curriculum: BookOpen,
   classroom: DoorOpen,
+  exams: NotebookPen,
 }
 
 const activeItemClass =

@@ -93,6 +93,15 @@ export const es = {
   "nav.courses": "Cursos de verano e invierno",
   "nav.courses.short": "Cursos",
   "nav.main": "Principal",
+  "nav.exams": "Exámenes",
+
+  // exams
+  "exams.title": "Exámenes",
+  "exams.opening": "Te estamos llevando al sistema de exámenes…",
+  "exams.error.unavailable": "El acceso al sistema de exámenes todavía no está disponible. Consulta en Registro.",
+  "exams.error.generic": "No pudimos abrir el sistema de exámenes. Inténtalo de nuevo en unos minutos.",
+  "exams.retry": "Intentar de nuevo",
+  "exams.back": "Volver al inicio",
 
   // shell
   "shell.theme": "Cambiar tema",

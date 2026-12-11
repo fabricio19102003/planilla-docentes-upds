@@ -1,12 +1,23 @@
+import { useEffect } from 'react'
 import { Navigate } from 'react-router-dom'
 import { useAuth } from '@/context/AuthContext'
+import { AUTH_RETURN_URL_KEY } from '@/api/client'
 
 interface ProtectedRouteProps {
   children: React.ReactNode
   requiredRole?: 'admin' | 'docente'
+  /** Where the login should come back to when there is no session yet. */
+  returnTo?: string
 }
 
-export function ProtectedRoute({ children, requiredRole }: ProtectedRouteProps) {
+function RememberReturn({ to }: { to: string }) {
+  useEffect(() => {
+    sessionStorage.setItem(AUTH_RETURN_URL_KEY, to)
+  }, [to])
+  return null
+}
+
+export function ProtectedRoute({ children, requiredRole, returnTo }: ProtectedRouteProps) {
   const { isAuthenticated, isLoading, mustChangePassword, user } = useAuth()
 
   // While checking token on mount, show nothing (avoids flash)
@@ -22,7 +33,12 @@ export function ProtectedRoute({ children, requiredRole }: ProtectedRouteProps) 
   }
 
   if (!isAuthenticated) {
-    return <Navigate to="/login" replace />
+    return (
+      <>
+        {returnTo && <RememberReturn to={returnTo} />}
+        <Navigate to="/login" replace />
+      </>
+    )
   }
 
   if (mustChangePassword) {

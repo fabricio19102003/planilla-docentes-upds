@@ -95,6 +95,15 @@ export const ptBR = {
   "nav.courses": "Cursos de verão e inverno",
   "nav.courses.short": "Cursos",
   "nav.main": "Principal",
+  "nav.exams": "Provas",
+
+  // exams
+  "exams.title": "Provas",
+  "exams.opening": "Estamos levando você ao sistema de provas…",
+  "exams.error.unavailable": "O acesso ao sistema de provas ainda não está disponível. Consulte o Registro.",
+  "exams.error.generic": "Não conseguimos abrir o sistema de provas. Tente novamente em alguns minutos.",
+  "exams.retry": "Tentar novamente",
+  "exams.back": "Voltar ao início",
 
   // shell
   "shell.theme": "Alterar tema",

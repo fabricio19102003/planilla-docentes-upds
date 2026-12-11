@@ -33,6 +33,12 @@ class Settings(BaseSettings):
     JWT_ALGORITHM: str = "HS256"
     JWT_EXPIRE_MINUTES: int = 480  # 8 horas
 
+    # Exams SSO — SIPAD signs short-lived ES256 tickets for the exam system.
+    # EXAMS_SSO_PRIVATE_KEY is the P-256 private key in PEM (never logged or returned);
+    # EXAMS_BASE_URL is the exam system's public URL. Both unset leaves the integration off.
+    EXAMS_SSO_PRIVATE_KEY: Optional[str] = None
+    EXAMS_BASE_URL: Optional[str] = None
+
     # Admin bootstrap — password for seed admin accounts (read by auth_service)
     ADMIN_DEFAULT_PASSWORD: Optional[str] = None
 
@@ -101,6 +107,8 @@ class Settings(BaseSettings):
         "TWILIO_AUTH_TOKEN",
         "TWILIO_WHATSAPP_SANDBOX_TEST_RECIPIENT",
         "WHATSAPP_RECIPIENT_HMAC_KEY",
+        "EXAMS_SSO_PRIVATE_KEY",
+        "EXAMS_BASE_URL",
         mode="before",
     )
     @classmethod

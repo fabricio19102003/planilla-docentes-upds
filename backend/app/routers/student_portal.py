@@ -13,7 +13,7 @@ from app.models.student_portal import StudentAccount
 from app.schemas.auth import PasswordChange
 from app.services import academic_records_queries as records_queries
 from app.services import (
-    intensive_courses, migration_documents, reenrollment, reenrollment_receipt_pdf, student_accounts, student_history,
+    exams_sso_service, intensive_courses, migration_documents, reenrollment, reenrollment_receipt_pdf, student_accounts, student_history,
     student_i18n, student_schedule,
 )
 from app.services.activity_logger import log_activity
@@ -58,6 +58,11 @@ def change_password(
     )
     db.commit()
     return result
+
+
+@router.post("/exams/handoff")
+def exams_handoff(account: StudentAccount = Depends(require_student)):
+    return exams_sso_service.student_handoff(account.student)
 
 
 @router.get("/me")

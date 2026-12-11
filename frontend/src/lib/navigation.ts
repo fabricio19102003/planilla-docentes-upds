@@ -27,6 +27,7 @@ export type NavIconName =
   | 'students'
   | 'curriculum'
   | 'classroom'
+  | 'exams'
 
 export interface NavItemDef {
   to: string
@@ -82,6 +83,7 @@ export const adminNav: AdminNavEntry[] = [
       { to: '/academic-management', label: 'Gestión académica', icon: 'school' },
       { to: '/schedule-planner', label: 'Planificador de horarios', icon: 'schedule' },
       { to: '/classroom-reservations', label: 'Reservas de aulas', icon: 'classroom' },
+      { to: '/examenes', label: 'Exámenes', icon: 'exams' },
     ],
   },
   {
@@ -122,6 +124,7 @@ export const docenteNav: NavItemDef[] = [
   { to: '/portal/history', label: 'Histórico', icon: 'history' },
   { to: '/portal/schedule', label: 'Mi Horario', icon: 'schedule' },
   { to: '/portal/classroom-reservations', label: 'Reservar aula', icon: 'classroom' },
+  { to: '/examenes', label: 'Exámenes', icon: 'exams' },
   { to: RETENTION_LETTER_PATH, label: 'Carta Retención', icon: 'letter' },
   { to: '/portal/requests', label: 'Mis Solicitudes', icon: 'requests' },
   { to: '/portal/chat', label: 'Mensajes', icon: 'messages' },
