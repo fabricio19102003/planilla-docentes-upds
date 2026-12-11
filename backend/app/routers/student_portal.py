@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import Optional
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
@@ -123,22 +123,43 @@ def submit_reenrollment(
     return _localized(request, reenrollment.serialize_request(submitted, db))
 
 
+def _receipt_language(request: Request, lang: Optional[str]) -> str:
+    """The ``lang`` parameter when given (pt-BR, anything else is Spanish); otherwise the request language."""
+    if lang is not None:
+        return reenrollment_receipt_pdf.normalize_language(lang)
+    return student_i18n.language_from(request)
+
+
+def _pdf(content: bytes, term_code: str) -> Response:
+    return Response(content=content, media_type="application/pdf", headers={
+        "Content-Disposition": f'attachment; filename="{reenrollment_receipt_pdf.student_filename(term_code)}"',
+        "X-Content-Type-Options": "nosniff",
+    })
+
+
 @router.get("/reenrollment/receipt.pdf")
-def reenrollment_receipt(request: Request, db: Session = Depends(get_db),
-                         account: StudentAccount = Depends(require_student)):
-    """PDF receipt of the student's own request in the current window."""
+def reenrollment_receipt(request: Request, lang: Optional[str] = Query(None, max_length=10),
+                         db: Session = Depends(get_db), account: StudentAccount = Depends(require_student)):
+    """PDF ticket of the student's own request in the current window, from the plans stored when it was sent."""
     own = reenrollment.own_request(db, account)
-    content = reenrollment_receipt_pdf.generate_receipt_pdf(own)
+    due = reenrollment.due_for(db, account.student, own.window, (own.snapshot or {}).get("plans"))
+    content = reenrollment_receipt_pdf.generate_receipt_pdf(own, _receipt_language(request, lang), due)
     log_activity(
         db, action="download_reenrollment_receipt", category="reenrollment",
         description=f"Descargó el comprobante de su rematrícula para {own.window.term_code}",
         details={"request_id": own.id, "student_id": account.student_id}, request=request,
     )
     db.commit()
-    return Response(content=content, media_type="application/pdf", headers={
-        "Content-Disposition": f'attachment; filename="{reenrollment_receipt_pdf.receipt_filename(own)}"',
-        "X-Content-Type-Options": "nosniff",
-    })
+    return _pdf(content, own.window.term_code)
+
+
+@router.post("/reenrollment/quote/receipt.pdf")
+def quote_reenrollment_receipt(payload: SubjectChoice, request: Request, lang: Optional[str] = Query(None, max_length=10),
+                               db: Session = Depends(get_db), account: StudentAccount = Depends(require_student)):
+    """PDF ticket of a subject choice not sent yet: same validation as the quote, nothing is stored."""
+    content, term_code = reenrollment_receipt_pdf.quote_receipt_pdf(
+        db, account, payload.regular, payload.recursado, _receipt_language(request, lang))
+    return _pdf(content, term_code)
 
 
 @router.post("/reenrollment/request/cancel")
