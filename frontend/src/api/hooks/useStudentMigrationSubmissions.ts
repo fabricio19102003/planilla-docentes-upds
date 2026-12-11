@@ -24,13 +24,14 @@ export function useStudentMigrationSubmissions(enabled = true) {
 export function useUploadMigrationSubmission() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: async (input: { alternative: SubmissionAlternative; file: File; onProgress?: (loaded: number, total: number | undefined) => void }) => {
+    mutationFn: async (input: { alternative: SubmissionAlternative; file: File; onProgress?: (loaded: number, total: number | undefined) => void; signal?: AbortSignal }) => {
       const form = new FormData()
       form.append('alternative', input.alternative)
       form.append('file', input.file)
       // The multipart boundary is set by the browser, so the JSON default is dropped.
       return (await studentApi.post<MigrationSubmission>('/migration-submissions', form, {
         headers: { 'Content-Type': undefined },
+        signal: input.signal,
         onUploadProgress: (event) => input.onProgress?.(event.loaded, event.total),
       })).data
     },

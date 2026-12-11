@@ -697,18 +697,24 @@ export const es = {
   "mig.drop.one": "Sube un solo archivo a la vez.",
 
   // drop
-  "drop.over": "Suéltalo aquí",
-  "drop.change": "Cambiar el archivo",
   "drop.idle": "Arrastra tu documento aquí o toca para elegirlo",
   "drop.hint": "PDF, JPG, PNG o WebP de hasta {max}. Que se lea bien y esté completo.",
-  "drop.remove": "Quitar el archivo",
+  "upl.browse": "Elegir archivo",
+  "upl.input": "Elegir el archivo del documento",
+  "upl.limitTitle": "Archivo elegido",
+  "upl.limitDescription": "Quítalo si quieres elegir otro.",
+  "upl.queued": "Listo para subir",
+  "upl.uploading": "Subiendo",
+  "upl.success": "Subido",
+  "upl.error": "No se pudo subir",
+  "upl.retry": "Reintentar la subida de {name}",
+  "upl.remove": "Quitar {name}",
+  "upl.progress": "Avance de la subida de {name}",
 
   // alt
   "alt.legend": "¿Qué documento vas a subir?",
 
   // msc
-  "msc.uploading": "Subiendo tu documento",
-  "msc.uploadingShort": "Subiendo…",
   "msc.received": "Documento recibido",
   "msc.receivedText": "Registro lo va a revisar y verás el resultado aquí. Cuando lo apruebe, se habilita el pago.",
   "msc.pickFirst": "Elige primero qué documento vas a subir.",

@@ -23,7 +23,10 @@ import {
   submissionBadge,
   submissionTimeline,
   uploadPercent,
+  uploadQueueState,
 } from '../src/lib/migrationSubmissions.ts'
+import { es } from '../src/i18n/student/es.ts'
+import { ptBR } from '../src/i18n/student/pt-BR.ts'
 
 test('the three alternatives keep the user wording', () => {
   assert.deepEqual(ALTERNATIVES, ['visto_fronterizo', 'documento_mercosur', 'constancia_tramite'])
@@ -139,23 +142,140 @@ test('the timeline lists the newest submission first with its tone and text, and
   assert.equal(approved[0].retry, false)
 })
 
-test('the upload card is a keyboard-operable drop zone with progress, preview, success and reduced motion', () => {
+// ---- beui-components S3: the upload zone is the vendored beUI file-upload. ----
+
+const raw = (path) => readFileSync(resolve(root, path), 'utf8')
+const VENDORED = {
+  components: [
+    'file-upload.tsx', 'tooltip.tsx', 'tooltip-surface.tsx', 'tooltip/grace.ts', 'tooltip/positioner.tsx', 'tooltip/use-position.ts',
+  ].map((name) => `src/components/beui/${name}`),
+  lib: [
+    'ease.ts', 'i18n.tsx', 'merge-refs.ts', 'layers.ts', 'touch.ts', 'hooks/use-dismiss.ts', 'hooks/use-hover-gesture.ts', 'hooks/use-tap-gesture.ts',
+  ].map((name) => `src/lib/beui/${name}`),
+}
+const ALL_VENDORED = [...VENDORED.components, ...VENDORED.lib]
+
+test('the queue row state follows the upload: waiting until submit, progress while sending, 100 when done, the message on error', () => {
+  assert.deepEqual(uploadQueueState('idle', null), { status: 'queued', progress: 0 })
+  assert.deepEqual(uploadQueueState('uploading', 42), { status: 'uploading', progress: 42 })
+  assert.deepEqual(uploadQueueState('uploading', null), { status: 'uploading', progress: 0 }, 'unknown total: indeterminate, bar stays empty')
+  assert.deepEqual(uploadQueueState('success', 80), { status: 'success', progress: 100 })
+  assert.deepEqual(uploadQueueState('error', 80, 'Sin conexión'), { status: 'error', progress: 0, error: 'Sin conexión' })
+  assert.deepEqual(uploadQueueState('error', null), { status: 'error', progress: 0, error: undefined })
+})
+
+test('every vendored beUI file keeps its MIT attribution and imports only SIPAD or vendored modules', () => {
+  const allowed = ['@/components/beui/', '@/lib/beui/', '@/lib/utils']
+  for (const path of ALL_VENDORED) {
+    const source = raw(path)
+    const header = source.slice(0, 400)
+    assert.match(header, /beUI/, `${path} names beUI`)
+    assert.match(header, /github\.com\/starc007\/ui-components/, `${path} names the repository`)
+    assert.match(header, /MIT/, `${path} names the licence`)
+    for (const match of source.matchAll(/from\s+["'](@\/[^"']+)["']/g)) {
+      assert.ok(allowed.some((prefix) => match[1].startsWith(prefix)), `${path} imports ${match[1]}`)
+    }
+    assert.doesNotMatch(source, /@\/components\/motion|@\/lib\/(ease|i18n|layers|touch|merge-refs|hooks)\b/, `${path} points at the vendored copies`)
+  }
+  assert.match(raw('src/components/beui/file-upload.tsx'), /import \{ cn \} from "@\/lib\/utils"/)
+  assert.equal(JSON.parse(raw('package.json')).dependencies['@floating-ui/dom'] !== undefined, true)
+})
+
+test('vendored colours are SIPAD tokens: no beUI theme and no raw palette classes', () => {
+  const theme = raw('src/index.css')
+  const names = ['background', 'foreground', 'muted', 'muted-foreground', 'border', 'primary', 'destructive', 'success', 'warning', 'ring', 'accent', 'card', 'popover', 'input', 'secondary']
+  for (const path of VENDORED.components) {
+    const source = raw(path)
+    assert.doesNotMatch(source, /\b(?:bg|text|border|ring|fill|stroke)-(?:emerald|green|red|amber|yellow|blue|slate|gray|zinc|neutral|stone)-\d/, `${path} uses a raw palette colour`)
+    for (const match of source.matchAll(/\b(?:bg|text|border|ring)-([a-z]+(?:-foreground)?)(?=[\s"'/:\]])/g)) {
+      if (names.includes(match[1])) assert.ok(theme.includes(`--color-${match[1]}:`), `${path}: ${match[0]} has no SIPAD token`)
+    }
+  }
+  assert.match(raw('src/components/beui/file-upload.tsx'), /text-success/)
+  assert.match(raw('src/components/beui/file-upload.tsx'), /bg-success/)
+  assert.match(raw('src/components/beui/file-upload.tsx'), /text-destructive/)
+  assert.doesNotMatch(raw('src/index.css'), /beui/i, 'beUI theme is not installed')
+})
+
+test('the vendored upload is a keyboard-operable drop zone with drag and drop, browse, retry, remove and reduced motion', () => {
+  const upload = raw('src/components/beui/file-upload.tsx')
+  assert.match(upload, /<button\s+type="button"/, 'the zone is a native button: Enter and Space open the picker')
+  assert.match(upload, /inputRef\.current\?\.click\(\)/)
+  for (const handler of ['onDragEnter', 'onDragOver', 'onDragLeave', 'onDrop']) assert.ok(upload.includes(handler), handler)
+  assert.match(upload, /type="file"/)
+  assert.match(upload, /useReducedMotion/)
+  assert.match(upload, /focus-visible:ring/)
+  assert.match(upload, /role="progressbar"/)
+  for (const part of ['onRetry', 'onRemove', 'onFilesAdded', 'maxFiles', 'multiple']) assert.ok(upload.includes(part), part)
+})
+
+test('the migration drop zone wraps FileUpload: one file, accepted types, validation, paste, retry and remove', () => {
   const zone = read('src/components/student/migration/DropZone.tsx')
-  for (const handler of ['onDragEnter', 'onDragOver', 'onDragLeave', 'onDrop']) assert.ok(zone.includes(handler), handler)
-  assert.match(zone, /onKeyDown/)
-  assert.match(zone, /'Enter'/)
-  assert.match(zone, /' '/)
-  assert.match(zone, /role="button"/)
-  assert.match(zone, /URL\.createObjectURL/)
-  assert.match(zone, /URL\.revokeObjectURL/)
+  assert.match(zone, /from '@\/components\/beui\/file-upload'/)
+  assert.match(zone, /<FileUpload\b/)
+  assert.match(zone, /multiple=\{false\}/)
+  assert.match(zone, /maxFiles=\{1\}/)
+  assert.match(zone, /accept=\{ACCEPT\}/)
+  for (const prop of ['onFilesAdded', 'onRetry', 'onRemove']) assert.ok(zone.includes(prop), prop)
+  assert.match(zone, /uploadQueueState\(/, 'the row shows the real upload state')
+  assert.match(zone, /fileProblem\(/, 'type and size validated with the student messages')
+  assert.match(zone, /dropProblem\(/, 'several files at once ask for one at a time')
+  assert.match(zone, /onDropCapture/, 'counts the files of a drop before the queue keeps the first')
+  assert.match(zone, /addEventListener\('paste'/, 'a pasted screenshot or file reaches the queue')
+  assert.match(zone, /clipboardData/)
+  assert.match(zone, /role="alert"/)
+  assert.match(zone, /LocaleProvider/, 'sizes read in the student language')
+  assert.match(zone, /Arrastra tu documento aquí o toca para elegirlo/)
+  assert.doesNotMatch(zone, /role="button"|URL\.createObjectURL/, 'the old hand-made zone and thumbnail are gone')
+})
+
+test('the card queues the file on add and sends it only on submit; real progress, abort on remove, retry', () => {
   const card = read('src/components/student/migration/MigrationSubmissionCard.tsx')
   assert.match(card, /Documento recibido/)
   assert.match(card, /aria-live="polite"|role="status"/)
   assert.match(card, /onProgress/)
+  assert.match(card, /phase=\{phase\}/)
+  assert.match(card, /percent=\{percent\}/)
+  assert.match(card, /AbortController/)
+  assert.match(card, /signal/)
+  const zone = card.match(/<DropZone\b[\s\S]*?\/>/)?.[0] ?? ''
+  assert.ok(zone, 'the card renders the DropZone')
+  assert.doesNotMatch(zone, /mutate/, 'adding a file never uploads it')
+  const submit = card.match(/onSubmit=\{[\s\S]*?\n {6}\}\}/)?.[0] ?? ''
+  assert.match(submit, /send\(\)/, 'the submit button starts the upload')
+  assert.match(card, /const send = \(\) => \{[\s\S]*?upload\.mutate\(/, 'send is the only caller of the upload')
+  assert.equal(card.match(/upload\.mutate\(/g)?.length, 1)
+  assert.match(card, /onRetry=\{send\}/, 'retry sends the queued file again')
+  assert.match(card, /onRemove=\{[^}]*abort\(\)/, 'remove cancels a running upload')
+  assert.match(card, /type="submit"/)
+  assert.match(card, /Subir documento/)
+  assert.match(card, /disabled=\{!ready\}/, 'the document type and a valid file are needed to submit')
   const hook = read('src/api/hooks/useStudentMigrationSubmissions.ts')
   assert.match(hook, /onUploadProgress/)
+  assert.match(hook, /signal: input\.signal/)
+})
+
+test('the upload texts exist in Spanish and Portuguese, neutral and without the retired keys', () => {
+  const sources = ['DropZone.tsx', 'MigrationSubmissionCard.tsx'].map((name) => raw(`src/components/student/migration/${name}`)).join('\n')
+  const used = [...new Set([...sources.matchAll(/'(upl\.[\w.]+)'/g)].map((match) => match[1]))]
+  assert.ok(used.length >= 5, 'the zone reads its texts from upl.* keys')
+  for (const key of used) {
+    assert.ok(key in es, `${key} in es`)
+    assert.ok(key in ptBR, `${key} in pt-BR`)
+  }
+  for (const key of ['upl.browse', 'upl.uploading', 'upl.success', 'upl.error', 'upl.retry', 'upl.remove', 'upl.progress', 'upl.limitTitle', 'upl.limitDescription', 'upl.input', 'upl.queued']) {
+    assert.ok(used.includes(key), `${key} is wired into the upload`)
+  }
+  assert.equal(es['upl.retry'], 'Reintentar la subida de {name}')
+  assert.equal(es['upl.remove'], 'Quitar {name}')
+  for (const key of ['drop.over', 'drop.change', 'drop.remove', 'msc.uploading', 'msc.uploadingShort']) {
+    assert.ok(!(key in es) && !(key in ptBR), `${key} is retired`)
+  }
+})
+
+test('the old hand-made zone styles are gone and the remaining motion respects reduced motion', () => {
   const css = read('src/styles/student/gates.css')
-  assert.match(css, /\.gt-drop\[data-over='true'\]/)
+  assert.doesNotMatch(css, /\.gt-drop|\.gt-file|\.gt-progress/)
   assert.match(css, /prefers-reduced-motion: reduce/)
   assert.match(css, /focus-visible/)
 })
