@@ -7,24 +7,12 @@ import { RichText } from '@/i18n/student/RichText'
 import { useStudentT } from '@/i18n/student/useStudentLanguage'
 import { Alert, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
-import { canUpload, fileProblem, uploadHint, uploadPercent, type SubmissionAlternative } from '@/lib/migrationSubmissions'
+import { canUpload, uploadHint, uploadPercent, type SubmissionAlternative } from '@/lib/migrationSubmissions'
 import { apiErrorMessage } from '@/lib/userCredentials'
 import '@/styles/student/gates.css'
 import { AlternativePicker } from './AlternativePicker'
 import { DropZone } from './DropZone'
 import { SubmissionTimeline } from './SubmissionTimeline'
-
-/** Progress of the upload: a determinate bar when the browser reports the total, an animated one otherwise. */
-function UploadProgress({ percent }: { percent: number | null }) {
-  const t = useStudentT()
-  return (
-    <div className="gt-progress" role="progressbar" aria-label={t('msc.uploading')} aria-valuemin={0} aria-valuemax={100}
-      aria-valuenow={percent ?? undefined} aria-valuetext={percent === null ? t('msc.uploadingShort') : `${percent}%`} data-indeterminate={percent === null}>
-      <span className="gt-progress-fill" style={percent === null ? undefined : { width: `${percent}%` }} />
-      <span className="gt-progress-text" aria-hidden="true">{percent === null ? t('msc.uploadingShort') : `${percent}%`}</span>
-    </div>
-  )
-}
 
 /** Animated confirmation shown right after a document reached Registro. */
 function UploadSuccess() {
@@ -47,27 +35,39 @@ function UploadForm({ onDone }: { onDone: () => void }) {
   const upload = useUploadMigrationSubmission()
   const [alternative, setAlternative] = useState<SubmissionAlternative | null>(null)
   const [file, setFile] = useState<File | null>(null)
-  const [dropMessage, setDropMessage] = useState<string | null>(null)
+  const [problem, setProblem] = useState<string | null>(null)
   const [percent, setPercent] = useState<number | null>(null)
-  const problem = dropMessage ?? (file ? fileProblem(file, t) : null)
+  const abort = useRef<AbortController | null>(null)
   const ready = alternative !== null && file !== null && problem === null
   const hint = uploadHint({ alternative, file, problem }, t)
+  const phase = upload.isPending ? 'uploading' : upload.isError ? 'error' : upload.isSuccess ? 'success' : 'idle'
+  const failure = upload.isError ? apiErrorMessage(upload.error, t('msc.uploadError')) : null
+
+  // Sends the queued file; also what the row's retry button does.
+  const send = () => {
+    if (!alternative || !file || upload.isPending) return
+    abort.current?.abort()
+    const controller = new AbortController()
+    abort.current = controller
+    setPercent(null)
+    upload.mutate({ alternative, file, signal: controller.signal, onProgress: (loaded, total) => setPercent(uploadPercent(loaded, total)) }, { onSuccess: onDone })
+  }
 
   return (
     <form
       className="gt-form"
       onSubmit={(event) => {
         event.preventDefault()
-        if (!ready || !alternative || !file) return
-        setPercent(null)
-        upload.mutate({ alternative, file, onProgress: (loaded, total) => setPercent(uploadPercent(loaded, total)) }, { onSuccess: onDone })
+        if (ready) send()
       }}
     >
       <AlternativePicker value={alternative} onChange={setAlternative} disabled={upload.isPending} />
-      <DropZone file={file} problem={problem} disabled={upload.isPending}
-        onFile={(next) => { upload.reset(); setFile(next) }} onDropProblem={setDropMessage} />
-      {upload.isPending && <UploadProgress percent={percent} />}
-      {upload.isError && <Alert variant="error" role="alert"><AlertTitle>{apiErrorMessage(upload.error, t('msc.uploadError'))}</AlertTitle></Alert>}
+      <DropZone file={file} phase={phase} percent={percent} error={failure} problem={problem} disabled={upload.isPending}
+        onFile={(next) => { upload.reset(); setFile(next) }}
+        onRemove={() => { abort.current?.abort(); upload.reset(); setFile(null); setProblem(null) }}
+        onRetry={send}
+        onProblem={setProblem} />
+      {failure && <p className="gt-sr" role="alert">{failure}</p>}
       <div>
         <Button type="submit" loading={upload.isPending} disabled={!ready}><FileUp aria-hidden="true" />{t('msc.submit')}</Button>
         {hint && !upload.isPending && <p className="gt-form-hint">{hint}</p>}

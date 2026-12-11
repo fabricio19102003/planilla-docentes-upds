@@ -154,60 +154,9 @@
 .gt-alt-title { margin-top: 0.25rem; font-weight: 800; color: var(--sp-ink); }
 .gt-alt-desc { font-size: 0.8125rem; line-height: 1.4; color: var(--sp-ink-2); }
 
-/* Drop zone */
-.gt-drop-wrap { display: grid; gap: 0.75rem; }
-.gt-drop {
-  position: relative;
-  display: grid;
-  justify-items: center;
-  gap: 0.5rem;
-  min-height: 11rem;
-  align-content: center;
-  padding: 1.5rem 1rem;
-  text-align: center;
-  border-radius: 1.25rem;
-  border: 2px dashed color-mix(in oklab, var(--sp-violet) 45%, var(--sp-line));
-  background: var(--sp-sheet-2);
-  cursor: pointer;
-  transition: border-color 0.2s, background-color 0.2s, transform 0.2s, box-shadow 0.2s;
-}
-.gt-drop:hover { border-color: var(--sp-violet); }
-.gt-drop:focus-visible { outline: 3px solid var(--student-accent-ring); outline-offset: 3px; }
-.gt-drop[aria-disabled='true'] { cursor: not-allowed; opacity: 0.65; }
-.gt-drop[data-over='true'] {
-  border-style: solid;
-  border-color: var(--sp-violet);
-  background: color-mix(in oklab, var(--sp-violet) 14%, var(--sp-sheet));
-  transform: scale(1.015);
-  box-shadow: 0 0 0 6px color-mix(in oklab, var(--sp-violet) 18%, transparent);
-}
-.gt-drop[data-invalid='true'] { border-color: var(--sp-fill-bad); }
-.gt-drop-icon { display: grid; place-items: center; width: 3.5rem; height: 3.5rem; border-radius: 9999px; background: color-mix(in oklab, var(--sp-violet) 16%, var(--sp-sheet)); color: var(--sp-violet-text); }
-.gt-drop-icon svg { width: 1.75rem; height: 1.75rem; }
-.gt-drop-title { font-size: 1.0625rem; font-weight: 800; color: var(--sp-ink); text-wrap: balance; }
-.gt-drop-hint { font-size: 0.8125rem; color: var(--sp-ink-2); max-width: 40ch; }
-.gt-drop-input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
-.gt-drop-problem { font-size: 0.875rem; font-weight: 700; color: var(--sp-bad); }
-
-/* Selected file preview */
-.gt-file { display: flex; align-items: center; gap: 0.75rem; padding: 0.75rem; border-radius: 1rem; border: 1px solid var(--sp-line); background: var(--sp-sheet); }
-.gt-file[data-invalid='true'] { border-color: var(--sp-fill-bad); }
-.gt-file-thumb { display: grid; place-items: center; flex: none; width: 3.5rem; height: 3.5rem; overflow: hidden; border-radius: 0.75rem; background: var(--sp-sheet-2); color: var(--sp-violet-text); }
-.gt-file-thumb img { width: 100%; height: 100%; object-fit: cover; }
-.gt-file-thumb svg { width: 1.5rem; height: 1.5rem; }
-.gt-file-meta { display: grid; min-width: 0; flex: 1; }
-.gt-file-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--sp-ink); }
-.gt-file-meta small { color: var(--sp-ink-2); font-weight: 600; }
-.gt-file-clear { display: grid; place-items: center; flex: none; width: 2.75rem; height: 2.75rem; border-radius: 9999px; color: var(--sp-ink-2); }
-.gt-file-clear:hover { background: var(--sp-sheet-2); color: var(--sp-ink); }
-.gt-file-clear:focus-visible { outline: 3px solid var(--student-accent-ring); outline-offset: 2px; }
-.gt-file-clear svg { width: 1.125rem; height: 1.125rem; }
-
-/* Upload progress */
-.gt-progress { position: relative; height: 1.25rem; overflow: hidden; border-radius: 9999px; background: var(--sp-sheet-2); border: 1px solid var(--sp-line); }
-.gt-progress-fill { position: absolute; inset: 0 auto 0 0; width: 0; border-radius: inherit; background: var(--sp-violet); transition: width 0.25s ease-out; }
-.gt-progress[data-indeterminate='true'] .gt-progress-fill { width: 40%; }
-.gt-progress-text { position: relative; display: block; text-align: center; font-size: 0.75rem; font-weight: 800; line-height: 1.1rem; color: var(--sp-ink); mix-blend-mode: normal; }
+/* Upload queue (beUI file-upload, vendored): the component brings its own look from the SIPAD tokens; only the message below it lives here. */
+.gt-upload { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.75rem; }
+.gt-upload-problem { font-size: 0.875rem; font-weight: 700; color: var(--sp-bad); }
 
 /* Success confirmation */
 .gt-success { display: flex; align-items: center; gap: 1rem; margin-bottom: 1rem; padding: 1rem; border-radius: 1rem; border: 1px solid color-mix(in oklab, var(--sp-fill-ok) 45%, transparent); background: color-mix(in oklab, var(--sp-fill-ok) 12%, var(--sp-sheet)); }
@@ -296,22 +245,17 @@
   @keyframes gt-pop { 0% { transform: scale(0.6); opacity: 0; } 70% { transform: scale(1.08); } }
   @keyframes gt-draw { from { stroke-dashoffset: 60; } }
   @keyframes gt-draw-circle { from { stroke-dashoffset: 160; } }
-  @keyframes gt-slide { from { transform: translateX(-120%); } to { transform: translateX(260%); } }
-  @keyframes gt-float { 50% { transform: translateY(-4px); } }
   @keyframes gt-ring { 0% { box-shadow: 0 0 0 0 color-mix(in oklab, var(--sp-violet) 40%, transparent); } 100% { box-shadow: 0 0 0 10px transparent; } }
 
   .gt-step { animation: gt-rise 0.45s ease-out both; animation-delay: calc(var(--gt-i, 0) * 70ms); }
   .gt-step[data-current='true'] .gt-step-node { animation: gt-ring 1.8s ease-out infinite; }
   .gt-pay-sheet { animation: gt-rise 0.5s ease-out both; }
   .gt-pay-item { animation: gt-rise 0.5s ease-out both; animation-delay: calc(var(--gt-i, 0) * 90ms + 150ms); }
-  .gt-drop-icon { animation: gt-float 3.2s ease-in-out infinite; }
-  .gt-drop[data-over='true'] .gt-drop-icon { animation: gt-pop 0.3s ease-out; }
-  .gt-tl-item, .gt-file { animation: gt-rise 0.35s ease-out both; }
+  .gt-tl-item { animation: gt-rise 0.35s ease-out both; }
   .gt-success { animation: gt-rise 0.4s ease-out both; }
   .gt-success-check { animation: gt-pop 0.5s ease-out both; }
   .gt-success-check circle { stroke-dasharray: 160; animation: gt-draw-circle 0.7s ease-out both; }
   .gt-success-check path { stroke-dasharray: 60; animation: gt-draw 0.5s 0.4s ease-out both; }
-  .gt-progress[data-indeterminate='true'] .gt-progress-fill { animation: gt-slide 1.2s ease-in-out infinite; }
 }
 
 /* Reduced motion: same end state, no movement. */
@@ -321,26 +265,20 @@
   .gt-step-node,
   .gt-pay-sheet,
   .gt-pay-item,
-  .gt-drop-icon,
   .gt-tl-item,
-  .gt-file,
   .gt-success,
   .gt-success-check,
   .gt-success-check circle,
-  .gt-success-check path,
-  .gt-progress-fill {
+  .gt-success-check path {
     animation: none !important;
   }
 
-  .gt-drop,
   .gt-alt,
   .gt-step-toggle svg,
-  .gt-pay-link,
-  .gt-progress-fill {
+  .gt-pay-link {
     transition: none !important;
   }
 
-  .gt-drop[data-over='true'],
   .gt-pay-link:hover {
     transform: none !important;
   }

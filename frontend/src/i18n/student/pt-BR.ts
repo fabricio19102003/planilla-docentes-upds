@@ -699,18 +699,24 @@ export const ptBR = {
   "mig.drop.one": "Envie um único arquivo por vez.",
 
   // drop
-  "drop.over": "Solte aqui",
-  "drop.change": "Trocar o arquivo",
   "drop.idle": "Arraste seu documento para cá ou toque para escolhê-lo",
   "drop.hint": "PDF, JPG, PNG ou WebP de até {max}. Que fique legível e completo.",
-  "drop.remove": "Remover o arquivo",
+  "upl.browse": "Escolher arquivo",
+  "upl.input": "Escolher o arquivo do documento",
+  "upl.limitTitle": "Arquivo escolhido",
+  "upl.limitDescription": "Remova-o se quiser escolher outro.",
+  "upl.queued": "Pronto para enviar",
+  "upl.uploading": "Enviando",
+  "upl.success": "Enviado",
+  "upl.error": "Não foi possível enviar",
+  "upl.retry": "Tentar enviar {name} de novo",
+  "upl.remove": "Remover {name}",
+  "upl.progress": "Progresso do envio de {name}",
 
   // alt
   "alt.legend": "Qual documento você vai enviar?",
 
   // msc
-  "msc.uploading": "Enviando seu documento",
-  "msc.uploadingShort": "Enviando…",
   "msc.received": "Documento recebido",
   "msc.receivedText": "O Registro vai analisá-lo e você verá o resultado aqui. Quando o aprovar, o pagamento será liberado.",
   "msc.pickFirst": "Escolha primeiro qual documento você vai enviar.",
