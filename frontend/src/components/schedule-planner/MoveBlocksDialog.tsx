@@ -7,10 +7,11 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogDescription, DialogHeader, DialogPanel, DialogPopup, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { formatMinutes, plannerErrorMessage, previewMove, previewMoves, shiftSlot, WEEKDAY_NAMES } from '@/lib/schedulePlannerBulk'
 import { BLOCK_DURATION_PRESETS, SCHEDULE_WEEKDAYS } from '@/lib/schedulePlannerState'
 
-import { contextOf, SELECT_CLASS } from './plannerUi'
+import { contextOf } from './plannerUi'
 import type { PlannerData } from './plannerUi'
 import type { BulkActions } from './useBulkActions'
 
@@ -100,9 +101,12 @@ function MoveBody({ data, blockIds, actions, onDone, onClose }: Omit<MoveBlocksD
             <>
               <div>
                 <Label htmlFor="move-day">Día</Label>
-                <select id="move-day" value={form.weekday} onChange={(event) => setForm((value) => ({ ...value, weekday: event.target.value as ScheduleWeekday }))} className={`mt-1 ${SELECT_CLASS}`}>
-                  {SCHEDULE_WEEKDAYS.map((day) => <option key={day.value} value={day.value}>{day.label}</option>)}
-                </select>
+                <Select value={form.weekday} items={SCHEDULE_WEEKDAYS} onValueChange={(selected) => setForm((value) => ({ ...value, weekday: (selected ?? value.weekday) as ScheduleWeekday }))}>
+                  <SelectTrigger id="move-day" className="mt-1"><SelectValue /></SelectTrigger>
+                  <SelectPopup>
+                    {SCHEDULE_WEEKDAYS.map((day) => <SelectItem key={day.value} value={day.value}>{day.label}</SelectItem>)}
+                  </SelectPopup>
+                </Select>
               </div>
               <div className="grid grid-cols-2 gap-4">
                 <div><Label htmlFor="move-start">Empieza</Label><Input id="move-start" type="time" step={300} min="06:00" max="23:30" required value={form.start} onChange={(event) => setForm((value) => ({ ...value, start: event.target.value }))} className="mt-1" /></div>

@@ -13,6 +13,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { formatShortDateInBolivia, getTodayInBolivia } from '@/lib/boliviaDates'
 import {
@@ -24,7 +25,12 @@ import {
 } from '@/lib/intensiveCoursesState'
 import { apiErrorMessage } from '@/lib/userCredentials'
 
-const selectClass = 'h-9 w-full rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
+const ALL = 'all'
+const STATUS_ITEMS = [
+  { value: ALL, label: 'Todos' },
+  { value: 'open', label: 'Abiertos' },
+  { value: 'closed', label: 'Cerrados' },
+]
 
 export function IntensiveCoursesPage() {
   const settings = useIntensiveSettings()
@@ -60,12 +66,13 @@ export function IntensiveCoursesPage() {
         </div>
         <div>
           <Label htmlFor="course-filter-status">Estado</Label>
-          <select id="course-filter-status" className={selectClass} value={filters.status}
-            onChange={(event) => setFilters((current) => ({ ...current, status: event.target.value as CourseStatusValue | '' }))}>
-            <option value="">Todos</option>
-            <option value="open">Abiertos</option>
-            <option value="closed">Cerrados</option>
-          </select>
+          <Select value={filters.status || ALL} items={STATUS_ITEMS}
+            onValueChange={(value) => setFilters((current) => ({ ...current, status: value === ALL ? '' : (value ?? '') as CourseStatusValue }))}>
+            <SelectTrigger id="course-filter-status"><SelectValue /></SelectTrigger>
+            <SelectPopup>
+              {STATUS_ITEMS.map((item) => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}
+            </SelectPopup>
+          </Select>
         </div>
       </div>
 

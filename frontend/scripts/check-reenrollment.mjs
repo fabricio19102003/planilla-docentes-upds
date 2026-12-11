@@ -58,7 +58,8 @@ test('Registro must choose the observation reason: nothing is preselected and th
   assert.equal(observationReady('pago_pendiente', '  Falta  '), true)
   const sheet = readFileSync(resolve(import.meta.dirname, '../src/components/reenrollment/RequestSheet.tsx'), 'utf8')
   assert.match(sheet, /useState<ObservationReason \| ''>\(''\)/)
-  assert.match(sheet, /<option value="" disabled>Elegí el motivo<\/option>/)
+  assert.match(sheet, /<Select value=\{reason \|\| null\}/)
+  assert.match(sheet, /<SelectValue placeholder="Elegí el motivo" \/>/)
   assert.match(sheet, /disabled=\{handle\.isPending \|\| !observationReady\(reason, message\)\}/)
 })
 

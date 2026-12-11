@@ -176,7 +176,8 @@ test('blockers are grouped by designation in item order with a final General gro
 
 test('wizard picks the period from a list, links follow-ups and scrolls the impact table', () => {
   assert.doesNotMatch(wizard, /useState\('II\/2026'\)/)
-  assert.match(wizard, /<select\s+id="teacher-change-period"/)
+  assert.match(wizard, /<SelectTrigger id="teacher-change-period"/)
+  assert.match(wizard, /<Label htmlFor="teacher-change-period">/)
   assert.match(wizard, /useAppSettings\(\)/)
   assert.match(wizard, /useScheduleDrafts\(\)/)
   assert.match(wizard, /<Link to="\/planilla"/)

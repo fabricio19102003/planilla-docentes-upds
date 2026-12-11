@@ -10,6 +10,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Dialog, DialogDescription, DialogHeader, DialogPanel, DialogPopup, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { TEACHER_SEARCH_PAGE_SIZE } from '@/lib/academicManagementState'
 import {
   buildReplaceReview,
@@ -24,7 +25,6 @@ import {
 import type { ReviewRow, ReviewStatus } from '@/lib/schedulePlannerBulk'
 import { cn } from '@/lib/utils'
 
-import { SELECT_CLASS } from './plannerUi'
 import type { PlannerData } from './plannerUi'
 import type { BulkActions } from './useBulkActions'
 
@@ -75,6 +75,7 @@ function ReplaceBody({ data, blockIds, actions, onDone, onClose }: Omit<BulkRepl
     [data.blocks, data.assignmentsByBlock, date],
   )
   const outgoingCi = fromCi || outgoing[0]?.teacher_ci || ''
+  const outgoingItems = outgoing.map((teacher) => ({ value: teacher.teacher_ci, label: `${teacher.teacher_name} (${teacher.block_ids.length})` }))
   const ids = useMemo(
     () => blockIds ?? outgoing.find((teacher) => teacher.teacher_ci === outgoingCi)?.block_ids ?? [],
     [blockIds, outgoing, outgoingCi],
@@ -142,10 +143,12 @@ function ReplaceBody({ data, blockIds, actions, onDone, onClose }: Omit<BulkRepl
             ) : (
               <div>
                 <Label htmlFor="replace-from">Docente a reemplazar</Label>
-                <select id="replace-from" value={outgoingCi} onChange={(event) => setFromCi(event.target.value)} className={`mt-1 ${SELECT_CLASS}`}>
-                  {outgoing.length === 0 && <option value="">Nadie tiene bloques en esa fecha</option>}
-                  {outgoing.map((teacher) => <option key={teacher.teacher_ci} value={teacher.teacher_ci}>{teacher.teacher_name} ({teacher.block_ids.length})</option>)}
-                </select>
+                <Select value={outgoingCi || null} items={outgoingItems} onValueChange={(value) => setFromCi(value ?? '')}>
+                  <SelectTrigger id="replace-from" className="mt-1"><SelectValue placeholder="Nadie tiene bloques en esa fecha" /></SelectTrigger>
+                  <SelectPopup>
+                    {outgoingItems.map((item) => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}
+                  </SelectPopup>
+                </Select>
               </div>
             )}
             <div>

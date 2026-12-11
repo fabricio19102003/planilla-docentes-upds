@@ -5,6 +5,7 @@ import {
 } from '@/api/academicManagement'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from '@/components/ui/select'
 
 export interface DesignationBootstrapSelectedFiles {
   officialWorkbook: File | null
@@ -68,6 +69,7 @@ export function DesignationBootstrapFields({
   onProgramChange: (identity: string) => void
   onFileChange: (key: keyof DesignationBootstrapSelectedFiles, file: File | null) => void
 }) {
+  const programItems = activePrograms.map((program) => ({ value: program.code, label: `${program.code} · ${program.name}` }))
   return (
     <>
       <section aria-labelledby="bootstrap-scope-title" className="rounded-lg border bg-muted/40 p-4">
@@ -81,19 +83,24 @@ export function DesignationBootstrapFields({
 
       <div className="space-y-1.5">
         <Label htmlFor="bootstrap-program">Programa académico *</Label>
-        <select
-          id="bootstrap-program"
-          value={programIdentity}
-          required
+        <Select
+          value={programIdentity || null}
+          items={programItems}
           disabled={disabled}
-          aria-invalid={Boolean(fieldErrors.programIdentity)}
-          aria-describedby={fieldErrors.programIdentity ? 'bootstrap-program-error' : 'bootstrap-program-description'}
-          onChange={(event) => onProgramChange(event.target.value)}
-          className="h-11 w-full rounded-lg border border-input bg-card px-3 text-base outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive/32 md:text-sm"
+          onValueChange={(value) => onProgramChange(value ?? '')}
         >
-          <option value="">Seleccione un programa</option>
-          {activePrograms.map((program) => <option key={program.id} value={program.code}>{program.code} · {program.name}</option>)}
-        </select>
+          <SelectTrigger
+            id="bootstrap-program"
+            size="lg"
+            aria-invalid={Boolean(fieldErrors.programIdentity)}
+            aria-describedby={fieldErrors.programIdentity ? 'bootstrap-program-error' : 'bootstrap-program-description'}
+          >
+            <SelectValue placeholder="Seleccione un programa" />
+          </SelectTrigger>
+          <SelectPopup>
+            {programItems.map((item) => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}
+          </SelectPopup>
+        </Select>
         <p id="bootstrap-program-description" className="text-xs text-muted-foreground">El catálogo, los grupos y las ofertas deben estar preparados para II/2026.</p>
         {fieldErrors.programIdentity && <p id="bootstrap-program-error" role="alert" className="text-sm text-destructive-foreground">{fieldErrors.programIdentity}</p>}
         {!activePrograms.length && <p role="alert" className="text-sm text-destructive-foreground">No hay programas activos. Registre o active uno en Gestión académica antes de importar.</p>}

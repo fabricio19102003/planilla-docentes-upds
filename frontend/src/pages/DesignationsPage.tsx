@@ -22,6 +22,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Popover, PopoverPopup, PopoverTrigger } from '@/components/ui/popover'
 import { SegmentedControl, SegmentedControlItem } from '@/components/ui/segmented-control'
+import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useIsMobile } from '@/hooks/use-media-query'
 import {
   SEMESTER_OPTIONS,
@@ -40,7 +41,16 @@ import {
   type DesignationStatusFilter,
 } from '@/lib/designationListView'
 
-const selectClass = 'h-9 w-full rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:h-8'
+const ALL = 'all'
+const SEMESTER_ITEMS = [
+  { value: ALL, label: 'Todos los semestres' },
+  ...SEMESTER_OPTIONS.map((value) => ({ value, label: value.charAt(0) + value.slice(1).toLowerCase() })),
+]
+const TYPE_ITEMS = [
+  { value: ALL, label: 'Teoría y práctica' },
+  { value: 'regular', label: 'Teoría' },
+  { value: 'practice', label: 'Práctica' },
+]
 
 const STATUS_TABS: { value: DesignationStatusFilter; label: string }[] = [
   { value: 'all', label: 'Todas' },
@@ -106,6 +116,7 @@ export function DesignationsPage() {
   const kpis = useMemo(() => designationKpis(allItems), [allItems])
   const counts = useMemo(() => statusFilterCounts(allItems), [allItems])
   const currentPeriod = list.data?.academic_period ?? period
+  const periodItems = (list.data?.periods ?? (currentPeriod ? [currentPeriod] : [])).map((value) => ({ value, label: `Período ${value}` }))
   const subjects = useMemo(() => [...new Set(allItems.map((item) => item.subject))].sort(), [allItems])
   const teacherRaw = teacherCi ? allItems.find((item) => item.teacher_ci === teacherCi)?.teacher_name : undefined
   const teacherName = teacherCi ? (teacherRaw ? displayName(teacherRaw) : teacherCi) : ''
@@ -169,24 +180,30 @@ export function DesignationsPage() {
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-3 lg:flex lg:items-center">
           <div>
             <Label htmlFor="designations-period" className="sr-only">Período</Label>
-            <select id="designations-period" className={selectClass} value={currentPeriod} onChange={(event) => setPeriod(event.target.value)}>
-              {(list.data?.periods ?? (currentPeriod ? [currentPeriod] : [])).map((value) => <option key={value} value={value}>Período {value}</option>)}
-            </select>
+            <Select value={currentPeriod || null} items={periodItems} onValueChange={(value) => setPeriod(value ?? '')}>
+              <SelectTrigger id="designations-period"><SelectValue /></SelectTrigger>
+              <SelectPopup>
+                {periodItems.map((item) => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}
+              </SelectPopup>
+            </Select>
           </div>
           <div>
             <Label htmlFor="designations-semester" className="sr-only">Semestre</Label>
-            <select id="designations-semester" className={selectClass} value={semester} onChange={(event) => setSemester(event.target.value)}>
-              <option value="">Todos los semestres</option>
-              {SEMESTER_OPTIONS.map((value) => <option key={value} value={value}>{value.charAt(0) + value.slice(1).toLowerCase()}</option>)}
-            </select>
+            <Select value={semester || ALL} items={SEMESTER_ITEMS} onValueChange={(value) => setSemester(!value || value === ALL ? '' : value)}>
+              <SelectTrigger id="designations-semester"><SelectValue /></SelectTrigger>
+              <SelectPopup>
+                {SEMESTER_ITEMS.map((item) => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}
+              </SelectPopup>
+            </Select>
           </div>
           <div>
             <Label htmlFor="designations-type" className="sr-only">Tipo</Label>
-            <select id="designations-type" className={selectClass} value={type} onChange={(event) => setType(event.target.value as typeof type)}>
-              <option value="">Teoría y práctica</option>
-              <option value="regular">Teoría</option>
-              <option value="practice">Práctica</option>
-            </select>
+            <Select value={type || ALL} items={TYPE_ITEMS} onValueChange={(value) => setType(!value || value === ALL ? '' : (value as typeof type))}>
+              <SelectTrigger id="designations-type"><SelectValue /></SelectTrigger>
+              <SelectPopup>
+                {TYPE_ITEMS.map((item) => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}
+              </SelectPopup>
+            </Select>
           </div>
         </div>
         <SegmentedControl aria-label="Estado de la designación" className="max-w-full overflow-x-auto">
