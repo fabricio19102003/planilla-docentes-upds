@@ -1,18 +1,19 @@
 // Pure view helpers of the editorial Rematrícula (turno icons, seats meter, request flow). No React, so they run under node --test.
 
-import { plural, tEs, type MessageKey, type Translate } from '../../../i18n/student/core.ts'
-import { formatBs, formatImportTime, type GroupBlock, type GroupOption, type ObservationReason, type PaymentSummary, type RequestItem } from '../../../lib/reenrollmentState.ts'
+import { tEs, type MessageKey, type Translate } from '../../../i18n/student/core.ts'
+import { dueSummary, planLines, planReview, plansLimitNote, plansTotal, planName, type PlanReview } from '../../../lib/reenrollmentPlans.ts'
+import {
+  formatBs, formatImportTime, type GroupBlock, type GroupOption, type ObservationReason, type PaymentDue, type PaymentSummary,
+  type ReenrollmentPlans, type RequestItem,
+} from '../../../lib/reenrollmentState.ts'
 import { shiftLabel, type GroupChoices } from '../../../lib/studentPortalState.ts'
 import { requestStatusView, type RequestStatus } from '../status.ts'
-import { blockLine, itemGroupText, itemScheduleText, scholarshipName, shiftTurno, weekdayName } from '../student-labels.ts'
+import { blockLine, itemGroupText, itemScheduleText, shiftTurno, weekdayName } from '../student-labels.ts'
 
 export type { RequestStatus } from '../status.ts'
 
 export type ShiftIcon = 'sun' | 'sunset' | 'moon'
 export type SeatsTone = 'ok' | 'warn' | 'bad'
-
-/** Same cap as studentReceipt / estimateAmounts: only the first three recursado subjects are charged. */
-export const RECURSADO_CHARGED_MAX = 3
 
 const SHIFT_ICONS: Record<string, ShiftIcon> = { M: 'sun', T: 'sunset', N: 'moon' }
 const SEGMENTS_MAX = 40
@@ -175,8 +176,6 @@ export interface NextActionInput {
   request: { status: RequestStatus; observation_reason?: ObservationReason | null; observation_label?: string | null; observation_message?: string | null } | null
   paymentStatus?: string
   paymentReasons?: string[]
-  /** The recursado still to pay en caja (from `recursadoCharge`); null or omitted when there is none. */
-  recursado?: Pick<RecursadoCharge, 'subjects' | 'total'> | null
 }
 
 const OBSERVED_BODY: Record<ObservationReason, MessageKey> = {
@@ -187,7 +186,7 @@ const OBSERVED_BODY: Record<ObservationReason, MessageKey> = {
 
 /** Where the student stands and what to do next: no window, closed, not sent, pending, observed, completed or cancelled. The send gates (migration, payment) live in the enablement tracker. */
 export function nextAction(input: NextActionInput, t: Translate = tEs): NextAction {
-  const { window, windowEnds, request, paymentStatus, paymentReasons = [], recursado } = input
+  const { window, windowEnds, request, paymentStatus, paymentReasons = [] } = input
   const open = window?.is_open ?? false
   if (!request) {
     if (!window) return { tone: 'info', title: t('home.noWindow'), body: t('next.noWindow.body'), details: [] }
@@ -207,15 +206,9 @@ export function nextAction(input: NextActionInput, t: Translate = tEs): NextActi
     const body: MessageKey = open ? OBSERVED_BODY[request.observation_reason ?? 'otro'] : 'next.observed.closed'
     return { tone: 'error', title: t('next.observed.title', { label }), body: t(body, { message }), details: [] }
   }
-  const owed = recursado && recursado.total > 0 ? {
-    subjects: plural(t, recursado.subjects, 'next.recursadoSubjects.one', 'next.recursadoSubjects.other', { count: recursado.subjects }),
-    amount: formatBs(recursado.total),
-  } : null
   if (paymentStatus === 'no_al_dia') {
-    const details = owed ? [...paymentReasons, t('next.recursadoLine', owed)] : paymentReasons
-    return { tone: 'warning', title: t('next.review.title'), body: t('next.review.unpaid'), details }
+    return { tone: 'warning', title: t('next.review.title'), body: t('next.review.unpaid'), details: paymentReasons }
   }
-  if (owed) return { tone: 'warning', title: t('next.review.title'), body: t('next.review.recursado', owed), details: [] }
   if (paymentStatus === 'al_dia') return { tone: 'info', title: t('next.review.title'), body: t('next.review.paid'), details: [] }
   return { tone: 'info', title: t('next.review.title'), body: t('next.review.wait'), details: [] }
 }
@@ -238,14 +231,14 @@ export interface ConfirmSubmitInput {
   groupLabel: string
   /** One line per extra subject: "Anatomía (recursado) · T-02". */
   extras: string[]
-  /** «5 materias · se cobran 3 × 1.200 Bs (3.600 Bs, en caja)»; omitted when there is no recursado. */
-  recursado?: string | null
+  /** «Plan sin beca: 5 cuotas × 1.650 Bs = 8.250 Bs»; omitted while the plans are not known. */
+  plan?: string | null
   /** Formatted informative total. */
   total: string
 }
 
 /** The summary the confirmation dialog shows before sending: what the student is about to send. */
-export function confirmSubmitSummary({ kind, semester, groupLabel, extras, recursado, total }: ConfirmSubmitInput, t: Translate = tEs) {
+export function confirmSubmitSummary({ kind, semester, groupLabel, extras, plan, total }: ConfirmSubmitInput, t: Translate = tEs) {
   const sending = kind === 'enviada'
   return {
     title: t(sending ? 'confirm.send' : 'confirm.save'),
@@ -254,7 +247,7 @@ export function confirmSubmitSummary({ kind, semester, groupLabel, extras, recur
       { label: t('confirm.semester'), value: semester === null ? '—' : String(semester) },
       { label: t('confirm.group'), value: groupLabel },
       { label: t('confirm.extras'), value: extras.length > 0 ? extras.join(', ') : t('confirm.none') },
-      ...(recursado ? [{ label: t('confirm.recursado'), value: recursado }] : []),
+      ...(plan ? [{ label: t('confirm.plan'), value: plan }] : []),
       { label: t('confirm.total'), value: total },
     ],
     consequence: t(sending ? 'confirm.sendConsequence' : 'confirm.saveConsequence'),
@@ -280,8 +273,10 @@ export interface EnablementStep {
 
 export interface Enablement {
   steps: EnablementStep[]
-  /** The migration document (foreign) and the payment are done: the request can be built and sent. */
+  /** The migration document (foreign) and the payment are done: the request can be sent. */
   unlocked: boolean
+  /** The migration document is done (or not needed): the student can already choose subjects and see the plan, before paying. */
+  formOpen: boolean
 }
 
 export interface EnablementView {
@@ -347,82 +342,43 @@ export function enablementSteps(view: EnablementView, submissions: SubmissionLik
       text: t(migrationDone ? 'enab.req.lockedPay' : 'enab.req.lockedBoth'),
     }
   }
-  return { steps: [...(migration ? [migration] : []), payment, request], unlocked }
+  return { steps: [...(migration ? [migration] : []), payment, request], unlocked, formOpen: migrationDone }
 }
 
-/** The group selection and the form stay locked while the student could send a request but a previous step is missing. */
+/** The group selection and the form stay locked while the student could send a request but the migration document is missing; the payment only gates the send. */
 export function gatesLockRequest(
-  enablement: Pick<Enablement, 'unlocked'>,
+  enablement: Pick<Enablement, 'formOpen'>,
   { window, request }: { window: { is_open: boolean } | null | undefined; request: { status: RequestStatus } | null },
 ): boolean {
   const canSend = (window?.is_open ?? false) && (!request || request.status === 'anulada')
-  return canSend && !enablement.unlocked
+  return canSend && !enablement.formOpen
 }
 
-// student-ux-pass S1: money told once and right. Each block names its source: the imported payment report (what was paid and
-// what is left) or the SIPAD estimate (scholarship by average + recursado). Cuotas are paid at pagos.upds.edu.bo, recursado en caja.
-
-export interface RecursadoCharge {
-  subjects: number
-  charged: number
-  total: number
-  /** «5 materias · se cobran 3 × 1.200 Bs» */
-  text: string
-}
-
-interface ChargeSource {
-  recursado: unknown[]
-  recursado_fee: { per_subject: number }
-}
-
-/** The recursado fee as the student reads it, in normal text; null without recursado subjects. */
-export function recursadoCharge(eligibility: ChargeSource, t: Translate = tEs): RecursadoCharge | null {
-  const subjects = eligibility.recursado.length
-  if (subjects === 0) return null
-  const perSubject = eligibility.recursado_fee.per_subject ?? 0
-  const charged = Math.min(subjects, RECURSADO_CHARGED_MAX)
-  const text = plural(t, subjects, 'money.recursado.one', 'money.recursado.other', { count: subjects, charged, amount: formatBs(perSubject) })
-  return { subjects, charged, total: charged * perSubject, text }
-}
-
-export interface EstimateLine {
-  key: 'cuotas' | 'recursado'
-  label: string
-  amount: string
-  /** Where it is paid. */
-  channel: string
-}
+// payment plans: money told once and right. Each block names its source: the imported payment report (what was paid and what is
+// left) or the SIPAD plans of the API (plan of the semester + reprobadas). Every cuota is paid at pagos.upds.edu.bo.
 
 export interface SemesterEstimate {
   title: string
-  /** «Beca estimada por tu promedio: Sin beca» */
-  scholarship: string
-  lines: EstimateLine[]
+  /** «Tu plan: Beca Desafío (20%)»; null while the plans are not known. */
+  plan: string | null
+  lines: ReturnType<typeof planLines>
   total: number
   totalLabel: string
   note: string
+  /** The «Registro lo revisará» highlight of a diferenciado plan. */
+  review: PlanReview | null
 }
 
-interface EstimateSource extends ChargeSource {
-  scholarship: { label: string; cuota: number; cuotas: number; total: number; category?: 'fundador' | 'desafio' | 'sin_beca' }
-}
-
-/** «Costo estimado del semestre»: the cuotas by the estimated scholarship plus the charged recursado. Informative only. */
-export function semesterEstimate(eligibility: EstimateSource, t: Translate = tEs): SemesterEstimate {
-  const { scholarship } = eligibility
-  const lines: EstimateLine[] = []
-  if (scholarship.cuotas > 0) {
-    lines.push({ key: 'cuotas', label: t('money.estimate.fees', { n: scholarship.cuotas, amount: formatBs(scholarship.cuota) }), amount: formatBs(scholarship.total), channel: t('money.channel.fees') })
-  }
-  const charge = recursadoCharge(eligibility, t)
-  if (charge) lines.push({ key: 'recursado', label: t('money.estimate.recursado', { text: charge.text }), amount: formatBs(charge.total), channel: t('money.channel.recursado') })
+/** «Costo estimado del semestre»: the plans of the API (semester + reprobadas). Informative only. */
+export function semesterEstimate(plans: ReenrollmentPlans | null | undefined, t: Translate = tEs): SemesterEstimate {
   return {
     title: t('sum.title'),
-    scholarship: t('money.estimate.scholarship', { label: scholarship.category ? scholarshipName(scholarship.category, t) : scholarship.label }),
-    lines,
-    total: scholarship.total + (charge?.total ?? 0),
+    plan: plans ? t('money.estimate.plan', { label: planName(plans.semester, t) }) : null,
+    lines: planLines(plans, t),
+    total: plansTotal(plans),
     totalLabel: t('sum.totalDue'),
     note: t('money.estimate.note'),
+    review: planReview(plans, t),
   }
 }
 
@@ -433,16 +389,28 @@ export interface PaymentBlocks {
     /** «Según el reporte de pagos · Último reporte importado el 07/12/2026 08:35» */
     source: string
     planLabel: string
-    plans: { name: string; text: string; done: boolean; pagadas: number; cuotas: number }[]
+    plantillas: { name: string; text: string; done: boolean; pagadas: number; cuotas: number; stateLabel: string }[]
   } | null
-  due: { title: string; amount: string; text: string | null; reasons: string[]; channel: string }
+  due: { title: string; amount: string; text: string | null; source: string | null; lines: { label: string; amount: string }[]; reasons: string[]; channel: string }
+  plans: { title: string; lines: ReturnType<typeof planLines>; total: string; note: string; limitNote: string | null; review: PlanReview | null } | null
 }
 
-/** «Ya pagaste» and «Te falta pagar», both from the imported payment report; `paid` is null before a report with cuotas. */
-export function paymentBlocks(payment: Pick<PaymentSummary, 'paid' | 'reasons' | 'status' | 'last_import_at'>, t: Translate = tEs): PaymentBlocks {
+interface PaymentBlocksOptions {
+  /** The plans of the current subject choice; the plans block is null without them. */
+  plans?: ReenrollmentPlans | null
+  /** The amount of the quote of the current choice: it wins over the amount of the page load. */
+  quoteDue?: PaymentDue | null
+}
+
+/** «Ya pagaste», «Te falta pagar» (exact amount, never 0 while not al día) and «Tu plan de pagos». */
+export function paymentBlocks(
+  payment: Pick<PaymentSummary, 'paid' | 'reasons' | 'status' | 'last_import_at'> & Partial<Pick<PaymentSummary, 'due'>>,
+  { plans = null, quoteDue = null }: PaymentBlocksOptions = {},
+  t: Translate = tEs,
+): PaymentBlocks {
   const report = payment.paid && payment.paid.plantillas.length > 0 ? payment.paid : null
   const updated = payment.last_import_at ? t('pay.lastImport', { date: formatImportTime(payment.last_import_at) }) : t('pay.noImport')
-  const pending = report?.totals.monto_pendiente ?? 0
+  const due = dueSummary(payment, plans, quoteDue, t)
   const reasons = payment.status === 'no_al_dia' ? payment.reasons : []
   return {
     paid: report && {
@@ -450,20 +418,34 @@ export function paymentBlocks(payment: Pick<PaymentSummary, 'paid' | 'reasons' |
       amount: formatBs(report.totals.monto_pagado),
       source: t('money.paid.source', { updated }),
       planLabel: t('money.plan'),
-      plans: report.plantillas.map((item) => ({
-        name: item.plantilla,
-        text: t('money.planText', { paid: item.pagadas, total: item.cuotas, paidAmount: formatBs(item.monto_pagado), totalAmount: formatBs(item.monto_total) }),
-        done: item.pagadas >= item.cuotas,
-        pagadas: item.pagadas,
-        cuotas: item.cuotas,
-      })),
+      plantillas: report.plantillas.map((item) => {
+        const done = item.pagadas >= item.cuotas
+        return {
+          name: item.plantilla,
+          text: t('money.planText', { paid: item.pagadas, total: item.cuotas, paidAmount: formatBs(item.monto_pagado), totalAmount: formatBs(item.monto_total) }),
+          done,
+          pagadas: item.pagadas,
+          cuotas: item.cuotas,
+          stateLabel: t(done ? 'paycard.planPaid' : 'paycard.planPending'),
+        }
+      }),
     },
     due: {
       title: t('money.due.title'),
-      amount: formatBs(pending),
-      text: pending === 0 && reasons.length === 0 ? t('money.due.none') : null,
+      amount: formatBs(due.amount),
+      text: due.amount === 0 && reasons.length === 0 ? t('money.due.none') : null,
+      source: due.amount > 0 ? t(due.source === 'computed' ? 'money.due.sourceComputed' : 'money.due.sourceReport') : null,
+      lines: due.lines.map((line) => ({ label: line.label, amount: formatBs(line.amount) })),
       reasons,
       channel: t('money.due.channel'),
+    },
+    plans: plans && {
+      title: t('money.plans.title'),
+      lines: planLines(plans, t),
+      total: formatBs(plansTotal(plans)),
+      note: t('money.plans.payNote'),
+      limitNote: plansLimitNote(plans, t),
+      review: planReview(plans, t),
     },
   }
 }

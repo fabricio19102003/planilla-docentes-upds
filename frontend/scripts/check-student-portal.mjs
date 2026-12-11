@@ -1,7 +1,15 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { PAYMENTS_URL, buildSubmission, estimateAmounts, groupLabel, offeredChoices, sendGateProblem, shiftLabel, submissionProblem } from '../src/lib/studentPortalState.ts'
+import { PAYMENTS_URL, buildSubmission, groupLabel, sendGateProblem, shiftLabel, submissionProblem } from '../src/lib/studentPortalState.ts'
+import {
+  choiceCounts, choiceFromRequest, choiceProblem, choiceStorageKey, clearStoredChoice, defaultChoice, isDefaultChoice, normalizeChoice,
+  readStoredChoice, sameChoice, toggleSubject, writeStoredChoice,
+} from '../src/lib/reenrollmentChoice.ts'
+import {
+  dueSummary, planLines, planReview, plansLimitNote, plansTotal, receiptDownloadRequest, receiptFilename, requestLocked,
+} from '../src/lib/reenrollmentPlans.ts'
+import { makeTranslator } from '../src/i18n/student/core.ts'
 
 const scholarship = { category: 'sin_beca', label: 'Sin beca', average: 55, never_failed: false, cuota: 1600, cuotas: 5, total: 8000 }
 const eligibility = {
@@ -17,21 +25,12 @@ const eligibility = {
   recursado_fee: { per_subject: 1200, subjects: 4, charged_subjects: 3, total: 3600 },
 }
 
-test('the submission carries only the main group: Registro adds and schedules the other subjects', () => {
+test('the submission carries the main group and, when the student chose, the regular and recursado codes (S12)', () => {
   assert.deepEqual(buildSubmission(7), { main_group_id: 7 })
-})
-
-test('every offered recursado and pendiente subject counts as taken for the receipt', () => {
-  assert.deepEqual(offeredChoices(eligibility), { 'LIN 0130': 1, 'MRF 0110': 1, 'MRF 0120': 1, 'MRF 0200': 1, 'CBC 0200': 1 })
-})
-
-test('amounts count every offered recursado subject and charge three at most', () => {
-  assert.deepEqual(estimateAmounts(eligibility), {
-    scholarshipLabel: 'Sin beca', cuota: 1600, cuotas: 5, cuotasTotal: 8000,
-    recursadoChosen: 4, recursadoCharged: 3, recursadoTotal: 3600,
-  })
-  // A pending (Retirado-only) subject never adds the recursado fee.
-  assert.equal(estimateAmounts({ ...eligibility, recursado: [] }).recursadoTotal, 0)
+  assert.deepEqual(
+    buildSubmission(7, { regular: ['FUN 0400'], recursado: ['LIN 0130', 'MRF 0110'] }),
+    { main_group_id: 7, regular: ['FUN 0400'], recursado: ['LIN 0130', 'MRF 0110'] },
+  )
 })
 
 test('payment and the migration document stop the student from sending, with the words the server answers', () => {
@@ -71,4 +70,187 @@ test('the form explains what is missing before sending', () => {
   assert.equal(submissionProblem({ ...view, main_groups: [] }, null), 'Todavía no hay grupos abiertos para tu semestre; consulta en Registro.')
   assert.equal(submissionProblem({ ...view, eligibility: { ...eligibility, target_semester: null } }, null),
     'No encontramos tu historial académico; acércate a Registro.')
+})
+
+// reenrollment-payment-plans S4/S12: the subject choice, its validation and its persistence per student and window.
+
+const subject = (code, name, semester = 4) => ({ code, name, semester, is_elective: false })
+const offered = {
+  regular: [subject('FUN 0400', 'Fisiología II'), subject('INF 0410', 'Informática II'), subject(null, 'Electiva sin código')],
+  recursado: [subject('LIN 0130', 'Inglés Técnico I', 1), subject('MRF 0110', 'Embriología', 1)],
+  pending: [subject('CBC 0200', 'Caso Básico II', 2)],
+}
+const all = { regular: ['FUN 0400', 'INF 0410'], recursado: ['LIN 0130', 'MRF 0110'] }
+const memory = () => {
+  const store = new Map()
+  return { store, getItem: (key) => store.get(key) ?? null, setItem: (key, value) => void store.set(key, value), removeItem: (key) => void store.delete(key) }
+}
+
+test('S12 every offered regular and recursado subject starts checked; pendientes and codeless subjects are not part of the choice', () => {
+  assert.deepEqual(defaultChoice(offered), all)
+  assert.equal(isDefaultChoice(all, offered), true)
+  assert.equal(isDefaultChoice({ ...all, recursado: ['LIN 0130'] }, offered), false)
+})
+
+test('S12 toggling a subject unchecks and checks it again in the offered order, without touching the previous choice', () => {
+  const off = toggleSubject(all, 'recursado', 'LIN 0130', offered)
+  assert.deepEqual(off, { regular: all.regular, recursado: ['MRF 0110'] })
+  assert.deepEqual(all.recursado, ['LIN 0130', 'MRF 0110'], 'the previous choice is untouched')
+  assert.deepEqual(toggleSubject(off, 'recursado', 'LIN 0130', offered), all)
+  assert.deepEqual(toggleSubject(all, 'regular', 'INF 0410', offered).regular, ['FUN 0400'])
+  assert.equal(sameChoice(all, { regular: [...all.regular], recursado: [...all.recursado] }), true)
+  assert.equal(sameChoice(all, off), false)
+})
+
+test('S12 at least one subject is required, said inline in the student language', () => {
+  assert.equal(choiceProblem({ regular: [], recursado: [] }, offered), 'Elige al menos una materia para tu semestre.')
+  assert.equal(choiceProblem({ regular: [], recursado: [] }, offered, makeTranslator('pt-BR')), 'Escolha pelo menos uma disciplina para o seu semestre.')
+  assert.equal(choiceProblem({ regular: [], recursado: ['LIN 0130'] }, offered), null)
+  assert.equal(choiceProblem({ regular: ['FUN 0400'], recursado: [] }, offered), null)
+  assert.equal(choiceProblem({ regular: [], recursado: [] }, { regular: [], recursado: [], pending: offered.pending }), null, 'nothing offered, nothing to choose')
+})
+
+test('S4 the counts per group say how many are taken out of how many are offered; pendientes are all included', () => {
+  assert.deepEqual(choiceCounts({ regular: ['FUN 0400'], recursado: [] }, offered), {
+    regular: { chosen: 1, offered: 2 }, recursado: { chosen: 0, offered: 2 }, pending: 1, total: 1,
+  })
+  assert.equal(choiceCounts(all, offered).total, 4, 'the regular and recursado subjects chosen; pendientes do not count')
+})
+
+test('S12 a stored choice keeps only subjects still offered; garbage reads as the default', () => {
+  assert.deepEqual(normalizeChoice({ regular: ['INF 0410', 'XXX 9999'], recursado: ['MRF 0110'] }, offered), { regular: ['INF 0410'], recursado: ['MRF 0110'] })
+  for (const garbage of [null, undefined, 'x', 7, { regular: 'FUN 0400' }, { regular: [1], recursado: [] }]) assert.deepEqual(normalizeChoice(garbage, offered), all)
+})
+
+test('S12 the choice survives a reload per student and window until the request is sent', () => {
+  const storage = memory()
+  const key = choiceStorageKey(7, 3)
+  assert.equal(key, 'sipad.student.reenrollment.choice.7.3')
+  assert.notEqual(choiceStorageKey(8, 3), key)
+  assert.notEqual(choiceStorageKey(7, 4), key)
+  assert.equal(choiceStorageKey(undefined, 3), null)
+  assert.equal(choiceStorageKey(7, undefined), null)
+  assert.deepEqual(readStoredChoice(storage, key, offered), all, 'nothing stored: the default')
+  const chosen = { regular: ['FUN 0400'], recursado: [] }
+  writeStoredChoice(storage, key, chosen)
+  assert.deepEqual(readStoredChoice(storage, key, offered), chosen)
+  assert.deepEqual(readStoredChoice(storage, choiceStorageKey(8, 3), offered), all, 'another student does not see it')
+  clearStoredChoice(storage, key)
+  assert.equal(storage.store.size, 0)
+  assert.deepEqual(readStoredChoice(storage, key, offered), all)
+  storage.store.set(key, '{broken')
+  assert.deepEqual(readStoredChoice(storage, key, offered), all, 'corrupt JSON reads as the default')
+})
+
+test('S12 blocked or missing storage never breaks the form', () => {
+  const blocked = { getItem: () => { throw new Error('blocked') }, setItem: () => { throw new Error('blocked') }, removeItem: () => { throw new Error('blocked') } }
+  assert.deepEqual(readStoredChoice(blocked, 'k', offered), all)
+  assert.doesNotThrow(() => writeStoredChoice(blocked, 'k', all))
+  assert.doesNotThrow(() => clearStoredChoice(blocked, 'k'))
+  assert.deepEqual(readStoredChoice(undefined, 'k', offered), all)
+  assert.deepEqual(readStoredChoice(memory(), null, offered), all)
+})
+
+test('S6 a sent request shows the choice it holds: the snapshot regular subjects and the recursado ones', () => {
+  const request = { snapshot: { regular: [subject('INF 0410', 'Informática II')], recursado: [subject('MRF 0110', 'Embriología', 1)], pending: [] } }
+  assert.deepEqual(choiceFromRequest(request, offered), { regular: ['INF 0410'], recursado: ['MRF 0110'] })
+})
+
+// reenrollment-payment-plans S7-S9/S11: the plans of the API as the student reads them, «te falta pagar», the lock and the receipt download.
+
+const desafio = { category: 'desafio', label: 'Beca Desafío', cuota: 1320, cuotas: 5, total: 6600, counted_subjects: 6 }
+const plans = { semester: desafio, reprobadas: { subjects: 4, charged: 3, cuota: 720, cuotas: 5, total: 3600 } }
+const pt = makeTranslator('pt-BR')
+
+test('S11 each plan reads cuota × cuotas = total, the reprobadas plan follows and the total adds both', () => {
+  assert.deepEqual(planLines(plans), [
+    { key: 'semester', label: 'Beca Desafío (20%)', cuota: 1320, cuotas: 5, total: 6600, formula: '5 cuotas × 1.320 Bs = 6.600 Bs' },
+    { key: 'reprobadas', label: 'Materias reprobadas (4)', cuota: 720, cuotas: 5, total: 3600, formula: '5 cuotas × 720 Bs = 3.600 Bs' },
+  ])
+  assert.equal(plansTotal(plans), 10200)
+  assert.equal(planLines(plans, pt)[0].label, 'Bolsa Desafio (20%)')
+  assert.equal(planLines(plans, pt)[1].formula, '5 parcelas × 720 Bs = 3.600 Bs')
+  assert.deepEqual(planLines({ semester: desafio, reprobadas: null }).map((line) => line.key), ['semester'])
+  assert.equal(plansTotal({ semester: desafio, reprobadas: null }), 6600)
+  assert.equal(planLines({ semester: { ...desafio, category: 'otro', label: 'Plan especial' }, reprobadas: null })[0].label, 'Plan especial', 'an unknown category shows the API label')
+  assert.deepEqual(planLines(null), [])
+  assert.equal(plansTotal(null), 0)
+})
+
+test('S9 the note says how many reprobadas are charged only when more were chosen', () => {
+  assert.equal(plansLimitNote(plans), 'Se cobran como máximo 3 materias.')
+  assert.equal(plansLimitNote({ ...plans, reprobadas: { ...plans.reprobadas, subjects: 3 } }), null)
+  assert.equal(plansLimitNote({ semester: desafio, reprobadas: null }), null)
+  assert.equal(plansLimitNote(null), null)
+})
+
+test('S7 «te falta pagar» is the quote amount, else the server one, else the cuota 1 of the plans; never 0 while not al día', () => {
+  const serverDue = { amount: 1560, source: 'report', lines: [{ label: 'MED SIN BECA · Cuota 1', amount: 1560 }] }
+  const quoteDue = { amount: 2040, source: 'computed', lines: [{ label: 'Beca Desafío · Cuota 1', amount: 1320 }, { label: 'Reprobadas · Cuota 1', amount: 720 }] }
+  const owing = { status: 'no_al_dia', due: serverDue }
+  assert.deepEqual(dueSummary(owing, plans), { amount: 1560, source: 'report', lines: serverDue.lines })
+  assert.deepEqual(dueSummary(owing, plans, quoteDue), quoteDue, 'the quote follows the current subject choice')
+  assert.deepEqual(dueSummary({ status: 'al_dia', due: { amount: 0, source: 'report', lines: [] } }, plans, quoteDue), { amount: 0, source: 'report', lines: [] }, 'al día owes nothing, whatever the quote says')
+  const computed = dueSummary({ status: 'no_al_dia', due: { amount: 0, source: 'computed', lines: [] } }, plans)
+  assert.deepEqual(computed, {
+    amount: 2040, source: 'computed',
+    lines: [{ label: 'Beca Desafío (20%)', amount: 1320 }, { label: 'Materias reprobadas (4)', amount: 720 }],
+  })
+  assert.equal(dueSummary({ status: 'sin_configurar' }, plans).amount, 2040, 'an old server without due still shows the amount')
+  assert.equal(dueSummary({ status: 'no_al_dia', paid: { plantillas: [], totals: { monto_total: 900, monto_pagado: 400, monto_pendiente: 500 } } }, null).amount, 500)
+  assert.equal(dueSummary({ status: 'al_dia' }, plans).amount, 0)
+})
+
+test('S6 a request is locked when the API says so, and by status (pendiente, observada) on a server that does not say', () => {
+  assert.equal(requestLocked(null), false)
+  assert.equal(requestLocked({ status: 'pendiente', locked: true }), true)
+  assert.equal(requestLocked({ status: 'observada', locked: true }), true)
+  assert.equal(requestLocked({ status: 'pendiente', locked: false }), false, 'the server decides')
+  assert.equal(requestLocked({ status: 'pendiente' }), true)
+  assert.equal(requestLocked({ status: 'observada' }), true)
+  assert.equal(requestLocked({ status: 'anulada' }), false)
+  assert.equal(requestLocked({ status: 'realizada' }), false)
+})
+
+test('S1 the receipt downloads before sending by POST with the choice and after sending by GET, in the student language', () => {
+  const choice = { regular: ['FUN 0400'], recursado: ['LIN 0130'] }
+  assert.deepEqual(receiptDownloadRequest(false, choice, 'es'), { method: 'post', url: '/reenrollment/quote/receipt.pdf', data: choice, params: {} })
+  assert.deepEqual(receiptDownloadRequest(false, choice, 'pt-BR'), { method: 'post', url: '/reenrollment/quote/receipt.pdf', data: choice, params: { lang: 'pt-BR' } })
+  assert.deepEqual(receiptDownloadRequest(true, choice, 'es'), { method: 'get', url: '/reenrollment/receipt.pdf', params: {} })
+  assert.deepEqual(receiptDownloadRequest(true, choice, 'pt-BR'), { method: 'get', url: '/reenrollment/receipt.pdf', params: { lang: 'pt-BR' } })
+})
+
+test('S1 the file is saved as comprobante-rematricula-<term>.pdf', () => {
+  assert.equal(receiptFilename('I/2027'), 'comprobante-rematricula-I-2027.pdf')
+  assert.equal(receiptFilename('VER/2027'), 'comprobante-rematricula-VER-2027.pdf')
+  assert.equal(receiptFilename(undefined), 'comprobante-rematricula.pdf')
+})
+
+// reenrollment-payment-plans S8 (L6): a diferenciado plan is applied automatically and highlighted so Registro reviews it.
+
+const diferenciado = (counted, total) => ({
+  category: 'diferenciado_50', label: 'Diferenciado 50%', cuota: 825, cuotas: 5, total: 4125,
+  counted_subjects: counted, total_subjects: total, review_required: true, review_reason: `Diferenciado: ${counted} de ${total} materias del semestre`,
+})
+
+test('S8 the review highlight says Registro reviews the plan and how many subjects of the semester are taken, in Spanish and Portuguese', () => {
+  assert.deepEqual(planReview({ semester: diferenciado(3, 6), reprobadas: null }), {
+    title: 'Plan diferenciado: Registro lo revisará antes de realizar la matrícula',
+    detail: '3 de 6 materias del semestre (50%)',
+  })
+  assert.deepEqual(planReview({ semester: diferenciado(3, 6), reprobadas: null }, pt), {
+    title: 'Plano diferenciado: o Registro irá revisá-lo antes de realizar a matrícula',
+    detail: '3 de 6 disciplinas do semestre (50%)',
+  })
+  assert.equal(planReview({ semester: diferenciado(4, 7), reprobadas: null }).detail, '4 de 7 materias del semestre (57%)')
+  assert.equal(planReview({ semester: diferenciado(1, 8), reprobadas: null }).detail, '1 de 8 materias del semestre (13%)')
+})
+
+test('S8 only a plan flagged for review is highlighted: beca, sin beca, plans stored before the rule and no plans are not', () => {
+  const sinBeca = { category: 'sin_beca', label: 'Sin beca', cuota: 1650, cuotas: 5, total: 8250, counted_subjects: 8, total_subjects: 7, review_required: false, review_reason: null }
+  const beca = { ...desafio, total_subjects: 6, review_required: false, review_reason: null }
+  const old = { category: 'diferenciado_20', label: 'Diferenciado 20%', cuota: 1320, cuotas: 5, total: 6600, counted_subjects: 5 }
+  for (const semester of [sinBeca, beca, old]) assert.equal(planReview({ semester, reprobadas: null }), null)
+  assert.equal(planReview(null), null)
+  assert.equal(planReview(undefined), null)
 })

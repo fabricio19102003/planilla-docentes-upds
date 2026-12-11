@@ -16,7 +16,8 @@ from tests.test_student_accounts import _as
 EXPORT = f"{ADMIN}/requests/export.xlsx"
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 HEADERS = ["CI", "Nombre", "Extranjero", "Semestre", "Grupo", "Turno", "Estado", "Beca", "Materias recursadas",
-           "Materias pendientes", "Estado de pago", "Enviada", "Atendida", "Observación", "Responsable"]
+           "Materias pendientes", "Estado de pago", "Enviada", "Atendida", "Observación", "Responsable",
+           "Plan del semestre", "Revisión de Registro"]
 
 
 @pytest.fixture(autouse=True)
@@ -94,6 +95,8 @@ def test_there_is_one_row_per_request_with_its_data(client, world):
     assert (failing["Extranjero"], failing["Semestre"], failing["Grupo"], failing["Turno"]) == ("No", 3, "N-01", "N")
     assert failing["Estado"] == "Pendiente"
     assert failing["Beca"] == "Sin beca"
+    assert failing["Plan del semestre"] == "Sin beca"  # 8 subjects taken of the 7 of the semester
+    assert failing["Revisión de Registro"] in (None, "")
     assert failing["Materias recursadas"] == "LIN 0130 Inglés Técnico I (M-01)"
     assert failing["Materias pendientes"] in (None, "")
     assert failing["Enviada"] and "/" in failing["Enviada"]

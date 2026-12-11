@@ -58,9 +58,56 @@ export interface PaidSummary {
   totals: { monto_total: number; monto_pagado: number; monto_pendiente: number }
 }
 
+/** What the student still has to pay to be enabled: cuota 1 of each plantilla (report) or the SIPAD computation (no report). */
+export interface PaymentDue {
+  amount: number
+  source: 'report' | 'computed'
+  lines: { label: string; amount: number }[]
+}
+
+/** The plan of the semester for a subject choice: scholarship, diferenciado or sin beca. */
+export interface SemesterPlan {
+  /** «fundador», «desafio», «sin_beca», «diferenciado_20», «diferenciado_50»; any other value is shown by its `label`. */
+  category: string
+  label: string
+  cuota: number
+  cuotas: number
+  total: number
+  /** Regular + recursado subjects chosen (pendientes do not count). */
+  counted_subjects: number
+  /** Subjects of the target semester in the student's plan. Absent in requests stored before the share rule. */
+  total_subjects?: number
+  /** A diferenciado plan is applied automatically; Registro reviews it before completing the request. */
+  review_required?: boolean
+  /** «Diferenciado: 3 de 6 materias del semestre (50%)»; null when no review is needed. */
+  review_reason?: string | null
+}
+
+/** The reprobadas plan: one cuota per charged recursado subject, at most three. */
+export interface ReprobadasPlan {
+  subjects: number
+  charged: number
+  cuota: number
+  cuotas: number
+  total: number
+}
+
+export interface ReenrollmentPlans {
+  semester: SemesterPlan
+  reprobadas: ReprobadasPlan | null
+}
+
+/** The answer of the quote endpoint: the plans and the amount missing for a subject choice (S7, S8, S9). */
+export interface ReenrollmentQuote {
+  plans: ReenrollmentPlans
+  due: PaymentDue
+}
+
 /** Payment status of a student for a window, from the last payment-portal reports. */
 export interface PaymentSummary {
   status: PaymentStatusValue
+  /** The amount missing to be enabled (S7); absent from servers before the payment plans. */
+  due?: PaymentDue
   /** Paid amounts per plantilla and in total (sent by the API with every status). */
   paid?: PaidSummary
   /** "Cuota 1 de {plantilla} sin pagar", "{n} cuota(s) vencida(s) en {plantilla} ({año}/{periodo})"; when not
@@ -200,6 +247,8 @@ export interface ReenrollmentRequest {
   term_code: string
   target_semester: number
   status: RequestStatusValue
+  /** The group and the subjects cannot change while Registro reviews the request (pendiente, observada); cancelling is the way out. */
+  locked?: boolean
   main_group: GroupRef
   items: RequestItem[]
   /** Items still without a group; completing the request needs none. */
@@ -207,9 +256,21 @@ export interface ReenrollmentRequest {
   observation_reason: ObservationReason | null
   observation_label: string | null
   observation_message: string | null
-  snapshot: Pick<Eligibility, 'scholarship' | 'recursado_fee' | 'regular' | 'recursado' | 'pending'>
+  snapshot: Pick<Eligibility, 'scholarship' | 'recursado_fee' | 'regular' | 'recursado' | 'pending'> & { plans?: ReenrollmentPlans }
   submitted_at: string
   handled_at: string | null
+}
+
+/** The staff badge of a request whose plan Registro must review; null for any other plan. */
+export function planReviewBadge(row: Pick<InboxRow, 'review_required' | 'review_reason'> | undefined): { label: string; variant: 'warning'; title: string | undefined } | null {
+  if (!row?.review_required) return null
+  return { label: 'Plan diferenciado: revisar', variant: 'warning', title: row.review_reason ?? undefined }
+}
+
+/** What the staff detail says about the semester plan of a request: the plan, why it needs a review and how many subjects it covers. */
+export function planReviewNotice(plan: Pick<SemesterPlan, 'label' | 'review_required' | 'review_reason'> | undefined): { title: string; reason: string | null } | null {
+  if (!plan?.review_required) return null
+  return { title: `${plan.label}: revisar el plan antes de marcar la solicitud como realizada`, reason: plan.review_reason ?? null }
 }
 
 export interface InboxRow {
@@ -229,6 +290,9 @@ export interface InboxRow {
   /** Subjects of the request still without a group (Registro assigns them). */
   unscheduled_count: number
   scholarship_label: string | null
+  /** The semester plan is a diferenciado one: Registro reviews it before completing the request. */
+  review_required: boolean
+  review_reason: string | null
   submitted_at: string
   payment: PaymentSummary
   /** The staff member responsible for the ticket; null while nobody took it. */

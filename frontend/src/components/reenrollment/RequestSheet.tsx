@@ -16,7 +16,7 @@ import { Sheet, SheetDescription, SheetFooter, SheetHeader, SheetPanel, SheetPop
 import { Textarea } from '@/components/ui/textarea'
 import { completeBlockReason, documentBadge, formatExpiry, regularizadoBadge } from '@/lib/migrationDocumentsState'
 import {
-  OBSERVATION_REASONS, formatBs, observationReady, formatImportTime, lastImportLabel, manualReviewText, paymentBadge, paymentBlockReason, requestStatus,
+  OBSERVATION_REASONS, formatBs, observationReady, formatImportTime, lastImportLabel, manualReviewText, paymentBadge, paymentBlockReason, planReviewNotice, requestStatus,
   type Assignee, type ObservationReason,
 } from '@/lib/reenrollmentState'
 import { apiErrorMessage } from '@/lib/userCredentials'
@@ -129,6 +129,7 @@ export function RequestSheet({ requestId, onClose, startObserving = false }: {
   const [reason, setReason] = useState<ObservationReason | ''>('')
   const [message, setMessage] = useState('')
   const data = detail.data
+  const planReview = planReviewNotice(data?.snapshot.plans?.semester)
   const blockReason = completeBlockReason(data?.migration)
   const paymentReason = paymentBlockReason(data?.payment)
   const scheduleReason = data && data.unscheduled_count > 0 ? `Asigná grupo a las ${data.unscheduled_count} materia(s) de recursado o pendientes` : null
@@ -153,6 +154,7 @@ export function RequestSheet({ requestId, onClose, startObserving = false }: {
             {data && <Badge variant={requestStatus(data.status).variant}>{requestStatus(data.status).label}</Badge>}
             {data?.student.is_foreign && <Badge variant="warning">Extranjero</Badge>}
             {regularizado && <Badge variant={regularizado.variant}>{regularizado.label}</Badge>}
+            {planReview && <Badge variant="warning">Plan diferenciado: revisar</Badge>}
           </div>
           <SheetTitle>{data ? data.student.full_name : 'Solicitud de rematrícula'}</SheetTitle>
           <SheetDescription>
@@ -169,6 +171,12 @@ export function RequestSheet({ requestId, onClose, startObserving = false }: {
                 <Alert variant="error">
                   <AlertTitle>Observada: {data.observation_label}</AlertTitle>
                   <AlertDescription>{data.observation_message}</AlertDescription>
+                </Alert>
+              )}
+              {planReview && (
+                <Alert variant="warning" role="alert">
+                  <AlertTitle>{planReview.title}</AlertTitle>
+                  {planReview.reason && <AlertDescription>{planReview.reason}. El sistema lo aplicó automáticamente.</AlertDescription>}
                 </Alert>
               )}
               <Section title="Pago" icon={CreditCard}>
@@ -226,6 +234,9 @@ export function RequestSheet({ requestId, onClose, startObserving = false }: {
               <Section title="Beca y montos (informativo)" icon={Wallet}>
                 <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm sm:grid-cols-[auto_1fr_auto_1fr]">
                   <dt className="text-muted-foreground">Categoría</dt><dd>{data.snapshot.scholarship.label}</dd>
+                  {data.snapshot.plans && (
+                    <><dt className="text-muted-foreground">Plan del semestre</dt><dd>{data.snapshot.plans.semester.label} · {formatBs(data.snapshot.plans.semester.cuota)} × {data.snapshot.plans.semester.cuotas}</dd></>
+                  )}
                   <dt className="text-muted-foreground">Promedio último período</dt><dd>{data.snapshot.scholarship.average ?? '—'}</dd>
                   <dt className="text-muted-foreground">Cuota</dt><dd>{formatBs(data.snapshot.scholarship.cuota)} × {data.snapshot.scholarship.cuotas}</dd>
                   <dt className="text-muted-foreground">Recursado</dt>

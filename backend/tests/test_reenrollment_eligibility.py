@@ -3,6 +3,9 @@ from __future__ import annotations
 
 import hashlib
 import itertools
+from types import SimpleNamespace
+
+import pytest
 
 from app.models.academic_records import Student
 from app.services import academic_history_import as importer
@@ -99,15 +102,34 @@ def test_a_failed_subject_approved_later_is_not_recursado_but_still_loses_the_sc
     assert result["scholarship"]["category"] == "sin_beca"
 
 
-def test_desafio_needs_an_average_above_61(db_session):
+def test_desafio_needs_an_average_of_61_or_more_and_fundador_above_64(db_session):
     desafio = _load(db_session, "DES-1", [("Anatomía II MRF-0200", "Aprobado", 62, I_2026)])
-    none = _load(db_session, "DES-2", [("Anatomía II MRF-0200", "Aprobado", 61, I_2026)])
+    desafio_edge = _load(db_session, "DES-2", [("Anatomía II MRF-0200", "Aprobado", 61, I_2026)])
+    none = _load(db_session, "DES-4", [("Anatomía II MRF-0200", "Aprobado", 60, I_2026)])
     fundador_edge = _load(db_session, "DES-3", [("Anatomía II MRF-0200", "Aprobado", 64, I_2026)])
 
     assert eligibility.evaluate(db_session, desafio)["scholarship"]["category"] == "desafio"
     assert eligibility.evaluate(db_session, desafio)["scholarship"]["cuota"] == 1320
+    assert eligibility.evaluate(db_session, desafio_edge)["scholarship"]["category"] == "desafio"
     assert eligibility.evaluate(db_session, none)["scholarship"]["category"] == "sin_beca"
     assert eligibility.evaluate(db_session, fundador_edge)["scholarship"]["category"] == "desafio"
+
+
+@pytest.mark.parametrize("grade,category", [
+    (60.99, "sin_beca"), (61, "desafio"), (64, "desafio"), (64.01, "fundador"), (100, "fundador"),
+])
+def test_scholarship_boundaries_of_the_average(grade, category):
+    records = [SimpleNamespace(status="aprobado", grade=grade)]
+
+    assert eligibility.scholarship_for(records, records)["category"] == category
+
+
+def test_any_failed_record_loses_the_scholarship_whatever_the_average():
+    records = [SimpleNamespace(status="aprobado", grade=95), SimpleNamespace(status="reprobado", grade=None)]
+
+    scholarship = eligibility.scholarship_for(records, records[:1])
+
+    assert (scholarship["category"], scholarship["never_failed"], scholarship["average"]) == ("sin_beca", False, 95)
 
 
 def test_ties_go_to_the_higher_semester_and_intensive_terms_are_ignored(db_session):

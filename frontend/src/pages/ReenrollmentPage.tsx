@@ -25,6 +25,7 @@ import {
   INBOX_PAGE_SIZE,
   electiveSlotLabel,
   paymentBadge,
+  planReviewBadge,
   requestStatus,
   windowState,
   type InboxFilters,
@@ -301,7 +302,10 @@ export function ReenrollmentPage() {
                       <TableCell className="px-4 py-3">{row.target_semester}</TableCell>
                       <TableCell className="px-4 py-3">{row.main_group_code} · {row.main_group_shift}</TableCell>
                       <TableCell className="px-4 py-3">{row.recursado_count > 0 ? <Badge variant="error" size="sm">{row.recursado_count} materia(s)</Badge> : '—'}</TableCell>
-                      <TableCell className="px-4 py-3">{row.scholarship_label ?? '—'}</TableCell>
+                      <TableCell className="px-4 py-3">
+                        {row.scholarship_label ?? '—'}
+                        {planReviewBadge(row) && <p className="mt-1"><Badge variant="warning" size="sm" title={row.review_reason ?? undefined}>{planReviewBadge(row)?.label}</Badge></p>}
+                      </TableCell>
                       <TableCell className="px-4 py-3"><Badge variant={status.variant}>{status.label}</Badge></TableCell>
                       <TableCell className="px-4 py-3">
                         <Badge variant={payment.variant} size="sm" title={row.payment.reasons.join('; ') || undefined}>{payment.label}</Badge>

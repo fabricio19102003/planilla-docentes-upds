@@ -253,7 +253,7 @@ test('Home hero: a sent request shows its status and can be edited while the win
   const view = hero({ request: { status: 'pendiente' } })
   assert.match(plain(view.lead), /en revisión/)
   assert.match(plain(view.lead), /20\/12\/2026/)
-  assert.equal(view.cta.label, 'Ver o editar mi solicitud')
+  assert.equal(view.cta.label, 'Ver mi solicitud')
   assert.equal(hero({ window: CLOSED, request: { status: 'pendiente' } }).cta.label, 'Ver mi rematrícula')
 })
 
@@ -261,7 +261,7 @@ test('Home hero: an observed request says so and asks to fix it', () => {
   const view = hero({ request: { status: 'observada', observation_label: 'Pago' } })
   assert.match(plain(view.lead), /observada/)
   assert.match(plain(view.lead), /Pago/)
-  assert.equal(view.cta.label, 'Corregir mi solicitud')
+  assert.equal(view.cta.label, 'Ver la observación')
 })
 
 test('Home hero: a completed request has no deadline and its main button is «Ver mi horario»', () => {

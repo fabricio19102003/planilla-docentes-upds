@@ -28,6 +28,8 @@ import {
   paymentBlockReason,
   paymentPeriodLabel,
   paymentPeriodPayload,
+  planReviewBadge,
+  planReviewNotice,
   requestStatus,
   schedulingProgress,
   studentPaymentCopy,
@@ -222,12 +224,11 @@ test('the admin sheet and the student page download the server PDF receipt and t
   const admin = read('src/api/hooks/useReenrollment.ts')
   assert.match(admin, /\/requests\/\$\{[^}]+\}\/receipt\.pdf/)
   const student = read('src/api/hooks/useStudentPortal.ts')
-  assert.match(student, /'\/reenrollment\/receipt\.pdf'/)
-  assert.match(student, /studentApi\.get\([^)]*responseType: 'blob'/)
-  const studentPage = read('src/pages/student/StudentReenrollmentPage.tsx')
-  assert.match(studentPage, /<ReceiptDownload\b/)
-  assert.ok(read('src/components/student/reenrollment/ReceiptDownload.tsx').includes("t('dl.button')"))
-  assert.ok(read('src/i18n/student/es.ts').includes('"dl.button": "Descargar comprobante (PDF)"'))
+  assert.match(student, /studentApi\.request\([^)]*responseType: 'blob'/s)
+  assert.match(read('src/lib/reenrollmentPlans.ts'), /'\/reenrollment\/receipt\.pdf'/)
+  assert.match(read('src/lib/reenrollmentPlans.ts'), /'\/reenrollment\/quote\/receipt\.pdf'/)
+  assert.match(read('src/components/student/reenrollment/ReceiptDownload.tsx'), /receiptDownloadRequest\(/)
+  assert.ok(read('src/i18n/student/es.ts').includes('"receipt.download": "Descargar comprobante"'))
   const page = read('src/pages/ReenrollmentPage.tsx')
   assert.match(page, /useExportRequests\(/)
   assert.match(admin, /exportPath\(windowId, filters\)/)
@@ -405,4 +406,34 @@ test('the inbox query carries the assignee filter only when set', () => {
   assert.equal(inboxQueryParams(base).assignee, undefined)
   assert.equal(inboxQueryParams({ ...base, assignee: 'me' }).assignee, 'me')
   assert.match(exportPath(4, { ...base, assignee: 'none' }), /assignee=none/)
+})
+
+// reenrollment-payment-plans S8 (L6): staff see which requests got a diferenciado plan so they review it before completing them.
+
+test('S8 the inbox row of a diferenciado plan gets a warning badge with the reason; any other row gets none', () => {
+  assert.deepEqual(planReviewBadge({ review_required: true, review_reason: 'Diferenciado: 3 de 6 materias del semestre (50%)' }), {
+    label: 'Plan diferenciado: revisar', variant: 'warning', title: 'Diferenciado: 3 de 6 materias del semestre (50%)',
+  })
+  assert.equal(planReviewBadge({ review_required: false, review_reason: null }), null)
+  assert.equal(planReviewBadge(undefined), null)
+})
+
+test('S8 the request detail warns that the plan must be reviewed before the request is completed', () => {
+  const plan = { label: 'Diferenciado 20%', review_required: true, review_reason: 'Diferenciado: 4 de 6 materias del semestre (67%)' }
+  assert.deepEqual(planReviewNotice(plan), {
+    title: 'Diferenciado 20%: revisar el plan antes de marcar la solicitud como realizada',
+    reason: 'Diferenciado: 4 de 6 materias del semestre (67%)',
+  })
+  assert.equal(planReviewNotice({ label: 'Sin beca', review_required: false, review_reason: null }), null)
+  assert.equal(planReviewNotice({ label: 'Diferenciado 20%' }), null, 'a request stored before the rule has no flag')
+  assert.equal(planReviewNotice(undefined), null)
+})
+
+test('S8 the board card, the table row and the request sheet show the review highlight', () => {
+  const read = (path) => readFileSync(resolve(import.meta.dirname, path), 'utf8')
+  assert.match(read('../src/components/reenrollment/RequestBoard.tsx'), /planReviewBadge\(row\) && <Badge variant="warning"/)
+  assert.match(read('../src/pages/ReenrollmentPage.tsx'), /planReviewBadge\(row\) && <p className="mt-1"><Badge variant="warning"/)
+  const sheet = read('../src/components/reenrollment/RequestSheet.tsx')
+  assert.match(sheet, /planReviewNotice\(data\?\.snapshot\.plans\?\.semester\)/)
+  assert.match(sheet, /\{planReview && \(\s*<Alert variant="warning" role="alert">/)
 })
