@@ -1,4 +1,4 @@
-import { expect, test, type Page, type Route } from '@playwright/test'
+import { expect, test, type FileChooser, type Page, type Route } from '@playwright/test'
 
 import { es } from '../src/i18n/student/es'
 import { ptBR } from '../src/i18n/student/pt-BR'
@@ -51,7 +51,10 @@ test('desktop top nav marks the active destination and follows navigation', asyn
   await page.goto('/estudiante')
 
   const nav = page.getByRole('navigation', { name: 'Principal' })
-  await expect(nav.getByRole('link')).toHaveCount(5)
+  // Each label is on screen twice (short below lg, full from lg up); the accessible name is the visible one.
+  const destinations = ['Inicio', 'Mi horario', 'Rematrícula', 'Historial académico', 'Cursos de verano e invierno', 'Exámenes']
+  await expect(nav.getByRole('link')).toHaveCount(destinations.length)
+  for (const name of destinations) await expect(nav.getByRole('link', { name, exact: true })).toBeVisible()
   await expect(nav.getByRole('link', { name: 'Inicio' })).toHaveAttribute('aria-current', 'page')
   await expect(page.getByRole('navigation', { name: 'Navegación' })).toBeHidden()
 
@@ -59,6 +62,12 @@ test('desktop top nav marks the active destination and follows navigation', asyn
   await expect(page).toHaveURL('/estudiante/horario')
   await expect(nav.getByRole('link', { name: 'Mi horario' })).toHaveAttribute('aria-current', 'page')
   await expect(nav.getByRole('link', { name: 'Inicio' })).not.toHaveAttribute('aria-current', 'page')
+  expect(await noHorizontalOverflow(page)).toBe(true)
+
+  await nav.getByRole('link', { name: 'Exámenes' }).click()
+  await expect(page).toHaveURL('/estudiante/examenes')
+  await expect(nav.getByRole('link', { name: 'Exámenes' })).toHaveAttribute('aria-current', 'page')
+  await expect(nav.getByRole('link', { name: 'Mi horario' })).not.toHaveAttribute('aria-current', 'page')
   expect(await noHorizontalOverflow(page)).toBe(true)
 })
 
@@ -95,7 +104,7 @@ for (const size of [{ width: 390, height: 844 }, { width: 320, height: 640 }]) {
 
     const bar = page.getByRole('navigation', { name: 'Navegación' })
     await expect(bar).toBeVisible()
-    await expect(bar.getByRole('link')).toHaveCount(5)
+    await expect(bar.getByRole('link')).toHaveText(['Inicio', 'Horario', 'Rematrícula', 'Historial', 'Cursos', 'Exámenes'])
     await expect(bar.getByRole('link', { name: 'Inicio' })).toHaveAttribute('aria-current', 'page')
     await expect(page.getByRole('navigation', { name: 'Principal' })).toBeHidden()
     expect(await noHorizontalOverflow(page)).toBe(true)
@@ -103,6 +112,9 @@ for (const size of [{ width: 390, height: 844 }, { width: 320, height: 640 }]) {
     for (const link of await bar.getByRole('link').all()) {
       const box = await link.boundingBox()
       expect(box?.height ?? 0).toBeGreaterThanOrEqual(44)
+      // Every destination, Exámenes included, sits fully inside the viewport.
+      expect(box?.x ?? -1).toBeGreaterThanOrEqual(0)
+      expect((box?.x ?? 0) + (box?.width ?? Infinity)).toBeLessThanOrEqual(size.width)
     }
 
     // Tab reaches the active tab and the ring (on its bubble) is visible; arrows move it on.
@@ -116,6 +128,11 @@ for (const size of [{ width: 390, height: 844 }, { width: 320, height: 640 }]) {
     await bar.getByRole('link', { name: 'Historial' }).click()
     await expect(page).toHaveURL('/estudiante/historial')
     await expect(bar.getByRole('link', { name: 'Historial' })).toHaveAttribute('aria-current', 'page')
+
+    await bar.getByRole('link', { name: 'Exámenes' }).click()
+    await expect(page).toHaveURL('/estudiante/examenes')
+    await expect(bar.getByRole('link', { name: 'Exámenes' })).toHaveAttribute('aria-current', 'page')
+    expect(await noHorizontalOverflow(page)).toBe(true)
 
     // Salir is two taps away: the avatar, then the menu item.
     await page.getByRole('button', { name: 'Cuenta de Valeria Mamani' }).click()
@@ -807,9 +824,12 @@ test('migration upload: drop and paste queue one file; remove clears it and lets
 
 test('migration upload: Enter on the zone opens the file picker', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'desktop-chromium', 'Keyboard behavior')
+  // Playwright turns on file-chooser interception asynchronously after the first listener is added; a listener added
+  // right before the key press can lose the race and the picker opens unobserved. Listen from before the page loads.
+  const chooser = new Promise<FileChooser>((resolve) => page.once('filechooser', resolve))
   await openMigrationUpload(page, fulfilSent)
   await queueZone(page).focus()
-  const chooser = page.waitForEvent('filechooser')
+  await expect(queueZone(page)).toBeFocused()
   await page.keyboard.press('Enter')
   const picker = await chooser
   expect(picker.isMultiple()).toBe(false)

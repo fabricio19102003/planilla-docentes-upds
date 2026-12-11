@@ -47,10 +47,10 @@ async function mockStudentApi(page: Page, outcome: ChangeOutcome) {
 
 async function submitPasswordChange(page: Page) {
   await page.goto('/estudiante/cambiar-clave')
-  await expect(page.getByRole('heading', { name: 'Creá tu contraseña' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Crea tu contraseña' })).toBeVisible()
   await page.getByLabel('Clave actual').fill('Temporal123')
   await page.getByLabel('Nueva contraseña', { exact: true }).fill(NEW_PASSWORD)
-  await page.getByLabel('Repetí la nueva contraseña').fill(NEW_PASSWORD)
+  await page.getByLabel('Repite la nueva contraseña').fill(NEW_PASSWORD)
   await page.getByRole('button', { name: 'Guardar contraseña' }).click()
 }
 
@@ -85,5 +85,5 @@ test('student: if the server still reports the flag after the change, the refetc
   await submitPasswordChange(page)
 
   await expect(page).toHaveURL('/estudiante/cambiar-clave', { timeout: 10_000 })
-  await expect(page.getByRole('heading', { name: 'Creá tu contraseña' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Crea tu contraseña' })).toBeVisible()
 })

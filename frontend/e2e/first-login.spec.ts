@@ -82,11 +82,11 @@ async function mockStaffApi(page: Page) {
 test('student: the forced password change lands on the portal home, not on the form again', async ({ page }) => {
   await mockStudentApi(page, { mustChange: true })
   await page.goto('/estudiante/cambiar-clave')
-  await expect(page.getByRole('heading', { name: 'Creá tu contraseña' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Crea tu contraseña' })).toBeVisible()
 
   await page.getByLabel('Clave actual').fill('Temporal123')
   await page.getByLabel('Nueva contraseña', { exact: true }).fill(NEW_PASSWORD)
-  await page.getByLabel('Repetí la nueva contraseña').fill(NEW_PASSWORD)
+  await page.getByLabel('Repite la nueva contraseña').fill(NEW_PASSWORD)
   await page.getByRole('button', { name: 'Guardar contraseña' }).click()
 
   await expect(page).toHaveURL('/estudiante')
@@ -94,7 +94,7 @@ test('student: the forced password change lands on the portal home, not on the f
   // Stays on the home through the slow refetch and after it settles.
   await page.waitForTimeout(REFETCH_DELAY_MS + 700)
   await expect(page).toHaveURL('/estudiante')
-  await expect(page.getByRole('heading', { name: 'Creá tu contraseña' })).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: 'Crea tu contraseña' })).toHaveCount(0)
 })
 
 test('student: the guard still sends a pending temporary password to the change form', async ({ page }) => {
@@ -102,7 +102,7 @@ test('student: the guard still sends a pending temporary password to the change 
   await page.goto('/estudiante')
 
   await expect(page).toHaveURL('/estudiante/cambiar-clave')
-  await expect(page.getByRole('heading', { name: 'Creá tu contraseña' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Crea tu contraseña' })).toBeVisible()
 })
 
 test('staff: the forced password change lands on the portal, not on the form again', async ({ page }) => {

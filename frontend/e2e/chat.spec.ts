@@ -107,7 +107,8 @@ test('admin opens a conversation from the inbox and the unread badge clears', as
   await page.goto('/chat')
 
   const sidebar = page.getByRole('navigation', { name: 'Secciones' })
-  await sidebar.getByText('Docentes y académico').click()
+  // The accordion opens the group of the current route: Mensajes lives under Docentes and is already visible.
+  await expect(sidebar.getByRole('button', { name: /^Docentes/ })).toHaveAttribute('aria-expanded', 'true')
   await expect(sidebar.getByRole('link', { name: /Mensajes/ })).toBeVisible()
   await expect(sidebar.getByText('2 mensajes sin leer')).toBeVisible()
 
