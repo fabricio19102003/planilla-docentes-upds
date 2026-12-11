@@ -192,66 +192,102 @@ test('Inicio with a completed request offers «Ver mi horario» and no deadline;
 // S1/S2/S8/S9: Rematrícula receipt + sending state, Horario switch.
 
 const group = (id: number, code: string, semester: number) => ({ id, code, shift: 'M', semester, capacity: 40, taken: 10, free: 30, is_full: false })
+const subject = (code: string, name: string, semester: number) => ({ code, name, semester, is_elective: false })
+const plansOf = (reprobadas: number) => ({
+  semester: { category: 'diferenciado_20', label: 'Diferenciado 20%', cuota: 1320, cuotas: 5, total: 6600, counted_subjects: 2 + reprobadas },
+  reprobadas: reprobadas === 0 ? null : { subjects: reprobadas, charged: reprobadas, cuota: 240 * reprobadas, cuotas: 5, total: 1200 * reprobadas },
+})
+const alDia = { status: 'al_dia', reasons: [], manual_review: [], last_import_at: null, due: { amount: 0, source: 'report', lines: [] }, paid: { plantillas: [], totals: { monto_total: 0, monto_pagado: 0, monto_pendiente: 0 } } }
 const reenrollmentWithRecursado = {
   window: { id: 1, term_code: 'I/2027', starts_on: '2027-01-10', ends_on: '2027-01-25', is_open: true },
   eligibility: {
     last_term: 'II/2026', graded_term: 'II/2026', primary_semester: 3, target_semester: 4,
-    regular: [], pending: [{ code: 'CBC 0200', name: 'Bioquímica', semester: 2 }],
-    recursado: [{ code: 'LIN 0130', name: 'Lingüística', semester: 2 }],
+    regular: [subject('FUN 0400', 'Fisiología II', 4), subject('INF 0410', 'Informática II', 4)],
+    pending: [subject('CBC 0200', 'Bioquímica', 2)],
+    recursado: [subject('LIN 0130', 'Lingüística', 2), subject('MRF 0110', 'Morfología', 2)],
+    blocked: [{ code: 'MRF 0300', name: 'Fisiopatología', semester: 4, missing: ['MRF 0110'] }],
     scholarship: { category: 'sin_beca', label: 'Sin beca', average: 72, cuota: 1600, cuotas: 5, total: 8000, never_failed: false },
-    recursado_fee: { per_subject: 1200, subjects: 1, charged_subjects: 1, total: 1200 },
+    recursado_fee: { per_subject: 1200, subjects: 2, charged_subjects: 2, total: 2400 },
   },
+  plans: plansOf(2),
   main_groups: [group(7, 'M-01', 4)],
   groups_by_semester: { '2': [group(3, 'R-01', 2)] },
   request: null,
-  payment: { status: 'al_dia', reasons: [], manual_review: [], last_import_at: null, paid: { plantillas: [], totals: { monto_total: 0, monto_pagado: 0, monto_pendiente: 0 } } },
+  payment: alDia,
   gates: { is_foreign: false, migration_regularizado: null },
 }
+const debtPayment = {
+  status: 'no_al_dia', reasons: ['Cuota 1 de MED SIN BECA sin pagar'], manual_review: [], last_import_at: '2026-12-07T12:35:00',
+  due: { amount: 1560, source: 'report', lines: [{ label: 'MED SIN BECA · Cuota 1', amount: 1320 }, { label: 'CARNET · Cuota 1', amount: 240 }] },
+  paid: {
+    plantillas: [
+      { plantilla: 'MED SIN BECA', cuotas: 5, pagadas: 0, monto_total: 6600, monto_pagado: 0 },
+      { plantilla: 'CARNET', cuotas: 1, pagadas: 0, monto_total: 240, monto_pagado: 0 },
+    ],
+    totals: { monto_total: 6840, monto_pagado: 0, monto_pendiente: 6840 },
+  },
+}
+const pdf = { status: 200, contentType: 'application/pdf', headers: { 'content-disposition': 'attachment; filename="comprobante-rematricula-I-2027.pdf"' }, body: '%PDF-1.4\n' }
 
-test('Rematrícula prints the receipt with the total, shows the sending state and does not overflow', async ({ page }, testInfo) => {
+test('Rematrícula shows the comprobante as a receipt ticket with the plan, shows the sending state and does not overflow', async ({ page }, testInfo) => {
   await page.setViewportSize(testInfo.project.name === 'mobile-chromium' ? { width: 320, height: 640 } : { width: 1280, height: 800 })
   const mocks: Record<string, unknown> = { '/api/student-portal/reenrollment': reenrollmentWithRecursado }
   await mockStudent(page, mocks)
   // The request takes a moment, so the sending state can be seen; afterwards the page reads the pending request.
+  let sentBody: unknown = null
   await page.route((url) => url.pathname === '/api/student-portal/reenrollment/request', async (route) => {
+    sentBody = route.request().postDataJSON()
     await new Promise((resolve) => setTimeout(resolve, 1500))
     mocks['/api/student-portal/reenrollment'] = { ...reenrollmentWithRecursado, request: pendingRequest() }
     await route.fulfill({ status: 200, contentType: 'application/json', body: '{}' })
   })
   await page.goto('/estudiante/rematricula')
 
-  // S1: the estimate is labelled as such, the recursado rule in normal text, no «Total a pagar en caja».
+  // S1/S2: the estimate is labelled as such and the comprobante is a ticket with header, student, subjects, plan lines and total.
   await expect(page.getByRole('heading', { name: 'Costo estimado del semestre' })).toBeVisible()
-  await expect(page.getByText('Recursado: 1 materia · se cobra 1 × 1.200 Bs')).toBeVisible()
   await expect(page.getByText('Total a pagar en caja')).toHaveCount(0)
-  const receipt = page.locator('.sp-receipt-ticket')
+  const receipt = page.locator('.rm-ticket')
   await expect(receipt).toContainText('UPDS COBIJA')
-  await expect(receipt).toContainText('Valeria Mamani · 9876543')
-  await expect(receipt).toContainText('Cuotas × 1.600 Bs')
-  // The subtotal column holds only the amount, on one line.
-  const subtotal = receipt.locator('li').first().locator('span').last()
-  await expect(subtotal).toHaveText('8.000 Bs')
+  await expect(receipt).toContainText('SIPAD')
+  await expect(receipt).toContainText('Rematrícula I/2027')
+  await expect(receipt).toContainText('Valeria Mamani')
+  await expect(receipt).toContainText('9876543')
+  await expect(receipt).toContainText('Materias (5)')
+  await expect(receipt).toContainText('Plan diferenciado 20%')
+  await expect(receipt).toContainText('5 cuotas × 1.320 Bs')
+  await expect(receipt).toContainText('Reprobadas · 2 materias')
+  await expect(receipt.locator('.rm-ticket-total')).toContainText('9.000 Bs')
+  await expect(receipt).toContainText('Todas las cuotas se pagan en pagos.upds.edu.bo')
+  await expect(receipt.locator('.rm-ticket-sep').first()).toHaveCSS('border-top-style', 'dashed')
+  // The amounts column holds only the amount, on one line.
+  const subtotal = receipt.locator('.rm-ticket-lines b').first()
+  await expect(subtotal).toHaveText('6.600 Bs')
   const lineHeight = await subtotal.evaluate((el) => parseFloat(getComputedStyle(el).lineHeight))
   expect((await subtotal.boundingBox())?.height ?? 0).toBeLessThanOrEqual(lineHeight * 1.2)
-  await expect(receipt.locator('.sp-receipt-total')).toContainText('9.200 Bs')
-  await expect(receipt).toContainText('Montos informativos')
 
-  // Registro adds and schedules the recursado and pendiente subjects: the student picks nothing for them.
+  // S4/S12: the regular and recursado subjects are checked checkboxes with counts; pendientes are included; blocked ones are apart.
   await expect(page.locator('select')).toHaveCount(0)
   await expect(page.getByRole('switch')).toHaveCount(0)
-  await expect(page.getByText('Materias que vas a cursar además de tu semestre')).toBeVisible()
-  await expect(page.getByRole('heading', { name: 'Lingüística' })).toBeVisible()
-  await expect(page.getByText('Horario por asignar').first()).toBeVisible()
-  await expect(receipt).toContainText('Recursado: Lingüística')
-  await expect(receipt.locator('.sp-receipt-total')).toContainText('9.200 Bs')
+  const regular = page.getByRole('group', { name: /Materias del semestre 4/ })
+  await expect(regular.getByRole('checkbox')).toHaveCount(2)
+  await expect(regular).toContainText('2 de 2 elegidas')
+  for (const box of await regular.getByRole('checkbox').all()) await expect(box).toBeChecked()
+  const recursado = page.getByRole('group', { name: /Materias para recursar/ })
+  await expect(recursado.getByRole('checkbox', { name: /Lingüística/ })).toBeChecked()
+  await expect(recursado).toContainText('2 de 2 elegidas')
+  await expect(page.getByRole('heading', { name: 'Bioquímica' })).toBeVisible()
+  await expect(page.getByText('Incluida automáticamente')).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Materias bloqueadas (1)' })).toBeVisible()
+  await expect(page.getByText('Requiere aprobar MRF 0110')).toBeVisible()
   expect(await noHorizontalOverflow(page)).toBe(true)
 
   await page.getByRole('main').getByRole('radio').check()
   await page.getByRole('button', { name: 'Enviar solicitud' }).click()
-  // A confirmation dialog summarizes the choice before sending.
+  // A confirmation dialog summarizes the choice and the plan before sending.
   const confirm = page.getByRole('alertdialog')
   await expect(confirm).toContainText('Costo estimado del semestre')
-  await expect(confirm).toContainText('1 materia · se cobra 1 × 1.200 Bs (1.200 Bs, en caja)')
+  await expect(confirm).toContainText('Plan de pagos')
+  await expect(confirm).toContainText('Plan diferenciado 20%: 5 cuotas × 1.320 Bs = 6.600 Bs')
   await confirm.getByRole('button', { name: 'Enviar solicitud' }).click()
   await expect(page.getByRole('status').filter({ hasText: 'Enviando tu solicitud a Registro…' })).toBeVisible()
   // The loader is a centered panel, fully inside the viewport and above the bottom bar.
@@ -264,21 +300,24 @@ test('Rematrícula prints the receipt with the total, shows the sending state an
   if (await bar.isVisible()) expect(loaderBox.y + loaderBox.height).toBeLessThanOrEqual((await bar.boundingBox())!.y)
   await expect(page.getByText('Enviando tu solicitud a Registro…')).toHaveCount(2)
   await expect(page.getByRole('button', { name: /Enviar solicitud/ })).toBeDisabled()
-  // S2/S3: one status block says it was sent and what is still needed: the recursado, en caja.
+  // S12: the request carries the chosen lists; S2/S3: one status block says it was sent.
+  expect(sentBody).toEqual({ main_group_id: 7, regular: ['FUN 0400', 'INF 0410'], recursado: ['LIN 0130', 'MRF 0110'] })
   const block = page.getByRole('status', { name: 'Qué sigue' })
   await expect(block).toContainText(es['sent.sent.title'])
   await expect(block).toContainText('En revisión')
-  await expect(block).toContainText('Paga el recursado en caja (1 materia, 1.200 Bs) para que Registro complete tu rematrícula.')
-  await expect(block).not.toContainText('No tienes que hacer nada más')
+  await expect(block).not.toContainText('caja')
   expect(await noHorizontalOverflow(page)).toBe(true)
 })
 
 const pendingRequest = (over: Record<string, unknown> = {}) => ({
-  id: 41, window_id: 1, term_code: 'I/2027', target_semester: 4, status: 'pendiente',
+  id: 41, window_id: 1, term_code: 'I/2027', target_semester: 4, status: 'pendiente', locked: true,
   main_group: { id: 7, code: 'M-01', shift: 'M' },
   items: [{ id: 1, kind: 'recursado', subject_code: 'LIN 0130', subject_name: 'Lingüística', semester: 2, group: null }],
   unscheduled_count: 1, observation_reason: null, observation_label: null, observation_message: null,
-  snapshot: { ...reenrollmentWithRecursado.eligibility, regular: [{ code: 'FUN 0400', name: 'Fisiología II', semester: 4, is_elective: false }] },
+  snapshot: {
+    ...reenrollmentWithRecursado.eligibility, plans: plansOf(1),
+    regular: [subject('FUN 0400', 'Fisiología II', 4)], recursado: [subject('LIN 0130', 'Lingüística', 2)],
+  },
   submitted_at: '2027-01-12T10:00:00', handled_at: null, ...over,
 })
 
@@ -292,13 +331,13 @@ test('Rematrícula: an observed request leads with its reason-based step; a comp
   await page.goto('/estudiante/rematricula')
   const alert = page.getByRole('alert', { name: 'Qué sigue' })
   await expect(alert).toContainText('Registro observó tu solicitud: Pago pendiente.')
-  await expect(alert).toContainText('Falta la cuota 5. Paga lo pendiente: las cuotas en pagos.upds.edu.bo y el recursado en caja.')
+  await expect(alert).toContainText('Falta la cuota 5. Paga lo pendiente en pagos.upds.edu.bo.')
   const tracker = page.getByRole('list', { name: 'Pasos para tu rematrícula' })
   await expect(tracker.locator('.gt-step[data-tone="bad"]')).toContainText('Observada')
   const alertBox = (await alert.boundingBox())!
   expect(alertBox.y).toBeLessThan((await tracker.boundingBox())!.y)
 
-  mocks['/api/student-portal/reenrollment'] = { ...reenrollmentWithRecursado, request: pendingRequest({ status: 'realizada', handled_at: '2027-01-14T10:00:00',
+  mocks['/api/student-portal/reenrollment'] = { ...reenrollmentWithRecursado, request: pendingRequest({ status: 'realizada', locked: false, handled_at: '2027-01-14T10:00:00',
     items: [{ id: 1, kind: 'recursado', subject_code: 'LIN 0130', subject_name: 'Lingüística', semester: 2, group: { id: 3, code: 'R-01', shift: 'M', blocks: [] } }] }) }
   await page.reload()
   await expect(page.getByRole('heading', { name: 'Tu grupo: M-01 · Mañana' })).toBeVisible()
@@ -308,6 +347,160 @@ test('Rematrícula: an observed request leads with its reason-based step; a comp
   await expect(page.getByText(/Abierta del/)).toHaveCount(0)
   await expect(page.getByRole('link', { name: 'Ver mi horario' })).toBeVisible()
   expect(await noHorizontalOverflow(page)).toBe(true)
+})
+
+test('S6 while Registro reviews the request the group and the subjects are read-only and the page says why and how to change them', async ({ page }, testInfo) => {
+  await page.setViewportSize(testInfo.project.name === 'mobile-chromium' ? { width: 320, height: 640 } : { width: 1280, height: 800 })
+  await mockStudent(page, { '/api/student-portal/reenrollment': { ...reenrollmentWithRecursado, request: pendingRequest() } })
+  await page.goto('/estudiante/rematricula')
+
+  const notice = page.locator('.rm-lock')
+  await expect(notice).toBeVisible()
+  await expect(notice).toContainText('Solo lectura')
+  await expect(notice).toContainText(es['lock.title'])
+  await expect(notice).toContainText(es['lock.body'])
+  await expect(notice).toContainText(es['lock.how'])
+  // The group and the subjects of the request cannot be touched; the sticky send bar is gone.
+  await expect(page.getByRole('main').getByRole('radio', { name: /M-01/ })).toBeDisabled()
+  const boxes = page.getByRole('main').getByRole('checkbox')
+  await expect(boxes).toHaveCount(2)
+  for (const box of await boxes.all()) {
+    await expect(box).toBeDisabled()
+    await expect(box).toBeChecked()
+  }
+  await expect(page.getByRole('button', { name: 'Enviar solicitud' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Guardar cambios' })).toHaveCount(0)
+  // Cancelling stays: it is the way to change the request.
+  await expect(page.getByRole('button', { name: es['rm.cancelButton'] })).toBeVisible()
+  // The notice is unmistakable: a thick outline in the warning colour.
+  expect(parseFloat(await notice.evaluate((el) => getComputedStyle(el).borderTopWidth))).toBeGreaterThanOrEqual(3)
+  expect(await noHorizontalOverflow(page)).toBe(true)
+})
+
+test('S12/S7 the student chooses subjects and sees the plan before paying; «te falta pagar» shows the exact amount and the payment portal', async ({ page }) => {
+  await mockStudent(page, { '/api/student-portal/reenrollment': { ...reenrollmentWithRecursado, payment: debtPayment } })
+  await page.goto('/estudiante/rematricula')
+
+  // Order: choose, see the plan, pay, then send. The form is open although the payment is pending.
+  await expect(page.getByRole('main').getByRole('radio', { name: /M-01/ })).toBeEnabled()
+  await expect(page.getByRole('main').getByRole('checkbox').first()).toBeEnabled()
+  const submit = page.getByRole('region', { name: 'Enviar solicitud' }).getByRole('button', { name: 'Enviar solicitud' })
+  await expect(submit).toBeDisabled()
+  await expect(page.getByRole('region', { name: 'Enviar solicitud' })).toContainText('Para enviar tu rematrícula debes estar al día en el portal de pagos')
+
+  const due = page.locator('[aria-labelledby="gt-money-due"]')
+  await expect(due.getByRole('heading', { name: 'Te falta pagar' })).toBeVisible()
+  await expect(due).toContainText('1.560 Bs')
+  await expect(due.locator('.gt-money-amount')).toHaveText('1.560 Bs')
+  await expect(due).toContainText('MED SIN BECA · Cuota 1')
+  await expect(due).toContainText('CARNET · Cuota 1')
+  // S11: the plans with cuota, cuotas and total, and the note that they can pay all at once or cuota by cuota.
+  const plans = page.locator('[aria-labelledby="gt-money-plans"]')
+  await expect(plans).toContainText('5 cuotas × 1.320 Bs = 6.600 Bs')
+  await expect(plans).toContainText('5 cuotas × 480 Bs = 2.400 Bs')
+  await expect(plans).toContainText('Puedes pagar todas tus cuotas de una vez o ir pagando cuota por cuota, mes a mes.')
+  // S10: the plantillas of the report, extras included, with their state.
+  const paid = page.locator('[aria-labelledby="gt-money-paid"]')
+  await expect(paid.locator('.gt-pay-item').filter({ hasText: 'CARNET' })).toContainText('Pendiente')
+  // S5: every cuota is paid at the payment portal, with the link.
+  await expect(page.locator('.gt-money-channel')).toContainText('se pagan en pagos.upds.edu.bo')
+  await expect(page.getByRole('link', { name: /Ir al portal de pagos/ }).first()).toHaveAttribute('href', 'https://pagos.upds.edu.bo/')
+})
+
+test('S12 unchecking a subject asks the quote and shows its plan; the choice survives a reload; at least one subject is required', async ({ page }) => {
+  await mockStudent(page, { '/api/student-portal/reenrollment': { ...reenrollmentWithRecursado, payment: debtPayment } })
+  const quotes: unknown[] = []
+  await page.route((url) => url.pathname === '/api/student-portal/reenrollment/quote', async (route) => {
+    const body = route.request().postDataJSON() as { regular: string[]; recursado: string[] }
+    quotes.push(body)
+    const plans = plansOf(body.recursado.length)
+    const due = { amount: 1320 + (body.recursado.length > 0 ? 240 * body.recursado.length : 0), source: 'report', lines: [{ label: 'MED SIN BECA · Cuota 1', amount: 1320 }] }
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ plans, due }) })
+  })
+  await page.goto('/estudiante/rematricula')
+
+  const receipt = page.locator('.rm-ticket')
+  await expect(receipt.locator('.rm-ticket-total')).toContainText('9.000 Bs')
+  expect(quotes).toHaveLength(0)
+
+  await page.getByRole('checkbox', { name: /Morfología/ }).uncheck()
+  await expect(receipt.locator('.rm-ticket-total')).toContainText('7.800 Bs')
+  await expect(receipt).toContainText('Reprobadas · 1 materia')
+  await expect(page.getByRole('group', { name: /Materias para recursar/ })).toContainText('1 de 2 elegidas')
+  expect(quotes.at(-1)).toEqual({ regular: ['FUN 0400', 'INF 0410'], recursado: ['LIN 0130'] })
+  await expect(page.locator('[aria-labelledby="gt-money-due"]')).toContainText('1.560 Bs')
+
+  // The choice is kept on this device until the request is sent.
+  await page.reload()
+  await expect(page.getByRole('checkbox', { name: /Morfología/ })).not.toBeChecked()
+  await expect(page.getByRole('checkbox', { name: /Lingüística/ })).toBeChecked()
+  await expect(receipt.locator('.rm-ticket-total')).toContainText('7.800 Bs')
+
+  // At least one subject: the inline message appears and the plan waits.
+  for (const name of [/Lingüística/, /Fisiología II/, /Informática II/]) await page.getByRole('checkbox', { name }).uncheck()
+  await expect(page.getByRole('alert').filter({ hasText: es['choice.atLeastOne'] })).toBeVisible()
+  await expect(receipt).toContainText(es['receipt.noPlan'])
+  await expect(page.getByRole('button', { name: es['receipt.download'] })).toBeDisabled()
+})
+
+test('S1/S3 «Descargar comprobante» is the only download: before sending it posts the choice, after sending it gets the request PDF', async ({ page }) => {
+  const mocks: Record<string, unknown> = { '/api/student-portal/reenrollment': reenrollmentWithRecursado }
+  await mockStudent(page, mocks)
+  const calls: string[] = []
+  let quoteBody: unknown = null
+  await page.route((url) => url.pathname.endsWith('/receipt.pdf'), async (route) => {
+    const request = route.request()
+    calls.push(`${request.method()} ${new URL(request.url()).pathname}${new URL(request.url()).search}`)
+    if (request.method() === 'POST') quoteBody = request.postDataJSON()
+    await route.fulfill(pdf)
+  })
+  await page.goto('/estudiante/rematricula')
+
+  // S3: no download button near the request flow; there is exactly one, in the comprobante.
+  await expect(page.getByRole('button', { name: /Descargar comprobante/ })).toHaveCount(1)
+  await expect(page.getByRole('button', { name: 'Descargar comprobante (PDF)' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /Imprimir comprobante/ })).toHaveCount(0)
+  await expect(page.locator('.rm-ticket-wrap').getByRole('button', { name: 'Descargar comprobante' })).toBeVisible()
+
+  const first = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Descargar comprobante' }).click()
+  expect((await first).suggestedFilename()).toBe('comprobante-rematricula-I-2027.pdf')
+  expect(calls).toEqual(['POST /api/student-portal/reenrollment/quote/receipt.pdf'])
+  expect(quoteBody).toEqual({ regular: ['FUN 0400', 'INF 0410'], recursado: ['LIN 0130', 'MRF 0110'] })
+
+  mocks['/api/student-portal/reenrollment'] = { ...reenrollmentWithRecursado, request: pendingRequest() }
+  await page.reload()
+  await expect(page.getByRole('button', { name: /Descargar comprobante/ })).toHaveCount(1)
+  const second = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Descargar comprobante' }).click()
+  expect((await second).suggestedFilename()).toBe('comprobante-rematricula-I-2027.pdf')
+  expect(calls.at(-1)).toBe('GET /api/student-portal/reenrollment/receipt.pdf')
+})
+
+test('S1 the download says it failed and keeps the button, and asks the PDF in Portuguese when the portal is in Portuguese', async ({ page }) => {
+  await page.addInitScript(() => window.localStorage.setItem('sipad.student.lang', 'pt-BR'))
+  await mockStudent(page, { '/api/student-portal/reenrollment': reenrollmentWithRecursado })
+  const urls: string[] = []
+  let fail = true
+  await page.route((url) => url.pathname.endsWith('/receipt.pdf'), async (route) => {
+    urls.push(route.request().url())
+    if (fail) await route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ detail: 'boom' }) })
+    else await route.fulfill(pdf)
+  })
+  await page.goto('/estudiante/rematricula')
+
+  const button = page.getByRole('button', { name: ptBR['receipt.download'] })
+  await expect(button).toBeVisible()
+  await button.click()
+  await expect(page.getByRole('alert').filter({ hasText: ptBR['dl.error'] })).toBeVisible()
+  await expect(button).toBeEnabled()
+  expect(new URL(urls[0]).searchParams.get('lang')).toBe('pt-BR')
+
+  fail = false
+  const download = page.waitForEvent('download')
+  await button.click()
+  await download
+  await expect(page.getByText(ptBR['receipt.downloaded'])).toBeVisible()
 })
 
 const WEEKDAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday']

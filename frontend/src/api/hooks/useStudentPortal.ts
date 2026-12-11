@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { STUDENT_TOKEN_KEY, studentApi } from '@/api/studentClient'
 import type { StudentDetail } from '@/lib/academicRecordsState'
@@ -6,7 +6,9 @@ import type { StudentHistoryPayload } from '@/lib/studentHistorySummary'
 import type { PendingDocuments } from '@/lib/migrationDocumentsState'
 import type { StudentIntensiveView } from '@/lib/intensiveCoursesState'
 import type { StudentScheduleView } from '@/lib/studentScheduleState'
-import type { Eligibility, GroupOption, PaymentSummary, ReenrollmentRequest, ReenrollmentWindow } from '@/lib/reenrollmentState'
+import type { SubjectChoice } from '@/lib/reenrollmentChoice'
+import { receiptFilename, type ReceiptDownloadRequest } from '@/lib/reenrollmentPlans'
+import type { Eligibility, GroupOption, PaymentSummary, ReenrollmentPlans, ReenrollmentQuote, ReenrollmentRequest, ReenrollmentWindow } from '@/lib/reenrollmentState'
 
 const key = ['student-portal'] as const
 
@@ -15,6 +17,8 @@ export type StudentProfile = StudentDetail['student'] & { must_change_password: 
 export interface StudentReenrollment {
   window: ReenrollmentWindow | null
   eligibility: Eligibility
+  /** The plans of the default choice (every offered subject); the quote answers for any other choice. */
+  plans?: ReenrollmentPlans
   main_groups: GroupOption[]
   groups_by_semester: Record<string, GroupOption[]>
   request: ReenrollmentRequest | null
@@ -98,20 +102,31 @@ export function useStudentReenrollment() {
 export function useSubmitReenrollment() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: async (payload: { main_group_id: number }) =>
+    mutationFn: async (payload: { main_group_id: number; regular?: string[]; recursado?: string[] }) =>
       (await studentApi.post<ReenrollmentRequest>('/reenrollment/request', payload)).data,
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: [...key, 'reenrollment'] }),
   })
 }
 
-/** Download the server PDF receipt of the student's own request (needs the student session, so not `downloadApiBlob`). */
-export async function downloadStudentReceipt(): Promise<void> {
-  const response = await studentApi.get('/reenrollment/receipt.pdf', { responseType: 'blob' })
+/** The plans and the amount missing for a subject choice (S7, S8, S9); keeps the last answer while the next one loads. */
+export function useReenrollmentQuote(choice: SubjectChoice, enabled: boolean) {
+  return useQuery({
+    queryKey: [...key, 'quote', choice.regular, choice.recursado],
+    queryFn: async () => (await studentApi.post<ReenrollmentQuote>('/reenrollment/quote', choice)).data,
+    enabled,
+    placeholderData: keepPreviousData,
+    retry: false,
+  })
+}
+
+/** Download the server PDF receipt (needs the student session, so not `downloadApiBlob`): the sent request or the current choice. */
+export async function downloadStudentReceipt(request: ReceiptDownloadRequest, term: string | undefined): Promise<void> {
+  const response = await studentApi.request({ method: request.method, url: request.url, data: request.data, params: request.params, responseType: 'blob' })
   const url = window.URL.createObjectURL(new Blob([response.data as BlobPart]))
   const link = document.createElement('a')
   link.href = url
   const disposition = response.headers['content-disposition'] as string | undefined
-  link.download = disposition?.match(/filename="?([^";]+)"?/i)?.[1] ?? 'comprobante_rematricula.pdf'
+  link.download = disposition?.match(/filename="?([^";]+)"?/i)?.[1] ?? receiptFilename(term)
   document.body.appendChild(link)
   link.click()
   link.remove()
@@ -119,7 +134,7 @@ export async function downloadStudentReceipt(): Promise<void> {
 }
 
 export function useDownloadReceipt() {
-  return useMutation({ mutationFn: downloadStudentReceipt })
+  return useMutation({ mutationFn: ({ request, term }: { request: ReceiptDownloadRequest; term: string | undefined }) => downloadStudentReceipt(request, term) })
 }
 
 export function useCancelReenrollment() {

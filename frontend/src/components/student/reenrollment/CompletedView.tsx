@@ -4,6 +4,8 @@ import { Link } from 'react-router-dom'
 import { Eyebrow, Sheet } from '@/components/student'
 import { useStudentT } from '@/i18n/student/useStudentLanguage'
 import type { GroupOption, ReenrollmentRequest } from '@/lib/reenrollmentState'
+import { defaultChoice } from '@/lib/reenrollmentChoice'
+import { ReceiptDownload } from './ReceiptDownload'
 import { completedView } from './reenrollment-view'
 
 /**
@@ -30,6 +32,7 @@ export function CompletedView({ request, mainGroups }: { request: ReenrollmentRe
         ))}
       </ul>
       <Link to="/estudiante/horario" className="rm-done-link"><CalendarDays aria-hidden="true" />{t('done.schedule')}</Link>
+      <ReceiptDownload sent choice={defaultChoice(request.snapshot)} term={request.term_code} />
     </Sheet>
   )
 }
