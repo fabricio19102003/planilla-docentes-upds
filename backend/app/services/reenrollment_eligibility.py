@@ -30,11 +30,12 @@ RECURSADO_FEE = 1200
 RECURSADO_CHARGED_MAX = 3
 CUOTAS = 5
 # Official I/2027 fees (5 cuotas): Fundador 825, Desafío 1320, sin beca 1650 Bs per cuota.
-SCHOLARSHIPS = (  # (category, label, average must exceed, fee per cuota)
-    ("fundador", "Beca Fundador", 64, 825),
-    ("desafio", "Beca Desafío", 61, 1320),
+# Fundador needs an average above 64; Desafío needs 61 or more (reenrollment-payment-plans S8).
+SCHOLARSHIPS = (  # (category, label, minimum average, the minimum itself counts, fee per cuota)
+    ("fundador", "Beca Fundador", 64, False, 825),
+    ("desafio", "Beca Desafío", 61, True, 1320),
 )
-NO_SCHOLARSHIP = ("sin_beca", "Sin beca", None, 1650)
+NO_SCHOLARSHIP = ("sin_beca", "Sin beca", None, True, 1650)
 
 
 def plan_for(db: Session, student: Student) -> CurriculumPlan:
@@ -77,14 +78,15 @@ def studied_semester(term_records: list[StudentSubjectRecord], semester_of: dict
     return max(per_semester, key=lambda s: (len(per_semester[s]), s)) if per_semester else None
 
 
-def _scholarship(records: list[StudentSubjectRecord], graded: list[StudentSubjectRecord]) -> dict[str, Any]:
+def scholarship_for(records: list[StudentSubjectRecord], graded: list[StudentSubjectRecord]) -> dict[str, Any]:
+    """The beca of a history (``records``) and the last graded term (``graded``); any ``reprobado`` record loses it."""
     never_failed = all(record.status != "reprobado" for record in records)
     average = graded_average(graded)
-    category, label, _, cuota = NO_SCHOLARSHIP
+    category, label, _, _, cuota = NO_SCHOLARSHIP
     if never_failed and average is not None:
         for option in SCHOLARSHIPS:
-            if average > option[2]:
-                category, label, _, cuota = option
+            if average > option[2] or (option[3] and average == option[2]):
+                category, label, _, _, cuota = option
                 break
     return {
         "category": category, "label": label, "average": average, "never_failed": never_failed,
@@ -170,7 +172,7 @@ def evaluate(db: Session, student: Student, window: Optional[ReenrollmentWindow]
         "recursado": recursado,
         "pending": pending,
         "blocked": blocked,
-        "scholarship": _scholarship(records, graded),
+        "scholarship": scholarship_for(records, graded),
         "recursado_fee": {
             "per_subject": RECURSADO_FEE, "subjects": len(recursado), "charged_subjects": charged,
             "total": charged * RECURSADO_FEE,

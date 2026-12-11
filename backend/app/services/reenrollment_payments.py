@@ -25,7 +25,7 @@ from app.services.payment_portal_report import ReportRow, normalize_document, re
 
 __all__ = [
     "normalize_document", "payment_status", "paid_summary", "period_of_term", "status_for_students", "last_import_at",
-    "window_config", "set_config", "import_report", "list_imports",
+    "window_config", "set_config", "import_report", "list_imports", "due_lines", "due_for_student",
 ]
 
 LOOKUP_CHUNK = 500
@@ -120,6 +120,40 @@ def paid_summary(period: Optional[Period], installments: Iterable[Any]) -> dict[
             "totals": {"monto_total": total, "monto_pagado": paid_total, "monto_pendiente": _money(total - paid_total)}}
 
 
+def due_lines(period: Optional[Period], installments: Iterable[Any]) -> tuple[bool, list[dict[str, Any]]]:
+    """What the student still owes to be enabled, from the report (the same notion as ``payment_status``).
+
+    Returns whether the report has live cuotas of the period, and the lines: the unpaid «Cuota 1» of each live
+    plantilla of the period (its first pending cuota when the plantilla has no cuota 1) and the overdue (VENCIDO,
+    never paid) cuotas of earlier periods, one line per plantilla and period, in the order of the reasons.
+    """
+    if period is None:
+        return False, []
+    cuotas = [c for c in installments if c.anio is not None and c.periodo is not None]
+    current = [c for c in cuotas if (c.anio, c.periodo) == period and _live(c)]
+    names: dict[str, str] = {}
+    for cuota in current:
+        names.setdefault(_key(cuota.plantilla), cuota.plantilla.strip())
+    lines: list[dict[str, Any]] = []
+    for key in sorted(names, key=lambda k: names[k].casefold()):
+        own = [c for c in current if _key(c.plantilla) == key]
+        if any(c.ever_paid and c.numero_cuota == 1 for c in own):
+            continue
+        pending = sorted((c for c in own if not c.ever_paid), key=lambda c: (c.numero_cuota, c.codigo_cuota))
+        first = next((c for c in pending if c.numero_cuota == 1), pending[0] if pending else None)
+        if first is not None:
+            lines.append({"label": names[key], "amount": _money(first.monto)})
+    overdue: dict[tuple[int, int, str], list[Any]] = {}
+    for cuota in cuotas:
+        if (cuota.anio, cuota.periodo) < period and cuota.estado_reportado == "VENCIDO" and not cuota.ever_paid:
+            overdue.setdefault((cuota.anio, cuota.periodo, cuota.plantilla.strip()), []).append(cuota)
+    for (year, number, plantilla), owed in sorted(
+            overdue.items(), key=lambda kv: (kv[0][0], kv[0][1], kv[0][2].casefold())):
+        lines.append({"label": OVERDUE.format(count=len(owed), plantilla=plantilla, year=year, number=number),
+                      "amount": _money(sum(c.monto for c in owed))})
+    return bool(current), lines
+
+
 def _window_period(window: Optional[ReenrollmentWindow]) -> Optional[Period]:
     if window is None or window.payment_year is None or window.payment_period is None:
         return None
@@ -130,12 +164,8 @@ def last_import_at(db: Session) -> Optional[datetime]:
     return db.query(func.max(PaymentPortalImport.imported_at)).scalar()
 
 
-def status_for_students(db: Session, window: Optional[ReenrollmentWindow],
-                        students: Iterable[Student]) -> dict[int, dict[str, Any]]:
-    """Student id -> payment status of the window, with the time of the last import."""
-    students = list(students)
-    imported_at = last_import_at(db)
-    period = _window_period(window)
+def _installments_by_document(db: Session, period: Optional[Period], imported_at: Optional[datetime],
+                             students: list[Student]) -> dict[str, list[PaymentPortalInstallment]]:
     by_document: dict[str, list[PaymentPortalInstallment]] = {}
     if period is not None and imported_at is not None and students:
         documents = sorted({normalize_document(s.document_number) for s in students})
@@ -144,6 +174,16 @@ def status_for_students(db: Session, window: Optional[ReenrollmentWindow],
                 PaymentPortalInstallment.documento_normalizado.in_(documents[start:start + LOOKUP_CHUNK])
             ):
                 by_document.setdefault(cuota.documento_normalizado, []).append(cuota)
+    return by_document
+
+
+def status_for_students(db: Session, window: Optional[ReenrollmentWindow],
+                        students: Iterable[Student]) -> dict[int, dict[str, Any]]:
+    """Student id -> payment status of the window, with the time of the last import."""
+    students = list(students)
+    imported_at = last_import_at(db)
+    period = _window_period(window)
+    by_document = _installments_by_document(db, period, imported_at, students)
 
     def status(student: Student) -> dict[str, Any]:
         if period is not None and imported_at is None:
@@ -155,6 +195,13 @@ def status_for_students(db: Session, window: Optional[ReenrollmentWindow],
 
     return {student.id: {**status(student), "paid": paid(student), "last_import_at": imported_at}
             for student in students}
+
+
+def due_for_student(db: Session, window: Optional[ReenrollmentWindow], student: Student) -> tuple[bool, list[dict[str, Any]]]:
+    """``due_lines`` of the student's cuotas in the last import (no cuotas without a period or an import)."""
+    period = _window_period(window)
+    by_document = _installments_by_document(db, period, last_import_at(db), [student])
+    return due_lines(period, by_document.get(normalize_document(student.document_number), []))
 
 
 # ── Window configuration ─────────────────────────────────────────────────────

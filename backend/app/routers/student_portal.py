@@ -81,8 +81,15 @@ class RequestItem(BaseModel):
     group_id: Optional[int] = None
 
 
-class ReenrollmentSubmission(BaseModel):
-    """The student only chooses the main group; ``items`` is accepted for old clients and ignored (Registro schedules)."""
+class SubjectChoice(BaseModel):
+    """The regular and recursado subject codes the student takes; an absent list means every one offered."""
+    regular: Optional[list[str]] = Field(default=None, max_length=60)
+    recursado: Optional[list[str]] = Field(default=None, max_length=60)
+
+
+class ReenrollmentSubmission(SubjectChoice):
+    """The student chooses the main group and optionally the subjects; ``items`` is accepted for old clients and
+    ignored (Registro schedules)."""
     main_group_id: int
     items: list[RequestItem] = Field(default_factory=list, max_length=30)
 
@@ -93,12 +100,20 @@ def reenrollment_view(request: Request, db: Session = Depends(get_db),
     return _localized(request, reenrollment.student_view(db, account))
 
 
+@router.post("/reenrollment/quote")
+def quote_reenrollment(payload: SubjectChoice, request: Request, db: Session = Depends(get_db),
+                       account: StudentAccount = Depends(require_student)):
+    """Plans and amount due of a subject choice; nothing is stored and the student need not be al día yet."""
+    return _localized(request, reenrollment.quote(db, account, payload.regular, payload.recursado))
+
+
 @router.post("/reenrollment/request")
 def submit_reenrollment(
     payload: ReenrollmentSubmission, request: Request, db: Session = Depends(get_db),
     account: StudentAccount = Depends(require_student),
 ):
-    submitted = reenrollment.submit(db, account, payload.main_group_id)
+    submitted = reenrollment.submit(
+        db, account, payload.main_group_id, regular=payload.regular, recursado=payload.recursado)
     log_activity(
         db, action="submit_reenrollment_request", category="reenrollment",
         description=f"Envió su solicitud de rematrícula para {submitted.window.term_code}",

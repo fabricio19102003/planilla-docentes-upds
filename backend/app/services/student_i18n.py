@@ -14,7 +14,7 @@ from fastapi import HTTPException, Request
 
 from app.services import (
     intensive_courses, migration_documents, migration_submissions, reenrollment, reenrollment_payments,
-    student_accounts, student_schedule,
+    reenrollment_plans, student_accounts, student_schedule,
 )
 from app.services.reenrollment_clashes import WEEKDAYS_ES
 
@@ -55,6 +55,13 @@ _PAIRS: list[tuple[str, str]] = [
     (reenrollment.NO_REQUEST_YET, "Você ainda não enviou sua solicitação de rematrícula"),
     (reenrollment.GROUP_FULL, "A turma {code} não tem mais vagas"),
     (reenrollment.GROUP_NOT_READY, "A turma {code} ainda não está habilitada para a rematrícula"),
+    (reenrollment.REQUEST_LOCKED,
+     "Sua solicitação está em revisão pelo Registro: você não pode alterar a turma nem as disciplinas. "
+     "Se precisar alterá-la, cancele-a e envie uma nova."),
+    (reenrollment.SUBJECT_NOT_OFFERED, "A disciplina {code} não está entre as que você pode escolher"),
+    (reenrollment.CHOICE_EMPTY, "Escolha pelo menos uma disciplina regular ou a refazer"),
+    (reenrollment_plans.DUE_SEMESTER, "Parcela 1 do plano {plan}"),
+    (reenrollment_plans.DUE_REPROBADAS, "Parcela 1 de disciplinas reprovadas"),
     (reenrollment.OBSERVATION_LABELS["documentos_migracion"], "Documentos migratórios"),
     (reenrollment.OBSERVATION_LABELS["pago_pendiente"], "Pagamento pendente"),
     (reenrollment.OBSERVATION_LABELS["otro"], "Outro"),

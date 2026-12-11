@@ -149,20 +149,22 @@ def test_assigning_a_group_with_a_clash_answers_422_with_the_clash_and_stores_no
     assert [i.group_id for i in db_session.query(ReenrollmentRequest).one().items] == [None]
 
 
-def test_a_new_main_group_that_clashes_sends_the_assigned_subject_back_to_registro(client, db_session, world):
-    # The first main group has no Monday class, so Registro can give LIN 0130 its Monday group; moving to N-01 clashes,
-    # and the student cannot fix that themselves: the subject goes back to «Por asignar» instead of a refusal.
+def test_a_main_group_schedule_that_now_clashes_sends_the_assigned_subject_back_to_registro(client, db_session, world):
+    # The main group has no Monday class, so Registro can give LIN 0130 its Monday group; when the main group later
+    # publishes a clashing Monday class the student cannot fix that, so the subject goes back to «Por asignar»
+    # instead of a refusal. The group itself cannot be changed while the request is in review (S6).
     alternative = _group(db_session, 3, "M-02")
     _ready(db_session, alternative)
     _add_block(db_session, alternative, "FUN 0300", "Fisiología", "tuesday", T(14, 0), T(16, 0))
     request_id = _submit(client, world, alternative).json()["id"]
     assert _assign_recursado(client, request_id, world["recursado"]).status_code == 200
+    _add_block(db_session, alternative, "FUN 0310", "Fisiología II", "monday", T(9, 0), T(11, 0))
 
-    moved = _submit(client, world)
+    resent = _submit(client, world, alternative)
 
-    assert moved.status_code == 200, moved.text
+    assert resent.status_code == 200, resent.text
     body = client.get(f"{PORTAL}/reenrollment", headers=_as(world["token"])).json()["request"]
-    assert body["main_group"]["code"] == "N-01"
+    assert body["main_group"]["code"] == "M-02"
     assert [item["group"] for item in body["items"] if item["subject_code"] == "LIN 0130"] == [None]
     assert body["unscheduled_count"] >= 1
 
