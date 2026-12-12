@@ -20,7 +20,7 @@ export function CourseBlocksEditor({ blocks, onChange }: { blocks: BlockForm[]; 
   const update = (rowKey: string, patch: Partial<BlockForm>) => onChange(blocks.map((row) => (row.key === rowKey ? { ...row, ...patch } : row)))
 
   return (
-    <fieldset className="space-y-3">
+    <fieldset className="min-w-0 space-y-3">
       <legend className="text-sm font-medium text-foreground">Horario semanal</legend>
       {blocks.length === 0 && (
         <p className="text-sm text-muted-foreground">Sin bloques todavía. Sin fechas ni horario el curso se muestra como «Fechas por definir».</p>
@@ -31,9 +31,9 @@ export function CourseBlocksEditor({ blocks, onChange }: { blocks: BlockForm[]; 
           const problem = problems[index]
           return (
             <li key={row.key} className="space-y-2 rounded-lg border p-3" aria-label={`Bloque ${number}`}>
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-[1.2fr_1fr_1fr_1.6fr_auto] sm:items-end">
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-[minmax(9rem,1.2fr)_minmax(6.5rem,1fr)_minmax(6.5rem,1fr)_minmax(9rem,1.6fr)_auto] sm:items-end">
                 <div className="col-span-2 sm:col-span-1">
-                  <Label htmlFor={`block-day-${row.key}`}>Día del bloque {number}</Label>
+                  <Label htmlFor={`block-day-${row.key}`}>Día<span className="sr-only"> del bloque {number}</span></Label>
                   <Select value={row.weekday || null} items={WEEKDAYS} onValueChange={(value) => update(row.key, { weekday: value ?? '' })}>
                     <SelectTrigger id={`block-day-${row.key}`}><SelectValue placeholder="Elegí el día" /></SelectTrigger>
                     <SelectPopup>
@@ -42,15 +42,15 @@ export function CourseBlocksEditor({ blocks, onChange }: { blocks: BlockForm[]; 
                   </Select>
                 </div>
                 <div>
-                  <Label htmlFor={`block-start-${row.key}`}>Inicio del bloque {number}</Label>
+                  <Label htmlFor={`block-start-${row.key}`}>Inicio<span className="sr-only"> del bloque {number}</span></Label>
                   <Input id={`block-start-${row.key}`} type="time" value={row.start_time} onChange={(event) => update(row.key, { start_time: event.target.value })} />
                 </div>
                 <div>
-                  <Label htmlFor={`block-end-${row.key}`}>Fin del bloque {number}</Label>
+                  <Label htmlFor={`block-end-${row.key}`}>Fin<span className="sr-only"> del bloque {number}</span></Label>
                   <Input id={`block-end-${row.key}`} type="time" value={row.end_time} onChange={(event) => update(row.key, { end_time: event.target.value })} />
                 </div>
                 <div className="col-span-2 sm:col-span-1">
-                  <Label htmlFor={`block-room-${row.key}`}>Aula del bloque {number}</Label>
+                  <Label htmlFor={`block-room-${row.key}`}>Aula<span className="sr-only"> del bloque {number}</span></Label>
                   <Select value={row.classroom_id || NO_CLASSROOM} items={classroomItems}
                     onValueChange={(value) => update(row.key, { classroom_id: !value || value === NO_CLASSROOM ? '' : value })}>
                     <SelectTrigger id={`block-room-${row.key}`}><SelectValue /></SelectTrigger>

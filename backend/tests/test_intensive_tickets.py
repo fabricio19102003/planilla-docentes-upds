@@ -151,6 +151,9 @@ def test_a_course_without_class_data_has_empty_defaults(client, configured):
     ({**CLASSES, "blocks": [{"weekday": 1, "start_time": "08:00", "end_time": "10:00"},
                             {"weekday": 1, "start_time": "08:00", "end_time": "10:00"}]},
      "Los bloques del lunes se superponen: 08:00-10:00 y 08:00-10:00"),
+    ({**CLASSES, "blocks": [{"weekday": 6, "start_time": "08:00", "end_time": "10:00"},
+                            {"weekday": 6, "start_time": "08:00", "end_time": "10:00"}]},
+     "Los bloques del sábado se superponen: 08:00-10:00 y 08:00-10:00"),
     ({"min_enrolled": 0}, None),
     ({"payment_plantilla": "x" * 81}, None),
 ])
@@ -615,6 +618,20 @@ def test_realizar_works_on_a_closed_paid_course_and_records_who_and_when(client,
     again = _complete(client, ticket["id"])
     assert (again.status_code, again.json()["detail"]) == (409, "La inscripción ya está en ese estado")
     assert client.get(PORTAL, headers=_as(token)).json()["enrollments"][0]["enrollment"]["status"] == "realizada"
+
+
+def test_a_trimmed_case_insensitive_plantilla_marks_the_enrollment_paid_and_realizar_works(client, world):
+    course = _course(client, payment_plantilla="Curso Invierno Anatomía")
+    token = _student_token(client, world["failing"], paid=False)
+    _enroll(client, token, course)
+    _close(client, course)
+    _pay(client, "IC-FAIL", plantilla="  curso invierno ANATOMÍA ")
+    ticket = _ticket(client, course, "IC-FAIL")
+
+    assert ticket["payment"]["status"] == "pagado"
+    done = _complete(client, ticket["id"])
+    assert done.status_code == 200, done.text
+    assert done.json()["status"] == "realizada"
 
 
 def test_observing_and_reopening_a_ticket(client, db_session, world):

@@ -1156,7 +1156,7 @@ test('Inicio still loads when the intensive courses cannot be read', async ({ pa
 test('Horario: an intensive block carries the season tag and «Aula por asignar»; one whose classes ended is hidden', async ({ page }) => {
   const block = (over: Record<string, unknown>) => scheduleEntry('monday', {
     source: 'intensivo', subject_code: 'MED 330', subject_name: 'Bioquímica intensiva', group_code: '', classroom: null, teacher_name: null,
-    term_code: 'VER/2099', classes_start_on: '2000-01-03', classes_end_on: '2099-02-20', ...over,
+    term_code: 'VER/2099', effective_from: '2000-01-03', effective_to: '2099-02-20', ...over,
   })
   await mockStudent(page, {
     '/api/student-portal/schedule': {
@@ -1165,7 +1165,7 @@ test('Horario: an intensive block carries the season tag and «Aula por asignar�
         scheduleEntry('monday'),
         block({}),
         block({ weekday: 'wednesday', subject_name: 'Fisiología invierno', term_code: 'INV/2099' }),
-        block({ subject_name: 'Curso viejo', classes_end_on: '2000-02-01' }),
+        block({ subject_name: 'Curso viejo', effective_to: '2000-02-01' }),
       ],
     },
   })

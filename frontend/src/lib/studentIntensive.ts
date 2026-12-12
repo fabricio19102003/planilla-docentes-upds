@@ -126,9 +126,8 @@ export function weeklySchedule(blocks: CourseBlock[] | undefined, t: Translate =
 
 export type RawScheduleEntry = Omit<ScheduleEntry, 'classroom'> & {
   classroom: ScheduleEntry['classroom'] | null
-  /** Class dates of an intensive block, when the API sends them. */
-  classes_start_on?: string | null
-  classes_end_on?: string | null
+  /** Last class day of an intensive block; published-schedule entries have none. */
+  effective_to?: string | null
 }
 export interface RawScheduleView extends Omit<StudentScheduleView, 'entries'> { entries: RawScheduleEntry[] }
 
@@ -139,8 +138,9 @@ export function isIntensiveEntry(entry: { source: string }): boolean {
 const NO_CLASSROOM = { code: '', name: '' }
 
 /**
- * The schedule the components draw: a block without aula gets an empty classroom, an intensive block whose classes already
- * ended disappears, and one whose classes have not started yet waits in «Próximo» (is_upcoming) until its first day.
+ * The schedule the components draw: a block without aula gets an empty classroom, an intensive block whose last class day
+ * (effective_to) already passed disappears, and one the API flags is_upcoming, or whose first day (effective_from) is still
+ * ahead, waits in «Próximo».
  */
 export function normalizeSchedule(view: RawScheduleView, today: string): StudentScheduleView {
   const entries: ScheduleEntry[] = []
@@ -150,12 +150,8 @@ export function normalizeSchedule(view: RawScheduleView, today: string): Student
       entries.push(entry)
       continue
     }
-    if (raw.classes_end_on && raw.classes_end_on < today) continue
-    if (raw.classes_start_on && raw.classes_start_on > today) {
-      entries.push({ ...entry, is_upcoming: true, effective_from: raw.classes_start_on })
-      continue
-    }
-    entries.push(entry)
+    if (raw.effective_to && raw.effective_to < today) continue
+    entries.push(entry.is_upcoming || entry.effective_from <= today ? entry : { ...entry, is_upcoming: true })
   }
   return { ...view, entries }
 }
