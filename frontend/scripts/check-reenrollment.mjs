@@ -216,6 +216,15 @@ test('the export path carries the inbox filters but no paging', () => {
   assert.match(exportPath(4, { status: '', semester: '', search: '', foreign: 'national', page: 9 }), /foreign=false/)
 })
 
+test('S1 the group filter is sent as group_id to the inbox and the export, and only when a group is chosen', () => {
+  const base = { status: '', semester: '', search: '', foreign: 'all', page: 1 }
+  assert.equal('group_id' in inboxQueryParams(base), false)
+  assert.equal('group_id' in inboxQueryParams({ ...base, group: '' }), false)
+  assert.equal(inboxQueryParams({ ...base, group: '12' }).group_id, 12)
+  assert.equal(exportPath(4, { ...base, status: 'anulada', group: '12' }),
+    '/admin/reenrollment/requests/export.xlsx?window_id=4&status=anulada&group_id=12')
+})
+
 test('the admin sheet and the student page download the server PDF receipt and the inbox exports to Excel', () => {
   const root = resolve(import.meta.dirname, '..')
   const read = (path) => readFileSync(resolve(root, path), 'utf8')
@@ -227,7 +236,7 @@ test('the admin sheet and the student page download the server PDF receipt and t
   const student = read('src/api/hooks/useStudentPortal.ts')
   assert.match(student, /studentApi\.request\([^)]*responseType: 'blob'/s)
   assert.match(read('src/lib/reenrollmentPlans.ts'), /'\/reenrollment\/receipt\.pdf'/)
-  assert.match(read('src/lib/reenrollmentPlans.ts'), /'\/reenrollment\/quote\/receipt\.pdf'/)
+  assert.doesNotMatch(read('src/lib/reenrollmentPlans.ts'), /\/reenrollment\/quote\/receipt\.pdf/)
   assert.match(read('src/components/student/reenrollment/ReceiptDownload.tsx'), /receiptDownloadRequest\(/)
   assert.ok(read('src/i18n/student/es.ts').includes('"receipt.download": "Descargar comprobante"'))
   const page = read('src/pages/ReenrollmentPage.tsx')

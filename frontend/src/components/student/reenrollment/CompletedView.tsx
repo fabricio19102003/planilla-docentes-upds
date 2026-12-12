@@ -1,38 +1,120 @@
-import { CalendarClock, CalendarDays } from 'lucide-react'
+import { CalendarClock, CalendarDays, CircleAlert, CircleCheck, CircleCheckBig, CircleHelp, ExternalLink, QrCode, Wallet } from 'lucide-react'
 import { Link } from 'react-router-dom'
 
 import { Eyebrow, Sheet } from '@/components/student'
 import { useStudentT } from '@/i18n/student/useStudentLanguage'
-import type { GroupOption, ReenrollmentRequest } from '@/lib/reenrollmentState'
-import { defaultChoice } from '@/lib/reenrollmentChoice'
+import { canDownloadReceipt } from '@/lib/reenrollmentPlans'
+import type { GroupOption, PaymentSummary } from '@/lib/reenrollmentState'
+import type { StudentReenrollmentRequest } from '@/lib/studentReenrollmentTypes'
+import '@/styles/student/gates.css'
 import { ReceiptDownload } from './ReceiptDownload'
-import { completedView } from './reenrollment-view'
+import { completedPayment, completedView } from './reenrollment-view'
+
+const PAYMENT_ICON = { ok: CircleCheck, bad: CircleAlert, neutral: CircleHelp } as const
+
+interface CompletedViewProps {
+  request: StudentReenrollmentRequest
+  mainGroups: GroupOption[]
+  payment?: PaymentSummary
+}
 
 /**
- * The final view of a completed request: the group, every subject with its group and schedule (or «Horario por asignar»)
- * and the way to the schedule. No group picker, payment call or total: there is nothing left to choose or pay here.
+ * The final view of a completed request: a «Rematrícula realizada» hero (term, semester, main group and shift, date, Registro),
+ * every subject by kind with its group and schedule (or «Grupo por asignar»), the plans with their cuotas, the payment status
+ * with the link to pagos.upds.edu.bo, the way to the schedule and the official receipt. No group picker or total: there is
+ * nothing left to choose here.
  */
-export function CompletedView({ request, mainGroups }: { request: ReenrollmentRequest; mainGroups: GroupOption[] }) {
+export function CompletedView({ request, mainGroups, payment }: CompletedViewProps) {
   const t = useStudentT()
   const view = completedView(request, mainGroups, t)
+  const pay = completedPayment(payment, t)
+  const PayIcon = PAYMENT_ICON[pay.tone]
   return (
-    <Sheet depth={2} padding="md" className="rm-done">
-      <Eyebrow>{t('done.eyebrow')}</Eyebrow>
-      <h2 className="rm-done-group">{t('done.group', { group: view.group })}</h2>
-      <h3 className="rm-done-sub">{t('done.subjects')}</h3>
-      <ul className="rm-done-list">
-        {view.subjects.map((subject) => (
-          <li key={`${subject.kind}-${subject.code ?? subject.name}`} className="rm-done-item">
-            <div className="rm-done-id">
-              <b>{subject.name}</b>
-              <span>{[subject.code, t(`done.kind.${subject.kind}`), subject.group ?? t('done.unassigned')].filter(Boolean).join(' · ')}</span>
+    <section className="rm-done" aria-labelledby="rm-done-title">
+      <Sheet depth={3} padding="none" className="rm-done-hero">
+        <span aria-hidden="true" className="rm-done-seal"><CircleCheckBig /></span>
+        <div className="rm-done-intro">
+          <Eyebrow>{view.hero.termLabel}</Eyebrow>
+          <h2 id="rm-done-title" className="rm-done-title">{view.hero.title}</h2>
+          <p className="rm-done-lead">{view.hero.lead}</p>
+        </div>
+        <dl className="rm-done-facts">
+          {view.hero.facts.map((fact) => (
+            <div key={fact.key} className="rm-done-fact" data-fact={fact.key}>
+              <dt>{fact.label}</dt>
+              <dd>{fact.value}</dd>
             </div>
-            <p className="rm-done-sched"><CalendarClock aria-hidden="true" />{subject.schedule.join(' · ')}</p>
-          </li>
+          ))}
+        </dl>
+      </Sheet>
+
+      <Sheet depth={2} padding="md" className="rm-done-card">
+        <h3 className="rm-done-sub">{t('done.subjects')}</h3>
+        {view.sections.map((section) => (
+          <section key={section.kind} className="rm-done-section" data-kind={section.kind} aria-label={section.title}>
+            <h4 className="rm-done-kind">{section.title}<span>{section.subjects.length}</span></h4>
+            <ul className="rm-done-list">
+              {section.subjects.map((subject) => (
+                <li key={`${subject.kind}-${subject.code ?? subject.name}`} className="rm-done-item">
+                  <div className="rm-done-id">
+                    <b>{subject.name}</b>
+                    <span>{[subject.code, subject.group ?? t('done.unassigned')].filter(Boolean).join(' · ')}</span>
+                  </div>
+                  <p className="rm-done-sched"><CalendarClock aria-hidden="true" />{subject.schedule.join(' · ')}</p>
+                </li>
+              ))}
+            </ul>
+          </section>
         ))}
-      </ul>
-      <Link to="/estudiante/horario" className="rm-done-link"><CalendarDays aria-hidden="true" />{t('done.schedule')}</Link>
-      <ReceiptDownload sent choice={defaultChoice(request.snapshot)} term={request.term_code} />
-    </Sheet>
+        <Link to="/estudiante/horario" className="rm-done-link"><CalendarDays aria-hidden="true" />{t('done.schedule')}</Link>
+      </Sheet>
+
+      <div className="rm-done-cols">
+        <Sheet depth={2} padding="md" className="rm-done-card" as="section">
+          <h3 className="rm-done-sub">{t('done.plans')}</h3>
+          {view.plans.length === 0 && <p className="rm-note">{t('done.plansNone')}</p>}
+          {view.plans.length > 0 && (
+            <>
+              <ul className="rm-done-plans" aria-label={t('done.plans')}>
+                {view.plans.map((line) => (
+                  <li key={line.key}>
+                    <span>{line.label}</span>
+                    <b>{line.formula}</b>
+                  </li>
+                ))}
+              </ul>
+              <p className="rm-done-total"><span>{t('receipt.total')}</span><b>{view.planTotal}</b></p>
+            </>
+          )}
+        </Sheet>
+
+        <Sheet depth={2} padding="md" className="rm-done-card rm-done-pay" as="section">
+          <h3 className="rm-done-sub">{t('done.payment')}</h3>
+          <p className="rm-done-paystate" data-tone={pay.tone} role="status">
+            <PayIcon aria-hidden="true" />{pay.title}
+          </p>
+          {pay.reasons.length > 0 && (
+            <ul className="gt-pay-reasons" aria-label={t('paycard.reasons')}>
+              {pay.reasons.map((reason) => <li key={reason}>{reason}</li>)}
+            </ul>
+          )}
+          <p className="rm-done-paynote"><Wallet aria-hidden="true" />{pay.note}</p>
+          <a className="rm-done-paylink" href={pay.url} target="_blank" rel="noopener noreferrer">
+            {t('paycard.goPay')}<ExternalLink aria-hidden="true" />
+            <span className="gt-sr">{t('paycard.newTab')}</span>
+          </a>
+        </Sheet>
+      </div>
+
+      {canDownloadReceipt(request) && (
+        <Sheet depth={2} padding="md" className="rm-done-card rm-done-receipt" as="section">
+          <div className="rm-done-receipt-text">
+            <h3 className="rm-done-sub"><QrCode aria-hidden="true" />{t('done.receipt.title')}</h3>
+            <p>{t('done.receipt.desc')}</p>
+          </div>
+          <ReceiptDownload term={request.term_code} />
+        </Sheet>
+      )}
+    </section>
   )
 }

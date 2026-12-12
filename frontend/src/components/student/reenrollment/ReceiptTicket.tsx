@@ -1,5 +1,3 @@
-import type { ReactNode } from 'react'
-
 import { useStudentT } from '@/i18n/student/useStudentLanguage'
 import type { StudentReceipt } from '@/lib/studentReceipt'
 
@@ -8,9 +6,10 @@ const Separator = () => <div aria-hidden="true" className="rm-ticket-sep" />
 
 /**
  * The comprobante informativo drawn as a receipt: narrow ticket with the UPDS/SIPAD header and period, the student, the subjects
- * chosen, the plan lines (cuota × cuotas = total), the total and the footer. The download button sits under the paper.
+ * chosen, the plan lines (cuota × cuotas = total), the total and the footer. Informative only: the official PDF comes with the
+ * completed request.
  */
-export function ReceiptTicket({ receipt, action }: { receipt: StudentReceipt; action: ReactNode }) {
+export function ReceiptTicket({ receipt }: { receipt: StudentReceipt }) {
   const t = useStudentT()
   return (
     <div className="rm-ticket-wrap">
@@ -71,7 +70,6 @@ export function ReceiptTicket({ receipt, action }: { receipt: StudentReceipt; ac
           {receipt.footer.map((line) => <p key={line}>{line}</p>)}
         </footer>
       </article>
-      {action}
     </div>
   )
 }

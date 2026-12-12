@@ -8,7 +8,8 @@ import type { StudentIntensiveView } from '@/lib/intensiveCoursesState'
 import type { StudentScheduleView } from '@/lib/studentScheduleState'
 import type { SubjectChoice } from '@/lib/reenrollmentChoice'
 import { receiptFilename, type ReceiptDownloadRequest } from '@/lib/reenrollmentPlans'
-import type { Eligibility, GroupOption, PaymentSummary, ReenrollmentPlans, ReenrollmentQuote, ReenrollmentRequest, ReenrollmentWindow } from '@/lib/reenrollmentState'
+import type { GroupOption, PaymentSummary, ReenrollmentPlans, ReenrollmentQuote, ReenrollmentRequest, ReenrollmentWindow } from '@/lib/reenrollmentState'
+import type { StudentEligibility, StudentReenrollmentRequest } from '@/lib/studentReenrollmentTypes'
 
 const key = ['student-portal'] as const
 
@@ -16,12 +17,12 @@ interface Session { access_token: string; must_change_password: boolean }
 export type StudentProfile = StudentDetail['student'] & { must_change_password: boolean }
 export interface StudentReenrollment {
   window: ReenrollmentWindow | null
-  eligibility: Eligibility
+  eligibility: StudentEligibility
   /** The plans of the default choice (every offered subject); the quote answers for any other choice. */
   plans?: ReenrollmentPlans
   main_groups: GroupOption[]
   groups_by_semester: Record<string, GroupOption[]>
-  request: ReenrollmentRequest | null
+  request: StudentReenrollmentRequest | null
   payment: PaymentSummary
   /** Besides payment: a foreign student needs a cleared migration status before sending. */
   gates: { is_foreign: boolean; migration_regularizado: boolean | null }
@@ -119,9 +120,9 @@ export function useReenrollmentQuote(choice: SubjectChoice, enabled: boolean) {
   })
 }
 
-/** Download the server PDF receipt (needs the student session, so not `downloadApiBlob`): the sent request or the current choice. */
+/** Download the official PDF receipt of the completed request (needs the student session, so not `downloadApiBlob`). */
 export async function downloadStudentReceipt(request: ReceiptDownloadRequest, term: string | undefined): Promise<void> {
-  const response = await studentApi.request({ method: request.method, url: request.url, data: request.data, params: request.params, responseType: 'blob' })
+  const response = await studentApi.request({ method: request.method, url: request.url, params: request.params, responseType: 'blob' })
   const url = window.URL.createObjectURL(new Blob([response.data as BlobPart]))
   const link = document.createElement('a')
   link.href = url
