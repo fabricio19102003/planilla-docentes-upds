@@ -2,15 +2,16 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { api } from '@/api/client'
 import {
-  courseQueryParams,
-  type AdminIntensiveCourse,
-  type AdminIntensiveCourseDetail,
-  type CourseCreatePayload,
-  type CourseFilters,
-  type CourseUpdatePayload,
-  type IntensiveSettings,
-  type SettingsPayload,
-} from '@/lib/intensiveCoursesState'
+  closeBody,
+  staffCourseQueryParams,
+  type CloseDecision,
+  type StaffCourse,
+  type StaffCourseCreatePayload,
+  type StaffCourseDetail,
+  type StaffCourseFilters,
+  type StaffCourseUpdatePayload,
+} from '@/lib/intensiveCourses'
+import type { IntensiveSettings, SettingsPayload } from '@/lib/intensiveCoursesState'
 
 const root = '/admin/intensive-courses'
 const key = ['intensive-courses'] as const
@@ -35,17 +36,17 @@ export function useSaveIntensiveSettings() {
   })
 }
 
-export function useIntensiveCourses(filters: CourseFilters) {
+export function useIntensiveCourses(filters: StaffCourseFilters) {
   return useQuery({
     queryKey: [...key, 'list', filters],
-    queryFn: async () => (await api.get<AdminIntensiveCourse[]>(root, { params: courseQueryParams(filters) })).data,
+    queryFn: async () => (await api.get<StaffCourse[]>(root, { params: staffCourseQueryParams(filters) })).data,
   })
 }
 
 export function useIntensiveCourse(courseId: number | null) {
   return useQuery({
     queryKey: [...key, 'detail', courseId],
-    queryFn: async () => (await api.get<AdminIntensiveCourseDetail>(`${root}/${courseId}`)).data,
+    queryFn: async () => (await api.get<StaffCourseDetail>(`${root}/${courseId}`)).data,
     enabled: courseId !== null,
   })
 }
@@ -53,10 +54,10 @@ export function useIntensiveCourse(courseId: number | null) {
 export function useSaveIntensiveCourse() {
   const invalidate = useInvalidate()
   return useMutation({
-    mutationFn: async (input: { id: number; payload: CourseUpdatePayload } | { id?: undefined; payload: CourseCreatePayload }) =>
+    mutationFn: async (input: { id: number; payload: StaffCourseUpdatePayload } | { id?: undefined; payload: StaffCourseCreatePayload }) =>
       input.id === undefined
-        ? (await api.post<AdminIntensiveCourseDetail>(root, input.payload)).data
-        : (await api.put<AdminIntensiveCourseDetail>(`${root}/${input.id}`, input.payload)).data,
+        ? (await api.post<StaffCourseDetail>(root, input.payload)).data
+        : (await api.put<StaffCourseDetail>(`${root}/${input.id}`, input.payload)).data,
     onSuccess: invalidate,
   })
 }
@@ -64,7 +65,8 @@ export function useSaveIntensiveCourse() {
 export function useCloseIntensiveCourse() {
   const invalidate = useInvalidate()
   return useMutation({
-    mutationFn: async (courseId: number) => (await api.post<AdminIntensiveCourseDetail>(`${root}/${courseId}/close`)).data,
+    mutationFn: async ({ course, decision }: { course: Pick<StaffCourse, 'id' | 'below_minimum'>; decision: CloseDecision | '' }) =>
+      (await api.post<StaffCourseDetail>(`${root}/${course.id}/close`, closeBody(course, decision))).data,
     onSuccess: invalidate,
   })
 }

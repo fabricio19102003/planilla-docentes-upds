@@ -5,6 +5,7 @@ import { useIntensiveCourses, useIntensiveSettings } from '@/api/hooks/useIntens
 import { CourseDialog, type CourseDialogTarget } from '@/components/intensive/CourseDialog'
 import { CourseSheet } from '@/components/intensive/CourseSheet'
 import { SettingsCard } from '@/components/intensive/SettingsCard'
+import { TicketsPanel } from '@/components/intensive/TicketsPanel'
 import { EmptyState } from '@/components/shared/EmptyState'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { TableCard } from '@/components/shared/TableCard'
@@ -15,14 +16,10 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { formatShortDateInBolivia, getTodayInBolivia } from '@/lib/boliviaDates'
-import {
-  courseStatus,
-  priceLabel,
-  seatsLabel,
-  type CourseFilters,
-  type CourseStatusValue,
-} from '@/lib/intensiveCoursesState'
+import { minEnrollmentLabel, minEnrollmentNotice, staffCourseStatus, type StaffCourseFilters, type StaffCourseStatus } from '@/lib/intensiveCourses'
+import { priceLabel, seatsLabel } from '@/lib/intensiveCoursesState'
 import { apiErrorMessage } from '@/lib/userCredentials'
 
 const ALL = 'all'
@@ -30,11 +27,12 @@ const STATUS_ITEMS = [
   { value: ALL, label: 'Todos' },
   { value: 'open', label: 'Abiertos' },
   { value: 'closed', label: 'Cerrados' },
+  { value: 'cancelled', label: 'Cancelados' },
 ]
 
 export function IntensiveCoursesPage() {
   const settings = useIntensiveSettings()
-  const [filters, setFilters] = useState<CourseFilters>({ term_code: '', status: '' })
+  const [filters, setFilters] = useState<StaffCourseFilters>({ term_code: '', status: '' })
   const courses = useIntensiveCourses(filters)
   const [dialog, setDialog] = useState<CourseDialogTarget | null>(null)
   const [openCourse, setOpenCourse] = useState<number | null>(null)
@@ -56,64 +54,78 @@ export function IntensiveCoursesPage() {
       {settings.data && !configured && (
         <Alert variant="warning"><AlertTitle>Configurá los montos de cursos intensivos para poder abrir un curso.</AlertTitle></Alert>
       )}
-      <SettingsCard />
+      <Tabs defaultValue="courses">
+        <TabsList>
+          <TabsTrigger value="courses">Cursos</TabsTrigger>
+          <TabsTrigger value="tickets">Solicitudes</TabsTrigger>
+        </TabsList>
+        <TabsContent value="courses" className="space-y-5 pt-4">
+        <SettingsCard />
 
-      <div className="grid gap-3 rounded-lg border p-4 sm:grid-cols-2" role="search">
-        <div>
-          <Label htmlFor="course-filter-term">Período</Label>
-          <Input id="course-filter-term" value={filters.term_code} placeholder="VER/2027"
-            onChange={(event) => setFilters((current) => ({ ...current, term_code: event.target.value.toUpperCase() }))} />
+        <div className="grid gap-3 rounded-lg border p-4 sm:grid-cols-2" role="search">
+          <div>
+            <Label htmlFor="course-filter-term">Período</Label>
+            <Input id="course-filter-term" value={filters.term_code} placeholder="VER/2027"
+              onChange={(event) => setFilters((current) => ({ ...current, term_code: event.target.value.toUpperCase() }))} />
+          </div>
+          <div>
+            <Label htmlFor="course-filter-status">Estado</Label>
+            <Select value={filters.status || ALL} items={STATUS_ITEMS}
+              onValueChange={(value) => setFilters((current) => ({ ...current, status: value === ALL ? '' : (value ?? '') as StaffCourseStatus }))}>
+              <SelectTrigger id="course-filter-status"><SelectValue /></SelectTrigger>
+              <SelectPopup>
+                {STATUS_ITEMS.map((item) => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}
+              </SelectPopup>
+            </Select>
+          </div>
         </div>
-        <div>
-          <Label htmlFor="course-filter-status">Estado</Label>
-          <Select value={filters.status || ALL} items={STATUS_ITEMS}
-            onValueChange={(value) => setFilters((current) => ({ ...current, status: value === ALL ? '' : (value ?? '') as CourseStatusValue }))}>
-            <SelectTrigger id="course-filter-status"><SelectValue /></SelectTrigger>
-            <SelectPopup>
-              {STATUS_ITEMS.map((item) => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}
-            </SelectPopup>
-          </Select>
-        </div>
-      </div>
 
-      {courses.isError && <Alert variant="error" role="alert"><AlertTitle>{apiErrorMessage(courses.error, 'No se pudieron cargar los cursos.')}</AlertTitle></Alert>}
-      {courses.data && list.length === 0 ? (
-        <EmptyState illustration="empty-search" icon={Sun} title="No hay cursos intensivos con estos filtros" description="Abrí un curso de verano o invierno para que los estudiantes puedan inscribirse desde su portal." />
-      ) : (
-        <TableCard tableClassName="min-w-[960px]">
-          <TableHeader>
-            <TableRow className="bg-muted/40 hover:bg-muted/40">
-              <TableHead className="px-4">Materia</TableHead>
-              <TableHead className="px-4">Docente</TableHead>
-              <TableHead className="px-4">Período</TableHead>
-              <TableHead className="px-4">Inscritos</TableHead>
-              <TableHead className="px-4">Precio</TableHead>
-              <TableHead className="px-4">Inscripción</TableHead>
-              <TableHead className="px-4">Estado</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {!courses.data && !courses.isError && <TableRow><TableCell colSpan={7} role="status" className="px-4 py-10 text-center text-muted-foreground">Cargando cursos…</TableCell></TableRow>}
-            {list.map((course) => {
-              const status = courseStatus(course, today)
-              return (
-                <TableRow key={course.id} className="cursor-pointer" onClick={() => setOpenCourse(course.id)}>
-                  <TableCell className="px-4 py-3">
-                    <button type="button" className="text-left font-medium text-foreground underline-offset-4 hover:underline" onClick={() => setOpenCourse(course.id)}>{course.subject.name}</button>
-                    <p className="text-xs text-muted-foreground">{course.subject.code}</p>
-                  </TableCell>
-                  <TableCell className="px-4 py-3">{course.teacher.full_name}</TableCell>
-                  <TableCell className="px-4 py-3">{course.term_code}</TableCell>
-                  <TableCell className="px-4 py-3 tabular-nums">{seatsLabel(course)}{course.is_full && <Badge variant="warning" size="sm" className="ml-2">Lleno</Badge>}</TableCell>
-                  <TableCell className="px-4 py-3">{priceLabel(course.price)}</TableCell>
-                  <TableCell className="px-4 py-3">{formatShortDateInBolivia(course.enrollment_starts_on)} al {formatShortDateInBolivia(course.enrollment_ends_on)}</TableCell>
-                  <TableCell className="px-4 py-3"><Badge variant={status.variant}>{status.label}</Badge></TableCell>
-                </TableRow>
-              )
-            })}
-          </TableBody>
-        </TableCard>
-      )}
+        {courses.isError && <Alert variant="error" role="alert"><AlertTitle>{apiErrorMessage(courses.error, 'No se pudieron cargar los cursos.')}</AlertTitle></Alert>}
+        {courses.data && list.length === 0 ? (
+          <EmptyState illustration="empty-search" icon={Sun} title="No hay cursos intensivos con estos filtros" description="Abrí un curso de verano o invierno para que los estudiantes puedan inscribirse desde su portal." />
+        ) : (
+          <TableCard tableClassName="min-w-[960px]">
+            <TableHeader>
+              <TableRow className="bg-muted/40 hover:bg-muted/40">
+                <TableHead className="px-4">Materia</TableHead>
+                <TableHead className="px-4">Docente</TableHead>
+                <TableHead className="px-4">Período</TableHead>
+                <TableHead className="px-4">Inscritos</TableHead>
+                <TableHead className="px-4">Precio</TableHead>
+                <TableHead className="px-4">Inscripción</TableHead>
+                <TableHead className="px-4">Estado</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {!courses.data && !courses.isError && <TableRow><TableCell colSpan={7} role="status" className="px-4 py-10 text-center text-muted-foreground">Cargando cursos…</TableCell></TableRow>}
+              {list.map((course) => {
+                const status = staffCourseStatus(course, today)
+                const notice = minEnrollmentNotice(course)
+                return (
+                  <TableRow key={course.id} className="cursor-pointer" onClick={() => setOpenCourse(course.id)}>
+                    <TableCell className="px-4 py-3">
+                      <button type="button" className="text-left font-medium text-foreground underline-offset-4 hover:underline" onClick={() => setOpenCourse(course.id)}>{course.subject.name}</button>
+                      <p className="text-xs text-muted-foreground">{course.subject.code}</p>
+                    </TableCell>
+                    <TableCell className="px-4 py-3">{course.teacher.full_name}</TableCell>
+                    <TableCell className="px-4 py-3">{course.term_code}</TableCell>
+                    <TableCell className="px-4 py-3 tabular-nums">{seatsLabel(course)}{course.is_full && <Badge variant="warning" size="sm" className="ml-2">Lleno</Badge>}
+                      <p className={notice ? 'text-xs text-warning-foreground' : 'text-xs text-muted-foreground'}>{minEnrollmentLabel(course)}{notice && ` · ${notice}`}</p>
+                    </TableCell>
+                    <TableCell className="px-4 py-3">{priceLabel(course.price)}</TableCell>
+                    <TableCell className="px-4 py-3">{formatShortDateInBolivia(course.enrollment_starts_on)} al {formatShortDateInBolivia(course.enrollment_ends_on)}</TableCell>
+                    <TableCell className="px-4 py-3"><Badge variant={status.variant}>{status.label}</Badge></TableCell>
+                  </TableRow>
+                )
+              })}
+            </TableBody>
+          </TableCard>
+        )}
+        </TabsContent>
+        <TabsContent value="tickets" className="pt-4">
+          <TicketsPanel />
+        </TabsContent>
+      </Tabs>
 
       <CourseSheet courseId={openCourse} onClose={() => setOpenCourse(null)} onEdit={(course) => setDialog({ mode: 'edit', course })} />
       <CourseDialog target={dialog} onClose={() => setDialog(null)} />
