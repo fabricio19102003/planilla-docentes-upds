@@ -126,6 +126,21 @@ def _legacy_plans(request: ReenrollmentRequest, snapshot: dict[str, Any],
     return reenrollment_plans.plans_for(scholarship, len(snapshot.get("regular") or []), recursado_count, size)
 
 
+def _recursado_count(request: ReenrollmentRequest, snapshot: dict[str, Any]) -> int:
+    """The recursadas the ticket lists: the stored snapshot's, else the request's items."""
+    if "recursado" in snapshot:
+        return len(snapshot["recursado"])
+    return sum(1 for item in request.items if item.kind == "recursado")
+
+
+def plans_of(request: ReenrollmentRequest) -> Optional[dict[str, Any]]:
+    """The plans of a request: the stored ones, else (a request sent before they were stored) those its scholarship
+    and subjects give. Computed on every call and never written, so the stored snapshot stays as it was sent. The
+    ticket, the public page and the student payload share it."""
+    snapshot = request.snapshot or {}
+    return snapshot.get("plans") or _legacy_plans(request, snapshot, _recursado_count(request, snapshot))
+
+
 def request_content(request: ReenrollmentRequest, due: Optional[dict[str, Any]] = None,
                     verification: Optional[dict[str, str]] = None) -> dict[str, Any]:
     """What the ticket of a sent request shows, from the snapshot stored when it was sent; ``verification`` is the
@@ -146,7 +161,7 @@ def request_content(request: ReenrollmentRequest, due: Optional[dict[str, Any]] 
         "document": request.student.document_number, "semester": request.target_semester,
         "group": f"{group.code} ({group.shift})" if group else None, "status": request.status,
         "sent_on": reenrollment.bolivia_label(request.submitted_at), "subjects": subjects,
-        "plans": snapshot.get("plans") or _legacy_plans(request, snapshot, len(subjects["recursado"])), "due": due,
+        "plans": plans_of(request), "due": due,
         "verification": verification,
     }
 

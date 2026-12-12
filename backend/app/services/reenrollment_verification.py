@@ -30,6 +30,9 @@ MAX_TOKEN_LENGTH = 120  # a real token is about 50 characters
 MAX_REQUEST_ID = 2_147_483_647
 _BASE64URL = re.compile(r"^[A-Za-z0-9_-]+$")
 _HOST = re.compile(r"^(?:[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?|\[[0-9A-Fa-f:.]+\])(?::[0-9]{1,5})?$")
+_SCHEMES = ("http", "https")
+_ORIGIN = re.compile(r"^(?P<scheme>https?)://(?P<host>(?:[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?|\[[0-9A-Fa-f:.]+\])(?::[0-9]{1,5})?)$",
+                     re.IGNORECASE)
 SUBJECT_KINDS = ("regular", "recursado", "pendiente")
 
 
@@ -111,19 +114,28 @@ def public_payload(request: ReenrollmentRequest) -> dict[str, Any]:
     }
 
 
+def _origin(value: str) -> Optional[str]:
+    """``value`` as ``scheme://host[:port]`` when it is exactly an http(s) origin (a trailing slash is allowed)."""
+    match = _ORIGIN.fullmatch(value.strip().rstrip("/"))
+    return f"{match['scheme'].lower()}://{match['host']}" if match else None
+
+
 def public_base_url(request: Any) -> str:
-    """The origin the QR points to: ``PUBLIC_APP_URL`` when set, else ``X-Forwarded-Proto`` + ``Host`` as nginx
-    forwards them, else the request's own base URL. Only well-formed values are used, so a hostile header cannot put
-    anything but an origin in the printed link (the download is the requester's own, nothing public uses this)."""
-    configured = (settings.PUBLIC_APP_URL or "").strip().rstrip("/")
+    """The origin the QR points to, built only from values that were validated.
+
+    ``PUBLIC_APP_URL`` wins when it is a well-formed http(s) origin (anything else is ignored). Otherwise the scheme is
+    the first ``X-Forwarded-Proto`` value, else the request's own scheme, only when it is ``http`` or ``https`` (else
+    ``https``), and the host is the ``Host`` header only when it is a plain ``hostname[:port]`` or ``[IPv6]:port`` (else
+    ``localhost``). ``request.base_url`` is never used: Starlette builds it from the same raw ``Host`` header, so a
+    hostile one would reach the PDF and the QR, and the scheme can be anything a proxy header says."""
+    configured = _origin(settings.PUBLIC_APP_URL or "")
     if configured:
         return configured
     proto = (request.headers.get("x-forwarded-proto") or "").split(",")[0].strip().lower()
-    scheme = proto if proto in ("http", "https") else request.url.scheme
+    own = (getattr(request.url, "scheme", "") or "").lower()
+    scheme = proto if proto in _SCHEMES else own if own in _SCHEMES else "https"
     host = (request.headers.get("host") or "").strip()
-    if scheme in ("http", "https") and _HOST.fullmatch(host):
-        return f"{scheme}://{host}"
-    return str(request.base_url).rstrip("/")
+    return f"{scheme}://{host if _HOST.fullmatch(host) else 'localhost'}"
 
 
 def link_for(request: ReenrollmentRequest, base_url: str) -> Optional[dict[str, str]]:
