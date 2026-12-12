@@ -654,10 +654,10 @@ def _fake_request(headers, base_url="http://testserver/"):
     ({"x-forwarded-proto": "https, http", "host": "sipad.upds.edu.bo:8443"}, "https://sipad.upds.edu.bo:8443"),
     ({"x-forwarded-proto": "javascript", "host": "sipad.upds.edu.bo"}, "http://sipad.upds.edu.bo"),
     ({"host": "sipad.upds.edu.bo"}, "http://sipad.upds.edu.bo"),
-    ({"x-forwarded-proto": "https", "host": "evil.test/x?y#"}, "http://testserver"),
-    ({"x-forwarded-proto": "https", "host": "a b"}, "http://testserver"),
-    ({"x-forwarded-proto": "https", "host": ""}, "http://testserver"),
-    ({}, "http://testserver"),
+    ({"x-forwarded-proto": "https", "host": "evil.test/x?y#"}, "https://localhost"),
+    ({"x-forwarded-proto": "https", "host": "a b"}, "https://localhost"),
+    ({"x-forwarded-proto": "https", "host": ""}, "https://localhost"),
+    ({}, "http://localhost"),
 ])
 def test_the_public_base_is_built_defensively_from_the_request(headers, expected):
     assert verification.public_base_url(_fake_request(headers)) == expected
@@ -668,3 +668,91 @@ def test_a_blank_public_app_url_means_unset():
 
     assert Settings(_env_file=None, DATABASE_URL="sqlite://", ASYNC_DATABASE_URL="sqlite://", PUBLIC_APP_URL="  ").PUBLIC_APP_URL is None
     assert Settings(_env_file=None, DATABASE_URL="sqlite://", ASYNC_DATABASE_URL="sqlite://").PUBLIC_APP_URL is None
+
+
+# ── S4 · A hostile header never reaches the printed link ─────────────────────
+
+SAFE_LINK = re.compile(r"https?://[A-Za-z0-9.\-\[\]:]+/verificar/rematricula/[A-Za-z0-9_\-]+\.[A-Za-z0-9_\-]+")
+
+
+@pytest.mark.parametrize("headers,hostile", [
+    ({"Host": "evil.test/<x>"}, "evil.test"),
+    ({"Host": 'evil.test" onload=x'}, "evil.test"),
+    ({"Host": "a@evil.test"}, "evil.test"),
+    ({"X-Forwarded-Proto": "javascript", "Host": "evil.test"}, "javascript"),
+])
+def test_a_hostile_header_never_reaches_the_link_of_the_pdf(client, world, done, headers, hostile):
+    pdf = _own_pdf(client, world["tokens"]["small"], headers=headers).content
+
+    (link,) = _links(pdf)
+    assert SAFE_LINK.fullmatch(link), link
+    assert hostile not in link and hostile not in _text(pdf)
+    assert link.endswith(f"/verificar/rematricula/{done['token']}")
+
+
+def test_a_valid_forwarded_proto_and_host_still_build_the_link(client, world, done):
+    headers = {"X-Forwarded-Proto": "https", "Host": "sipad.example.edu.bo"}
+
+    pdf = _own_pdf(client, world["tokens"]["small"], headers=headers).content
+
+    assert _links(pdf) == [f"https://sipad.example.edu.bo/verificar/rematricula/{done['token']}"]
+
+
+def test_a_public_app_url_that_is_not_an_origin_is_ignored(client, world, done, monkeypatch):
+    monkeypatch.setattr(settings, "PUBLIC_APP_URL", "javascript://evil.test/")
+
+    pdf = _own_pdf(client, world["tokens"]["small"], headers={"Host": "sipad.example.edu.bo"}).content
+
+    assert _links(pdf) == [f"http://sipad.example.edu.bo/verificar/rematricula/{done['token']}"]
+
+
+@pytest.mark.parametrize("headers,own_scheme,expected", [
+    ({"x-forwarded-proto": "javascript", "host": "a.b"}, "javascript", "https://a.b"),
+    ({"x-forwarded-proto": "javascript", "host": "a.b"}, "http", "http://a.b"),
+    ({"host": "evil.test/<x>"}, "http", "http://localhost"),
+    ({"host": 'evil.test" onload=x'}, "http", "http://localhost"),
+    ({"host": "a@b.com"}, "javascript", "https://localhost"),
+    ({}, "http", "http://localhost"),
+])
+def test_the_base_never_uses_the_raw_base_url_or_an_unsafe_scheme(headers, own_scheme, expected):
+    request = _fake_request(headers, base_url="http://evil.test/<x>/")
+    request.url.scheme = own_scheme
+
+    assert verification.public_base_url(request) == expected
+
+
+@pytest.mark.parametrize("headers,expected", [
+    ({"host": "[::1]:8000"}, "http://[::1]:8000"),
+    ({"x-forwarded-proto": "HTTPS", "host": "sipad.example.edu.bo"}, "https://sipad.example.edu.bo"),
+])
+def test_an_ipv6_host_and_an_uppercase_proto_are_accepted(headers, expected):
+    assert verification.public_base_url(_fake_request(headers)) == expected
+
+
+# ── S5 · The student sees the plans of a request sent before they were stored ─
+
+def test_a_completed_request_without_stored_plans_shows_the_same_plans_the_pdf_prints(client, db_session, world, done):
+    request = _request(db_session, done["request_id"])
+    without = {key: value for key, value in request.snapshot.items() if key != "plans"}
+    request.snapshot = without
+    db_session.commit()
+
+    view = _view(client, world["tokens"]["small"]).json()["request"]
+    printed = receipt_pdf.request_content(_request(db_session, done["request_id"]))["plans"]
+
+    semester = view["snapshot"]["plans"]["semester"]
+    assert semester["cuotas"] > 0 and semester == printed["semester"]
+    assert view["snapshot"]["plans"].get("reprobadas") == printed.get("reprobadas")
+    assert format_semester_line(semester) in _text(_own_pdf(client, world["tokens"]["small"]).content)
+    db_session.expire_all()
+    assert "plans" not in _request(db_session, done["request_id"]).snapshot
+
+
+def format_semester_line(plan):
+    return f"{plan['cuotas']} cuotas × {receipt_pdf.format_bs(plan['cuota'])} = {receipt_pdf.format_bs(plan['total'])}"
+
+
+def test_a_request_with_stored_plans_is_returned_as_stored(client, db_session, world, done):
+    stored = _request(db_session, done["request_id"]).snapshot["plans"]
+
+    assert _view(client, world["tokens"]["small"]).json()["request"]["snapshot"]["plans"] == stored

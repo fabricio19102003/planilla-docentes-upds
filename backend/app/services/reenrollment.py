@@ -281,7 +281,14 @@ def serialize_request(request: Optional[ReenrollmentRequest], db: Optional[Sessi
     """The request as the student and staff see it; with ``db`` every assigned item group carries its schedule."""
     if request is None:
         return None
+    from app.services import reenrollment_receipt_pdf  # imports this module: loaded late
+
     groups = _item_groups(db, request) if db is not None else {}
+    snapshot = request.snapshot
+    if snapshot is not None and not snapshot.get("plans"):
+        # A request sent before the plans were stored shows what the ticket prints; the stored snapshot is untouched.
+        plans = reenrollment_receipt_pdf.plans_of(request)
+        snapshot = {**snapshot, "plans": plans} if plans else snapshot
     return {
         "id": request.id, "window_id": request.window_id, "term_code": request.window.term_code,
         "target_semester": request.target_semester, "status": request.status,
@@ -299,7 +306,7 @@ def serialize_request(request: Optional[ReenrollmentRequest], db: Optional[Sessi
         "observation_reason": request.observation_reason,
         "observation_label": OBSERVATION_LABELS.get(request.observation_reason or ""),
         "observation_message": request.observation_message,
-        "snapshot": request.snapshot, "submitted_at": request.submitted_at, "handled_at": request.handled_at,
+        "snapshot": snapshot, "submitted_at": request.submitted_at, "handled_at": request.handled_at,
     }
 
 
