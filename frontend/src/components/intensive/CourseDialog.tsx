@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { useCurricula, useCurriculum } from '@/api/hooks/useAcademicRecords'
 import { useSaveIntensiveCourse } from '@/api/hooks/useIntensiveCourses'
 import { useTeachers } from '@/api/hooks/useTeachers'
+import { CourseBlocksEditor } from '@/components/intensive/CourseBlocksEditor'
 import { Alert, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogDescription, DialogFooter, DialogHeader, DialogPanel, DialogPopup, DialogTitle } from '@/components/ui/dialog'
@@ -10,27 +11,27 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from '@/components/ui/select'
 import {
-  courseFormFrom,
-  courseFormProblem,
-  coursePayload,
-  courseUpdatePayload,
-  emptyCourseForm,
-  termLabel,
-  type AdminIntensiveCourse,
-  type CourseForm,
-} from '@/lib/intensiveCoursesState'
+  emptyStaffCourseForm,
+  staffCourseFormFrom,
+  staffCourseFormProblem,
+  staffCoursePayload,
+  staffCourseUpdatePayload,
+  type StaffCourse,
+  type StaffCourseForm,
+} from '@/lib/intensiveCourses'
+import { termLabel } from '@/lib/intensiveCoursesState'
 import { apiErrorMessage } from '@/lib/userCredentials'
 
-export type CourseDialogTarget = { mode: 'create' } | { mode: 'edit'; course: AdminIntensiveCourse }
+export type CourseDialogTarget = { mode: 'create' } | { mode: 'edit'; course: StaffCourse }
 
 function CourseFormBody({ target, onClose }: { target: CourseDialogTarget; onClose: () => void }) {
   const editing = target.mode === 'edit'
-  const [form, setForm] = useState<CourseForm>(() => (target.mode === 'edit' ? courseFormFrom(target.course) : emptyCourseForm()))
+  const [form, setForm] = useState<StaffCourseForm>(() => (target.mode === 'edit' ? staffCourseFormFrom(target.course) : emptyStaffCourseForm()))
   const save = useSaveIntensiveCourse()
   const teachers = useTeachers({ perPage: 500 })
   const plans = useCurricula()
   const plan = useCurriculum(plans.data?.[0]?.id)
-  const set = (patch: Partial<CourseForm>) => { save.reset(); setForm((current) => ({ ...current, ...patch })) }
+  const set = (patch: Partial<StaffCourseForm>) => { save.reset(); setForm((current) => ({ ...current, ...patch })) }
   const slots = (plan.data?.semesters ?? []).flatMap((semester) => semester.subjects.filter((slot) => slot.code))
   const slot = slots.find((candidate) => candidate.code === form.subject_code)
   const subjectItems = [
@@ -39,13 +40,13 @@ function CourseFormBody({ target, onClose }: { target: CourseDialogTarget; onClo
     ...slots.filter((candidate) => !editing || candidate.code !== form.subject_code).map((candidate) => ({ value: candidate.code ?? '', label: `${candidate.code} · ${candidate.name}` })),
   ]
   const teacherItems = (teachers.data?.items ?? []).map((teacher) => ({ value: teacher.ci, label: `${teacher.full_name} (${teacher.ci})` }))
-  const problem = courseFormProblem(form, editing ? 'edit' : 'create')
+  const problem = staffCourseFormProblem(form, editing ? 'edit' : 'create')
 
   const submit = () => {
     if (problem) return
     const done = { onSuccess: onClose }
-    if (target.mode === 'edit') save.mutate({ id: target.course.id, payload: courseUpdatePayload(form) }, done)
-    else save.mutate({ payload: coursePayload(form) }, done)
+    if (target.mode === 'edit') save.mutate({ id: target.course.id, payload: staffCourseUpdatePayload(form) }, done)
+    else save.mutate({ payload: staffCoursePayload(form) }, done)
   }
   const hours = (id: string, label: string, field: 'theory_hours' | 'practice_hours', fromCurriculum: number | undefined) => (
     <div>
@@ -112,6 +113,29 @@ function CourseFormBody({ target, onClose }: { target: CourseDialogTarget; onClo
           </div>
         </div>
         <div className="grid gap-3 sm:grid-cols-2">
+          <div>
+            <Label htmlFor="course-classes-start">Clases desde</Label>
+            <Input id="course-classes-start" type="date" value={form.classes_start_on} onChange={(event) => set({ classes_start_on: event.target.value })} />
+          </div>
+          <div>
+            <Label htmlFor="course-classes-end">Clases hasta</Label>
+            <Input id="course-classes-end" type="date" value={form.classes_end_on} onChange={(event) => set({ classes_end_on: event.target.value })} />
+          </div>
+        </div>
+        <CourseBlocksEditor blocks={form.blocks} onChange={(blocks) => set({ blocks })} />
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div>
+            <Label htmlFor="course-min">Mínimo de inscritos</Label>
+            <Input id="course-min" inputMode="numeric" value={form.min_enrolled} onChange={(event) => set({ min_enrolled: event.target.value })} />
+            <p className="mt-1 text-xs text-muted-foreground">Al cerrar por debajo del mínimo, Registro decide si el curso se dicta o se cancela.</p>
+          </div>
+          <div>
+            <Label htmlFor="course-plantilla">Plantilla de pago</Label>
+            <Input id="course-plantilla" value={form.payment_plantilla} placeholder="Ej: CURSO DE VERANO 2027" onChange={(event) => set({ payment_plantilla: event.target.value })} />
+            <p className="mt-1 text-xs text-muted-foreground">Nombre exacto de la plantilla en el portal de pagos</p>
+          </div>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2">
           {hours('course-theory', 'Horas de teoría', 'theory_hours', slot?.theory_hours)}
           {hours('course-practice', 'Horas de práctica', 'practice_hours', slot?.practice_hours)}
         </div>
@@ -131,7 +155,7 @@ function CourseFormBody({ target, onClose }: { target: CourseDialogTarget; onClo
 export function CourseDialog({ target, onClose }: { target: CourseDialogTarget | null; onClose: () => void }) {
   return (
     <Dialog open={target !== null} onOpenChange={(open) => { if (!open) onClose() }}>
-      <DialogPopup className="max-w-xl">
+      <DialogPopup className="max-w-2xl">
         {target && <CourseFormBody key={target.mode === 'edit' ? target.course.id : 'new'} target={target} onClose={onClose} />}
       </DialogPopup>
     </Dialog>

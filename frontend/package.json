@@ -83,6 +83,8 @@
     "test:curriculum-editing": "node --experimental-strip-types --test scripts/check-curriculum-editing.mjs",
     "test:curriculum-prerequisites": "node --experimental-strip-types --test scripts/check-curriculum-prerequisites.mjs",
     "test:intensive-courses": "node --experimental-strip-types --test scripts/check-intensive-courses.mjs",
+    "test:intensive-tickets": "node --experimental-strip-types --test scripts/check-intensive-tickets.mjs",
+    "test:student-intensive": "node --experimental-strip-types --test scripts/check-student-intensive.mjs",
     "test:student-schedule": "node --experimental-strip-types --test scripts/check-student-schedule.mjs",
     "test:group-opening": "node --experimental-strip-types --test scripts/check-group-opening.mjs",
     "test:migration-documents": "node --experimental-strip-types --test scripts/check-migration-documents.mjs",

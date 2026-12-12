@@ -16,6 +16,12 @@ import {
   studentPriceNote,
   termLabel,
 } from '../src/lib/intensiveCoursesState.ts'
+import {
+  emptyStaffCourseForm,
+  staffCourseFormProblem,
+  staffCoursePayload,
+  staffCourseStatus,
+} from '../src/lib/intensiveCourses.ts'
 
 const settings = {
   theory_hourly_rate: 50, practice_hourly_rate: 40, margin_factor: 1.1, min_price: 1200, max_price: 1600,
@@ -105,4 +111,26 @@ test('editing keeps term and subject fixed and always sends the hours', () => {
     teacher_ci: '123', capacity: 30, enrollment_starts_on: '2027-01-10', enrollment_ends_on: '2027-01-20',
     theory_hours: 48, practice_hours: 16,
   })
+})
+
+// intensive-tickets S1/S3: the staff form and status extend the previous ones without changing them.
+test('the staff course form keeps the previous rules and the previous payload fields', () => {
+  const form = { ...emptyStaffCourseForm(), term_code: 'VER/2027', subject_code: 'BIO 0100', teacher_ci: '123', capacity: '30',
+    enrollment_starts_on: '2027-01-10', enrollment_ends_on: '2027-01-20' }
+  assert.equal(staffCourseFormProblem(form, 'create'), null)
+  assert.match(staffCourseFormProblem({ ...form, term_code: 'I/2027' }, 'create') ?? '', /VER\/AAAA o INV\/AAAA/)
+  assert.match(staffCourseFormProblem({ ...form, enrollment_ends_on: '2027-01-09' }, 'create') ?? '', /fecha de fin/i)
+  assert.match(staffCourseFormProblem({ ...form, theory_hours: '0', practice_hours: '0' }, 'create') ?? '', /ambas cero/)
+  const payload = staffCoursePayload(form)
+  assert.equal('theory_hours' in payload, false)
+  assert.equal(payload.capacity, 30)
+  assert.equal(payload.min_enrolled, 5)
+  assert.deepEqual(payload.blocks, [])
+})
+
+test('the staff status keeps the previous states', () => {
+  const base = { status: 'open', is_enrollment_open: true, enrollment_starts_on: '2027-01-10' }
+  assert.deepEqual(staffCourseStatus(base, '2027-01-15'), courseStatus(base, '2027-01-15'))
+  assert.deepEqual(staffCourseStatus({ ...base, is_enrollment_open: false }, '2027-01-05'), { label: 'Programado', variant: 'info' })
+  assert.deepEqual(staffCourseStatus({ ...base, status: 'closed' }, '2027-01-15'), { label: 'Cerrado', variant: 'outline' })
 })

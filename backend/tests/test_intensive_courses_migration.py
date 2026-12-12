@@ -59,12 +59,14 @@ def test_upgrade_creates_the_intensive_course_tables_and_the_default_settings(tm
 
 
 def test_migration_tables_match_the_orm_columns():
+    # The later intensive-tickets revision adds columns and tables (tests/test_intensive_tickets_migration.py checks
+    # the full match); the tables created here stay a subset of the ORM ones, with the same nullability and names.
     migration = {table.name: table for table in _module()._tables(sa.MetaData())}
     for name in TABLES:
         orm = Base.metadata.tables[name]
-        assert set(migration[name].columns.keys()) == set(orm.columns.keys()), name
-        for column in orm.columns:
-            assert migration[name].columns[column.name].nullable is column.nullable, (name, column.name)
+        assert set(migration[name].columns.keys()) <= set(orm.columns.keys()), name
+        for column in migration[name].columns:
+            assert column.nullable is orm.columns[column.name].nullable, (name, column.name)
         for kind in (sa.UniqueConstraint, sa.CheckConstraint):
-            assert {c.name for c in orm.constraints if isinstance(c, kind)} == {
-                c.name for c in migration[name].constraints if isinstance(c, kind)}, name
+            assert {c.name for c in migration[name].constraints if isinstance(c, kind)} <= {
+                c.name for c in orm.constraints if isinstance(c, kind)}, name

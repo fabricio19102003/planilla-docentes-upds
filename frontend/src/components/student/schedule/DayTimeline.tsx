@@ -6,8 +6,11 @@ import { Badge } from '@/components/ui/badge'
 import { useStudentT } from '@/i18n/student/useStudentLanguage'
 import { buildDayTimeline, clockLabel, type DayBlock } from '@/lib/studentDayTimeline'
 import { boliviaClock, countdownLabel, type TodayClass } from '@/lib/studentHomeState'
+import { intensiveTag, isIntensiveEntry } from '@/lib/studentIntensive'
+import { seasonTone } from '../courses/course-season'
 import { timeRange, type ScheduleEntry } from '@/lib/studentScheduleState'
-import { activityName, sourceLabel, teacherName } from '../student-labels'
+import { activityName, sourceLabel, teacherName, termName } from '../student-labels'
+import '@/styles/student/courses.css'
 import '@/styles/student/schedule.css'
 
 const NOW_STATE_NOTE = { before: 'day.before', after: 'today.done' } as const
@@ -24,7 +27,9 @@ function BlockBadge({ block, current }: { block: DayBlock<ScheduleEntry>; curren
 function ClassBlock({ block, current }: { block: DayBlock<ScheduleEntry>; current: TodayClass | null }) {
   const t = useStudentT()
   const { entry } = block
-  const source = sourceLabel(entry.source, t)
+  const intensive = isIntensiveEntry(entry)
+  const source = intensive ? null : sourceLabel(entry.source, t)
+  const roomName = entry.classroom.name || t('ci.sched.roomTbd')
   const teacher = teacherName(entry.teacher_name, t)
   const style = { '--sp-top': `${block.top}px`, '--sp-h': `${block.height}px`, '--sp-lane': block.lane, '--sp-lanes': block.lanes } as CSSProperties
   return (
@@ -41,12 +46,15 @@ function ClassBlock({ block, current }: { block: DayBlock<ScheduleEntry>; curren
       </p>
       <h3 className="sp-day-title">{entry.subject_name}</h3>
       <p className="sp-day-sub">
-        {t('day.sub', { code: entry.subject_code, group: entry.group_code, activity: activityName(entry.activity_type, t) })}
+        {intensive
+          ? `${entry.subject_code} · ${termName(entry.term_code, t)}`
+          : t('day.sub', { code: entry.subject_code, group: entry.group_code, activity: activityName(entry.activity_type, t) })}
+        {intensive && <span className={`ci-tag ci-tag--${seasonTone(entry.term_code)}`}>{intensiveTag(entry.term_code, t)}</span>}
         {source && <Badge variant={source.variant} className="sp-day-badge">{source.label}</Badge>}
       </p>
       <p className="sp-day-meta">
-        <InfoTip content={t('day.classroom', { name: entry.classroom.name, code: entry.classroom.code })} label={t('day.classroomLabel', { name: entry.classroom.name })}>
-          <button type="button" className="sp-day-chip"><MapPin aria-hidden="true" />{entry.classroom.name}</button>
+        <InfoTip content={entry.classroom.code ? t('day.classroom', { name: roomName, code: entry.classroom.code }) : roomName} label={t('day.classroomLabel', { name: roomName })}>
+          <button type="button" className="sp-day-chip"><MapPin aria-hidden="true" />{roomName}</button>
         </InfoTip>
         <InfoTip content={t('day.teacher', { name: teacher })} label={t('day.teacherLabel', { name: teacher })}>
           <button type="button" className="sp-day-chip"><User aria-hidden="true" />{teacher}</button>
