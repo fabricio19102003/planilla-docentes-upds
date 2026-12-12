@@ -118,16 +118,40 @@ def _course_blocks(course: IntensiveCourse, publications: list[AcademicScheduleP
     ]
 
 
+def _own_entries(course: IntensiveCourse, today: date) -> list[dict[str, Any]]:
+    """The weekly blocks staff set on the course, valid from the first to the last day of classes."""
+    return [
+        {
+            "source": "intensivo", "subject_code": course.subject.code, "subject_name": course.subject.name,
+            "group_code": None, "weekday": WEEKDAYS[block.weekday - 1],
+            "start_time": block.start_time.strftime("%H:%M"), "end_time": block.end_time.strftime("%H:%M"),
+            "classroom": {"code": block.classroom.code if block.classroom else None,
+                          "name": block.classroom.name if block.classroom else None},
+            "activity_type": None, "teacher_name": course.teacher.full_name, "term_code": course.term_code,
+            "effective_from": course.classes_start_on.isoformat(), "effective_to": course.classes_end_on.isoformat(),
+            "is_upcoming": course.classes_start_on > today,
+        }
+        for block in course.blocks
+    ]
+
+
 def _intensive_entries(db: Session, account: StudentAccount, today: date):
-    courses = (
-        db.query(IntensiveCourse).join(IntensiveEnrollment, IntensiveEnrollment.course_id == IntensiveCourse.id)
-        .filter(IntensiveEnrollment.student_id == account.student_id)
+    """Courses with their own schedule show it once the ticket is realizada and until the classes end; courses
+    without one (opened before schedules) keep borrowing the published blocks of their teacher's group."""
+    enrollments = (
+        db.query(IntensiveEnrollment).join(IntensiveCourse, IntensiveCourse.id == IntensiveEnrollment.course_id)
+        .filter(IntensiveEnrollment.student_id == account.student_id, IntensiveEnrollment.status != "anulada")
         .order_by(IntensiveCourse.term_code, IntensiveCourse.id).all()
     )
     publications: dict[str, list[AcademicSchedulePublication]] = {}
     entries: list[dict[str, Any]] = []
     unscheduled: list[dict[str, Any]] = []
-    for course in courses:
+    for enrollment in enrollments:
+        course = enrollment.course
+        if course.blocks:
+            if enrollment.status == "realizada" and course.classes_end_on >= today:
+                entries.extend(_own_entries(course, today))
+            continue
         if course.term_code not in publications:
             publications[course.term_code] = _publications_for_term(db, course.term_code, today)
         blocks = _course_blocks(course, publications[course.term_code], today)

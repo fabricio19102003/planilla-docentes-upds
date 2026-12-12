@@ -70,4 +70,6 @@ def test_downgrade_requires_a_restore(tmp_path, monkeypatch):
 def test_there_is_a_single_head():
     config = Config(str(Path(__file__).parents[1] / "alembic.ini"))
     config.set_main_option("script_location", str(Path(__file__).parents[1] / "alembic"))
-    assert ScriptDirectory.from_config(config).get_heads() == [REVISION]
+    scripts = ScriptDirectory.from_config(config)
+    (head,) = scripts.get_heads()  # later revisions move the head; it stays one and this one stays in its history
+    assert REVISION in {revision.revision for revision in scripts.walk_revisions(base="base", head=head)}

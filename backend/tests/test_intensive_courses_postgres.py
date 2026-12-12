@@ -144,7 +144,7 @@ def test_closing_waits_for_an_enrollment_in_flight_and_counts_it(monkeypatch):
     def staff_closes():
         enrolled.wait(10)
         with Session() as db:
-            closed = intensive_courses.close_course(db, course_id, db.get(User, staff_id))
+            closed = intensive_courses.close_course(db, course_id, db.get(User, staff_id), "confirm")  # 1 < minimum
             db.commit()
             return closed.final_enrolled
 

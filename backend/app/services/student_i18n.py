@@ -13,7 +13,7 @@ from typing import Any, Optional
 from fastapi import HTTPException, Request
 
 from app.services import (
-    intensive_courses, migration_documents, migration_submissions, reenrollment, reenrollment_payments,
+    intensive_courses, intensive_payments, intensive_tickets, migration_documents, migration_submissions, reenrollment, reenrollment_payments,
     reenrollment_plans, student_accounts, student_schedule,
 )
 from app.services.reenrollment_clashes import WEEKDAYS_ES
@@ -103,6 +103,15 @@ _PAIRS: list[tuple[str, str]] = [
     (intensive_courses.ALREADY_ENROLLED, "Você já está inscrito neste curso intensivo"),
     (intensive_courses.NO_SEATS, "O curso intensivo não tem mais vagas"),
     (intensive_courses.NOT_ENROLLED, "Você não está inscrito neste curso intensivo"),
+    (intensive_courses.CANCELLED, "O curso intensivo foi cancelado"),
+    (intensive_courses.CANCEL_REASON, "Curso cancelado por não atingir o mínimo"),
+    (intensive_tickets.OBSERVATION_LABELS["documentos"], "Documentos do estudante"),
+    (intensive_tickets.OBSERVATION_LABELS["curso_cancelado"], "Cancelamento do curso"),
+    (intensive_payments.PAID, "Pagamento registrado"),
+    (intensive_payments.NO_CONTROL, "Sem controle de pagamentos"),
+    (intensive_payments.DUE_FINAL, "Falta pagar {amount} Bs"),
+    (intensive_payments.DUE_PROVISIONAL,
+     "Pague quando o Registro encerrar a inscrição; preço provisório {amount} Bs"),
     # schedule clash (one entry per weekday, so the Portuguese article agrees)
     *((_CLASH_ES.replace("{day}", WEEKDAYS_ES[day]), _CLASH_PT.replace("{day}", pt))
       for day, pt in _WEEKDAYS_PT.items()),
@@ -150,7 +159,9 @@ def translate(message: str, language: str) -> str:
 
 
 # Prose fields of the student payloads; every other value is stored data and is never touched.
-_PROSE_KEYS = frozenset({"reasons", "observation_label", "alternative_label", "label", "status_message", "review_reason"})
+_PROSE_KEYS = frozenset({
+    "reasons", "observation_label", "alternative_label", "label", "status_message", "review_reason", "cancel_reason",
+})
 
 
 def localize(payload: Any, language: str) -> Any:
@@ -162,8 +173,10 @@ def localize(payload: Any, language: str) -> Any:
 
 def _walk(value: Any, key: Optional[str]) -> Any:
     if isinstance(value, dict):
-        # A schedule status carries its text under ``message`` next to its ``code``.
-        return {k: _walk(v, "status_message" if k == "message" and "code" in value else k) for k, v in value.items()}
+        # A schedule status carries its text under ``message`` next to its ``code``; an intensive ticket observation
+        # next to its ``reason`` (staff text passes through, only the known cancellation message is translated).
+        return {k: _walk(v, "status_message" if k == "message" and ("code" in value or "reason" in value) else k)
+                for k, v in value.items()}
     if isinstance(value, list):
         return [_walk(item, key) for item in value]
     if isinstance(value, str) and key in _PROSE_KEYS:
