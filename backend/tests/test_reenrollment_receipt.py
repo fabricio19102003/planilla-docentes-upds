@@ -1,5 +1,6 @@
 """Server PDF receipt of a re-enrollment request, drawn as a narrow ticket (reenrollment-launch-readiness S5;
-reenrollment-payment-plans S1, S2, S5, S11): the sent request and the quote of a choice not sent yet."""
+reenrollment-payment-plans S1, S2, S5, S11; reenrollment-qa-round S3): the student downloads it once Registro completed
+the request; the quote of a choice not sent yet no longer has a ticket."""
 from __future__ import annotations
 
 import copy
@@ -14,7 +15,7 @@ from pypdf import PdfReader
 from app.models.activity_log import ActivityLog
 from app.models.student_portal import ReenrollmentRequest
 from app.services import reenrollment, reenrollment_receipt_pdf as receipt_pdf
-from tests.test_reenrollment_api import ADMIN, PORTAL, TODAY, _group, _ready, _student_token, _window
+from tests.test_reenrollment_api import ADMIN, PORTAL, TODAY, _assign, _group, _ready, _student_token, _window
 from tests.test_reenrollment_eligibility import I_2026, _load
 from tests.test_student_accounts import _as
 
@@ -58,17 +59,23 @@ def world(client, db_session):
         "main_group_id": main.id,
     })
     assert sent.status_code == 200, sent.text
-    return {"failing": failing, "idle": idle, "token": token, "request": sent.json(), "main": main}
+    return {"failing": failing, "idle": idle, "token": token, "request": sent.json(), "main": main,
+            "retakes": retakes}
 
 
 def _subjects(world, kind):
     return [(item["code"], item["name"]) for item in world["request"]["snapshot"][kind]]
 
 
-def _quote_pdf(client, token, body, lang=None, headers=None):
-    suffix = f"?lang={lang}" if lang else ""
-    return client.post(f"{PORTAL}/reenrollment/quote/receipt.pdf{suffix}", headers={**_as(token), **(headers or {})},
-                       json=body)
+def _complete(client, world, request_id=None):
+    """Registro gives every subject of the request a group and completes it (the student may then download)."""
+    request_id = request_id or world["request"]["id"]
+    for item in client.get(f"{ADMIN}/requests/{request_id}").json()["items"]:
+        if item["group"] is None:
+            _assign(client, request_id, item["subject_code"], world["retakes"])
+    done = client.post(f"{ADMIN}/requests/{request_id}/complete")
+    assert done.status_code == 200, done.text
+    return request_id
 
 
 def _own_pdf(client, token, lang=None, headers=None):
@@ -304,12 +311,13 @@ def test_the_admin_filename_still_names_the_term_and_the_document():
 # ── Student endpoint: the sent request ───────────────────────────────────────
 
 def test_the_student_downloads_the_ticket_of_their_own_request(client, db_session, world):
+    _complete(client, world)
     response = _own_pdf(client, world["token"])
 
     text = _assert_pdf(response)
     for expected in ("UPDS · SIPAD", "Comprobante de rematrícula", "Rematrícula I/2027", "INFORMATIVO",
                      f"Estudiante: {world['failing'].full_name}", "Documento: FAIL-PDF", "Semestre: 3",
-                     "Grupo principal: N-01 (N)", "Estado: En revisión", "Regulares (7)", "Recursadas (1)",
+                     "Grupo principal: N-01 (N)", "Estado: Realizada", "Regulares (7)", "Recursadas (1)",
                      "LIN 0130", "Plan sin beca", "5 cuotas × 1.650 Bs = 8.250 Bs", "Materias reprobadas (1)",
                      "5 cuotas × 240 Bs = 1.200 Bs", "Total por cuota 1.890 Bs", "Total 9.450 Bs", PORTAL_URL,
                      "Documento informativo; no es comprobante de pago"):
@@ -322,6 +330,7 @@ def test_the_student_downloads_the_ticket_of_their_own_request(client, db_sessio
 
 
 def test_the_sent_ticket_prints_the_stored_plans_and_does_not_recompute_them(client, db_session, world):
+    _complete(client, world)
     stored = db_session.query(ReenrollmentRequest).one()
     snapshot = copy.deepcopy(stored.snapshot)
     snapshot["plans"] = {"semester": _plan("Sin beca", 999), "reprobadas": None}
@@ -342,7 +351,7 @@ def _resend_with_a_subset(client, world, count):
     sent = client.post(f"{PORTAL}/reenrollment/request", headers=_as(world["token"]),
                        json={"main_group_id": world["main"].id, "regular": codes, "recursado": []})
     assert sent.status_code == 200, sent.text
-    return sent.json()["id"]
+    return _complete(client, world, sent.json()["id"])
 
 
 def test_the_sent_ticket_of_the_student_and_the_admin_highlight_a_diferenciado_plan(client, world):
@@ -359,6 +368,7 @@ def test_the_sent_ticket_of_the_student_and_the_admin_highlight_a_diferenciado_p
 
 
 def test_the_sent_ticket_of_a_sin_beca_request_has_no_highlight(client, world):
+    _complete(client, world)
     text = _text(_own_pdf(client, world["token"]).content)
 
     assert "Plan sin beca" in text
@@ -381,6 +391,7 @@ def test_a_request_stored_before_the_plans_existed_follows_the_semester_of_the_s
 
 
 def test_the_student_ticket_speaks_portuguese_with_the_lang_parameter_or_the_header(client, world):
+    _complete(client, world)
     by_parameter = _text(_own_pdf(client, world["token"], lang="pt-BR").content)
     by_header = _text(_own_pdf(client, world["token"], headers=PT).content)
     parameter_wins = _text(_own_pdf(client, world["token"], lang="es", headers=PT).content)
@@ -402,111 +413,6 @@ def test_a_student_without_a_request_gets_404_and_never_another_students_receipt
 def test_the_student_receipt_needs_a_session(client, world):
     anonymous = TestClient(client.app)
     assert anonymous.get(f"{PORTAL}/reenrollment/receipt.pdf").status_code in (401, 403)
-
-
-# ── Student endpoint: the quote of a choice not sent yet ─────────────────────
-
-def test_the_quote_ticket_reflects_a_subset_choice_and_is_a_draft(client, db_session, world):
-    regular = _subjects(world, "regular")
-    chosen, left_out = regular[:4], regular[4:]
-
-    response = _quote_pdf(client, world["token"], {"regular": [code for code, _ in chosen], "recursado": []})
-
-    text = _assert_pdf(response)
-    for expected in ("UPDS · SIPAD", "Comprobante de rematrícula", "Rematrícula I/2027", "INFORMATIVO",
-                     f"Estudiante: {world['failing'].full_name}", "Documento: FAIL-PDF", "Semestre: 3",
-                     "Borrador — aún no enviada", "Regulares (4)", "Plan diferenciado 20%",
-                     "5 cuotas × 1.320 Bs = 6.600 Bs", "Total por cuota 1.320 Bs", "Total 6.600 Bs",
-                     REVIEW_ES, "4 de 7 materias del semestre (57%)",
-                     "Puedes pagar todo de una vez o cuota por cuota", PORTAL_URL,
-                     "Documento informativo; no es comprobante de pago"):
-        assert expected in text, expected
-    for code, name in chosen:
-        assert f"{code} {name}" in text, code
-    for code, _ in left_out + _subjects(world, "recursado"):
-        assert code not in text, code
-    for absent in ("Recursadas", "reprobadas (", "Grupo principal", "Estado:", "Enviada:"):
-        assert absent not in text, absent
-    assert len(_pages(response.content)) == 1
-
-
-def test_the_quote_ticket_with_a_recursado_adds_the_reprobadas_plan(client, world):
-    regular = _subjects(world, "regular")
-
-    text = _assert_pdf(_quote_pdf(client, world["token"], {"regular": [regular[0][0]], "recursado": ["LIN 0130"]}))
-
-    assert "Regulares (1)" in text and "Recursadas (1)" in text and "LIN 0130" in text
-    assert "Materias reprobadas (1)" in text and "5 cuotas × 240 Bs = 1.200 Bs" in text
-    assert "Plan diferenciado 50%" in text and "Total por cuota 1.065 Bs" in text and "Total 5.325 Bs" in text
-    assert REVIEW_ES in text and "2 de 7 materias del semestre (29%)" in text
-
-
-def test_the_quote_ticket_without_a_diferenciado_plan_has_no_highlight(client, world):
-    text = _assert_pdf(_quote_pdf(client, world["token"], {}))
-
-    assert REVIEW_ES not in text and "del semestre (" not in text
-
-
-def test_the_quote_ticket_without_lists_means_everything_offered(client, world):
-    text = _assert_pdf(_quote_pdf(client, world["token"], {}))
-
-    assert "Regulares (7)" in text and "Recursadas (1)" in text and "Total 9.450 Bs" in text
-
-
-def test_the_quote_ticket_speaks_portuguese_with_the_lang_parameter_or_the_header(client, world):
-    regular = _subjects(world, "regular")[0][0]
-    body = {"regular": [regular], "recursado": ["LIN 0130"]}
-
-    by_parameter = _text(_quote_pdf(client, world["token"], body, lang="pt-BR").content)
-    by_header = _text(_quote_pdf(client, world["token"], body, headers=PT).content)
-
-    for text in (by_parameter, by_header):
-        for expected in ("Comprovante de rematrícula", "Rascunho — ainda não enviada", "Repetições (1)",
-                         "Plano diferenciado 50%", "5 parcelas × 825 Bs = 4.125 Bs", "Disciplinas reprovadas (1)",
-                         REVIEW_PT, "2 de 7 disciplinas do semestre (29%)"):
-            assert expected in text, expected
-        assert "cuotas" not in text
-
-
-def test_the_quote_ticket_says_how_much_is_still_due_when_the_student_is_not_al_dia(client, db_session, world):
-    token = _student_token(client, world["idle"], paid=False)
-
-    text = _text(_quote_pdf(client, token, {}).content)
-
-    assert "Te falta pagar 825 Bs" in text  # cuota 1 of the Fundador plan of a student who never failed
-    assert "Cuota 1 del plan" in text
-    assert db_session.query(ReenrollmentRequest).filter_by(student_id=world["idle"].id).count() == 0
-
-
-@pytest.mark.parametrize("body,detail", [
-    ({"regular": ["XXX 0000"], "recursado": []}, "La materia XXX 0000 no está entre las que puedes elegir"),
-    ({"regular": [], "recursado": ["FUN 0300"]}, "La materia FUN 0300 no está entre las que puedes elegir"),
-    ({"regular": [], "recursado": []}, "Elige al menos una materia regular o recursada"),
-])
-def test_the_quote_ticket_refuses_what_is_not_offered_and_an_empty_choice(client, db_session, world, body, detail):
-    before = db_session.query(ActivityLog).filter_by(action="download_reenrollment_receipt").count()
-
-    response = _quote_pdf(client, world["token"], body)
-
-    assert (response.status_code, response.json()["detail"]) == (422, detail)
-    assert response.headers["content-type"] == "application/json"
-    assert db_session.query(ActivityLog).filter_by(action="download_reenrollment_receipt").count() == before
-
-
-def test_the_quote_ticket_refusals_speak_portuguese_on_request(client, world):
-    not_offered = _quote_pdf(client, world["token"], {"regular": ["XXX 0000"], "recursado": []}, headers=PT)
-    empty = _quote_pdf(client, world["token"], {"regular": [], "recursado": []}, headers=PT)
-
-    assert not_offered.json()["detail"] == "A disciplina XXX 0000 não está entre as que você pode escolher"
-    assert empty.json()["detail"] == "Escolha pelo menos uma disciplina regular ou a refazer"
-
-
-def test_the_quote_ticket_needs_a_student_session(client, world):
-    anonymous = TestClient(client.app)
-
-    assert anonymous.post(f"{PORTAL}/reenrollment/quote/receipt.pdf", json={}).status_code == 401
-    assert anonymous.post(f"{PORTAL}/reenrollment/quote/receipt.pdf", headers={"Authorization": "Bearer nope"},
-                          json={}).status_code == 401
 
 
 # ── Admin endpoint ───────────────────────────────────────────────────────────

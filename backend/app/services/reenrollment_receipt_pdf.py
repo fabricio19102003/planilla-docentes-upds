@@ -1,8 +1,8 @@
 """PDF receipt of a re-enrollment, drawn as a narrow ticket (80 mm wide, as tall as its content).
 
-Two variants share one layout: the request the student sent (built from its stored snapshot, never recomputed) and the
-quote of the choice the student is still composing (a draft). Texts are Spanish (neutral «tú») or Brazilian Portuguese;
-they follow the on-screen comprobante (studentReceipt.ts).
+It is built from the request's stored snapshot, never recomputed. Once Registro completed the request the ticket also
+carries a QR (and a short code) that opens the public verification page of the receipt (reenrollment_verification.py).
+Texts are Spanish (neutral «tú») or Brazilian Portuguese; they follow the on-screen comprobante (studentReceipt.ts).
 """
 from __future__ import annotations
 
@@ -11,14 +11,17 @@ from io import BytesIO
 from typing import Any, Optional
 from xml.sax.saxutils import escape
 
+from reportlab.graphics import renderPDF
+from reportlab.graphics.barcode import qr
+from reportlab.graphics.shapes import Drawing
 from reportlab.lib import colors
 from reportlab.lib.enums import TA_CENTER, TA_RIGHT
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.units import mm
 from reportlab.platypus import BaseDocTemplate, Flowable, Frame, PageTemplate, Paragraph, Spacer, Table, TableStyle
-from sqlalchemy.orm import Session, object_session
+from sqlalchemy.orm import object_session
 
-from app.models.student_portal import ReenrollmentRequest, StudentAccount
+from app.models.student_portal import ReenrollmentRequest
 from app.services import reenrollment, reenrollment_plans, student_i18n
 from app.services import reenrollment_eligibility as eligibility
 
@@ -27,13 +30,14 @@ PAYMENT_URL = "https://pagos.upds.edu.bo/"
 PAGE_WIDTH = 80 * mm
 MARGIN = 4 * mm
 CONTENT_WIDTH = PAGE_WIDTH - 2 * MARGIN
+QR_SIZE = 44 * mm
 SLACK = 2  # points a page keeps below its content so rounding never pushes the last line to a second page
 
 TEXTS: dict[str, dict[str, Any]] = {
     SPANISH: {
         "brand": "UPDS · SIPAD", "title": "Comprobante de rematrícula", "term": "Rematrícula {term}",
         "mark": "INFORMATIVO", "student": "Estudiante", "document": "Documento", "semester": "Semestre",
-        "group": "Grupo principal", "status": "Estado", "sent": "Enviada", "draft": "Borrador — aún no enviada",
+        "group": "Grupo principal", "status": "Estado", "sent": "Enviada",
         "statuses": {"pendiente": "En revisión", "realizada": "Realizada", "observada": "Observada",
                      "anulada": "Anulada"},
         "regular": "Regulares ({n})", "recursado": "Recursadas ({n})", "pendiente": "Pendientes ({n})",
@@ -47,12 +51,13 @@ TEXTS: dict[str, dict[str, Any]] = {
         "pay_how": "Puedes pagar todo de una vez o cuota por cuota, mes a mes.",
         "pay_at": f"Todas las cuotas (mensualidad, materias reprobadas, rotación, carnet, uniforme, etc.) se pagan en {PAYMENT_URL}",
         "informative": "Montos informativos", "footer": "Documento informativo; no es comprobante de pago",
+        "scan": "Escanea para verificar este comprobante", "code": "Código de verificación",
         "pdf_title": "Comprobante de rematrícula {term}",
     },
     PORTUGUESE: {
         "brand": "UPDS · SIPAD", "title": "Comprovante de rematrícula", "term": "Rematrícula {term}",
         "mark": "INFORMATIVO", "student": "Estudante", "document": "Documento", "semester": "Semestre",
-        "group": "Turma principal", "status": "Situação", "sent": "Enviada em", "draft": "Rascunho — ainda não enviada",
+        "group": "Turma principal", "status": "Situação", "sent": "Enviada em",
         "statuses": {"pendiente": "Em análise", "realizada": "Concluída", "observada": "Com observação",
                      "anulada": "Cancelada"},
         "regular": "Regulares ({n})", "recursado": "Repetições ({n})", "pendiente": "Pendentes ({n})",
@@ -66,6 +71,7 @@ TEXTS: dict[str, dict[str, Any]] = {
         "pay_how": "Você pode pagar tudo de uma vez ou parcela por parcela, mês a mês.",
         "pay_at": f"Todas as parcelas (mensalidade, disciplinas reprovadas, rodízio, carteirinha, uniforme etc.) são pagas em {PAYMENT_URL}",
         "informative": "Valores informativos", "footer": "Documento informativo; não é comprovante de pagamento",
+        "scan": "Escaneie para verificar este comprovante", "code": "Código de verificação",
         "pdf_title": "Comprovante de rematrícula {term}",
     },
 }
@@ -120,8 +126,10 @@ def _legacy_plans(request: ReenrollmentRequest, snapshot: dict[str, Any],
     return reenrollment_plans.plans_for(scholarship, len(snapshot.get("regular") or []), recursado_count, size)
 
 
-def request_content(request: ReenrollmentRequest, due: Optional[dict[str, Any]] = None) -> dict[str, Any]:
-    """What the ticket of a sent request shows, from the snapshot stored when it was sent."""
+def request_content(request: ReenrollmentRequest, due: Optional[dict[str, Any]] = None,
+                    verification: Optional[dict[str, str]] = None) -> dict[str, Any]:
+    """What the ticket of a sent request shows, from the snapshot stored when it was sent; ``verification`` is the
+    ``url`` the QR encodes and the printed ``code`` of a completed request."""
     snapshot = request.snapshot or {}
     by_kind = {kind: [{"code": item.subject_code, "name": item.subject_name}
                       for item in request.items if item.kind == kind] for kind in ("recursado", "pendiente")}
@@ -137,8 +145,9 @@ def request_content(request: ReenrollmentRequest, due: Optional[dict[str, Any]] 
         "term": request.window.term_code, "student": request.student.full_name,
         "document": request.student.document_number, "semester": request.target_semester,
         "group": f"{group.code} ({group.shift})" if group else None, "status": request.status,
-        "sent_on": reenrollment.bolivia_label(request.submitted_at), "draft": False, "subjects": subjects,
+        "sent_on": reenrollment.bolivia_label(request.submitted_at), "subjects": subjects,
         "plans": snapshot.get("plans") or _legacy_plans(request, snapshot, len(subjects["recursado"])), "due": due,
+        "verification": verification,
     }
 
 
@@ -170,6 +179,26 @@ def _plan_lines(plans: dict[str, Any], texts: dict[str, Any]) -> list[tuple[str,
 
 # ── Drawing ──────────────────────────────────────────────────────────────────
 
+class QrCode(Flowable):
+    """A QR (reportlab's own encoder) centered on the ticket; on a phone a tap on it opens the same link."""
+
+    def __init__(self, url: str, size: float) -> None:
+        super().__init__()
+        self.url, self.size, self.hAlign = url, size, "CENTER"
+
+    def wrap(self, available_width: float, available_height: float) -> tuple[float, float]:
+        return self.size, self.size
+
+    def draw(self) -> None:
+        widget = qr.QrCodeWidget(self.url)
+        x0, y0, x1, y1 = widget.getBounds()
+        drawing = Drawing(self.size, self.size,
+                          transform=[self.size / (x1 - x0), 0, 0, self.size / (y1 - y0), 0, 0])
+        drawing.add(widget)
+        renderPDF.draw(drawing, self.canv, 0, 0)
+        self.canv.linkURL(self.url, (0, 0, self.size, self.size), relative=1)
+
+
 class Dashed(Flowable):
     """A dashed separator, as between the parts of a printed receipt."""
 
@@ -196,7 +225,6 @@ def _styles() -> dict[str, ParagraphStyle]:
         "center": ParagraphStyle("center", parent=base, alignment=TA_CENTER),
         "mark": ParagraphStyle("mark", parent=base, fontName="Courier-Bold", alignment=TA_CENTER,
                                textColor=colors.white),
-        "draft": ParagraphStyle("draft", parent=base, fontName="Courier-Bold", alignment=TA_CENTER),
         "small": ParagraphStyle("small", parent=base, fontSize=7, leading=8.5),
         "small_right": ParagraphStyle("small_right", parent=base, fontSize=7, leading=8.5, alignment=TA_RIGHT),
         "right": ParagraphStyle("right", parent=base, alignment=TA_RIGHT),
@@ -206,6 +234,8 @@ def _styles() -> dict[str, ParagraphStyle]:
                                       alignment=TA_RIGHT),
         "notice": ParagraphStyle("notice", parent=base, fontName="Courier-Bold"),
         "notice_detail": ParagraphStyle("notice_detail", parent=base, fontSize=7, leading=8.5),
+        "code": ParagraphStyle("code", parent=base, fontName="Courier-Bold", fontSize=11, leading=13,
+                               alignment=TA_CENTER),
         "foot": ParagraphStyle("foot", parent=base, fontName="Courier-Bold", fontSize=7, leading=8.5,
                                alignment=TA_CENTER),
     }
@@ -256,12 +286,8 @@ def _story(content: dict[str, Any], lang: str) -> list[Flowable]:
         story.append(label_value(texts["semester"], content["semester"]))
     if content["group"]:
         story.append(label_value(texts["group"], content["group"]))
-    if content["draft"]:
-        story += [gap(), Paragraph(escape(texts["draft"]), styles["draft"])]
-    else:
-        story += [label_value(texts["status"], texts["statuses"].get(content["status"], content["status"])),
-                  label_value(texts["sent"], content["sent_on"])]
-    story.append(Dashed())
+    story += [label_value(texts["status"], texts["statuses"].get(content["status"], content["status"])),
+              label_value(texts["sent"], content["sent_on"]), Dashed()]
 
     groups = [(kind, content["subjects"][kind]) for kind in SUBJECT_KINDS if content["subjects"][kind]]
     for kind, subjects in groups:
@@ -304,8 +330,16 @@ def _story(content: dict[str, Any], lang: str) -> list[Flowable]:
         Paragraph(escape(texts["pay_at"]).replace(escape(PAYMENT_URL), f'<link href="{PAYMENT_URL}">{PAYMENT_URL}</link>'),
                   styles["small"]),
         Spacer(1, 2), Paragraph(escape(texts["informative"]), styles["small"]), Dashed(),
-        Paragraph(escape(texts["footer"]), styles["foot"]),
     ]
+    verification = content.get("verification")
+    if verification:
+        story += [
+            QrCode(verification["url"], QR_SIZE), Spacer(1, 2),
+            Paragraph(escape(texts["scan"]), styles["foot"]), Spacer(1, 2),
+            Paragraph(escape(texts["code"]), styles["center"]),
+            Paragraph(escape(verification["code"]), styles["code"]), Dashed(),
+        ]
+    story.append(Paragraph(escape(texts["footer"]), styles["foot"]))
     return story
 
 
@@ -324,26 +358,8 @@ def render(content: dict[str, Any], lang: str = SPANISH) -> bytes:
 
 # ── Entry points ─────────────────────────────────────────────────────────────
 
-def generate_receipt_pdf(request: ReenrollmentRequest, lang: str = SPANISH, due: Optional[dict[str, Any]] = None) -> bytes:
-    """The ticket of a sent request; ``due`` is the amount the student still has to pay, when it is known."""
-    return render(request_content(request, due), lang)
-
-
-def quote_receipt_pdf(db: Session, account: StudentAccount, regular: Optional[list[str]],
-                      recursado: Optional[list[str]], lang: str = SPANISH) -> tuple[bytes, str]:
-    """The ticket of a choice not sent yet and the term it is for. ``reenrollment.quote`` validates the choice (same
-    refusals as the quote)."""
-    quote = reenrollment.quote(db, account, regular, recursado)
-    window = reenrollment.current_window(db)
-    result = eligibility.evaluate(db, account.student, window)
-    chosen_regular, chosen_recursado = reenrollment.resolve_choice(result, regular, recursado, require_subject=True)
-    student = account.student
-    content = render({
-        "term": window.term_code, "student": student.full_name, "document": student.document_number,
-        "semester": result["target_semester"], "group": None, "status": None, "sent_on": None, "draft": True,
-        "subjects": {"regular": [_subject(item) for item in chosen_regular],
-                     "recursado": [_subject(item) for item in chosen_recursado],
-                     "pendiente": [_subject(item) for item in result["pending"]]},
-        "plans": quote["plans"], "due": quote["due"],
-    }, lang)
-    return content, window.term_code
+def generate_receipt_pdf(request: ReenrollmentRequest, lang: str = SPANISH, due: Optional[dict[str, Any]] = None,
+                         verification: Optional[dict[str, str]] = None) -> bytes:
+    """The ticket of a sent request; ``due`` is the amount the student still has to pay, when it is known, and
+    ``verification`` the QR ``url`` and ``code`` of a completed request (``reenrollment_verification.link_for``)."""
+    return render(request_content(request, due, verification), lang)

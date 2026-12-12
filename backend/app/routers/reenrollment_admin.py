@@ -14,7 +14,7 @@ from app.models.user import User
 from app.services import academic_records_queries as records_queries
 from app.services import (
     migration_documents, reenrollment, reenrollment_electives, reenrollment_export, reenrollment_leaderboard,
-    reenrollment_payments, reenrollment_receipt_pdf, reenrollment_tickets,
+    reenrollment_payments, reenrollment_receipt_pdf, reenrollment_tickets, reenrollment_verification,
 )
 from app.services.payment_portal_report import ReportError
 from app.services.activity_logger import log_activity
@@ -127,6 +127,12 @@ def staff_leaderboard(period: Literal["week", "month", "window"], window_id: Opt
 def list_staff(db: Session = Depends(get_db), _admin: User = Depends(require_admin)):
     """Active staff users a request can be assigned to."""
     return reenrollment_tickets.staff_list(db)
+
+
+@router.get("/windows/{window_id}/groups")
+def window_groups(window_id: int, db: Session = Depends(get_db), _admin: User = Depends(require_admin)):
+    """Every group of the window's term (code, semester, shift), for the inbox group filter."""
+    return reenrollment.window_groups(db, reenrollment.get_window(db, window_id))
 
 
 @router.get("/windows/{window_id}/readiness")
@@ -257,7 +263,8 @@ def export_requests(
 def request_receipt(request_id: int, request: Request, db: Session = Depends(get_db),
                     admin: User = Depends(require_admin)):
     found = reenrollment.get_request(db, request_id)
-    content = reenrollment_receipt_pdf.generate_receipt_pdf(found)
+    link = reenrollment_verification.link_for(found, reenrollment_verification.public_base_url(request))
+    content = reenrollment_receipt_pdf.generate_receipt_pdf(found, verification=link)
     _log(db, request, admin, "download_reenrollment_receipt", "Descargó el comprobante de una rematrícula",
          {"request_id": found.id, "student_id": found.student_id})
     db.commit()
@@ -291,6 +298,12 @@ def change_assignee(request_id: int, payload: AssigneeChange, request: Request, 
              {"request_id": found.id, "student_id": found.student_id, "assignee_id": target.id})
     db.commit()
     return {"id": found.id, "assignee": reenrollment_tickets.assignee_payload(found)}
+
+
+@router.get("/requests/{request_id}/groups")
+def request_groups(request_id: int, db: Session = Depends(get_db), _admin: User = Depends(require_admin)):
+    """The groups of the request's target semester with capacity, taken and free places (the request's own seat excluded)."""
+    return reenrollment.request_groups(db, reenrollment.get_request(db, request_id))
 
 
 @router.get("/requests/{request_id}/items/{item_id}/groups")
