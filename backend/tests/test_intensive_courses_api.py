@@ -17,6 +17,7 @@ from tests.test_student_accounts import _as
 ADMIN = "/api/admin/intensive-courses"
 PORTAL = "/api/student-portal/intensive-courses"
 TODAY = date(2026, 12, 10)
+CONFIRM = {"decision": "confirm"}  # closing below the default minimum of 5 needs a decision
 NOT_CONFIGURED = "Configurá las tarifas de cursos intensivos antes de abrir un curso"
 
 
@@ -62,7 +63,7 @@ def _snapshot(db_session):
     courses = [(c.id, c.capacity, c.status, c.final_enrolled, c.final_price, c.teacher_ci,
                 c.enrollment_starts_on, c.enrollment_ends_on, c.theory_hours, c.practice_hours)
                for c in db_session.query(IntensiveCourse).order_by(IntensiveCourse.id)]
-    enrollments = [(e.course_id, e.student_id) for e in db_session.query(IntensiveEnrollment)
+    enrollments = [(e.course_id, e.student_id, e.status) for e in db_session.query(IntensiveEnrollment)
                    .order_by(IntensiveEnrollment.id)]
     return courses, enrollments
 
@@ -182,7 +183,7 @@ def test_the_estimate_follows_the_settings_until_the_course_is_closed(client, wo
 
     _settings(client, theory=100, practice=60, factor=1.25, minimum=1000, maximum=3000)
     assert client.get(f"{ADMIN}/{course['id']}").json()["price"]["amount"] == 2500   # 4000 * 1.25 / 2
-    closed = client.post(f"{ADMIN}/{course['id']}/close").json()
+    closed = client.post(f"{ADMIN}/{course['id']}/close", json=CONFIRM).json()
     assert closed["price"] == {"amount": 2500, "is_final": True}
 
     _settings(client, theory=500, practice=60, factor=1.10, minimum=1200, maximum=1600)
@@ -357,7 +358,7 @@ def test_closing_fixes_the_enrolled_count_and_price_and_freezes_the_course(clien
         client.post(f"{PORTAL}/{course['id']}/enroll", headers=_as(who))  # the retired one is not eligible
     assert client.get(f"{ADMIN}/{course['id']}").json()["enrolled"] == 2
 
-    closed = client.post(f"{ADMIN}/{course['id']}/close")
+    closed = client.post(f"{ADMIN}/{course['id']}/close", json=CONFIRM)  # 2 enrolled is below the default minimum
 
     assert closed.status_code == 200, closed.text
     body = closed.json()
@@ -382,7 +383,7 @@ def test_closing_fixes_the_enrolled_count_and_price_and_freezes_the_course(clien
 def test_closing_without_students_fixes_the_price_for_one_student(client, configured):
     course = _create(client, theory_hours=40, practice_hours=0)
 
-    body = client.post(f"{ADMIN}/{course['id']}/close").json()
+    body = client.post(f"{ADMIN}/{course['id']}/close", json=CONFIRM).json()
 
     assert (body["enrolled"], body["price"]) == (0, {"amount": 1600, "is_final": True})
 
@@ -415,7 +416,7 @@ def test_the_student_sees_only_the_courses_they_may_take_with_the_current_price(
     pending_course = _create(client, subject_code="CBC 0200", teacher_ci="T-200")
     _create(client, subject_code="MRF 0200")  # the student approved it: not offered
     closed = _create(client, subject_code="FUN 0200")
-    client.post(f"{ADMIN}/{closed['id']}/close")
+    client.post(f"{ADMIN}/{closed['id']}/close", json=CONFIRM)
 
     failing = client.get(PORTAL, headers=_as(_student_token(client, world["failing"]))).json()
     assert [c["subject"]["code"] for c in failing["courses"]] == ["LIN 0130"]
@@ -457,7 +458,8 @@ def test_a_student_enrolls_sees_the_enrollment_and_cancels(client, db_session, w
     assert client.get(PORTAL, headers=_as(token)).json()["enrollments"] == []
     assert [c["id"] for c in client.get(PORTAL, headers=_as(token)).json()["courses"]] == [course["id"]]
     assert db_session.query(ActivityLog).filter(ActivityLog.action == "cancel_intensive_course").count() == 1
-    assert _snapshot(db_session)[1] == []
+    # The ticket stays as annulled (history) instead of being deleted.
+    assert _snapshot(db_session)[1] == [(course["id"], world["failing"].id, "anulada")]
 
 
 def test_a_pending_retired_subject_can_be_taken(client, world):
@@ -480,7 +482,7 @@ def test_the_enrollment_price_follows_the_enrolled_count_then_stays_fixed(client
 
     client.post(f"{PORTAL}/{course['id']}/cancel", headers=_as(second))
     _settings(client, theory=40, practice=60, factor=1.10, minimum=1000, maximum=1600)
-    closed = client.post(f"{ADMIN}/{course['id']}/close").json()
+    closed = client.post(f"{ADMIN}/{course['id']}/close", json=CONFIRM).json()
     assert closed["price"] == {"amount": 1600, "is_final": True}  # 1760 for one student
     row = client.get(PORTAL, headers=_as(first)).json()["enrollments"][0]
     assert (row["status"], row["price"]) == ("closed", {"amount": 1600, "is_final": True})

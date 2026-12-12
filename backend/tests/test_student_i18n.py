@@ -7,7 +7,7 @@ from types import SimpleNamespace
 import pytest
 
 from app.services import (
-    intensive_courses, migration_documents, migration_submissions, reenrollment, reenrollment_payments,
+    intensive_courses, intensive_payments, intensive_tickets, migration_documents, migration_submissions, reenrollment, reenrollment_payments,
     reenrollment_plans, student_accounts, student_schedule,
 )
 from app.services import student_i18n
@@ -123,7 +123,10 @@ def _student_messages() -> list[str]:
         student_schedule.NOT_PUBLISHED.format(term_code="I/2027"),
         intensive_courses.NOT_FOUND, intensive_courses.NOT_OPEN, intensive_courses.CLOSED,
         intensive_courses.NOT_ELIGIBLE.format(code="MRF 0100"), intensive_courses.ALREADY_ENROLLED,
-        intensive_courses.NO_SEATS, intensive_courses.NOT_ENROLLED,
+        intensive_courses.NO_SEATS, intensive_courses.NOT_ENROLLED, intensive_courses.CANCELLED,
+        intensive_courses.CANCEL_REASON, *intensive_tickets.OBSERVATION_LABELS.values(),
+        intensive_payments.PAID, intensive_payments.NO_CONTROL, intensive_payments.DUE_FINAL.format(amount=1600),
+        intensive_payments.DUE_PROVISIONAL.format(amount=1600),
         clash_message(clash),
         *reenrollment.OBSERVATION_LABELS.values(),
     ]

@@ -13,6 +13,7 @@ from app.database import Base
 
 
 START_REVISION = "b8c4d2e6f901"
+RESTORE_ONLY_HEAD = "c5e7f9b1d3a4"
 TARGET_TABLES = {
     "activity_logs",
     "app_settings",
@@ -127,8 +128,10 @@ def test_upgrade_rejects_incompatible_precreated_table_before_creating_missing_t
 
 def test_downgrade_is_non_destructive_and_requires_restore(tmp_path, monkeypatch):
     engine, config = _engine_and_config(tmp_path, monkeypatch, "blocked-downgrade.sqlite3")
-    command.upgrade(config, "head")
-    head = _head(config)
+    # The intensive-tickets revision after it has a working downgrade, so the guard is checked from the last
+    # revision whose downgrade still demands a restore.
+    command.upgrade(config, RESTORE_ONLY_HEAD)
+    head = RESTORE_ONLY_HEAD
 
     with pytest.raises(RuntimeError, match="Restore an explicitly approved backup"):
         command.downgrade(config, START_REVISION)
