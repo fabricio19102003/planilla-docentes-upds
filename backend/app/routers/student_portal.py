@@ -13,8 +13,8 @@ from app.models.student_portal import StudentAccount
 from app.schemas.auth import PasswordChange
 from app.services import academic_records_queries as records_queries
 from app.services import (
-    exams_sso_service, intensive_courses, migration_documents, reenrollment, reenrollment_receipt_pdf, student_accounts, student_history,
-    student_i18n, student_schedule,
+    exams_sso_service, intensive_courses, migration_documents, reenrollment, reenrollment_receipt_pdf,
+    reenrollment_verification, student_accounts, student_history, student_i18n, student_schedule,
 )
 from app.services.activity_logger import log_activity
 from app.utils.student_auth import require_student, require_student_session
@@ -140,10 +140,12 @@ def _pdf(content: bytes, term_code: str) -> Response:
 @router.get("/reenrollment/receipt.pdf")
 def reenrollment_receipt(request: Request, lang: Optional[str] = Query(None, max_length=10),
                          db: Session = Depends(get_db), account: StudentAccount = Depends(require_student)):
-    """PDF ticket of the student's own request in the current window, from the plans stored when it was sent."""
-    own = reenrollment.own_request(db, account)
+    """PDF ticket of the student's own request in the current window, from the plans stored when it was sent; only
+    once Registro completed it (409 before), with the QR that verifies it publicly."""
+    own = reenrollment.own_completed_request(db, account)
     due = reenrollment.due_for(db, account.student, own.window, (own.snapshot or {}).get("plans"))
-    content = reenrollment_receipt_pdf.generate_receipt_pdf(own, _receipt_language(request, lang), due)
+    link = reenrollment_verification.link_for(own, reenrollment_verification.public_base_url(request))
+    content = reenrollment_receipt_pdf.generate_receipt_pdf(own, _receipt_language(request, lang), due, link)
     log_activity(
         db, action="download_reenrollment_receipt", category="reenrollment",
         description=f"Descargó el comprobante de su rematrícula para {own.window.term_code}",
@@ -151,15 +153,6 @@ def reenrollment_receipt(request: Request, lang: Optional[str] = Query(None, max
     )
     db.commit()
     return _pdf(content, own.window.term_code)
-
-
-@router.post("/reenrollment/quote/receipt.pdf")
-def quote_reenrollment_receipt(payload: SubjectChoice, request: Request, lang: Optional[str] = Query(None, max_length=10),
-                               db: Session = Depends(get_db), account: StudentAccount = Depends(require_student)):
-    """PDF ticket of a subject choice not sent yet: same validation as the quote, nothing is stored."""
-    content, term_code = reenrollment_receipt_pdf.quote_receipt_pdf(
-        db, account, payload.regular, payload.recursado, _receipt_language(request, lang))
-    return _pdf(content, term_code)
 
 
 @router.post("/reenrollment/request/cancel")

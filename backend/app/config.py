@@ -12,6 +12,9 @@ class Settings(BaseSettings):
     BILLING_MEDIA_DIR: str = "./data/billing-media"
     CHAT_ATTACHMENTS_DIR: str = "./data/chat-attachments"
     BILLING_MEDIA_PUBLIC_BASE_URL: Optional[str] = None
+    # Public origin of the web app (e.g. https://sipad.upds.edu.bo); the re-enrollment receipt QR points there. Unset:
+    # the origin is taken from the request (X-Forwarded-Proto + Host).
+    PUBLIC_APP_URL: Optional[str] = None
 
     # App metadata
     APP_TITLE: str = "SIPAD — Sistema Integrado de Pago Docente"
@@ -102,6 +105,7 @@ class Settings(BaseSettings):
         "TWILIO_OFFICIAL_SENDER_SID",
         "TWILIO_OFFICIAL_CONTENT_SID",
         "BILLING_MEDIA_PUBLIC_BASE_URL",
+        "PUBLIC_APP_URL",
         "TWILIO_STATUS_CALLBACK_URL",
         "TWILIO_INBOUND_CALLBACK_URL",
         "TWILIO_AUTH_TOKEN",

@@ -241,6 +241,24 @@ def groups_for(db: Session, window: ReenrollmentWindow, semesters: set[int],
     return by_semester
 
 
+def window_groups(db: Session, window: ReenrollmentWindow) -> list[dict[str, Any]]:
+    """Every group of the window's term (ready or not, so a request that still points to one stays filterable)."""
+    groups = (
+        db.query(AcademicGroup).filter(AcademicGroup.academic_period == window.term_code)
+        .order_by(AcademicGroup.semester, AcademicGroup.code, AcademicGroup.id).all()
+    )
+    return [{"id": g.id, "code": g.code, "semester": g.semester, "shift": g.shift} for g in groups]
+
+
+def request_groups(db: Session, request: ReenrollmentRequest) -> dict[str, Any]:
+    """The ready groups of the request's target semester with their places (the request's own seat is not counted)."""
+    target = request.target_semester
+    return {
+        "target_semester": target, "main_group_id": request.main_group_id,
+        "groups": groups_for(db, request.window, {target}, request.id)[target],
+    }
+
+
 # ── Requests ─────────────────────────────────────────────────────────────────
 
 def _item_groups(db: Session, request: ReenrollmentRequest) -> dict[int, dict[str, Any]]:
@@ -277,6 +295,7 @@ def serialize_request(request: Optional[ReenrollmentRequest], db: Optional[Sessi
         ],
         "unscheduled_count": sum(1 for item in request.items if item.group_id is None),
         "locked": request.status in LOCKED_STATUSES,
+        "receipt_available": request.status == "realizada",
         "observation_reason": request.observation_reason,
         "observation_label": OBSERVATION_LABELS.get(request.observation_reason or ""),
         "observation_message": request.observation_message,
@@ -327,11 +346,12 @@ def student_view(db: Session, account: StudentAccount) -> dict[str, Any]:
     student = account.student
     plans = None
     if result["target_semester"] is not None:
+        default_regular, default_recursado = resolve_choice(result, None, None, require_subject=False)
         plans = reenrollment_plans.plans_for(
-            result["scholarship"], len(result["regular"]), len(result["recursado"]), result["semester_size"])
+            result["scholarship"], len(default_regular), len(default_recursado), result["semester_size"])
     payment = reenrollment_payments.status_for_students(db, window, [student])[account.student_id]
     return {
-        "window": window_payload(window), "eligibility": result, "main_groups": main_groups,
+        "window": window_payload(window), "eligibility": {**result, "max_subjects": MAX_SUBJECTS}, "main_groups": main_groups,
         "groups_by_semester": other_groups, "request": serialize_request(request, db), "plans": plans,
         "payment": {**payment, "due": due_for(db, student, window, plans)},
         # What stops sending besides payment: a foreign student needs a cleared migration status.
@@ -382,6 +402,10 @@ REQUEST_LOCKED = (
 )
 SUBJECT_NOT_OFFERED = "La materia {code} no está entre las que puedes elegir"
 CHOICE_EMPTY = "Elige al menos una materia regular o recursada"
+# A request holds at most this many subjects: regular + recursado + pendientes (S2).
+MAX_SUBJECTS = 10
+TOO_MANY_SUBJECTS = f"Puedes registrar como máximo {MAX_SUBJECTS} materias por rematrícula. Quita {{n}} para continuar."
+RECEIPT_NOT_READY = "Podrás descargar tu comprobante cuando Registro realice tu rematrícula."
 
 
 def resolve_choice(result: dict[str, Any], regular: Optional[list[str]], recursado: Optional[list[str]],
@@ -391,20 +415,37 @@ def resolve_choice(result: dict[str, Any], regular: Optional[list[str]], recursa
     A code that is not offered in its list (unknown, blocked, a pendiente or of the other list) is refused, and so is
     a choice without any subject when ``require_subject``. An elective slot without a fixed subject has no code to
     choose: it stays in the regular ones.
+
+    The default (an absent list) never goes over ``MAX_SUBJECTS``: the pendientes stay, which leave the room that the
+    explicit lists do not use, and the offered regular subjects fill it first and the recursado ones after, each in
+    curriculum order (the order eligibility offers them in). An explicit choice is not trimmed: ``ensure_within_limit``
+    refuses it.
     """
-    chosen = []
+    chosen: dict[str, list[dict[str, Any]]] = {}
     for kind, wanted in (("regular", regular), ("recursado", recursado)):
+        if wanted is None:
+            continue
         offered = result[kind]
-        if wanted is not None:
-            codes = {item["code"] for item in offered if item["code"]}
-            for code in wanted:
-                if code not in codes:
-                    raise HTTPException(status_code=422, detail=SUBJECT_NOT_OFFERED.format(code=code))
-            offered = [item for item in offered if not item["code"] or item["code"] in set(wanted)]
-        chosen.append(list(offered))
-    if require_subject and not chosen[0] and not chosen[1]:
+        codes = {item["code"] for item in offered if item["code"]}
+        for code in wanted:
+            if code not in codes:
+                raise HTTPException(status_code=422, detail=SUBJECT_NOT_OFFERED.format(code=code))
+        chosen[kind] = [item for item in offered if not item["code"] or item["code"] in set(wanted)]
+    room = max(MAX_SUBJECTS - len(result["pending"]) - sum(len(items) for items in chosen.values()), 0)
+    for kind in ("regular", "recursado"):
+        if kind not in chosen:
+            chosen[kind] = list(result[kind][:room])
+            room -= len(chosen[kind])
+    if require_subject and not chosen["regular"] and not chosen["recursado"]:
         raise HTTPException(status_code=422, detail=CHOICE_EMPTY)
-    return chosen[0], chosen[1]
+    return chosen["regular"], chosen["recursado"]
+
+
+def ensure_within_limit(result: dict[str, Any], regular: list[dict[str, Any]], recursado: list[dict[str, Any]]) -> None:
+    """Refuse a choice with more than ``MAX_SUBJECTS`` subjects, the pendientes (always taken) included."""
+    total = len(regular) + len(recursado) + len(result["pending"])
+    if total > MAX_SUBJECTS:
+        raise HTTPException(status_code=422, detail=TOO_MANY_SUBJECTS.format(n=total - MAX_SUBJECTS))
 
 
 def due_for(db: Session, student: Student, window: Optional[ReenrollmentWindow],
@@ -429,6 +470,7 @@ def quote(db: Session, account: StudentAccount, regular: Optional[list[str]],
     if result["target_semester"] is None:
         raise HTTPException(status_code=422, detail=NO_HISTORY)
     chosen_regular, chosen_recursado = resolve_choice(result, regular, recursado, require_subject=True)
+    ensure_within_limit(result, chosen_regular, chosen_recursado)
     plans = reenrollment_plans.plans_for(
         result["scholarship"], len(chosen_regular), len(chosen_recursado), result["semester_size"])
     return {"plans": plans, "due": due_for(db, account.student, window, plans)}
@@ -479,6 +521,7 @@ def submit(db: Session, account: StudentAccount, main_group_id: int,
         raise HTTPException(status_code=422, detail=NO_HISTORY)
     chosen_regular, chosen_recursado = resolve_choice(
         result, regular, recursado, require_subject=regular is not None or recursado is not None)
+    ensure_within_limit(result, chosen_regular, chosen_recursado)
     _ensure_not_locked(existing, main_group_id, chosen_regular, chosen_recursado)
     _ensure_can_send(db, account.student, window)
     offered = {s["code"]: ("recursado", s) for s in chosen_recursado}
@@ -669,6 +712,14 @@ def own_request(db: Session, account: StudentAccount) -> ReenrollmentRequest:
     request = _request_for(db, account.student_id, window) if window else None
     if request is None:
         raise HTTPException(status_code=404, detail=NO_REQUEST_YET)
+    return request
+
+
+def own_completed_request(db: Session, account: StudentAccount) -> ReenrollmentRequest:
+    """The student's request of the current window once Registro completed it (the receipt needs it), else 409."""
+    request = own_request(db, account)
+    if request.status != "realizada":
+        raise HTTPException(status_code=409, detail=RECEIPT_NOT_READY)
     return request
 
 

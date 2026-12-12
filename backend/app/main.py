@@ -51,6 +51,7 @@ from app.services import student_i18n
 from app.routers.student_portal import router as student_portal_router
 from app.routers.student_migration_documents import router as student_migration_documents_router
 from app.routers.reenrollment_admin import router as reenrollment_admin_router
+from app.routers.public_reenrollment import router as public_reenrollment_router
 from app.routers.intensive_courses_admin import router as intensive_courses_admin_router
 from app.routers.migration_documents_admin import router as migration_documents_admin_router
 from app.routers.group_opening import router as group_opening_router
@@ -454,6 +455,7 @@ app.include_router(practice_planilla_router)
 app.include_router(medicine_schedules_router)
 app.include_router(twilio_whatsapp_router)
 app.include_router(billing_media_router)
+app.include_router(public_reenrollment_router)
 app.include_router(admin_whatsapp_router)
 app.include_router(academic_management_router)
 app.include_router(academic_records_router)
