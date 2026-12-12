@@ -43,6 +43,7 @@ import { StudentExamsPage } from './pages/student/StudentExamsPage'
 import { StudentIntensivePage } from './pages/student/StudentIntensivePage'
 import { StudentSchedulePage } from './pages/student/StudentSchedulePage'
 import { StudentReenrollmentPage } from './pages/student/StudentReenrollmentPage'
+import { ReceiptVerificationPage } from './pages/public/ReceiptVerificationPage'
 import { SchedulePlannerPage } from './pages/SchedulePlannerPage'
 import { AdminChatPage } from './pages/AdminChatPage'
 import { ClassroomReservationsAdminPage } from './pages/ClassroomReservationsAdminPage'
@@ -82,6 +83,8 @@ function AppRoutes() {
           <Route path="/change-password" element={<ForceChangePasswordPage />} />
           {/* Student portal: its own session (student_token), never the staff one. */}
           <Route element={<StudentLanguageRoot />}>
+            {/* Public: what the QR of a completed receipt opens. No session of any kind, outside the student guard. */}
+            <Route path="/verificar/rematricula/:token" element={<ReceiptVerificationPage />} />
             <Route path="/estudiante/login" element={<StudentLoginPage />} />
             <Route path="/estudiante/cambiar-clave" element={<StudentChangePasswordPage />} />
             <Route path="/estudiante" element={<StudentPortalLayout />}>

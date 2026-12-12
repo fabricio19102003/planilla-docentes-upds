@@ -44,6 +44,7 @@
     "test:no-native-select": "node --test scripts/check-no-native-select.mjs",
     "test:staff-leaderboard": "node --test scripts/check-staff-leaderboard.mjs",
     "test:reenrollment-sheet": "node --experimental-strip-types --test scripts/check-reenrollment-sheet.mjs",
+    "test:receipt-verification": "node --experimental-strip-types --test scripts/check-receipt-verification.mjs",
     "test:chat-ui": "node --experimental-strip-types --test scripts/check-chat-ui.mjs",
     "test:ui-shared": "node --test scripts/check-ui-shared.mjs",
     "test:ui-cierre": "node --experimental-strip-types --test scripts/check-ui-cierre.mjs",

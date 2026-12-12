@@ -2,7 +2,6 @@
 // the receipt download. No React and no alias imports, so node --test can run them.
 
 import { tEs, type MessageKey, type StudentLang, type Translate } from '../i18n/student/core.ts'
-import type { SubjectChoice } from './reenrollmentChoice.ts'
 import { formatBs, type PaymentDue, type PaymentSummary, type ReenrollmentPlans, type ReenrollmentRequest, type SemesterPlan } from './reenrollmentState.ts'
 
 const PLAN_KEYS: Record<string, MessageKey> = {
@@ -94,19 +93,19 @@ export function requestLocked(request: (Pick<ReenrollmentRequest, 'status'> & { 
 }
 
 export interface ReceiptDownloadRequest {
-  method: 'get' | 'post'
+  method: 'get'
   url: string
-  /** The subject choice a receipt of a request not sent yet is built from. */
-  data?: SubjectChoice
   params: { lang?: StudentLang }
 }
 
-/** The request the «Descargar comprobante» button makes: the sent request by GET, the current choice before sending by POST. */
-export function receiptDownloadRequest(sent: boolean, choice: SubjectChoice, lang: StudentLang): ReceiptDownloadRequest {
-  const params = lang === 'es' ? {} : { lang }
-  return sent
-    ? { method: 'get', url: '/reenrollment/receipt.pdf', params }
-    : { method: 'post', url: '/reenrollment/quote/receipt.pdf', data: choice, params }
+/** The official receipt is only fetched for a request Registro completed, by GET, in the student's language. */
+export function receiptDownloadRequest(lang: StudentLang): ReceiptDownloadRequest {
+  return { method: 'get', url: '/reenrollment/receipt.pdf', params: lang === 'es' ? {} : { lang } }
+}
+
+/** «Descargar comprobante» shows only while the server says the receipt is available (the request is realizada). */
+export function canDownloadReceipt(request: { receipt_available?: boolean } | null | undefined): boolean {
+  return request?.receipt_available === true
 }
 
 /** «comprobante-rematricula-I-2027.pdf»: the term code loses what a file name cannot hold. */

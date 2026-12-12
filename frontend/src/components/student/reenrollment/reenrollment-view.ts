@@ -6,9 +6,10 @@ import {
   formatBs, formatImportTime, type GroupBlock, type GroupOption, type ObservationReason, type PaymentDue, type PaymentSummary,
   type ReenrollmentPlans, type RequestItem,
 } from '../../../lib/reenrollmentState.ts'
-import { shiftLabel, type GroupChoices } from '../../../lib/studentPortalState.ts'
+import { PAYMENTS_URL, shiftLabel, type GroupChoices } from '../../../lib/studentPortalState.ts'
+import { formatCompletedDate } from '../../../lib/studentReceipt.ts'
 import { requestStatusView, type RequestStatus } from '../status.ts'
-import { blockLine, itemGroupText, itemScheduleText, shiftTurno, weekdayName } from '../student-labels.ts'
+import { blockLine, itemGroupText, itemScheduleText, paymentText, shiftTurno, weekdayName } from '../student-labels.ts'
 
 export type { RequestStatus } from '../status.ts'
 
@@ -464,22 +465,42 @@ export function orderGroups<G extends { shift: string; code: string }>(groups: G
   return [...groups].sort((a, b) => rank(a) - rank(b) || a.code.localeCompare(b.code, 'es'))
 }
 
-// student-ux-pass S2: the final view of a completed request: the group, every subject with its group and schedule.
+// student-ux-pass S2 / qa-round S5: the final view of a completed request: the hero, every subject by kind with its group and
+// schedule, the plans with their cuotas, the payment and the way to the official receipt.
+
+export type CompletedKind = 'regular' | 'recursado' | 'pendiente'
 
 export interface CompletedSubject {
   name: string
   code: string | null
-  kind: 'regular' | 'recursado' | 'pendiente'
+  kind: CompletedKind
   /** «M-02 · Mañana», or null while Registro has not assigned one. */
   group: string | null
   schedule: string[]
 }
 
+export interface CompletedFact {
+  key: 'semester' | 'group' | 'shift' | 'completed' | 'by'
+  label: string
+  value: string
+}
+
+export interface CompletedSection {
+  kind: CompletedKind
+  title: string
+  subjects: CompletedSubject[]
+}
+
 interface CompletedRequest {
+  term_code: string
+  target_semester: number
+  handled_at: string | null
   main_group: { id: number; code: string; shift: string }
   items: Pick<RequestItem, 'kind' | 'subject_code' | 'subject_name' | 'group'>[]
-  snapshot?: { regular: { code: string | null; name: string }[] }
+  snapshot?: { regular: { code: string | null; name: string }[]; plans?: ReenrollmentPlans }
 }
+
+const COMPLETED_KINDS: CompletedKind[] = ['regular', 'recursado', 'pendiente']
 
 export function completedView(request: CompletedRequest, mainGroups: { id: number; blocks?: GroupBlock[] }[], t: Translate = tEs) {
   const main = request.main_group
@@ -494,5 +515,37 @@ export function completedView(request: CompletedRequest, mainGroups: { id: numbe
     group: item.group ? itemGroupText(item, t) : null,
     schedule: itemScheduleText(item, t),
   }))
-  return { group, subjects: [...regular, ...extras] }
+  const subjects = [...regular, ...extras]
+  const completed = formatCompletedDate(request.handled_at)
+  const facts: (CompletedFact | null)[] = [
+    { key: 'semester', label: t('done.hero.semester'), value: String(request.target_semester) },
+    { key: 'group', label: t('done.hero.group'), value: main.code },
+    { key: 'shift', label: t('done.hero.shift'), value: shiftLabel(main.shift, t) },
+    completed ? { key: 'completed', label: t('done.hero.completed'), value: completed } : null,
+    { key: 'by', label: t('done.hero.by'), value: t('done.hero.byValue') },
+  ]
+  const plans = request.snapshot?.plans
+  return {
+    group,
+    subjects,
+    hero: {
+      title: t('done.hero.title'),
+      lead: t('done.hero.lead'),
+      term: request.term_code,
+      termLabel: t('done.hero.term', { term: request.term_code }),
+      facts: facts.filter((fact): fact is CompletedFact => fact !== null),
+    },
+    sections: COMPLETED_KINDS.flatMap((kind): CompletedSection[] => {
+      const own = subjects.filter((subject) => subject.kind === kind)
+      return own.length > 0 ? [{ kind, title: t(`done.section.${kind}`), subjects: own }] : []
+    }),
+    plans: planLines(plans, t),
+    planTotal: plans ? formatBs(plansTotal(plans)) : null,
+  }
+}
+
+/** The payment status of the completed view: the student's own state, what is missing, and the one place to pay. */
+export function completedPayment(payment: PaymentSummary | undefined, t: Translate = tEs) {
+  const copy = paymentText(payment ?? { status: 'sin_configurar', reasons: [], last_import_at: null, manual_review: [] }, t)
+  return { tone: copy.tone, title: copy.title, reasons: copy.reasons, updated: copy.updated, url: PAYMENTS_URL, note: t('receipt.payAt') }
 }
