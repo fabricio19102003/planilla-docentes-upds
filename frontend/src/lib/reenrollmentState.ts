@@ -396,6 +396,8 @@ export interface InboxFilters {
   page: number
   /** «me», «none» or a user id as text; empty for everyone. */
   assignee?: string
+  /** A group id of the window as text: a request matches by its main group or any group of its items; empty for all. */
+  group?: string
 }
 
 export function inboxQueryParams(filters: InboxFilters): Record<string, string | number | boolean> {
@@ -405,6 +407,7 @@ export function inboxQueryParams(filters: InboxFilters): Record<string, string |
   if (filters.search.trim()) params.search = filters.search.trim()
   if (filters.foreign !== 'all') params.foreign = filters.foreign === 'foreign'
   if (filters.assignee) params.assignee = filters.assignee
+  if (filters.group) params.group_id = Number(filters.group)
   return { ...params, page: filters.page, page_size: INBOX_PAGE_SIZE }
 }
 
@@ -415,6 +418,29 @@ export function exportPath(windowId: number, filters: InboxFilters): string {
     if (name !== 'page' && name !== 'page_size') query.set(name, String(value))
   }
   return `/admin/reenrollment/requests/export.xlsx?${query}`
+}
+
+/** A group of the window, as the group filter lists it. */
+export interface WindowGroup {
+  id: number
+  code: string
+  semester: number
+  shift: string
+}
+
+export const ALL_GROUPS = 'all'
+
+/** «Sem. 3 · M-01 · Mañana» */
+export function windowGroupLabel(group: Pick<WindowGroup, 'code' | 'semester' | 'shift'>): string {
+  return `Sem. ${group.semester} · ${group.code} · ${SHIFT_NAMES[group.shift] ?? group.shift}`
+}
+
+/** Options of the «Grupo» filter: every group of the window, after «Todos los grupos». */
+export function groupFilterItems(groups: WindowGroup[] | undefined): { value: string; label: string }[] {
+  return [
+    { value: ALL_GROUPS, label: 'Todos los grupos' },
+    ...(groups ?? []).map((group) => ({ value: String(group.id), label: windowGroupLabel(group) })),
+  ]
 }
 
 export function windowState(window: ReenrollmentWindow, today: string): { label: string; variant: BadgeVariant } {
@@ -578,6 +604,98 @@ export function candidateDisabled(group: Pick<CandidateGroup, 'is_full' | 'clash
 export function schedulingProgress(items: Pick<RequestItem, 'group'>[]): string | null {
   if (items.length === 0) return null
   return `${items.filter((item) => item.group).length} de ${items.length} materias con grupo`
+}
+
+// ── Groups of the semester with their capacity ───────────────────────────────
+
+/** A group of the request's target semester with its places. */
+export interface RequestGroup {
+  id: number
+  code: string
+  shift: string
+  semester: number
+  capacity: number | null
+  taken: number
+  free: number | null
+  is_full: boolean
+}
+
+export interface RequestGroups {
+  target_semester: number
+  main_group_id: number | null
+  groups: RequestGroup[]
+}
+
+export type CapacityTone = 'success' | 'warning' | 'destructive' | 'neutral'
+
+export interface CapacityView {
+  /** Bar fill, 0-100 (a full or over-booked group fills the bar). */
+  percent: number
+  tone: CapacityTone
+  full: boolean
+  /** False while the group has no capacity set. */
+  defined: boolean
+  /** «10 / 40» */
+  numbers: string
+  /** «30 cupos libres», «1 cupo libre», «Lleno» or «Sin cupo definido». */
+  status: string
+}
+
+/** Share of free places at which a group starts to warn. */
+const LOW_CAPACITY_SHARE = 0.2
+
+/** What the capacity bar and badge of a group show: fill, tone, «taken / capacity» and the free-places text. */
+export function capacityView(group: Pick<RequestGroup, 'capacity' | 'taken' | 'free' | 'is_full'>): CapacityView {
+  const { capacity, taken } = group
+  if (capacity === null || capacity <= 0) {
+    return { percent: 0, tone: 'neutral', full: false, defined: false, numbers: `${taken} / —`, status: 'Sin cupo definido' }
+  }
+  const free = Math.max(0, group.free ?? capacity - taken)
+  const full = group.is_full || free === 0
+  const numbers = `${taken} / ${capacity}`
+  if (full) return { percent: 100, tone: 'destructive', full: true, defined: true, numbers, status: 'Lleno' }
+  return {
+    percent: Math.min(100, Math.round((taken / capacity) * 100)),
+    tone: free / capacity <= LOW_CAPACITY_SHARE ? 'warning' : 'success',
+    full: false,
+    defined: true,
+    numbers,
+    status: `${free} ${free === 1 ? 'cupo libre' : 'cupos libres'}`,
+  }
+}
+
+/** «M-01 · Mañana» */
+export function groupCodeShift(group: Pick<RequestGroup, 'code' | 'shift'>): string {
+  return `${group.code} · ${SHIFT_NAMES[group.shift] ?? group.shift}`
+}
+
+/** The groups of the semester with the request's main group first, then by code. */
+export function orderRequestGroups(groups: RequestGroup[], mainGroupId: number | null): { group: RequestGroup; isMain: boolean }[] {
+  return groups
+    .map((group) => ({ group, isMain: group.id === mainGroupId }))
+    .sort((a, b) => Number(b.isMain) - Number(a.isMain) || a.group.code.localeCompare(b.group.code))
+}
+
+/** «3 grupos · 2 con cupos libres · 1 lleno» */
+export function requestGroupsSummary(groups: RequestGroup[]): string {
+  if (groups.length === 0) return 'Sin grupos listos en este semestre'
+  const full = groups.filter((group) => capacityView(group).full).length
+  const open = groups.filter((group) => { const view = capacityView(group); return !view.full && view.defined }).length
+  return `${groups.length} ${groups.length === 1 ? 'grupo' : 'grupos'} · ${open} con cupos libres · ${full} ${full === 1 ? 'lleno' : 'llenos'}`
+}
+
+// ── Tones of the staff sheet ─────────────────────────────────────────────────
+
+export type SheetTone = 'success' | 'warning' | 'destructive' | 'info' | 'violet' | 'cyan' | 'primary' | 'neutral'
+
+/** Colour family of the sheet header band by request status. */
+export function statusTone(status: RequestStatusValue): SheetTone {
+  return { pendiente: 'warning', observada: 'destructive', realizada: 'success', anulada: 'neutral' }[status] as SheetTone
+}
+
+/** Payment reads green when it is up to date and amber when it is pending; not controlled stays neutral. */
+export function paymentTone(status: PaymentStatusValue): SheetTone {
+  return { al_dia: 'success', no_al_dia: 'warning', sin_configurar: 'neutral' }[status] as SheetTone
 }
 
 // ── What the student already paid ────────────────────────────────────────────
