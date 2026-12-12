@@ -1,6 +1,6 @@
 import process from 'node:process'
 
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 
 import { authenticateAdmin } from './support/admin'
 
@@ -197,6 +197,33 @@ test('the course dialog edits the weekly blocks with inline validation and sends
     classes_start_on: '2027-01-25', classes_end_on: '2027-02-26', min_enrolled: 5, payment_plantilla: 'VERANO 2027',
     blocks: [{ weekday: 1, start_time: '10:00', end_time: '12:00', classroom_id: 5 }],
   })
+})
+
+test('the weekly blocks fieldset is as wide as the other fields and its row labels do not wrap', async ({ page }) => {
+  await mockAdmin(page)
+  await page.goto('/intensive-courses')
+  await page.getByRole('button', { name: 'Biología' }).click()
+  await page.getByRole('button', { name: 'Editar curso' }).click()
+  const dialog = page.getByRole('dialog').last()
+  await dialog.getByRole('button', { name: 'Agregar bloque' }).click()
+  await dialog.getByRole('combobox', { name: 'Día del bloque 2' }).click()
+  await page.getByRole('option', { name: 'Miércoles' }).click()
+  await dialog.getByRole('combobox', { name: 'Aula del bloque 2' }).click()
+  await page.getByRole('option', { name: 'LAB-2 · Laboratorio 2' }).click()
+  await expect(dialog.getByLabel('Inicio del bloque 2')).toBeVisible()
+
+  const right = (locator: Locator) => locator.evaluate((node) => node.getBoundingClientRect().right)
+  const fieldset = dialog.locator('fieldset', { has: page.getByText('Horario semanal') })
+  // the input sits 1px inside its bordered wrapper, hence the 1px tolerance
+  const reference = await right(dialog.getByLabel('Plantilla de pago'))
+  expect(Math.abs((await right(fieldset)) - reference)).toBeLessThanOrEqual(1)
+
+  const labels = await dialog.locator('label[for^="block-"]').evaluateAll((nodes) => nodes.map((node) => ({
+    text: node.textContent, lines: node.getBoundingClientRect().height / parseFloat(getComputedStyle(node).lineHeight),
+  })))
+  expect(labels).toHaveLength(8)
+  for (const label of labels) expect(label.lines, label.text ?? '').toBeLessThan(1.5)
+  await shot(page, 'dialog-blocks-layout')
 })
 
 test('a new course starts with a minimum of 5 and blocks one row at a time', async ({ page }) => {

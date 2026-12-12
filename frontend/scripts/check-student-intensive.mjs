@@ -73,7 +73,7 @@ test('S1: the schedule keeps intensive blocks inside the class dates, hides ende
   const entry = (over = {}) => ({
     source: 'intensivo', subject_code: 'MED 330', subject_name: 'Bioquímica', group_code: '', weekday: 'monday', start_time: '08:00',
     end_time: '10:00', classroom: null, activity_type: 'theory', teacher_name: null, term_code: 'VER/2027', effective_from: '2027-01-25',
-    is_upcoming: false, classes_start_on: '2027-01-25', classes_end_on: '2027-02-20', ...over,
+    is_upcoming: false, effective_to: '2027-02-20', ...over,
   })
   const regular = { source: 'grupo', subject_code: 'MED 110', subject_name: 'Anatomía', group_code: 'M-01', weekday: 'monday', start_time: '08:00', end_time: '09:30', classroom: { code: 'A-1', name: 'Aula 1' }, activity_type: 'theory', teacher_name: 'Docente', term_code: 'I/2027', effective_from: '2027-02-01', is_upcoming: false }
   const view = (entries) => ({ status: { code: 'ok', message: null }, effective_from: null, entries, unscheduled: [] })
@@ -91,11 +91,35 @@ test('S1: the schedule keeps intensive blocks inside the class dates, hides ende
   const future = normalizeSchedule(view([entry()]), '2027-01-10').entries[0]
   assert.equal(future.is_upcoming, true)
   assert.equal(future.effective_from, '2027-01-25')
-  const noDates = normalizeSchedule(view([entry({ classes_start_on: null, classes_end_on: null })]), '2030-01-01').entries
+  const noDates = normalizeSchedule(view([entry({ effective_to: undefined })]), '2030-01-01').entries
   assert.equal(noDates.length, 1, 'without dates nothing is hidden')
   const input = view([entry()])
   normalizeSchedule(input, '2027-01-10')
   assert.equal(input.entries[0].is_upcoming, false, 'the input is not mutated')
+})
+
+test('S1: the schedule reads the API shape: effective_to is the last class day and is_upcoming survives', () => {
+  const api = (over = {}) => ({
+    source: 'intensivo', subject_code: 'MED 330', subject_name: 'Bioquímica', group_code: '', weekday: 'monday', start_time: '08:00',
+    end_time: '10:00', classroom: null, activity_type: 'theory', teacher_name: null, term_code: 'VER/2027',
+    effective_from: '2027-01-25', effective_to: '2027-02-20', is_upcoming: false, ...over,
+  })
+  const view = (entries) => ({ status: { code: 'ok', message: null }, effective_from: null, entries, unscheduled: [] })
+  const legacy = api({ source: 'grupo', effective_to: undefined })
+
+  assert.equal(normalizeSchedule(view([api({ effective_to: '2027-02-20' })]), '2027-02-20').entries.length, 1, 'kept on the last class day')
+  assert.deepEqual(normalizeSchedule(view([api({ effective_to: '2027-02-20' })]), '2027-02-21').entries, [], 'dropped the day after')
+  assert.equal(normalizeSchedule(view([api({ effective_to: undefined })]), '2030-01-01').entries.length, 1, 'no effective_to: nothing is hidden')
+  assert.equal(normalizeSchedule(view([api({ effective_to: null })]), '2030-01-01').entries.length, 1)
+  assert.equal(normalizeSchedule(view([legacy]), '2030-01-01').entries.length, 1, 'a published-schedule entry is never filtered')
+  const upcoming = normalizeSchedule(view([api({ is_upcoming: true })]), '2027-01-10').entries[0]
+  assert.equal(upcoming.is_upcoming, true)
+  assert.equal(upcoming.effective_from, '2027-01-25')
+  const started = normalizeSchedule(view([api()]), '2027-02-01').entries[0]
+  assert.equal(started.is_upcoming, false)
+  assert.equal(started.effective_from, '2027-01-25')
+  assert.equal(normalizeSchedule(view([api({ is_upcoming: true })]), '2027-01-10').entries[0].is_upcoming, true, 'the flag from the API is kept')
+  assert.doesNotMatch(raw('src/lib/studentIntensive.ts'), /raw\.classes_(start|end)_on|RawScheduleEntry[^}]*classes_(start|end)_on/s, 'no invented schedule fields')
 })
 
 test('S1: intensive blocks carry a distinct «Curso de verano / invierno» tag by term', () => {

@@ -290,6 +290,14 @@ test('the course dialog edits dates, weekly blocks with classrooms, minimum and 
   assert.doesNotMatch(editor, /<select/)
 })
 
+test('the weekly blocks fieldset can shrink to the dialog and its row labels stay short with a unique accessible name', () => {
+  const editor = read('src/components/intensive/CourseBlocksEditor.tsx')
+  assert.match(editor, /<fieldset className="[^"]*\bmin-w-0\b[^"]*"/)
+  for (const [kind, label] of [['day', 'Día'], ['start', 'Inicio'], ['end', 'Fin'], ['room', 'Aula']]) {
+    assert.match(editor, new RegExp(`<Label htmlFor=\\{\`block-${kind}-\\$\\{row\\.key\\}\`\\}>${label}<span className="sr-only"> del bloque \\{number\\}</span></Label>`))
+  }
+})
+
 test('the close flow asks for the decision below the minimum and offers a plain confirm otherwise', () => {
   const close = read('src/components/intensive/CloseCourseDialog.tsx')
   const sheet = read('src/components/intensive/CourseSheet.tsx')
