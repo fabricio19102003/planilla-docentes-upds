@@ -10,6 +10,7 @@ import { heroDateLabel } from '@/components/student/home/home-state'
 import { HomeSkeleton } from '@/components/student/home/HomeSkeleton'
 import { LinkButton } from '@/components/student/home/LinkButton'
 import { MigrationSubmissionCard } from '@/components/student/migration/MigrationSubmissionCard'
+import { IntensivePaymentNotice } from '@/components/student/home/IntensivePaymentNotice'
 import { RequestNotice } from '@/components/student/home/RequestNotice'
 import { RequestStepper } from '@/components/student/home/RequestStepper'
 import { StatsStrip } from '@/components/student/home/StatsStrip'
@@ -117,6 +118,7 @@ export function StudentHomePage() {
       </section>
 
       <RequestNotice request={request} />
+      <IntensivePaymentNotice />
       {request?.status === 'anulada' && (
         <Alert variant="info">
           <AlertTitle>{t('home.cancelled.title')}</AlertTitle>

@@ -10,12 +10,13 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { useStudentT } from '@/i18n/student/useStudentLanguage'
 import type { Translate } from '@/i18n/student/core'
 import { CourseCard, type CourseAction } from '@/components/student/courses/CourseCard'
+import { EnrollmentTicket } from '@/components/student/courses/EnrollmentTicket'
 import { seasonTone } from '@/components/student/courses/course-season'
 import { Eyebrow } from '@/components/student/Eyebrow'
 import { Sheet } from '@/components/student/Sheet'
 import { formatBs } from '@/lib/reenrollmentState'
 import { priceLabel, termName } from '@/components/student/student-labels'
-import type { StudentIntensiveCourse } from '@/lib/intensiveCoursesState'
+import { classDatesLabel, type StudentCourse, type StudentEnrollment } from '@/lib/studentIntensive'
 import { apiErrorMessage } from '@/lib/userCredentials'
 import '@/styles/student/courses.css'
 
@@ -30,14 +31,23 @@ function SeasonIcon({ termCode }: { termCode: string }) {
   return season === 'winter' ? <Snowflake /> : <BookOpen />
 }
 
-function CourseGrid({ courses, action, onAction }: {
-  courses: StudentIntensiveCourse[]; action: Action; onAction: (course: StudentIntensiveCourse, action: Action) => void
-}) {
+function CourseGrid({ courses, onAction }: { courses: StudentCourse[]; onAction: (course: StudentCourse, action: Action) => void }) {
   return (
     <ul className="cc-grid">
       {courses.map((course) => (
-        <CourseCard key={course.id} course={course} action={action} onAction={onAction}
+        <CourseCard key={course.id} course={course} onAction={onAction}
           seasonIcon={<SeasonIcon termCode={course.term_code} />} pressClass={pressClass} />
+      ))}
+    </ul>
+  )
+}
+
+function TicketGrid({ items, onCancel }: { items: StudentEnrollment[]; onCancel: (item: StudentEnrollment) => void }) {
+  return (
+    <ul className="cc-grid">
+      {items.map((item) => (
+        <EnrollmentTicket key={item.enrollment.id} item={item} onCancel={onCancel}
+          seasonIcon={<SeasonIcon termCode={item.term_code} />} pressClass={pressClass} />
       ))}
     </ul>
   )
@@ -64,10 +74,11 @@ function CourseSkeleton() {
   )
 }
 
-function summaryFor(course: StudentIntensiveCourse, action: Action, t: Translate): ConfirmAlertSummary {
+function summaryFor(course: StudentCourse, action: Action, t: Translate): ConfirmAlertSummary {
   const rows = [
     { label: t('courses.confirm.subject'), value: `${course.subject.code} · ${course.subject.name}` },
     { label: t('courses.confirm.term'), value: termName(course.term_code, t) },
+    { label: t('courses.confirm.dates'), value: classDatesLabel(course.classes_start_on, course.classes_end_on, t) },
     { label: t('courses.confirm.price'), value: priceLabel(course.price, formatBs, t) },
   ]
   return action === 'enroll'
@@ -85,8 +96,8 @@ export function StudentIntensivePage() {
   const t = useStudentT()
   const view = useStudentIntensiveCourses()
   const change = useIntensiveEnrollment()
-  const [confirm, setConfirm] = useState<{ course: StudentIntensiveCourse; action: Action } | null>(null)
-  const request = (course: StudentIntensiveCourse, action: Action) => { change.reset(); setConfirm({ course, action }) }
+  const [confirm, setConfirm] = useState<{ course: StudentCourse; action: Action } | null>(null)
+  const request = (course: StudentCourse, action: Action) => { change.reset(); setConfirm({ course, action }) }
 
   const header = (
     <PageHeader as="h1" className="cc-head"
@@ -128,7 +139,7 @@ export function StudentIntensivePage() {
         </div>
         {enrollments.length === 0
           ? <div className="cc-empty"><EmptyState illustration="empty-inbox" icon={ClipboardList} className="py-8" title={t('courses.noneTitle')} description={t('courses.noneText')} /></div>
-          : <CourseGrid courses={enrollments} action="cancel" onAction={request} />}
+          : <TicketGrid items={enrollments} onCancel={(item) => request(item, 'cancel')} />}
       </section>
 
       <section className="cc-section" aria-labelledby="cc-available-title">
@@ -139,7 +150,7 @@ export function StudentIntensivePage() {
         </div>
         {courses.length === 0
           ? <div className="cc-empty"><EmptyState illustration="empty-box" icon={BookOpen} className="py-8" title={t('courses.noAvailTitle')} description={t('courses.noAvailText')} /></div>
-          : <CourseGrid courses={courses} action="enroll" onAction={request} />}
+          : <CourseGrid courses={courses} onAction={request} />}
       </section>
 
       <ConfirmAlertDialog
