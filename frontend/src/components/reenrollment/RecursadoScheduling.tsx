@@ -5,10 +5,12 @@ import { Alert, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from '@/components/ui/select'
 import {
-  UNSCHEDULED_LABEL, blockLine, candidateDisabled, candidateLabel, itemGroupLabel, schedulingProgress,
+  UNSCHEDULED_LABEL, blockLine, candidateDisabled, candidateLabel, groupCodeShift, itemGroupLabel, schedulingProgress,
   type ReenrollmentRequest, type RequestItem,
 } from '@/lib/reenrollmentState'
 import { apiErrorMessage } from '@/lib/userCredentials'
+
+import { CapacityBadge, CapacityBar, CapacityMeter } from './TicketParts'
 
 const NONE = 'none'
 
@@ -31,10 +33,10 @@ function ItemRow({ requestId, item, disabled }: ItemRowProps) {
   const clash = groups.find((group) => group.selected)?.clash ?? null
 
   return (
-    <li className="space-y-2 rounded-lg border p-3" data-scheduled={item.group ? '' : undefined}>
+    <li className="space-y-2.5 rounded-xl border bg-card p-3 shadow-xs/5" data-scheduled={item.group ? '' : undefined}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="min-w-0">
-          <p className="font-medium">{item.subject_name}</p>
+          <p className="font-bold text-foreground">{item.subject_name}</p>
           <p className="text-xs text-muted-foreground">
             {item.subject_code} · semestre {item.semester} · {item.kind === 'recursado' ? 'Recursado' : 'Pendiente'}
           </p>
@@ -57,12 +59,22 @@ function ItemRow({ requestId, item, disabled }: ItemRowProps) {
             const group = groups.find((entry) => String(entry.id) === option.value)
             return (
               <SelectItem key={option.value} value={option.value} disabled={group ? candidateDisabled(group) : false}>
-                {option.label}
+                {group ? (
+                  <span className="block w-full space-y-1.5">
+                    <span className="flex items-center justify-between gap-3">
+                      <span className="font-semibold">{groupCodeShift(group)}</span>
+                      <CapacityBadge group={group} />
+                    </span>
+                    <CapacityMeter group={group} decorative />
+                    {group.clash && <span className="block text-xs text-destructive-foreground">{group.clash}</span>}
+                  </span>
+                ) : option.label}
               </SelectItem>
             )
           })}
         </SelectPopup>
       </Select>
+      {selected && <CapacityBar group={selected} label={`Cupos del grupo ${selected.code}`} />}
       {item.group && item.group.blocks.length > 0 && (
         <p className="flex items-start gap-1.5 text-xs text-muted-foreground">
           <CalendarClock aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
@@ -95,7 +107,7 @@ export function RecursadoScheduling({ request }: RecursadoSchedulingProps) {
   return (
     <section aria-label="Materias de recursado y pendientes" className="space-y-2">
       <div className="flex items-center justify-between gap-2">
-        <h3 className="text-sm font-semibold">Materias de recursado y pendientes</h3>
+        <h3 className="text-sm font-bold">Materias de recursado y pendientes</h3>
         <span className="text-xs text-muted-foreground">{schedulingProgress(request.items)}</span>
       </div>
       <ul className="space-y-2">
