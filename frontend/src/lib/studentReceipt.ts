@@ -2,6 +2,7 @@
 
 import { plural, tEs, type Translate } from '../i18n/student/core.ts'
 import type { SubjectChoice } from './reenrollmentChoice.ts'
+import { formatDateInBolivia } from './boliviaDates.ts'
 import { planName, planReview, plansLimitNote, plansTotal, type PlanReview } from './reenrollmentPlans.ts'
 import { formatBs, type CurriculumItem, type Eligibility, type ReenrollmentPlans } from './reenrollmentState.ts'
 
@@ -95,4 +96,11 @@ export function buildReceipt({ eligibility, choice, plans, termCode, studentName
     review: planReview(plans, t),
     footer: [t('receipt.note1'), t('receipt.payAt'), t('receipt.payHow')],
   }
+}
+
+/** «14/01/2027»: the date Registro completed a request, in Bolivia time. The API sends UTC without a zone suffix. */
+export function formatCompletedDate(value: string | null | undefined): string | null {
+  if (!value) return null
+  const utc = /(Z|[+-]\d{2}:\d{2})$/.test(value) || /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : `${value}Z`
+  return Number.isNaN(Date.parse(utc)) ? null : formatDateInBolivia(utc)
 }

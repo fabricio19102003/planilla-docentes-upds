@@ -3,11 +3,11 @@ import test from 'node:test'
 
 import { PAYMENTS_URL, buildSubmission, groupLabel, sendGateProblem, shiftLabel, submissionProblem } from '../src/lib/studentPortalState.ts'
 import {
-  choiceCounts, choiceFromRequest, choiceProblem, choiceStorageKey, clearStoredChoice, defaultChoice, isDefaultChoice, normalizeChoice,
-  readStoredChoice, sameChoice, toggleSubject, writeStoredChoice,
+  MAX_SUBJECTS, choiceCounts, choiceFromRequest, choiceLimitProblem, choiceProblem, choiceStorageKey, clearStoredChoice, defaultChoice,
+  defaultIsCapped, exceedsLimit, isDefaultChoice, normalizeChoice, readStoredChoice, sameChoice, toggleSubject, writeStoredChoice,
 } from '../src/lib/reenrollmentChoice.ts'
 import {
-  dueSummary, planLines, planReview, plansLimitNote, plansTotal, receiptDownloadRequest, receiptFilename, requestLocked,
+  canDownloadReceipt, dueSummary, planLines, planReview, plansLimitNote, plansTotal, receiptDownloadRequest, receiptFilename, requestLocked,
 } from '../src/lib/reenrollmentPlans.ts'
 import { makeTranslator } from '../src/i18n/student/core.ts'
 
@@ -110,11 +110,66 @@ test('S12 at least one subject is required, said inline in the student language'
   assert.equal(choiceProblem({ regular: [], recursado: [] }, { regular: [], recursado: [], pending: offered.pending }), null, 'nothing offered, nothing to choose')
 })
 
-test('S4 the counts per group say how many are taken out of how many are offered; pendientes are all included', () => {
+test('S4/S2 the counts per group say how many are taken out of how many are offered; the total counts pendientes and codeless regulars', () => {
   assert.deepEqual(choiceCounts({ regular: ['FUN 0400'], recursado: [] }, offered), {
-    regular: { chosen: 1, offered: 2 }, recursado: { chosen: 0, offered: 2 }, pending: 1, total: 1,
+    regular: { chosen: 1, offered: 2 }, recursado: { chosen: 0, offered: 2 }, pending: 1, total: 3, max: 10, remaining: 7,
   })
-  assert.equal(choiceCounts(all, offered).total, 4, 'the regular and recursado subjects chosen; pendientes do not count')
+  assert.equal(choiceCounts(all, offered).total, 6, 'regular + recursado chosen, the codeless regular and the pendiente: what the server counts')
+  assert.equal(choiceCounts(all, { ...offered, max_subjects: 8 }).max, 8, 'the server says its limit')
+  const crowded = { regular: [], recursado: [subject('A 1', 'A'), subject('B 2', 'B')], pending: Array.from({ length: 10 }, (_, i) => subject(`P ${i}`, `P${i}`)) }
+  assert.equal(choiceCounts({ regular: [], recursado: ['A 1', 'B 2'] }, crowded).remaining, 0, 'remaining never goes below zero')
+})
+
+// qa-round S2: at most 10 subjects per request, pendientes included.
+
+const many = (prefix, count, semester = 4) => Array.from({ length: count }, (_, index) => subject(`${prefix} ${index + 1}`, `${prefix}${index + 1}`, semester))
+
+test('S2 the limit is 10 and a choice of 11 says how many to remove, in the student language', () => {
+  assert.equal(MAX_SUBJECTS, 10)
+  const big = { regular: many('REG', 6), recursado: many('REC', 4), pending: many('PEN', 1) }
+  const choice = { regular: big.regular.map((s) => s.code), recursado: big.recursado.map((s) => s.code) }
+  assert.equal(exceedsLimit(choice, big), true)
+  assert.equal(choiceProblem(choice, big), 'Puedes registrar como máximo 10 materias por rematrícula. Quita 1 para continuar.')
+  assert.equal(choiceProblem(choice, big, makeTranslator('pt-BR')), 'Você pode registrar no máximo 10 disciplinas por rematrícula. Remova 1 para continuar.')
+  assert.equal(choiceProblem({ ...choice, recursado: choice.recursado.slice(1) }, big), null, 'exactly 10 is fine')
+  assert.equal(choiceProblem({ regular: [], recursado: [] }, big), 'Elige al menos una materia para tu semestre.', 'nothing chosen still says so first')
+})
+
+test('S2 checking a subject beyond the limit is refused with that message and the choice stays as it was; unchecking always works', () => {
+  const big = { regular: many('REG', 8), recursado: many('REC', 3), pending: many('PEN', 2) }
+  const full = { regular: big.regular.map((s) => s.code), recursado: [] }
+  assert.equal(choiceCounts(full, big).total, 10)
+  assert.equal(choiceLimitProblem(full, 'recursado', 'REC 1', big), 'Puedes registrar como máximo 10 materias por rematrícula. Quita 1 para continuar.')
+  assert.equal(choiceLimitProblem(full, 'recursado', 'REC 1', big, makeTranslator('pt-BR')), 'Você pode registrar no máximo 10 disciplinas por rematrícula. Remova 1 para continuar.')
+  assert.equal(choiceLimitProblem(full, 'regular', 'REG 1', big), null, 'a checked subject can be unchecked')
+  assert.equal(toggleSubject(full, 'recursado', 'REC 1', big), full, 'the very same choice comes back')
+  const room = toggleSubject(full, 'regular', 'REG 8', big)
+  assert.equal(room.regular.length, 7)
+  assert.equal(choiceLimitProblem(room, 'recursado', 'REC 1', big), null)
+  assert.deepEqual(toggleSubject(room, 'recursado', 'REC 1', big).recursado, ['REC 1'])
+})
+
+test('S2 the default is capped only when the offered subjects alone are more than the limit (the plans of the page load then do not apply)', () => {
+  assert.equal(defaultIsCapped(offered), false)
+  assert.equal(defaultIsCapped({ regular: many('REG', 10), recursado: [], pending: [] }), false, 'exactly the limit')
+  assert.equal(defaultIsCapped({ regular: many('REG', 8), recursado: many('REC', 2), pending: many('PEN', 1) }), true)
+  assert.equal(defaultIsCapped({ ...offered, max_subjects: 5 }), true, 'the server limit wins')
+})
+
+test('S2 the default choice keeps every pendiente and fills regular first, then recursado, in curriculum order up to the limit', () => {
+  const big = { regular: many('REG', 8), recursado: many('REC', 4), pending: many('PEN', 2) }
+  const capped = defaultChoice(big)
+  assert.deepEqual(capped.regular, big.regular.map((s) => s.code), 'the 8 regular ones leave no room')
+  assert.deepEqual(capped.recursado, [])
+  assert.equal(choiceCounts(capped, big).total, 10)
+  const some = defaultChoice({ regular: many('REG', 5), recursado: many('REC', 6), pending: many('PEN', 2) })
+  assert.deepEqual(some.regular.length, 5)
+  assert.deepEqual(some.recursado, ['REC 1', 'REC 2', 'REC 3'], 'the first recursado subjects of the curriculum')
+  assert.deepEqual(defaultChoice({ regular: many('REG', 3), recursado: [], pending: many('PEN', 12) }), { regular: [], recursado: [] }, 'pendientes alone can fill the limit')
+  assert.equal(isDefaultChoice(capped, big), true)
+  assert.deepEqual(defaultChoice({ ...offered, pending: [] }), all, 'under the limit nothing is dropped')
+  const codeless = defaultChoice({ regular: [...many('REG', 9), subject(null, 'Electiva')], recursado: many('REC', 2), pending: [] })
+  assert.deepEqual([codeless.regular.length, codeless.recursado.length], [9, 0], 'a regular subject without a code counts and always goes with the group')
 })
 
 test('S12 a stored choice keeps only subjects still offered; garbage reads as the default', () => {
@@ -212,12 +267,14 @@ test('S6 a request is locked when the API says so, and by status (pendiente, obs
   assert.equal(requestLocked({ status: 'realizada' }), false)
 })
 
-test('S1 the receipt downloads before sending by POST with the choice and after sending by GET, in the student language', () => {
-  const choice = { regular: ['FUN 0400'], recursado: ['LIN 0130'] }
-  assert.deepEqual(receiptDownloadRequest(false, choice, 'es'), { method: 'post', url: '/reenrollment/quote/receipt.pdf', data: choice, params: {} })
-  assert.deepEqual(receiptDownloadRequest(false, choice, 'pt-BR'), { method: 'post', url: '/reenrollment/quote/receipt.pdf', data: choice, params: { lang: 'pt-BR' } })
-  assert.deepEqual(receiptDownloadRequest(true, choice, 'es'), { method: 'get', url: '/reenrollment/receipt.pdf', params: {} })
-  assert.deepEqual(receiptDownloadRequest(true, choice, 'pt-BR'), { method: 'get', url: '/reenrollment/receipt.pdf', params: { lang: 'pt-BR' } })
+test('S3 the receipt is only fetched by GET once the request is realizada, in the student language; the POST quote PDF is gone', () => {
+  assert.deepEqual(receiptDownloadRequest('es'), { method: 'get', url: '/reenrollment/receipt.pdf', params: {} })
+  assert.deepEqual(receiptDownloadRequest('pt-BR'), { method: 'get', url: '/reenrollment/receipt.pdf', params: { lang: 'pt-BR' } })
+  assert.equal(canDownloadReceipt({ status: 'realizada', receipt_available: true }), true)
+  for (const request of [null, undefined, { status: 'realizada' }, { status: 'realizada', receipt_available: false }, { status: 'pendiente', receipt_available: false },
+    { status: 'observada', receipt_available: false }, { status: 'anulada', receipt_available: false }]) {
+    assert.equal(canDownloadReceipt(request), false, JSON.stringify(request))
+  }
 })
 
 test('S1 the file is saved as comprobante-rematricula-<term>.pdf', () => {

@@ -108,7 +108,7 @@ test('S4/S12 the subjects are accessible checkboxes by group with counts; pendie
   assert.match(choice, /disabled=\{disabled\}/)
   assert.match(choice, /aria-describedby=/)
   assert.ok(read('src/components/student/reenrollment/ExtraSubjects.tsx').includes('Incluida automáticamente'))
-  assert.match(choice, /\{problem\}/, 'the inline message of an empty choice (its text is pinned with choiceProblem)')
+  assert.match(choice, /\{problem \?\? notice\}/, 'the inline message of an empty or over-limit choice, or of a refused check (their text is pinned with choiceProblem)')
   assert.match(choice, /role="alert"/)
   assert.match(page, /<BlockedSubjects\b/)
   assert.match(page, /choiceProblem\(/)
@@ -473,6 +473,7 @@ const view = await import('../src/components/student/reenrollment/reenrollment-v
 const { requestStatusView } = await import('../src/components/student/status.ts')
 const pt = (await import('../src/i18n/student/core.ts')).makeTranslator('pt-BR')
 const esSource = readFileSync(resolve(root, 'src/i18n/student/es.ts'), 'utf8')
+const ptSource = readFileSync(resolve(root, 'src/i18n/student/pt-BR.ts'), 'utf8')
 const plans = {
   semester: { category: 'sin_beca', label: 'Sin beca', cuota: 1650, cuotas: 5, total: 8250, counted_subjects: 7 },
   reprobadas: { subjects: 5, charged: 3, cuota: 720, cuotas: 5, total: 3600 },
@@ -584,16 +585,24 @@ test('S2 an observed request tells what to do by its reason', () => {
   assert.match(nextAction({ window: { is_open: false }, request: { status: 'observada', observation_reason: 'pago_pendiente' } }).body, /acércate a Registro/)
 })
 
+const completedGroups = [{ id: 7, code: 'M-02', shift: 'M', blocks: [{ subject_code: 'FUN 0400', subject_name: 'Fisiología II', weekday: 'tuesday', start_time: '08:00', end_time: '10:00' }] }]
+const completed = {
+  term_code: 'I/2027', target_semester: 4, status: 'realizada', receipt_available: true, handled_at: '2027-01-14T10:00:00',
+  main_group: { id: 7, code: 'M-02', shift: 'M' },
+  items: [
+    { id: 1, kind: 'recursado', subject_code: 'MRF 0101', subject_name: 'Materia 1', semester: 2, group: { id: 9, code: 'T-01', shift: 'T', blocks: [{ subject_code: 'MRF 0101', subject_name: 'Materia 1', weekday: 'monday', start_time: '14:00', end_time: '16:00' }] } },
+    { id: 2, kind: 'pendiente', subject_code: 'MRF 0102', subject_name: 'Materia 2', semester: 2, group: null },
+  ],
+  snapshot: {
+    regular: [{ code: 'FUN 0400', name: 'Fisiología II', semester: 4, is_elective: false }, { code: 'INF 0410', name: 'Informática II', semester: 4, is_elective: false }],
+    plans: { semester: { category: 'desafio', label: 'Beca Desafío', cuota: 1320, cuotas: 5, total: 6600, counted_subjects: 3 }, reprobadas: { subjects: 1, charged: 1, cuota: 240, cuotas: 5, total: 1200 } },
+  },
+}
+
 test('S2 a completed request offers no editing, no deadline and no payment; the page has a final view', () => {
   const done = nextAction({ window: { is_open: true }, windowEnds: '20/12/2026', request: { status: 'realizada' } })
   assert.doesNotMatch(`${done.title} ${done.body}`, /20\/12|editar|Guardar/)
-  const final = view.completedView(
-    { main_group: { id: 7, code: 'M-02', shift: 'M' }, items: [
-      { id: 1, kind: 'recursado', subject_code: 'MRF 0101', subject_name: 'Materia 1', semester: 2, group: { id: 9, code: 'T-01', shift: 'T', blocks: [{ subject_code: 'MRF 0101', subject_name: 'Materia 1', weekday: 'monday', start_time: '14:00', end_time: '16:00' }] } },
-      { id: 2, kind: 'pendiente', subject_code: 'MRF 0102', subject_name: 'Materia 2', semester: 2, group: null },
-    ], snapshot: { regular: [{ code: 'FUN 0400', name: 'Fisiología II', semester: 4, is_elective: false }, { code: 'INF 0410', name: 'Informática II', semester: 4, is_elective: false }] } },
-    [{ id: 7, code: 'M-02', shift: 'M', blocks: [{ subject_code: 'FUN 0400', subject_name: 'Fisiología II', weekday: 'tuesday', start_time: '08:00', end_time: '10:00' }] }],
-  )
+  const final = view.completedView(completed, completedGroups)
   assert.equal(final.group, 'M-02 · Mañana')
   assert.deepEqual(final.subjects.map((s) => [s.name, s.kind, s.group, s.schedule.join(' · ')]), [
     ['Fisiología II', 'regular', 'M-02 · Mañana', 'martes 08:00–10:00'],
@@ -604,6 +613,71 @@ test('S2 a completed request offers no editing, no deadline and no payment; the 
   const content = page.slice(page.indexOf('function ReenrollmentContent'))
   assert.match(content, /<CompletedView\b/)
   assert.match(content, /realizada/)
+})
+
+// qa-round S5: the completed view is a hero + subjects by kind + plans + payment + schedule + official receipt.
+
+test('S5 the hero says «Rematrícula realizada» with the term, semester, main group, shift, completed date and who completed it', () => {
+  const { hero } = view.completedView(completed, completedGroups)
+  assert.equal(hero.title, 'Rematrícula realizada')
+  assert.equal(hero.term, 'I/2027')
+  assert.deepEqual(hero.facts.map((fact) => [fact.key, fact.label, fact.value]), [
+    ['semester', 'Semestre', '4'],
+    ['group', 'Grupo principal', 'M-02'],
+    ['shift', 'Turno', 'Mañana'],
+    ['completed', 'Fecha de realización', '14/01/2027'],
+    ['by', 'Realizada por', 'Registro'],
+  ])
+  const noDate = view.completedView({ ...completed, handled_at: null }, completedGroups).hero.facts
+  assert.deepEqual(noDate.map((fact) => fact.key), ['semester', 'group', 'shift', 'by'], 'no date to show, none invented')
+  const heroPt = view.completedView(completed, completedGroups, pt).hero
+  assert.equal(heroPt.title, 'Rematrícula realizada')
+  assert.deepEqual(heroPt.facts.map((fact) => fact.label), ['Semestre', 'Turma principal', 'Turno', 'Data de realização', 'Realizada por'])
+  assert.equal(heroPt.facts.at(-1).value, 'Registro')
+})
+
+test('S5 the subjects are grouped regulares, recursadas and pendientes, each with code, name, group and schedule or «Grupo por asignar»', () => {
+  const { sections } = view.completedView(completed, completedGroups)
+  assert.deepEqual(sections.map((section) => [section.kind, section.title, section.subjects.length]), [
+    ['regular', 'Materias regulares', 2], ['recursado', 'Materias recursadas', 1], ['pendiente', 'Materias pendientes', 1],
+  ])
+  assert.deepEqual(sections[1].subjects[0], { name: 'Materia 1', code: 'MRF 0101', kind: 'recursado', group: 'T-01 · Tarde', schedule: ['lunes 14:00–16:00'] })
+  assert.equal(sections[2].subjects[0].group, null, 'the page says «Grupo por asignar» for it')
+  assert.deepEqual(view.completedView({ ...completed, items: [] }, completedGroups).sections.map((section) => section.kind), ['regular'], 'empty kinds are not shown')
+  assert.equal(view.completedView(completed, completedGroups, pt).sections[0].title, 'Disciplinas regulares')
+})
+
+test('S5 the plans come with their cuotas and the total; the payment says where to pay', () => {
+  const done = view.completedView(completed, completedGroups)
+  assert.deepEqual(done.plans.map((line) => [line.label, line.formula]), [
+    ['Beca Desafío (20%)', '5 cuotas × 1.320 Bs = 6.600 Bs'], ['Materias reprobadas (1)', '5 cuotas × 240 Bs = 1.200 Bs'],
+  ])
+  assert.equal(done.planTotal, '7.800 Bs')
+  assert.equal(view.completedView({ ...completed, snapshot: { regular: [] } }, completedGroups).planTotal, null)
+  const alDia = view.completedPayment({ status: 'al_dia', reasons: [], last_import_at: null })
+  assert.deepEqual([alDia.tone, alDia.title, alDia.reasons], ['ok', 'Tus pagos están al día', []])
+  assert.equal(alDia.url, 'https://pagos.upds.edu.bo/')
+  const owing = view.completedPayment({ status: 'no_al_dia', reasons: ['Cuota 2 sin pagar'], last_import_at: null })
+  assert.deepEqual([owing.tone, owing.title, owing.reasons], ['bad', 'Tienes pagos pendientes', ['Cuota 2 sin pagar']])
+  assert.equal(view.completedPayment(undefined).tone, 'neutral')
+})
+
+test('S5 CompletedView renders the hero, the sections, the plans, the payment, «Mi horario» and the official receipt download', () => {
+  const done = read('src/components/student/reenrollment/CompletedView.tsx')
+  for (const part of [/completedView\(/, /completedPayment\(/, /rm-done-hero/, /view\.sections\.map/, /view\.plans\.map/, /href=\{pay\.url\}/, /to="\/estudiante\/horario"/, /<ReceiptDownload\b/]) {
+    assert.match(done, part)
+  }
+  assert.match(done, /payment/, 'the payment status comes from the view of the page')
+  assert.match(done, /rel="noopener noreferrer"/)
+  assert.match(css, /\.rm-done-hero\b/)
+  assert.match(css, /\.rm-done-hero[^{]*\{[^}]*(gradient|--sp-fill-ok)/, 'a clearly coloured hero')
+  assert.match(css, /@media \((?:min|max)-width: [^)]+\)[^{]*\{[^}]*\.rm-done/s, 'mobile layout')
+  for (const key of ['done.hero.title', 'done.hero.by', 'done.section.regular', 'done.section.recursado', 'done.section.pendiente', 'done.plans', 'done.payment', 'done.receipt.title']) {
+    assert.ok(esSource.includes(`"${key}":`), key)
+    assert.ok(ptSource.includes(`"${key}":`), key)
+  }
+  const content = page.slice(page.indexOf('function ReenrollmentContent'))
+  assert.match(content, /<CompletedView request=\{request\} mainGroups=\{view\.main_groups\} payment=\{payment\}/)
 })
 
 test('S2 no open window says there is no re-enrollment open; «te avisamos aquí» is gone', () => {
@@ -730,25 +804,37 @@ test('S6 the lock notice says Registro is reviewing, the group cannot change and
   assert.match(page, /canCancelRequest\(request\.status, window\?\.is_open \?\? false\)/, 'cancelling stays allowed')
 })
 
-// reenrollment-payment-plans S1/S3: one download, inside the comprobante.
+// qa-round S3: «Descargar comprobante» exists only once Registro completed the request: on the completed view, never on the informative ticket.
 
-test('S1/S3 the only download is the button of the comprobante: «Descargar comprobante», no upper button', () => {
+test('S3 the informative comprobante has no download; the only «Descargar comprobante» is on the completed view and fetches the sent request', () => {
   const content = page.slice(page.indexOf('function ReenrollmentContent'))
   assert.doesNotMatch(content, /<ReceiptDownload\b/, 'nothing near the request flow')
   assert.ok(content.indexOf('<StatusFlow') > 0)
   const form = page.slice(page.indexOf('function Form'), page.indexOf('export function StudentReenrollmentPage'))
-  assert.match(form, /<ReceiptTicket\b[\s\S]*<ReceiptDownload\b/, 'the button sits in the comprobante')
+  assert.match(form, /<ReceiptTicket\b/)
+  assert.doesNotMatch(form, /<ReceiptDownload\b/, 'the ticket of a request not completed yet is informative only')
+  assert.doesNotMatch(read('src/components/student/reenrollment/ReceiptTicket.tsx'), /action/, 'the ticket takes no download action')
   assert.doesNotMatch(ui, /Descargar comprobante \(PDF\)/)
+  const done = read('src/components/student/reenrollment/CompletedView.tsx')
+  assert.match(done, /<ReceiptDownload\b/)
+  assert.match(done, /canDownloadReceipt\(request\)/, 'only while the server says the receipt is available')
   const button = read('src/components/student/reenrollment/ReceiptDownload.tsx')
   assert.ok(button.includes('Descargar comprobante'))
   assert.match(button, /useDownloadReceipt\(\)/)
-  assert.match(button, /receiptDownloadRequest\(sent, choice, lang\)/)
+  assert.match(button, /receiptDownloadRequest\(lang\)/)
+  assert.doesNotMatch(button, /quote|choice/i, 'no POST of a choice any more')
   assert.match(button, /loading=\{download\.isPending\}/)
   assert.match(button, /role="alert"/)
   assert.match(button, /aria-live="polite"/)
   assert.ok(button.includes('No se pudo descargar el comprobante. Inténtalo de nuevo en unos minutos.'))
   assert.match(css, /\.rm-ticket\b/)
   assert.match(css, /\.rm-ticket-sep \{[^}]*dashed/, 'dashed separators')
+})
+
+test('S3 the download hook only knows GET of the sent request', () => {
+  const hook = read('src/api/hooks/useStudentPortal.ts')
+  assert.doesNotMatch(hook, /quote\/receipt/)
+  assert.match(hook, /studentApi\.request\(\{ method: request\.method/)
 })
 
 // reenrollment-payment-plans S8 (L6): the estimate and the plans block of the payment card highlight a diferenciado plan.

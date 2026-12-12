@@ -1,0 +1,60 @@
+/*
+ * Public verification page of a Rematrícula receipt (what the QR opens). Mobile first: the base rules are the phone layout and the
+ * media queries only widen it. Colors come from the --sp-* tokens, so light and dark follow the theme.
+ */
+.rv-page { min-height: 100dvh; padding: 1rem 0.75rem 2rem; background: var(--canvas); color: var(--sp-ink); }
+.rv-shell { display: grid; width: min(100%, 40rem); margin-inline: auto; }
+
+.rv-card { display: grid; overflow: hidden; border-radius: 1.5rem; }
+.rv-identity { display: flex; align-items: center; gap: 0.75rem; padding: 1rem 1.25rem; border-bottom: 1px solid var(--sp-line); }
+.rv-identity-mark { display: grid; place-items: center; flex: none; width: 2.5rem; height: 2.5rem; border-radius: 0.875rem; background: var(--sp-violet); color: var(--sp-paper); }
+.rv-identity-mark svg { width: 1.375rem; height: 1.375rem; }
+.rv-identity div { display: grid; min-width: 0; }
+.rv-identity b { font-size: 1.0625rem; font-weight: 900; letter-spacing: -0.01em; color: var(--sp-ink); }
+.rv-identity span { font-size: 0.8125rem; font-weight: 600; color: var(--sp-ink-2); }
+
+.rv-hero { display: grid; justify-items: start; gap: 0.5rem; padding: 1.5rem 1.25rem; }
+.rv-hero > svg { width: 3rem; height: 3rem; }
+.rv-hero h1 { font-size: clamp(1.75rem, 1.3rem + 2.4vw, 2.5rem); font-weight: 900; letter-spacing: -0.04em; line-height: 1.05; text-wrap: balance; }
+.rv-hero p { max-width: 44ch; font-size: 1rem; font-weight: 600; line-height: 1.5; }
+.rv-hero[data-state='valid'] { background: color-mix(in oklab, var(--sp-fill-ok) 14%, var(--sp-sheet)); border-bottom: 3px solid var(--sp-fill-ok); }
+.rv-hero[data-state='valid'] > svg, .rv-hero[data-state='valid'] h1 { color: var(--sp-ok); }
+.rv-hero[data-state='invalid'] { background: color-mix(in oklab, var(--sp-fill-bad) 12%, var(--sp-sheet)); border-bottom: 3px solid var(--sp-fill-bad); }
+.rv-hero[data-state='invalid'] > svg, .rv-hero[data-state='invalid'] h1 { color: var(--sp-bad); }
+.rv-hero[data-state='unavailable'] { background: color-mix(in oklab, var(--sp-fill-warn) 14%, var(--sp-sheet)); border-bottom: 3px solid var(--sp-fill-warn); }
+.rv-hero[data-state='unavailable'] > svg, .rv-hero[data-state='unavailable'] h1 { color: var(--sp-warn); }
+.rv-hero p { color: var(--sp-ink); }
+
+.rv-code { display: grid; gap: 0.125rem; margin-top: 0.5rem; padding: 0.625rem 0.875rem; border: 2px dashed var(--sp-fill-ok); border-radius: 0.875rem; background: var(--sp-sheet); }
+.rv-code span { font-size: 0.6875rem; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: var(--sp-ink-2); }
+.rv-code b { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 1.375rem; font-weight: 800; letter-spacing: 0.08em; color: var(--sp-ink); overflow-wrap: anywhere; }
+
+.rv-body { display: grid; gap: 1.5rem; padding: 1.25rem; }
+.rv-rows { display: grid; gap: 0.5rem; margin: 0; }
+.rv-row { display: grid; gap: 0.125rem; padding: 0.625rem 0.875rem; border-radius: 0.875rem; background: var(--sp-sheet-2); }
+.rv-row dt { font-size: 0.6875rem; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: var(--sp-ink-2); }
+.rv-row dd { margin: 0; font-size: 1.0625rem; font-weight: 800; color: var(--sp-ink); overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+
+.rv-section { display: grid; gap: 0.75rem; }
+.rv-kind { display: grid; gap: 0.375rem; }
+.rv-kind h2 { font-size: 0.9375rem; font-weight: 900; color: var(--sp-ink); }
+.rv-kind ul, .rv-plans { display: grid; gap: 0.375rem; margin: 0; padding: 0; list-style: none; }
+.rv-kind li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.25rem 0.625rem; padding: 0.5rem 0.75rem; border-left: 4px solid var(--sp-violet); border-radius: 0.25rem 0.75rem 0.75rem 0.25rem; background: var(--sp-sheet-2); font-weight: 700; color: var(--sp-ink); }
+.rv-kind[data-kind='recursado'] li { border-left-color: var(--sp-fill-warn); }
+.rv-kind[data-kind='pendiente'] li { border-left-color: var(--sp-fill-bad); }
+.rv-kind code { font-family: inherit; font-size: 0.8125rem; font-weight: 800; color: var(--sp-ink-2); }
+.rv-plans li { display: grid; gap: 0.125rem; padding: 0.625rem 0.875rem; border-radius: 0.875rem; background: var(--sp-sheet-2); font-weight: 700; color: var(--sp-ink); }
+.rv-plans b { font-variant-numeric: tabular-nums; color: var(--sp-violet-text); overflow-wrap: anywhere; }
+.rv-total { display: flex; justify-content: space-between; align-items: baseline; gap: 0.75rem; padding-top: 0.5rem; border-top: 1px solid var(--sp-line); font-size: 1.0625rem; font-weight: 800; }
+.rv-total b { font-size: 1.375rem; font-weight: 900; font-variant-numeric: tabular-nums; }
+.rv-footer { padding: 0.875rem 1.25rem; border-top: 1px solid var(--sp-line); font-size: 0.8125rem; font-weight: 600; text-align: center; color: var(--sp-ink-2); }
+
+.rv-loading { display: grid; justify-items: center; gap: 1rem; padding: 3rem 1rem; font-weight: 700; color: var(--sp-ink-2); }
+
+@media (min-width: 40rem) {
+  .rv-page { padding: 2.5rem 1.5rem 3rem; }
+  .rv-hero { padding: 2rem 1.75rem; }
+  .rv-body { padding: 1.75rem; }
+  .rv-rows { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .rv-plans li { grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 0.75rem; }
+}

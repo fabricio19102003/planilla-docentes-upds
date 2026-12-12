@@ -1,5 +1,5 @@
 import {
-  BookOpen, CreditCard, Download, FileCheck2, History, IdCard, Info, Phone, Wallet,
+  BookOpen, CreditCard, Download, FileCheck2, GraduationCap, Globe, History, IdCard, Info, Layers, Phone, Users, Wallet,
 } from 'lucide-react'
 import { useState } from 'react'
 
@@ -17,22 +17,24 @@ import { Sheet, SheetDescription, SheetFooter, SheetHeader, SheetPanel, SheetPop
 import { Textarea } from '@/components/ui/textarea'
 import { completeBlockReason, documentBadge, formatExpiry, regularizadoBadge } from '@/lib/migrationDocumentsState'
 import {
-  OBSERVATION_REASONS, formatBs, observationReady, formatImportTime, lastImportLabel, manualReviewText, paymentBadge, paymentBlockReason, planReviewNotice, requestStatus,
-  type Assignee, type ObservationReason,
+  OBSERVATION_REASONS, formatBs, observationReady, formatImportTime, groupCodeShift, lastImportLabel, manualReviewText, paymentBadge, paymentBlockReason, paymentTone, planReviewNotice, requestStatus,
+  type Assignee, type ObservationReason, type SheetTone,
 } from '@/lib/reenrollmentState'
 import { apiErrorMessage } from '@/lib/userCredentials'
 import { cn } from '@/lib/utils'
 
 import { SubmissionReview } from '@/components/migration-documents/SubmissionReview'
 import { RecursadoScheduling } from './RecursadoScheduling'
-import { AssigneeAvatar, EVENT_ICONS, SectionCard, SectionHeader } from './TicketParts'
+import { SemesterGroups } from './RequestGroups'
+import { AssigneeAvatar, EVENT_ICONS, STATUS_BAND, SectionCard, SectionHeader, StatChip } from './TicketParts'
 
-/** The detail endpoint also returns the migration status of the student. */
-
-function Section({ title, icon, children }: { title: string; icon: React.ComponentProps<typeof SectionHeader>['icon']; children: React.ReactNode }) {
+/** A topic of the sheet: a card with a tinted header and an icon in the colour of its topic. */
+function Section({ title, icon, tone = 'neutral', children }: {
+  title: string; icon: React.ComponentProps<typeof SectionHeader>['icon']; tone?: SheetTone; children: React.ReactNode
+}) {
   return (
-    <section className="space-y-3">
-      <SectionHeader icon={icon} title={title} />
+    <section className="overflow-hidden rounded-xl border bg-card shadow-xs/5">
+      <SectionHeader icon={icon} title={title} tone={tone} />
       <SectionCard>{children}</SectionCard>
     </section>
   )
@@ -46,11 +48,11 @@ function AssigneeControl({ requestId, assignee }: { requestId: number; assignee:
   const set = (userId: number | null) => assign.mutate({ id: requestId, userId })
   const assigneeItems = [{ value: null, label: 'Sin asignar' }, ...(staff.data?.map((member) => ({ value: String(member.id), label: member.full_name })) ?? [])]
   return (
-    <div className="space-y-2 rounded-lg border bg-muted/30 p-3" role="group" aria-label="Responsable">
+    <div className="space-y-2 rounded-xl border bg-card/80 p-3 shadow-xs/5" role="group" aria-label="Responsable">
       <div className="flex flex-wrap items-center gap-2">
         <AssigneeAvatar assignee={assignee} size="md" />
-        <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Responsable</span>
-        <span className={assignee ? 'text-sm font-medium text-foreground' : 'text-sm text-muted-foreground'}>{assigneeLabel(assignee)}</span>
+        <span className="text-xs font-bold uppercase tracking-wide text-muted-foreground">Responsable</span>
+        <span className={assignee ? 'text-sm font-semibold text-foreground' : 'text-sm text-muted-foreground'}>{assigneeLabel(assignee)}</span>
         <span className="ml-auto flex items-center gap-1">
           {canTake(assignee, user?.id) && user && <Button size="sm" variant="outline" disabled={assign.isPending} onClick={() => set(user.id)}>Tomar</Button>}
           {assignee && <Button size="sm" variant="ghost" disabled={assign.isPending} onClick={() => set(null)}>Quitar</Button>}
@@ -78,7 +80,7 @@ function HistorySection({ requestId }: { requestId: number }) {
   const [note, setNote] = useState('')
   const text = note.trim()
   return (
-    <Section title="Historial y notas internas" icon={History}>
+    <Section title="Historial y notas internas" icon={History} tone="neutral">
       {events.isError && <Alert variant="error" role="alert"><AlertTitle>{apiErrorMessage(events.error, 'No se pudo cargar el historial.')}</AlertTitle></Alert>}
       {!events.data && !events.isError && <p role="status" className="text-sm text-muted-foreground">Cargando historial…</p>}
       {events.data && (
@@ -136,6 +138,8 @@ export function RequestSheet({ requestId, onClose, startObserving = false }: {
   const paymentReason = paymentBlockReason(data?.payment)
   const scheduleReason = data && data.unscheduled_count > 0 ? `Asigná grupo a las ${data.unscheduled_count} materia(s) de recursado o pendientes` : null
   const regularizado = data ? regularizadoBadge(data.migration) : null
+  const band = STATUS_BAND[data?.status ?? 'anulada']
+  const BandIcon = band.icon
 
   const act = (action: 'complete' | 'observe' | 'reopen') => {
     if (requestId === null) return
@@ -150,21 +154,35 @@ export function RequestSheet({ requestId, onClose, startObserving = false }: {
   return (
     <Sheet open={requestId !== null} onOpenChange={(open) => { if (!open) { setObserving(false); onClose() } }}>
       <SheetPopup className="sm:max-w-2xl lg:max-w-3xl">
-        <SheetHeader className="border-b bg-card">
-          <div className="flex items-center gap-2 pr-10">
-            {data && <span className="rounded-sm bg-muted px-1.5 py-0.5 font-mono text-xs font-medium text-muted-foreground">#{data.id}</span>}
-            {data && <Badge variant={requestStatus(data.status).variant}>{requestStatus(data.status).label}</Badge>}
+        <SheetHeader data-status={data?.status} className={cn('relative shrink-0 gap-3 border-b bg-linear-to-br pt-7 max-sm:max-h-[48dvh] max-sm:overflow-y-auto', band.header)}>
+          <span aria-hidden="true" className={cn('absolute inset-x-0 top-0 h-1.5', band.strip)} />
+          <div className="flex flex-wrap items-center gap-2 pr-10">
+            {data && (
+              <span className={cn('inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold uppercase tracking-wide', band.pill)}>
+                <BandIcon aria-hidden className="size-3.5" />{requestStatus(data.status).label}
+              </span>
+            )}
+            {data && <span className="rounded-md border bg-card/80 px-1.5 py-0.5 font-mono text-xs font-bold text-foreground">#{data.id}</span>}
             {data?.student.is_foreign && <Badge variant="warning">Extranjero</Badge>}
             {regularizado && <Badge variant={regularizado.variant}>{regularizado.label}</Badge>}
             {planReview && <Badge variant="warning">Plan diferenciado: revisar</Badge>}
           </div>
-          <SheetTitle>{data ? data.student.full_name : 'Solicitud de rematrícula'}</SheetTitle>
-          <SheetDescription>
+          <SheetTitle className="text-2xl font-extrabold leading-tight tracking-tight">{data ? data.student.full_name : 'Solicitud de rematrícula'}</SheetTitle>
+          <SheetDescription className="font-medium text-foreground/75">
             {data && <>{data.student.document_number} · {data.term_code} · semestre {data.target_semester}</>}
           </SheetDescription>
+          {data && (
+            <ul aria-label="Datos clave" className="grid grid-cols-2 gap-2 sm:grid-cols-[repeat(auto-fit,minmax(11rem,1fr))]">
+              <StatChip icon={GraduationCap} label="Semestre" value={`${data.target_semester}.º`} tone="info" />
+              <StatChip icon={Users} label="Grupo principal" value={groupCodeShift(data.main_group)} tone="cyan" />
+              <StatChip icon={Layers} label="Plan" value={data.snapshot.plans?.semester.label ?? data.snapshot.scholarship.label} tone="primary" />
+              <StatChip icon={CreditCard} label="Pago" value={paymentBadge(data.payment.status).label} tone={paymentTone(data.payment.status)} />
+              {regularizado && <StatChip icon={Globe} label="Migración" value={regularizado.label} tone="violet" />}
+            </ul>
+          )}
           {data && <AssigneeControl requestId={data.id} assignee={data.assignee} />}
         </SheetHeader>
-        <SheetPanel className="space-y-6">
+        <SheetPanel className="space-y-5 bg-muted/30">
           {detail.isError && <Alert variant="error" role="alert"><AlertTitle>{apiErrorMessage(detail.error, 'No se pudo cargar la solicitud.')}</AlertTitle></Alert>}
           {!data && !detail.isError && <p role="status" className="text-sm text-muted-foreground">Cargando solicitud…</p>}
           {data && (
@@ -181,7 +199,7 @@ export function RequestSheet({ requestId, onClose, startObserving = false }: {
                   {planReview.reason && <AlertDescription>{planReview.reason}. El sistema lo aplicó automáticamente.</AlertDescription>}
                 </Alert>
               )}
-              <Section title="Pago" icon={CreditCard}>
+              <Section title="Pago" icon={CreditCard} tone={paymentTone(data.payment.status)}>
                 <p className="flex flex-wrap items-center gap-2 text-sm">
                   <Badge variant={paymentBadge(data.payment.status).variant}>{paymentBadge(data.payment.status).label}</Badge>
                   <span className="text-xs text-muted-foreground">{lastImportLabel(data.payment.last_import_at)}</span>
@@ -197,7 +215,7 @@ export function RequestSheet({ requestId, onClose, startObserving = false }: {
                 )}
               </Section>
               {data.migration.applies && (
-                <Section title="Documentos migratorios" icon={IdCard}>
+                <Section title="Documentos migratorios" icon={IdCard} tone="violet">
                   {data.migration.documents.length === 0
                     ? <p className="text-sm text-muted-foreground">No hay documentos requeridos activos.</p>
                     : (
@@ -221,11 +239,11 @@ export function RequestSheet({ requestId, onClose, startObserving = false }: {
                   <SubmissionReview studentId={data.student.id} />
                 </Section>
               )}
-              <Section title="Materias y grupos" icon={BookOpen}>
-                <ul className="divide-y rounded-lg border text-sm">
-                  <li className="flex justify-between gap-3 px-3 py-2">
-                    <span>Semestre {data.target_semester} (materias del semestre)</span>
-                    <span className="font-medium">{data.main_group.code} · {data.main_group.shift}</span>
+              <Section title="Materias y grupos" icon={BookOpen} tone="info">
+                <ul className="divide-y overflow-hidden rounded-lg border text-sm">
+                  <li className="flex justify-between gap-3 bg-info/6 px-3 py-2.5 dark:bg-info/12">
+                    <span className="font-medium">Semestre {data.target_semester} (materias del semestre)</span>
+                    <span className="font-bold text-info-foreground">{data.main_group.code} · {data.main_group.shift}</span>
                   </li>
                 </ul>
                 {data.items.some((item) => item.kind === 'recursado') && (
@@ -233,15 +251,18 @@ export function RequestSheet({ requestId, onClose, startObserving = false }: {
                 )}
                 <RecursadoScheduling request={data} />
               </Section>
-              <Section title="Beca y montos (informativo)" icon={Wallet}>
-                <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm sm:grid-cols-[auto_1fr_auto_1fr]">
-                  <dt className="text-muted-foreground">Categoría</dt><dd>{data.snapshot.scholarship.label}</dd>
+              <Section title="Grupos del semestre" icon={Users} tone="cyan">
+                <SemesterGroups requestId={data.id} />
+              </Section>
+              <Section title="Beca y montos (informativo)" icon={Wallet} tone="primary">
+                <dl className="grid grid-cols-2 gap-x-4 gap-y-2.5 text-sm sm:grid-cols-[auto_1fr_auto_1fr] [&>dt]:text-xs [&>dt]:font-bold [&>dt]:uppercase [&>dt]:tracking-wide [&>dt]:text-muted-foreground [&>dd]:font-semibold [&>dd]:text-foreground">
+                  <dt>Categoría</dt><dd>{data.snapshot.scholarship.label}</dd>
                   {data.snapshot.plans && (
-                    <><dt className="text-muted-foreground">Plan del semestre</dt><dd>{data.snapshot.plans.semester.label} · {formatBs(data.snapshot.plans.semester.cuota)} × {data.snapshot.plans.semester.cuotas}</dd></>
+                    <><dt>Plan del semestre</dt><dd>{data.snapshot.plans.semester.label} · {formatBs(data.snapshot.plans.semester.cuota)} × {data.snapshot.plans.semester.cuotas}</dd></>
                   )}
-                  <dt className="text-muted-foreground">Promedio último período</dt><dd>{data.snapshot.scholarship.average ?? '—'}</dd>
-                  <dt className="text-muted-foreground">Cuota</dt><dd>{formatBs(data.snapshot.scholarship.cuota)} × {data.snapshot.scholarship.cuotas}</dd>
-                  <dt className="text-muted-foreground">Recursado</dt>
+                  <dt>Promedio último período</dt><dd>{data.snapshot.scholarship.average ?? '—'}</dd>
+                  <dt>Cuota</dt><dd>{formatBs(data.snapshot.scholarship.cuota)} × {data.snapshot.scholarship.cuotas}</dd>
+                  <dt>Recursado</dt>
                   <dd>{data.snapshot.recursado_fee.subjects} materia(s) · {formatBs(data.snapshot.recursado_fee.total)}</dd>
                 </dl>
                 <Button variant="outline" size="sm" disabled={receipt.isPending} onClick={() => receipt.mutate(data.id)}>
@@ -249,12 +270,12 @@ export function RequestSheet({ requestId, onClose, startObserving = false }: {
                 </Button>
                 {receipt.isError && <Alert variant="error" role="alert"><AlertTitle>No se pudo descargar el comprobante.</AlertTitle></Alert>}
               </Section>
-              <Section title="Contacto" icon={Phone}>
+              <Section title="Contacto" icon={Phone} tone="cyan">
                 <p className="text-sm">{data.student.phone ?? 'Sin celular'} · {data.student.personal_email ?? data.student.academic_email ?? 'Sin correo'}</p>
               </Section>
               <HistorySection requestId={data.id} />
               {observing && (
-                <Section title="Observar solicitud" icon={FileCheck2}>
+                <Section title="Observar solicitud" icon={FileCheck2} tone="destructive">
                   <div className="space-y-3">
                     <div>
                       <Label htmlFor="observation-reason">Motivo</Label>

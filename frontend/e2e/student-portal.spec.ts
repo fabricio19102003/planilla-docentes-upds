@@ -335,7 +335,7 @@ const pendingRequest = (over: Record<string, unknown> = {}) => ({
     ...reenrollmentWithRecursado.eligibility, plans: plansOf(1),
     regular: [subject('FUN 0400', 'Fisiología II', 4)], recursado: [subject('LIN 0130', 'Lingüística', 2)],
   },
-  submitted_at: '2027-01-12T10:00:00', handled_at: null, ...over,
+  submitted_at: '2027-01-12T10:00:00', handled_at: null, receipt_available: false, ...over,
 })
 
 test('Rematrícula: an observed request leads with its reason-based step; a completed one shows the final view only', async ({ page }) => {
@@ -354,10 +354,10 @@ test('Rematrícula: an observed request leads with its reason-based step; a comp
   const alertBox = (await alert.boundingBox())!
   expect(alertBox.y).toBeLessThan((await tracker.boundingBox())!.y)
 
-  mocks['/api/student-portal/reenrollment'] = { ...reenrollmentWithRecursado, request: pendingRequest({ status: 'realizada', locked: false, handled_at: '2027-01-14T10:00:00',
+  mocks['/api/student-portal/reenrollment'] = { ...reenrollmentWithRecursado, request: pendingRequest({ status: 'realizada', locked: false, handled_at: '2027-01-14T10:00:00', receipt_available: true,
     items: [{ id: 1, kind: 'recursado', subject_code: 'LIN 0130', subject_name: 'Lingüística', semester: 2, group: { id: 3, code: 'R-01', shift: 'M', blocks: [] } }] }) }
   await page.reload()
-  await expect(page.getByRole('heading', { name: 'Tu grupo: M-01 · Mañana' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Rematrícula realizada' })).toBeVisible()
   await expect(page.getByText('Fisiología II')).toBeVisible()
   await expect(page.getByRole('main').getByRole('radio')).toHaveCount(0)
   await expect(page.getByText('Costo estimado del semestre')).toHaveCount(0)
@@ -457,46 +457,72 @@ test('S12 unchecking a subject asks the quote and shows its plan; the choice sur
   for (const name of [/Lingüística/, /Fisiología II/, /Informática II/]) await page.getByRole('checkbox', { name }).uncheck()
   await expect(page.getByRole('alert').filter({ hasText: es['choice.atLeastOne'] })).toBeVisible()
   await expect(receipt).toContainText(es['receipt.noPlan'])
-  await expect(page.getByRole('button', { name: es['receipt.download'] })).toBeDisabled()
+  await expect(page.getByRole('button', { name: es['receipt.download'] })).toHaveCount(0)
 })
 
-test('S1/S3 «Descargar comprobante» is the only download: before sending it posts the choice, after sending it gets the request PDF', async ({ page }) => {
+const completedRequest = (over: Record<string, unknown> = {}) => pendingRequest({
+  status: 'realizada', locked: false, handled_at: '2027-01-14T10:00:00', receipt_available: true,
+  items: [
+    { id: 1, kind: 'recursado', subject_code: 'LIN 0130', subject_name: 'Lingüística', semester: 2, group: { id: 3, code: 'R-01', shift: 'T', blocks: [{ subject_code: 'LIN 0130', subject_name: 'Lingüística', weekday: 'monday', start_time: '14:00', end_time: '16:00' }] } },
+    { id: 2, kind: 'pendiente', subject_code: 'CBC 0200', subject_name: 'Bioquímica', semester: 2, group: null },
+  ],
+  ...over,
+})
+const completedPage = { ...reenrollmentWithRecursado, request: completedRequest(), payment: alDia }
+
+test('S3 «Descargar comprobante» does not exist before Registro completes the request: not before sending, not while it is reviewed or observed', async ({ page }) => {
   const mocks: Record<string, unknown> = { '/api/student-portal/reenrollment': reenrollmentWithRecursado }
   await mockStudent(page, mocks)
-  const calls: string[] = []
-  let quoteBody: unknown = null
+  const pdfCalls: string[] = []
   await page.route((url) => url.pathname.endsWith('/receipt.pdf'), async (route) => {
-    const request = route.request()
-    calls.push(`${request.method()} ${new URL(request.url()).pathname}${new URL(request.url()).search}`)
-    if (request.method() === 'POST') quoteBody = request.postDataJSON()
+    pdfCalls.push(`${route.request().method()} ${new URL(route.request().url()).pathname}`)
     await route.fulfill(pdf)
   })
   await page.goto('/estudiante/rematricula')
 
-  // S3: no download button near the request flow; there is exactly one, in the comprobante.
+  // The informative comprobante stays on screen, without a download.
+  await expect(page.locator('.rm-ticket')).toBeVisible()
+  await expect(page.getByRole('button', { name: /Descargar comprobante/ })).toHaveCount(0)
+
+  for (const status of ['pendiente', 'observada'] as const) {
+    mocks['/api/student-portal/reenrollment'] = { ...reenrollmentWithRecursado, request: pendingRequest({ status, observation_reason: status === 'observada' ? 'otro' : null }) }
+    await page.reload()
+    await expect(page.locator('.rm-ticket')).toBeVisible()
+    await expect(page.getByRole('button', { name: /Descargar comprobante/ })).toHaveCount(0)
+  }
+  expect(pdfCalls).toEqual([])
+})
+
+test('S3/S5 on the completed view «Descargar comprobante» gets the official PDF of the request, once, in the student language', async ({ page }) => {
+  await mockStudent(page, { '/api/student-portal/reenrollment': completedPage })
+  const calls: string[] = []
+  await page.route((url) => url.pathname.endsWith('/receipt.pdf'), async (route) => {
+    const request = route.request()
+    calls.push(`${request.method()} ${new URL(request.url()).pathname}${new URL(request.url()).search}`)
+    await route.fulfill(pdf)
+  })
+  await page.goto('/estudiante/rematricula')
+
   await expect(page.getByRole('button', { name: /Descargar comprobante/ })).toHaveCount(1)
   await expect(page.getByRole('button', { name: 'Descargar comprobante (PDF)' })).toHaveCount(0)
-  await expect(page.getByRole('button', { name: /Imprimir comprobante/ })).toHaveCount(0)
-  await expect(page.locator('.rm-ticket-wrap').getByRole('button', { name: 'Descargar comprobante' })).toBeVisible()
-
-  const first = page.waitForEvent('download')
+  await expect(page.locator('.rm-ticket')).toHaveCount(0)
+  const download = page.waitForEvent('download')
   await page.getByRole('button', { name: 'Descargar comprobante' }).click()
-  expect((await first).suggestedFilename()).toBe('comprobante-rematricula-I-2027.pdf')
-  expect(calls).toEqual(['POST /api/student-portal/reenrollment/quote/receipt.pdf'])
-  expect(quoteBody).toEqual({ regular: ['FUN 0400', 'INF 0410'], recursado: ['LIN 0130', 'MRF 0110'] })
+  expect((await download).suggestedFilename()).toBe('comprobante-rematricula-I-2027.pdf')
+  expect(calls).toEqual(['GET /api/student-portal/reenrollment/receipt.pdf'])
+  await expect(page.getByText(es['receipt.downloaded'])).toBeVisible()
+})
 
-  mocks['/api/student-portal/reenrollment'] = { ...reenrollmentWithRecursado, request: pendingRequest() }
-  await page.reload()
-  await expect(page.getByRole('button', { name: /Descargar comprobante/ })).toHaveCount(1)
-  const second = page.waitForEvent('download')
-  await page.getByRole('button', { name: 'Descargar comprobante' }).click()
-  expect((await second).suggestedFilename()).toBe('comprobante-rematricula-I-2027.pdf')
-  expect(calls.at(-1)).toBe('GET /api/student-portal/reenrollment/receipt.pdf')
+test('S3 a server that does not say the receipt is available shows no download even on a completed request', async ({ page }) => {
+  await mockStudent(page, { '/api/student-portal/reenrollment': { ...completedPage, request: completedRequest({ receipt_available: false }) } })
+  await page.goto('/estudiante/rematricula')
+  await expect(page.getByRole('heading', { name: 'Rematrícula realizada' })).toBeVisible()
+  await expect(page.getByRole('button', { name: /Descargar comprobante/ })).toHaveCount(0)
 })
 
 test('S1 the download says it failed and keeps the button, and asks the PDF in Portuguese when the portal is in Portuguese', async ({ page }) => {
   await page.addInitScript(() => window.localStorage.setItem('sipad.student.lang', 'pt-BR'))
-  await mockStudent(page, { '/api/student-portal/reenrollment': reenrollmentWithRecursado })
+  await mockStudent(page, { '/api/student-portal/reenrollment': completedPage })
   const urls: string[] = []
   let fail = true
   await page.route((url) => url.pathname.endsWith('/receipt.pdf'), async (route) => {
@@ -518,6 +544,84 @@ test('S1 the download says it failed and keeps the button, and asks the PDF in P
   await button.click()
   await download
   await expect(page.getByText(ptBR['receipt.downloaded'])).toBeVisible()
+})
+
+test('S5 the completed view: hero, subjects by kind with group and schedule, plans, payment and «Mi horario», without overflow', async ({ page }, testInfo) => {
+  await page.setViewportSize(testInfo.project.name === 'mobile-chromium' ? { width: 320, height: 640 } : { width: 1280, height: 800 })
+  await mockStudent(page, { '/api/student-portal/reenrollment': completedPage })
+  await page.goto('/estudiante/rematricula')
+
+  const hero = page.locator('.rm-done-hero')
+  await expect(hero.getByRole('heading', { name: 'Rematrícula realizada' })).toBeVisible()
+  await expect(hero).toContainText('Período I/2027')
+  await expect(hero.locator('[data-fact="semester"]')).toContainText('4')
+  await expect(hero.locator('[data-fact="group"]')).toContainText('M-01')
+  await expect(hero.locator('[data-fact="shift"]')).toContainText('Mañana')
+  await expect(hero.locator('[data-fact="completed"]')).toContainText('14/01/2027')
+  await expect(hero.locator('[data-fact="by"]')).toContainText('Registro')
+
+  const regular = page.locator('.rm-done-section[data-kind="regular"]')
+  await expect(regular).toContainText('Materias regulares')
+  await expect(regular.locator('.rm-done-item')).toContainText(['Fisiología II'])
+  await expect(regular).toContainText('FUN 0400 · M-01 · Mañana')
+  const recursado = page.locator('.rm-done-section[data-kind="recursado"]')
+  await expect(recursado).toContainText('Lingüística')
+  await expect(recursado).toContainText('R-01 · Tarde')
+  await expect(recursado).toContainText('lunes 14:00–16:00')
+  const pendiente = page.locator('.rm-done-section[data-kind="pendiente"]')
+  await expect(pendiente).toContainText('Bioquímica')
+  await expect(pendiente).toContainText('Grupo por asignar')
+
+  await expect(page.getByRole('list', { name: 'Tu plan de pagos' })).toContainText('5 cuotas × 1.320 Bs = 6.600 Bs')
+  await expect(page.getByRole('list', { name: 'Tu plan de pagos' })).toContainText('5 cuotas × 240 Bs = 1.200 Bs')
+  await expect(page.locator('.rm-done-total')).toContainText('7.800 Bs')
+  await expect(page.locator('.rm-done-paystate')).toContainText('Tus pagos están al día')
+  await expect(page.locator('.rm-done-pay').getByRole('link', { name: /Ir al portal de pagos/ })).toHaveAttribute('href', 'https://pagos.upds.edu.bo/')
+  await expect(page.getByRole('link', { name: 'Ver mi horario' })).toHaveAttribute('href', '/estudiante/horario')
+  expect(await noHorizontalOverflow(page)).toBe(true)
+})
+
+test('S2 the subject limit: «N de 10 materias», the default is capped, an extra check is refused with the limit message and nothing else changes', async ({ page }) => {
+  const many = (prefix: string, count: number, semester: number) => Array.from({ length: count }, (_, index) => subject(`${prefix} ${index + 1}`, `${prefix} materia ${index + 1}`, semester))
+  const crowded = {
+    ...reenrollmentWithRecursado,
+    eligibility: { ...reenrollmentWithRecursado.eligibility, max_subjects: 10, regular: many('REG', 6, 4), recursado: many('REC', 5, 2), pending: many('PEN', 1, 2), blocked: [] },
+  }
+  await mockStudent(page, { '/api/student-portal/reenrollment': crowded })
+  const quotes: { regular: string[]; recursado: string[] }[] = []
+  await page.route((url) => url.pathname === '/api/student-portal/reenrollment/quote', async (route) => {
+    const body = route.request().postDataJSON() as { regular: string[]; recursado: string[] }
+    quotes.push(body)
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ plans: plansOf(body.recursado.length), due: { amount: 1320, source: 'report', lines: [] } }) })
+  })
+  await page.goto('/estudiante/rematricula')
+
+  // 12 are offered, the pendiente stays and the default keeps the 6 regular and the first 3 recursado ones.
+  const limit = page.locator('.rm-limit')
+  await expect(limit).toContainText('10 de 10 materias')
+  await expect(limit).toContainText('Llegaste al máximo de 10 materias')
+  await expect(limit).toContainText('regulares y después las recursadas, en el orden de la malla')
+  await expect(page.getByRole('checkbox', { name: /REC materia 3/ })).toBeChecked()
+  await expect(page.getByRole('checkbox', { name: /REC materia 4/ })).not.toBeChecked()
+  await expect(page.getByRole('checkbox', { name: /REC materia 5/ })).not.toBeChecked()
+  expect(quotes.at(-1)).toEqual({ regular: ['REG 1', 'REG 2', 'REG 3', 'REG 4', 'REG 5', 'REG 6'], recursado: ['REC 1', 'REC 2', 'REC 3'] })
+
+  // Checking another one is refused with the server's own wording, and it stays unchecked.
+  const message = 'Puedes registrar como máximo 10 materias por rematrícula. Quita 1 para continuar.'
+  await page.getByRole('checkbox', { name: /REC materia 4/ }).click({ force: true })
+  await expect(page.getByRole('alert').filter({ hasText: message })).toBeVisible()
+  await expect(page.getByRole('checkbox', { name: /REC materia 4/ })).not.toBeChecked()
+  await expect(limit).toContainText('10 de 10 materias')
+
+  // Unchecking one frees a place: the count drops, the message goes and the other subject can be checked.
+  await page.getByRole('checkbox', { name: /REG materia 6/ }).uncheck()
+  await expect(limit).toContainText('9 de 10 materias')
+  await expect(limit).toContainText('Te queda 1 materia por elegir')
+  await expect(page.getByRole('alert').filter({ hasText: message })).toHaveCount(0)
+  // The text of an unchecked row sits above the invisible input (its opacity makes a layer), so the click is forced: a label click toggles it.
+  await page.getByRole('checkbox', { name: /REC materia 4/ }).click({ force: true })
+  await expect(page.getByRole('checkbox', { name: /REC materia 4/ })).toBeChecked()
+  await expect(limit).toContainText('10 de 10 materias')
 })
 
 const WEEKDAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday']

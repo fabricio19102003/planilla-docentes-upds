@@ -6,7 +6,6 @@ import { ConfirmAlertDialog } from '@/components/shared/ConfirmAlertDialog'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { Eyebrow, Sheet, ThermalLoader } from '@/components/student'
 import { BlockedSubjects } from '@/components/student/reenrollment/BlockedSubjects'
-import { ReceiptDownload } from '@/components/student/reenrollment/ReceiptDownload'
 import { ReceiptTicket } from '@/components/student/reenrollment/ReceiptTicket'
 import { MigrationSubmissionCard } from '@/components/student/migration/MigrationSubmissionCard'
 import { EnablementTracker, RequestLockedNotice } from '@/components/student/reenrollment/EnablementTracker'
@@ -85,7 +84,7 @@ function Form({ view, student, selection, submit, onSend }: FormProps) {
             <GroupCards groups={view.main_groups} mainGroup={mainGroup} onChange={setMainGroup} disabled={locked} />
           </RmSection>
           <SubjectChoice disabled={locked} shown={shown} choice={choice} targetSemester={eligibility.target_semester}
-            items={request?.items ?? []} problem={selection.problem} onToggle={selection.toggle} />
+            items={request?.items ?? []} problem={selection.problem} notice={selection.notice} onToggle={selection.toggle} />
           {blocked.length > 0 && (
             <RmSection id="rm-blocked" title={t('rm.blockedTitle', { n: blocked.length })}
               description={t('rm.blockedDesc')}>
@@ -95,8 +94,7 @@ function Form({ view, student, selection, submit, onSend }: FormProps) {
         </div>
         <aside className="rm-side" aria-label={t('sum.aside')}>
           <SummarySheet plans={plans} updating={selection.updating} error={selection.error}>
-            <ReceiptTicket receipt={receipt}
-              action={<ReceiptDownload sent={selection.sent} choice={choice} term={view.window?.term_code} disabled={selection.problem !== null} />} />
+            <ReceiptTicket receipt={receipt} />
           </SummarySheet>
         </aside>
       </div>
@@ -247,7 +245,7 @@ function ReenrollmentContent({ view, student }: { view: StudentReenrollment; stu
       <CancelRequest view={view} />
       {eligibility.target_semester === null
         ? <Alert variant="warning"><AlertTitle>{t('sub.noHistory')}</AlertTitle></Alert>
-        : done && request ? <CompletedView request={request} mainGroups={view.main_groups} />
+        : done && request ? <CompletedView request={request} mainGroups={view.main_groups} payment={payment} />
         : gateLocked && requestStep ? <RequestLockedNotice step={requestStep} />
         : window && <Form key={request?.submitted_at ?? 'new'} view={view} student={student} selection={selection} submit={submit} onSend={send} />}
     </>

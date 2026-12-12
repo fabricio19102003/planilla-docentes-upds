@@ -1,7 +1,7 @@
 import { CalendarPlus, Download, Inbox as InboxIcon, LayoutGrid, Table as TableIcon } from 'lucide-react'
 import { useState } from 'react'
 
-import { useExportRequests, useInbox, useReenrollmentWindows, useSaveWindow, useStaff, useWindowReadiness } from '@/api/hooks/useReenrollment'
+import { useExportRequests, useInbox, useReenrollmentWindows, useSaveWindow, useStaff, useWindowGroups, useWindowReadiness } from '@/api/hooks/useReenrollment'
 import { ElectivesCard } from '@/components/reenrollment/ElectivesCard'
 import { MetricsPanel } from '@/components/reenrollment/MetricsPanel'
 import { PaymentCard } from '@/components/reenrollment/PaymentCard'
@@ -25,6 +25,7 @@ import { formatDateInBolivia, formatShortDateInBolivia, getTodayInBolivia } from
 import {
   INBOX_PAGE_SIZE,
   electiveSlotLabel,
+  groupFilterItems,
   paymentBadge,
   planReviewBadge,
   requestStatus,
@@ -186,13 +187,20 @@ export function ReenrollmentPage() {
   const [view, setView] = useState<InboxView>(readStoredView)
   const windows = useReenrollmentWindows()
   const [windowId, setWindowId] = useState<number | undefined>()
-  const [filters, setFilters] = useState<InboxFilters>({ status: 'pendiente', semester: '', search: '', foreign: 'all', page: 1, assignee: '' })
+  const [filters, setFilters] = useState<InboxFilters>({ status: 'pendiente', semester: '', search: '', foreign: 'all', page: 1, assignee: '', group: '' })
   const [openRequest, setOpenRequest] = useState<{ id: number; observe: boolean } | null>(null)
   const list = windows.data ?? []
   const activeId = windowId ?? (list.find((w) => w.is_open) ?? list[0])?.id
   const activeWindow = list.find((w) => w.id === activeId)
+  const windowGroups = useWindowGroups(activeId)
+  const groupItems = groupFilterItems(windowGroups.data)
   const inbox = useInbox(activeId, filters, view === 'table')
   const exportRequests = useExportRequests()
+  // A group belongs to one window: switching windows drops the group filter.
+  const selectWindow = (id: number) => {
+    setWindowId(id)
+    setFilters((current) => ({ ...current, page: 1, group: '' }))
+  }
   const update = (patch: Partial<InboxFilters>) => setFilters((current) => ({ ...current, page: 1, ...patch }))
   const assigneeItems = [
     { value: ALL, label: 'Todos' },
@@ -207,7 +215,7 @@ export function ReenrollmentPage() {
     <div className="space-y-5">
       <PageHeader title="Rematrícula" description="Solicitudes enviadas desde el portal del estudiante. Registralas en el sistema académico y marcalas como realizadas, u observalas con un mensaje para el estudiante." />
       {windows.isError && <Alert variant="error" role="alert"><AlertTitle>No se pudieron cargar las ventanas de rematrícula.</AlertTitle></Alert>}
-      {windows.data && <WindowsCard windows={list} selectedId={activeId} onSelect={setWindowId} />}
+      {windows.data && <WindowsCard windows={list} selectedId={activeId} onSelect={selectWindow} />}
 
       {activeId !== undefined && (
         <Tabs defaultValue="requests">
@@ -232,7 +240,7 @@ export function ReenrollmentPage() {
                 onClick={() => { setView('table'); storeView('table') }}><TableIcon aria-hidden="true" />Tabla</SegmentedControlItem>
             </SegmentedControl>
           </div>
-          <div className="grid gap-3 rounded-lg border p-4 sm:grid-cols-2 lg:grid-cols-5" role="search">
+          <div className="grid grid-cols-1 gap-3 rounded-lg border p-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6" role="search">
             {view === 'table' && <div>
               <Label htmlFor="inbox-status">Estado</Label>
               <Select value={filters.status || ALL} items={STATUS_ITEMS}
@@ -250,6 +258,16 @@ export function ReenrollmentPage() {
                 <SelectTrigger id="inbox-semester"><SelectValue /></SelectTrigger>
                 <SelectPopup>
                   {SEMESTER_ITEMS.map((item) => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}
+                </SelectPopup>
+              </Select>
+            </div>
+            <div>
+              <Label htmlFor="inbox-group">Grupo</Label>
+              <Select value={filters.group || ALL} items={groupItems}
+                onValueChange={(value) => update({ group: !value || value === ALL ? '' : value })}>
+                <SelectTrigger id="inbox-group"><SelectValue /></SelectTrigger>
+                <SelectPopup>
+                  {groupItems.map((item) => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}
                 </SelectPopup>
               </Select>
             </div>

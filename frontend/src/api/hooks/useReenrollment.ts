@@ -20,10 +20,12 @@ import {
   type PortalAccount,
   type CandidateGroup,
   type ReenrollmentRequest,
+  type RequestGroups,
   type RequestEvent,
   type RequestStatusValue,
   type ReenrollmentWindow,
   type TemporaryCredential,
+  type WindowGroup,
   type WindowMetrics,
   type UnassignedElective,
 } from '@/lib/reenrollmentState'
@@ -96,6 +98,16 @@ export function useWindowReadiness(windowId: number | undefined) {
     queryKey: [...key, 'readiness', windowId],
     queryFn: async () => (await api.get<WindowReadiness>(`${root}/windows/${windowId}/readiness`)).data,
     enabled: windowId !== undefined,
+  })
+}
+
+/** Every group of the window's term: the options of the «Grupo» filter, sorted by semester and code. */
+export function useWindowGroups(windowId: number | undefined) {
+  return useQuery({
+    queryKey: [...key, 'window-groups', windowId],
+    queryFn: async () => (await api.get<WindowGroup[]>(`${root}/windows/${windowId}/groups`)).data,
+    enabled: windowId !== undefined,
+    staleTime: 5 * 60 * 1000,
   })
 }
 
@@ -267,6 +279,15 @@ export function useAddNote() {
     mutationFn: async ({ id, message }: { id: number; message: string }) =>
       (await api.post<RequestEvent>(`${root}/requests/${id}/notes`, { message })).data,
     onSuccess: invalidate,
+  })
+}
+
+/** Groups of the request's target semester with capacity, taken and free places; the main group is flagged by id. */
+export function useRequestGroups(requestId: number | null) {
+  return useQuery({
+    queryKey: [...key, 'requests', 'groups', requestId],
+    queryFn: async () => (await api.get<RequestGroups>(`${root}/requests/${requestId}/groups`)).data,
+    enabled: requestId !== null,
   })
 }
 

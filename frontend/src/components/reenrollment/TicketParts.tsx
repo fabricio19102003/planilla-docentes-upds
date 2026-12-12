@@ -1,11 +1,37 @@
 /* eslint-disable react-refresh/only-export-components -- small presentational helpers shared by the board card and the request sheet. */
 import {
-  CalendarClock, CheckCircle2, MessageSquareText, RotateCcw, Send, UserCheck, UserMinus, XCircle, Eye,
+  Ban, CalendarClock, CheckCircle2, Clock, MessageSquareText, MessageSquareWarning, RotateCcw, Send, UserCheck, UserMinus, XCircle, Eye,
 } from 'lucide-react'
 import type { ComponentType, ReactNode } from 'react'
 
+import { Badge } from '@/components/ui/badge'
 import { cn } from '@/lib/utils'
-import type { Assignee, PaymentStatusValue, RequestEventKind } from '@/lib/reenrollmentState'
+import {
+  capacityView,
+  type Assignee, type CapacityTone, type PaymentStatusValue, type RequestEventKind, type RequestGroup, type RequestStatusValue, type SheetTone,
+} from '@/lib/reenrollmentState'
+
+type IconComponent = ComponentType<{ className?: string; 'aria-hidden'?: boolean }>
+
+/** Classes of each colour family of the staff sheet: SIPAD tokens only, with light and dark steps. */
+export const TONES: Record<SheetTone, { tint: string; icon: string; chip: string; wash: string; text: string; fill: string }> = {
+  info: { tint: 'border-info/25 bg-info/10 dark:bg-info/16', icon: 'bg-info/16 text-info-foreground dark:bg-info/24', chip: 'border-info/30', wash: 'bg-info/10 dark:bg-info/16', text: 'text-info-foreground', fill: 'bg-info' },
+  success: { tint: 'border-success/25 bg-success/10 dark:bg-success/16', icon: 'bg-success/16 text-success-foreground dark:bg-success/24', chip: 'border-success/30', wash: 'bg-success/10 dark:bg-success/16', text: 'text-success-foreground', fill: 'bg-success' },
+  warning: { tint: 'border-warning/30 bg-warning/12 dark:bg-warning/16', icon: 'bg-warning/20 text-warning-foreground dark:bg-warning/24', chip: 'border-warning/35', wash: 'bg-warning/12 dark:bg-warning/16', text: 'text-warning-foreground', fill: 'bg-warning' },
+  destructive: { tint: 'border-destructive/25 bg-destructive/10 dark:bg-destructive/16', icon: 'bg-destructive/16 text-destructive-foreground dark:bg-destructive/24', chip: 'border-destructive/30', wash: 'bg-destructive/10 dark:bg-destructive/16', text: 'text-destructive-foreground', fill: 'bg-destructive' },
+  violet: { tint: 'border-tone-violet/25 bg-tone-violet/10 dark:bg-tone-violet/16', icon: 'bg-tone-violet/16 text-tone-violet-foreground dark:bg-tone-violet/24', chip: 'border-tone-violet/30', wash: 'bg-tone-violet/10 dark:bg-tone-violet/16', text: 'text-tone-violet-foreground', fill: 'bg-tone-violet' },
+  cyan: { tint: 'border-tone-cyan/25 bg-tone-cyan/10 dark:bg-tone-cyan/16', icon: 'bg-tone-cyan/16 text-tone-cyan-foreground dark:bg-tone-cyan/24', chip: 'border-tone-cyan/30', wash: 'bg-tone-cyan/10 dark:bg-tone-cyan/16', text: 'text-tone-cyan-foreground', fill: 'bg-tone-cyan' },
+  primary: { tint: 'border-primary/25 bg-primary/8 dark:bg-primary/16', icon: 'bg-primary/14 text-tone-primary-foreground dark:bg-primary/24', chip: 'border-primary/30', wash: 'bg-primary/8 dark:bg-primary/16', text: 'text-tone-primary-foreground', fill: 'bg-primary' },
+  neutral: { tint: 'border-border bg-muted/60', icon: 'bg-muted text-muted-foreground', chip: 'border-border', wash: 'bg-muted/50', text: 'text-muted-foreground', fill: 'bg-muted-foreground/50' },
+}
+
+/** Header band of the request sheet by status: gradient wash, top strip, solid status pill and icon. */
+export const STATUS_BAND: Record<RequestStatusValue, { header: string; strip: string; pill: string; icon: IconComponent }> = {
+  pendiente: { header: 'from-warning/30 via-warning/12 to-card', strip: 'bg-warning', pill: 'bg-solid-warning text-white', icon: Clock },
+  observada: { header: 'from-destructive/26 via-destructive/10 to-card', strip: 'bg-destructive', pill: 'bg-solid-destructive text-white', icon: MessageSquareWarning },
+  realizada: { header: 'from-success/28 via-success/10 to-card', strip: 'bg-success', pill: 'bg-solid-success text-white', icon: CheckCircle2 },
+  anulada: { header: 'from-muted-foreground/20 via-muted to-card', strip: 'bg-muted-foreground/60', pill: 'bg-foreground/80 text-background', icon: Ban },
+}
 
 /** «Ana María Pérez» -> «AP»: first letter of the first and last words. */
 export function initialsOf(name: string | null | undefined): string {
@@ -46,12 +72,12 @@ export function AssigneeAvatar({ assignee, size = 'sm' }: { assignee: Assignee |
   )
 }
 
-/** Titled block of the request sheet with an icon. */
-export function SectionHeader({ icon: Icon, title, id }: { icon: ComponentType<{ className?: string; 'aria-hidden'?: boolean }>; title: string; id?: string }) {
+/** Tinted title bar of a sheet section: a bold title with a coloured icon chip. */
+export function SectionHeader({ icon: Icon, title, id, tone = 'neutral' }: { icon: IconComponent; title: string; id?: string; tone?: SheetTone }) {
   return (
-    <h3 id={id} className="flex items-center gap-2 text-sm font-semibold text-foreground">
-      <span className="inline-flex size-6 items-center justify-center rounded-md bg-muted text-muted-foreground">
-        <Icon aria-hidden className="size-3.5" />
+    <h3 id={id} className={cn('flex items-center gap-2.5 border-b px-4 py-2.5 text-sm font-bold text-foreground', TONES[tone].tint)}>
+      <span className={cn('inline-flex size-7 items-center justify-center rounded-lg', TONES[tone].icon)}>
+        <Icon aria-hidden className="size-4" />
       </span>
       {title}
     </h3>
@@ -59,11 +85,71 @@ export function SectionHeader({ icon: Icon, title, id }: { icon: ComponentType<{
 }
 
 export function SectionCard({ children }: { children: ReactNode }) {
-  return <div className="space-y-3 rounded-xl border bg-card p-4">{children}</div>
+  return <div className="space-y-3 p-4">{children}</div>
+}
+
+/** A key fact of the request (semester, main group, plan, payment, migration) as a tinted chip. */
+export function StatChip({ icon: Icon, label, value, tone }: { icon: IconComponent; label: string; value: ReactNode; tone: SheetTone }) {
+  return (
+    <li className={cn('relative isolate flex min-w-0 items-center gap-2.5 overflow-hidden rounded-xl border bg-card px-2.5 py-1.5 shadow-xs/5 sm:px-3 sm:py-2', TONES[tone].chip)}>
+      <span aria-hidden="true" className={cn('absolute inset-0 -z-10', TONES[tone].wash)} />
+      <span className={cn('inline-flex size-8 shrink-0 items-center justify-center rounded-lg', TONES[tone].icon)}>
+        <Icon aria-hidden className="size-4" />
+      </span>
+      <span className="min-w-0">
+        <span className={cn('block text-[0.6875rem] font-bold uppercase tracking-wide', TONES[tone].text)}>{label}</span>
+        <span className="block text-sm font-bold leading-tight text-foreground">{value}</span>
+      </span>
+    </li>
+  )
+}
+
+const CAPACITY_BADGE: Record<CapacityTone, 'success' | 'warning' | 'error' | 'outline'> = {
+  success: 'success', warning: 'warning', destructive: 'error', neutral: 'outline',
+}
+
+type CapacityGroup = Pick<RequestGroup, 'capacity' | 'taken' | 'free' | 'is_full'>
+
+/** «30 cupos libres» or «Lleno», coloured by how much room is left. */
+export function CapacityBadge({ group }: { group: CapacityGroup }) {
+  const view = capacityView(group)
+  return <Badge variant={CAPACITY_BADGE[view.tone]} size="sm" className="font-semibold">{view.status}</Badge>
+}
+
+/** The bar alone, filled by what is taken. Decorative inside lists whose text already says the places (select options). */
+export function CapacityMeter({ group, label, decorative = false }: { group: CapacityGroup & Pick<RequestGroup, 'code'>; label?: string; decorative?: boolean }) {
+  const view = capacityView(group)
+  return (
+    <div
+      role={decorative ? undefined : 'meter'}
+      aria-hidden={decorative || undefined}
+      aria-label={decorative ? undefined : label ?? `Capacidad del grupo ${group.code}`}
+      aria-valuemin={decorative ? undefined : 0}
+      aria-valuemax={decorative ? undefined : Math.max(group.capacity ?? 0, group.taken, 1)}
+      aria-valuenow={decorative ? undefined : group.taken}
+      aria-valuetext={decorative ? undefined : `${view.numbers}, ${view.status}`}
+      className="h-2 overflow-hidden rounded-full bg-muted"
+    >
+      <div className={cn('h-full rounded-full transition-[width] duration-300 motion-reduce:transition-none', TONES[view.tone].fill)} style={{ width: `${view.percent}%` }} />
+    </div>
+  )
+}
+
+/** Places of a group: the bar, «taken / capacity» and the free-places badge. */
+export function CapacityBar({ group, label }: { group: CapacityGroup & Pick<RequestGroup, 'code'>; label?: string }) {
+  return (
+    <div className="space-y-1.5">
+      <CapacityMeter group={group} label={label} />
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="text-xs font-bold tabular-nums text-foreground">{capacityView(group).numbers}</span>
+        <CapacityBadge group={group} />
+      </div>
+    </div>
+  )
 }
 
 /** Icon and tone of each history event kind. */
-export const EVENT_ICONS: Record<RequestEventKind, { icon: ComponentType<{ className?: string; 'aria-hidden'?: boolean }>; tone: string }> = {
+export const EVENT_ICONS: Record<RequestEventKind, { icon: IconComponent; tone: string }> = {
   submitted: { icon: Send, tone: 'bg-info/16 text-info-foreground' },
   resubmitted: { icon: Send, tone: 'bg-info/16 text-info-foreground' },
   cancelled: { icon: XCircle, tone: 'bg-destructive/16 text-destructive-foreground' },

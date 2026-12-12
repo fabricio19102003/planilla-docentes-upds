@@ -4,10 +4,11 @@ import { useReenrollmentQuote, type StudentReenrollment } from '@/api/hooks/useS
 import { useDebouncedValue } from '@/hooks/use-debounced-value'
 import { useStudentT } from '@/i18n/student/useStudentLanguage'
 import {
-  browserChoiceStorage, choiceProblem, choiceStorageKey, clearStoredChoice, defaultChoice, isDefaultChoice, readStoredChoice, sameChoice,
-  toggleSubject, writeStoredChoice, type ChoiceKind, type SubjectChoice,
+  browserChoiceStorage, choiceLimitProblem, choiceProblem, choiceStorageKey, clearStoredChoice, defaultChoice, defaultIsCapped, isDefaultChoice, readStoredChoice,
+  sameChoice, toggleSubject, writeStoredChoice, type ChoiceKind, type SubjectChoice,
 } from '@/lib/reenrollmentChoice'
 import type { Eligibility, PaymentDue, ReenrollmentPlans } from '@/lib/reenrollmentState'
+import type { StudentEligibility } from '@/lib/studentReenrollmentTypes'
 import { apiErrorMessage } from '@/lib/userCredentials'
 
 /** The student stops touching the checkboxes for this long before the plan is asked again. */
@@ -15,10 +16,12 @@ const QUOTE_DELAY_MS = 350
 
 export interface ReenrollmentChoiceState {
   /** The subjects the form lists: those of the request being reviewed, or the ones offered now. */
-  shown: Pick<Eligibility, 'regular' | 'recursado' | 'pending'>
+  shown: Pick<Eligibility, 'regular' | 'recursado' | 'pending'> & Pick<StudentEligibility, 'max_subjects'>
   choice: SubjectChoice
-  /** Why the choice cannot be sent (nothing checked); null when it can. */
+  /** Why the choice cannot be sent (nothing checked, more subjects than the limit); null when it can. */
   problem: string | null
+  /** Why the last check was refused (it would go over the limit); null after any change that went through. */
+  notice: string | null
   toggle: (kind: ChoiceKind, code: string) => void
   /** The plans of the choice; null while there is no choice to price. */
   plans: ReenrollmentPlans | null
@@ -43,14 +46,15 @@ export function useReenrollmentChoice(view: StudentReenrollment, studentId: numb
   const storage = browserChoiceStorage()
   const storageKey = choiceStorageKey(studentId, term?.id)
   const [draft, setDraft] = useState(() => readStoredChoice(storage, storageKey, eligibility))
-  const shown = sent && request ? request.snapshot : eligibility
+  const [notice, setNotice] = useState<string | null>(null)
+  const shown = useMemo(() => (sent && request ? { ...request.snapshot, max_subjects: eligibility.max_subjects } : eligibility), [sent, request, eligibility])
   const choice = useMemo(() => (sent ? defaultChoice(shown) : draft), [sent, shown, draft])
   const debounced = useDebouncedValue(choice, QUOTE_DELAY_MS)
 
   const problem = choiceProblem(choice, shown, t)
   // The plans of the page load are those of the default choice: only another choice needs the quote.
   const needsQuote = !sent && (term?.is_open ?? false) && choiceProblem(debounced, eligibility) === null
-    && !(isDefaultChoice(debounced, eligibility) && view.plans !== undefined)
+    && !(isDefaultChoice(debounced, eligibility) && view.plans !== undefined && !defaultIsCapped(eligibility))
   const quote = useReenrollmentQuote(debounced, needsQuote)
   const failed = needsQuote && quote.isError
 
@@ -63,8 +67,12 @@ export function useReenrollmentChoice(view: StudentReenrollment, studentId: numb
     shown,
     choice,
     problem,
+    notice,
     toggle: (kind, code) => {
       if (sent) return
+      const refused = choiceLimitProblem(draft, kind, code, eligibility, t)
+      setNotice(refused)
+      if (refused) return
       const next = toggleSubject(draft, kind, code, eligibility)
       setDraft(next)
       writeStoredChoice(storage, storageKey, next)
