@@ -1,0 +1,141 @@
+// Staff side of intensive enrollment tickets: types, payment and action rules, and the cross-course filters.
+
+import type { StaffCourseStatus } from './intensiveCourses.ts'
+import { formatBs, type Assignee, type BadgeVariant, type RequestEvent, type RequestStatusValue, type SheetTone } from './reenrollmentState.ts'
+
+export type TicketStatus = RequestStatusValue
+export type TicketPaymentStatus = 'pagado' | 'pendiente' | 'sin_control'
+export type TicketObservationReason = 'documentos' | 'pago_pendiente' | 'otro'
+
+export interface TicketPayment {
+  status: TicketPaymentStatus
+  amount: number | null
+  plantilla: string | null
+  /** Spanish sentence of the server («Te falta pagar 1.600 Bs»). */
+  label?: string
+  /** Where the student pays. */
+  url?: string
+}
+
+export interface TicketObservation {
+  /** documentos, pago_pendiente, otro, or curso_cancelado for the enrollments of a cancelled course. */
+  reason: string
+  label?: string
+  message: string
+}
+
+export interface Ticket {
+  id: number
+  course: { id: number; term_code: string; subject: { id: number; code: string; name: string } }
+  student: { id: number; full_name: string; document_number: string }
+  status: TicketStatus
+  observation: TicketObservation | null
+  payment: TicketPayment
+  assignee: Assignee | null
+  enrolled_at: string
+  handled_at: string | null
+}
+
+export interface TicketDetail extends Ticket { events: RequestEvent[] }
+
+export interface TicketPage { items: Ticket[]; total: number; page: number; page_size: number }
+
+// ── Payment ──────────────────────────────────────────────────────────────────
+
+const PAYMENT_BADGES: Record<TicketPaymentStatus, { label: string; variant: BadgeVariant }> = {
+  pagado: { label: 'Pagado', variant: 'success' },
+  pendiente: { label: 'Pendiente', variant: 'warning' },
+  sin_control: { label: 'Sin control', variant: 'outline' },
+}
+
+export function ticketPaymentBadge(payment: Pick<TicketPayment, 'status'>) {
+  return PAYMENT_BADGES[payment.status]
+}
+
+/** «1.600 Bs» next to the badge when the server knows the amount. */
+export function ticketPaymentAmount(payment: Pick<TicketPayment, 'amount'>): string | null {
+  return payment.amount === null ? null : formatBs(payment.amount)
+}
+
+export function ticketPaymentNote(payment: Pick<TicketPayment, 'label'>): string | null {
+  return payment.label ?? null
+}
+
+export function ticketPaymentTone(status: TicketPaymentStatus): SheetTone {
+  return { pagado: 'success', pendiente: 'warning', sin_control: 'neutral' }[status] as SheetTone
+}
+
+// ── Actions ──────────────────────────────────────────────────────────────────
+
+export const TICKET_OBSERVATION_REASONS: { value: TicketObservationReason; label: string }[] = [
+  { value: 'documentos', label: 'Documentos' },
+  { value: 'pago_pendiente', label: 'Pago pendiente' },
+  { value: 'otro', label: 'Otro' },
+]
+
+/** The observe form sends only with a reason chosen by Registro and a message of 5+ characters. */
+export function observationReady(reason: TicketObservationReason | '', message: string): boolean {
+  return reason !== '' && message.trim().length >= 5
+}
+
+/**
+ * Why «Marcar como realizada» is off, or null when it is allowed. The course status comes from the course query
+ * and is left out while it loads; the server still answers 409 with its own message.
+ */
+export function completeBlockReason(ticket: Pick<Ticket, 'status' | 'payment'>, courseStatus: StaffCourseStatus | undefined): string | null {
+  if (ticket.status !== 'pendiente') return null
+  if (courseStatus === 'cancelled') return 'El curso fue cancelado'
+  if (courseStatus === 'open') return 'El curso sigue abierto: cerrá la inscripción para fijar el precio final'
+  if (ticket.payment.status === 'sin_control') return 'Sin control de pagos: indicá la plantilla del curso e importá el reporte de pagos'
+  if (ticket.payment.status === 'pendiente') return 'Falta el pago: no figura en el reporte importado de la plantilla del curso'
+  return null
+}
+
+export function reopenBlockReason(ticket: Pick<Ticket, 'status'>, courseStatus: StaffCourseStatus | undefined): string | null {
+  return ticket.status === 'anulada' && courseStatus === 'cancelled' ? 'El curso fue cancelado: la inscripción no se puede reabrir' : null
+}
+
+// ── Filters across courses ───────────────────────────────────────────────────
+
+export const TICKET_PAGE_SIZE = 25
+
+export interface TicketFilters {
+  term_code: string
+  course_id: string
+  status: TicketStatus | ''
+  payment: TicketPaymentStatus | ''
+  search: string
+  /** `me`, `none` or the id of a staff member; empty for everybody. */
+  assignee: string
+  page: number
+}
+
+export function emptyTicketFilters(): TicketFilters {
+  return { term_code: '', course_id: '', status: '', payment: '', search: '', assignee: '', page: 1 }
+}
+
+export function ticketQueryParams(filters: TicketFilters): Record<string, string | number> {
+  const params: Record<string, string | number> = {}
+  if (filters.term_code.trim()) params.term_code = filters.term_code.trim()
+  if (filters.course_id) params.course_id = Number(filters.course_id)
+  if (filters.status) params.status = filters.status
+  if (filters.payment) params.payment = filters.payment
+  if (filters.search.trim()) params.search = filters.search.trim()
+  if (filters.assignee) params.assignee = filters.assignee
+  params.page = filters.page
+  params.page_size = TICKET_PAGE_SIZE
+  return params
+}
+
+/** Any filter change goes back to the first page; a new period drops the course, which belongs to another period. */
+export function withTicketFilter(filters: TicketFilters, patch: Partial<TicketFilters>): TicketFilters {
+  const next = { ...filters, ...patch }
+  if (!('page' in patch)) next.page = 1
+  if ('term_code' in patch && patch.term_code !== filters.term_code) next.course_id = ''
+  return next
+}
+
+export function ticketPagination(page: number, pageSize: number, total: number) {
+  const pages = Math.max(1, Math.ceil(total / pageSize))
+  return { pages, hasPrev: page > 1, hasNext: page < pages, label: `Página ${page} de ${pages}` }
+}
