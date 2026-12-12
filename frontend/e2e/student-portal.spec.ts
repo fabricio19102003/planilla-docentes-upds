@@ -702,9 +702,13 @@ const intensiveCourse = (id: number, term: string, over: Record<string, unknown>
   is_enrollment_open: true, theory_hours: 40, practice_hours: 20, status: 'open', price: { amount: 450, is_final: false },
   teacher_name: 'Docente con un nombre bastante largo', ...over,
 })
+const intensiveEnrollment = (id: number, over: Record<string, unknown> = {}) => ({
+  id, status: 'pendiente', observation: null, payment: { status: 'pendiente', amount: 450, label: 'x', url: 'https://pagos.upds.edu.bo/' },
+  enrolled_at: '2099-01-06T12:00:00Z', ...over,
+})
 const intensive = {
   courses: [intensiveCourse(1, 'VER/2099'), intensiveCourse(2, 'INV/2099', { is_full: true, free: 0, enrolled: 30 })],
-  enrollments: [{ ...intensiveCourse(3, 'VER/2099'), enrolled_at: '2099-01-06T12:00:00Z' }],
+  enrollments: [{ ...intensiveCourse(3, 'VER/2099'), enrolled_at: '2099-01-06T12:00:00Z', enrollment: intensiveEnrollment(70) }],
 }
 
 test('Inicio tooltips open on keyboard focus and close with Escape', async ({ page }, testInfo) => {
@@ -986,4 +990,194 @@ test('migration upload: a long file name does not overflow the card at 320px', a
   await queueInput(page).setInputFiles({ ...visaPdf, name: 'visto-fronterizo-de-valeria-mamani-quispe-con-nombre-muy-largo-escaneado-2026.pdf' })
   await expect(page.locator('.gt-upload li')).toContainText('visto-fronterizo')
   expect(await fitsLayoutWidth(page)).toBe(true)
+})
+
+// intensive-tickets T3 (S1-S5): class dates and weekly schedule, minimum, enrollment tickets and course payment.
+
+const classes = {
+  classes_start_on: '2099-01-25', classes_end_on: '2099-02-20', min_enrolled: 5, below_minimum: false, cancel_reason: null,
+  blocks: [
+    { id: 11, weekday: 3, start_time: '14:00', end_time: '16:00', classroom: null },
+    { id: 10, weekday: 1, start_time: '08:00', end_time: '10:00', classroom: { id: 4, code: 'A-1', name: 'Aula 1' } },
+  ],
+}
+const closedCourse = { status: 'closed', is_enrollment_open: false, price: { amount: 1600, is_final: true } }
+const ticketRow = (id: number, term: string, course: Record<string, unknown>, enrollment: Record<string, unknown>) => ({
+  ...intensiveCourse(id, term, { ...classes, ...course }), enrolled_at: '2099-01-06T12:00:00Z', enrollment: intensiveEnrollment(id * 10, enrollment),
+})
+const ticketsView = {
+  courses: [
+    intensiveCourse(1, 'VER/2099', { ...classes, enrolled: 3, below_minimum: true }),
+    intensiveCourse(2, 'INV/2099', { enrollment_starts_on: '2099-06-01', enrollment_ends_on: '2099-06-20', is_enrollment_open: false }),
+  ],
+  enrollments: [
+    ticketRow(3, 'VER/2099', { enrolled: 2, below_minimum: true }, {}),
+    ticketRow(4, 'VER/2099', closedCourse, {
+      status: 'observada', observation: { reason: 'documentos', message: 'Falta una copia de tu carnet' }, payment: { status: 'pendiente', amount: 1600 },
+    }),
+    ticketRow(5, 'INV/2099', closedCourse, { status: 'realizada', payment: { status: 'pagado', amount: 1600 } }),
+    ticketRow(6, 'INV/2099', closedCourse, { status: 'pendiente', payment: { status: 'sin_control', amount: null } }),
+    ticketRow(7, 'VER/2099', { status: 'cancelled', is_enrollment_open: false, cancel_reason: 'Curso cancelado por no alcanzar el mínimo' }, {
+      status: 'anulada', observation: { reason: 'curso_cancelado', label: 'Curso cancelado', message: 'Curso cancelado por no alcanzar el mínimo' },
+    }),
+  ],
+}
+
+test('Cursos: an offered course shows class dates, weekly schedule, the minimum and «Inscripción desde» for the upcoming one', async ({ page }) => {
+  await mockStudent(page, { '/api/student-portal/intensive-courses': ticketsView })
+  await page.goto('/estudiante/intensivos')
+
+  const offered = page.locator('section[aria-labelledby="cc-available-title"]')
+  const open = offered.locator('li.cc-card').first()
+  await expect(open).toContainText('Clases del 25 de enero al 20 de febrero')
+  const lines = open.locator('.ci-block')
+  await expect(lines).toHaveCount(2)
+  await expect(lines.nth(0)).toContainText('Lunes')
+  await expect(lines.nth(0)).toContainText('08:00–10:00')
+  await expect(lines.nth(0)).toContainText('Aula 1')
+  await expect(lines.nth(1)).toContainText('Miércoles')
+  await expect(lines.nth(1)).toContainText('Aula por asignar')
+  await expect(open).toContainText('3 de mínimo 5 inscritos')
+  await expect(open).toContainText('Aún no alcanza el mínimo: Registro decidirá si el curso se dicta')
+
+  const upcoming = offered.locator('li.cc-card').nth(1)
+  await expect(upcoming).toContainText('Inscripción desde 01/06/2099')
+  await expect(upcoming).toContainText('Fechas por definir')
+  await expect(upcoming).toContainText('Horario por definir')
+  await expect(upcoming.getByRole('button', { name: 'Inscripción no abierta' })).toBeDisabled()
+})
+
+test('Cursos: «Mis inscripciones» shows each enrollment as a ticket with its status, payment and cancel rule', async ({ page }) => {
+  await mockStudent(page, { '/api/student-portal/intensive-courses': ticketsView })
+  await page.goto('/estudiante/intensivos')
+
+  const mine = page.locator('section[aria-labelledby="cc-enrolled-title"]')
+  const tickets = mine.locator('li.ci-ticket')
+  await expect(tickets).toHaveCount(5)
+
+  // Pendiente before the close: provisional price, no payment due, the student can still cancel.
+  await expect(tickets.nth(0)).toContainText('En revisión')
+  await expect(tickets.nth(0)).toContainText('Precio provisorio 450 Bs · pagas cuando Registro cierre la inscripción')
+  await expect(tickets.nth(0)).toContainText('2 de mínimo 5 inscritos')
+  await expect(tickets.nth(0).getByRole('button', { name: 'Cancelar inscripción' })).toBeVisible()
+  await expect(tickets.nth(0).getByRole('link')).toHaveCount(0)
+
+  // Observada after the close: Registro's message, the amount due, one link to the payment portal and the single-payment note.
+  await expect(tickets.nth(1)).toContainText('Observada')
+  await expect(tickets.nth(1)).toContainText('Falta una copia de tu carnet')
+  await expect(tickets.nth(1)).toContainText('Te falta pagar 1.600 Bs')
+  await expect(tickets.nth(1)).toContainText('un solo pago')
+  const pay = tickets.nth(1).getByRole('link', { name: /Ir al portal de pagos/ })
+  await expect(pay).toHaveAttribute('href', 'https://pagos.upds.edu.bo/')
+  await expect(pay).toHaveAttribute('rel', /noopener/)
+  await expect(tickets.nth(1).getByRole('button', { name: 'Cancelar inscripción' })).toHaveCount(0)
+  await expect(tickets.nth(1)).toContainText('Ya no puedes cancelar')
+
+  await expect(tickets.nth(2)).toContainText('Realizada')
+  await expect(tickets.nth(2).locator('.ci-pay[data-tone="ok"]')).toHaveText('Pagado')
+  await expect(tickets.nth(3).locator('.ci-pay[data-tone="neutral"]')).toContainText('Sin control de pagos')
+
+  // A cancelled course stays visible with its reason and without payment or cancel button.
+  await expect(tickets.nth(4)).toContainText('Anulada')
+  await expect(tickets.nth(4)).toContainText('Motivo: Curso cancelado por no alcanzar el mínimo')
+  await expect(tickets.nth(4).locator('.ci-pay')).toHaveCount(0)
+  await expect(tickets.nth(4).getByRole('button')).toHaveCount(0)
+})
+
+test('Cursos: cancelling an open enrollment asks for confirmation and sends the cancel', async ({ page }) => {
+  await mockStudent(page, {
+    '/api/student-portal/intensive-courses': ticketsView,
+    '/api/student-portal/intensive-courses/3/cancel': {},
+  })
+  const sent: string[] = []
+  page.on('request', (request) => {
+    if (request.method() === 'POST' && request.url().includes('/intensive-courses/')) sent.push(new URL(request.url()).pathname)
+  })
+  await page.goto('/estudiante/intensivos')
+
+  await page.locator('li.ci-ticket').first().getByRole('button', { name: 'Cancelar inscripción' }).click()
+  const dialog = page.getByRole('alertdialog')
+  await expect(dialog).toContainText('Clases del 25 de enero al 20 de febrero')
+  expect(sent).toEqual([])
+  await dialog.getByRole('button', { name: 'Cancelar inscripción' }).click()
+  await expect.poll(() => sent).toEqual(['/api/student-portal/intensive-courses/3/cancel'])
+})
+
+test('Cursos speaks Portuguese: dates, minimum and payment come from the dictionary', async ({ page }) => {
+  await page.addInitScript(() => window.localStorage.setItem('sipad.student.lang', 'pt-BR'))
+  await mockStudent(page, { '/api/student-portal/intensive-courses': ticketsView })
+  await page.goto('/estudiante/intensivos')
+
+  const tickets = page.locator('li.ci-ticket')
+  await expect(tickets.nth(0)).toContainText('Aulas de 25 de janeiro a 20 de fevereiro')
+  await expect(tickets.nth(1)).toContainText('Falta pagar 1.600 Bs')
+  await expect(tickets.nth(0)).toContainText('2 de mínimo 5 inscritos')
+})
+
+for (const [name, extra, due] of [
+  ['shows the pending action when a closed course payment is due', ticketsView, true],
+  ['has no intensive action when nothing is due', intensive, false],
+] as const) {
+  test(`Inicio ${name}`, async ({ page }) => {
+    await mockStudent(page, {
+      '/api/student-portal/reenrollment': reenrollment,
+      '/api/student-portal/schedule': { status: { code: 'ok', message: null }, effective_from: null, entries: [], unscheduled: [] },
+      '/api/student-portal/history': history,
+      '/api/student-portal/migration-documents': { applies: false },
+      '/api/student-portal/intensive-courses': extra,
+    })
+    await page.goto('/estudiante')
+
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+    const notice = page.locator('.sph-intensive-due')
+    if (due) {
+      await expect(notice).toContainText('Pago pendiente de tu curso de verano o invierno')
+      await expect(notice).toContainText('Te falta pagar 1.600 Bs del curso Bioquímica')
+      await notice.getByRole('link', { name: 'Ver mis cursos' }).click()
+      await expect(page).toHaveURL(/\/estudiante\/intensivos$/)
+    } else {
+      await expect(notice).toHaveCount(0)
+    }
+  })
+}
+
+test('Inicio still loads when the intensive courses cannot be read', async ({ page }) => {
+  await mockStudent(page, {
+    '/api/student-portal/reenrollment': reenrollment,
+    '/api/student-portal/schedule': { status: { code: 'ok', message: null }, effective_from: null, entries: [], unscheduled: [] },
+    '/api/student-portal/history': history,
+    '/api/student-portal/migration-documents': { applies: false },
+  })
+  await page.goto('/estudiante')
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+  await expect(page.locator('.sph-intensive-due')).toHaveCount(0)
+})
+
+test('Horario: an intensive block carries the season tag and «Aula por asignar»; one whose classes ended is hidden', async ({ page }) => {
+  const block = (over: Record<string, unknown>) => scheduleEntry('monday', {
+    source: 'intensivo', subject_code: 'MED 330', subject_name: 'Bioquímica intensiva', group_code: '', classroom: null, teacher_name: null,
+    term_code: 'VER/2099', classes_start_on: '2000-01-03', classes_end_on: '2099-02-20', ...over,
+  })
+  await mockStudent(page, {
+    '/api/student-portal/schedule': {
+      status: { code: 'ok', message: null }, effective_from: null, unscheduled: [],
+      entries: [
+        scheduleEntry('monday'),
+        block({}),
+        block({ weekday: 'wednesday', subject_name: 'Fisiología invierno', term_code: 'INV/2099' }),
+        block({ subject_name: 'Curso viejo', classes_end_on: '2000-02-01' }),
+      ],
+    },
+  })
+  await page.goto('/estudiante/horario')
+
+  await page.getByRole('tab', { name: 'Semana' }).click()
+  const panel = page.getByRole('tabpanel')
+  const row = panel.locator('li', { hasText: 'Bioquímica intensiva' })
+  await expect(row.getByText('Curso de verano')).toBeVisible()
+  await expect(row).toContainText('Aula por asignar')
+  await expect(row).toContainText('Verano 2099')
+  await expect(panel.locator('li', { hasText: 'Fisiología invierno' }).getByText('Curso de invierno')).toBeVisible()
+  await expect(panel.getByText('Curso viejo')).toHaveCount(0)
+  await expect(panel.getByText('Anatomía monday')).toBeVisible()
 })

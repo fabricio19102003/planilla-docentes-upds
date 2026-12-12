@@ -48,7 +48,7 @@ export function enrollBlockReason(
   course: { is_full: boolean; free: number; is_enrollment_open: boolean; status: string; enrollment_starts_on: string },
   today: string,
 ): BlockReason | null {
-  if (course.status === 'closed') return 'closed'
+  if (course.status === 'closed' || course.status === 'cancelled') return 'closed'
   if (course.is_full || course.free <= 0) return 'full'
   if (course.is_enrollment_open) return null
   return today < course.enrollment_starts_on ? 'scheduled' : 'expired'

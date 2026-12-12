@@ -187,3 +187,109 @@
   .cc-card:hover .cc-band-icon svg,
   .cc-cta:hover .cc-cta-arrow { transform: none; }
 }
+
+/*
+ * Enrollment tickets, class dates / weekly schedule, minimum enrollment and course payment (intensive-tickets).
+ * Every color is a student token (--sp-*) or a season token above, so light and dark follow the theme.
+ */
+@layer components {
+  /* Cards live in a grid: let their content shrink instead of pushing the sheet wider. */
+  .cc-card { grid-template-columns: minmax(0, 1fr); }
+  .cc-body { min-width: 0; }
+  .ci-sched { display: grid; gap: 0.625rem; }
+  .ci-dates { display: flex; align-items: center; gap: 0.5rem; margin: 0; font-size: 0.9375rem; font-weight: 800; color: var(--sp-ink); }
+  .ci-dates svg { flex: none; width: 1.125rem; height: 1.125rem; color: var(--cc-text, var(--sp-violet-text)); }
+  .ci-blocks { display: grid; gap: 0.375rem; margin: 0; padding: 0; list-style: none; }
+  .ci-block {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem 0.75rem;
+    padding: 0.5rem 0.75rem;
+    border-radius: 0.75rem;
+    background: var(--sp-sheet-2);
+    border: 1px solid var(--sp-line);
+    font-size: 0.875rem;
+  }
+  .ci-day { min-width: 5rem; font-weight: 900; color: var(--sp-ink); }
+  .ci-time { font-weight: 800; font-variant-numeric: tabular-nums; color: var(--sp-ink); }
+  .ci-room { display: inline-flex; flex: 1 1 6rem; align-items: center; gap: 0.375rem; min-width: 0; font-weight: 700; color: var(--sp-ink-2); overflow-wrap: anywhere; }
+  .ci-room svg { flex: none; width: 1rem; height: 1rem; color: var(--cc-text, var(--sp-violet-text)); }
+  .ci-sched-tbd { margin: 0; font-size: 0.875rem; font-weight: 600; color: var(--sp-ink-2); }
+
+  .ci-min { display: grid; gap: 0.375rem; }
+  .ci-min p { display: flex; align-items: flex-start; gap: 0.5rem; margin: 0; font-size: 0.875rem; line-height: 1.45; }
+  .ci-min svg { flex: none; width: 1.125rem; height: 1.125rem; margin-top: 0.0625rem; }
+  .ci-min-count { font-weight: 800; color: var(--sp-ink); }
+  .ci-min-count svg { color: var(--cc-text, var(--sp-violet-text)); }
+  .ci-min-notice { font-weight: 700; color: var(--sp-warn); }
+
+  /* Ticket: the status flow, Registro's observation, the cancel reason and the payment block. */
+  .ci-flow { display: grid; gap: 0.75rem; padding-top: 1rem; border-top: 1px solid var(--sp-line); }
+  .ci-flow[data-tone='bad'] .sp-step[data-state='current'] .sp-step-node {
+    border-color: var(--sp-fill-bad);
+    color: var(--sp-bad);
+    box-shadow: 0 0 0 5px color-mix(in oklab, var(--sp-fill-bad) 20%, transparent);
+  }
+  .ci-flow[data-tone='bad'] .sp-step[data-state='current'] .sp-step-label { color: var(--sp-bad); }
+  .ci-hint { margin: 0; font-size: 0.9375rem; line-height: 1.5; color: var(--sp-ink-2); }
+
+  .ci-observation {
+    display: grid;
+    gap: 0.25rem;
+    padding: 0.875rem 1rem;
+    border: 2px solid color-mix(in oklab, var(--sp-fill-bad) 45%, transparent);
+    border-radius: 1rem;
+    background: color-mix(in oklab, var(--sp-fill-bad) 10%, var(--sp-sheet));
+    font-size: 0.9375rem;
+    font-weight: 600;
+    color: var(--sp-ink);
+    overflow-wrap: anywhere;
+  }
+  .ci-observation b { font-weight: 900; color: var(--sp-bad); }
+
+  .ci-cancel-reason { display: flex; align-items: flex-start; gap: 0.5rem; margin: 0; font-size: 0.9375rem; font-weight: 700; line-height: 1.45; color: var(--sp-ink-2); }
+  .ci-cancel-reason svg { flex: none; width: 1.125rem; height: 1.125rem; margin-top: 0.0625rem; color: var(--sp-mute); }
+
+  .ci-pay {
+    --ci-pay-tone: var(--sp-fill-warn);
+    --ci-pay-text: var(--sp-warn);
+    display: grid;
+    justify-items: start;
+    gap: 0.5rem;
+    padding: 0.875rem 1rem;
+    border: 1px solid color-mix(in oklab, var(--ci-pay-tone) 45%, transparent);
+    border-radius: 1rem;
+    background: color-mix(in oklab, var(--ci-pay-tone) 12%, var(--sp-sheet));
+  }
+  .ci-pay[data-tone='ok'] { --ci-pay-tone: var(--sp-fill-ok); --ci-pay-text: var(--sp-ok); }
+  .ci-pay[data-tone='bad'] { --ci-pay-tone: var(--sp-fill-bad); --ci-pay-text: var(--sp-bad); }
+  .ci-pay[data-tone='warn'] { --ci-pay-tone: var(--sp-fill-warn); --ci-pay-text: var(--sp-warn); }
+  .ci-pay[data-tone='neutral'] { --ci-pay-tone: var(--sp-ink-2); --ci-pay-text: var(--sp-ink-2); }
+  .ci-pay-title { margin: 0; font-size: 1.0625rem; font-weight: 900; letter-spacing: -0.02em; line-height: 1.3; color: var(--ci-pay-text); overflow-wrap: anywhere; }
+  .ci-pay-note { margin: 0; font-size: 0.875rem; line-height: 1.5; color: var(--sp-ink-2); max-width: 60ch; }
+
+  /* «Curso de verano / invierno» tag of Mi horario: the season color, never the generic badge. */
+  .ci-tag {
+    display: inline-flex;
+    align-items: center;
+    min-height: 1.5rem;
+    padding: 0.0625rem 0.625rem;
+    border-radius: 999px;
+    border: 1px solid color-mix(in oklab, var(--ci-tag-fill) 55%, transparent);
+    background: color-mix(in oklab, var(--ci-tag-fill) 16%, transparent);
+    color: var(--ci-tag-text);
+    font-size: 0.75rem;
+    font-weight: 800;
+    line-height: 1.2;
+    white-space: nowrap;
+  }
+  .ci-tag--summer { --ci-tag-fill: var(--cc-summer-fill); --ci-tag-text: var(--cc-summer-text); }
+  .ci-tag--winter { --ci-tag-fill: var(--cc-winter-fill); --ci-tag-text: var(--cc-winter-text); }
+  .ci-tag--other { --ci-tag-fill: var(--sp-violet); --ci-tag-text: var(--sp-violet-text); }
+  .dark .ci-tag { background: color-mix(in oklab, var(--ci-tag-fill) 22%, transparent); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ci-ticket { animation: none; }
+}

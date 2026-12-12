@@ -4,7 +4,7 @@ import type { ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { useStudentT } from '@/i18n/student/useStudentLanguage'
 import { formatDateInBolivia, getTodayInBolivia } from '@/lib/boliviaDates'
-import { courseStatus, type StudentIntensiveCourse } from '@/lib/intensiveCoursesState'
+import { courseState, enrollmentNote, minimumView, type StudentCourse } from '@/lib/studentIntensive'
 import { cn } from '@/lib/utils'
 import { DisplayFigure } from '../DisplayFigure'
 import type { Translate } from '@/i18n/student/core'
@@ -13,6 +13,8 @@ import { Meter } from '../Meter'
 import { Sheet } from '../Sheet'
 import { courseStatusLabel, priceNote, termName } from '../student-labels'
 import { enrollBlockReason, seasonTone, seatsMeter, statusTone, type BlockReason, type StatusTone } from './course-season'
+import { CourseMinimum } from './CourseMinimum'
+import { CourseSchedule } from './CourseSchedule'
 
 export type CourseAction = 'enroll' | 'cancel'
 
@@ -20,32 +22,33 @@ const STATUS_ICON: Record<StatusTone, LucideIcon> = {
   ok: CircleCheck, info: CalendarDays, warn: Hourglass, muted: XCircle, bad: XCircle,
 }
 
-const BLOCK_TEXT: Record<BlockReason, (course: StudentIntensiveCourse, t: Translate) => string> = {
+const BLOCK_TEXT: Record<BlockReason, (course: StudentCourse, t: Translate, today: string) => string> = {
   full: (_course, t) => t('cc.full'),
-  scheduled: (course, t) => t('cc.scheduled', { date: formatDateInBolivia(course.enrollment_starts_on) }),
+  scheduled: (course, t, today) => enrollmentNote(course, today, t) ?? '',
   expired: (course, t) => t('cc.expired', { date: formatDateInBolivia(course.enrollment_ends_on) }),
   closed: (_course, t) => t('cc.closed'),
 }
 
 interface CourseCardProps {
-  course: StudentIntensiveCourse
-  action: CourseAction
-  onAction: (course: StudentIntensiveCourse, action: CourseAction) => void
+  course: StudentCourse
+  onAction: (course: StudentCourse, action: CourseAction) => void
   /** Season icon of the band (sun, snowflake or book). */
   seasonIcon: ReactNode
   /** Press feedback classes of the CTA buttons. */
   pressClass: string
 }
 
-/** One intensive course as an editorial sheet: season band, price figure, date chips, seats meter and its CTA. */
-export function CourseCard({ course, action, onAction, seasonIcon, pressClass }: CourseCardProps) {
+/** One offered intensive course as an editorial sheet: season band, price figure, enrollment and class dates, weekly schedule, minimum, seats meter and its CTA. */
+export function CourseCard({ course, onAction, seasonIcon, pressClass }: CourseCardProps) {
   const t = useStudentT()
-  const status = courseStatus(course, getTodayInBolivia())
-  const tone = statusTone(status.variant)
+  const today = getTodayInBolivia()
+  const variant = courseState(course, today)
+  const tone = statusTone(variant)
   const StatusIcon = STATUS_ICON[tone]
   const season = seasonTone(course.term_code)
   const seats = seatsMeter(course, t)
-  const reason = action === 'enroll' ? enrollBlockReason(course, getTodayInBolivia()) : null
+  const reason = enrollBlockReason(course, today)
+  const minimum = minimumView(course, t)
   const reasonId = `course-${course.id}-reason`
   const hours = course.theory_hours + course.practice_hours
   const decimals = Number.isInteger(course.price.amount) ? 0 : 2
@@ -62,7 +65,7 @@ export function CourseCard({ course, action, onAction, seasonIcon, pressClass }:
           <h3 className="cc-name">{course.subject.name}</h3>
           <p className="cc-meta">
             <code className="cc-code">{course.subject.code}</code>
-            <span className="cc-status" data-tone={tone}><StatusIcon aria-hidden="true" />{courseStatusLabel(status.variant, t)}</span>
+            <span className="cc-status" data-tone={tone}><StatusIcon aria-hidden="true" />{courseStatusLabel(variant, t)}</span>
           </p>
           <p className="cc-teacher"><UserRound aria-hidden="true" /><span className="sp-sr-only">{t('cc.teacher')}</span>{course.teacher_name}</p>
         </div>
@@ -88,6 +91,9 @@ export function CourseCard({ course, action, onAction, seasonIcon, pressClass }:
           )}
         </p>
 
+        <CourseSchedule course={course} />
+        {minimum && <CourseMinimum view={minimum} />}
+
         <div className="cc-seats">
           <Meter
             value={seats.value} max={seats.max} tone={seats.tone} segments={seats.max <= 40}
@@ -100,21 +106,14 @@ export function CourseCard({ course, action, onAction, seasonIcon, pressClass }:
           </p>
         </div>
 
-        {action === 'enroll' && (
-          <Button
-            className={cn(pressClass, 'cc-cta group')} size="lg" disabled={reason !== null}
-            aria-describedby={reason ? reasonId : undefined} onClick={() => onAction(course, 'enroll')}
-          >
-            {reason === 'full' ? t('cc.noSeats') : course.is_enrollment_open ? t('courses.enroll') : t('cc.notOpen')}
-            {reason === null && <ArrowRight aria-hidden="true" className="cc-cta-arrow" />}
-          </Button>
-        )}
-        {action === 'cancel' && course.status === 'open' && course.is_enrollment_open && (
-          <Button className={cn(pressClass, 'cc-cta')} size="lg" variant="outline" onClick={() => onAction(course, 'cancel')}>
-            {t('courses.cancelTitle')}
-          </Button>
-        )}
-        {reason && <p id={reasonId} className="cc-reason"><Info aria-hidden="true" />{BLOCK_TEXT[reason](course, t)}</p>}
+        <Button
+          className={cn(pressClass, 'cc-cta group')} size="lg" disabled={reason !== null}
+          aria-describedby={reason ? reasonId : undefined} onClick={() => onAction(course, 'enroll')}
+        >
+          {reason === 'full' ? t('cc.noSeats') : course.is_enrollment_open ? t('courses.enroll') : t('cc.notOpen')}
+          {reason === null && <ArrowRight aria-hidden="true" className="cc-cta-arrow" />}
+        </Button>
+        {reason && <p id={reasonId} className="cc-reason"><Info aria-hidden="true" />{BLOCK_TEXT[reason](course, t, today)}</p>}
       </div>
     </Sheet>
   )

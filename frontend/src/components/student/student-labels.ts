@@ -60,6 +60,7 @@ export function termName(code: string, t: Translate = tEs): string {
 
 const COURSE_STATUS_KEYS: Record<string, MessageKey> = {
   outline: 'courseStatus.closed', success: 'courseStatus.open', info: 'courseStatus.scheduled', warning: 'courseStatus.expired',
+  error: 'courseStatus.cancelled',
 }
 
 /** Student label of a course status, from the badge variant `courseStatus()` already derives. */

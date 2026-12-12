@@ -4,8 +4,8 @@ import { STUDENT_TOKEN_KEY, studentApi } from '@/api/studentClient'
 import type { StudentDetail } from '@/lib/academicRecordsState'
 import type { StudentHistoryPayload } from '@/lib/studentHistorySummary'
 import type { PendingDocuments } from '@/lib/migrationDocumentsState'
-import type { StudentIntensiveView } from '@/lib/intensiveCoursesState'
-import type { StudentScheduleView } from '@/lib/studentScheduleState'
+import { getTodayInBolivia } from '@/lib/boliviaDates'
+import { normalizeSchedule, type RawScheduleView, type StudentIntensiveView } from '@/lib/studentIntensive'
 import type { SubjectChoice } from '@/lib/reenrollmentChoice'
 import { receiptFilename, type ReceiptDownloadRequest } from '@/lib/reenrollmentPlans'
 import type { GroupOption, PaymentSummary, ReenrollmentPlans, ReenrollmentQuote, ReenrollmentRequest, ReenrollmentWindow } from '@/lib/reenrollmentState'
@@ -149,7 +149,9 @@ export function useCancelReenrollment() {
 export function useStudentSchedule() {
   return useQuery({
     queryKey: [...key, 'schedule'],
-    queryFn: async () => (await studentApi.get<StudentScheduleView>('/schedule')).data,
+    queryFn: async () => (await studentApi.get<RawScheduleView>('/schedule')).data,
+    // Intensive blocks only show inside their class dates; the same schedule feeds Mi horario and Home.
+    select: (view) => normalizeSchedule(view, getTodayInBolivia()),
   })
 }
 

@@ -18,6 +18,8 @@ export function TodaySheet() {
   const view = schedule.data
   const today = view ? nextClassToday(view.entries, now) : null
   const next = today?.next
+  // A weekly block of an intensive course may not have an aula yet.
+  const roomName = (classroom: { name: string }) => classroom.name || t('ci.sched.roomTbd')
   const parts = next ? countdownParts(next, t) : null
   const teacher = next ? teacherName(next.entry.teacher_name, t) : ''
   // Without a published schedule (e.g. during re-enrollment) the card has nothing to say: Home hides it.
@@ -52,8 +54,8 @@ export function TodaySheet() {
             <h3 className="sph-today-title">{next.entry.subject_name}</h3>
             <div className="sph-meta">
               <span className="sph-meta-item"><Clock aria-hidden="true" /><time>{next.entry.start_time}</time> – <time>{next.entry.end_time}</time></span>
-              <InfoTip content={t('today.classroom', { name: next.entry.classroom.name, code: next.entry.classroom.code })}>
-                <span className="sph-meta-item" tabIndex={0}><MapPin aria-hidden="true" />{next.entry.classroom.name}</span>
+              <InfoTip content={next.entry.classroom.code ? t('today.classroom', { name: roomName(next.entry.classroom), code: next.entry.classroom.code }) : roomName(next.entry.classroom)}>
+                <span className="sph-meta-item" tabIndex={0}><MapPin aria-hidden="true" />{roomName(next.entry.classroom)}</span>
               </InfoTip>
               <InfoTip content={t('today.teacher', { name: teacher })}>
                 <span className="sph-meta-item" tabIndex={0}><UserRound aria-hidden="true" />{teacher}</span>
@@ -70,7 +72,7 @@ export function TodaySheet() {
                 {today.later.map((entry) => (
                   <li key={`${entry.subject_code}-${entry.group_code}-${entry.start_time}`}>
                     <time>{entry.start_time}</time>
-                    <span>{entry.subject_name} · {entry.classroom.name}</span>
+                    <span>{entry.subject_name} · {roomName(entry.classroom)}</span>
                   </li>
                 ))}
               </ol>

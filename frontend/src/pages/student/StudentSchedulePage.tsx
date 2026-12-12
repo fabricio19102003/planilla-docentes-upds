@@ -12,16 +12,20 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useStudentT } from '@/i18n/student/useStudentLanguage'
+import { seasonTone } from '@/components/student/courses/course-season'
+import { intensiveTag, isIntensiveEntry } from '@/lib/studentIntensive'
 import { toneIndex } from '@/lib/studentDayTimeline'
 import { nextClassToday } from '@/lib/studentHomeState'
 import { timeRange, type ScheduleDay, type ScheduleEntry, type StudentScheduleView } from '@/lib/studentScheduleState'
 import { activityName, sourceLabel, teacherName, termName, upcomingText, weekdayTitle } from '@/components/student/student-labels'
 import { defaultScheduleMode, scheduleViewDays, type ScheduleViewMode } from '@/lib/studentScheduleView'
+import '@/styles/student/courses.css'
 import '@/styles/student/schedule.css'
 
 function EntryRow({ entry }: { entry: ScheduleEntry }) {
   const t = useStudentT()
-  const badge = sourceLabel(entry.source, t)
+  const intensive = isIntensiveEntry(entry)
+  const badge = intensive ? null : sourceLabel(entry.source, t)
   return (
     <li className="sp-sched-row sp-week-row grid gap-2 p-4 text-sm sm:grid-cols-[9rem_1fr] sm:gap-4" data-tone={toneIndex(entry.subject_code)}>
       <p className="flex items-center gap-2 font-medium tabular-nums">
@@ -33,14 +37,16 @@ function EntryRow({ entry }: { entry: ScheduleEntry }) {
           {entry.subject_name}
           <span className="text-xs font-normal text-muted-foreground">{entry.subject_code}</span>
           {badge && <Badge variant={badge.variant} size="sm">{badge.label}</Badge>}
+          {intensive && <span className={`ci-tag ci-tag--${seasonTone(entry.term_code)}`}>{intensiveTag(entry.term_code, t)}</span>}
         </p>
         <p className="text-muted-foreground">
-          {t('sched.entryGroup', { code: entry.group_code, activity: activityName(entry.activity_type, t) })}
-          {entry.source === 'intensivo' && ` · ${termName(entry.term_code, t)}`}
+          {intensive
+            ? termName(entry.term_code, t)
+            : t('sched.entryGroup', { code: entry.group_code, activity: activityName(entry.activity_type, t) })}
         </p>
         <p className="flex flex-wrap gap-x-4 gap-y-1.5 text-muted-foreground">
           <span className="inline-flex items-center gap-2">
-            <span aria-hidden="true" className="sp-week-chip"><MapPin className="size-3.5" /></span>{entry.classroom.name}
+            <span aria-hidden="true" className="sp-week-chip"><MapPin className="size-3.5" /></span>{entry.classroom.name || t('ci.sched.roomTbd')}
           </span>
           <span className="inline-flex items-center gap-2">
             <span aria-hidden="true" className="sp-week-chip"><User className="size-3.5" /></span>{teacherName(entry.teacher_name, t)}
@@ -139,7 +145,7 @@ function ScheduleContent({ view }: { view: StudentScheduleView }) {
                   <p className="sp-week-title flex flex-wrap items-center gap-2">
                     {course.subject_name}
                     <span className="text-xs font-normal text-muted-foreground">{course.subject_code}</span>
-                    <Badge variant="success" size="sm">{t('source.intensivo')}</Badge>
+                    <span className={`ci-tag ci-tag--${seasonTone(course.term_code)}`}>{intensiveTag(course.term_code, t)}</span>
                   </p>
                   <p className="text-muted-foreground">{t('sched.unscheduledNote', { term: termName(course.term_code, t) })}</p>
                 </li>
