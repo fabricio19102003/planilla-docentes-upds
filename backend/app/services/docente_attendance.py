@@ -426,6 +426,9 @@ def build_my_attendance(
         ]
         if with_data:
             return any(not _is_closed(publications, t, *key) for t in with_data)
+        # Without own data a past month has nothing that can still change; only the open month and later can.
+        if (key[1], key[0]) < (current[1], current[0]):
+            return False
         return not any(_is_closed(publications, t, *key) for t in ("regular", "practice"))
 
     options = sorted(months_with_data | {current, (month, year)}, key=lambda key: (key[1], key[0]), reverse=True)

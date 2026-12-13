@@ -387,6 +387,22 @@ def test_months_selector_lists_months_with_attendance_or_payroll(client, db_sess
     assert by_key[(2026, 3)]["month_name"] == "Marzo"
 
 
+def test_past_month_without_own_data_is_not_labelled_provisional(client, db_session):
+    teacher = _set_docente(client, db_session, ci="ATT-MONTHS-2")
+    other = _other_teacher(db_session, ci="OTHER-MONTHS-2")
+    _practice_log(db_session, _designation(db_session, teacher.ci, kind="practice"), date(2026, 3, 3), "attended")
+    _publish(db_session, other.ci, 2, 2026, start="2026-01-21", end="2026-02-20")
+    db_session.commit()
+
+    body = client.get(URL, params={"month": 2, "year": 2026}).json()
+
+    by_key = {(m["year"], m["month"]): m for m in body["months"]}
+    assert by_key[(2026, 2)]["provisional"] is False
+    assert by_key[(2026, 3)]["provisional"] is True
+    current = next(m for m in body["months"] if m["is_current"])
+    assert current["provisional"] is True
+
+
 def test_default_month_is_the_latest_month_with_data(client, db_session):
     teacher = _set_docente(client, db_session, ci="ATT-DEFAULT-1")
     desig = _designation(db_session, teacher.ci)
