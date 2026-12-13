@@ -96,7 +96,7 @@ function FormulaSentence({ formula }: { formula: PaymentFormulaValues }) {
       )}
       {formula.showAdjustment && (
         <>
-          {formula.showRetention ? '' : 'Se '}
+          {formula.showRetention ? 'se ' : 'Se '}
           {formula.adjustment >= 0 ? 'suma' : 'resta'} un <b className="text-foreground">ajuste administrativo</b>.{' '}
         </>
       )}

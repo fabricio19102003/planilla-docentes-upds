@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { AlertCircle, CalendarOff, Clock, Info, RotateCw, TriangleAlert } from 'lucide-react'
+import { AlertCircle, Clock, Info, RotateCw, TriangleAlert } from 'lucide-react'
 
 import { useMyAttendance } from '@/api/hooks/useMyAttendance'
 import { EmptyState } from '@/components/shared/EmptyState'
@@ -13,13 +13,16 @@ import { Card } from '@/components/ui/card'
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import {
+  NO_ATTENDANCE_MESSAGE,
+  PAID_IN_FULL_NOTICE,
   PROVISIONAL_NOTICE,
   attendanceMonthLabel,
-  attendanceSectionState,
+  attendanceSections,
   attendanceStatusLabel,
   corteLabel,
   formatWeekdayDate,
   practiceSummaryItems,
+  showProvisionalNotice,
   theorySummaryItems,
   type AttendanceView,
   type PracticeRow,
@@ -188,73 +191,63 @@ function PracticeRecords({ rows }: { rows: PracticeRow[] }) {
   )
 }
 
-function SectionBody({
-  state,
-  kind,
-  children,
-}: {
-  state: ReturnType<typeof attendanceSectionState>
-  kind: 'teóricas' | 'prácticas'
-  children: ReactNode
-}) {
-  if (state === 'unprocessed') {
+function AttendanceBody({ view }: { view: AttendanceView }) {
+  const sections = attendanceSections(view)
+
+  if (sections.length === 0) {
     return (
       <Card>
         <EmptyState
           icon={Clock}
-          title="Sin datos todavía"
-          description={`La asistencia de las clases ${kind} de este mes aún no se procesó. Aparecerá aquí cuando administración la procese.`}
+          title={NO_ATTENDANCE_MESSAGE}
+          description="Aparecerá aquí cuando administración registre tus clases de este mes."
           className="py-8 md:py-8"
         />
       </Card>
     )
   }
-  if (state === 'no-classes') {
-    return (
-      <Card>
-        <EmptyState
-          icon={CalendarOff}
-          title="Sin clases en este corte"
-          description={`No tuviste clases ${kind} programadas entre las fechas del corte.`}
-          className="py-8 md:py-8"
-        />
-      </Card>
-    )
-  }
-  return <>{children}</>
-}
-
-function AttendanceBody({ view }: { view: AttendanceView }) {
-  const theoryState = attendanceSectionState(view.theory)
-  const practiceState = attendanceSectionState(view.practice)
 
   return (
     <div className="space-y-8">
-      <section aria-labelledby="attendance-theory-heading" className="space-y-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <h3 id="attendance-theory-heading" className="text-base font-semibold text-foreground">
-            Clases teóricas
-          </h3>
-          {view.theory.provisional && <StatusBadge tone="warning">Provisional</StatusBadge>}
-        </div>
-        {theoryState === 'records' && <Summary items={theorySummaryItems(view.theory.summary)} />}
-        <SectionBody state={theoryState} kind="teóricas">
+      {sections.includes('theory') && (
+        <section aria-labelledby="attendance-theory-heading" className="space-y-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <h3 id="attendance-theory-heading" className="text-base font-semibold text-foreground">
+              Clases teóricas
+            </h3>
+            {view.theory.provisional && <StatusBadge tone="warning">Provisional</StatusBadge>}
+          </div>
+          <Summary items={theorySummaryItems(view.theory.summary)} />
           <TheoryRecords rows={view.theory.records} />
-        </SectionBody>
-      </section>
+        </section>
+      )}
 
-      <section aria-labelledby="attendance-practice-heading" className="space-y-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <h3 id="attendance-practice-heading" className="text-base font-semibold text-foreground">
-            Clases prácticas
-          </h3>
-          {view.practice.provisional && <StatusBadge tone="warning">Provisional</StatusBadge>}
-        </div>
-        {practiceState === 'records' && <Summary items={practiceSummaryItems(view.practice.summary)} />}
-        <SectionBody state={practiceState} kind="prácticas">
+      {sections.includes('practice') && (
+        <section aria-labelledby="attendance-practice-heading" className="space-y-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <h3 id="attendance-practice-heading" className="text-base font-semibold text-foreground">
+              Clases prácticas
+            </h3>
+            {view.practice.provisional && <StatusBadge tone="warning">Provisional</StatusBadge>}
+          </div>
+          {view.practice.paidWithoutAttendanceDiscount && (
+            <Alert variant="info">
+              <Info aria-hidden="true" />
+              <AlertTitle>{PAID_IN_FULL_NOTICE}</AlertTitle>
+              <AlertDescription>
+                <p>Las horas pagadas son las de la planilla publicada, aunque alguna clase figure sin registrar.</p>
+              </AlertDescription>
+            </Alert>
+          )}
+          <Summary items={practiceSummaryItems(view.practice.summary, view.practice.provisional)} />
+          {view.practice.summary.unregistered > 0 && (
+            <p className="text-sm text-muted-foreground">
+              «Sin registrar» significa que administración todavía no marcó esa clase; no cuenta como falta.
+            </p>
+          )}
           <PracticeRecords rows={view.practice.records} />
-        </SectionBody>
-      </section>
+        </section>
+      )}
     </div>
   )
 }
@@ -357,7 +350,7 @@ export function MyAttendancePage() {
     <div className="max-w-6xl">
       {header(selector, corte ? `Corte del ${corte} · teóricas y prácticas` : undefined)}
       <div className="space-y-4">
-        {(view.provisional || view.theory.provisional || view.practice.provisional) && (
+        {showProvisionalNotice(view) && (
           <Alert variant="warning">
             <TriangleAlert aria-hidden="true" />
             <AlertTitle>{PROVISIONAL_NOTICE}</AlertTitle>
