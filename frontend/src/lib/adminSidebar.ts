@@ -61,8 +61,13 @@ export function getSearchSections(entries: AdminNavEntry[]): SearchSection[] {
 }
 
 /** A closed group that holds the inbox flags unread messages with a dot. */
-export function showGroupPendingDot(group: NavGroupDef, unreadCount: number, isOpen: boolean): boolean {
-  return unreadCount > 0 && !isOpen && group.children.some((child) => child.to === ADMIN_CHAT_PATH)
+export function showGroupPendingDot(
+  group: NavGroupDef,
+  unreadCount: number,
+  isOpen: boolean,
+  chatPath: string = ADMIN_CHAT_PATH,
+): boolean {
+  return unreadCount > 0 && !isOpen && group.children.some((child) => child.to === chatPath)
 }
 
 export interface SearchShortcutEvent {

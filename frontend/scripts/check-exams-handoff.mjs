@@ -4,6 +4,7 @@ import { resolve } from 'node:path'
 import test from 'node:test'
 
 import {
+  EXAMS_DOCENTE_PATH,
   EXAMS_FAILED_MESSAGE,
   EXAMS_STAFF_PATH,
   EXAMS_STUDENT_PATH,
@@ -39,12 +40,14 @@ test('503 is "not configured", every other failure is a plain failure', () => {
   assert.doesNotMatch(`${EXAMS_UNAVAILABLE_MESSAGE} ${EXAMS_FAILED_MESSAGE}`, /503|ticket|JWT|ES256|PEM/i, 'plain language, no jargon')
 })
 
-test('"Exámenes" is in the admin navigation and in the teacher navigation, both pointing at /examenes', () => {
+test('"Exámenes" is in the admin navigation (/examenes) and in the teacher navigation (/portal/examenes)', () => {
   const adminItems = adminNav.flatMap((entry) => ('children' in entry ? entry.children : [entry]))
   assert.deepEqual(adminItems.filter((item) => item.to === EXAMS_STAFF_PATH).map((item) => item.label), ['Exámenes'])
-  assert.deepEqual(docenteNav.filter((item) => item.to === EXAMS_STAFF_PATH).map((item) => item.label), ['Exámenes'])
-  assert.ok(getDocenteNavItems(false).some((item) => item.to === EXAMS_STAFF_PATH), 'also without a retention letter')
+  const docenteItems = docenteNav.flatMap((entry) => ('children' in entry ? entry.children : [entry]))
+  assert.deepEqual(docenteItems.filter((item) => item.to === EXAMS_DOCENTE_PATH).map((item) => item.label), ['Exámenes'])
+  assert.ok(getDocenteNavItems(false).some((item) => item.to === EXAMS_DOCENTE_PATH), 'also without a retention letter')
   assert.equal(getTitleFromPath(EXAMS_STAFF_PATH), 'Exámenes')
+  assert.equal(getTitleFromPath(EXAMS_DOCENTE_PATH), 'Exámenes')
 })
 
 test('student portal copy exists in Spanish and Portuguese and the nav lists the exams destination', () => {

@@ -27,13 +27,13 @@ export function invoiceInstruction(billing: InvoiceAmounts): InvoiceInstruction 
       kind: 'retention_letter',
       headline: 'Líquido pagable — no emite factura',
       amount: billing.net_payment,
-      note: 'Pasá por rectorado a firmar tu carta de retención.',
+      note: 'Pasa por rectorado a firmar tu carta de retención.',
     }
   }
   return {
     kind: 'invoice',
     headline: 'Monto a facturar',
     amount: billing.net_payment,
-    note: 'Emití tu factura por este monto.',
+    note: 'Emite tu factura por este monto.',
   }
 }
