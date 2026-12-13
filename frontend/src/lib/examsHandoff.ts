@@ -1,10 +1,11 @@
 // Pure helpers for the "Exámenes" entry points: SIPAD asks the backend for a one-time URL of the exam system.
 export const EXAMS_STAFF_PATH = '/examenes'
+export const EXAMS_DOCENTE_PATH = '/portal/examenes'
 export const EXAMS_STUDENT_PATH = '/estudiante/examenes'
 
 export const EXAMS_UNAVAILABLE_MESSAGE =
-  'El acceso al sistema de exámenes todavía no está configurado. Avisale al administrador de SIPAD.'
-export const EXAMS_FAILED_MESSAGE = 'No pudimos abrir el sistema de exámenes. Probá de nuevo en unos minutos.'
+  'El acceso al sistema de exámenes todavía no está configurado. Avisa al administrador de SIPAD.'
+export const EXAMS_FAILED_MESSAGE = 'No pudimos abrir el sistema de exámenes. Inténtalo de nuevo en unos minutos.'
 
 export type ExamsHandoffFailure = 'unavailable' | 'failed'
 

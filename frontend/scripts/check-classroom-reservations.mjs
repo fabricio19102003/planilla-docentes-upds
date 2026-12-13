@@ -142,10 +142,11 @@ test('the app routes the reservation page inside the portal', () => {
   assert.ok(app.indexOf('element={<ClassroomReservationPage />}') > portalStart)
 })
 
-test('the docente menu offers Reservar aula after Mi Horario', () => {
-  const labels = docenteNav.map((item) => item.label)
-  assert.equal(labels.indexOf('Reservar aula'), labels.indexOf('Mi Horario') + 1)
-  const item = docenteNav.find((entry) => entry.label === 'Reservar aula')
+test('the docente menu offers Reservar aula in Mi dictado, after Mi horario and Mi asistencia', () => {
+  const group = docenteNav.find((entry) => entry.label === 'Mi dictado')
+  const labels = group.children.map((item) => item.label)
+  assert.deepEqual(labels.slice(0, 3), ['Mi horario', 'Mi asistencia', 'Reservar aula'])
+  const item = group.children.find((entry) => entry.label === 'Reservar aula')
   assert.equal(item.to, '/portal/classroom-reservations')
 })
 

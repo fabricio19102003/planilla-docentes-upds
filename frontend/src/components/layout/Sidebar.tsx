@@ -20,12 +20,14 @@ import {
   FileText,
   GraduationCap,
   History,
+  House,
   LayoutDashboard,
   LogOut,
   MessageSquare,
   MessagesSquare,
   NotebookPen,
   Receipt,
+  Wallet,
   School,
   Search,
   Settings,
@@ -33,13 +35,14 @@ import {
   ShieldCheck,
   Upload,
   User,
+  UserRound,
   Users,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 
 import { useAuth } from '@/context/AuthContext'
 import { useMyProfile } from '@/api/hooks/useAuth'
-import { useChatUnreadCount } from '@/api/hooks/useChat'
+import { useChatUnreadCount, type ChatSide } from '@/api/hooks/useChat'
 import { ChatNavBadge } from '@/components/chat/ChatNavBadge'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import {
@@ -70,7 +73,6 @@ import {
   Sidebar,
   SidebarContent,
   SidebarFooter,
-  SidebarGroup,
   SidebarHeader,
   SidebarMenu,
   SidebarMenuBadge,
@@ -94,7 +96,9 @@ import { cn } from '@/lib/utils'
 import {
   adminNav,
   adminQuickAccess,
-  getDocenteNavItems,
+  getActiveGroupLabel,
+  getDocenteNavEntries,
+  isNavGroup,
   isPathActive,
   type NavGroupDef,
   type NavIconName,
@@ -131,6 +135,11 @@ const navIcons: Record<NavIconName, LucideIcon> = {
   curriculum: BookOpen,
   classroom: DoorOpen,
   exams: NotebookPen,
+  home: House,
+  teaching: BookOpen,
+  payments: Wallet,
+  communication: MessagesSquare,
+  account: UserRound,
 }
 
 const activeItemClass =
@@ -145,16 +154,18 @@ function useIconMode() {
   return state === 'collapsed' && !isMobile
 }
 
-function useAdminChatUnread() {
-  return useChatUnreadCount('admin').data ?? 0
+function useChatUnread(side: ChatSide) {
+  return useChatUnreadCount(side).data ?? 0
 }
+
+const chatPathFor = (side: ChatSide) => (side === 'admin' ? CHAT_ADMIN_PATH : CHAT_PORTAL_PATH)
 
 function unreadText(unread: number) {
   return unread === 1 ? '1 mensaje sin leer' : `${unread} mensajes sin leer`
 }
 
-function ChatUnreadPill({ className }: { className?: string }) {
-  const unread = useAdminChatUnread()
+function ChatUnreadPill({ className, side = 'admin' }: { className?: string; side?: ChatSide }) {
+  const unread = useChatUnread(side)
   if (unread <= 0) return null
   return (
     <span
@@ -238,7 +249,7 @@ function SearchButton({ onOpen }: { onOpen: () => void }) {
 function QuickAccess({ iconMode }: { iconMode: boolean }) {
   const { pathname } = useLocation()
   const { isMobile, setOpenMobile } = useSidebar()
-  const unread = useAdminChatUnread()
+  const unread = useChatUnread('admin')
   const closeMobile = () => {
     if (isMobile) setOpenMobile(false)
   }
@@ -302,21 +313,23 @@ function GroupAccordion({
   group,
   open,
   quiet,
+  side = 'admin',
   className,
   onToggle,
 }: {
   group: NavGroupDef
   open: boolean
   quiet?: boolean
+  side?: ChatSide
   className?: string
   onToggle: () => void
 }) {
   const panelId = useId()
   const { pathname } = useLocation()
-  const unread = useAdminChatUnread()
+  const unread = useChatUnread(side)
   const Icon = navIcons[group.icon]
   const holdsCurrentPage = group.children.some((child) => isPathActive(pathname, child))
-  const pending = showGroupPendingDot(group, unread, open)
+  const pending = showGroupPendingDot(group, unread, open, chatPathFor(side))
 
   return (
     <div className={className}>
@@ -376,12 +389,12 @@ function GroupAccordion({
 }
 
 /** Icon rail: the whole group is one button that opens its pages in a popup menu. */
-function GroupMenu({ group, className }: { group: NavGroupDef; className?: string }) {
+function GroupMenu({ group, side = 'admin', className }: { group: NavGroupDef; side?: ChatSide; className?: string }) {
   const { pathname } = useLocation()
-  const unread = useAdminChatUnread()
+  const unread = useChatUnread(side)
   const Icon = navIcons[group.icon]
   const holdsCurrentPage = group.children.some((child) => isPathActive(pathname, child))
-  const pending = showGroupPendingDot(group, unread, false)
+  const pending = showGroupPendingDot(group, unread, false, chatPathFor(side))
 
   return (
     <SidebarMenu className={className}>
@@ -393,7 +406,7 @@ function GroupMenu({ group, className }: { group: NavGroupDef; className?: strin
                 type="button"
                 isActive={holdsCurrentPage}
                 tooltip={group.label}
-                aria-label={`${group.label}: ${group.children.length} páginas`}
+                aria-label={`${group.label}: ${group.children.length} ${group.children.length === 1 ? 'página' : 'páginas'}`}
                 className={activeItemClass}
               />
             }
@@ -413,7 +426,7 @@ function GroupMenu({ group, className }: { group: NavGroupDef; className?: strin
                       <ChildIcon />
                       <span>{child.label}</span>
                       <span className="ml-auto flex items-center gap-2">
-                        {child.to === CHAT_ADMIN_PATH && <ChatUnreadPill />}
+                        {child.to === chatPathFor(side) && <ChatUnreadPill side={side} />}
                         {active && <Check aria-hidden="true" className="size-4" />}
                       </span>
                     </MenuLinkItem>
@@ -433,11 +446,13 @@ function GroupMenu({ group, className }: { group: NavGroupDef; className?: strin
   )
 }
 
+/** One accordion group, or its popup menu in the icon rail. `side` picks the chat inbox that flags unread messages. */
 function AdminGroup({
   group,
   iconMode,
   open,
   quiet,
+  side = 'admin',
   className,
   onToggle,
 }: {
@@ -445,13 +460,14 @@ function AdminGroup({
   iconMode: boolean
   open: boolean
   quiet?: boolean
+  side?: ChatSide
   className?: string
   onToggle: () => void
 }) {
   return iconMode ? (
-    <GroupMenu group={group} className={className} />
+    <GroupMenu group={group} side={side} className={className} />
   ) : (
-    <GroupAccordion group={group} open={open} quiet={quiet} className={className} onToggle={onToggle} />
+    <GroupAccordion group={group} open={open} quiet={quiet} side={side} className={className} onToggle={onToggle} />
   )
 }
 
@@ -572,16 +588,41 @@ function AdminSearchDialog({ open, onOpenChange }: { open: boolean; onOpenChange
 // Only mounted for docentes: /portal/profile is not available to admins.
 function DocenteSidebarNav() {
   const { data: profile } = useMyProfile()
+  const { pathname } = useLocation()
+  const iconMode = useIconMode()
+  const entries = getDocenteNavEntries(profile?.has_retention)
+  // Few groups with few pages each: all start open and close independently; entering a closed group opens it.
+  const [closedGroups, setClosedGroups] = useState<string[]>([])
+  const [seenPathname, setSeenPathname] = useState(pathname)
+
+  if (seenPathname !== pathname) {
+    setSeenPathname(pathname)
+    const active = getActiveGroupLabel(pathname, entries)
+    if (active && closedGroups.includes(active)) setClosedGroups(closedGroups.filter((label) => label !== active))
+  }
+
+  const toggle = (label: string) =>
+    setClosedGroups((current) => (current.includes(label) ? current.filter((entry) => entry !== label) : [...current, label]))
 
   return (
-    <nav aria-label="Secciones">
-      <SidebarGroup className="py-1">
-        <SidebarMenu>
-          {getDocenteNavItems(profile?.has_retention).map((item) => (
-            <NavItemLink key={item.to} item={item} />
-          ))}
-        </SidebarMenu>
-      </SidebarGroup>
+    <nav aria-label="Secciones" className="flex flex-col gap-0.5 py-1 group-data-[collapsible=icon]:gap-1">
+      {entries.map((entry) =>
+        isNavGroup(entry) ? (
+          <AdminGroup
+            key={entry.label}
+            group={entry}
+            side="docente"
+            iconMode={iconMode}
+            open={!closedGroups.includes(entry.label)}
+            onToggle={() => toggle(entry.label)}
+            className="px-2"
+          />
+        ) : (
+          <SidebarMenu key={entry.to} className="px-2">
+            <NavItemLink item={entry} />
+          </SidebarMenu>
+        ),
+      )}
     </nav>
   )
 }

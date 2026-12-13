@@ -17,8 +17,8 @@ function functionSource(source, name) {
 
 test('billing page lists designations as cards below sm and keeps the table from sm up', () => {
   assert.match(billingPage, /data-testid="designation-mobile-list"[^>]*sm:hidden|sm:hidden[^>]*data-testid="designation-mobile-list"/)
-  assert.match(billingPage, /className="hidden sm:block/)
-  assert.match(billingPage, /<table className="min-w-\[760px\] w-full text-sm">/)
+  assert.match(billingPage, /className="hidden gap-0 overflow-hidden sm:block"/)
+  assert.match(billingPage, /<table className="w-full min-w-\[760px\] text-sm">/)
 })
 
 test('billing designation card shows hours, gross and net from backend values', () => {
@@ -41,11 +41,11 @@ test('billing designation card shows retention only when above zero and adjustme
 
 test('billing page has a mobile totals card replacing the table footer on small screens', () => {
   assert.match(billingPage, /data-testid="billing-mobile-totals"/)
-  const totals = billingPage.slice(billingPage.indexOf('data-testid="billing-mobile-totals"'))
-  assert.match(totals.slice(0, 2500), /billing\.total_hours/)
-  assert.match(totals.slice(0, 2500), /formatBs\(billing\.gross_payment\)/)
-  assert.match(totals.slice(0, 2500), /billing\.retention_amount > 0/)
-  assert.match(totals.slice(0, 2500), /formatBs\(displayPayment\)/)
+  const totals = functionSource(billingPage, 'MobileTotals')
+  assert.match(totals, /totals\.hours/)
+  assert.match(totals, /formatBs\(totals\.gross\)/)
+  assert.match(totals, /totals\.retention > 0/)
+  assert.match(totals, /formatBs\(totals\.net\)/)
 })
 
 test('history page lists months as cards below sm and keeps the table from sm up', () => {

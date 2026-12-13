@@ -6,6 +6,8 @@ import test from 'node:test'
 const root = resolve(import.meta.dirname, '..')
 const billingPage = readFileSync(resolve(root, 'src/pages/BillingPage.tsx'), 'utf8')
 const historyPage = readFileSync(resolve(root, 'src/pages/BillingHistoryPage.tsx'), 'utf8')
+const formulaComponent = readFileSync(resolve(root, 'src/components/portal/PaymentFormula.tsx'), 'utf8')
+const portalLib = readFileSync(resolve(root, 'src/lib/docentePortal.ts'), 'utf8')
 const retentionPage = readFileSync(resolve(root, 'src/pages/RetentionLetterPage.tsx'), 'utf8')
 
 // Source text of a top-level `function Name` up to the next top-level function (or EOF).
@@ -16,55 +18,48 @@ function functionSource(source, name) {
   return source.slice(start, next === -1 ? undefined : next)
 }
 
-// ─── S2: hero eyebrow ────────────────────────────────────────────────────────
+// ─── S2: page title and types ────────────────────────────────────────────────
 
-test('S2 hero eyebrow reads "Teóricas — mes año" or "Prácticas Internas — mes año"', () => {
-  const card = functionSource(billingPage, 'BillingCard')
-  assert.match(card, /isPractice \? 'Prácticas Internas' : 'Teóricas'\} — \{billing\.month_name\} \{billing\.year\}/)
+test('S2 the payroll page names the month and both types: "Planilla de mes año", Teóricas y prácticas', () => {
+  assert.match(billingPage, /title=\{`Planilla de \$\{monthWord\(month\.month\)\} \$\{month\.year\}`\}/)
+  assert.match(billingPage, /\['Teóricas', 'prácticas'\]|month\.regular && 'Teóricas'/)
+  assert.match(billingPage, /kind === 'practice' \? 'Práctica' : 'Teórica'/)
 })
 
-test('S2 "Facturación" is no longer used as the hero eyebrow', () => {
-  const card = functionSource(billingPage, 'BillingCard')
-  assert.doesNotMatch(card, /'Facturación'\} —/)
-  assert.doesNotMatch(card, /Facturación\s*—/)
+test('S2 "Facturación" is no longer used as an eyebrow', () => {
+  assert.doesNotMatch(billingPage, /Facturación\s*—/)
+  assert.doesNotMatch(billingPage, /'Facturación'\} —/)
 })
 
 test('S2 keeps the invoice instruction headline, amount, note and retention letter link', () => {
-  const card = functionSource(billingPage, 'BillingCard')
-  assert.match(card, /instruction\.headline/)
-  assert.match(card, /formatBs\(displayPayment\)/)
-  assert.match(card, /instruction\.note/)
-  assert.match(card, /RETENTION_LETTER_PATH/)
+  const band = functionSource(billingPage, 'InvoiceInstructionBand')
+  assert.match(band, /instruction\.headline/)
+  assert.match(band, /instruction\.note/)
+  assert.match(band, /RETENTION_LETTER_PATH/)
+  assert.match(portalLib, /invoiceInstruction\(/)
+  assert.match(formulaComponent, /formatBs\(formula\.net\)/)
 })
 
-// ─── S3: cutoff in hero ──────────────────────────────────────────────────────
+// ─── S3: cutoff in the header ────────────────────────────────────────────────
 
-test('S3 hero shows "Corte: <start> al <end>" using formatPortalDate before the summary card', () => {
-  const card = functionSource(billingPage, 'BillingCard')
-  const corte = card.indexOf('Corte:')
-  assert.notEqual(corte, -1, 'hero must contain "Corte:"')
-  assert.ok(corte < card.indexOf('Cómo se calcula tu pago'), '"Corte:" must be inside the hero, above the summary card')
-  const subtitle = card.slice(corte, corte + 250)
-  assert.match(subtitle, /formatPortalDate\(billing\.start_date\)/)
-  assert.match(subtitle, / al /)
-  assert.match(subtitle, /formatPortalDate\(billing\.end_date\)/)
-  assert.match(card, /hasBillingPeriod && billing\.start_date && billing\.end_date/)
+test('S3 header shows "Corte del <start> al <end>" through the shared corte label, above the formula card', () => {
+  assert.match(billingPage, /corteLabel\(month\.startDate, month\.endDate\)/)
+  assert.match(billingPage, /`Corte del \$\{corte\}`/)
+  assert.ok(billingPage.indexOf('description={description}') < billingPage.indexOf('<MonthContent'), 'the corte is announced before the formula card')
+  assert.match(billingPage, /publicada el \$\{published\}/)
 })
 
-test('S3 "Contexto de planilla" card is gated only by excluded days and has no period line', () => {
-  const card = functionSource(billingPage, 'BillingCard')
-  assert.match(card, /\{hasExcludedDays && \(\s*<Card>/)
-  assert.doesNotMatch(card, /\(hasBillingPeriod \|\| hasExcludedDays\)/)
-  assert.doesNotMatch(card, /Período:/)
-  const context = card.slice(card.indexOf('Contexto de planilla'))
-  assert.match(context, /Días no trabajados/)
+test('S3 "Días sin clases del corte" is gated only by excluded days and has no period line', () => {
+  assert.match(billingPage, /days\.length > 0 && \(\s*<Card/)
+  assert.doesNotMatch(billingPage, /Período:/)
+  assert.match(billingPage, /Días sin clases del corte/)
 })
 
 // ─── S4: plain-language copy ─────────────────────────────────────────────────
 
 test('S4 billing and history pages use the new copy and drop accounting jargon', () => {
   assert.match(billingPage, /Cómo se calcula tu pago/)
-  assert.match(billingPage, /Total a cobrar/)
+  assert.match(billingPage, /total a\s+cobrar/)
   assert.match(historyPage, /Total a cobrar/)
   assert.match(historyPage, /suma de los meses publicados/)
   for (const [name, source] of [['BillingPage', billingPage], ['BillingHistoryPage', historyPage]]) {
@@ -74,14 +69,11 @@ test('S4 billing and history pages use the new copy and drop accounting jargon',
   }
 })
 
-test('S4 summary card hides the RC-IVA line when the retention amount is 0', () => {
-  const card = functionSource(billingPage, 'BillingCard')
-  const summary = card.slice(card.indexOf('Cómo se calcula tu pago'), card.indexOf('Contexto de planilla'))
-  assert.match(summary, /billing\.retention_amount > 0 &&/)
-  assert.ok(
-    summary.indexOf('billing.retention_amount > 0') < summary.indexOf('RC-IVA / retención'),
-    'the retention gate must wrap the RC-IVA line',
-  )
+test('S4 the formula hides the RC-IVA line when the retention amount is 0', () => {
+  assert.match(portalLib, /showRetention: retention > 0/)
+  const terms = functionSource(formulaComponent, 'closingTerms')
+  assert.match(terms, /if \(formula\.showRetention\)/)
+  assert.ok(terms.indexOf('formula.showRetention') < terms.indexOf('RC-IVA'), 'the retention gate must wrap the RC-IVA term')
 })
 
 test('S4 history desktop detail hides the RC-IVA line when the retention amount is 0', () => {
@@ -94,7 +86,8 @@ test('S4 history desktop detail hides the RC-IVA line when the retention amount 
 })
 
 test('S4 desktop table columns keep Retención and Neto', () => {
-  assert.match(billingPage, /'Materia', 'Semestre', 'Grupo', 'Horas', 'Bruto', 'Retención'/)
+  assert.match(billingPage, /'Materia', 'Semestre', 'Grupo', 'Tipo', 'Horas', 'Bruto', 'Retención'/)
+  assert.match(billingPage, /'Neto'/)
   assert.match(historyPage, /'Materia', 'Semestre', 'Grupo', 'Horas', 'Bruto', 'Retención'/)
 })
 

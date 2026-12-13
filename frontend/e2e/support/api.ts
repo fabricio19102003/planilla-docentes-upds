@@ -35,6 +35,87 @@ export interface DetailRequestResponse {
   created_at: string
 }
 
+export interface BillingEntry {
+  month: number
+  year: number
+  month_name: string
+  planilla_type: 'regular' | 'practice'
+  published_at: string | null
+  start_date: string | null
+  end_date: string | null
+  excluded_days: Array<{ date: string; reason: string | null }>
+  data_status: 'available' | 'legacy_unavailable'
+  unavailable_reason: string | null
+  total_hours: number | null
+  rate_per_hour: number | null
+  gross_payment: number | null
+  retention_rate: number | null
+  retention_amount: number | null
+  admin_adjustment: number | null
+  net_payment: number | null
+  has_admin_override: boolean
+  has_retention: boolean
+  designations: Array<{
+    subject: string
+    group: string
+    semester: string
+    hours: number
+    gross_payment: number
+    retention_rate: number
+    retention_amount: number
+    admin_adjustment: number
+    net_payment: number
+    payment: number
+    has_admin_override: boolean
+    source_key: string
+    period_note?: string | null
+  }>
+}
+
+export interface AttendanceSectionResponse {
+  processed: boolean
+  provisional: boolean
+  summary: Record<string, number>
+  records: Array<Record<string, unknown>>
+}
+
+export interface AttendanceMonthResponse {
+  month: number
+  year: number
+  month_name: string
+  corte_start: string
+  corte_end: string
+  provisional: boolean
+  processed: boolean
+  theory: AttendanceSectionResponse
+  practice: AttendanceSectionResponse & { paid_without_attendance_discount: boolean }
+  months: Array<{ month: number; year: number; month_name: string; provisional: boolean; is_current: boolean }>
+}
+
+/** Everything the teacher portal screens read besides the schedule and the requests. */
+export interface DocenteMockOptions {
+  /** GET /portal/billing/history (newest first). Defaults to no published month. */
+  billingHistory?: BillingEntry[]
+  /** GET /portal/billing/current: a body answers 200, null answers the 404 "not published yet". */
+  billingCurrent?: { regular: BillingEntry | null; practice: BillingEntry | null } | null
+  /** GET /portal/billing/history answers this status instead of the list. */
+  billingHistoryStatus?: number
+  /** GET /portal/attendance, by requested month/year ("YYYY-M"); the first entry also answers a request without a month. */
+  attendance?: Record<string, AttendanceMonthResponse>
+  attendanceStatus?: number
+  /** POST /integrations/exams/handoff. Defaults to a URL that never leaves the test. */
+  examsHandoff?: { status: number; body?: unknown }
+  hasRetention?: boolean
+  unreadMessages?: number
+  unreadNotifications?: number
+}
+
+/** Requests the mocked API received, for assertions. */
+export interface DocenteMockLog {
+  handoffCalls: number
+  attendanceQueries: string[]
+}
+
 const docenteUser = {
   id: 42,
   ci: '12345678',
@@ -67,7 +148,9 @@ export async function mockAuthenticatedDocente(
   page: Page,
   schedule: ScheduleResponse,
   requests: DetailRequestResponse[] = [],
-) {
+  options: DocenteMockOptions = {},
+): Promise<DocenteMockLog> {
+  const log: DocenteMockLog = { handoffCalls: 0, attendanceQueries: [] }
   await page.addInitScript(() => {
     window.localStorage.setItem('auth_token', 'e2e-docente-token')
   })
@@ -81,7 +164,50 @@ export async function mockAuthenticatedDocente(
       return
     }
     if (request.method() === 'GET' && pathname === '/api/portal/notifications/unread-count') {
-      await json(route, { count: 0 })
+      await json(route, { count: options.unreadNotifications ?? 0 })
+      return
+    }
+    if (request.method() === 'GET' && pathname === '/api/chat/me/unread-count') {
+      await json(route, { unread_count: options.unreadMessages ?? 0 })
+      return
+    }
+    if (request.method() === 'GET' && pathname === '/api/portal/profile') {
+      await json(route, { ci: docenteUser.ci, full_name: docenteUser.full_name, has_retention: options.hasRetention ?? true })
+      return
+    }
+    if (request.method() === 'GET' && pathname === '/api/portal/billing/history') {
+      if (options.billingHistoryStatus) {
+        await json(route, { detail: 'Billing history failed' }, options.billingHistoryStatus)
+        return
+      }
+      await json(route, options.billingHistory ?? [])
+      return
+    }
+    if (request.method() === 'GET' && pathname === '/api/portal/billing/current') {
+      if (!options.billingCurrent) {
+        await json(route, { detail: 'La facturación de este mes aún no ha sido publicada' }, 404)
+        return
+      }
+      await json(route, options.billingCurrent)
+      return
+    }
+    if (request.method() === 'GET' && pathname === '/api/portal/attendance') {
+      const params = new URL(request.url()).searchParams
+      log.attendanceQueries.push(params.toString())
+      if (options.attendanceStatus) {
+        await json(route, { detail: 'Attendance failed' }, options.attendanceStatus)
+        return
+      }
+      const all = options.attendance ?? {}
+      const key = params.get('month') && params.get('year') ? `${params.get('year')}-${Number(params.get('month'))}` : Object.keys(all)[0]
+      const body = key ? all[key] : undefined
+      await json(route, body ?? { detail: 'Sin datos' }, body ? 200 : 404)
+      return
+    }
+    if (request.method() === 'POST' && pathname === '/api/integrations/exams/handoff') {
+      log.handoffCalls += 1
+      const handoff = options.examsHandoff ?? { status: 200, body: { url: 'http://127.0.0.1:4173/__exam-system#ticket=e2e' } }
+      await json(route, handoff.body ?? { detail: 'Handoff failed' }, handoff.status)
       return
     }
     if (request.method() === 'GET' && pathname === '/api/portal/notifications') {
@@ -99,4 +225,5 @@ export async function mockAuthenticatedDocente(
 
     await json(route, { detail: `Unexpected E2E request: ${request.method()} ${pathname}` }, 501)
   })
+  return log
 }
