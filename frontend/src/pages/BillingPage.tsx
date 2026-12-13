@@ -1,40 +1,118 @@
-import { Link } from 'react-router-dom'
-import { useCurrentBilling } from '@/api/hooks/useAuth'
-import { invoiceInstruction, RETENTION_LETTER_PATH } from '@/lib/billingInvoice'
-import { portalRowNote } from '@/lib/closedDesignation'
-import { cn } from '@/lib/utils'
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
-import { Badge } from '@/components/ui/badge'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { Skeleton } from '@/components/ui/skeleton'
+import { useMemo, useState } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
+import { AlertCircle, Check, Clock, FileText, Info, Receipt } from 'lucide-react'
+
+import { useBillingHistory } from '@/api/hooks/useAuth'
+import type { BillingDesignation, BillingHistoryInfo } from '@/api/types'
+import { MonthsChart } from '@/components/portal/MonthsChart'
+import { PaymentFormula } from '@/components/portal/PaymentFormula'
 import { EmptyState } from '@/components/shared/EmptyState'
 import { PageHeader } from '@/components/shared/PageHeader'
-import { StatusBadge } from '@/components/shared/StatusBadge'
-import { TONE_CHIP } from '@/components/shared/tones'
-import { Receipt, Clock, DollarSign, AlertCircle, Calendar, CalendarOff, BookOpen } from 'lucide-react'
-import type { BillingDesignation, BillingInfo, BillingUnavailableInfo } from '@/api/types'
+import { Alert, AlertAction, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent } from '@/components/ui/card'
+import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Skeleton } from '@/components/ui/skeleton'
+import { RETENTION_LETTER_PATH } from '@/lib/billingInvoice'
+import { portalRowNote } from '@/lib/closedDesignation'
+import {
+  chartBars,
+  corteLabel,
+  formatBs,
+  formatDayMonth,
+  formatPublishedDate,
+  formatWeekdayDate,
+  groupPublishedMonths,
+  monthInProgress,
+  monthWord,
+  nextAction,
+  paymentFormula,
+  type PublishedMonth,
+} from '@/lib/docentePortal'
+import { getTodayInBolivia } from '@/lib/boliviaDates'
+import { cn } from '@/lib/utils'
 
-function formatBs(value: number) {
-  return `Bs ${value.toLocaleString('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+type TypeFilter = 'all' | 'regular' | 'practice'
+
+const TYPE_FILTERS: Array<{ value: TypeFilter; label: string }> = [
+  { value: 'all', label: 'Todas' },
+  { value: 'regular', label: 'Teóricas' },
+  { value: 'practice', label: 'Prácticas' },
+]
+
+interface DetailRow {
+  key: string
+  kind: 'regular' | 'practice'
+  designation: BillingDesignation
 }
 
-function formatPortalDate(value: string) {
-  const [year, month, day] = value.split('-')
-  const monthNames = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic']
-  const monthIndex = Number(month) - 1
-
-  if (!year || !month || !day || monthIndex < 0 || monthIndex > 11) return value
-
-  return `${Number(day)}/${monthNames[monthIndex]}/${year}`
-}
+const NUMERIC_HEADINGS = new Set(['Horas', 'Bruto', 'Retención', 'Ajuste', 'Neto'])
 
 function formatAdjustment(value: number) {
   return `${value >= 0 ? '+' : '-'} ${formatBs(Math.abs(value))}`
 }
 
-const NUMERIC_HEADINGS = new Set(['Horas', 'Bruto', 'Retención', 'Ajuste', 'Neto'])
+function kindLabel(kind: DetailRow['kind']) {
+  return kind === 'practice' ? 'Práctica' : 'Teórica'
+}
 
-function DesignationMobileCard({ designation }: { designation: BillingDesignation }) {
+function detailRows(month: PublishedMonth, filter: TypeFilter): DetailRow[] {
+  const entries: Array<[DetailRow['kind'], BillingHistoryInfo | null]> = [
+    ['regular', month.regular],
+    ['practice', month.practice],
+  ]
+  return entries
+    .filter(([kind]) => filter === 'all' || filter === kind)
+    .flatMap(([kind, entry]) =>
+      (entry?.data_status === 'available' ? entry.designations : []).map((designation, index) => ({
+        key: `${kind}-${designation.source_key ?? `${designation.subject}-${designation.group}-${designation.semester}-${index}`}`,
+        kind,
+        designation,
+      })),
+    )
+}
+
+interface Totals {
+  hours: number
+  gross: number
+  retention: number
+  adjustment: number
+  net: number
+}
+
+function scopeTotals(month: PublishedMonth, filter: TypeFilter): Totals | null {
+  const entries = [month.regular, month.practice].filter(
+    (entry): entry is BillingHistoryInfo =>
+      entry !== null &&
+      entry.data_status === 'available' &&
+      entry.net_payment !== null &&
+      (filter === 'all' || (filter === 'practice') === (entry.planilla_type === 'practice')),
+  )
+  if (entries.length === 0) return null
+  const total = (pick: (entry: BillingHistoryInfo) => number | null) =>
+    Math.round(entries.reduce((sum, entry) => sum + (pick(entry) ?? 0), 0) * 100) / 100
+  const gross = total((entry) => entry.gross_payment)
+  const retention = total((entry) => entry.retention_amount)
+  const net = total((entry) => entry.net_payment)
+  return { hours: total((entry) => entry.total_hours), gross, retention, adjustment: Math.round((net - (gross - retention)) * 100) / 100, net }
+}
+
+function excludedDays(month: PublishedMonth) {
+  const seen = new Set<string>()
+  return [month.regular, month.practice]
+    .flatMap((entry) => entry?.excluded_days ?? [])
+    .filter((day) => {
+      const key = `${day.date}|${day.reason ?? ''}`
+      if (seen.has(key)) return false
+      seen.add(key)
+      return true
+    })
+    .sort((a, b) => a.date.localeCompare(b.date))
+}
+
+function DesignationMobileCard({ row }: { row: DetailRow }) {
+  const { designation } = row
   const periodNote = portalRowNote(designation)
   return (
     <Card render={<article />} className="p-4">
@@ -45,7 +123,8 @@ function DesignationMobileCard({ designation }: { designation: BillingDesignatio
         </Badge>
       </div>
       <p className="mt-1 text-xs text-muted-foreground">
-        Semestre {designation.semester} · <span className="font-semibold tabular-nums text-foreground">{designation.hours}h</span>
+        {kindLabel(row.kind)} · Semestre {designation.semester} ·{' '}
+        <span className="font-semibold tabular-nums text-foreground">{designation.hours}h</span>
       </p>
       {periodNote ? (
         <p className="mt-3 text-sm text-muted-foreground">{periodNote}</p>
@@ -77,420 +156,497 @@ function DesignationMobileCard({ designation }: { designation: BillingDesignatio
   )
 }
 
-function BillingCard({ billing }: { billing: BillingInfo }) {
-  const isPractice = billing.planilla_type === 'practice'
-  const instruction = invoiceInstruction(billing)
-  const displayPayment = instruction?.amount ?? billing.net_payment
-  const hasAdjustments = billing.has_admin_override
-  const hasBillingPeriod = Boolean(billing.start_date && billing.end_date)
-  const hasExcludedDays = Boolean(billing.excluded_days?.length)
+function MobileTotals({ totals, hasAdjustments }: { totals: Totals; hasAdjustments: boolean }) {
+  return (
+    <Card render={<article />} data-testid="billing-mobile-totals" className="bg-muted/40 p-4">
+      <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Total</p>
+      <dl className="mt-2 space-y-1.5 text-sm">
+        <div className="flex justify-between gap-4">
+          <dt className="text-muted-foreground">Horas</dt>
+          <dd className="text-right font-semibold tabular-nums text-foreground">{totals.hours}h</dd>
+        </div>
+        <div className="flex justify-between gap-4">
+          <dt className="text-muted-foreground">Bruto</dt>
+          <dd className="text-right font-semibold tabular-nums text-foreground">{formatBs(totals.gross)}</dd>
+        </div>
+        {totals.retention > 0 && (
+          <div className="flex justify-between gap-4">
+            <dt className="text-muted-foreground">Retención</dt>
+            <dd className="text-right font-semibold tabular-nums text-destructive-foreground">- {formatBs(totals.retention)}</dd>
+          </div>
+        )}
+        {hasAdjustments && (
+          <div className="flex justify-between gap-4">
+            <dt className="text-muted-foreground">Ajuste</dt>
+            <dd className="text-right font-semibold tabular-nums text-warning-foreground">{formatAdjustment(totals.adjustment)}</dd>
+          </div>
+        )}
+        <div className="flex justify-between gap-4 border-t pt-1.5">
+          <dt className="font-semibold text-muted-foreground">Neto</dt>
+          <dd className="text-right text-lg font-semibold tabular-nums text-foreground">{formatBs(totals.net)}</dd>
+        </div>
+      </dl>
+    </Card>
+  )
+}
+
+function DetailTable({ rows, totals, hasAdjustments }: { rows: DetailRow[]; totals: Totals | null; hasAdjustments: boolean }) {
+  const headings = ['Materia', 'Semestre', 'Grupo', 'Tipo', 'Horas', 'Bruto', 'Retención', ...(hasAdjustments ? ['Ajuste'] : []), 'Neto']
+  return (
+    <Card className="hidden gap-0 overflow-hidden sm:block">
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[760px] text-sm">
+          <caption className="sr-only">Detalle del mes por materia y grupo</caption>
+          <thead>
+            <tr className="border-b bg-muted/40">
+              {headings.map((heading) => (
+                <th
+                  key={heading}
+                  scope="col"
+                  className={cn(
+                    'whitespace-nowrap px-4 py-3 text-xs font-medium uppercase tracking-wider text-muted-foreground',
+                    NUMERIC_HEADINGS.has(heading) ? 'text-right' : 'text-left',
+                  )}
+                >
+                  {heading}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map(({ key, kind, designation: d }) => {
+              const note = portalRowNote(d)
+              return (
+                <tr key={key} className="border-b transition-colors last:border-0 hover:bg-muted/40">
+                  <td className="px-4 py-3 font-medium text-foreground">{d.subject}</td>
+                  <td className="px-4 py-3 text-muted-foreground">{d.semester}</td>
+                  <td className="px-4 py-3">
+                    <Badge variant="outline" className="font-mono">
+                      {d.group}
+                    </Badge>
+                  </td>
+                  <td className="px-4 py-3 text-muted-foreground">{kindLabel(kind)}</td>
+                  <td className="whitespace-nowrap px-4 py-3 text-right font-semibold tabular-nums text-foreground">{d.hours}h</td>
+                  {note ? (
+                    <td colSpan={hasAdjustments ? 4 : 3} className="px-4 py-3 text-right text-muted-foreground">
+                      {note}
+                    </td>
+                  ) : (
+                    <>
+                      <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums text-foreground">{formatBs(d.gross_payment)}</td>
+                      <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums text-destructive-foreground">
+                        {d.retention_amount > 0 ? `- ${formatBs(d.retention_amount)}` : '—'}
+                      </td>
+                      {hasAdjustments && (
+                        <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums text-warning-foreground">
+                          {d.has_admin_override ? formatAdjustment(d.admin_adjustment) : '—'}
+                        </td>
+                      )}
+                      <td className="whitespace-nowrap px-4 py-3 text-right font-semibold tabular-nums text-foreground">{formatBs(d.net_payment)}</td>
+                    </>
+                  )}
+                </tr>
+              )
+            })}
+          </tbody>
+          {totals && (
+            <tfoot>
+              <tr className="border-t-2 bg-muted/40">
+                <td colSpan={4} className="whitespace-nowrap px-4 py-3 text-right font-semibold text-muted-foreground">
+                  TOTAL
+                </td>
+                <td className="whitespace-nowrap px-4 py-3 text-right font-semibold tabular-nums text-foreground">{totals.hours}h</td>
+                <td className="whitespace-nowrap px-4 py-3 text-right font-semibold tabular-nums text-foreground">{formatBs(totals.gross)}</td>
+                <td className="whitespace-nowrap px-4 py-3 text-right font-semibold tabular-nums text-destructive-foreground">- {formatBs(totals.retention)}</td>
+                {hasAdjustments && (
+                  <td className="whitespace-nowrap px-4 py-3 text-right font-semibold tabular-nums text-warning-foreground">{formatAdjustment(totals.adjustment)}</td>
+                )}
+                <td className="whitespace-nowrap px-4 py-3 text-right text-lg font-semibold tabular-nums text-foreground">{formatBs(totals.net)}</td>
+              </tr>
+            </tfoot>
+          )}
+        </table>
+      </div>
+    </Card>
+  )
+}
+
+function SubjectDetail({ month }: { month: PublishedMonth }) {
+  const [filter, setFilter] = useState<TypeFilter>('all')
+  const hasBoth = Boolean(month.regular && month.practice)
+  const activeFilter = hasBoth ? filter : 'all'
+  const rows = detailRows(month, activeFilter)
+  const totals = scopeTotals(month, activeFilter)
+  const hasAdjustments = month.hasAdjustment
 
   return (
-    <div className="space-y-4">
-      {/* Main billing hero card */}
-      <Card className="p-4 sm:p-8">
-        <div className="flex flex-col items-start justify-between gap-4 sm:flex-row">
-          <div className="min-w-0">
-            <div className="mb-2 flex items-center gap-2">
-              <span className={cn('flex size-8 shrink-0 items-center justify-center rounded-lg', TONE_CHIP[isPractice ? 'success' : 'primary'])}>
-                {isPractice ? <BookOpen size={16} aria-hidden="true" /> : <Receipt size={16} aria-hidden="true" />}
-              </span>
-              <p className="text-sm font-medium uppercase tracking-wider text-muted-foreground">
-                {isPractice ? 'Prácticas Internas' : 'Teóricas'} — {billing.month_name} {billing.year}
-              </p>
-            </div>
-            {hasBillingPeriod && billing.start_date && billing.end_date && (
-              <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
-                <Calendar size={14} className="shrink-0" aria-hidden="true" />
-                <span>
-                  Corte: {formatPortalDate(billing.start_date)} al {formatPortalDate(billing.end_date)}
-                </span>
-              </p>
-            )}
-            {instruction && (
-              <p className="mt-3 text-sm font-semibold text-foreground">{instruction.headline}</p>
-            )}
-            <p className="mt-1 break-words text-3xl font-semibold tracking-tight tabular-nums text-foreground sm:text-5xl">
-              {formatBs(displayPayment)}
-            </p>
-            {instruction && (
-              <p className="mt-2 text-sm text-muted-foreground">
-                {instruction.note}
-                {instruction.kind === 'retention_letter' && (
-                  <>
-                    {' '}
-                    <Link to={RETENTION_LETTER_PATH} className="font-semibold text-primary underline underline-offset-4">
-                      Generar carta de retención
-                    </Link>
-                  </>
-                )}
-              </p>
-            )}
-            {billing.has_admin_override && (
-              <div className="mt-2 flex flex-wrap items-center gap-2">
-                <StatusBadge tone="warning">Ajustado</StatusBadge>
-                <span className="text-sm tabular-nums text-muted-foreground line-through">
-                  Base luego de retención: {formatBs(billing.gross_payment - billing.retention_amount)}
-                </span>
-              </div>
-            )}
-          </div>
-          <div className="rounded-xl bg-muted/60 p-4 text-center sm:min-w-[7rem]">
-            <p className="text-3xl font-semibold tabular-nums text-foreground">{billing.total_hours}</p>
-            <p className="mt-1 text-xs text-muted-foreground">horas académicas</p>
-          </div>
-        </div>
-
-        <div className="mt-6 flex flex-col gap-3 border-t pt-5 text-sm text-muted-foreground sm:flex-row sm:items-center sm:gap-5">
-          <div className="flex items-center gap-1.5">
-            <DollarSign size={14} aria-hidden="true" />
-            <span>
-              Tarifa: <span className="font-semibold tabular-nums text-foreground">{formatBs(billing.rate_per_hour)}</span>/hora académica
-            </span>
-          </div>
-          <div className="flex items-center gap-1.5">
-            <Clock size={14} aria-hidden="true" />
-            <span>
-              {billing.designations.length} materia{billing.designations.length !== 1 ? 's' : ''}
-            </span>
-          </div>
-        </div>
-      </Card>
-
-      <Card>
-        <CardHeader className="p-4 pb-0 sm:p-6 sm:pb-0">
-          <CardTitle className="text-base">Cómo se calcula tu pago</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-2 p-4 text-sm sm:p-6">
-          <div className="flex justify-between gap-4"><span>Bruto</span><strong className="tabular-nums">{formatBs(billing.gross_payment)}</strong></div>
-          {billing.retention_amount > 0 && (
-            <div className="flex justify-between gap-4 text-destructive-foreground">
-              <span>RC-IVA / retención ({(billing.retention_rate * 100).toFixed(0)}%)</span>
-              <strong className="tabular-nums">- {formatBs(billing.retention_amount)}</strong>
-            </div>
-          )}
-          {billing.has_admin_override && (
-            <div className="flex justify-between gap-4 text-warning-foreground">
-              <span>Ajuste administrativo</span>
-              <strong className="tabular-nums">{billing.admin_adjustment >= 0 ? '+ ' : '- '}{formatBs(Math.abs(billing.admin_adjustment))}</strong>
-            </div>
-          )}
-          <div className="flex justify-between gap-4 border-t pt-2 text-base text-foreground">
-            <span className="font-semibold">Total a cobrar</span><strong className="tabular-nums">{formatBs(billing.net_payment)}</strong>
-          </div>
-        </CardContent>
-      </Card>
-
-      {hasExcludedDays && (
-        <Card>
-          <CardHeader className="p-4 pb-0 sm:p-6 sm:pb-0">
-            <CardTitle className="text-base">Contexto de planilla</CardTitle>
-          </CardHeader>
-          <CardContent className="p-4 sm:p-6">
-            <div className="flex items-center gap-3 pb-3">
-              <div className={cn('flex size-10 shrink-0 items-center justify-center rounded-full', TONE_CHIP.neutral)}>
-                <CalendarOff size={18} aria-hidden="true" />
-              </div>
-              <div>
-                <p className="text-sm font-semibold text-foreground">Días no trabajados</p>
-                <p className="text-xs text-muted-foreground">Aplican a tus materias o semestre asignado.</p>
-              </div>
-            </div>
-            <ul className="divide-y border-t">
-              {billing.excluded_days?.map((day) => (
-                <li key={day.date} className="py-3 text-sm text-foreground">
-                  <span className="font-medium tabular-nums">{formatPortalDate(day.date)}</span>
-                  {day.reason && <span className="text-muted-foreground"> — {day.reason}</span>}
-                </li>
-              ))}
-            </ul>
-          </CardContent>
-        </Card>
-      )}
-
-      {/* Designations breakdown: cards below sm so every amount stays visible, a table from sm up */}
-      <section aria-labelledby={`designations-${billing.planilla_type}-heading`} className="space-y-3">
-        <h3 id={`designations-${billing.planilla_type}-heading`} className="text-base font-semibold text-foreground">
-          Detalle por Materia
+    <section aria-labelledby="planilla-detail-heading" className="min-w-0 space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h3 id="planilla-detail-heading" className="text-base font-semibold text-foreground">
+          Detalle por materia
         </h3>
-        <div data-testid="designation-mobile-list" className="space-y-3 sm:hidden">
-          {!billing.designations.length ? (
-            <p className="py-4 text-center text-muted-foreground">Sin designaciones este mes</p>
-          ) : (
-            <>
-              {billing.designations.map((d, i) => (
-                <DesignationMobileCard
-                  key={d.source_key ?? `${d.subject}-${d.group}-${d.semester}-${i}`}
-                  designation={d}
-                />
-              ))}
-              <Card
-                render={<article />}
-                data-testid="billing-mobile-totals"
-                className="bg-muted/40 p-4"
+        {hasBoth && (
+          <div role="group" aria-label="Filtrar por tipo" className="flex gap-1 rounded-lg bg-muted p-0.5">
+            {TYPE_FILTERS.map((option) => (
+              <Button
+                key={option.value}
+                type="button"
+                size="sm"
+                variant={activeFilter === option.value ? 'default' : 'ghost'}
+                aria-pressed={activeFilter === option.value}
+                onClick={() => setFilter(option.value)}
               >
-                <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Total</p>
-                <dl className="mt-2 space-y-1.5 text-sm">
-                  <div className="flex justify-between gap-4">
-                    <dt className="text-muted-foreground">Horas</dt>
-                    <dd className="text-right font-semibold tabular-nums text-foreground">{billing.total_hours}h</dd>
-                  </div>
-                  <div className="flex justify-between gap-4">
-                    <dt className="text-muted-foreground">Bruto</dt>
-                    <dd className="text-right font-semibold tabular-nums text-foreground">{formatBs(billing.gross_payment)}</dd>
-                  </div>
-                  {billing.retention_amount > 0 && (
-                    <div className="flex justify-between gap-4">
-                      <dt className="text-muted-foreground">Retención</dt>
-                      <dd className="text-right font-semibold tabular-nums text-destructive-foreground">- {formatBs(billing.retention_amount)}</dd>
-                    </div>
-                  )}
-                  {hasAdjustments && (
-                    <div className="flex justify-between gap-4">
-                      <dt className="text-muted-foreground">Ajuste</dt>
-                      <dd className="text-right font-semibold tabular-nums text-warning-foreground">{formatAdjustment(billing.admin_adjustment)}</dd>
-                    </div>
-                  )}
-                  <div className="flex justify-between gap-4 border-t pt-1.5">
-                    <dt className="font-semibold text-muted-foreground">Neto</dt>
-                    <dd className="text-right text-lg font-semibold tabular-nums text-foreground">{formatBs(displayPayment)}</dd>
-                  </div>
-                </dl>
-              </Card>
-            </>
-          )}
-        </div>
-        <Card className="hidden sm:block gap-0 overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="min-w-[760px] w-full text-sm">
-              <thead>
-                <tr className="border-b bg-muted/40">
-                  {[
-                    'Materia', 'Semestre', 'Grupo', 'Horas', 'Bruto', 'Retención',
-                    ...(hasAdjustments ? ['Ajuste'] : []),
-                    'Neto',
-                  ].map((h) => (
-                    <th
-                      key={h}
-                      className={cn(
-                        'whitespace-nowrap px-4 py-3 text-xs font-medium uppercase tracking-wider text-muted-foreground',
-                        NUMERIC_HEADINGS.has(h) ? 'text-right' : 'text-left',
-                      )}
-                    >
-                      {h}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {!billing.designations.length ? (
-                  <tr>
-                    <td colSpan={hasAdjustments ? 8 : 7} className="py-8 text-center text-muted-foreground">
-                      Sin designaciones este mes
-                    </td>
-                  </tr>
-                ) : (
-                  billing.designations.map((d, i) => (
-                    <tr
-                      key={d.source_key ?? `${d.subject}-${d.group}-${d.semester}-${i}`}
-                      className="border-b transition-colors last:border-0 hover:bg-muted/40"
-                    >
-                      <td className="px-4 py-3 font-medium text-foreground">{d.subject}</td>
-                      <td className="px-4 py-3 text-muted-foreground">{d.semester}</td>
-                      <td className="px-4 py-3">
-                        <Badge variant="outline" className="font-mono">
-                          {d.group}
-                        </Badge>
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-3 text-right font-semibold tabular-nums text-foreground">{d.hours}h</td>
-                      {portalRowNote(d) ? (
-                        <td colSpan={hasAdjustments ? 4 : 3} className="px-4 py-3 text-right text-muted-foreground">
-                          {portalRowNote(d)}
-                        </td>
-                      ) : (
-                        <>
-                          <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums text-foreground">{formatBs(d.gross_payment)}</td>
-                          <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums text-destructive-foreground">- {formatBs(d.retention_amount)}</td>
-                          {hasAdjustments && (
-                            <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums text-warning-foreground">
-                              {d.has_admin_override
-                                ? `${d.admin_adjustment >= 0 ? '+' : '-'} ${formatBs(Math.abs(d.admin_adjustment))}`
-                                : '—'}
-                            </td>
-                          )}
-                          <td className="whitespace-nowrap px-4 py-3 text-right font-semibold tabular-nums text-foreground">
-                            {formatBs(d.net_payment)}
-                          </td>
-                        </>
-                      )}
-                    </tr>
-                  ))
-                )}
-              </tbody>
-              {billing.designations.length > 0 && (
-                <tfoot>
-                  <tr className="border-t-2 bg-muted/40">
-                    <td colSpan={3} className="whitespace-nowrap px-4 py-3 text-right font-semibold text-muted-foreground">
-                      TOTAL
-                    </td>
-                    <td className="whitespace-nowrap px-4 py-3 text-right font-semibold tabular-nums text-foreground">
-                      {billing.total_hours}h
-                    </td>
-                    <td className="whitespace-nowrap px-4 py-3 text-right font-semibold tabular-nums text-foreground">{formatBs(billing.gross_payment)}</td>
-                    <td className="whitespace-nowrap px-4 py-3 text-right font-semibold tabular-nums text-destructive-foreground">- {formatBs(billing.retention_amount)}</td>
-                    {hasAdjustments && (
-                      <td className="whitespace-nowrap px-4 py-3 text-right font-semibold tabular-nums text-warning-foreground">
-                        {`${billing.admin_adjustment >= 0 ? '+' : '-'} ${formatBs(Math.abs(billing.admin_adjustment))}`}
-                      </td>
-                    )}
-                    <td className="whitespace-nowrap px-4 py-3 text-right text-lg font-semibold tabular-nums text-foreground">
-                      {formatBs(displayPayment)}
-                    </td>
-                  </tr>
-                </tfoot>
-              )}
-            </table>
+                {option.label}
+              </Button>
+            ))}
           </div>
+        )}
+      </div>
+      {/* Cards below sm so every amount stays visible, a table from sm up */}
+      <div data-testid="designation-mobile-list" className="space-y-3 sm:hidden">
+        {rows.length === 0 ? (
+          <p className="py-4 text-center text-muted-foreground">Sin designaciones este mes</p>
+        ) : (
+          <>
+            {rows.map((row) => (
+              <DesignationMobileCard key={row.key} row={row} />
+            ))}
+            {totals && <MobileTotals totals={totals} hasAdjustments={hasAdjustments} />}
+          </>
+        )}
+      </div>
+      {rows.length === 0 ? (
+        <Card className="hidden sm:block">
+          <p className="py-8 text-center text-muted-foreground">Sin designaciones este mes</p>
         </Card>
-      </section>
-
-      {/* Note if adjusted */}
-      {billing.has_admin_override && (
-        <Alert variant="warning">
-          <AlertCircle aria-hidden="true" />
-          <AlertTitle>Pago ajustado por administración</AlertTitle>
-          <AlertDescription>
-            El ajuste administrativo de {formatBs(billing.admin_adjustment)} deja un total a cobrar de {formatBs(billing.net_payment)}.
-            Para más información contactá al área de planillas.
-          </AlertDescription>
-        </Alert>
+      ) : (
+        <DetailTable rows={rows} totals={totals} hasAdjustments={hasAdjustments} />
       )}
+    </section>
+  )
+}
+
+function Timeline({ month }: { month: PublishedMonth }) {
+  const action = nextAction(month)
+  const published = formatPublishedDate(month.publishedAt)
+  const steps: Array<{ label: string; done: boolean }> = [
+    ...(month.endDate ? [{ label: `Corte cerrado · ${formatDayMonth(month.endDate)}`, done: true }] : []),
+    { label: published ? `Publicada · ${published}` : 'Publicada', done: true },
+  ]
+  const next = action
+    ? action.kind === 'retention_letter'
+      ? 'Falta firmar la carta de retención en rectorado'
+      : 'Emite tu factura por el monto a facturar'
+    : null
+
+  return (
+    <ol aria-label="Estado de la planilla" className="flex flex-col gap-2 border-t pt-4 text-sm sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-4">
+      {steps.map((step, index) => (
+        <li key={step.label} className="flex items-center gap-2 text-muted-foreground">
+          <span aria-hidden="true" className="flex size-5 shrink-0 items-center justify-center rounded-full bg-success/15 text-success-foreground">
+            <Check className="size-3" />
+          </span>
+          <span className="sr-only">Hecho: </span>
+          {step.label}
+          {index < steps.length - 1 || next ? <span aria-hidden="true" className="ml-2 hidden h-px w-6 bg-border sm:block" /> : null}
+        </li>
+      ))}
+      {next && (
+        <li className="flex items-center gap-2 font-medium text-foreground">
+          <span aria-hidden="true" className="flex size-5 shrink-0 items-center justify-center rounded-full bg-warning/15 text-xs font-semibold text-warning-foreground">
+            {steps.length + 1}
+          </span>
+          <span className="sr-only">Pendiente: </span>
+          {next}
+        </li>
+      )}
+    </ol>
+  )
+}
+
+function InvoiceInstructionBand({ month }: { month: PublishedMonth }) {
+  const instruction = nextAction(month)
+  if (!instruction) return null
+  return (
+    <div className="flex flex-col gap-1 rounded-lg bg-muted/40 p-3 text-sm sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-3">
+      <p className="font-semibold text-foreground">{instruction.headline}</p>
+      <p className="text-muted-foreground">
+        {instruction.note}
+        {instruction.kind === 'retention_letter' && (
+          <>
+            {' '}
+            <Link to={RETENTION_LETTER_PATH} className="font-semibold text-primary underline underline-offset-4">
+              Generar carta de retención
+            </Link>
+          </>
+        )}
+      </p>
     </div>
   )
 }
 
-function BillingUnavailableNotice({ billing }: { billing: BillingUnavailableInfo }) {
+function UnavailableNotice({ entry }: { entry: BillingHistoryInfo }) {
   return (
     <Alert variant="info">
       <Receipt aria-hidden="true" />
       <AlertTitle>Facturación publicada sin detalle disponible</AlertTitle>
-      <AlertDescription>{billing.unavailable_reason}</AlertDescription>
+      <AlertDescription>
+        <p>
+          {entry.unavailable_reason ??
+            'El detalle de esta planilla no se pudo generar. Tus datos no se modificaron. Si necesitas el monto, pide el resumen de horas o escribe a Planillas.'}
+        </p>
+      </AlertDescription>
+      <AlertAction>
+        <Button variant="outline" size="sm" render={<Link to="/portal/requests" />}>
+          Pedir resumen
+        </Button>
+      </AlertAction>
     </Alert>
+  )
+}
+
+function MonthContent({ month, months }: { month: PublishedMonth; months: PublishedMonth[] }) {
+  const formula = paymentFormula(month)
+  const days = excludedDays(month)
+  const monthLabel = `${monthWord(month.month)} ${month.year}`
+  const unavailable = [month.regular, month.practice].filter(
+    (entry): entry is BillingHistoryInfo => entry !== null && entry.data_status !== 'available',
+  )
+
+  if (!formula) {
+    return (
+      <div className="space-y-3">
+        {unavailable.map((entry) => (
+          <UnavailableNotice key={entry.planilla_type ?? 'regular'} entry={entry} />
+        ))}
+      </div>
+    )
+  }
+
+  return (
+    <div className="grid gap-4 lg:grid-cols-3">
+      <Card className="gap-5 p-4 sm:p-6 lg:col-span-3" render={<section aria-labelledby="planilla-formula-heading" />}>
+        <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+          <h3 id="planilla-formula-heading" className="text-base font-semibold text-foreground">
+            Cómo se calcula tu pago
+          </h3>
+          <span className="text-sm text-muted-foreground">Paso a paso, con los valores de este mes</span>
+        </div>
+        <PaymentFormula formula={formula} monthLabel={monthLabel} />
+        <InvoiceInstructionBand month={month} />
+        <Timeline month={month} />
+        {unavailable.map((entry) => (
+          <UnavailableNotice key={entry.planilla_type ?? 'regular'} entry={entry} />
+        ))}
+      </Card>
+
+      <div className="min-w-0 lg:col-span-3">
+        <SubjectDetail key={month.key} month={month} />
+      </div>
+
+      <div className="grid min-w-0 items-start gap-4 md:grid-cols-2 lg:col-span-3 lg:grid-cols-3">
+        <Card render={<section aria-labelledby="planilla-chart-heading" />}>
+          <div className="flex items-center justify-between gap-2 px-4 pt-4">
+            <h3 id="planilla-chart-heading" className="text-base font-semibold text-foreground">
+              Últimos meses
+            </h3>
+            <Button variant="ghost" size="sm" render={<Link to="/portal/history" />}>
+              Histórico
+            </Button>
+          </div>
+          <CardContent className="space-y-2 p-4">
+            <MonthsChart bars={chartBars(months, month.key)} />
+            <p className="text-xs text-muted-foreground">Neto en Bs. Incluye teóricas y prácticas de cada mes.</p>
+          </CardContent>
+        </Card>
+
+        {days.length > 0 && (
+          <Card render={<section aria-labelledby="planilla-days-heading" />}>
+            <div className="px-4 pt-4">
+              <h3 id="planilla-days-heading" className="text-base font-semibold text-foreground">
+                Días sin clases del corte
+              </h3>
+            </div>
+            <CardContent className="p-4">
+              <ul className="divide-y text-sm">
+                {days.map((day) => (
+                  <li key={`${day.date}-${day.reason ?? ''}`} className="flex flex-wrap justify-between gap-x-3 py-2">
+                    <span className="font-medium tabular-nums text-foreground">{formatWeekdayDate(day.date)}</span>
+                    {day.reason && <span className="text-muted-foreground">{day.reason}</span>}
+                  </li>
+                ))}
+              </ul>
+            </CardContent>
+          </Card>
+        )}
+
+        <Alert variant="info">
+          <Info aria-hidden="true" />
+          <AlertTitle>¿Algo no cuadra?</AlertTitle>
+          <AlertDescription>
+            <p>Pide el resumen de horas o escribe a Planillas; la respuesta queda en SIPAD.</p>
+            <p className="flex flex-wrap gap-x-4 gap-y-1">
+              <Link to="/portal/requests" className="font-semibold text-primary underline underline-offset-4">
+                Ir a Solicitudes
+              </Link>
+              <Link to="/portal/chat" className="font-semibold text-primary underline underline-offset-4">
+                Escribir en Mensajes
+              </Link>
+            </p>
+          </AlertDescription>
+        </Alert>
+
+        {month.hasAdjustment && (
+          <Alert variant="warning">
+            <AlertCircle aria-hidden="true" />
+            <AlertTitle>Pago ajustado por administración</AlertTitle>
+            <AlertDescription>
+              <p>
+                El ajuste administrativo de <strong className="tabular-nums">{formatBs(formula.adjustment)}</strong> deja un total a
+                cobrar de <strong className="tabular-nums">{formatBs(formula.net)}</strong>. Para más información contacta al área de
+                planillas.
+              </p>
+            </AlertDescription>
+          </Alert>
+        )}
+      </div>
+    </div>
   )
 }
 
 function BillingSkeleton() {
   return (
     <div role="status" aria-busy="true" className="space-y-4">
-      <span className="sr-only">Cargando facturación</span>
-      <Card className="space-y-4 p-4 sm:p-8">
+      <span className="sr-only">Cargando la planilla</span>
+      <Card className="space-y-4 p-4 sm:p-6">
         <Skeleton className="h-4 w-48" />
-        <Skeleton className="h-10 w-56 sm:h-14" />
-        <Skeleton className="h-4 w-full max-w-sm" />
+        <div className="flex gap-2">
+          {[0, 1, 2, 3, 4].map((i) => (
+            <Skeleton key={i} className="h-20 flex-1 rounded-lg" />
+          ))}
+        </div>
       </Card>
-      <Skeleton className="h-36 w-full rounded-2xl" />
-      <Skeleton className="h-48 w-full rounded-2xl" />
+      <Skeleton className="h-64 w-full rounded-2xl" />
     </div>
   )
 }
 
 export function BillingPage() {
-  const { data: combined, isLoading, error } = useCurrentBilling()
-
-  const published = combined?.regular ?? combined?.practice ?? null
-  const period = published ? `${published.month_name} ${published.year}` : null
-  const header = (
-    <PageHeader
-      title={period ? `Pago — ${period}` : 'Mi pago'}
-      description="Lo que te corresponde cobrar este mes y cómo se calcula."
-    />
-  )
+  const { data: history, isLoading, error, refetch, isFetching } = useBillingHistory()
+  const [params, setParams] = useSearchParams()
+  const months = useMemo(() => groupPublishedMonths(history ?? []), [history])
 
   if (isLoading) {
     return (
-      <div className="max-w-3xl">
-        {header}
+      <div className="max-w-6xl">
+        <PageHeader title="Planilla del mes" description="Lo que te corresponde cobrar y cómo se calcula." />
         <BillingSkeleton />
       </div>
     )
   }
 
-  if (error) {
-    const httpStatus = (error as { response?: { status?: number } })?.response?.status
-    if (httpStatus === 404) {
-      return (
-        <div className="max-w-3xl">
-          {header}
-          <Card>
-            <EmptyState illustration="empty-document"
-              icon={Clock}
-              title="Facturación aún no publicada"
-              description="El administrador aún no ha publicado los montos a facturar para este mes. Serás notificado cuando estén disponibles."
-            />
-          </Card>
-        </div>
-      )
-    }
-    if (httpStatus === 400) {
-      return (
-        <div className="max-w-3xl">
-          {header}
-          <Alert variant="error">
-            <AlertCircle aria-hidden="true" />
-            <AlertTitle>Tu cuenta no está vinculada a un docente</AlertTitle>
-            <AlertDescription>
-              Contactá al administrador para que vincule tu cuenta con tu registro de docente.
-            </AlertDescription>
-          </Alert>
-        </div>
-      )
-    }
+  if (error || !history) {
+    const httpStatus = (error as { response?: { status?: number } } | null)?.response?.status
     return (
-      <div className="max-w-3xl">
-        {header}
+      <div className="max-w-6xl">
+        <PageHeader title="Planilla del mes" description="Lo que te corresponde cobrar y cómo se calcula." />
         <Alert variant="error">
           <AlertCircle aria-hidden="true" />
-          <AlertTitle>No hay información de facturación disponible</AlertTitle>
+          <AlertTitle>
+            {httpStatus === 400 ? 'Tu cuenta no está vinculada a un docente' : 'No hay información de facturación disponible'}
+          </AlertTitle>
+          <AlertDescription>
+            <p>
+              {httpStatus === 400
+                ? 'Contacta al administrador para que vincule tu cuenta con tu registro de docente.'
+                : 'No pudimos cargar tu planilla. Tus datos no se modificaron.'}
+            </p>
+          </AlertDescription>
+          {httpStatus !== 400 && (
+            <AlertAction>
+              <Button variant="outline" size="sm" loading={isFetching} onClick={() => void refetch()}>
+                Reintentar
+              </Button>
+            </AlertAction>
+          )}
         </Alert>
       </div>
     )
   }
 
-  if (!combined) return null
+  if (months.length === 0) {
+    const progress = monthInProgress(getTodayInBolivia(), months, false)
+    return (
+      <div className="max-w-6xl">
+        <PageHeader title="Planilla del mes" description="Lo que te corresponde cobrar y cómo se calcula." />
+        <Card>
+          <EmptyState
+            illustration="empty-document"
+            icon={Clock}
+            title="Facturación aún no publicada"
+            description="Administración todavía no publicó los montos. Te avisamos por notificación cuando estén disponibles."
+          />
+          <p className="border-t px-4 py-3 text-center text-sm text-muted-foreground">{progress.label}</p>
+        </Card>
+      </div>
+    )
+  }
 
-  const { regular, practice } = combined
-  const hasBoth = Boolean(regular && practice)
+  const requested = params.get('mes')
+  const month = months.find((entry) => entry.key === requested) ?? months[0]
+  const published = formatPublishedDate(month.publishedAt)
+  const corte = corteLabel(month.startDate, month.endDate)
+  const action = nextAction(month)
+  const types = [month.regular && 'Teóricas', month.practice && 'prácticas'].filter(Boolean).join(' y ')
+  const description = [
+    corte ? `Corte del ${corte}` : null,
+    published ? `publicada el ${published}` : null,
+    types,
+  ]
+    .filter(Boolean)
+    .join(' · ')
+
+  const options = months.map((entry) => ({ value: entry.key, label: `${entry.monthName} ${entry.year}` }))
 
   return (
-    <div className="max-w-3xl">
-      {header}
-      <div className="space-y-5 sm:space-y-8">
-        {regular && (
-          <div>
-            {hasBoth && (
-              <h3 className="mb-3 text-sm font-semibold uppercase tracking-widest text-muted-foreground">
-                Teóricas
-              </h3>
+    <div className="max-w-6xl">
+      <PageHeader
+        title={`Planilla de ${monthWord(month.month)} ${month.year}`}
+        description={description}
+        actions={
+          <>
+            {options.length > 1 && (
+              <Select
+                value={month.key}
+                items={options}
+                onValueChange={(value) => setParams(value && value !== months[0].key ? { mes: value } : {}, { replace: true })}
+              >
+                <SelectTrigger aria-label="Mes de la planilla" className="min-w-44">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectPopup>
+                  {options.map(({ value, label }) => (
+                    <SelectItem key={value} value={value}>
+                      {label}
+                    </SelectItem>
+                  ))}
+                </SelectPopup>
+              </Select>
             )}
-            {'data_status' in regular
-              ? <BillingUnavailableNotice billing={regular} />
-              : <BillingCard billing={regular} />}
-          </div>
-        )}
-
-        {practice && (
-          <div>
-            {hasBoth && (
-              <h3 className="mb-3 text-sm font-semibold uppercase tracking-widest text-muted-foreground">
-                Prácticas Internas
-              </h3>
+            <Button variant="outline" render={<Link to="/portal/requests" />}>
+              <FileText aria-hidden="true" />
+              Pedir resumen de horas
+            </Button>
+            {action?.kind === 'retention_letter' && (
+              <Button render={<Link to={RETENTION_LETTER_PATH} />}>
+                <FileText aria-hidden="true" />
+                Generar carta de retención
+              </Button>
             )}
-            {'data_status' in practice
-              ? <BillingUnavailableNotice billing={practice} />
-              : <BillingCard billing={practice} />}
-          </div>
-        )}
-      </div>
+          </>
+        }
+      />
+      <MonthContent month={month} months={months} />
     </div>
   )
 }

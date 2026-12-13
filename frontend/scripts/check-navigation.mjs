@@ -8,6 +8,7 @@ import {
   adminQuickAccess,
   docenteNav,
   FALLBACK_TITLE,
+  flattenNav,
   getActiveGroupLabel,
   getDocenteNavItems,
   getTitleFromPath,
@@ -147,8 +148,8 @@ test('every routed page resolves to its own non-fallback title', () => {
   const unique = new Map()
   for (const [path, title] of titles) {
     if (path === '/practice-planilla') continue
-    // The admin inbox and the docente conversation are both labelled "Mensajes".
-    if (path === '/portal/chat') continue
+    // The admin inbox and the docente conversation are both labelled "Mensajes"; likewise "Solicitudes".
+    if (path === '/portal/chat' || path === '/portal/requests') continue
     assert.ok(!unique.has(title), `${path} reuses the title of ${unique.get(title)}: ${title}`)
     unique.set(title, path)
   }
@@ -164,14 +165,25 @@ test('sidebar labels and header titles agree for admin items', () => {
 })
 
 test('portal titles do not fall back to the /portal title', () => {
-  assert.equal(getTitleFromPath('/portal'), 'Mi Facturación')
-  assert.equal(getTitleFromPath('/portal/schedule'), 'Mi Horario')
+  assert.equal(getTitleFromPath('/portal'), 'Inicio')
+  assert.equal(getTitleFromPath('/portal/planilla'), 'Planilla del mes')
+  assert.equal(getTitleFromPath('/portal/schedule'), 'Mi horario')
+  assert.equal(getTitleFromPath('/portal/asistencia'), 'Mi asistencia')
+  assert.equal(getTitleFromPath('/portal/examenes'), 'Exámenes')
   assert.equal(getTitleFromPath('/portal/retention-letter'), 'Carta de Retención')
   assert.equal(getTitleFromPath('/portal/history'), 'Histórico')
-  assert.equal(getTitleFromPath('/portal/requests'), 'Mis Solicitudes')
-  assert.equal(getTitleFromPath('/portal/profile'), 'Mi Perfil')
+  assert.equal(getTitleFromPath('/portal/requests'), 'Solicitudes')
+  assert.equal(getTitleFromPath('/portal/profile'), 'Mi perfil')
   assert.equal(getTitleFromPath('/portal/notifications'), 'Notificaciones')
   assert.equal(getTitleFromPath('/portal/chat'), 'Mensajes')
+})
+
+test('sidebar labels and header titles agree for docente items', () => {
+  for (const item of flattenNav(docenteNav)) {
+    // The retention letter keeps its formal title; every other item is titled like its sidebar entry.
+    const expected = item.to === '/portal/retention-letter' ? 'Carta de Retención' : item.label
+    assert.equal(getTitleFromPath(item.to), expected, item.to)
+  }
 })
 
 test('nested and unknown paths', () => {
@@ -200,5 +212,5 @@ test('retention item is shown unless the profile says false', () => {
   assert.equal(hasLetter(getDocenteNavItems(true)), true)
   assert.equal(hasLetter(getDocenteNavItems(undefined)), true)
   assert.equal(hasLetter(getDocenteNavItems(false)), false)
-  assert.equal(getDocenteNavItems(false).length, docenteNav.length - 1)
+  assert.equal(getDocenteNavItems(false).length, flattenNav(docenteNav).length - 1)
 })

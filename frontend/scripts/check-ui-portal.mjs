@@ -16,6 +16,8 @@ const PAGES = [
   'MyRequestsPage',
   'NotificationsPage',
   'MyProfilePage',
+  'DocenteHomePage',
+  'MyAttendancePage',
 ]
 
 const sources = Object.fromEntries(
@@ -79,6 +81,16 @@ for (const name of PAGES) {
   })
 }
 
+test('the exams page also uses theme tokens only and the shared PageHeader', () => {
+  const code = readFileSync(resolve(root, 'src/pages/DocenteExamsPage.tsx'), 'utf8')
+  assert.deepEqual(code.match(HEX) ?? [], [])
+  assert.deepEqual(code.match(PALETTE_CLASS) ?? [], [])
+  assert.deepEqual(code.match(WHITE_BLACK_CLASS) ?? [], [])
+  assert.deepEqual(code.match(/(?:linear|radial)-gradient|\brgba?\(|\bgradient-[\w-]+/g) ?? [], [])
+  assert.match(code, /import \{ PageHeader \} from '@\/components\/shared\/PageHeader'/)
+  assert.match(code, /<PageHeader\b/)
+})
+
 test('only the allowlisted export constants carry hex colors', () => {
   const found = []
   for (const name of PAGES) {
@@ -126,12 +138,15 @@ test('request and notification states use the shared StatusBadge', () => {
 })
 
 test('error states use Alert, with a retry where a refetch exists', () => {
-  for (const name of ['BillingPage', 'BillingHistoryPage', 'SchedulePage', 'MyRequestsPage', 'NotificationsPage']) {
+  for (const name of ['BillingPage', 'BillingHistoryPage', 'SchedulePage', 'MyRequestsPage', 'NotificationsPage', 'DocenteHomePage', 'MyAttendancePage']) {
     assert.match(sources[name], /import \{[^}]*\bAlert\b[^}]*\} from '@\/components\/ui\/alert'/, `${name} imports Alert`)
     assert.match(sources[name], /<Alert\b/, `${name} renders Alert`)
   }
   assert.match(sources.MyRequestsPage, /Reintentar/)
   assert.match(sources.NotificationsPage, /Reintentar/)
+  for (const name of ['BillingPage', 'DocenteHomePage', 'MyAttendancePage']) {
+    assert.match(sources[name], /Reintentar/, `${name} offers a retry`)
+  }
 })
 
 test('empty results use the shared EmptyState', () => {

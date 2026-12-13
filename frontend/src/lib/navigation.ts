@@ -28,6 +28,11 @@ export type NavIconName =
   | 'curriculum'
   | 'classroom'
   | 'exams'
+  | 'home'
+  | 'teaching'
+  | 'payments'
+  | 'communication'
+  | 'account'
 
 export interface NavItemDef {
   to: string
@@ -119,17 +124,41 @@ export const adminQuickAccess: NavItemDef[] = [
   { to: '/chat', label: 'Mensajes', icon: 'messages' },
 ]
 
-export const docenteNav: NavItemDef[] = [
-  { to: '/portal', label: 'Mi Facturación', icon: 'billing', exact: true },
-  { to: '/portal/history', label: 'Histórico', icon: 'history' },
-  { to: '/portal/schedule', label: 'Mi Horario', icon: 'schedule' },
-  { to: '/portal/classroom-reservations', label: 'Reservar aula', icon: 'classroom' },
-  { to: '/examenes', label: 'Exámenes', icon: 'exams' },
-  { to: RETENTION_LETTER_PATH, label: 'Carta Retención', icon: 'letter' },
-  { to: '/portal/requests', label: 'Mis Solicitudes', icon: 'requests' },
-  { to: '/portal/chat', label: 'Mensajes', icon: 'messages' },
-  { to: '/portal/notifications', label: 'Notificaciones', icon: 'notifications' },
-  { to: '/portal/profile', label: 'Mi Perfil', icon: 'profile' },
+export const docenteNav: AdminNavEntry[] = [
+  { to: '/portal', label: 'Inicio', icon: 'home', exact: true },
+  {
+    label: 'Mi dictado',
+    icon: 'teaching',
+    children: [
+      { to: '/portal/schedule', label: 'Mi horario', icon: 'schedule' },
+      { to: '/portal/asistencia', label: 'Mi asistencia', icon: 'attendance' },
+      { to: '/portal/classroom-reservations', label: 'Reservar aula', icon: 'classroom' },
+      { to: '/portal/examenes', label: 'Exámenes', icon: 'exams' },
+    ],
+  },
+  {
+    label: 'Mis pagos',
+    icon: 'payments',
+    children: [
+      { to: '/portal/planilla', label: 'Planilla del mes', icon: 'billing' },
+      { to: '/portal/history', label: 'Histórico', icon: 'history' },
+      { to: RETENTION_LETTER_PATH, label: 'Carta de retención', icon: 'letter' },
+    ],
+  },
+  {
+    label: 'Comunicación',
+    icon: 'communication',
+    children: [
+      { to: '/portal/chat', label: 'Mensajes', icon: 'messages' },
+      { to: '/portal/requests', label: 'Solicitudes', icon: 'requests' },
+      { to: '/portal/notifications', label: 'Notificaciones', icon: 'notifications' },
+    ],
+  },
+  {
+    label: 'Cuenta',
+    icon: 'account',
+    children: [{ to: '/portal/profile', label: 'Mi perfil', icon: 'profile' }],
+  },
 ]
 
 export function isNavGroup(entry: AdminNavEntry): entry is NavGroupDef {
@@ -152,13 +181,26 @@ export function isRetentionVisible(hasRetention: boolean | undefined): boolean {
   return hasRetention !== false
 }
 
+export function flattenNav(entries: AdminNavEntry[]): NavItemDef[] {
+  return entries.flatMap((entry) => (isNavGroup(entry) ? entry.children : [entry]))
+}
+
+/** The docente sidebar entries; the retention letter is the only page that depends on the teacher. */
+export function getDocenteNavEntries(hasRetention: boolean | undefined): AdminNavEntry[] {
+  return docenteNav.map((entry) =>
+    isNavGroup(entry)
+      ? { ...entry, children: entry.children.filter((item) => item.to !== RETENTION_LETTER_PATH || isRetentionVisible(hasRetention)) }
+      : entry,
+  )
+}
+
 export function getDocenteNavItems(hasRetention: boolean | undefined): NavItemDef[] {
-  return docenteNav.filter((item) => item.to !== RETENTION_LETTER_PATH || isRetentionVisible(hasRetention))
+  return flattenNav(getDocenteNavEntries(hasRetention))
 }
 
 const routeTitles: Record<string, string> = {
   ...Object.fromEntries(
-    [...adminNav.flatMap((entry) => (isNavGroup(entry) ? entry.children : [entry])), ...docenteNav].map((item) => [
+    [...flattenNav(adminNav), ...flattenNav(docenteNav)].map((item) => [
       item.to,
       item.label,
     ]),

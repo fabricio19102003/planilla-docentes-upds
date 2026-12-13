@@ -54,7 +54,10 @@ import { ForceChangePasswordPage } from './pages/ForceChangePasswordPage'
 import { ExamsHandoffPage } from './pages/ExamsHandoffPage'
 
 // Pages — Docente portal
+import { DocenteHomePage } from './pages/DocenteHomePage'
 import { BillingPage } from './pages/BillingPage'
+import { MyAttendancePage } from './pages/MyAttendancePage'
+import { DocenteExamsPage } from './pages/DocenteExamsPage'
 import { BillingHistoryPage } from './pages/BillingHistoryPage'
 import { MyRequestsPage } from './pages/MyRequestsPage'
 import { MyProfilePage } from './pages/MyProfilePage'
@@ -158,7 +161,10 @@ function AppRoutes() {
               </ProtectedRoute>
             }
           >
-            <Route index element={<BillingPage />} />
+            <Route index element={<DocenteHomePage />} />
+            <Route path="planilla" element={<BillingPage />} />
+            <Route path="asistencia" element={<MyAttendancePage />} />
+            <Route path="examenes" element={<DocenteExamsPage />} />
             <Route path="history" element={<BillingHistoryPage />} />
             <Route path="requests" element={<MyRequestsPage />} />
             <Route path="profile" element={<MyProfilePage />} />

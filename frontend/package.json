@@ -51,6 +51,7 @@
     "test:ui-planilla": "node --experimental-strip-types --test scripts/check-ui-planilla.mjs",
     "test:ui-academico": "node --experimental-strip-types --test scripts/check-ui-academico.mjs",
     "test:ui-portal": "node --experimental-strip-types --test scripts/check-ui-portal.mjs",
+    "test:docente-portal": "node --experimental-strip-types --test scripts/check-docente-portal.mjs",
     "test:e2e": "playwright test",
     "test:e2e:install": "playwright install chromium",
     "preview": "vite preview",

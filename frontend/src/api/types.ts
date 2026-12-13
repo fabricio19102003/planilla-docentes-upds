@@ -79,6 +79,7 @@ export interface BillingInfo {
   year: number
   month_name: string
   planilla_type?: string  // "regular" | "practice" — default "regular"
+  published_at?: string | null
   start_date?: string | null
   end_date?: string | null
   excluded_days?: { date: string; reason: string | null }[]
@@ -99,6 +100,7 @@ export interface BillingUnavailableInfo {
   year: number
   month_name: string
   planilla_type: 'regular' | 'practice'
+  published_at?: string | null
   data_status: 'published_unavailable'
   unavailable_reason: string
   total_hours: null
@@ -111,6 +113,7 @@ export interface BillingHistoryInfo {
   year: number
   month_name: string
   planilla_type?: string
+  published_at?: string | null
   start_date?: string | null
   end_date?: string | null
   excluded_days?: { date: string; reason: string | null }[]
