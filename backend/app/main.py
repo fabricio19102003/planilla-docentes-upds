@@ -39,6 +39,7 @@ from app.routers import (
     admin_whatsapp_router,
     academic_management_router,
 )
+from app.routers.docente_attendance import router as docente_attendance_router
 from app.routers.chat import router as chat_router
 from app.routers.exams_sso import router as exams_sso_router
 from app.routers.classroom_reservations import (
@@ -439,6 +440,7 @@ app.include_router(auth_router)
 app.include_router(users_router)
 app.include_router(detail_requests_router)
 app.include_router(docente_portal_router)
+app.include_router(docente_attendance_router)
 app.include_router(teachers_router)
 app.include_router(biometric_router)
 app.include_router(designations_router)
