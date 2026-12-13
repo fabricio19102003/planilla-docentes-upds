@@ -101,9 +101,11 @@ def _practice_log(
 
 
 def _publish(db, teacher_ci: str | None, month: int, year: int, *, planilla_type: str = "regular",
-             status: str = "published", start: str = "2026-02-21", end: str = "2026-03-20") -> BillingPublication:
-    details = [{"teacher_ci": teacher_ci, "total_hours": 1, "gross_payment": 70,
+             status: str = "published", start: str = "2026-02-21", end: str = "2026-03-20",
+             discount_mode: str | None = None, hours: int = 1) -> BillingPublication:
+    details = [{"teacher_ci": teacher_ci, "total_hours": hours, "gross_payment": 70,
                 "final_payment": 70, "total_payment": 70, "designations": []}] if teacher_ci else []
+    extra = {"discount_mode": discount_mode} if discount_mode else {}
     publication = BillingPublication(
         month=month,
         year=year,
@@ -114,7 +116,7 @@ def _publish(db, teacher_ci: str | None, month: int, year: int, *, planilla_type
         total_payment=Decimal("70.00"),
         published_at=datetime(2026, 3, 30, 12, 0, 0),
         billing_snapshot={"rate_per_hour": 70, "start_date": start, "end_date": end,
-                          "teacher_details": details},
+                          "teacher_details": details, **extra},
     )
     db.add(publication)
     db.flush()
@@ -255,22 +257,26 @@ def test_payload_hides_raw_biometric_and_admin_only_fields(client, db_session):
 
 # ── processed vs no classes ───────────────────────────────────────────────────
 
-def test_not_processed_is_distinct_from_no_classes(client, db_session):
+def test_processed_is_decided_per_teacher_and_per_section(client, db_session):
     teacher = _set_docente(client, db_session, ci="ATT-PROC-1")
     other = _other_teacher(db_session, "OTHER-DOC-3")
     _record(db_session, _designation(db_session, other.ci), date(2026, 3, 2), "ATTENDED")
+    _practice_log(db_session, _designation(db_session, other.ci, kind="practice"), date(2026, 3, 3), "attended")
+    _record(db_session, _designation(db_session, teacher.ci), date(2026, 4, 2), "ATTENDED", month=4)
     db_session.commit()
 
-    processed_without_classes = client.get(URL, params={"month": 3, "year": 2026}).json()
+    other_teacher_only = client.get(URL, params={"month": 3, "year": 2026}).json()
+    theory_only = client.get(URL, params={"month": 4, "year": 2026}).json()
     never_processed = client.get(URL, params={"month": 7, "year": 2026}).json()
 
-    assert processed_without_classes["processed"] is True
-    assert processed_without_classes["theory"]["processed"] is True
-    assert processed_without_classes["theory"]["summary"]["scheduled"] == 0
-    assert processed_without_classes["theory"]["records"] == []
+    assert other_teacher_only["processed"] is False
+    assert other_teacher_only["theory"]["processed"] is False
+    assert other_teacher_only["practice"]["processed"] is False
+    assert other_teacher_only["theory"]["records"] == []
+    assert theory_only["processed"] is True
+    assert theory_only["theory"]["processed"] is True
+    assert theory_only["practice"]["processed"] is False
     assert never_processed["processed"] is False
-    assert never_processed["theory"]["processed"] is False
-    assert never_processed["practice"]["processed"] is False
     assert never_processed["theory"]["summary"]["scheduled"] == 0
 
 
@@ -328,7 +334,8 @@ def test_practice_records_and_summary(client, db_session):
     assert body["corte_start"] == "2026-02-21"
     assert body["corte_end"] == "2026-03-20"
     assert body["practice"]["summary"] == {
-        "scheduled": 5, "attended": 2, "late": 1, "justified": 1, "absent": 1, "paid_hours": 9,
+        "scheduled": 5, "attended": 2, "late": 1, "justified": 1, "absent": 0, "unregistered": 1,
+        "paid_hours": 9,
     }
     assert body["practice"]["records"][0] == {
         "date": "2026-02-23", "start": "14:00", "end": "16:15",
@@ -337,8 +344,9 @@ def test_practice_records_and_summary(client, db_session):
         "status": "ATTENDED", "hours": 3,
     }
     assert [r["status"] for r in body["practice"]["records"]] == [
-        "ATTENDED", "LATE", "JUSTIFIED", "ABSENT", "ATTENDED",
+        "ATTENDED", "LATE", "JUSTIFIED", "UNREGISTERED", "ATTENDED",
     ]
+    assert body["practice"]["paid_without_attendance_discount"] is False
     assert body["practice"]["records"][3]["actual_start"] is None
 
 
@@ -441,3 +449,110 @@ def test_payroll_published_under_a_previous_ci_still_closes_the_month(client, db
 
     assert body["provisional"] is False
     assert body["theory"]["provisional"] is False
+
+
+# ── Provisional only for sections the teacher has ─────────────────────────────
+
+def test_section_without_own_classes_is_not_provisional_once_the_teacher_payroll_is_published(client, db_session):
+    teacher = _set_docente(client, db_session, ci="ATT-PROV-3")
+    other = _other_teacher(db_session, "OTHER-DOC-4")
+    _record(db_session, _designation(db_session, teacher.ci), date(2026, 3, 2), "ATTENDED")
+    _practice_log(db_session, _designation(db_session, other.ci, kind="practice"), date(2026, 3, 3), "attended")
+    _publish(db_session, teacher.ci, 3, 2026, planilla_type="regular")
+    db_session.commit()
+
+    body = client.get(URL, params={"month": 3, "year": 2026}).json()
+
+    assert body["provisional"] is False
+    assert body["theory"]["provisional"] is False
+    assert body["practice"]["records"] == []
+    assert body["practice"]["provisional"] is False
+
+
+def test_section_the_teacher_has_is_provisional_while_its_own_payroll_is_not_published(client, db_session):
+    teacher = _set_docente(client, db_session, ci="ATT-PROV-4")
+    _record(db_session, _designation(db_session, teacher.ci), date(2026, 3, 2), "ATTENDED")
+    _practice_log(db_session, _designation(db_session, teacher.ci, kind="practice"), date(2026, 3, 3), "attended")
+    _publish(db_session, teacher.ci, 3, 2026, planilla_type="practice")
+    db_session.commit()
+
+    body = client.get(URL, params={"month": 3, "year": 2026}).json()
+
+    assert body["theory"]["provisional"] is True
+    assert body["practice"]["provisional"] is False
+    assert body["provisional"] is True
+
+
+# ── Practice rows nobody has marked ───────────────────────────────────────────
+
+def test_unmarked_practice_rows_are_unregistered_while_the_month_is_open(client, db_session):
+    teacher = _set_docente(client, db_session, ci="ATT-UNREG-1")
+    desig = _designation(db_session, teacher.ci, kind="practice")
+    _practice_log(db_session, desig, date(2026, 3, 2), "absent", hours=3)
+    _practice_log(db_session, desig, date(2026, 3, 3), "absent", hours=3)
+    _practice_log(db_session, desig, date(2026, 3, 4), "attended", hours=2)
+    _practice_log(db_session, desig, date(2026, 3, 5), "justified", hours=1)
+    db_session.commit()
+
+    practice = client.get(URL, params={"month": 3, "year": 2026}).json()["practice"]
+
+    assert [r["status"] for r in practice["records"]] == [
+        "UNREGISTERED", "UNREGISTERED", "ATTENDED", "JUSTIFIED",
+    ]
+    assert practice["summary"] == {
+        "scheduled": 4, "attended": 1, "late": 0, "justified": 1, "absent": 0, "unregistered": 2,
+        "paid_hours": 3,
+    }
+    assert practice["provisional"] is True
+    assert practice["paid_without_attendance_discount"] is False
+
+
+def test_practice_paid_in_full_shows_unmarked_rows_as_unregistered_and_the_snapshot_hours(client, db_session):
+    teacher = _set_docente(client, db_session, ci="ATT-UNREG-2")
+    desig = _designation(db_session, teacher.ci, kind="practice")
+    _practice_log(db_session, desig, date(2026, 3, 2), "absent", hours=3)
+    _practice_log(db_session, desig, date(2026, 3, 3), "absent", hours=3)
+    _practice_log(db_session, desig, date(2026, 3, 4), "attended", hours=2)
+    _publish(db_session, teacher.ci, 3, 2026, planilla_type="practice", discount_mode="full", hours=59)
+    db_session.commit()
+
+    body = client.get(URL, params={"month": 3, "year": 2026}).json()
+    practice = body["practice"]
+
+    assert [r["status"] for r in practice["records"]] == ["UNREGISTERED", "UNREGISTERED", "ATTENDED"]
+    assert practice["summary"]["absent"] == 0
+    assert practice["summary"]["unregistered"] == 2
+    assert practice["summary"]["attended"] == 1
+    assert practice["summary"]["paid_hours"] == 59
+    assert practice["paid_without_attendance_discount"] is True
+    assert practice["provisional"] is False
+    assert body["provisional"] is False
+
+
+def test_practice_paid_with_attendance_discount_keeps_real_absences(client, db_session):
+    teacher = _set_docente(client, db_session, ci="ATT-UNREG-3")
+    desig = _designation(db_session, teacher.ci, kind="practice")
+    _practice_log(db_session, desig, date(2026, 3, 2), "absent", hours=3)
+    _practice_log(db_session, desig, date(2026, 3, 4), "attended", hours=2)
+    _publish(db_session, teacher.ci, 3, 2026, planilla_type="practice", discount_mode="attendance", hours=2)
+    db_session.commit()
+
+    practice = client.get(URL, params={"month": 3, "year": 2026}).json()["practice"]
+
+    assert [r["status"] for r in practice["records"]] == ["ABSENT", "ATTENDED"]
+    assert practice["summary"]["absent"] == 1
+    assert practice["summary"]["unregistered"] == 0
+    assert practice["summary"]["paid_hours"] == 2
+    assert practice["paid_without_attendance_discount"] is False
+
+
+def test_practice_published_without_a_known_discount_mode_never_accuses_an_absence(client, db_session):
+    teacher = _set_docente(client, db_session, ci="ATT-UNREG-4")
+    _practice_log(db_session, _designation(db_session, teacher.ci, kind="practice"), date(2026, 3, 2), "absent")
+    _publish(db_session, teacher.ci, 3, 2026, planilla_type="practice")
+    db_session.commit()
+
+    practice = client.get(URL, params={"month": 3, "year": 2026}).json()["practice"]
+
+    assert [r["status"] for r in practice["records"]] == ["UNREGISTERED"]
+    assert practice["paid_without_attendance_discount"] is False

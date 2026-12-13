@@ -6,6 +6,8 @@ import {
   PORTAL_NOW,
   novemberAttendance,
   octoberAttendance,
+  paidInFullPracticeAttendance,
+  unregisteredPracticeAttendance,
   octoberInvoice,
   octoberPractice,
   octoberRetention,
@@ -187,6 +189,11 @@ test.describe('Planilla del mes', () => {
     await expect(page.getByRole('heading', { name: 'Planilla de septiembre 2026' })).toBeVisible()
     await expect(page.getByText('Corte del 21/Ago al 20/Sep · publicada el 3/Oct · Teóricas')).toBeVisible()
     await expect(page).toHaveURL(/mes=2026-9/)
+    // An older month is history: its timeline does not ask for the letter or the invoice again.
+    const timeline = page.getByRole('list', { name: 'Estado de la planilla' })
+    await expect(timeline).toContainText('Publicada · 3/Oct')
+    await expect(timeline).not.toContainText('Falta firmar la carta')
+    await expect(timeline).not.toContainText('Emite tu factura')
   })
 
   test('says so when nothing has been published', async ({ page }) => {
@@ -255,29 +262,51 @@ test.describe('Mi asistencia', () => {
     await expect(page.getByText('Provisional: puede cambiar hasta que se publique la planilla')).toHaveCount(0)
     await expect(page.getByText('Corte del 21/Sep al 20/Oct')).toBeVisible()
     expect(log.attendanceQueries).toContain('month=10&year=2026')
-    // Processed month with nothing scheduled in practices is "sin clases", not "sin datos".
-    await expect(page.getByText('Sin clases en este corte')).toBeVisible()
+    // The teacher has no practice classes this month: the section is simply not there.
+    await expect(page.getByRole('region', { name: 'Clases teóricas' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Clases prácticas' })).toHaveCount(0)
     await expect(page.getByText('Sin datos todavía')).toHaveCount(0)
-  })
-
-  test('a month that was not processed says "sin datos todavía"', async ({ page }) => {
-    await openPortal(page, '/portal/asistencia', { attendance: { '2026-11': unprocessedAttendance } })
-    await expect(page.getByText('Sin datos todavía')).toHaveCount(2)
     await expect(page.getByText('Sin clases en este corte')).toHaveCount(0)
   })
 
-  test('each section reports its own state: processed theory, practices still without data', async ({ page }) => {
+  test('a month with nothing registered shows one clear message and no sections', async ({ page }) => {
+    await openPortal(page, '/portal/asistencia', { attendance: { '2026-11': unprocessedAttendance } })
+    await expect(page.getByText('Todavía no hay asistencia registrada para este mes')).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Clases teóricas' })).toHaveCount(0)
+    await expect(page.getByRole('heading', { name: 'Clases prácticas' })).toHaveCount(0)
+    await expect(page.getByText('Provisional: puede cambiar hasta que se publique la planilla')).toHaveCount(0)
+    await expect(page.getByText('Sin datos todavía')).toHaveCount(0)
+  })
+
+  test('hides the theory section when the teacher has no theory records', async ({ page }) => {
     await openPortal(page, '/portal/asistencia', {
-      attendance: {
-        '2026-11': {
-          ...novemberAttendance,
-          practice: { ...unprocessedAttendance.practice },
-        },
-      },
+      attendance: { '2026-11': { ...novemberAttendance, theory: { ...unprocessedAttendance.theory } } },
     })
-    await expect(page.getByRole('region', { name: 'Clases teóricas' }).getByText('Atraso de 12 min').filter({ visible: true }).first()).toBeVisible()
-    await expect(page.getByRole('region', { name: 'Clases prácticas' }).getByText('Sin datos todavía')).toBeVisible()
-    await expect(page.getByText('Sin datos todavía')).toHaveCount(1)
+    await expect(page.getByRole('heading', { name: 'Clases teóricas' })).toHaveCount(0)
+    await expect(page.getByRole('region', { name: 'Clases prácticas' })).toBeVisible()
+    await expect(page.getByText('Todavía no hay asistencia registrada para este mes')).toHaveCount(0)
+  })
+
+  test('practice rows nobody marked read «Sin registrar», never as a fault', async ({ page }) => {
+    await openPortal(page, '/portal/asistencia', { attendance: { '2026-11': unregisteredPracticeAttendance } })
+    const practice = page.getByRole('region', { name: 'Clases prácticas' })
+    await expect(practice.getByText('Sin registrar', { exact: true }).filter({ visible: true }).first()).toBeVisible()
+    await expect(practice.getByText('Falta', { exact: true })).toHaveCount(0)
+    await expect(practice.getByText('Horas según lo registrado')).toBeVisible()
+    await expect(practice.getByText(/no cuenta como falta/)).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Clases teóricas' })).toHaveCount(0)
+  })
+
+  test('a month paid without attendance discount says so and shows the paid hours', async ({ page }) => {
+    await openPortal(page, '/portal/asistencia', { attendance: { '2026-11': paidInFullPracticeAttendance } })
+    const practice = page.getByRole('region', { name: 'Clases prácticas' })
+    await expect(practice.getByText('Este mes se pagó completo, sin descontar asistencia')).toBeVisible()
+    await expect(practice.getByText('59 h')).toBeVisible()
+    await expect(practice.getByText('Horas pagadas', { exact: true })).toBeVisible()
+    await expect(practice.getByText('Sin registrar', { exact: true }).filter({ visible: true }).first()).toBeVisible()
+    await expect(practice.getByText('Falta', { exact: true })).toHaveCount(0)
+    await expect(page.getByText('Provisional', { exact: true })).toHaveCount(0)
+    await expect(page.getByText('Provisional: puede cambiar hasta que se publique la planilla')).toHaveCount(0)
   })
 
   test('a failed request offers a retry', async ({ page }) => {

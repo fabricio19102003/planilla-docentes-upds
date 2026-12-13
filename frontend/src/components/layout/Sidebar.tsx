@@ -406,7 +406,7 @@ function GroupMenu({ group, side = 'admin', className }: { group: NavGroupDef; s
                 type="button"
                 isActive={holdsCurrentPage}
                 tooltip={group.label}
-                aria-label={`${group.label}: ${group.children.length} páginas`}
+                aria-label={`${group.label}: ${group.children.length} ${group.children.length === 1 ? 'página' : 'páginas'}`}
                 className={activeItemClass}
               />
             }

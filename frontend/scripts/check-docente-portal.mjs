@@ -4,9 +4,15 @@ import { resolve } from 'node:path'
 import test from 'node:test'
 
 import {
+  NO_ATTENDANCE_MESSAGE,
+  PAID_IN_FULL_NOTICE,
   PROVISIONAL_NOTICE,
   attendanceMonthLabel,
   attendanceSectionState,
+  attendanceSections,
+  showProvisionalNotice,
+  timelineNextStep,
+  practiceSummaryItems,
   attendanceStatusLabel,
   buildPendingItems,
   corteLabel,
@@ -259,13 +265,18 @@ const rawAttendance = {
     ],
   },
   practice: {
-    processed: false,
+    processed: true,
     provisional: true,
-    summary: { scheduled: 1, attended: 1, late: 0, justified: 0, absent: 0, paid_hours: 2 },
+    paid_without_attendance_discount: false,
+    summary: { scheduled: 2, attended: 1, late: 0, justified: 0, absent: 0, unregistered: 1, paid_hours: 2 },
     records: [
       {
         date: '2026-11-05', start: '14:00', end: '16:00', actual_start: '14:02', actual_end: '16:00', subject: 'Anatomía',
         group: 'P1', semester: '1', status: 'JUSTIFIED', hours: 2,
+      },
+      {
+        date: '2026-11-06', start: '14:00', end: '16:00', actual_start: null, actual_end: null, subject: 'Anatomía',
+        group: 'P1', semester: '1', status: 'UNREGISTERED', hours: 2,
       },
     ],
   },
@@ -299,19 +310,60 @@ test('each section keeps its own processed and provisional flags', () => {
     theory: { ...rawAttendance.theory, provisional: false },
   })
   assert.deepEqual([view.theory.processed, view.theory.provisional], [true, false])
-  assert.deepEqual([view.practice.processed, view.practice.provisional], [false, true])
-  assert.equal(attendanceSectionState(view.practice), 'unprocessed')
-  assert.equal(attendanceSectionState(view.theory), 'records')
+  assert.deepEqual([view.practice.processed, view.practice.provisional], [true, true])
+  assert.equal(view.practice.paidWithoutAttendanceDiscount, false)
+  assert.equal(attendanceSectionState(view.practice), 'records')
 })
 
-test('"sin datos todavía" is not the same as "sin clases"', () => {
+test('a section the teacher has no data of is hidden, not announced as empty', () => {
   const view = normalizeAttendance(rawAttendance)
-  assert.equal(attendanceSectionState({ processed: false, provisional: false, summary: view.theory.summary, records: [] }), 'unprocessed')
-  assert.equal(
-    attendanceSectionState({ processed: true, provisional: false, summary: { ...view.theory.summary, scheduled: 0 }, records: [] }),
-    'no-classes',
-  )
+  const empty = { processed: false, provisional: false, summary: view.theory.summary, records: [] }
+  assert.equal(attendanceSectionState(empty), 'hidden')
+  assert.equal(attendanceSectionState({ ...empty, processed: true }), 'hidden')
   assert.equal(attendanceSectionState(view.theory), 'records')
+
+  assert.deepEqual(attendanceSections(view), ['theory', 'practice'])
+  assert.deepEqual(attendanceSections({ ...view, theory: { ...view.theory, processed: false, records: [] } }), ['practice'])
+  const none = { ...view, theory: { ...view.theory, processed: false, records: [] }, practice: { ...view.practice, processed: false, records: [] } }
+  assert.deepEqual(attendanceSections(none), [])
+  assert.equal(NO_ATTENDANCE_MESSAGE, 'Todavía no hay asistencia registrada para este mes')
+})
+
+test('the provisional banner follows the month flag and only shows when there is something to show', () => {
+  const view = normalizeAttendance(rawAttendance)
+  assert.equal(showProvisionalNotice(view), true)
+  // A published month: the sections the teacher has are closed, so no banner even if a section flag lingered.
+  assert.equal(showProvisionalNotice({ ...view, provisional: false, practice: { ...view.practice, provisional: true } }), false)
+  const none = { ...view, theory: { ...view.theory, processed: false, records: [] }, practice: { ...view.practice, processed: false, records: [] } }
+  assert.equal(showProvisionalNotice(none), false)
+})
+
+test('practice rows nobody marked read «Sin registrar», neutral, and never as a fault', () => {
+  assert.deepEqual(attendanceStatusLabel('UNREGISTERED', 0), { label: 'Sin registrar', tone: 'neutral' })
+  const view = normalizeAttendance(rawAttendance)
+  assert.equal(view.practice.records[1].status, 'UNREGISTERED')
+  const items = practiceSummaryItems(view.practice.summary, false)
+  assert.deepEqual(items.map((entry) => entry.label), ['Programadas', 'Asistidas', 'Con atraso', 'Justificadas', 'Sin registrar', 'Horas pagadas'])
+  assert.equal(items.find((entry) => entry.label === 'Sin registrar')?.value, '1')
+  // With no pending rows the faults card comes back; a real fault is always counted.
+  const clean = practiceSummaryItems({ ...view.practice.summary, unregistered: 0 }, false).map((entry) => entry.label)
+  assert.ok(clean.includes('Faltas') && !clean.includes('Sin registrar'))
+  assert.ok(practiceSummaryItems({ ...view.practice.summary, unregistered: 0, absent: 2 }, false).some((entry) => entry.label === 'Faltas' && entry.value === '2'))
+})
+
+test('while the month is open the practice hours are what is registered, not what is paid', () => {
+  const summary = normalizeAttendance(rawAttendance).practice.summary
+  assert.ok(practiceSummaryItems(summary, true).some((entry) => entry.label === 'Horas según lo registrado'))
+  assert.ok(practiceSummaryItems(summary, false).some((entry) => entry.label === 'Horas pagadas' && entry.value === '2 h'))
+})
+
+test('a month paid without attendance discount says so', () => {
+  assert.equal(PAID_IN_FULL_NOTICE, 'Este mes se pagó completo, sin descontar asistencia')
+  const view = normalizeAttendance({
+    ...rawAttendance,
+    practice: { ...rawAttendance.practice, provisional: false, paid_without_attendance_discount: true },
+  })
+  assert.equal(view.practice.paidWithoutAttendanceDiscount, true)
 })
 
 test('statuses always carry words, with the late minutes next to the late label', () => {
@@ -321,6 +373,29 @@ test('statuses always carry words, with the late minutes next to the late label'
   assert.deepEqual(attendanceStatusLabel('ABSENT', 0), { label: 'Falta', tone: 'destructive' })
   assert.deepEqual(attendanceStatusLabel('JUSTIFIED', 0), { label: 'Justificada', tone: 'info' })
   assert.deepEqual(attendanceStatusLabel('WHATEVER', 0), { label: 'WHATEVER', tone: 'neutral' })
+})
+
+test('the corte timeline only asks for the next step on the latest published month', () => {
+  const latest = groupPublishedMonths(history)[0]
+  assert.match(timelineNextStep(latest, true) ?? '', /^Falta firmar la carta de retención en rectorado$/)
+  assert.equal(timelineNextStep(latest, false), null)
+  const invoicing = groupPublishedMonths([item({ has_retention: false, admin_adjustment: 0, has_admin_override: false, retention_amount: 0, net_payment: 3360 })])[0]
+  assert.equal(timelineNextStep(invoicing, true), 'Emite tu factura por el monto a facturar')
+  assert.equal(timelineNextStep(invoicing, false), null)
+})
+
+test('the planilla description capitalises «Prácticas» when it is the only type', () => {
+  const billing = read('src/pages/BillingPage.tsx')
+  assert.match(billing, /month\.practice && \(month\.regular \? 'prácticas' : 'Prácticas'\)/)
+  assert.doesNotMatch(billing, /month\.practice && 'prácticas'/)
+})
+
+test('advisory copy: «y se suma un ajuste», singular «1 página», TOTAL retention dash', () => {
+  const home = read('src/pages/DocenteHomePage.tsx')
+  assert.match(home, /formula\.showRetention \? 'se ' : 'Se '/)
+  assert.doesNotMatch(home, /\? '' : 'Se '/)
+  assert.match(read('src/components/layout/Sidebar.tsx'), /children\.length === 1 \? 'página' : 'páginas'/)
+  assert.match(read('src/pages/BillingPage.tsx'), /totals\.retention > 0 \? `- \$\{formatBs\(totals\.retention\)\}` : '—'/)
 })
 
 test('the theory summary reads in plain words', () => {

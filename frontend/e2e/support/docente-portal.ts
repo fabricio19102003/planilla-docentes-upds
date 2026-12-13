@@ -103,7 +103,7 @@ export const octoberWithoutDetail: BillingEntry = {
 }
 
 const emptyTheorySummary = { scheduled: 0, attended: 0, late: 0, late_minutes: 0, no_exit: 0, absent: 0, paid_hours: 0 }
-const emptyPracticeSummary = { scheduled: 0, attended: 0, late: 0, justified: 0, absent: 0, paid_hours: 0 }
+const emptyPracticeSummary = { scheduled: 0, attended: 0, late: 0, justified: 0, absent: 0, unregistered: 0, paid_hours: 0 }
 
 export const novemberAttendance: AttendanceMonthResponse = {
   month: 11,
@@ -135,7 +135,8 @@ export const novemberAttendance: AttendanceMonthResponse = {
   practice: {
     processed: true,
     provisional: true,
-    summary: { scheduled: 2, attended: 1, late: 0, justified: 1, absent: 0, paid_hours: 4 },
+    paid_without_attendance_discount: false,
+    summary: { scheduled: 2, attended: 1, late: 0, justified: 1, absent: 0, unregistered: 0, paid_hours: 4 },
     records: [
       {
         date: '2026-11-06', start: '14:00', end: '16:00', actual_start: '14:00', actual_end: '16:00', subject: 'Anatomía Práctica',
@@ -172,13 +173,47 @@ export const octoberAttendance: AttendanceMonthResponse = {
       },
     ],
   },
-  practice: { processed: true, provisional: false, summary: emptyPracticeSummary, records: [] },
+  practice: { processed: false, provisional: false, paid_without_attendance_discount: false, summary: emptyPracticeSummary, records: [] },
 }
 
-/** The month the biometric file has not been processed for. */
+/** The teacher has nothing registered for the month yet: no section at all. */
 export const unprocessedAttendance: AttendanceMonthResponse = {
   ...novemberAttendance,
   processed: false,
-  theory: { processed: false, provisional: true, summary: emptyTheorySummary, records: [] },
-  practice: { processed: false, provisional: true, summary: emptyPracticeSummary, records: [] },
+  theory: { processed: false, provisional: false, summary: emptyTheorySummary, records: [] },
+  practice: {
+    processed: false, provisional: false, paid_without_attendance_discount: false, summary: emptyPracticeSummary, records: [],
+  },
+}
+
+const practiceRow = (date: string, status: string) => ({
+  date, start: '14:00', end: '16:00', actual_start: null, actual_end: null, subject: 'Anatomía Práctica',
+  group: 'P-01', semester: '1', status, hours: 2,
+})
+
+/** Open month: staff has not marked the practice grid yet, so nothing may read as a fault. */
+export const unregisteredPracticeAttendance: AttendanceMonthResponse = {
+  ...novemberAttendance,
+  theory: { processed: false, provisional: false, summary: emptyTheorySummary, records: [] },
+  practice: {
+    processed: true,
+    provisional: true,
+    paid_without_attendance_discount: false,
+    summary: { scheduled: 3, attended: 0, late: 0, justified: 0, absent: 0, unregistered: 3, paid_hours: 0 },
+    records: [practiceRow('2026-11-06', 'UNREGISTERED'), practiceRow('2026-11-09', 'UNREGISTERED'), practiceRow('2026-11-10', 'UNREGISTERED')],
+  },
+}
+
+/** Published practice payroll paid without attendance discount (59 h from the snapshot); only practice, no theory. */
+export const paidInFullPracticeAttendance: AttendanceMonthResponse = {
+  ...novemberAttendance,
+  provisional: false,
+  theory: { processed: false, provisional: false, summary: emptyTheorySummary, records: [] },
+  practice: {
+    processed: true,
+    provisional: false,
+    paid_without_attendance_discount: true,
+    summary: { scheduled: 3, attended: 1, late: 0, justified: 0, absent: 0, unregistered: 2, paid_hours: 59 },
+    records: [practiceRow('2026-11-06', 'ATTENDED'), practiceRow('2026-11-09', 'UNREGISTERED'), practiceRow('2026-11-10', 'UNREGISTERED')],
+  },
 }

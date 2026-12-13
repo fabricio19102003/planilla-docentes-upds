@@ -515,12 +515,16 @@ export interface RawPracticeSummary {
   late: number
   justified: number
   absent: number
+  /** Rows nobody marked (or whose month was paid without attendance discount): not faults. */
+  unregistered: number
+  /** Hours of the published practice payroll, or the registered ones while the month is open. */
   paid_hours: number
 }
 
 interface RawSection<Summary, Record> {
-  /** False: the month was not processed yet («sin datos todavía»), which is not «sin clases». */
+  /** False: the teacher has no records of this type for the month, so the section is not shown. */
   processed: boolean
+  /** Only true for a section the teacher has whose payroll is not published yet. */
   provisional: boolean
   summary: Summary
   records: Record[]
@@ -543,7 +547,10 @@ export interface RawAttendance {
   provisional: boolean
   processed: boolean
   theory: RawSection<RawTheorySummary, RawTheoryRecord>
-  practice: RawSection<RawPracticeSummary, RawPracticeRecord>
+  practice: RawSection<RawPracticeSummary, RawPracticeRecord> & {
+    /** The published practice payroll ignored attendance (discount_mode=full). */
+    paid_without_attendance_discount: boolean
+  }
   /** Newest first. */
   months: RawAttendanceMonth[]
 }
@@ -593,7 +600,7 @@ export interface AttendanceView {
   provisional: boolean
   corte: { start: string; end: string } | null
   theory: AttendanceSection<RawTheorySummary, TheoryRow>
-  practice: AttendanceSection<RawPracticeSummary, PracticeRow>
+  practice: AttendanceSection<RawPracticeSummary, PracticeRow> & { paidWithoutAttendanceDiscount: boolean }
   months: AttendanceMonthOption[]
 }
 
@@ -635,6 +642,7 @@ export function normalizeAttendance(raw: RawAttendance): AttendanceView {
     practice: {
       processed: raw.practice.processed,
       provisional: raw.practice.provisional,
+      paidWithoutAttendanceDiscount: raw.practice.paid_without_attendance_discount === true,
       summary: raw.practice.summary,
       records: raw.practice.records.map((record, index) => ({
         key: `${record.date}-${record.start}-${record.group}-${index}`,
@@ -657,17 +665,23 @@ export function normalizeAttendance(raw: RawAttendance): AttendanceView {
   }
 }
 
-export type AttendanceSectionState = 'unprocessed' | 'no-classes' | 'records'
+export const NO_ATTENDANCE_MESSAGE = 'Todavía no hay asistencia registrada para este mes'
+export const PAID_IN_FULL_NOTICE = 'Este mes se pagó completo, sin descontar asistencia'
 
-/** «Sin datos todavía» (not processed) is not «sin clases» (processed, nothing scheduled). */
-export function attendanceSectionState(section: {
-  processed: boolean
-  summary: { scheduled: number }
-  records: unknown[]
-}): AttendanceSectionState {
-  if (!section.processed) return 'unprocessed'
-  if (section.records.length === 0 && section.summary.scheduled === 0) return 'no-classes'
-  return 'records'
+export type AttendanceSectionState = 'hidden' | 'records'
+
+/** A section only exists for a teacher who has records of that type this month; otherwise it is not shown at all. */
+export function attendanceSectionState(section: { processed: boolean; records: unknown[] }): AttendanceSectionState {
+  return section.processed && section.records.length > 0 ? 'records' : 'hidden'
+}
+
+export function attendanceSections(view: Pick<AttendanceView, 'theory' | 'practice'>): Array<'theory' | 'practice'> {
+  return (['theory', 'practice'] as const).filter((kind) => attendanceSectionState(view[kind]) === 'records')
+}
+
+/** The banner follows the month flag, and only makes sense when there is a section to qualify. */
+export function showProvisionalNotice(view: Pick<AttendanceView, 'provisional' | 'theory' | 'practice'>): boolean {
+  return view.provisional && attendanceSections(view).length > 0
 }
 
 export function attendanceStatusLabel(status: string, lateMinutes: number): { label: string; tone: PortalTone } {
@@ -682,6 +696,8 @@ export function attendanceStatusLabel(status: string, lateMinutes: number): { la
       return { label: 'Justificada', tone: 'info' }
     case 'ABSENT':
       return { label: 'Falta', tone: 'destructive' }
+    case 'UNREGISTERED':
+      return { label: 'Sin registrar', tone: 'neutral' }
     default:
       return { label: status, tone: 'neutral' }
   }
@@ -703,13 +719,28 @@ export function theorySummaryItems(summary: RawTheorySummary): SummaryItem[] {
   ]
 }
 
-export function practiceSummaryItems(summary: RawPracticeSummary): SummaryItem[] {
-  return [
+/** `provisional`: the hours are what is registered so far, not what the published payroll pays. */
+export function practiceSummaryItems(summary: RawPracticeSummary, provisional: boolean): SummaryItem[] {
+  const items: SummaryItem[] = [
     { label: 'Programadas', value: String(summary.scheduled) },
     { label: 'Asistidas', value: String(summary.attended) },
     { label: 'Con atraso', value: String(summary.late) },
     { label: 'Justificadas', value: String(summary.justified) },
-    { label: 'Faltas', value: String(summary.absent) },
-    { label: 'Horas pagadas', value: formatHours(summary.paid_hours) },
   ]
+  if (summary.absent > 0 || summary.unregistered === 0) items.push({ label: 'Faltas', value: String(summary.absent) })
+  if (summary.unregistered > 0) items.push({ label: 'Sin registrar', value: String(summary.unregistered) })
+  items.push({ label: provisional ? 'Horas según lo registrado' : 'Horas pagadas', value: formatHours(summary.paid_hours) })
+  return items
 }
+
+// ─── Monthly payroll page ────────────────────────────────────────────────────
+
+/** The step still pending after publication; only the latest published month has one, older months are history. */
+export function timelineNextStep(month: PublishedMonth, isLatest: boolean): string | null {
+  const action = isLatest ? nextAction(month) : null
+  if (!action) return null
+  return action.kind === 'retention_letter'
+    ? 'Falta firmar la carta de retención en rectorado'
+    : 'Emite tu factura por el monto a facturar'
+}
+

@@ -36,6 +36,10 @@ CUTOFF_END_DAY = 20
 
 _THEORY_PRESENT = ("ATTENDED", "LATE", "NO_EXIT")
 _PRACTICE_PAID = ("ATTENDED", "LATE", "JUSTIFIED")
+# Practice rows are generated with status ``absent`` and staff mark them afterwards, so
+# an ``absent`` row is only trustworthy as a real absence in this publication mode.
+_DISCOUNT_BY_ATTENDANCE = "attendance"
+_DISCOUNT_FULL = "full"
 
 
 # ------------------------------------------------------------------
@@ -77,7 +81,7 @@ class PracticeAttendanceRecordView(BaseModel):
     subject: str
     group: str
     semester: str
-    status: str  # ATTENDED | LATE | JUSTIFIED | ABSENT
+    status: str  # ATTENDED | LATE | JUSTIFIED | ABSENT | UNREGISTERED
     hours: int
 
 
@@ -87,6 +91,9 @@ class PracticeAttendanceSummaryView(BaseModel):
     late: int
     justified: int
     absent: int
+    # Rows nobody has marked yet (or whose month was paid without attendance discount).
+    unregistered: int
+    # Hours of the published practice payroll when there is one, else an estimate from the marks.
     paid_hours: int
 
 
@@ -100,6 +107,8 @@ class TheoryAttendanceSection(BaseModel):
 class PracticeAttendanceSection(BaseModel):
     processed: bool
     provisional: bool
+    # The published practice payroll ignored attendance (discount_mode=full).
+    paid_without_attendance_discount: bool
     summary: PracticeAttendanceSummaryView
     records: list[PracticeAttendanceRecordView]
 
@@ -119,9 +128,9 @@ class DocenteAttendanceResponse(BaseModel):
     # Cutoff window of the billing month (payroll period when published, else 21 → 20).
     corte_start: str
     corte_end: str
-    # True when this month's payroll is not published for the teacher yet.
+    # True when a section the teacher has is not covered by a published payroll yet.
     provisional: bool
-    # False when no attendance has been processed yet for the month (≠ "no classes").
+    # False when the teacher has no attendance of either type for the month.
     processed: bool
     theory: TheoryAttendanceSection
     practice: PracticeAttendanceSection
@@ -163,6 +172,9 @@ class _Publication:
     # Payroll is closed for the teacher: they are in its snapshot, or the (legacy)
     # publication has no snapshot to verify and the month is over anyway.
     closed: bool
+    # Taken from the immutable snapshot; None when it does not say.
+    discount_mode: Optional[str] = None
+    teacher_hours: Optional[int] = None
 
 
 def _load_publications(db: Session, teacher_ci: str) -> list[_Publication]:
@@ -171,14 +183,22 @@ def _load_publications(db: Session, teacher_ci: str) -> list[_Publication]:
     result: list[_Publication] = []
     for pub in publications:
         snapshot = pub.billing_snapshot
+        discount_mode: Optional[str] = None
+        teacher_hours: Optional[int] = None
         if snapshot:
-            lists_teacher = _snapshot_teacher_entry(snapshot, pub, teacher_ci, aliases) is not None
+            entry = _snapshot_teacher_entry(snapshot, pub, teacher_ci, aliases)
+            lists_teacher = entry is not None
             closed = lists_teacher
             start, end = _parse_day(snapshot.get("start_date")), _parse_day(snapshot.get("end_date"))
+            mode = snapshot.get("discount_mode")
+            discount_mode = mode if isinstance(mode, str) else None
+            if entry is not None:
+                teacher_hours = int(entry.get("total_hours", 0) or 0)
         else:
             lists_teacher, closed, start, end = False, True, None, None
         result.append(_Publication(
             pub.month, pub.year, pub.planilla_type or "regular", start, end, lists_teacher, closed,
+            discount_mode, teacher_hours,
         ))
     return result
 
@@ -202,6 +222,17 @@ def _is_closed(publications: list[_Publication], planilla_type: str, month: int,
     )
 
 
+def _teacher_publication(
+    publications: list[_Publication], planilla_type: str, month: int, year: int,
+) -> Optional[_Publication]:
+    """The published payroll of this type that lists the teacher for the month, if any."""
+    return next(
+        (p for p in publications
+         if p.lists_teacher and p.planilla_type == planilla_type and (p.month, p.year) == (month, year)),
+        None,
+    )
+
+
 def _practice_billing_month(publications: list[_Publication], day: date) -> tuple[int, int]:
     for pub in sorted(publications, key=lambda p: p.planilla_type != "practice"):
         if pub.start and pub.end and pub.start <= day <= pub.end:
@@ -219,7 +250,7 @@ def _hhmm(value: Optional[time]) -> Optional[str]:
 
 
 def _theory_section(
-    db: Session, teacher_ci: str, month: int, year: int, provisional: bool,
+    db: Session, teacher_ci: str, month: int, year: int, closed: bool,
 ) -> TheoryAttendanceSection:
     rows = (
         db.query(AttendanceRecord)
@@ -267,19 +298,20 @@ def _theory_section(
         absent=count("ABSENT"),
         paid_hours=sum(r.academic_hours for r in records if r.status in _THEORY_PRESENT),
     )
-    processed = (
-        db.query(AttendanceRecord.id)
-        .filter(AttendanceRecord.month == month, AttendanceRecord.year == year)
-        .first()
-        is not None
-    )
+    # A section the teacher has no classes of is neither processed nor provisional.
+    has_records = bool(records)
     return TheoryAttendanceSection(
-        processed=processed, provisional=provisional, summary=summary, records=records,
+        processed=has_records, provisional=has_records and not closed, summary=summary, records=records,
     )
 
 
 def _practice_section(
-    db: Session, teacher_ci: str, start: date, end: date, provisional: bool,
+    db: Session,
+    teacher_ci: str,
+    start: date,
+    end: date,
+    closed: bool,
+    publication: Optional[_Publication],
 ) -> PracticeAttendanceSection:
     rows = (
         db.query(PracticeAttendanceLog)
@@ -297,9 +329,19 @@ def _practice_section(
         .order_by(PracticeAttendanceLog.date, PracticeAttendanceLog.scheduled_start)
         .all()
     )
+    # The grid is generated with every row ``absent`` and staff mark it later; the log has
+    # no reliable "marked" flag (registered_by/updated_at also change on generation or
+    # unrelated edits, and marking ``absent`` again writes nothing). So ``absent`` only
+    # counts as a real absence once the payroll was published *with* attendance discount.
+    absences_are_real = (
+        publication is not None and publication.discount_mode == _DISCOUNT_BY_ATTENDANCE
+    )
     records: list[PracticeAttendanceRecordView] = []
     for row in rows:
         source = practice_attendance_source_details(row)
+        status = (row.status or "").upper()
+        if status == "ABSENT" and not absences_are_real:
+            status = "UNREGISTERED"
         records.append(PracticeAttendanceRecordView(
             date=row.date.isoformat(),
             start=_hhmm(row.scheduled_start) or "",
@@ -309,7 +351,7 @@ def _practice_section(
             subject=source.subject,
             group=source.group_code,
             semester=source.semester,
-            status=(row.status or "").upper(),
+            status=status,
             hours=row.academic_hours or 0,
         ))
 
@@ -322,16 +364,22 @@ def _practice_section(
         late=count("LATE"),
         justified=count("JUSTIFIED"),
         absent=count("ABSENT"),
-        paid_hours=sum(r.hours for r in records if r.status in _PRACTICE_PAID),
+        unregistered=count("UNREGISTERED"),
+        paid_hours=(
+            publication.teacher_hours
+            if publication is not None and publication.teacher_hours is not None
+            else sum(r.hours for r in records if r.status in _PRACTICE_PAID)
+        ),
     )
-    processed = (
-        db.query(PracticeAttendanceLog.id)
-        .filter(PracticeAttendanceLog.date >= start, PracticeAttendanceLog.date <= end)
-        .first()
-        is not None
-    )
+    has_records = bool(records)
     return PracticeAttendanceSection(
-        processed=processed, provisional=provisional, summary=summary, records=records,
+        processed=has_records,
+        provisional=has_records and not closed,
+        paid_without_attendance_discount=(
+            publication is not None and publication.discount_mode == _DISCOUNT_FULL
+        ),
+        summary=summary,
+        records=records,
     )
 
 
@@ -384,21 +432,25 @@ def build_my_attendance(
     corte_start, corte_end = _period_for(publications, month, year, "regular")
     practice_start, practice_end = _period_for(publications, month, year, "practice")
 
-    theory = _theory_section(
-        db, teacher_ci, month, year, provisional=not _is_closed(publications, "regular", month, year),
-    )
+    theory = _theory_section(db, teacher_ci, month, year, _is_closed(publications, "regular", month, year))
     practice = _practice_section(
         db, teacher_ci, practice_start, practice_end,
-        provisional=not _is_closed(publications, "practice", month, year),
+        _is_closed(publications, "practice", month, year),
+        _teacher_publication(publications, "practice", month, year),
     )
+    owned_sections = [section for section in (theory, practice) if section.processed]
     return DocenteAttendanceResponse(
         month=month,
         year=year,
         month_name=MONTH_NAMES.get(month, str(month)),
         corte_start=corte_start.isoformat(),
         corte_end=corte_end.isoformat(),
-        provisional=month_provisional((month, year)),
-        processed=theory.processed or practice.processed,
+        provisional=(
+            any(section.provisional for section in owned_sections)
+            if owned_sections
+            else month_provisional((month, year))
+        ),
+        processed=bool(owned_sections),
         theory=theory,
         practice=practice,
         months=[

@@ -28,6 +28,7 @@ import {
   monthWord,
   nextAction,
   paymentFormula,
+  timelineNextStep,
   type PublishedMonth,
 } from '@/lib/docentePortal'
 import { getTodayInBolivia } from '@/lib/boliviaDates'
@@ -257,7 +258,9 @@ function DetailTable({ rows, totals, hasAdjustments }: { rows: DetailRow[]; tota
                 </td>
                 <td className="whitespace-nowrap px-4 py-3 text-right font-semibold tabular-nums text-foreground">{totals.hours}h</td>
                 <td className="whitespace-nowrap px-4 py-3 text-right font-semibold tabular-nums text-foreground">{formatBs(totals.gross)}</td>
-                <td className="whitespace-nowrap px-4 py-3 text-right font-semibold tabular-nums text-destructive-foreground">- {formatBs(totals.retention)}</td>
+                <td className="whitespace-nowrap px-4 py-3 text-right font-semibold tabular-nums text-destructive-foreground">
+                  {totals.retention > 0 ? `- ${formatBs(totals.retention)}` : '—'}
+                </td>
                 {hasAdjustments && (
                   <td className="whitespace-nowrap px-4 py-3 text-right font-semibold tabular-nums text-warning-foreground">{formatAdjustment(totals.adjustment)}</td>
                 )}
@@ -326,18 +329,13 @@ function SubjectDetail({ month }: { month: PublishedMonth }) {
   )
 }
 
-function Timeline({ month }: { month: PublishedMonth }) {
-  const action = nextAction(month)
+function Timeline({ month, isLatest }: { month: PublishedMonth; isLatest: boolean }) {
   const published = formatPublishedDate(month.publishedAt)
   const steps: Array<{ label: string; done: boolean }> = [
     ...(month.endDate ? [{ label: `Corte cerrado · ${formatDayMonth(month.endDate)}`, done: true }] : []),
     { label: published ? `Publicada · ${published}` : 'Publicada', done: true },
   ]
-  const next = action
-    ? action.kind === 'retention_letter'
-      ? 'Falta firmar la carta de retención en rectorado'
-      : 'Emite tu factura por el monto a facturar'
-    : null
+  const next = timelineNextStep(month, isLatest)
 
   return (
     <ol aria-label="Estado de la planilla" className="flex flex-col gap-2 border-t pt-4 text-sm sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-4">
@@ -434,7 +432,7 @@ function MonthContent({ month, months }: { month: PublishedMonth; months: Publis
         </div>
         <PaymentFormula formula={formula} monthLabel={monthLabel} />
         <InvoiceInstructionBand month={month} />
-        <Timeline month={month} />
+        <Timeline month={month} isLatest={month.key === months[0]?.key} />
         {unavailable.map((entry) => (
           <UnavailableNotice key={entry.planilla_type ?? 'regular'} entry={entry} />
         ))}
@@ -597,7 +595,9 @@ export function BillingPage() {
   const published = formatPublishedDate(month.publishedAt)
   const corte = corteLabel(month.startDate, month.endDate)
   const action = nextAction(month)
-  const types = [month.regular && 'Teóricas', month.practice && 'prácticas'].filter(Boolean).join(' y ')
+  const types = [month.regular && 'Teóricas', month.practice && (month.regular ? 'prácticas' : 'Prácticas')]
+    .filter(Boolean)
+    .join(' y ')
   const description = [
     corte ? `Corte del ${corte}` : null,
     published ? `publicada el ${published}` : null,
