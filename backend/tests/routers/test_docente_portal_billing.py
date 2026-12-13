@@ -259,3 +259,39 @@ def test_snapshotless_history_is_omitted_for_two_unverifiable_docentes(client, d
     after = history_by_teacher()
 
     assert before == after == {teacher.ci: [] for teacher in teachers}
+
+
+def test_current_and_history_expose_published_at(client, db_session):
+    teacher = _set_docente(client, db_session, ci="BILLING-PUBLISHED-AT")
+    now = datetime.now().replace(microsecond=0)
+    snapshot = {
+        "rate_per_hour": 70,
+        "teacher_details": [{
+            "teacher_ci": teacher.ci,
+            "total_hours": 10,
+            "gross_payment": 700,
+            "final_payment": 700,
+            "total_payment": 700,
+            "designations": [],
+        }],
+    }
+    db_session.add_all([
+        BillingPublication(
+            month=now.month, year=now.year, planilla_type="regular", status="published", version=1,
+            total_teachers=1, total_payment=Decimal("700.00"), published_at=now, billing_snapshot=snapshot,
+        ),
+        BillingPublication(
+            month=2, year=2020, planilla_type="regular", status="published", version=1,
+            total_teachers=1, total_payment=Decimal("700.00"),
+            published_at=datetime(2020, 2, 28, 9, 30, 0), billing_snapshot=snapshot,
+        ),
+    ])
+    db_session.commit()
+
+    current = client.get("/api/portal/billing/current").json()["regular"]
+    history = {(i["year"], i["month"]): i for i in client.get("/api/portal/billing/history").json()}
+
+    assert current["published_at"] == now.isoformat()
+    assert history[(2020, 2)]["published_at"] == "2020-02-28T09:30:00"
+    assert history[(now.year, now.month)]["published_at"] == now.isoformat()
+    assert current["net_payment"] == 700.0 and current["start_date"] is None

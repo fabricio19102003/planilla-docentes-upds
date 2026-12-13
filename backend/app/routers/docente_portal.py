@@ -82,6 +82,7 @@ class BillingResponse(BaseModel):
     year: int
     month_name: str
     planilla_type: str = "regular"
+    published_at: datetime | None = None
     start_date: str | None = None
     end_date: str | None = None
     excluded_days: list[ExcludedDayInfo] = []
@@ -106,6 +107,7 @@ class BillingHistoryItem(BaseModel):
     year: int
     month_name: str
     planilla_type: str = "regular"
+    published_at: datetime | None = None
     start_date: str | None = None
     end_date: str | None = None
     excluded_days: list[ExcludedDayInfo] = []
@@ -488,6 +490,7 @@ def _build_billing_response_from_publication(
                 year=year,
                 month_name=MONTH_NAMES.get(month, str(month)),
                 planilla_type=ptype,
+                published_at=pub.published_at,
                 start_date=snapshot.get("start_date"),
                 end_date=snapshot.get("end_date"),
                 excluded_days=_filter_excluded_days_for_teacher(
@@ -626,6 +629,7 @@ def get_billing_history(
                         year=pub.year,
                         month_name=MONTH_NAMES.get(pub.month, str(pub.month)),
                         planilla_type=ptype,
+                        published_at=pub.published_at,
                         start_date=snapshot.get("start_date"),
                         end_date=snapshot.get("end_date"),
                         excluded_days=_filter_excluded_days_for_teacher(
