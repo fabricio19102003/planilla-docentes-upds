@@ -1,7 +1,9 @@
 import { createContext, useContext, useEffect, useState, useCallback } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
 import { api, consumePostLoginReturnUrl } from '@/api/client'
 import type { AuthUser, LoginResponse } from '@/api/types'
+import { clearServiceWorkerCaches } from '@/lib/registerServiceWorker'
 
 interface AuthContextType {
   user: AuthUser | null
@@ -25,6 +27,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [token, setToken] = useState<string | null>(null)
   const [isLoading, setIsLoading] = useState(true)
   const navigate = useNavigate()
+  const queryClient = useQueryClient()
 
   // On mount: restore session from localStorage
   useEffect(() => {
@@ -85,8 +88,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     localStorage.removeItem(TOKEN_KEY)
     setToken(null)
     setUser(null)
+    // Shared devices: nothing of this session survives in memory or in the service worker.
+    queryClient.clear()
+    clearServiceWorkerCaches()
     navigate('/login')
-  }, [navigate])
+  }, [navigate, queryClient])
 
   const mustChangePassword = user?.must_change_password ?? false
 

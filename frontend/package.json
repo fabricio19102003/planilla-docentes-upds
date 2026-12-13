@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
+    "build": "tsc -b && vite build && node -e \"const fs=require('fs'),h=require('crypto').createHash('sha256').update(fs.readFileSync('dist/index.html')).digest('hex').slice(0,12);fs.writeFileSync('dist/sw.js',fs.readFileSync('dist/sw.js','utf8').replaceAll('__BUILD_ID__',h))\"",
     "lint": "eslint .",
     "test:dates": "node scripts/check-bolivia-dates.mjs",
     "test:planilla-detail": "node --experimental-strip-types scripts/check-planilla-detail-state.mjs",
@@ -52,6 +52,7 @@
     "test:ui-academico": "node --experimental-strip-types --test scripts/check-ui-academico.mjs",
     "test:ui-portal": "node --experimental-strip-types --test scripts/check-ui-portal.mjs",
     "test:docente-portal": "node --experimental-strip-types --test scripts/check-docente-portal.mjs",
+    "test:pwa": "node --experimental-strip-types --test scripts/check-pwa.mjs",
     "test:e2e": "playwright test",
     "test:e2e:install": "playwright install chromium",
     "preview": "vite preview",
