@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0a1421" media="(prefers-color-scheme: dark)" />
+    <meta name="robots" content="noindex" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png" />
+    <title>Sin conexión — SIPAD</title>
+    <script>
+      // Same saved theme as the app, so a dark browser never flashes white.
+      try {
+        var stored = localStorage.getItem('sipad-theme');
+        var dark = stored === 'dark' || (stored !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
+        document.documentElement.classList.toggle('dark', dark);
+        document.documentElement.classList.toggle('light', !dark);
+      } catch (e) {}
+    </script>
+    <style>
+      :root {
+        color-scheme: light;
+        --canvas: #eff7fe;
+        --card: #ffffff;
+        --foreground: #262626;
+        --muted: #525252;
+        --border: rgba(0, 0, 0, 0.1);
+        --brand: #033461;
+        --accent: #0066cc;
+        --accent-foreground: #ffffff;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root:not(.light) {
+          color-scheme: dark;
+          --canvas: #070e18;
+          --card: #111c2b;
+          --foreground: #f5f5f5;
+          --muted: #b4bcc8;
+          --border: rgba(255, 255, 255, 0.12);
+          --accent: #5cabf2;
+          --accent-foreground: #021630;
+        }
+      }
+      :root.dark {
+        color-scheme: dark;
+        --canvas: #070e18;
+        --card: #111c2b;
+        --foreground: #f5f5f5;
+        --muted: #b4bcc8;
+        --border: rgba(255, 255, 255, 0.12);
+        --accent: #5cabf2;
+        --accent-foreground: #021630;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        min-height: 100dvh;
+        display: grid;
+        place-items: center;
+        padding: 1.5rem;
+        background: var(--canvas);
+        color: var(--foreground);
+        font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+        line-height: 1.5;
+      }
+      main {
+        width: 100%;
+        max-width: 26rem;
+        padding: 2.25rem 1.5rem 2rem;
+        border: 1px solid var(--border);
+        border-radius: 1rem;
+        background: var(--card);
+        text-align: center;
+        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+      }
+      .mark {
+        width: 4.5rem;
+        height: 4.5rem;
+        border-radius: 1rem;
+        display: block;
+        margin: 0 auto 1rem;
+      }
+      .brand {
+        margin: 0;
+        font-size: 1.5rem;
+        font-weight: 900;
+        letter-spacing: 0.25em;
+        text-indent: 0.25em;
+        color: var(--brand);
+      }
+      :root.dark .brand {
+        color: #bfdcf7;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root:not(.light) .brand {
+          color: #bfdcf7;
+        }
+      }
+      .subtitle {
+        margin: 0.125rem 0 1.5rem;
+        font-size: 0.6875rem;
+        font-weight: 700;
+        letter-spacing: 0.2em;
+        text-indent: 0.2em;
+        text-transform: uppercase;
+        color: var(--muted);
+      }
+      h1 {
+        margin: 0 0 0.5rem;
+        font-size: 1.375rem;
+        font-weight: 700;
+      }
+      p.message {
+        margin: 0 0 1.5rem;
+        color: var(--muted);
+      }
+      button {
+        appearance: none;
+        border: 0;
+        border-radius: 0.625rem;
+        padding: 0.75rem 1.5rem;
+        min-height: 2.75rem;
+        background: var(--accent);
+        color: var(--accent-foreground);
+        font: inherit;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      button:hover {
+        filter: brightness(1.06);
+      }
+      button:focus-visible {
+        outline: 3px solid var(--accent);
+        outline-offset: 3px;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <img class="mark" src="/icons/icon-192.png" alt="" width="72" height="72" />
+      <p class="brand">UPDS</p>
+      <p class="subtitle">SIPAD</p>
+      <h1>Sin conexión</h1>
+      <p class="message">No pudimos conectar con SIPAD. Revisa tu conexión a internet e inténtalo de nuevo.</p>
+      <button type="button" id="retry">Reintentar</button>
+    </main>
+    <script>
+      document.getElementById('retry').addEventListener('click', function () {
+        location.reload();
+      });
+      // Back online: go straight to the page that was requested.
+      window.addEventListener('online', function () {
+        location.reload();
+      });
+    </script>
+  </body>
+</html>
