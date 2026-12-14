@@ -106,7 +106,7 @@ function WindowsCard({ windows, selectedId, onSelect }: {
   return (
     <Card>
       <Collapsible open={open} onOpenChange={setOpen}>
-        <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 p-4">
+        <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 p-4 short:py-2.5">
           <CollapsibleTrigger className="group/windows flex min-w-0 flex-1 items-center gap-2.5 rounded-md text-left outline-none focus-visible:ring-2 focus-visible:ring-info/40">
             <ChevronDown aria-hidden className="size-4 shrink-0 text-muted-foreground transition-transform duration-200 motion-reduce:transition-none group-data-[panel-open]/windows:rotate-180" />
             <span className="min-w-0">
@@ -242,7 +242,7 @@ export function ReenrollmentPage() {
   const fixedList = activeId !== undefined && tab === 'requests'
   return (
     <div className={cn('space-y-5', fixedList && VIEWPORT_PAGE)}>
-      <PageHeader className={cn(fixedList && 'lg:mb-0')} title="Rematrícula" description="Solicitudes enviadas desde el portal del estudiante. Registralas en el sistema académico y marcalas como realizadas, u observalas con un mensaje para el estudiante." />
+      <PageHeader className={cn(fixedList && 'lg:mb-0 short:[&_p]:hidden')} title="Rematrícula" description="Solicitudes enviadas desde el portal del estudiante. Registralas en el sistema académico y marcalas como realizadas, u observalas con un mensaje para el estudiante." />
       {windows.isError && <Alert variant="error" role="alert"><AlertTitle>No se pudieron cargar las ventanas de rematrícula.</AlertTitle></Alert>}
       {windows.data && <WindowsCard windows={list} selectedId={activeId} onSelect={selectWindow} />}
 

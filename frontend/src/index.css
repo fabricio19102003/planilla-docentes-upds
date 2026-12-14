@@ -100,6 +100,8 @@
 }
 
 @custom-variant dark (&:is(.dark *));
+/* A desktop screen with little height (a 1280x720 laptop): pages that fit the screen compact their chrome. */
+@custom-variant short (@media (min-width: 64rem) and (max-height: 820px));
 
 @theme inline {
   --font-heading: var(--font-sans);

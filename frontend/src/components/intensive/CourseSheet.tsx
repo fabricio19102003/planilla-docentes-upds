@@ -24,8 +24,7 @@ import {
   minEnrollmentNotice,
   staffCourseStatus,
   type CloseDecision,
-  type StaffCourse,
-} from '@/lib/intensiveCourses'
+  type StaffCourse, coursePaymentCounts } from '@/lib/intensiveCourses'
 import { priceLabel, termLabel } from '@/lib/intensiveCoursesState'
 import { formatBs, formatImportTime, type SheetTone } from '@/lib/reenrollmentState'
 import { apiErrorMessage } from '@/lib/userCredentials'
@@ -69,11 +68,7 @@ export function CourseSheet({ courseId, onClose, onEdit }: {
   const season = data ? courseSeason(data.term_code) ?? 'other' : 'other'
   const band = SEASON_BAND[season]
   const BandIcon = band.icon
-  const payments = {
-    pagado: rows.filter((ticket) => ticket.payment.status === 'pagado').length,
-    pendiente: rows.filter((ticket) => ticket.payment.status === 'pendiente').length,
-    sin_control: rows.filter((ticket) => ticket.payment.status === 'sin_control').length,
-  }
+  const payments = coursePaymentCounts(rows)
   const enrollmentTone: SheetTone = data?.status === 'cancelled' ? 'destructive' : data?.below_minimum ? 'warning' : 'success'
 
   const closeCourse = (decision: CloseDecision | '') => {

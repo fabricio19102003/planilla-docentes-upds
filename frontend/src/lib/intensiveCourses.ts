@@ -322,3 +322,14 @@ export function closeReady(course: Pick<StaffCourse, 'below_minimum'>, decision:
 export function closeBody(course: Pick<StaffCourse, 'below_minimum'>, decision: CloseDecision | ''): { decision?: CloseDecision } {
   return closeNeedsDecision(course) && decision !== '' ? { decision } : {}
 }
+
+/** Payment tally of a course's tickets; a cancelled (anulada) enrollment owes nothing, so it is left out. */
+export function coursePaymentCounts(rows: { status: string; payment: { status: string } }[]): { pagado: number; pendiente: number; sin_control: number } {
+  const counts = { pagado: 0, pendiente: 0, sin_control: 0 }
+  for (const row of rows) {
+    if (row.status === 'anulada') continue
+    const status = row.payment.status
+    if (status === 'pagado' || status === 'pendiente' || status === 'sin_control') counts[status] += 1
+  }
+  return counts
+}

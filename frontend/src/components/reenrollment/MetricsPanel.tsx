@@ -46,7 +46,7 @@ export function MetricsPanel({ windowId }: { windowId: number }) {
         <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-x-4 gap-y-1 p-4 pb-2">
           <div className="min-w-0">
             <CardTitle className="text-base">Cómo va la rematrícula de {metrics.term_code}</CardTitle>
-            <CardDescription>{metrics.total} solicitud(es) en el período. Los pagos se miden solo sobre las pendientes.</CardDescription>
+            <CardDescription className="short:hidden">{metrics.total} solicitud(es) en el período. Los pagos se miden solo sobre las pendientes.</CardDescription>
           </div>
           <CollapsibleTrigger className="group/metrics inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-sm font-medium text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-info/40">
             <ChevronDown aria-hidden className="size-4 transition-transform duration-200 motion-reduce:transition-none group-data-[panel-open]/metrics:rotate-180" />
@@ -56,9 +56,9 @@ export function MetricsPanel({ windowId }: { windowId: number }) {
         <CardContent className="space-y-3 p-4 pt-0">
           <dl className="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-6">
             {metricTiles(metrics).map((tile) => (
-              <div key={tile.key} className="rounded-lg border px-3 py-2" title={tile.hint}>
+              <div key={tile.key} className="rounded-lg border px-3 py-2 short:py-1" title={tile.hint}>
                 <dt className="truncate text-xs text-muted-foreground">{tile.label}</dt>
-                <dd className="text-xl font-semibold tabular-nums leading-tight text-foreground">{tile.value}</dd>
+                <dd className="text-xl short:text-lg font-semibold tabular-nums leading-tight text-foreground">{tile.value}</dd>
               </div>
             ))}
           </dl>
