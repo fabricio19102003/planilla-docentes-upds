@@ -5,6 +5,7 @@ import type { StudentDetail } from '@/lib/academicRecordsState'
 import type { StudentHistoryPayload } from '@/lib/studentHistorySummary'
 import type { PendingDocuments } from '@/lib/migrationDocumentsState'
 import { getTodayInBolivia } from '@/lib/boliviaDates'
+import { clearServiceWorkerCaches } from '@/lib/registerServiceWorker'
 import { normalizeSchedule, type RawScheduleView, type StudentIntensiveView } from '@/lib/studentIntensive'
 import type { SubjectChoice } from '@/lib/reenrollmentChoice'
 import { receiptFilename, type ReceiptDownloadRequest } from '@/lib/reenrollmentPlans'
@@ -64,7 +65,9 @@ export function useStudentLogout() {
   const queryClient = useQueryClient()
   return () => {
     localStorage.removeItem(STUDENT_TOKEN_KEY)
-    queryClient.removeQueries({ queryKey: key })
+    // Shared devices: nothing of this session survives in memory or in the service worker.
+    queryClient.clear()
+    clearServiceWorkerCaches()
   }
 }
 

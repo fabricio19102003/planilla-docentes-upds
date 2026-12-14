@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { useAuth } from '@/context/AuthContext'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -148,6 +149,15 @@ export function LoginPage() {
             </Button>
           </form>
         </Card>
+
+        <p className="mt-5 text-center text-sm text-brand-foreground">
+          <Link
+            to="/estudiante/login"
+            className="font-medium underline underline-offset-4 outline-none hover:opacity-80 focus-visible:ring-2 focus-visible:ring-brand-foreground focus-visible:ring-offset-2 focus-visible:ring-offset-transparent"
+          >
+            ¿Eres estudiante? Ingresa al portal del estudiante
+          </Link>
+        </p>
 
         <p className="mt-6 text-center text-xs text-brand-foreground">
           © {new Date().getFullYear()} UPDS - Sede Cobija
