@@ -6,6 +6,8 @@ const CHUNK_RELOAD_KEY = 'sipad-chunk-reload'
 const CHUNK_RELOAD_WINDOW_MS = 30_000
 
 interface WaitingWorker {
+  /** `activating`/`activated` once some tab asked it to take over. */
+  state?: string
   postMessage: (message: { type: string }) => void
 }
 
@@ -46,7 +48,10 @@ interface RegisterOptions {
 // ---- update store (read by the <UpdatePrompt /> toast) ----
 
 let waitingWorker: WaitingWorker | null = null
+let currentRegistration: Registration | null = null
 let updateRequested = false
+/** The controller changed after the update was announced: another tab already activated it, this page still runs the old code. */
+let controllerChanged = false
 let reloading = false
 let reloadPage: () => void = () => window.location.reload()
 const listeners = new Set<() => void>()
@@ -63,7 +68,24 @@ export function isUpdateReady(): boolean {
 function markUpdateReady(worker: WaitingWorker) {
   if (waitingWorker === worker) return
   waitingWorker = worker
+  controllerChanged = false
   listeners.forEach((listener) => listener())
+}
+
+/** Another tab already took the waiting worker over: there is nothing left to activate, only this page to reload. */
+function activatedElsewhere(worker: WaitingWorker): boolean {
+  return (
+    controllerChanged ||
+    worker.state === 'activating' ||
+    worker.state === 'activated' ||
+    currentRegistration?.waiting === null
+  )
+}
+
+function reloadThisPage() {
+  if (reloading) return
+  reloading = true
+  reloadPage()
 }
 
 /** Activates the waiting worker; the page reloads once, when the new worker takes control. */
@@ -71,14 +93,18 @@ export function applyUpdate({ reload }: { reload?: () => void } = {}) {
   if (!waitingWorker) return
   if (reload) reloadPage = reload
   updateRequested = true
+  // No second controllerchange will come for a worker that is already active: reload onto it right away.
+  if (activatedElsewhere(waitingWorker)) return reloadThisPage()
   waitingWorker.postMessage({ type: 'SKIP_WAITING' })
 }
 
 function onControllerChange() {
   // The first install also claims the page; only a user-accepted update reloads it.
-  if (!updateRequested || reloading) return
-  reloading = true
-  reloadPage()
+  if (!updateRequested) {
+    controllerChanged = true
+    return
+  }
+  reloadThisPage()
 }
 
 function watchRegistration(registration: Registration, container: WorkerContainer) {
@@ -101,11 +127,15 @@ export function registerServiceWorker({
 }: RegisterOptions = {}) {
   if (!enabled || !container) return
   if (reload) reloadPage = reload
+  updateRequested = false
+  reloading = false
+  controllerChanged = false
   container.addEventListener('controllerchange', onControllerChange)
   whenLoaded(() => {
     container
       .register(SW_URL, { scope: '/' })
       .then((registration) => {
+        currentRegistration = registration
         watchRegistration(registration, container)
         // An installed app can stay open for days: look for a new version whenever it comes back to the foreground.
         document.addEventListener('visibilitychange', () => {

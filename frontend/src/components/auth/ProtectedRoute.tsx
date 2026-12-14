@@ -1,7 +1,8 @@
 import { useEffect } from 'react'
-import { Navigate } from 'react-router-dom'
+import { Navigate, useLocation } from 'react-router-dom'
 import { useAuth } from '@/context/AuthContext'
 import { AUTH_RETURN_URL_KEY } from '@/api/client'
+import { STUDENT_TOKEN_KEY } from '@/api/studentClient'
 
 interface ProtectedRouteProps {
   children: React.ReactNode
@@ -19,6 +20,7 @@ function RememberReturn({ to }: { to: string }) {
 
 export function ProtectedRoute({ children, requiredRole, returnTo }: ProtectedRouteProps) {
   const { isAuthenticated, isLoading, mustChangePassword, user } = useAuth()
+  const { pathname } = useLocation()
 
   // While checking token on mount, show nothing (avoids flash)
   if (isLoading) {
@@ -30,6 +32,11 @@ export function ProtectedRoute({ children, requiredRole, returnTo }: ProtectedRo
         </div>
       </div>
     )
+  }
+
+  // The installed app always opens "/": without a staff session, a student's own session leads to their portal.
+  if (!isAuthenticated && pathname === '/' && localStorage.getItem(STUDENT_TOKEN_KEY)) {
+    return <Navigate to="/estudiante" replace />
   }
 
   if (!isAuthenticated) {
