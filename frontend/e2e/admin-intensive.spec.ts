@@ -414,9 +414,9 @@ test('the sheet and the tickets fit a phone without horizontal scroll', async ({
 
 // ── qa-feedback-dec14 S1 · the «Solicitudes» list scrolls inside its container ───────────────────
 
-test('the Solicitudes list scrolls inside its container: header, tabs and filters stay put', async ({ page }, testInfo) => {
+for (const size of [{ width: 1440, height: 900 }, { width: 1280, height: 720 }]) test(`the Solicitudes list scrolls inside its container at ${size.width}x${size.height}: header, tabs and filters stay put`, async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'desktop-chromium', 'Desktop layout')
-  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.setViewportSize(size)
   await mockAdmin(page, { extraTickets: 24 })
   await page.goto('/intensive-courses')
   await page.getByRole('tab', { name: 'Solicitudes' }).click()
@@ -424,12 +424,12 @@ test('the Solicitudes list scrolls inside its container: header, tabs and filter
   const region = page.getByRole('region', { name: 'Solicitudes de cursos intensivos' })
   await expect(region.getByRole('row')).toHaveCount(26)
   const box = (await region.boundingBox())!
-  expect(box.y + box.height).toBeLessThanOrEqual(900)
+  expect(box.y + box.height).toBeLessThanOrEqual(size.height)
   expect(await region.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true)
   expect(await page.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight + 1)).toBe(true)
   const filters = (await page.getByRole('search').boundingBox())!
 
-  await shot(page, 'tickets-scroll-top')
+  await shot(page, `tickets-scroll-top-${size.height}`)
   await region.hover()
   await page.mouse.wheel(0, 800)
   await expect.poll(() => region.evaluate((el) => el.scrollTop)).toBeGreaterThan(300)
@@ -438,8 +438,8 @@ test('the Solicitudes list scrolls inside its container: header, tabs and filter
   const head = region.getByRole('columnheader', { name: 'Estudiante' })
   expect((await head.boundingBox())!.y).toBeLessThanOrEqual(box.y + 2)
   await expect(page.getByRole('button', { name: 'Siguiente' })).toBeInViewport()
-  await shot(page, 'tickets-scroll-bottom')
-  await shot(page, 'tickets-scroll-bottom', true)
+  await shot(page, `tickets-scroll-bottom-${size.height}`)
+  await shot(page, `tickets-scroll-bottom-${size.height}`, true)
 
   // keyboard: the region takes focus and a row reached with Tab scrolls into view
   await region.focus()

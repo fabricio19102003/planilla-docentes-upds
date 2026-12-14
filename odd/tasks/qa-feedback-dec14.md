@@ -103,3 +103,4 @@ Branch `feat/qa-feedback-dec14` from master 9567db7 (production). Delivery: work
   «También realizada».
 - L3 (decision): «ok voy a elegir la bandeja de revision» → implement design/student-documents-review/01-bandeja-de-revision.html (02 is the alternative).
 - L4 (user, verbatim): "ok perfecto, una vez que termines si todo sale verde le metes a las prs, merge y deploy" — authorized chained PRs, merge and deploy once all checks are green.
+- L5 (verify, local QA data): S3-S9 met against the real backend; S1 phone scroll trap (overscroll-contain at every width), S1 page scroll at 1280x720, S6 payment tally counting anulada tickets. Fixed with RED tests (check-qa-feedback-staff S1/S6, e2e at 1280x720 and phone wheel), plus a receipt QR pin test for S8.

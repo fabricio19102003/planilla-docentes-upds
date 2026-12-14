@@ -422,3 +422,19 @@ def test_the_ticket_detail_keeps_its_shape_and_the_item_assignment_still_answers
     assert "unassigned_items" not in detail and detail["group_change"] is None
     assert "unassigned_items" not in assigned
     assert [i["group"]["code"] for i in assigned["items"]] == ["M-01"]
+
+
+def test_the_receipt_qr_still_verifies_after_the_change_and_shows_the_new_group(client, db_session, world):
+    from app.models.student_portal import ReenrollmentRequest
+    from app.services import reenrollment_verification
+
+    request_id = _send(client, world)
+    _complete(client, request_id)
+    db_session.expire_all()
+    token = reenrollment_verification.token_for(db_session.get(ReenrollmentRequest, request_id))
+
+    assert _change(client, request_id, world["groups"]["free"]).status_code == 200
+
+    verified = client.get(f"/api/public/reenrollment-receipts/{token}")
+    assert verified.status_code == 200, verified.text
+    assert verified.json()["main_group"] == {"code": "M-03", "shift": "M"}

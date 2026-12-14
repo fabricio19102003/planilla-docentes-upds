@@ -352,3 +352,21 @@ test('S6 the course sheet keeps every behaviour and anchor it had', () => {
   assert.match(sheet, /classesLabel\(/)
   assert.match(sheet, /useCourseTickets\(/)
 })
+
+test('S1 below lg the tickets region never traps the page scroll', () => {
+  const viewport = read('src/components/reenrollment/TicketsViewport.tsx')
+  assert.doesNotMatch(viewport, /(^|[\s"'])overscroll-contain/, 'overscroll-contain must be lg-scoped')
+  assert.match(viewport, /lg:overscroll-contain/)
+})
+
+test('S6 the payment tally counts only live enrollments', async () => {
+  const { coursePaymentCounts } = await import('../src/lib/intensiveCourses.ts')
+  const rows = [
+    { status: 'pendiente', payment: { status: 'pendiente' } },
+    { status: 'realizada', payment: { status: 'pagado' } },
+    { status: 'anulada', payment: { status: 'pendiente' } },
+    { status: 'pendiente', payment: { status: 'sin_control' } },
+  ]
+  assert.deepEqual(coursePaymentCounts(rows), { pagado: 1, pendiente: 1, sin_control: 1 })
+  assert.match(read('src/components/intensive/CourseSheet.tsx'), /coursePaymentCounts\(rows\)/)
+})
