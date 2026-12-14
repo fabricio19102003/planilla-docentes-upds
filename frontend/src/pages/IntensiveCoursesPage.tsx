@@ -6,6 +6,7 @@ import { CourseDialog, type CourseDialogTarget } from '@/components/intensive/Co
 import { CourseSheet } from '@/components/intensive/CourseSheet'
 import { SettingsCard } from '@/components/intensive/SettingsCard'
 import { TicketsPanel } from '@/components/intensive/TicketsPanel'
+import { VIEWPORT_PAGE, VIEWPORT_TAB } from '@/components/reenrollment/TicketsViewport'
 import { EmptyState } from '@/components/shared/EmptyState'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { TableCard } from '@/components/shared/TableCard'
@@ -21,6 +22,7 @@ import { formatShortDateInBolivia, getTodayInBolivia } from '@/lib/boliviaDates'
 import { minEnrollmentLabel, minEnrollmentNotice, staffCourseStatus, type StaffCourseFilters, type StaffCourseStatus } from '@/lib/intensiveCourses'
 import { priceLabel, seatsLabel } from '@/lib/intensiveCoursesState'
 import { apiErrorMessage } from '@/lib/userCredentials'
+import { cn } from '@/lib/utils'
 
 const ALL = 'all'
 const STATUS_ITEMS = [
@@ -35,14 +37,18 @@ export function IntensiveCoursesPage() {
   const [filters, setFilters] = useState<StaffCourseFilters>({ term_code: '', status: '' })
   const courses = useIntensiveCourses(filters)
   const [dialog, setDialog] = useState<CourseDialogTarget | null>(null)
+  const [tab, setTab] = useState<'courses' | 'tickets'>('courses')
   const [openCourse, setOpenCourse] = useState<number | null>(null)
   const today = getTodayInBolivia()
   const configured = settings.data?.is_configured === true
   const list = courses.data ?? []
 
+  // The «Solicitudes» list scrolls inside its own container while the header, tabs and filters stay in place.
+  const fixedList = tab === 'tickets'
   return (
-    <div className="space-y-5">
+    <div className={cn('space-y-5', fixedList && VIEWPORT_PAGE)}>
       <PageHeader
+        className={cn(fixedList && 'lg:mb-0')}
         title="Cursos intensivos"
         description="Cursos de verano e invierno para recursar o completar materias pendientes. Abrí el curso, los estudiantes se inscriben desde su portal y al cerrar la inscripción el precio queda fijo."
         actions={(
@@ -54,7 +60,7 @@ export function IntensiveCoursesPage() {
       {settings.data && !configured && (
         <Alert variant="warning"><AlertTitle>Configurá los montos de cursos intensivos para poder abrir un curso.</AlertTitle></Alert>
       )}
-      <Tabs defaultValue="courses">
+      <Tabs value={tab} onValueChange={(value) => setTab(value as 'courses' | 'tickets')} className={cn(fixedList && 'lg:min-h-0 lg:flex-1')}>
         <TabsList>
           <TabsTrigger value="courses">Cursos</TabsTrigger>
           <TabsTrigger value="tickets">Solicitudes</TabsTrigger>
@@ -122,7 +128,7 @@ export function IntensiveCoursesPage() {
           </TableCard>
         )}
         </TabsContent>
-        <TabsContent value="tickets" className="pt-4">
+        <TabsContent value="tickets" className={cn('pt-4', VIEWPORT_TAB)}>
           <TicketsPanel />
         </TabsContent>
       </Tabs>

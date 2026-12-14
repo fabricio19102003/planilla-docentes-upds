@@ -127,11 +127,35 @@ export function ticketQueryParams(filters: TicketFilters): Record<string, string
   return params
 }
 
-/** Any filter change goes back to the first page; a new period drops the course, which belongs to another period. */
-export function withTicketFilter(filters: TicketFilters, patch: Partial<TicketFilters>): TicketFilters {
+const ALL_COURSES = 'all'
+
+type CourseOption = { id: number; term_code: string; subject: { code: string } }
+
+function inTerm(course: Pick<CourseOption, 'term_code'>, term: string): boolean {
+  const wanted = term.trim().toUpperCase()
+  return !wanted || course.term_code.toUpperCase().startsWith(wanted)
+}
+
+/** Options of the «Curso» filter: only the courses of the period typed in the «Período» filter. */
+export function ticketCourseItems(courses: CourseOption[] | undefined, term: string): { value: string; label: string }[] {
+  return [
+    { value: ALL_COURSES, label: 'Todos los cursos' },
+    ...(courses ?? []).filter((course) => inTerm(course, term))
+      .map((course) => ({ value: String(course.id), label: `${course.subject.code} · ${course.term_code}` })),
+  ]
+}
+
+/**
+ * Any filter change goes back to the first page; a new period drops the chosen course when it belongs to another period.
+ * Without the course list the course is always dropped, as it cannot be checked.
+ */
+export function withTicketFilter(filters: TicketFilters, patch: Partial<TicketFilters>, courses?: CourseOption[]): TicketFilters {
   const next = { ...filters, ...patch }
   if (!('page' in patch)) next.page = 1
-  if ('term_code' in patch && patch.term_code !== filters.term_code) next.course_id = ''
+  if ('term_code' in patch && patch.term_code !== filters.term_code && next.course_id) {
+    const chosen = courses?.find((course) => String(course.id) === next.course_id)
+    if (!chosen || !inTerm(chosen, next.term_code)) next.course_id = ''
+  }
   return next
 }
 

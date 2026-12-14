@@ -2,7 +2,10 @@ import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis
 
 import { useWindowMetrics } from '@/api/hooks/useReenrollment'
 import { Alert, AlertTitle } from '@/components/ui/alert'
+import { ChevronDown } from 'lucide-react'
+
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { StaffLeaderboard } from '@/components/reenrollment/StaffLeaderboard'
@@ -39,93 +42,104 @@ export function MetricsPanel({ windowId }: { windowId: number }) {
   const payment = paymentChartData(metrics)
   return (
     <Card>
-      <CardHeader>
-        <CardTitle className="text-base">Cómo va la rematrícula de {metrics.term_code}</CardTitle>
-        <CardDescription>{metrics.total} solicitud(es) en el período. Los pagos se miden solo sobre las pendientes.</CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-4">
-        <dl className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-          {metricTiles(metrics).map((tile) => (
-            <div key={tile.key} className="rounded-lg border p-3" title={tile.hint}>
-              <dt className="text-xs text-muted-foreground">{tile.label}</dt>
-              <dd className="mt-1 text-2xl font-semibold tabular-nums text-foreground">{tile.value}</dd>
+      <Collapsible>
+        <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-x-4 gap-y-1 p-4 pb-2">
+          <div className="min-w-0">
+            <CardTitle className="text-base">Cómo va la rematrícula de {metrics.term_code}</CardTitle>
+            <CardDescription>{metrics.total} solicitud(es) en el período. Los pagos se miden solo sobre las pendientes.</CardDescription>
+          </div>
+          <CollapsibleTrigger className="group/metrics inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-sm font-medium text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-info/40">
+            <ChevronDown aria-hidden className="size-4 transition-transform duration-200 motion-reduce:transition-none group-data-[panel-open]/metrics:rotate-180" />
+            Ver gráficos y carga por responsable
+          </CollapsibleTrigger>
+        </CardHeader>
+        <CardContent className="space-y-3 p-4 pt-0">
+          <dl className="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-6">
+            {metricTiles(metrics).map((tile) => (
+              <div key={tile.key} className="rounded-lg border px-3 py-2" title={tile.hint}>
+                <dt className="truncate text-xs text-muted-foreground">{tile.label}</dt>
+                <dd className="text-xl font-semibold tabular-nums leading-tight text-foreground">{tile.value}</dd>
+              </div>
+            ))}
+          </dl>
+        </CardContent>
+        <CollapsiblePanel>
+          <div className="space-y-4 px-4 pb-4 pt-1">
+            <div className="grid gap-3 lg:grid-cols-2">
+              <ChartBox title="Realizadas por día" empty={completed.length === 0}>
+                <ResponsiveContainer width="100%" height={180}>
+                  <BarChart data={completed}>
+                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--border)" />
+                    <XAxis dataKey="day" tick={AXIS_TICK} />
+                    <YAxis allowDecimals={false} tick={AXIS_TICK} width={28} />
+                    <Tooltip {...TOOLTIP_PROPS} formatter={(value) => [Number(value), 'realizadas']} />
+                    <Bar dataKey="count" fill={seriesColor(0)} radius={[4, 4, 0, 0]} />
+                  </BarChart>
+                </ResponsiveContainer>
+              </ChartBox>
+              <ChartBox title="Pendientes por estado de pago" empty={payment.every((d) => d.count === 0)}>
+                <ResponsiveContainer width="100%" height={180}>
+                  <BarChart data={payment}>
+                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--border)" />
+                    <XAxis dataKey="label" tick={AXIS_TICK} />
+                    <YAxis allowDecimals={false} tick={AXIS_TICK} width={28} />
+                    <Tooltip {...TOOLTIP_PROPS} formatter={(value) => [Number(value), 'pendientes']} />
+                    <Bar dataKey="count" radius={[4, 4, 0, 0]}>
+                      {payment.map((entry) => <Cell key={entry.state} fill={entry.fill} />)}
+                    </Bar>
+                  </BarChart>
+                </ResponsiveContainer>
+              </ChartBox>
             </div>
-          ))}
-        </dl>
 
-        <div className="grid gap-3 lg:grid-cols-2">
-          <ChartBox title="Realizadas por día" empty={completed.length === 0}>
-            <ResponsiveContainer width="100%" height={180}>
-              <BarChart data={completed}>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--border)" />
-                <XAxis dataKey="day" tick={AXIS_TICK} />
-                <YAxis allowDecimals={false} tick={AXIS_TICK} width={28} />
-                <Tooltip {...TOOLTIP_PROPS} formatter={(value) => [Number(value), 'realizadas']} />
-                <Bar dataKey="count" fill={seriesColor(0)} radius={[4, 4, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
-          </ChartBox>
-          <ChartBox title="Pendientes por estado de pago" empty={payment.every((d) => d.count === 0)}>
-            <ResponsiveContainer width="100%" height={180}>
-              <BarChart data={payment}>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--border)" />
-                <XAxis dataKey="label" tick={AXIS_TICK} />
-                <YAxis allowDecimals={false} tick={AXIS_TICK} width={28} />
-                <Tooltip {...TOOLTIP_PROPS} formatter={(value) => [Number(value), 'pendientes']} />
-                <Bar dataKey="count" radius={[4, 4, 0, 0]}>
-                  {payment.map((entry) => <Cell key={entry.state} fill={entry.fill} />)}
-                </Bar>
-              </BarChart>
-            </ResponsiveContainer>
-          </ChartBox>
-        </div>
-
-        <div className="grid gap-3 lg:grid-cols-2 lg:grid-rows-[auto_1fr]">
-          <div className="overflow-x-auto rounded-lg border lg:col-start-1 lg:self-start">
-            <Table aria-label="Solicitudes por semestre y estado">
-              <TableHeader>
-                <TableRow className="bg-muted/40 hover:bg-muted/40">
-                  <TableHead className="px-3">Semestre</TableHead>
-                  <TableHead className="px-3 text-right">Pendiente</TableHead>
-                  <TableHead className="px-3 text-right">Observada</TableHead>
-                  <TableHead className="px-3 text-right">Realizada</TableHead>
-                  <TableHead className="px-3 text-right">Anulada</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {metrics.by_semester.length === 0 && <TableRow><TableCell colSpan={5} className="px-3 py-6 text-center text-muted-foreground">Sin solicitudes todavía.</TableCell></TableRow>}
-                {metrics.by_semester.map((row) => (
-                  <TableRow key={row.semester}>
-                    <TableCell className="px-3 py-2 font-medium">Semestre {row.semester}</TableCell>
-                    <TableCell className="px-3 py-2 text-right tabular-nums">{row.pendiente}</TableCell>
-                    <TableCell className="px-3 py-2 text-right tabular-nums">{row.observada}</TableCell>
-                    <TableCell className="px-3 py-2 text-right tabular-nums">{row.realizada}</TableCell>
-                    <TableCell className="px-3 py-2 text-right tabular-nums">{row.anulada}</TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+            <div className="grid gap-3 lg:grid-cols-2 lg:grid-rows-[auto_1fr]">
+              <div className="overflow-x-auto rounded-lg border lg:col-start-1 lg:self-start">
+                <Table aria-label="Solicitudes por semestre y estado">
+                  <TableHeader>
+                    <TableRow className="bg-muted/40 hover:bg-muted/40">
+                      <TableHead className="px-3">Semestre</TableHead>
+                      <TableHead className="px-3 text-right">Pendiente</TableHead>
+                      <TableHead className="px-3 text-right">Observada</TableHead>
+                      <TableHead className="px-3 text-right">Realizada</TableHead>
+                      <TableHead className="px-3 text-right">Anulada</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {metrics.by_semester.length === 0 && <TableRow><TableCell colSpan={5} className="px-3 py-6 text-center text-muted-foreground">Sin solicitudes todavía.</TableCell></TableRow>}
+                    {metrics.by_semester.map((row) => (
+                      <TableRow key={row.semester}>
+                        <TableCell className="px-3 py-2 font-medium">Semestre {row.semester}</TableCell>
+                        <TableCell className="px-3 py-2 text-right tabular-nums">{row.pendiente}</TableCell>
+                        <TableCell className="px-3 py-2 text-right tabular-nums">{row.observada}</TableCell>
+                        <TableCell className="px-3 py-2 text-right tabular-nums">{row.realizada}</TableCell>
+                        <TableCell className="px-3 py-2 text-right tabular-nums">{row.anulada}</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+              <div className="rounded-lg border lg:col-start-1 lg:self-start">
+                <h3 className="border-b px-3 py-2 text-sm font-semibold text-foreground">Carga abierta por responsable</h3>
+                {metrics.open_by_assignee.length === 0
+                  ? <p className="px-3 py-6 text-center text-sm text-muted-foreground">No hay solicitudes abiertas.</p>
+                  : (
+                    <ul className="divide-y text-sm">
+                      {metrics.open_by_assignee.map((row) => (
+                        <li key={row.user_id ?? 'none'} className="flex items-center justify-between gap-3 px-3 py-2">
+                          <span className={row.user_id === null ? 'text-muted-foreground' : 'font-medium text-foreground'}>{row.full_name ?? 'Sin asignar'}</span>
+                          <span className="tabular-nums text-muted-foreground">{row.pendiente} pendiente(s) · {row.observada} observada(s)</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+              </div>
+              <div className="lg:col-start-2 lg:row-span-2 lg:row-start-1">
+                <StaffLeaderboard windowId={windowId} />
+              </div>
+            </div>
           </div>
-          <div className="rounded-lg border lg:col-start-1 lg:self-start">
-            <h3 className="border-b px-3 py-2 text-sm font-semibold text-foreground">Carga abierta por responsable</h3>
-            {metrics.open_by_assignee.length === 0
-              ? <p className="px-3 py-6 text-center text-sm text-muted-foreground">No hay solicitudes abiertas.</p>
-              : (
-                <ul className="divide-y text-sm">
-                  {metrics.open_by_assignee.map((row) => (
-                    <li key={row.user_id ?? 'none'} className="flex items-center justify-between gap-3 px-3 py-2">
-                      <span className={row.user_id === null ? 'text-muted-foreground' : 'font-medium text-foreground'}>{row.full_name ?? 'Sin asignar'}</span>
-                      <span className="tabular-nums text-muted-foreground">{row.pendiente} pendiente(s) · {row.observada} observada(s)</span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-          </div>
-          <div className="lg:col-start-2 lg:row-span-2 lg:row-start-1">
-            <StaffLeaderboard windowId={windowId} />
-          </div>
-        </div>
-      </CardContent>
+        </CollapsiblePanel>
+      </Collapsible>
     </Card>
   )
 }

@@ -1,5 +1,5 @@
 import {
-  BookOpen, CreditCard, Download, FileCheck2, GraduationCap, Globe, History, IdCard, Info, Layers, Phone, Users, Wallet,
+  ArrowRight, ArrowRightLeft, BookOpen, CreditCard, Download, FileCheck2, GraduationCap, Globe, History, IdCard, Info, Layers, Phone, Users, Wallet,
 } from 'lucide-react'
 import { useState } from 'react'
 
@@ -17,7 +17,7 @@ import { Sheet, SheetDescription, SheetFooter, SheetHeader, SheetPanel, SheetPop
 import { Textarea } from '@/components/ui/textarea'
 import { completeBlockReason, documentBadge, formatExpiry, regularizadoBadge } from '@/lib/migrationDocumentsState'
 import {
-  OBSERVATION_REASONS, formatBs, observationReady, formatImportTime, groupCodeShift, lastImportLabel, manualReviewText, paymentBadge, paymentBlockReason, paymentTone, planReviewNotice, requestStatus,
+  OBSERVATION_REASONS, formatBs, observationReady, formatImportTime, groupCodeShift, lastImportLabel, mainGroupChangeOf, manualReviewText, paymentBadge, paymentBlockReason, paymentTone, planReviewNotice, requestStatus,
   type Assignee, type ObservationReason, type SheetTone,
 } from '@/lib/reenrollmentState'
 import { apiErrorMessage } from '@/lib/userCredentials'
@@ -86,7 +86,8 @@ function HistorySection({ requestId }: { requestId: number }) {
       {events.data && (
         <ol className="space-y-4" aria-label="Historial">
           {events.data.map((event, index) => {
-            const { icon: Icon, tone } = EVENT_ICONS[event.kind]
+            const change = mainGroupChangeOf(event)
+            const { icon: Icon, tone } = change ? { icon: ArrowRightLeft, tone: 'bg-primary/14 text-tone-primary-foreground' } : EVENT_ICONS[event.kind]
             return (
               <li key={event.id} className="relative flex gap-3 text-sm">
                 {index < events.data.length - 1 && <span aria-hidden="true" className="absolute left-3 top-7 -bottom-4 w-px bg-border" />}
@@ -94,9 +95,20 @@ function HistorySection({ requestId }: { requestId: number }) {
                   <Icon aria-hidden className="size-3.5" />
                 </span>
                 <div className="min-w-0 flex-1">
-                  <p className="font-medium text-foreground">{eventTitle(event)}</p>
+                  <p className="font-medium text-foreground">{change ? `${event.actor_name} · Cambió el grupo principal` : eventTitle(event)}</p>
                   <p className="text-xs text-muted-foreground">{formatImportTime(event.created_at)}</p>
-                  {event.message && <p className={cn('mt-1 whitespace-pre-wrap rounded-md border px-2.5 py-1.5', event.kind === 'note' ? 'border-info/30 bg-info/8' : 'bg-muted/60')}>{event.message}</p>}
+                  {change && (
+                    <div className="mt-1 space-y-1 rounded-md border border-primary/25 bg-primary/5 px-2.5 py-1.5" data-event="main_group_changed">
+                      <p className="flex items-center gap-1.5 font-semibold text-foreground">
+                        <span>{change.fromCode}</span><ArrowRight aria-hidden className="size-3.5 text-muted-foreground" /><span>{change.toCode}</span>
+                      </p>
+                      {change.reason && <p className="whitespace-pre-wrap"><span className="text-muted-foreground">Motivo: </span>{change.reason}</p>}
+                      {change.unassigned.length > 0 && (
+                        <p><span className="text-muted-foreground">Volvieron a «Por asignar»: </span>{change.unassigned.map((item) => `${item.subject_name} (${item.subject_code})`).join(', ')}</p>
+                      )}
+                    </div>
+                  )}
+                  {!change && event.message && <p className={cn('mt-1 whitespace-pre-wrap rounded-md border px-2.5 py-1.5', event.kind === 'note' ? 'border-info/30 bg-info/8' : 'bg-muted/60')}>{event.message}</p>}
                 </div>
               </li>
             )
@@ -252,7 +264,7 @@ export function RequestSheet({ requestId, onClose, startObserving = false }: {
                 <RecursadoScheduling request={data} />
               </Section>
               <Section title="Grupos del semestre" icon={Users} tone="cyan">
-                <SemesterGroups requestId={data.id} />
+                <SemesterGroups request={data} />
               </Section>
               <Section title="Beca y montos (informativo)" icon={Wallet} tone="primary">
                 <dl className="grid grid-cols-2 gap-x-4 gap-y-2.5 text-sm sm:grid-cols-[auto_1fr_auto_1fr] [&>dt]:text-xs [&>dt]:font-bold [&>dt]:uppercase [&>dt]:tracking-wide [&>dt]:text-muted-foreground [&>dd]:font-semibold [&>dd]:text-foreground">

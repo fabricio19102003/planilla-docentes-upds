@@ -160,7 +160,7 @@ test('S6 the actions, labels and ids the staff relies on stay in the sheet', () 
 test('S7 the sheet has a «Grupos del semestre» section fed by the request groups endpoint', () => {
   assert.match(hooks, /export function useRequestGroups\(/)
   assert.match(hooks, /`\$\{root\}\/requests\/\$\{requestId\}\/groups`/)
-  assert.match(sheet, /<SemesterGroups requestId=\{data\.id\} \/>/)
+  assert.match(sheet, /<SemesterGroups request=\{data\} \/>/)
   assert.match(groupsPanel, /export function SemesterGroups\(/)
   assert.match(sheet, /<Section title="Grupos del semestre" icon=\{Users\} tone="cyan">/)
   assert.ok(groupsPanel.includes('aria-label="Grupos del semestre"'))

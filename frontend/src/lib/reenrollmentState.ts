@@ -435,12 +435,27 @@ export function windowGroupLabel(group: Pick<WindowGroup, 'code' | 'semester' | 
   return `Sem. ${group.semester} · ${group.code} · ${SHIFT_NAMES[group.shift] ?? group.shift}`
 }
 
-/** Options of the «Grupo» filter: every group of the window, after «Todos los grupos». */
-export function groupFilterItems(groups: WindowGroup[] | undefined): { value: string; label: string }[] {
+/** Options of the «Grupo» filter: the groups of the window, after «Todos los grupos». With a semester chosen, only that semester's groups. */
+export function groupFilterItems(groups: WindowGroup[] | undefined, semester = ''): { value: string; label: string }[] {
   return [
     { value: ALL_GROUPS, label: 'Todos los grupos' },
-    ...(groups ?? []).map((group) => ({ value: String(group.id), label: windowGroupLabel(group) })),
+    ...(groups ?? [])
+      .filter((group) => !semester || String(group.semester) === semester)
+      .map((group) => ({ value: String(group.id), label: windowGroupLabel(group) })),
   ]
+}
+
+/**
+ * The filters after a change: back to the first page, and a chosen group that does not belong to the semester now
+ * chosen is cleared (the group list only offers that semester's groups). An unknown group list never clears it.
+ */
+export function withInboxFilter(filters: InboxFilters, patch: Partial<InboxFilters>, groups: WindowGroup[] | undefined): InboxFilters {
+  const next = { ...filters, page: 1, ...patch }
+  if (next.semester && next.group && groups) {
+    const chosen = groups.find((group) => String(group.id) === next.group)
+    if (chosen && String(chosen.semester) !== next.semester) next.group = ''
+  }
+  return next
 }
 
 export function windowState(window: ReenrollmentWindow, today: string): { label: string; variant: BadgeVariant } {
@@ -682,6 +697,93 @@ export function requestGroupsSummary(groups: RequestGroup[]): string {
   const full = groups.filter((group) => capacityView(group).full).length
   const open = groups.filter((group) => { const view = capacityView(group); return !view.full && view.defined }).length
   return `${groups.length} ${groups.length === 1 ? 'grupo' : 'grupos'} · ${open} con cupos libres · ${full} ${full === 1 ? 'lleno' : 'llenos'}`
+}
+
+// ── Change of the main group ─────────────────────────────────────────────────
+
+/** Only a request that is not anulada can have its main group changed by Registro. */
+export function canChangeMainGroup(status: RequestStatusValue): boolean {
+  return status !== 'anulada'
+}
+
+/** Whether a group tile of the semester panel can be picked as the new main group, and why not. */
+export function groupPickState(group: RequestGroup, mainGroupId: number | null): { selectable: boolean; reason: string | null } {
+  if (group.id === mainGroupId) return { selectable: false, reason: 'Grupo actual' }
+  const view = capacityView(group)
+  if (view.full) return { selectable: false, reason: 'Lleno' }
+  if (!view.defined) return { selectable: false, reason: 'Sin cupo definido' }
+  return { selectable: true, reason: null }
+}
+
+export const MAIN_GROUP_REASON_MIN = 5
+export const MAIN_GROUP_REASON_MAX = 500
+
+/** What is missing before the change can be reviewed (same wording as the server), or null when it is ready. */
+export function mainGroupChangeProblem({ groupId, currentGroupId, reason }: {
+  groupId: number | null; currentGroupId: number | null; reason: string
+}): string | null {
+  if (groupId === null) return 'Elegí el grupo nuevo'
+  if (groupId === currentGroupId) return 'La solicitud ya está en ese grupo'
+  const text = reason.trim()
+  if (text.length === 0) return 'Escribí el motivo del cambio'
+  if (text.length < MAIN_GROUP_REASON_MIN) return `El motivo debe tener al menos ${MAIN_GROUP_REASON_MIN} caracteres`
+  if (text.length > MAIN_GROUP_REASON_MAX) return `El motivo no puede superar los ${MAIN_GROUP_REASON_MAX} caracteres`
+  return null
+}
+
+/** A subject that went back to «Por asignar» when the main group changed. */
+export interface UnassignedItem { subject_code: string; subject_name: string }
+
+const itemsLabel = (items: UnassignedItem[]) => items.map((item) => `${item.subject_name} (${item.subject_code})`).join(', ')
+
+/**
+ * Body of the confirmation dialog: from → to, the reason, and the subjects with a group that go back to «Por asignar»
+ * if their schedule clashes with the new group (the server decides which ones and lists them afterwards).
+ */
+export function mainGroupChangeSummary({ studentName, status, from, to, reason, items }: {
+  studentName: string
+  status: RequestStatusValue
+  from: Pick<RequestGroup, 'code' | 'shift'>
+  to: Pick<RequestGroup, 'code' | 'shift'>
+  reason: string
+  items: Pick<RequestItem, 'subject_code' | 'subject_name' | 'group'>[]
+}): { title: string; confirmLabel: string; rows: { label: string; value: string }[]; warning: string | null; consequence: string } {
+  const assigned = items.filter((item) => item.group)
+  const warnings = [
+    assigned.length > 0 ? `Si el horario de estas materias choca con el nuevo grupo, vuelven a «Por asignar»: ${itemsLabel(assigned)}.` : null,
+    status === 'realizada' ? 'La solicitud ya está realizada: registrá también el cambio en el sistema académico.' : null,
+  ].filter((warning) => warning !== null)
+  return {
+    title: 'Cambiar el grupo principal',
+    confirmLabel: 'Cambiar grupo',
+    rows: [
+      { label: 'Estudiante', value: studentName },
+      { label: 'Grupo actual', value: groupCodeShift(from) },
+      { label: 'Grupo nuevo', value: groupCodeShift(to) },
+      { label: 'Motivo', value: reason.trim() },
+    ],
+    warning: warnings.length > 0 ? warnings.join(' ') : null,
+    consequence: 'El estudiante verá el aviso y el motivo en su rematrícula; el comprobante y el horario siguen al grupo nuevo.',
+  }
+}
+
+/** One line after the change: the new group and the subjects the server sent back to «Por asignar». */
+export function mainGroupChangeNotice(toCode: string, unassigned: UnassignedItem[]): string {
+  const base = `El grupo principal ahora es ${toCode}.`
+  return unassigned.length > 0 ? `${base} Volvieron a «Por asignar»: ${itemsLabel(unassigned)}.` : base
+}
+
+/** The change a history event records (a note with `details.type` main_group_changed), or null for any other event. */
+export function mainGroupChangeOf(event: Pick<RequestEvent, 'details'>): { fromCode: string; toCode: string; reason: string; unassigned: UnassignedItem[] } | null {
+  const details = event.details
+  if (!details || details.type !== 'main_group_changed') return null
+  const text = (value: unknown) => (typeof value === 'string' ? value : '')
+  return {
+    fromCode: text(details.from_code),
+    toCode: text(details.to_code),
+    reason: text(details.reason),
+    unassigned: Array.isArray(details.unassigned_items) ? (details.unassigned_items as UnassignedItem[]) : [],
+  }
 }
 
 // ── Tones of the staff sheet ─────────────────────────────────────────────────
