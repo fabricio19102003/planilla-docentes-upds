@@ -25,6 +25,7 @@ import {
   type RequestStatusValue,
   type ReenrollmentWindow,
   type TemporaryCredential,
+  type UnassignedItem,
   type WindowGroup,
   type WindowMetrics,
   type UnassignedElective,
@@ -307,5 +308,22 @@ export function useAssignItemGroup() {
     mutationFn: async ({ requestId, itemId, groupId }: { requestId: number; itemId: number; groupId: number | null }) =>
       (await api.put<ReenrollmentRequest>(`${root}/requests/${requestId}/items/${itemId}/group`, { group_id: groupId })).data,
     onSuccess: invalidate,
+  })
+}
+
+/** The ticket after Registro changed its main group, plus the subjects that went back to «Por asignar». */
+export type MainGroupChange = RequestDetail & { unassigned_items: UnassignedItem[] }
+
+/**
+ * Change the main group of a pendiente, observada or realizada request, with the reason the student will read.
+ * Refreshes the ticket, the inbox, the board, the history and the group places, also when the server refuses:
+ * a group that just filled up must show as full.
+ */
+export function useChangeMainGroup() {
+  const invalidate = useInvalidate([...key])
+  return useMutation({
+    mutationFn: async ({ id, groupId, reason }: { id: number; groupId: number; reason: string }) =>
+      (await api.put<MainGroupChange>(`${root}/requests/${id}/main-group`, { group_id: groupId, reason })).data,
+    onSettled: invalidate,
   })
 }

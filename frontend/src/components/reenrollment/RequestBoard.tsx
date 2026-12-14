@@ -17,6 +17,7 @@ import { apiErrorMessage } from '@/lib/userCredentials'
 import { cn } from '@/lib/utils'
 
 import { AssigneeAvatar, PAYMENT_ACCENT } from './TicketParts'
+import { TICKETS_MIN_HEIGHT } from './TicketsViewport'
 
 const columnId = (status: RequestStatusValue) => `column-${status}`
 const statusOfColumn = (id: string): RequestStatusValue | null =>
@@ -37,7 +38,7 @@ function BoardCard({ row, onOpen }: { row: InboxRow; onOpen: (id: number) => voi
   return (
     <article
       className={cn(
-        'group relative overflow-hidden rounded-lg border bg-card shadow-xs/5 transition-[box-shadow,transform,border-color] duration-150',
+        'group relative shrink-0 overflow-hidden rounded-lg border bg-card shadow-xs/5 transition-[box-shadow,transform,border-color] duration-150',
         'hover:-translate-y-px hover:border-foreground/20 hover:shadow-md/8 focus-within:border-info/60 focus-within:ring-2 focus-within:ring-info/24',
         isDragging && 'rotate-1 scale-[1.02] opacity-60 shadow-lg ring-2 ring-info/40',
       )}
@@ -97,7 +98,7 @@ function BoardColumn({ windowId, status, filters, onOpen }: {
     <section
       ref={ref}
       aria-label={`Columna ${badge.label}`}
-      className={cn('flex min-h-48 min-w-0 flex-col gap-2 rounded-xl border bg-muted/30 p-2 transition-colors', isDropTarget && 'border-info bg-info/8 ring-2 ring-info/30')}
+      className={cn('flex min-h-48 min-w-0 flex-col gap-2 rounded-xl border bg-muted/30 p-2 transition-colors lg:min-h-0', isDropTarget && 'border-info bg-info/8 ring-2 ring-info/30')}
     >
       <h3 className="flex items-center justify-between gap-2 px-1 py-0.5 text-sm font-semibold text-foreground">
         <span className="flex items-center gap-2">
@@ -109,14 +110,15 @@ function BoardColumn({ windowId, status, filters, onOpen }: {
       {column.isError && <Alert variant="error" role="alert"><AlertTitle>{apiErrorMessage(column.error, 'No se pudo cargar la columna.')}</AlertTitle></Alert>}
       {column.isPending && <Skeleton className="h-24 w-full rounded-lg" aria-label="Cargando solicitudes" />}
       {column.data && rows.length === 0 && <p className="rounded-lg border border-dashed px-1 py-8 text-center text-xs text-muted-foreground">Sin solicitudes</p>}
-      <div className="flex flex-col gap-2">
+      {/* From lg the cards of a column scroll on their own under the fixed column title; on a phone the page scrolls. */}
+      <div data-slot="board-column-list" className="flex scroll-pt-2 flex-col gap-2 lg:-mr-1 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:overscroll-contain lg:pr-1">
         {rows.map((row) => <BoardCard key={row.id} row={row} onOpen={onOpen} />)}
+        {column.hasNextPage && (
+          <Button size="sm" variant="outline" className="shrink-0" disabled={column.isFetchingNextPage} onClick={() => void column.fetchNextPage()}>
+            {column.isFetchingNextPage ? 'Cargando…' : `Ver más (${total - rows.length})`}
+          </Button>
+        )}
       </div>
-      {column.hasNextPage && (
-        <Button size="sm" variant="outline" disabled={column.isFetchingNextPage} onClick={() => void column.fetchNextPage()}>
-          {column.isFetchingNextPage ? 'Cargando…' : `Ver más (${total - rows.length})`}
-        </Button>
-      )}
     </section>
   )
 }
@@ -168,7 +170,10 @@ export function RequestBoard({ windowId, filters, onOpen }: {
   return (
     <DragDropProvider onDragStart={handleDragStart} onDragEnd={handleDragEnd}>
       <p className="sr-only" role="status" aria-live="polite">{announcement}</p>
-      <div className="grid auto-cols-[minmax(15rem,1fr)] grid-flow-col gap-3 overflow-x-auto pb-2" role="group" aria-label="Tablero de solicitudes">
+      <div
+        className={cn('grid auto-cols-[minmax(15rem,1fr)] grid-flow-col gap-3 overflow-x-auto pb-2', TICKETS_MIN_HEIGHT, 'lg:flex-1 lg:grid-rows-[minmax(0,1fr)]')}
+        role="group" aria-label="Tablero de solicitudes"
+      >
         {BOARD_COLUMNS.map((status) => <BoardColumn key={status} windowId={windowId} status={status} filters={filters} onOpen={onOpen} />)}
       </div>
       <DragOverlay>
