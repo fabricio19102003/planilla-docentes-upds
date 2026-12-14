@@ -14,6 +14,7 @@ from app.models.academic_records import Student
 from app.models.student_portal import (
     REQUEST_STATUSES,
     ReenrollmentRequest,
+    ReenrollmentRequestEvent,
     ReenrollmentRequestItem,
     ReenrollmentWindow,
     StudentAccount,
@@ -307,7 +308,32 @@ def serialize_request(request: Optional[ReenrollmentRequest], db: Optional[Sessi
         "observation_label": OBSERVATION_LABELS.get(request.observation_reason or ""),
         "observation_message": request.observation_message,
         "snapshot": snapshot, "submitted_at": request.submitted_at, "handled_at": request.handled_at,
+        "group_change": group_change_of(db, request) if db is not None else None,
     }
+
+
+def group_change_of(db: Session, request: ReenrollmentRequest) -> Optional[dict[str, Any]]:
+    """The latest main-group change Registro made that still describes the request's group, for the student's notice.
+
+    A change the student left behind (cancelled the request, or chose another group afterwards) is not shown.
+    """
+    events = (
+        db.query(ReenrollmentRequestEvent)
+        .filter(ReenrollmentRequestEvent.request_id == request.id,
+                ReenrollmentRequestEvent.kind.in_((reenrollment_tickets.MAIN_GROUP_EVENT_KIND, "cancelled")))
+        .order_by(ReenrollmentRequestEvent.created_at.desc(), ReenrollmentRequestEvent.id.desc()).all()
+    )
+    for event in events:
+        if event.kind == "cancelled":
+            return None
+        details = event.details or {}
+        if details.get("type") != reenrollment_tickets.MAIN_GROUP_CHANGED:
+            continue
+        if details.get("to_group_id") != request.main_group_id:
+            return None
+        return {"from_code": details.get("from_code"), "to_code": details.get("to_code"),
+                "to_shift": request.main_group.shift, "reason": details.get("reason"), "changed_at": event.created_at}
+    return None
 
 
 def _request_for(db: Session, student_id: int, window: ReenrollmentWindow) -> Optional[ReenrollmentRequest]:
@@ -412,6 +438,16 @@ CHOICE_EMPTY = "Elige al menos una materia regular o recursada"
 # A request holds at most this many subjects: regular + recursado + pendientes (S2).
 MAX_SUBJECTS = 10
 TOO_MANY_SUBJECTS = f"Puedes registrar como máximo {MAX_SUBJECTS} materias por rematrícula. Quita {{n}} para continuar."
+REQUEST_CANCELLED = "La solicitud está anulada"
+GROUP_NOT_FOUND = "Grupo no encontrado"
+GROUP_WRONG_SEMESTER = "El grupo debe ser del semestre de la solicitud"
+GROUP_NOT_ENABLED = "El grupo no está habilitado para la rematrícula"
+GROUP_UNCHANGED = "La solicitud ya está en ese grupo"
+REASON_REQUIRED = "El motivo es obligatorio"
+CHANGE_REASON_LENGTH = (
+    f"El motivo debe tener entre {reenrollment_tickets.CHANGE_REASON_MIN} y "
+    f"{reenrollment_tickets.CHANGE_REASON_MAX} caracteres"
+)
 RECEIPT_NOT_READY = "Podrás descargar tu comprobante cuando Registro realice tu rematrícula."
 
 
@@ -886,3 +922,64 @@ def assign_item_group(db: Session, request: ReenrollmentRequest, item_id: int, g
         details={"subject_code": item.subject_code, "group_id": group.id, "group_code": group.code,
                  "previous_group_id": previous_id})
     return item
+
+
+# ── Registro changes the main group (qa-feedback-dec14 S8) ───────────────────
+
+def change_main_group(db: Session, request: ReenrollmentRequest, actor: User, group_id: int,
+                      reason: Optional[str]) -> tuple[ReenrollmentRequest, list[dict[str, str]]]:
+    """Move a pendiente, observada or realizada request to another ready group of its semester with free places.
+
+    The reason is mandatory and goes to the history and the student's notice. The assigned subjects that clash with
+    the new main group go back to «Por asignar»; they are returned (code and name) so Registro can schedule them again.
+    The receipt and the schedule read ``main_group_id``, so they follow.
+    """
+    if request.status == "anulada":
+        raise HTTPException(status_code=409, detail=REQUEST_CANCELLED)
+    text = (reason or "").strip()
+    if not text:
+        raise HTTPException(status_code=422, detail=REASON_REQUIRED)
+    if not reenrollment_tickets.CHANGE_REASON_MIN <= len(text) <= reenrollment_tickets.CHANGE_REASON_MAX:
+        raise HTTPException(status_code=422, detail=CHANGE_REASON_LENGTH)
+    term_code = request.window.term_code
+    groups = _lock_groups(db, {group_id})
+    group = groups.get(group_id)
+    if group is None:
+        raise HTTPException(status_code=404, detail=GROUP_NOT_FOUND)
+    if group.id == request.main_group_id:
+        raise HTTPException(status_code=422, detail=GROUP_UNCHANGED)
+    if group.academic_period != term_code or group.semester != request.target_semester:
+        raise HTTPException(status_code=422, detail=GROUP_WRONG_SEMESTER)
+    if not group.active or group.id not in ready_group_ids(db, term_code):
+        raise HTTPException(status_code=422, detail=GROUP_NOT_ENABLED)
+    regular = {s["code"] for s in (request.snapshot or {}).get("regular", []) if s.get("code")}
+    main_blocks = [b for blocks in group_blocks(db, term_code, {group.id: regular}).values() for b in blocks]
+    clash = first_clash(main_blocks)
+    if clash is not None:
+        raise HTTPException(status_code=422, detail=clash_message(clash))
+    _ensure_places(db, groups, {group.id}, request.id)
+
+    # Same rule as when the student sends the request: an item whose group clashes with the new main group (or
+    # with the items before it) goes back to Registro.
+    taken = list(main_blocks)
+    unassigned: list[dict[str, str]] = []
+    for item in sorted(request.items, key=lambda i: i.id):
+        if item.group_id is None:
+            continue
+        blocks = [b for bs in group_blocks(db, term_code, {item.group_id: {item.subject_code}}).values() for b in bs]
+        if first_clash(taken + blocks) is not None:
+            item.group_id = None
+            unassigned.append({"subject_code": item.subject_code, "subject_name": item.subject_name})
+        else:
+            taken += blocks
+    previous = request.main_group
+    request.main_group_id = group.id
+    db.flush()
+    db.refresh(request)
+    reenrollment_tickets.record_event(
+        db, request, reenrollment_tickets.MAIN_GROUP_EVENT_KIND, actor=actor,
+        message=f"Cambió el grupo principal de {previous.code} a {group.code}: {text}",
+        details={"type": reenrollment_tickets.MAIN_GROUP_CHANGED, "from_group_id": previous.id,
+                 "from_code": previous.code, "to_group_id": group.id, "to_code": group.code, "reason": text,
+                 "unassigned_items": unassigned})
+    return request, unassigned

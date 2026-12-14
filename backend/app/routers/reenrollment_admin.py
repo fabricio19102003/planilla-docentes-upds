@@ -66,6 +66,11 @@ class ItemGroupChange(BaseModel):
     group_id: Optional[int] = None  # none removes the group
 
 
+class MainGroupChange(BaseModel):
+    group_id: int
+    reason: str = ""  # validated by the service, so every refusal is a plain-text 422
+
+
 class NoteCreate(BaseModel):
     message: str = Field(..., max_length=reenrollment_tickets.NOTE_MAX_LENGTH * 2)
 
@@ -274,14 +279,32 @@ def request_receipt(request_id: int, request: Request, db: Session = Depends(get
     })
 
 
-@router.get("/requests/{request_id}")
-def get_request(request_id: int, db: Session = Depends(get_db), _admin: User = Depends(require_admin)):
-    found = reenrollment.get_request(db, request_id)
+def _ticket_detail(db: Session, found):
     detail = records_queries.student_detail(db, found.student)
     migration = migration_documents.status(db, found.student, reenrollment.bolivia_today())
     payment = reenrollment_payments.status_for_students(db, found.window, [found.student])[found.student_id]
     return {**reenrollment.serialize_request(found, db), **detail, "migration": migration, "payment": payment,
             "assignee": reenrollment_tickets.assignee_payload(found)}
+
+
+@router.get("/requests/{request_id}")
+def get_request(request_id: int, db: Session = Depends(get_db), _admin: User = Depends(require_admin)):
+    return _ticket_detail(db, reenrollment.get_request(db, request_id))
+
+
+@router.put("/requests/{request_id}/main-group")
+def change_main_group(request_id: int, payload: MainGroupChange, request: Request, db: Session = Depends(get_db),
+                      admin: User = Depends(require_admin)):
+    """Registro moves the request to another ready group of its semester with free places, with a reason."""
+    found = reenrollment.get_request(db, request_id)
+    previous_code = found.main_group.code
+    found, unassigned = reenrollment.change_main_group(db, found, admin, payload.group_id, payload.reason)
+    _log(db, request, admin, "change_reenrollment_main_group",
+         f"Cambió el grupo principal de una solicitud de rematrícula de {previous_code} a {found.main_group.code}",
+         {"request_id": found.id, "student_id": found.student_id, "from_group_code": previous_code,
+          "to_group_id": found.main_group_id, "unassigned_items": len(unassigned)})
+    db.commit()
+    return {**_ticket_detail(db, found), "unassigned_items": unassigned}
 
 
 @router.put("/requests/{request_id}/assignee")

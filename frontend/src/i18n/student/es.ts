@@ -206,9 +206,6 @@ export const es = {
   "pay.lastImport": "Último reporte importado el {date}",
   "pay.noImport": "Todavía no se importó ningún reporte de pagos",
 
-  // blocked
-  "blocked.requires": "Requiere aprobar {list}",
-
   // item
   "item.unassigned": "Por asignar",
   "item.scheduleTbd": "Horario por asignar",
@@ -560,6 +557,18 @@ export const es = {
 
   // blocked
   "blocked.label": "Materias bloqueadas por correlatividades",
+  "blocked.why.one": "No puedes cursarla todavía porque aún no aprobaste su requisito.",
+  "blocked.why.many": "No puedes cursarla todavía porque aún no aprobaste sus requisitos.",
+  "blocked.prereq.one": "Requisito que te falta",
+  "blocked.prereq.many": "Requisitos que te faltan",
+  "blocked.next": "Aprueba {list} para poder llevarla.",
+  "blocked.and": "y",
+  "blocked.state.recursado": "Por recursar",
+  "blocked.state.pendiente": "Pendiente",
+  "blocked.state.missing": "Sin aprobar",
+  "blocked.intensive.summer": "Hay un curso de verano para {subject}",
+  "blocked.intensive.winter": "Hay un curso de invierno para {subject}",
+  "blocked.intensive.other": "Hay un curso intensivo para {subject}",
 
   // tracker
   "tracker.label": "Pasos para tu rematrícula",
@@ -760,7 +769,7 @@ export const es = {
   "courses.lead": "Puedes inscribirte a los cursos de verano e invierno vigentes de las materias que reprobaste o tienes pendientes. Cuando Registro cierra la inscripción se fija el precio final y pagas en pagos.upds.edu.bo.",
   "courses.loadError": "No se pudieron cargar los cursos de verano e invierno.",
   "courses.loading": "Cargando cursos",
-  "courses.enrolledOk": "Quedaste inscrito en el curso.",
+  "courses.requestSent": "Enviaste tu solicitud de inscripción. Registro la revisará y te avisaremos cuando la confirme.",
   "courses.cancelled": "Cancelaste tu inscripción.",
   "courses.changeError": "No se pudo actualizar tu inscripción.",
   "courses.mine": "Mis inscripciones",
@@ -776,9 +785,10 @@ export const es = {
   "courses.confirm.term": "Período",
   "courses.confirm.dates": "Clases",
   "courses.confirm.price": "Precio",
-  "courses.enrollTitle": "Inscribirme al curso",
+  "courses.enrollTitle": "Solicitar inscripción",
+  "courses.enrollConfirm": "Enviar solicitud",
   "courses.enroll": "Inscribirme",
-  "courses.enrollConsequence": "El precio es provisorio: baja si se inscriben más estudiantes y queda fijo cuando Registro cierra la inscripción. Pagas después de ese cierre, en pagos.upds.edu.bo.",
+  "courses.enrollConsequence": "Registro revisará tu solicitud y te avisaremos cuando la confirme: hasta entonces queda «En revisión». El precio es provisorio: baja si se inscriben más estudiantes y queda fijo cuando Registro cierra la inscripción. Pagas después de ese cierre, en pagos.upds.edu.bo.",
   "courses.cancelTitle": "Cancelar inscripción",
   "courses.cancelConsequence": "Dejas tu cupo. Mientras la inscripción siga abierta puedes volver a inscribirte si hay lugar.",
 
@@ -834,13 +844,13 @@ export const es = {
   "ci.reason.otro": "Otro motivo",
   "ci.cancelled.default": "Curso cancelado por no alcanzar el mínimo",
   "ci.cancelled.reason": "Motivo: {reason}",
-  "ci.hint.pendiente": "Registro todavía no completó tu inscripción. La completa cuando el curso cierra y tu pago figura en el reporte.",
+  "ci.hint.pendiente": "Registro está revisando tu solicitud y todavía no confirmó tu inscripción. La completa cuando el curso cierra y tu pago figura en el reporte.",
   "ci.hint.realizada": "Registro completó tu inscripción. Tus clases aparecen en «Mi horario».",
   "ci.hint.observada": "Registro encontró algo que resolver antes de completar tu inscripción.",
   "ci.hint.anulada": "Tu inscripción está anulada y ya no ocupa un cupo.",
   "ci.cancelNote.closed": "Ya no puedes cancelar: la inscripción de este curso cerró.",
   "ci.ticket.label": "Tu inscripción a {subject}",
-  "ci.ticket.enrolledOn": "Inscripción del {date}",
+  "ci.ticket.enrolledOn": "Solicitud enviada el {date}",
   "ci.ticket.observation": "Observación de Registro",
   "ci.step.region": "Estado de tu inscripción",
   "ci.pay.label": "Pago del curso",
@@ -864,6 +874,15 @@ export const es = {
   // dlg
   "dlg.review": "Revisa el resumen antes de continuar.",
   "dlg.cancel": "Cancelar",
+  "dlg.summary": "Resumen",
+  "dlg.next": "Qué pasará",
+
+  // groupChange
+  "groupChange.region": "Cambio de grupo hecho por Registro",
+  "groupChange.title": "Registro te cambió al grupo {group} · {shift}",
+  "groupChange.from": "Antes estabas en el grupo {group}.",
+  "groupChange.reason": "Motivo",
+  "groupChange.date": "Fecha del cambio",
 
   // reenrollment-payment-plans
   "choice.atLeastOne": "Elige al menos una materia para tu semestre.",

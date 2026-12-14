@@ -78,6 +78,48 @@ export function classesLabel(course: Pick<StaffCourse, 'classes_start_on' | 'cla
   return `${formatShortDateInBolivia(course.classes_start_on)} al ${formatShortDateInBolivia(course.classes_end_on)}`
 }
 
+/** Block of the week grid: where it sits (percent of the grid height) and how it reads. */
+export interface GridBlock {
+  id: number
+  dayIndex: number
+  top: number
+  height: number
+  label: string
+  room: string | null
+}
+
+export interface WeekGridModel {
+  days: { value: string; label: string; short: string }[]
+  startHour: number
+  endHour: number
+  /** One entry per visible hour row. */
+  hours: number[]
+  blocks: GridBlock[]
+}
+
+/** Mini week (Lunes a Sábado) of the course: the visible hours wrap the earliest and the latest block. */
+export function weekGrid(blocks: Pick<CourseBlock, 'id' | 'weekday' | 'start_time' | 'end_time' | 'classroom'>[]): WeekGridModel {
+  const placed = sortBlocks(blocks).filter((block) => weekday(block.weekday))
+  if (placed.length === 0) return { days: WEEKDAYS, startHour: 0, endHour: 0, hours: [], blocks: [] }
+  const startHour = Math.floor(Math.min(...placed.map((block) => minutes(block.start_time))) / 60)
+  const endHour = Math.ceil(Math.max(...placed.map((block) => minutes(block.end_time))) / 60)
+  const span = (endHour - startHour) * 60
+  return {
+    days: WEEKDAYS,
+    startHour,
+    endHour,
+    hours: Array.from({ length: endHour - startHour }, (_, index) => startHour + index),
+    blocks: placed.map((block) => ({
+      id: block.id,
+      dayIndex: WEEKDAYS.findIndex((day) => day.value === String(block.weekday)),
+      top: ((minutes(block.start_time) - startHour * 60) / span) * 100,
+      height: ((minutes(block.end_time) - minutes(block.start_time)) / span) * 100,
+      label: `${weekday(block.weekday)?.short ?? ''} ${block.start_time}–${block.end_time}`,
+      room: block.classroom?.code ?? null,
+    })),
+  }
+}
+
 export interface BlockForm {
   /** Stable React key of the row; never sent to the server. */
   key: string
@@ -241,6 +283,25 @@ export function minEnrollmentNotice(course: Pick<StaffCourse, 'status' | 'below_
   return course.status === 'open' && course.below_minimum ? 'Aún no alcanza el mínimo' : null
 }
 
+/** «verano» or «invierno» from the period code (VER/2027, INV/2026); null for any other code. */
+export function courseSeason(termCode: string): 'verano' | 'invierno' | null {
+  const kind = termCode.split('/')[0]
+  return kind === 'VER' ? 'verano' : kind === 'INV' ? 'invierno' : null
+}
+
+/** How far the enrollment is: against the minimum that makes the course run and against the capacity. */
+export function enrollmentProgress(course: Pick<StaffCourse, 'enrolled' | 'min_enrolled' | 'capacity'>) {
+  const { enrolled, min_enrolled: min, capacity } = course
+  return {
+    enrolled,
+    min,
+    capacity,
+    minPercent: min <= 0 ? 100 : Math.min(100, Math.round((enrolled / min) * 100)),
+    capacityPercent: capacity <= 0 ? 0 : Math.min(100, Math.round((enrolled / capacity) * 100)),
+    reached: enrolled >= min,
+  }
+}
+
 export type CloseDecision = 'confirm' | 'cancel'
 
 export const CLOSE_DECISIONS: { value: CloseDecision; label: string }[] = [
@@ -260,4 +321,15 @@ export function closeReady(course: Pick<StaffCourse, 'below_minimum'>, decision:
 /** Body of the close request: the decision only travels when the course is below its minimum. */
 export function closeBody(course: Pick<StaffCourse, 'below_minimum'>, decision: CloseDecision | ''): { decision?: CloseDecision } {
   return closeNeedsDecision(course) && decision !== '' ? { decision } : {}
+}
+
+/** Payment tally of a course's tickets; a cancelled (anulada) enrollment owes nothing, so it is left out. */
+export function coursePaymentCounts(rows: { status: string; payment: { status: string } }[]): { pagado: number; pendiente: number; sin_control: number } {
+  const counts = { pagado: 0, pendiente: 0, sin_control: 0 }
+  for (const row of rows) {
+    if (row.status === 'anulada') continue
+    const status = row.payment.status
+    if (status === 'pagado' || status === 'pendiente' || status === 'sin_control') counts[status] += 1
+  }
+  return counts
 }

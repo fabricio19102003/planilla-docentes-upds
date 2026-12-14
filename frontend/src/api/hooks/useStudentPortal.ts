@@ -158,10 +158,12 @@ export function useStudentSchedule() {
   })
 }
 
-export function useStudentIntensiveCourses() {
+/** `enabled` false skips the request (the re-enrollment page reads the courses only when a subject is blocked). */
+export function useStudentIntensiveCourses(enabled = true) {
   return useQuery({
     queryKey: [...key, 'intensive-courses'],
     queryFn: async () => (await studentApi.get<StudentIntensiveView>('/intensive-courses')).data,
+    enabled,
   })
 }
 

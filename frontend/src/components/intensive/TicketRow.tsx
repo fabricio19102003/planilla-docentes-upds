@@ -21,13 +21,13 @@ export function TicketPaymentCell({ payment }: { payment: Ticket['payment'] }) {
   )
 }
 
-/** One enrolled student of a course: who, status, payment and assignee. Opens the ticket sheet. */
-export function TicketRow({ ticket, onOpen }: { ticket: Ticket; onOpen: (ticketId: number) => void }) {
+/** One enrolled student of a course: who, status, payment and assignee. Opens the ticket sheet; rows enter one after another. */
+export function TicketRow({ ticket, onOpen, index = 0 }: { ticket: Ticket; onOpen: (ticketId: number) => void; index?: number }) {
   return (
-    <li>
+    <li className="animate-fade-in-up" style={{ animationDuration: '0.3s', animationDelay: `${Math.min(index, 8) * 40}ms` }}>
       <button
         type="button" onClick={() => onOpen(ticket.id)} aria-label={`Abrir solicitud de ${ticket.student.full_name}`}
-        className="flex w-full flex-wrap items-center justify-between gap-x-3 gap-y-2 px-3 py-2.5 text-left text-sm transition-colors hover:bg-muted/50 focus-visible:outline-2 focus-visible:outline-ring"
+        className="flex w-full flex-wrap items-center justify-between gap-x-3 gap-y-2 px-3 py-2.5 text-left text-sm transition-[background-color,transform] hover:bg-muted/50 focus-visible:outline-2 focus-visible:outline-ring active:scale-[0.99] motion-reduce:transition-none motion-reduce:active:scale-100"
       >
         <span className="min-w-0">
           <span className="block font-medium text-foreground">{ticket.student.full_name}</span>

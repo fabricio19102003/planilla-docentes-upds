@@ -6,8 +6,8 @@ import { useIntensiveStaff, useIntensiveTicketList } from '@/api/hooks/useIntens
 import { TicketPaymentCell, TicketStatusBadge } from '@/components/intensive/TicketRow'
 import { TicketSheet } from '@/components/intensive/TicketSheet'
 import { AssigneeAvatar } from '@/components/reenrollment/TicketParts'
+import { STICKY_HEAD, TicketsTable, TicketsViewport } from '@/components/reenrollment/TicketsViewport'
 import { EmptyState } from '@/components/shared/EmptyState'
-import { TableCard } from '@/components/shared/TableCard'
 import { Alert, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -15,12 +15,13 @@ import { Label } from '@/components/ui/label'
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import {
-  TICKET_PAGE_SIZE, emptyTicketFilters, ticketPagination, withTicketFilter,
+  TICKET_PAGE_SIZE, emptyTicketFilters, ticketCourseItems, ticketPagination, withTicketFilter,
   type TicketFilters, type TicketPaymentStatus, type TicketStatus,
 } from '@/lib/intensiveTickets'
 import { assigneeLabel } from '@/lib/reenrollmentBoard'
 import { formatImportTime } from '@/lib/reenrollmentState'
 import { apiErrorMessage } from '@/lib/userCredentials'
+import { cn } from '@/lib/utils'
 
 const ALL = 'all'
 const STATUS_ITEMS = [
@@ -30,6 +31,7 @@ const STATUS_ITEMS = [
   { value: 'realizada', label: 'Realizadas' },
   { value: 'anulada', label: 'Anuladas' },
 ]
+const TABLE_HEADINGS = ['Estudiante', 'Curso', 'Estado', 'Pago', 'Responsable', 'Inscripción']
 const PAYMENT_ITEMS = [
   { value: ALL, label: 'Todos' },
   { value: 'pagado', label: 'Pagado' },
@@ -61,14 +63,9 @@ export function TicketsPanel() {
   const tickets = useIntensiveTicketList(filters)
   const courses = useIntensiveCourses({ term_code: '', status: '' })
   const staff = useIntensiveStaff()
-  const update = (patch: Partial<TicketFilters>) => setFilters((current) => withTicketFilter(current, patch))
-  const term = filters.term_code.trim().toUpperCase()
-
-  const courseItems = [
-    { value: ALL, label: 'Todos los cursos' },
-    ...(courses.data ?? []).filter((course) => !term || course.term_code.toUpperCase().startsWith(term))
-      .map((course) => ({ value: String(course.id), label: `${course.subject.code} · ${course.term_code}` })),
-  ]
+  // The period narrows the course list: a new period clears a course that no longer belongs to it.
+  const update = (patch: Partial<TicketFilters>) => setFilters((current) => withTicketFilter(current, patch, courses.data))
+  const courseItems = ticketCourseItems(courses.data, filters.term_code)
   const assigneeItems = [
     { value: ALL, label: 'Todos' }, { value: 'me', label: 'Mis solicitudes' }, { value: 'none', label: 'Sin asignar' },
     ...(staff.data ?? []).map((member) => ({ value: String(member.id), label: member.full_name })),
@@ -77,7 +74,7 @@ export function TicketsPanel() {
   const pagination = ticketPagination(filters.page, page?.page_size ?? TICKET_PAGE_SIZE, page?.total ?? 0)
 
   return (
-    <div className="space-y-4">
+    <div className="flex flex-col gap-4 lg:min-h-0 lg:flex-1">
       <div className="grid gap-3 rounded-lg border p-4 sm:grid-cols-2 lg:grid-cols-3" role="search">
         <div>
           <Label htmlFor="ticket-filter-term">Período</Label>
@@ -97,8 +94,8 @@ export function TicketsPanel() {
       {page && page.items.length === 0 ? (
         <EmptyState illustration="empty-search" icon={Inbox} title="No hay solicitudes con estos filtros" description="Las inscripciones de los estudiantes a los cursos intensivos aparecen aquí." />
       ) : (
-        <TableCard
-          tableClassName="min-w-[880px]"
+        <TicketsViewport
+          label="Solicitudes de cursos intensivos"
           footer={page && (
             <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
               <span className="text-muted-foreground" role="status">{page.total} solicitud(es) · {pagination.label}</span>
@@ -109,41 +106,38 @@ export function TicketsPanel() {
             </div>
           )}
         >
-          <TableHeader>
-            <TableRow className="bg-muted/40 hover:bg-muted/40">
-              <TableHead className="px-4">Estudiante</TableHead>
-              <TableHead className="px-4">Curso</TableHead>
-              <TableHead className="px-4">Estado</TableHead>
-              <TableHead className="px-4">Pago</TableHead>
-              <TableHead className="px-4">Responsable</TableHead>
-              <TableHead className="px-4">Inscripción</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {!page && !tickets.isError && <TableRow><TableCell colSpan={6} role="status" className="px-4 py-10 text-center text-muted-foreground">Cargando solicitudes…</TableCell></TableRow>}
-            {page?.items.map((ticket) => (
-              <TableRow key={ticket.id} className="cursor-pointer" onClick={() => setOpenTicket(ticket.id)}>
-                <TableCell className="px-4 py-3">
-                  <button type="button" className="text-left font-medium text-foreground underline-offset-4 hover:underline" aria-label={`Abrir solicitud de ${ticket.student.full_name}`}
-                    onClick={(event) => { event.stopPropagation(); setOpenTicket(ticket.id) }}>
-                    {ticket.student.full_name}
-                  </button>
-                  <p className="text-xs text-muted-foreground">{ticket.student.document_number}</p>
-                </TableCell>
-                <TableCell className="px-4 py-3">
-                  {ticket.course.subject.name}
-                  <p className="text-xs text-muted-foreground">{ticket.course.subject.code} · {ticket.course.term_code}</p>
-                </TableCell>
-                <TableCell className="px-4 py-3"><TicketStatusBadge status={ticket.status} /></TableCell>
-                <TableCell className="px-4 py-3"><TicketPaymentCell payment={ticket.payment} /></TableCell>
-                <TableCell className="px-4 py-3">
-                  <span className="inline-flex items-center gap-1.5 text-sm"><AssigneeAvatar assignee={ticket.assignee} />{assigneeLabel(ticket.assignee)}</span>
-                </TableCell>
-                <TableCell className="px-4 py-3 text-muted-foreground">{formatImportTime(ticket.enrolled_at)}</TableCell>
+          <TicketsTable className="min-w-[880px]">
+            <TableHeader>
+              <TableRow className="hover:bg-transparent">
+                {TABLE_HEADINGS.map((heading) => <TableHead key={heading} className={cn('px-4', STICKY_HEAD)}>{heading}</TableHead>)}
               </TableRow>
-            ))}
-          </TableBody>
-        </TableCard>
+            </TableHeader>
+            <TableBody>
+              {!page && !tickets.isError && <TableRow><TableCell colSpan={6} role="status" className="px-4 py-10 text-center text-muted-foreground">Cargando solicitudes…</TableCell></TableRow>}
+              {page?.items.map((ticket) => (
+                <TableRow key={ticket.id} className="cursor-pointer" onClick={() => setOpenTicket(ticket.id)}>
+                  <TableCell className="px-4 py-3">
+                    <button type="button" className="text-left font-medium text-foreground underline-offset-4 hover:underline" aria-label={`Abrir solicitud de ${ticket.student.full_name}`}
+                      onClick={(event) => { event.stopPropagation(); setOpenTicket(ticket.id) }}>
+                      {ticket.student.full_name}
+                    </button>
+                    <p className="text-xs text-muted-foreground">{ticket.student.document_number}</p>
+                  </TableCell>
+                  <TableCell className="px-4 py-3">
+                    {ticket.course.subject.name}
+                    <p className="text-xs text-muted-foreground">{ticket.course.subject.code} · {ticket.course.term_code}</p>
+                  </TableCell>
+                  <TableCell className="px-4 py-3"><TicketStatusBadge status={ticket.status} /></TableCell>
+                  <TableCell className="px-4 py-3"><TicketPaymentCell payment={ticket.payment} /></TableCell>
+                  <TableCell className="px-4 py-3">
+                    <span className="inline-flex items-center gap-1.5 text-sm"><AssigneeAvatar assignee={ticket.assignee} />{assigneeLabel(ticket.assignee)}</span>
+                  </TableCell>
+                  <TableCell className="px-4 py-3 text-muted-foreground">{formatImportTime(ticket.enrolled_at)}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </TicketsTable>
+        </TicketsViewport>
       )}
       <TicketSheet ticketId={openTicket} onClose={() => setOpenTicket(null)} />
     </div>

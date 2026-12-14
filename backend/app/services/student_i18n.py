@@ -100,7 +100,7 @@ _PAIRS: list[tuple[str, str]] = [
     (intensive_courses.NOT_OPEN, "A inscrição no curso intensivo não está aberta"),
     (intensive_courses.CLOSED, "O curso intensivo está encerrado"),
     (intensive_courses.NOT_ELIGIBLE, "{code} não está entre as suas disciplinas a refazer ou pendentes"),
-    (intensive_courses.ALREADY_ENROLLED, "Você já está inscrito neste curso intensivo"),
+    (intensive_courses.ALREADY_ENROLLED, "Você já enviou uma solicitação para este curso."),
     (intensive_courses.NO_SEATS, "O curso intensivo não tem mais vagas"),
     (intensive_courses.NOT_ENROLLED, "Você não está inscrito neste curso intensivo"),
     (intensive_courses.CANCELLED, "O curso intensivo foi cancelado"),

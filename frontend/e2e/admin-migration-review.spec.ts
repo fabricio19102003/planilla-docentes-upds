@@ -1,0 +1,535 @@
+import process from 'node:process'
+
+import { expect, test, type Page } from '@playwright/test'
+
+import { authenticateAdmin } from './support/admin'
+
+// qa-feedback-dec14 S9: the review queue of the documents students upload (design A «Bandeja de revisión»).
+
+test.describe.configure({ timeout: 60_000 })
+// The API sends UTC and the staff read Bolivia time: the page must not drift whatever the machine's zone.
+test.use({ timezoneId: 'America/La_Paz' })
+
+const ROOT = '/api/admin/migration-documents'
+
+/** yyyy-mm-dd in Bolivia, `offset` days from today (what the page calls «hoy»). */
+function day(offset: number): string {
+  const base = new Date(Date.now() + offset * 86_400_000)
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/La_Paz', year: 'numeric', month: '2-digit', day: '2-digit' }).format(base)
+}
+const dmy = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`
+/** Naive UTC like the API sends it («2026-12-14T10:30:00», no offset). */
+const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString().slice(0, 19)
+/** The Bolivia date of that moment. */
+const dayOf = (minutes: number) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/La_Paz', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(Date.now() - minutes * 60_000))
+
+type Status = 'en_revision' | 'aprobado' | 'rechazado'
+interface Doc {
+  id: number; name: string; document: string; nationality: string; semester: number; alternative: string; label: string
+  file: string; type: string; status: Status; waiting: number; expires: string | null; reviewed: string | null; reason: string | null
+  request: string | null; blocked: boolean; payment: string; previous?: { id: number; status: Status; created_at: string; rejection_reason: string | null }[]
+}
+
+const TARDE = 'Tarjeta vecinal fronteriza (visto fronterizo)'
+const MERCOSUR = 'Residencia MERCOSUR (documento MERCOSUR)'
+const makeDocs = (): Doc[] => [
+  { id: 101, name: 'Ana Carolina Ferreira Souza', document: 'FX512093', nationality: 'Brasil', semester: 3, alternative: 'visto_fronterizo', label: TARDE, file: 'tarjeta-ferreira.pdf', type: 'application/pdf', status: 'en_revision', waiting: 3 * 1440 + 30, expires: null, reviewed: null, reason: null, request: null, blocked: true, payment: 'al_dia', previous: [{ id: 90, status: 'rechazado', created_at: '2026-11-20T10:00:00', rejection_reason: 'Foto cortada' }] },
+  { id: 102, name: 'Joao Pedro Almeida Lima', document: 'GH204417', nationality: 'Brasil', semester: 5, alternative: 'documento_mercosur', label: MERCOSUR, file: 'IMG_4421.png', type: 'image/png', status: 'en_revision', waiting: 305, expires: null, reviewed: null, reason: null, request: 'pendiente', blocked: false, payment: 'al_dia' },
+  { id: 103, name: 'Valeria Quispe Mamani', document: 'PE 70451288', nationality: 'Perú', semester: 1, alternative: 'constancia_tramite', label: 'Hoja de entrada a trámite (constancia)', file: 'constancia.png', type: 'image/png', status: 'en_revision', waiting: 40, expires: null, reviewed: null, reason: null, request: 'observada', blocked: false, payment: 'sin_configurar' },
+  { id: 104, name: 'Mateo Gutiérrez Rojas', document: 'CE E-4821937', nationality: 'Colombia', semester: 7, alternative: 'visto_fronterizo', label: TARDE, file: 'carnet.png', type: 'image/png', status: 'en_revision', waiting: 5, expires: null, reviewed: null, reason: null, request: null, blocked: false, payment: 'no_al_dia' },
+  { id: 201, name: 'Sofía Mendoza Paredes', document: 'PE 71230954', nationality: 'Perú', semester: 3, alternative: 'constancia_tramite', label: 'Hoja de entrada a trámite (constancia)', file: 'hoja.png', type: 'image/png', status: 'rechazado', waiting: 6000, expires: null, reviewed: `${day(-4)}T08:48:00`, reason: 'La foto está cortada: no se ve la fecha de emisión.', request: null, blocked: false, payment: 'al_dia' },
+  { id: 301, name: 'Gabriel Souza Machado', document: 'FX200145', nationality: 'Brasil', semester: 6, alternative: 'documento_mercosur', label: MERCOSUR, file: 'mercosur.png', type: 'image/png', status: 'aprobado', waiting: 9000, expires: day(400), reviewed: `${day(-30)}T09:00:00`, reason: null, request: 'pendiente', blocked: false, payment: 'al_dia' },
+  { id: 302, name: 'Isabella Cardoso Pinto', document: 'FV690228', nationality: 'Brasil', semester: 2, alternative: 'visto_fronterizo', label: TARDE, file: 'tarjeta-isabella.png', type: 'image/png', status: 'aprobado', waiting: 9000, expires: day(6), reviewed: `${day(-100)}T09:00:00`, reason: null, request: 'pendiente', blocked: false, payment: 'al_dia' },
+  { id: 303, name: 'Carlos Eduardo Pereira', document: 'FU551730', nationality: 'Brasil', semester: 9, alternative: 'constancia_tramite', label: 'Hoja de entrada a trámite (constancia)', file: 'constancia-carlos.png', type: 'image/png', status: 'aprobado', waiting: 9000, expires: day(-4), reviewed: `${day(-200)}T09:00:00`, reason: null, request: 'pendiente', blocked: true, payment: 'al_dia' },
+]
+
+function effective(doc: Doc): string {
+  if (doc.status !== 'aprobado') return doc.status
+  if (doc.expires && doc.expires < day(0)) return 'vencido'
+  if (doc.expires && doc.expires <= day(30)) return 'por_vencer'
+  return 'aprobado'
+}
+
+const item = (doc: Doc) => ({
+  id: doc.id, status: doc.status, effective_status: effective(doc), alternative: doc.alternative, alternative_label: doc.label, original_name: doc.file,
+  content_type: doc.type, size_bytes: 2_202_009, rejection_reason: doc.reason, expires_on: doc.expires, created_at: minutesAgo(doc.waiting),
+  reviewed_at: doc.reviewed, reviewed_by_name: doc.reviewed ? 'Rosa Registro' : null, waiting_since: minutesAgo(doc.waiting),
+  student: { id: doc.id + 1000, full_name: doc.name, document_number: doc.document, nationality: doc.nationality, career: 'Medicina', semester: doc.semester },
+  reenrollment: { request_status: doc.request, blocked_by_migration: doc.blocked }, payment: { status: doc.payment }, previous_submissions: doc.previous ?? [],
+})
+
+const SCAN = (name: string) => `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="500" viewBox="0 0 800 500"><rect width="800" height="500" fill="#fff"/><rect width="800" height="70" fill="#0066cc"/><text x="30" y="46" font-size="26" fill="#fff" font-family="sans-serif">DOCUMENTO MIGRATORIO</text><text x="30" y="150" font-size="30" font-family="sans-serif">${name}</text></svg>`
+const PDF = '%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 200]>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF'
+
+interface Calls { method: string; path: string; search: URLSearchParams; body: Record<string, unknown> | null }
+interface Options { failFiles?: Set<number>; queueDelayMs?: number; queueError?: boolean; empty?: boolean }
+
+async function mockApi(page: Page, options: Options = {}) {
+  const docs = options.empty ? [] : makeDocs()
+  const calls: Calls[] = []
+  await authenticateAdmin(page)
+  await page.route((url) => url.pathname.startsWith(ROOT), async (route) => {
+    const request = route.request()
+    const url = new URL(request.url())
+    const method = request.method()
+    const body = request.postDataJSON() as Record<string, unknown> | null
+    calls.push({ method, path: url.pathname, search: url.searchParams, body })
+    const json = (data: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(data) })
+    const path = url.pathname.slice(ROOT.length)
+
+    if (path === '/review-queue') {
+      if (options.queueDelayMs) await new Promise((resolve) => setTimeout(resolve, options.queueDelayMs))
+      if (options.queueError) return json({ detail: 'No hay conexión con el servidor' }, 500)
+      const status = url.searchParams.get('status') ?? 'en_revision'
+      const term = (url.searchParams.get('search') ?? '').toLowerCase()
+      const rows = docs
+        .filter((doc) => effective(doc) === status && (!term || doc.name.toLowerCase().includes(term) || doc.document.toLowerCase().includes(term)))
+        .sort((a, b) => b.waiting - a.waiting)
+      const counts = Object.fromEntries(['en_revision', 'rechazado', 'aprobado', 'por_vencer', 'vencido'].map((key) => [key, docs.filter((doc) => effective(doc) === key).length]))
+      return json({ items: rows.map(item), total: rows.length, page: 1, page_size: 50, counts })
+    }
+    const file = /^\/submissions\/(\d+)\/file$/.exec(path)
+    if (file) {
+      const doc = docs.find((candidate) => candidate.id === Number(file[1]))
+      if (!doc || options.failFiles?.has(doc.id)) return json({ detail: 'No se encontró el archivo' }, 404)
+      return doc.type === 'application/pdf'
+        ? route.fulfill({ status: 200, contentType: 'application/pdf', body: PDF })
+        : route.fulfill({ status: 200, contentType: 'image/svg+xml', body: SCAN(doc.name) })
+    }
+    const decision = /^\/submissions\/(\d+)\/(approve|reject)$/.exec(path)
+    if (decision && method === 'POST') {
+      const doc = docs.find((candidate) => candidate.id === Number(decision[1]))
+      if (!doc) return json({ detail: 'No existe' }, 404)
+      if (decision[2] === 'approve') Object.assign(doc, { status: 'aprobado', expires: (body?.expires_on as string | null) ?? null, reviewed: new Date().toISOString().slice(0, 19) })
+      else Object.assign(doc, { status: 'rechazado', reason: body?.reason, reviewed: new Date().toISOString().slice(0, 19) })
+      return json({ id: doc.id, status: doc.status })
+    }
+    if (path === '/types') return json([{ id: 1, name: 'Pasaporte', requires_expiry: true, active: true, position: 1 }])
+    return json({ detail: `Unmocked E2E request: ${method} ${url.pathname}` }, 404)
+  })
+  return calls
+}
+
+/** Optional screenshots for design review: QA_SHOTS_DIR=/tmp/qa-dec14-docs npx playwright test admin-migration-review. */
+async function shot(page: Page, name: string, dark = false) {
+  const dir = process.env.QA_SHOTS_DIR
+  if (!dir) return
+  const device = test.info().project.name.split('-')[0]
+  await page.emulateMedia({ reducedMotion: 'reduce' }) // no colour transitions half way when the theme flips
+  await page.evaluate((on) => document.documentElement.classList.toggle('dark', on), dark)
+  await page.waitForTimeout(300)
+  await page.screenshot({ path: `${dir}/${device}-${name}-${dark ? 'dark' : 'light'}.png` })
+  await page.evaluate(() => document.documentElement.classList.remove('dark'))
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+}
+
+const desktopOnly = (testInfo: { project: { name: string } }) => test.skip(testInfo.project.name !== 'desktop-chromium', 'Desktop layout')
+
+async function open(page: Page, options: Options = {}) {
+  const calls = await mockApi(page, options)
+  await page.goto('/migration-documents')
+  return calls
+}
+
+const rows = (page: Page) => page.locator('[data-row-id]')
+const decision = (page: Page) => page.getByRole('complementary', { name: 'Decisión de revisión' })
+const counter = (page: Page, label: RegExp | string) => page.getByRole('list', { name: 'Filtrar por estado' }).getByRole('button', { name: label })
+
+test('the page opens on «Documentos subidos» with the queue oldest first and the types management in its own tab', async ({ page }, testInfo) => {
+  desktopOnly(testInfo)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await open(page)
+  await expect(page.getByRole('tab', { name: 'Documentos subidos' })).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByRole('tab', { name: 'Tipos de documento' })).toHaveAttribute('aria-selected', 'false')
+
+  await expect(rows(page)).toHaveCount(4)
+  await expect(rows(page).nth(0)).toContainText('Ana Carolina Ferreira Souza')
+  await expect(rows(page).nth(0)).toContainText('Espera 3 días')
+  await expect(rows(page).nth(1)).toContainText('Joao Pedro Almeida Lima')
+  await expect(rows(page).nth(1)).toContainText('hace 5 h')
+  await expect(rows(page).nth(3)).toContainText(/hace \d min/)
+  await expect(page.getByText('Orden: Más antiguos primero')).toBeVisible()
+
+  const counters = page.getByRole('list', { name: 'Filtrar por estado' })
+  await expect(counters.getByRole('button')).toHaveText(['4En revisión', '1Rechazados', '1Aprobados', '1Por vencer', '1Vencidos'])
+  await expect(counter(page, /En revisión/)).toHaveAttribute('aria-pressed', 'true')
+  await shot(page, 'queue')
+  await shot(page, 'queue', true)
+
+  await page.getByRole('tab', { name: 'Tipos de documento' }).click()
+  await expect(page.getByText('Nuevo documento')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Agregar documento' })).toBeVisible()
+  await expect(page.getByLabel('Nombre de Pasaporte')).toHaveValue('Pasaporte')
+  await expect(rows(page)).toHaveCount(0)
+  await page.getByRole('tab', { name: 'Documentos subidos' }).click()
+  await expect(rows(page)).toHaveCount(4)
+})
+
+test('selecting a document shows the viewer, the registered data to compare, the student context and the visible shortcuts', async ({ page }, testInfo) => {
+  desktopOnly(testInfo)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await open(page)
+  // the oldest one is selected by default
+  await expect(rows(page).first()).toHaveAttribute('aria-current', 'true')
+  await expect(page.getByRole('heading', { name: 'Ana Carolina Ferreira Souza', level: 3 })).toBeVisible()
+  await rows(page).nth(1).click()
+  await expect(page.getByRole('img', { name: /Residencia MERCOSUR.*Joao Pedro Almeida Lima/ })).toBeVisible()
+
+  const compare = page.getByRole('region', { name: 'Comparar con el registro' })
+  await expect(compare).toContainText('Joao Pedro Almeida Lima')
+  await expect(compare).toContainText('GH204417')
+  await expect(compare).toContainText('Brasil')
+  await expect(compare).toContainText('Residencia MERCOSUR')
+  await expect(page.getByText(`subido el ${dmy(dayOf(305))}`)).toBeVisible()
+
+  const context = page.getByRole('list', { name: 'Contexto del estudiante' })
+  await expect(context).toContainText('Medicina · 5.º semestre')
+  await expect(context).toContainText('Solicitud pendiente')
+  await expect(context).toContainText('Al día')
+  await rows(page).first().click()
+  await expect(context).toContainText('Rematrícula bloqueada')
+  await expect(page.getByRole('list', { name: 'Contexto del estudiante' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Envíos anteriores' })).toBeVisible()
+  await expect(page.getByText('Foto cortada')).toBeVisible()
+
+  const legend = page.getByRole('note', { name: 'Atajos de teclado' })
+  for (const text of ['siguiente / anterior', 'aprobar', 'rechazar', 'confirmar', 'cancelar', 'zoom', 'girar', 'buscar']) await expect(legend).toContainText(text)
+  await shot(page, 'detail')
+  await shot(page, 'detail', true)
+})
+
+test('approving with an explicit expiry sends the date, advances to the next document and says so in a toast', async ({ page }, testInfo) => {
+  desktopOnly(testInfo)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const calls = await open(page)
+  await expect(page.getByRole('img', { name: /Ana Carolina/ })).toBeVisible().catch(() => undefined) // the first one is a PDF
+  await rows(page).nth(1).click()
+  await expect(page.getByRole('img', { name: /Joao Pedro/ })).toBeVisible()
+  const submit = page.getByRole('button', { name: /^Elige aprobar o rechazar/ })
+  await expect(submit).toBeDisabled()
+
+  await decision(page).getByRole('button', { name: /^Aprobar/ }).first().click()
+  const approve = page.getByRole('button', { name: /^Aprobar y siguiente/ })
+  await expect(approve).toBeDisabled()
+  await expect(page.getByLabel('Fecha de vencimiento del documento')).toBeFocused()
+  await decision(page).getByRole('button', { name: /^6 meses/ }).click()
+  await expect(decision(page).getByRole('button', { name: /^6 meses/ })).toHaveAttribute('aria-pressed', 'true')
+  await expect(approve).toBeEnabled()
+  await expect(page.getByText('No se puede deshacer desde esta pantalla.')).toBeVisible()
+  await shot(page, 'approve')
+  await shot(page, 'approve', true)
+  await approve.click()
+
+  const sent = calls.find((call) => call.path.endsWith('/submissions/102/approve'))
+  expect(sent?.method).toBe('POST')
+  expect(typeof sent?.body?.expires_on).toBe('string')
+  expect(String(sent?.body?.expires_on)).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+  expect(String(sent?.body?.expires_on) > day(170) && String(sent?.body?.expires_on) < day(190)).toBe(true)
+
+  await expect(page.getByText(/Joao Pedro Almeida Lima aprobado, vence \d{2}\/\d{2}\/\d{4}/)).toBeVisible()
+  await expect(page.getByText('Siguiente: Valeria Quispe Mamani.')).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Valeria Quispe Mamani', level: 3 })).toBeVisible()
+  await expect(rows(page)).toHaveCount(3)
+  await expect(rows(page).filter({ hasText: 'Valeria Quispe Mamani' })).toBeFocused()
+  await expect(counter(page, /En revisión/)).toContainText('3')
+  await expect(counter(page, /Aprobados/)).toContainText('2')
+})
+
+test('approving without an expiry is an explicit choice; a past date is refused and the picker offers none', async ({ page }, testInfo) => {
+  desktopOnly(testInfo)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const calls = await open(page)
+  await rows(page).nth(1).click()
+  await expect(page.getByRole('img', { name: /Joao Pedro/ })).toBeVisible()
+  await decision(page).getByRole('button', { name: /^Aprobar/ }).first().click()
+  const date = page.getByLabel('Fecha de vencimiento del documento')
+  await expect(date).toHaveAttribute('min', day(0))
+  const approve = page.getByRole('button', { name: /^Aprobar y siguiente/ })
+
+  await date.fill(day(-1))
+  await expect(page.getByRole('alert').filter({ hasText: `La fecha de vencimiento no puede ser anterior a hoy (${dmy(day(0))}).` })).toBeVisible()
+  await expect(approve).toBeDisabled()
+  await date.fill(day(0))
+  await expect(approve).toBeEnabled()
+
+  await decision(page).getByRole('button', { name: 'Sin vencimiento' }).click()
+  await expect(date).toHaveValue('')
+  await expect(approve).toBeEnabled()
+  await approve.click()
+  await expect(page.getByText('Joao Pedro Almeida Lima aprobado, sin vencimiento')).toBeVisible()
+  expect(calls.find((call) => call.path.endsWith('/submissions/102/approve'))?.body).toEqual({ expires_on: null })
+})
+
+test('rejecting uses an editable template and needs at least 5 characters', async ({ page }, testInfo) => {
+  desktopOnly(testInfo)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const calls = await open(page)
+  await rows(page).nth(1).click()
+  await expect(page.getByRole('img', { name: /Joao Pedro/ })).toBeVisible()
+  await decision(page).getByRole('button', { name: /^Rechazar/ }).first().click()
+  const reject = page.getByRole('button', { name: /^Rechazar y siguiente/ })
+  const reason = page.getByLabel('Mensaje que verá el estudiante')
+  await expect(reason).toBeFocused()
+  await expect(reject).toBeDisabled()
+
+  await reason.fill('abc')
+  await expect(page.getByRole('alert').filter({ hasText: 'El motivo debe tener al menos 5 caracteres.' })).toBeVisible()
+  await expect(reject).toBeDisabled()
+
+  await decision(page).getByRole('button', { name: 'Imagen borrosa' }).click()
+  await expect(reason).toHaveValue('Imagen borrosa, no se leen los datos del documento. Vuelve a tomarla con buena luz y sin reflejos.')
+  await reason.fill('Imagen borrosa: vuelve a subirla con buena luz.')
+  await expect(reject).toBeEnabled()
+  await shot(page, 'reject')
+  await shot(page, 'reject', true)
+  await reject.click()
+
+  expect(calls.find((call) => call.path.endsWith('/submissions/102/reject'))?.body).toEqual({ reason: 'Imagen borrosa: vuelve a subir la con buena luz.'.replace('subir la', 'subirla') })
+  await expect(page.getByText('Joao Pedro Almeida Lima rechazado')).toBeVisible()
+  await expect(page.getByText(/El estudiante verá el motivo y podrá volver a subir\. Siguiente: Valeria Quispe Mamani\./)).toBeVisible()
+  await expect(counter(page, /Rechazados/)).toContainText('2')
+})
+
+test('a preview that fails to load blocks approving but still allows rejecting; retrying brings the document back', async ({ page }, testInfo) => {
+  desktopOnly(testInfo)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const failFiles = new Set([102])
+  await open(page, { failFiles })
+  await rows(page).nth(1).click()
+  await expect(page.getByRole('alert').filter({ hasText: 'No se pudo cargar la vista previa' })).toBeVisible()
+  const approveToggle = decision(page).getByRole('button', { name: /^Aprobar/ }).first()
+  await expect(approveToggle).toBeDisabled()
+  await expect(page.getByText('Aprobar requiere ver el documento. Reintenta la vista previa o rechaza indicando el motivo.')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Alejar (−)' })).toBeDisabled()
+  await shot(page, 'preview-failed')
+  await shot(page, 'preview-failed', true)
+
+  await page.keyboard.press('a')
+  await expect(page.getByRole('button', { name: /^Aprobar y siguiente/ })).toHaveCount(0)
+  await decision(page).getByRole('button', { name: /^Rechazar/ }).first().click()
+  await expect(page.getByLabel('Mensaje que verá el estudiante')).toBeVisible()
+
+  failFiles.delete(102)
+  await page.getByRole('button', { name: 'Reintentar' }).click()
+  await expect(page.getByRole('img', { name: /Joao Pedro/ })).toBeVisible()
+  await expect(approveToggle).toBeEnabled()
+})
+
+test('keyboard: J/K move, A and R open the decision, shortcuts stay quiet while typing, Esc cancels and Ctrl+Enter confirms', async ({ page }, testInfo) => {
+  desktopOnly(testInfo)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const calls = await open(page)
+  const heading = (name: string) => page.getByRole('heading', { name, level: 3 })
+  await expect(heading('Ana Carolina Ferreira Souza')).toBeVisible()
+
+  await rows(page).first().focus()
+  await page.keyboard.press('j')
+  await expect(heading('Joao Pedro Almeida Lima')).toBeVisible()
+  await expect(rows(page).nth(1)).toBeFocused()
+  await page.keyboard.press('j')
+  await expect(heading('Valeria Quispe Mamani')).toBeVisible()
+  await page.keyboard.press('k')
+  await expect(heading('Joao Pedro Almeida Lima')).toBeVisible()
+  await expect(page.getByRole('img', { name: /Joao Pedro/ })).toBeVisible()
+
+  await page.keyboard.press('+')
+  await expect(page.getByRole('button', { name: 'Ajustar a la vista (0)' })).toHaveText('125%')
+  await page.keyboard.press('-')
+  await page.keyboard.press('-')
+  await expect(page.getByRole('button', { name: 'Ajustar a la vista (0)' })).toHaveText('75%')
+  await page.keyboard.press('0')
+  await expect(page.getByRole('button', { name: 'Ajustar a la vista (0)' })).toHaveText('100%')
+  await page.keyboard.press(']')
+  await expect(page.getByRole('img', { name: /Joao Pedro/ })).toHaveCSS('transform', /matrix\(/)
+
+  await page.keyboard.press('r')
+  const reason = page.getByLabel('Mensaje que verá el estudiante')
+  await expect(reason).toBeFocused()
+  await page.keyboard.type('jk ar+-0[]/ listo')
+  await expect(reason).toHaveValue('jk ar+-0[]/ listo')
+  await expect(heading('Joao Pedro Almeida Lima')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(reason).toHaveCount(0)
+  await expect(rows(page).nth(1)).toBeFocused()
+
+  await page.keyboard.press('a')
+  await expect(page.getByLabel('Fecha de vencimiento del documento')).toBeFocused()
+  await decision(page).getByRole('button', { name: 'Sin vencimiento' }).click()
+  await page.keyboard.press('Control+Enter')
+  await expect(page.getByText('Joao Pedro Almeida Lima aprobado, sin vencimiento')).toBeVisible()
+  expect(calls.some((call) => call.path.endsWith('/submissions/102/approve'))).toBe(true)
+
+  await page.keyboard.press('/')
+  const search = page.getByRole('searchbox', { name: 'Buscar por nombre o número de documento' })
+  await expect(search).toBeFocused()
+  await page.keyboard.type('mateo')
+  await expect(rows(page)).toHaveCount(1)
+  await expect(rows(page).first()).toContainText('Mateo Gutiérrez Rojas')
+  await page.keyboard.press('Escape')
+  await expect(search).not.toBeFocused()
+})
+
+test('moving away and straight back to a document still shows it (its first blob URL was revoked)', async ({ page }, testInfo) => {
+  desktopOnly(testInfo)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await open(page)
+  await rows(page).nth(1).click()
+  await expect(page.getByRole('img', { name: /Joao Pedro/ })).toBeVisible()
+  for (let turns = 0; turns < 3; turns += 1) {
+    await page.keyboard.press('j')
+    await page.keyboard.press('k')
+  }
+  await expect(page.getByRole('heading', { name: 'Joao Pedro Almeida Lima', level: 3 })).toBeVisible()
+  await expect(page.getByRole('img', { name: /Joao Pedro/ })).toBeVisible()
+  await expect(page.getByRole('alert').filter({ hasText: 'No se pudo cargar la vista previa' })).toHaveCount(0)
+  expect(await page.getByRole('img', { name: /Joao Pedro/ }).evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0)
+})
+
+test('PDFs show inline from a blob URL that lives while the document is selected and is revoked when it changes', async ({ page }, testInfo) => {
+  desktopOnly(testInfo)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.addInitScript(() => {
+    const created: string[] = []
+    const revoked: string[] = []
+    const create = URL.createObjectURL.bind(URL)
+    const revoke = URL.revokeObjectURL.bind(URL)
+    URL.createObjectURL = (blob: Blob | MediaSource) => { const url = create(blob); created.push(url); return url }
+    URL.revokeObjectURL = (url: string) => { revoked.push(url); revoke(url) }
+    Object.defineProperty(navigator, 'pdfViewerEnabled', { value: true, configurable: true })
+    Object.assign(window, { __blobs: { created, revoked } })
+  })
+  await open(page)
+  const object = page.locator('object[type="application/pdf"]')
+  await expect(object).toHaveAttribute('data', /^blob:/)
+  const first = await object.getAttribute('data')
+  const blobs = () => page.evaluate(() => (window as unknown as { __blobs: { created: string[]; revoked: string[] } }).__blobs)
+  expect((await blobs()).revoked).not.toContain(first)
+
+  await rows(page).nth(1).click()
+  await expect(page.getByRole('img', { name: /Joao Pedro/ })).toBeVisible()
+  await expect(object).toHaveCount(0)
+  expect((await blobs()).revoked).toContain(first)
+  const second = (await blobs()).created.at(-1)
+  await rows(page).nth(2).click()
+  await expect.poll(async () => (await blobs()).revoked).toContain(second)
+})
+
+test('a browser without an inline PDF viewer asks to open the file before approving it', async ({ page }, testInfo) => {
+  desktopOnly(testInfo)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.addInitScript(() => Object.defineProperty(navigator, 'pdfViewerEnabled', { value: false, configurable: true }))
+  await open(page)
+  await expect(page.getByRole('status').filter({ hasText: 'Este navegador no muestra PDF aquí' })).toBeVisible()
+  const approveToggle = decision(page).getByRole('button', { name: /^Aprobar/ }).first()
+  await expect(approveToggle).toBeDisabled()
+  const popup = page.waitForEvent('popup')
+  await page.getByRole('button', { name: 'Abrir en una pestaña nueva' }).first().click()
+  await popup
+  await expect(approveToggle).toBeEnabled()
+})
+
+test('the other statuses: rejected shows the reason, expiring and expired approvals are flagged', async ({ page }, testInfo) => {
+  desktopOnly(testInfo)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await open(page)
+  await counter(page, /Rechazados/).click()
+  await expect(rows(page)).toHaveCount(1)
+  await expect(rows(page).first()).toContainText('Rechazado')
+  await expect(page.getByText('Motivo enviado al estudiante')).toBeVisible()
+  await expect(page.getByText('La foto está cortada: no se ve la fecha de emisión.').first()).toBeVisible()
+  await expect(page.getByRole('button', { name: /^Aprobar/ })).toHaveCount(0)
+
+  await counter(page, /Por vencer/).click()
+  await expect(rows(page).first()).toContainText('Isabella Cardoso Pinto')
+  await expect(rows(page).first()).toContainText('Por vencer')
+  await expect(rows(page).first()).toContainText('Vence en 6 días')
+  await expect(page.getByText('Conviene avisar al estudiante para que suba el documento renovado.')).toBeVisible()
+
+  await counter(page, /Vencidos/).click()
+  await expect(rows(page).first()).toContainText('Carlos Eduardo Pereira')
+  await expect(rows(page).first()).toContainText('Vencido')
+  await expect(rows(page).first()).toContainText('Vencido hace 4 días')
+  await expect(page.getByText(/ya no queda regularizado con este documento/)).toBeVisible()
+  await shot(page, 'expired')
+  await shot(page, 'expired', true)
+
+  await counter(page, /Aprobados/).click()
+  await expect(rows(page).first()).toContainText('Gabriel Souza Machado')
+  await expect(rows(page).first()).toContainText('Aprobado')
+})
+
+test('deciding the last document in review leaves «Bandeja al día»', async ({ page }, testInfo) => {
+  desktopOnly(testInfo)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await open(page)
+  await counter(page, /Rechazados/).click()
+  await counter(page, /En revisión/).click()
+  for (let index = 0; index < 4; index += 1) {
+    await expect(page.getByRole('img').first()).toBeVisible().catch(() => undefined)
+    await decision(page).getByRole('button', { name: /^Rechazar/ }).first().click()
+    await page.getByLabel('Mensaje que verá el estudiante').fill('Documento ilegible, vuelve a subirlo.')
+    await page.getByRole('button', { name: /^Rechazar y siguiente/ }).click()
+    await expect(rows(page)).toHaveCount(3 - index)
+  }
+  await expect(page.getByRole('heading', { name: 'Bandeja al día', level: 3 })).toBeVisible()
+  await expect(page.getByText('Es el último documento en revisión')).toHaveCount(0)
+  await expect(page.getByText('No quedan documentos en revisión. Revisaste 4 en esta sesión.')).toBeVisible()
+  await shot(page, 'empty')
+  await shot(page, 'empty', true)
+})
+
+test('an unreachable server shows a retryable error; a slow one shows the loading skeleton; no uploads at all says so', async ({ page }, testInfo) => {
+  desktopOnly(testInfo)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await open(page, { queueError: true })
+  await expect(page.getByRole('alert').filter({ hasText: 'No se pudieron cargar los documentos subidos.' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Reintentar' })).toBeVisible()
+  await shot(page, 'error')
+  await shot(page, 'error', true)
+
+  const slow = await page.context().newPage()
+  await open(slow, { queueDelayMs: 1500 })
+  await expect(slow.getByRole('status', { name: 'Cargando documentos' })).toBeVisible()
+  await shot(slow, 'loading')
+  await shot(slow, 'loading', true)
+  await expect(rows(slow)).toHaveCount(4)
+
+  const none = await page.context().newPage()
+  await open(none, { empty: true })
+  await expect(none.getByText('Todavía no hay documentos subidos')).toBeVisible()
+  await expect(none.getByText('Los estudiantes extranjeros suben una foto o PDF desde su portal')).toBeVisible()
+})
+
+test('on a phone the queue leads to the detail and back, with the decision reachable and no horizontal scroll', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'mobile-chromium', 'Phone layout')
+  await open(page)
+  await expect(rows(page)).toHaveCount(4)
+  await expect(page.getByRole('region', { name: 'Comparar con el registro' })).toHaveCount(0)
+  await expect(page.getByRole('note', { name: 'Atajos de teclado' })).toBeHidden()
+  await shot(page, 'queue')
+  await shot(page, 'queue', true)
+
+  await expect(page.getByRole('tab', { name: 'Documentos subidos' })).toBeVisible()
+  await rows(page).nth(1).click()
+  await expect(page.getByRole('button', { name: 'Bandeja' })).toBeVisible()
+  await expect(page.getByRole('tab', { name: 'Documentos subidos' }), 'the page header and tabs step aside for the detail').toBeHidden()
+  await expect(rows(page).first()).toBeHidden()
+  await expect(page.getByRole('img', { name: /Joao Pedro/ })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Joao Pedro Almeida Lima', level: 3 })).toBeFocused()
+  await expect(page.getByRole('region', { name: 'Comparar con el registro' })).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
+  await shot(page, 'detail')
+  await shot(page, 'detail', true)
+
+  await page.getByRole('button', { name: /^Aprobar/ }).first().click()
+  await page.getByRole('button', { name: 'Sin vencimiento' }).click()
+  await shot(page, 'approve')
+  await page.getByRole('button', { name: /^Aprobar y siguiente/ }).click()
+  await expect(page.getByText('Joao Pedro Almeida Lima aprobado, sin vencimiento')).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Valeria Quispe Mamani', level: 3 })).toBeFocused()
+
+  await page.getByRole('button', { name: 'Bandeja' }).click()
+  await expect(rows(page)).toHaveCount(3)
+  await expect(page.getByRole('tab', { name: 'Documentos subidos' })).toBeVisible()
+  await expect(page.getByRole('img', { name: /Valeria/ })).toBeHidden()
+})

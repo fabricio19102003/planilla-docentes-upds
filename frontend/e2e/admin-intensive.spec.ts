@@ -5,6 +5,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test'
 import { authenticateAdmin } from './support/admin'
 
 // intensive-tickets S1/S3/S4/S6: weekly blocks in the course dialog, closing below the minimum and the enrollment tickets.
+// qa-feedback-dec14 S1/S6/S7: the «Solicitudes» list scrolls inside its container, dependent filters and the redesigned course sheet.
 
 test.describe.configure({ timeout: 60_000 })
 
@@ -45,11 +46,14 @@ const staff = [{ id: 1, full_name: 'E2E Admin' }, { id: 2, full_name: 'Rosa Regi
 
 interface Calls { method: string; path: string; search: URLSearchParams; body: unknown }
 
-async function mockAdmin(page: Page, { atMinimum = false } = {}) {
+async function mockAdmin(page: Page, { atMinimum = false, extraTickets = 0 } = {}) {
   const calls: Calls[] = []
   const courses = makeCourses()
   if (atMinimum) Object.assign(courses[0], { enrolled: 6, below_minimum: false })
-  const tickets = makeTickets()
+  const tickets = [
+    ...makeTickets(),
+    ...Array.from({ length: extraTickets }, (_, index) => ticketRow(100 + index, 8, `Inscrito de prueba ${index + 1}`, String(2000000 + index), paid)),
+  ]
   const events = new Map<number, unknown[]>()
   const eventsOf = (id: number) => events.get(id) ?? [{ id: 1, kind: 'submitted', actor_user_id: null, actor_name: 'Estudiante', message: null, details: null, created_at: '2027-01-12T14:00:00' }]
   const detail = (id: number) => ({ ...tickets.find((ticket) => ticket.id === id), events: eventsOf(id) })
@@ -86,8 +90,9 @@ async function mockAdmin(page: Page, { atMinimum = false } = {}) {
       const payment = url.searchParams.get('payment')
       const page = Number(url.searchParams.get('page') ?? 1)
       const rows = tickets.filter((ticket) => (!status || ticket.status === status) && (!payment || ticket.payment.status === payment))
-      // two per page so the pagination is reachable with four tickets
-      return json({ items: rows.slice((page - 1) * 2, page * 2), total: rows.length, page, page_size: 2 })
+      // two per page so the pagination is reachable with four tickets; a long list takes the real page size
+      const size = extraTickets > 0 ? 25 : 2
+      return json({ items: rows.slice((page - 1) * size, page * size), total: rows.length, page, page_size: size })
     }
     if (courseMatch && method === 'GET') return json({ ...course, students: [] })
     if (courseMatch && method === 'PUT') return json({ ...course, students: [] })
@@ -135,6 +140,7 @@ async function mockAdmin(page: Page, { atMinimum = false } = {}) {
 async function shot(page: Page, name: string, dark = false) {
   const dir = process.env.QA_SHOTS_DIR
   if (!dir) return
+  await page.waitForTimeout(350) // let sheets and dialogs finish their entrance
   const device = test.info().project.name.split('-')[0]
   await page.evaluate((on) => document.documentElement.classList.toggle('dark', on), dark)
   await page.screenshot({ path: `${dir}/${device}-${name}-${dark ? 'dark' : 'light'}.png` })
@@ -404,4 +410,183 @@ test('the sheet and the tickets fit a phone without horizontal scroll', async ({
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
   expect(overflow).toBeLessThanOrEqual(1)
   await shot(page, 'phone-ticket')
+})
+
+// ── qa-feedback-dec14 S1 · the «Solicitudes» list scrolls inside its container ───────────────────
+
+for (const size of [{ width: 1440, height: 900 }, { width: 1280, height: 720 }]) test(`the Solicitudes list scrolls inside its container at ${size.width}x${size.height}: header, tabs and filters stay put`, async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop-chromium', 'Desktop layout')
+  await page.setViewportSize(size)
+  await mockAdmin(page, { extraTickets: 24 })
+  await page.goto('/intensive-courses')
+  await page.getByRole('tab', { name: 'Solicitudes' }).click()
+
+  const region = page.getByRole('region', { name: 'Solicitudes de cursos intensivos' })
+  await expect(region.getByRole('row')).toHaveCount(26)
+  const box = (await region.boundingBox())!
+  expect(box.y + box.height).toBeLessThanOrEqual(size.height)
+  expect(await region.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true)
+  expect(await page.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight + 1)).toBe(true)
+  const filters = (await page.getByRole('search').boundingBox())!
+
+  await shot(page, `tickets-scroll-top-${size.height}`)
+  await region.hover()
+  await page.mouse.wheel(0, 800)
+  await expect.poll(() => region.evaluate((el) => el.scrollTop)).toBeGreaterThan(300)
+  expect(await page.evaluate(() => window.scrollY)).toBe(0)
+  expect((await page.getByRole('search').boundingBox())!.y).toBe(filters.y)
+  const head = region.getByRole('columnheader', { name: 'Estudiante' })
+  expect((await head.boundingBox())!.y).toBeLessThanOrEqual(box.y + 2)
+  await expect(page.getByRole('button', { name: 'Siguiente' })).toBeInViewport()
+  await shot(page, `tickets-scroll-bottom-${size.height}`)
+  await shot(page, `tickets-scroll-bottom-${size.height}`, true)
+
+  // keyboard: the region takes focus and a row reached with Tab scrolls into view
+  await region.focus()
+  await expect(region).toBeFocused()
+  await expect(region.getByRole('button', { name: 'Abrir solicitud de Inscrito de prueba 21' })).toHaveCount(1)
+  await region.getByRole('button', { name: 'Abrir solicitud de Inscrito de prueba 21' }).focus()
+  await expect(region.getByRole('button', { name: 'Abrir solicitud de Inscrito de prueba 21' })).toBeInViewport()
+  expect(await page.evaluate(() => window.scrollY)).toBe(0)
+})
+
+test('on a phone the Solicitudes list does not trap the scroll', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'mobile-chromium', 'Phone layout')
+  await mockAdmin(page, { extraTickets: 24 })
+  await page.goto('/intensive-courses')
+  await page.getByRole('tab', { name: 'Solicitudes' }).click()
+  const region = page.getByRole('region', { name: 'Solicitudes de cursos intensivos' })
+  await expect(region.getByRole('row')).toHaveCount(26)
+  expect(await region.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1)
+  expect(await page.evaluate(() => document.documentElement.scrollHeight > window.innerHeight)).toBe(true)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1)
+  await shot(page, 'tickets-mobile')
+})
+
+// ── qa-feedback-dec14 S7 · the course options follow the period ─────────────────────────────────
+
+test('the Curso filter lists only the courses of the typed period and keeps a course that still matches', async ({ page }) => {
+  const calls = await mockAdmin(page)
+  await page.goto('/intensive-courses')
+  await page.getByRole('tab', { name: 'Solicitudes' }).click()
+  const course = page.getByRole('combobox', { name: 'Curso' })
+
+  await page.getByLabel('Período').fill('INV')
+  await course.click()
+  await expect(page.getByRole('option')).toHaveText(['Todos los cursos', 'QUI 0200 · INV/2026'])
+  await shot(page, 'filter-course-period')
+  await page.getByRole('option', { name: 'QUI 0200 · INV/2026' }).click()
+  await expect.poll(() => calls.some((call) => call.search.get('course_id') === '8' && call.search.get('term_code') === 'INV')).toBe(true)
+
+  // still the same period: the course stays chosen
+  await page.getByLabel('Período').fill('INV/2026')
+  await expect(course).toContainText('QUI 0200')
+  await expect.poll(() => calls.some((call) => call.search.get('course_id') === '8' && call.search.get('term_code') === 'INV/2026')).toBe(true)
+
+  // another period: the course goes away and the list holds the courses of that period
+  await page.getByLabel('Período').fill('VER/2027')
+  await expect(course).toContainText('Todos los cursos')
+  await expect.poll(() => calls.some((call) => call.search.get('term_code') === 'VER/2027' && !call.search.has('course_id'))).toBe(true)
+  await course.click()
+  await expect(page.getByRole('option')).toHaveText(['Todos los cursos', 'BIO 0100 · VER/2027'])
+})
+
+// ── qa-feedback-dec14 S6 · the course sheet ─────────────────────────────────────────────────────
+
+test('the course sheet has a season band, stat chips, section cards, a week grid, payments and the close card', async ({ page }) => {
+  await mockAdmin(page)
+  await page.goto('/intensive-courses')
+  await page.getByRole('button', { name: 'Biología' }).click()
+  const sheet = page.getByRole('dialog')
+  const header = sheet.locator('[data-slot="sheet-header"]')
+  await expect(header).toHaveAttribute('data-season', 'verano')
+  await expect(sheet.getByRole('heading', { name: 'Biología', level: 2 })).toBeVisible()
+  await expect(header).toContainText('Verano 2027 (VER/2027)')
+
+  const chips = sheet.getByRole('list', { name: 'Datos clave' })
+  await expect(chips).toContainText('Inscritos')
+  await expect(chips).toContainText('3 / 30 cupos')
+  await expect(chips).toContainText('3 de mínimo 5')
+  await expect(chips).toContainText('Precio por estudiante')
+  await expect(chips).toContainText('1.600 Bs')
+  await expect(chips).toContainText('(estimado)')
+  await expect(chips).toContainText('Docente')
+  await expect(chips).toContainText('Ana Docente')
+  await expect(chips).toContainText('Clases')
+  await expect(chips).toContainText('25/01 al 26/02')
+
+  for (const title of ['Horario', 'Inscripciones (1)', 'Pagos', 'Cierre de inscripción']) {
+    await expect(sheet.getByRole('heading', { name: title, level: 3 })).toBeVisible()
+  }
+  await expect(sheet.getByRole('group', { name: 'Horario semanal' }).or(sheet.locator('figure[aria-label="Horario semanal"]'))).toBeVisible()
+  await expect(sheet.getByTestId('week-grid')).toBeVisible()
+  await expect(sheet.getByRole('list', { name: 'Bloques del horario' })).toContainText('Lun 08:00–10:00 · A-101')
+  await expect(sheet.getByRole('meter', { name: 'Inscritos del curso' })).toHaveAttribute('aria-valuenow', '3')
+  await expect(sheet.getByText('Aún no alcanza el mínimo').first()).toBeVisible()
+  await expect(sheet.getByText('Plantilla de pago')).toBeVisible()
+  await expect(sheet.getByText('VERANO 2027', { exact: true })).toBeVisible()
+  await expect(sheet.getByText('Pago docente')).toBeVisible()
+  await expect(sheet.getByRole('button', { name: 'Editar curso' })).toBeVisible()
+  await expect(sheet.getByRole('button', { name: 'Cerrar inscripción' })).toBeVisible()
+  await shot(page, 'course-sheet-biologia-top')
+  await shot(page, 'course-sheet-biologia-top', true)
+  await sheet.getByRole('heading', { name: 'Horario', level: 3 }).scrollIntoViewIfNeeded()
+  await shot(page, 'course-sheet-biologia-schedule')
+  await shot(page, 'course-sheet-biologia-schedule', true)
+  await sheet.getByRole('heading', { name: 'Cierre de inscripción', level: 3 }).scrollIntoViewIfNeeded()
+  await shot(page, 'course-sheet-biologia-close')
+})
+
+test('a closed winter course reads cool, lists its schedule blocks, tickets and payment counters', async ({ page }) => {
+  await mockAdmin(page)
+  await page.goto('/intensive-courses')
+  await page.getByRole('button', { name: 'Química' }).click()
+  const sheet = page.getByRole('dialog')
+  await expect(sheet.locator('[data-slot="sheet-header"]')).toHaveAttribute('data-season', 'invierno')
+  await expect(sheet.getByRole('list', { name: 'Bloques del horario' })).toContainText('Mié 14:00–16:00')
+  await expect(sheet.getByRole('list', { name: 'Bloques del horario' })).toContainText('Sáb 08:00–12:00 · A-101')
+  await expect(sheet.getByRole('list', { name: 'Datos clave' })).toContainText('1.250 Bs')
+  await expect(sheet.getByRole('list', { name: 'Datos clave' })).toContainText('(fijo)')
+  await expect(sheet.getByRole('list', { name: 'Datos clave' })).toContainText('6 de mínimo 5')
+  await expect(sheet.getByText('Inscripción cerrada: el precio quedó fijo.')).toBeVisible()
+  await expect(sheet.getByText('Cerrada el')).toBeVisible()
+  const payments = sheet.getByRole('list', { name: 'Estado de pagos de los inscritos' })
+  await expect(payments.getByRole('listitem')).toHaveCount(3)
+  for (const label of ['Pagado', 'Pendiente', 'Sin control']) await expect(payments.getByRole('listitem').filter({ hasText: label })).toContainText('1')
+  await expect(sheet.getByRole('list', { name: 'Inscripciones del curso' }).getByRole('listitem')).toHaveCount(3)
+  await expect(sheet.getByRole('button', { name: 'Cerrar inscripción' })).toHaveCount(0)
+  await shot(page, 'course-sheet-quimica-top')
+  await shot(page, 'course-sheet-quimica-top', true)
+  await sheet.getByRole('heading', { name: 'Pagos', level: 3 }).scrollIntoViewIfNeeded()
+  await shot(page, 'course-sheet-quimica-payments')
+  await shot(page, 'course-sheet-quimica-payments', true)
+})
+
+test('the course sheet keeps its entrance motion off under reduced motion', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await mockAdmin(page)
+  await page.goto('/intensive-courses')
+  await page.getByRole('button', { name: 'Química' }).click()
+  const sheet = page.getByRole('dialog')
+  const row = sheet.getByRole('list', { name: 'Inscripciones del curso' }).getByRole('listitem').first()
+  await expect(row).toBeVisible()
+  expect(await row.evaluate((el) => getComputedStyle(el).animationName)).toBe('none')
+  // the counters show their final value at once
+  await expect(sheet.getByRole('list', { name: 'Datos clave' }).locator('span.tabular-nums', { hasText: /^6$/ }).first()).toBeVisible()
+  await expect(sheet.getByRole('list', { name: 'Estado de pagos de los inscritos' }).locator('span.tabular-nums', { hasText: /^1$/ })).toHaveCount(3)
+})
+
+test('the course sheet fits a phone without horizontal scroll', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'mobile-chromium', 'Phone layout')
+  await mockAdmin(page)
+  await page.goto('/intensive-courses')
+  await page.getByRole('button', { name: 'Química' }).click()
+  const sheet = page.getByRole('dialog')
+  await expect(sheet.getByRole('list', { name: 'Datos clave' })).toBeVisible()
+  expect(await sheet.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1)
+  await shot(page, 'course-sheet-phone')
+  await sheet.getByRole('heading', { name: 'Horario', level: 3 }).scrollIntoViewIfNeeded()
+  expect(await sheet.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+  await shot(page, 'course-sheet-phone-schedule')
 })
