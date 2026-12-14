@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict'
-import { existsSync, readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { spawnSync } from 'node:child_process'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import process from 'node:process'
 import test from 'node:test'
 import vm from 'node:vm'
 
@@ -14,6 +17,7 @@ import {
   reloadOnce,
   subscribeToUpdate,
 } from '../src/lib/registerServiceWorker.ts'
+import { buildId, stampServiceWorker } from './stamp-sw.mjs'
 
 // PWA: installable SIPAD, app-shell service worker that never caches user data, update prompt, logout cleanup.
 
@@ -511,11 +515,101 @@ test('S6: nginx serves /sw.js and the manifest uncached, the manifest as applica
   }
 })
 
-test('S4: the build stamps sw.js with a hash of the built index.html so every deploy changes the worker', () => {
+test('S4: the build stamps sw.js through scripts/stamp-sw.mjs and test:pwa runs both PWA checks', () => {
   const pkg = JSON.parse(read('package.json'))
-  assert.match(pkg.scripts.build, /vite build && node -e /)
-  assert.match(pkg.scripts.build, /__BUILD_ID__/)
-  assert.match(pkg.scripts.build, /dist\/sw\.js/)
-  assert.match(pkg.scripts.build, /dist\/index\.html/)
-  assert.equal(pkg.scripts['test:pwa'], 'node --experimental-strip-types --test scripts/check-pwa.mjs')
+  assert.match(pkg.scripts.build, /vite build && node scripts\/stamp-sw\.mjs dist$/)
+  assert.equal(pkg.scripts['test:pwa'], 'node --experimental-strip-types --test scripts/check-pwa.mjs scripts/check-pwa-multitab.mjs')
+})
+
+function fakeDist() {
+  const dist = mkdtempSync(join(tmpdir(), 'sipad-dist-'))
+  mkdirSync(join(dist, 'icons'))
+  mkdirSync(join(dist, 'assets'))
+  const files = {
+    'index.html': '<html>shell</html>',
+    'offline.html': '<html>offline</html>',
+    'manifest.webmanifest': '{"name":"SIPAD"}',
+    'icons/icon-192.png': 'icon-192',
+    'icons/icon-512.png': 'icon-512',
+    'assets/index-abc123.js': 'hashed asset',
+    'sw.js': "const BUILD_ID = '__BUILD_ID__'\n",
+  }
+  for (const [name, content] of Object.entries(files)) writeFileSync(join(dist, name), content)
+  return dist
+}
+
+const stampedId = (dist) => readFileSync(join(dist, 'sw.js'), 'utf8').match(/BUILD_ID = '([^']+)'/)[1]
+
+test('S4: the build id changes when any file of the shell changes, not only index.html', () => {
+  const ids = new Set()
+  const scratch = []
+  try {
+    const baseline = fakeDist()
+    scratch.push(baseline)
+    ids.add(buildId(baseline))
+    for (const [file, content] of [
+      ['index.html', '<html>other shell</html>'],
+      ['offline.html', '<html>other offline</html>'],
+      ['manifest.webmanifest', '{"name":"SIPAD 2"}'],
+      ['icons/icon-192.png', 'new icon'],
+      ['sw.js', "const BUILD_ID = '__BUILD_ID__' // changed\n"],
+    ]) {
+      const dist = fakeDist()
+      scratch.push(dist)
+      writeFileSync(join(dist, file), content)
+      ids.add(buildId(dist))
+    }
+    const renamed = fakeDist()
+    scratch.push(renamed)
+    renameSync(join(renamed, 'icons/icon-512.png'), join(renamed, 'icons/icon-512-new.png'))
+    ids.add(buildId(renamed))
+    assert.equal(ids.size, 7, 'every variant has its own id')
+    const same = fakeDist()
+    scratch.push(same)
+    assert.equal(buildId(same), buildId(baseline), 'the id depends on the content only')
+    writeFileSync(join(same, 'assets/index-abc123.js'), 'a different hashed asset')
+    assert.equal(buildId(same), buildId(baseline), 'hashed assets already carry their hash in the file name')
+  } finally {
+    for (const dir of scratch) rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('S4: stamping replaces every placeholder with the id of the shell', () => {
+  const dist = fakeDist()
+  try {
+    writeFileSync(join(dist, 'sw.js'), "const BUILD_ID = '__BUILD_ID__'\nconst again = '__BUILD_ID__'\n")
+    const expected = buildId(dist)
+    assert.equal(stampServiceWorker(dist), expected)
+    const stamped = readFileSync(join(dist, 'sw.js'), 'utf8')
+    assert.equal(stamped, `const BUILD_ID = '${expected}'\nconst again = '${expected}'\n`)
+    assert.match(expected, /^[0-9a-f]{12}$/)
+  } finally {
+    rmSync(dist, { recursive: true, force: true })
+  }
+})
+
+test('S4: stamping fails loudly when the placeholder is missing, and leaves the worker untouched', () => {
+  const dist = fakeDist()
+  try {
+    writeFileSync(join(dist, 'sw.js'), "const BUILD_ID = '__RENAMED__'\n")
+    assert.throws(() => stampServiceWorker(dist), /__BUILD_ID__ not found/)
+    assert.equal(readFileSync(join(dist, 'sw.js'), 'utf8'), "const BUILD_ID = '__RENAMED__'\n")
+    const run = spawnSync(process.execPath, [resolve(root, 'scripts/stamp-sw.mjs'), dist], { encoding: 'utf8' })
+    assert.equal(run.status, 1, 'the build step exits non-zero')
+    assert.match(run.stderr, /__BUILD_ID__ not found/)
+  } finally {
+    rmSync(dist, { recursive: true, force: true })
+  }
+})
+
+test('S4: the stamp script as a command stamps dist and exits 0', () => {
+  const dist = fakeDist()
+  try {
+    const run = spawnSync(process.execPath, [resolve(root, 'scripts/stamp-sw.mjs'), dist], { encoding: 'utf8' })
+    assert.equal(run.status, 0, run.stderr)
+    assert.match(stampedId(dist), /^[0-9a-f]{12}$/)
+    assert.match(run.stdout, new RegExp(`build id ${stampedId(dist)}`))
+  } finally {
+    rmSync(dist, { recursive: true, force: true })
+  }
 })
