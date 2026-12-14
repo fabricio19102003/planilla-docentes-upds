@@ -4,7 +4,7 @@ from __future__ import annotations
 from datetime import date
 from typing import Any, Optional
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.models.user import User
 from app.services import migration_documents as service
+from app.services import migration_review_queue as review_queue
 from app.services import migration_submissions as submissions
 from app.services import reenrollment
 from app.services.activity_logger import log_activity
@@ -142,6 +143,14 @@ def inline_file(item) -> FileResponse:
     return FileResponse(path, media_type=item.content_type, headers={
         "Content-Disposition": f'inline; filename="documento-migratorio-{item.id}.{extension}"',
         "X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-store"})
+
+
+@router.get("/review-queue")
+def get_review_queue(status: str = "en_revision", search: Optional[str] = Query(None, max_length=100),
+                     page: int = Query(1, ge=1),
+                     page_size: int = Query(review_queue.DEFAULT_PAGE_SIZE, ge=1, le=review_queue.MAX_PAGE_SIZE),
+                     db: Session = Depends(get_db), _admin: User = Depends(require_admin)):
+    return review_queue.review_queue(db, status, search, page, page_size, reenrollment.bolivia_today())
 
 
 @router.get("/submissions")

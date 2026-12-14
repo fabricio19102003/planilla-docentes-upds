@@ -59,6 +59,7 @@
     "test:reenrollment-design": "node --experimental-strip-types --test scripts/check-reenrollment-design.mjs",
     "test:reenrollment": "node --experimental-strip-types --test scripts/check-reenrollment.mjs",
     "test:qa-feedback-staff": "node --experimental-strip-types --test scripts/check-qa-feedback-staff.mjs",
+    "test:migration-review": "node --experimental-strip-types --test scripts/check-migration-review.mjs",
     "test:student-i18n": "node --experimental-strip-types --test scripts/check-student-i18n.mjs",
     "test:student-ui": "node --experimental-strip-types --test scripts/check-student-ui.mjs",
     "test:student-components": "node --experimental-strip-types --test scripts/check-student-components.mjs",
