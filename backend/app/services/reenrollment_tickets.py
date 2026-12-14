@@ -23,6 +23,10 @@ PAYMENT_STATES = ("al_dia", "no_al_dia", "sin_configurar")
 OPEN_STATUSES = ("pendiente", "observada")
 STAFF_ROLE = "admin"
 NOTE_MAX_LENGTH = 2000
+# A main-group change is stored as a «scheduled» event (the kind column has a check constraint) typed in its details.
+MAIN_GROUP_EVENT_KIND = "scheduled"
+MAIN_GROUP_CHANGED = "main_group_changed"
+CHANGE_REASON_MIN, CHANGE_REASON_MAX = 5, 500
 
 
 # ── History ──────────────────────────────────────────────────────────────────
