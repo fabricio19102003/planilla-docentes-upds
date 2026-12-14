@@ -5,7 +5,8 @@ import type { MigrationDocumentType, MigrationStatus } from '@/lib/migrationDocu
 import type { MigrationSubmission, StaffSubmission, SubmissionStatus } from '@/lib/migrationSubmissions'
 
 const root = '/admin/migration-documents'
-const key = ['migration-documents'] as const
+export const MIGRATION_DOCUMENTS_KEY = ['migration-documents'] as const
+const key = MIGRATION_DOCUMENTS_KEY
 
 export interface TypeChanges {
   name?: string
@@ -102,10 +103,14 @@ export function useReviewSubmission() {
   })
 }
 
-/** The file needs the staff token, so it is fetched and opened from a temporary object URL. */
+/** The file needs the staff token, so it is fetched with it and shown from an object URL. */
+export async function fetchStaffSubmissionFile(id: number): Promise<Blob> {
+  return (await api.get<Blob>(`${root}/submissions/${id}/file`, { responseType: 'blob' })).data
+}
+
+/** Opens or downloads the file from a temporary object URL. */
 export async function openStaffSubmissionFile(id: number, download = false, name = 'documento-migratorio'): Promise<void> {
-  const response = await api.get<Blob>(`${root}/submissions/${id}/file`, { responseType: 'blob' })
-  const url = URL.createObjectURL(response.data)
+  const url = URL.createObjectURL(await fetchStaffSubmissionFile(id))
   if (download) {
     const link = document.createElement('a')
     link.href = url
