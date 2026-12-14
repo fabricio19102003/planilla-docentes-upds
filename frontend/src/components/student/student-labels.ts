@@ -116,10 +116,6 @@ export function paymentText(payment: PaymentSummary, t: Translate = tEs): Studen
   return { tone: 'neutral', title: t('pay.neutral'), reasons: [], updated }
 }
 
-export function blockedRequirementText(subject: { missing: string[] }, t: Translate = tEs): string {
-  return t('blocked.requires', { list: subject.missing.join(', ') })
-}
-
 export function itemGroupText(item: Pick<RequestItem, 'group'>, t: Translate = tEs): string {
   if (!item.group) return t('item.unassigned')
   return `${item.group.code} · ${shiftName(item.group.shift, t)}`

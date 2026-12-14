@@ -199,7 +199,7 @@ test('the student can cancel a pending or observed request only while the window
 })
 
 test('the page asks for confirmation before cancelling and posts to the cancel endpoint', () => {
-  assert.match(page, /<ConfirmAlertDialog/)
+  assert.match(page, /<StudentConfirmDialog[\s\S]*cancelRequestSummary\(/)
   assert.match(page, /useCancelReenrollment\(\)/)
   assert.match(page, /canCancelRequest\(request\.status, window\?\.is_open \?\? false\)/)
   assert.match(read('src/api/hooks/useStudentPortal.ts'), /post<ReenrollmentRequest>\('\/reenrollment\/request\/cancel'\)/)
@@ -341,7 +341,7 @@ test('the confirmation lives at page level, outside the keyed form, and sending 
   const form = page.slice(page.indexOf('function Form'), page.indexOf('export function StudentReenrollmentPage'))
   assert.doesNotMatch(form, /isSuccess/)
   assert.doesNotMatch(form, /useSubmitReenrollment\(\)/)
-  assert.match(form, /<ConfirmSendDialog/)
+  assert.match(form, /<StudentConfirmDialog/)
   assert.match(form, /confirmSubmitSummary\(/)
   assert.doesNotMatch(form, /onSubmit=\{[^}]*submit\.mutate/, 'the form submit only opens the dialog')
   assert.match(read('src/components/student/reenrollment/NextActionPanel.tsx'), /role=\{critical \? 'alert' : 'status'\}/)
@@ -740,8 +740,8 @@ test('S5 the confirm dialog is the portal\'s own and lists the recursado line; t
   assert.match(summary.consequence, /todas las cuotas se pagan en pagos\.upds\.edu\.bo/)
   assert.equal(confirmSubmitSummary({ kind: 'enviada', semester: 4, groupLabel: 'x', extras: [], total: '1 Bs' }).rows.length, 4)
   const form = page.slice(page.indexOf('function Form'), page.indexOf('export function StudentReenrollmentPage'))
-  assert.match(form, /<ConfirmSendDialog\b/)
-  assert.match(read('src/components/student/reenrollment/ConfirmSendDialog.tsx'), /sp-sheet|rm-confirm/)
+  assert.match(form, /<StudentConfirmDialog\b/)
+  assert.match(read('src/components/student/StudentConfirmDialog.tsx'), /student-scope/)
   assert.match(css, /@media \(max-width: 47\.99rem\)[\s\S]*\.rm-sbar \{[^}]*flex-wrap: nowrap/)
   assert.match(css, /scroll-padding-bottom/)
 })

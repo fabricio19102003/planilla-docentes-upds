@@ -7,6 +7,7 @@ import { canDownloadReceipt } from '@/lib/reenrollmentPlans'
 import type { GroupOption, PaymentSummary } from '@/lib/reenrollmentState'
 import type { StudentReenrollmentRequest } from '@/lib/studentReenrollmentTypes'
 import '@/styles/student/gates.css'
+import { GroupChangeNotice } from './GroupChangeNotice'
 import { ReceiptDownload } from './ReceiptDownload'
 import { completedPayment, completedView } from './reenrollment-view'
 
@@ -31,6 +32,7 @@ export function CompletedView({ request, mainGroups, payment }: CompletedViewPro
   const PayIcon = PAYMENT_ICON[pay.tone]
   return (
     <section className="rm-done" aria-labelledby="rm-done-title">
+      <GroupChangeNotice change={request.group_change} />
       <Sheet depth={3} padding="none" className="rm-done-hero">
         <span aria-hidden="true" className="rm-done-seal"><CircleCheckBig /></span>
         <div className="rm-done-intro">

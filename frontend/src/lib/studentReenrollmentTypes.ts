@@ -8,9 +8,22 @@ export type StudentEligibility = Eligibility & {
   max_subjects?: number
 }
 
-/** The request of the student API: `receipt_available` is true only once Registro completed it. */
+/** The last time Registro moved the student to another main group (the request keeps the latest change only). */
+export interface GroupChange {
+  from_code: string
+  to_code: string
+  /** Shift code of the new group (M, T, N or a special one). */
+  to_shift: string
+  /** Why Registro changed it (the observation it wrote). */
+  reason: string
+  /** When it happened (UTC, with or without a zone suffix). */
+  changed_at: string
+}
+
+/** The request of the student API: `receipt_available` is true only once Registro completed it; `group_change` only after Registro changed the main group. */
 export type StudentReenrollmentRequest = ReenrollmentRequest & {
   receipt_available?: boolean
+  group_change?: GroupChange | null
 }
 
 export interface VerifiedSubject {

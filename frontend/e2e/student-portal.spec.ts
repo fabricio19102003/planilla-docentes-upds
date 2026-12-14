@@ -294,8 +294,9 @@ test('Rematrícula shows the comprobante as a receipt ticket with the plan, show
   await expect(recursado).toContainText('2 de 2 elegidas')
   await expect(page.getByRole('heading', { name: 'Bioquímica' })).toBeVisible()
   await expect(page.getByText('Incluida automáticamente')).toBeVisible()
-  await expect(page.getByRole('heading', { name: 'Materias bloqueadas (1)' })).toBeVisible()
-  await expect(page.getByText('Requiere aprobar MRF 0110')).toBeVisible()
+  const blockedSection = page.locator('#rm-blocked')
+  await expect(blockedSection.getByRole('heading', { name: 'Materias bloqueadas (1)' })).toBeVisible()
+  await expect(blockedSection.getByRole('listitem').filter({ hasText: 'Fisiopatología' }).first()).toContainText('Aprueba Morfología para poder llevarla.')
   expect(await noHorizontalOverflow(page)).toBe(true)
 
   await page.getByRole('main').getByRole('radio').check()
@@ -316,7 +317,7 @@ test('Rematrícula shows the comprobante as a receipt ticket with the plan, show
   const bar = page.getByRole('navigation', { name: 'Navegación' })
   if (await bar.isVisible()) expect(loaderBox.y + loaderBox.height).toBeLessThanOrEqual((await bar.boundingBox())!.y)
   await expect(page.getByText('Enviando tu solicitud a Registro…')).toHaveCount(2)
-  await expect(page.getByRole('button', { name: /Enviar solicitud/ })).toBeDisabled()
+  await expect(page.locator('.rm-sbar').getByRole('button', { name: /Enviar solicitud/ })).toBeDisabled()
   // S12: the request carries the chosen lists; S2/S3: one status block says it was sent.
   expect(sentBody).toEqual({ main_group_id: 7, regular: ['FUN 0400', 'INF 0410'], recursado: ['LIN 0130', 'MRF 0110'] })
   const block = page.getByRole('status', { name: 'Qué sigue' })
@@ -1180,4 +1181,214 @@ test('Horario: an intensive block carries the season tag and «Aula por asignar�
   await expect(panel.locator('li', { hasText: 'Fisiología invierno' }).getByText('Curso de invierno')).toBeVisible()
   await expect(panel.getByText('Curso viejo')).toHaveCount(0)
   await expect(panel.getByText('Anatomía monday')).toBeVisible()
+})
+
+// qa-feedback-dec14 T3 (S3, S4, S5, S8): the shared confirmation dialog, the enrollment message, the blocked subjects and the group change notice.
+
+const phoneSheet = { width: 390, height: 780 }
+const sendButton = (page: Page, name = 'Enviar solicitud') => page.locator('.rm-sbar').getByRole('button', { name })
+
+async function openSendDialog(page: Page, sendLabel = 'Enviar solicitud') {
+  await mockStudent(page, { '/api/student-portal/reenrollment': reenrollmentWithRecursado, '/api/student-portal/reenrollment/request': {} })
+  await page.goto('/estudiante/rematricula')
+  await page.getByRole('main').getByRole('radio').check()
+  await sendButton(page, sendLabel).click()
+  return page.getByRole('alertdialog')
+}
+
+test('S3 the confirmation dialog is labelled, summarizes what happens, traps focus, closes with Esc and its actions work', async ({ page }, testInfo) => {
+  const mobile = testInfo.project.name === 'mobile-chromium'
+  await page.setViewportSize(mobile ? phoneSheet : { width: 1280, height: 800 })
+  let sent = 0
+  page.on('request', (request) => {
+    if (request.method() === 'POST' && new URL(request.url()).pathname === '/api/student-portal/reenrollment/request') sent += 1
+  })
+  const dialog = await openSendDialog(page)
+
+  await expect(dialog).toBeVisible()
+  await expect(dialog).toHaveAccessibleName('Enviar solicitud')
+  await expect(dialog).toHaveAccessibleDescription(es['rm.confirmDesc'])
+  await expect(dialog).toHaveAttribute('data-tone', 'primary')
+  await expect(dialog.getByRole('heading', { name: es['dlg.summary'] })).toBeVisible()
+  await expect(dialog.getByRole('heading', { name: es['dlg.next'] })).toBeVisible()
+  await expect(dialog).toContainText('Plan diferenciado 20%: 5 cuotas × 1.320 Bs = 6.600 Bs')
+  await expect(dialog.locator('.sc-badge')).toHaveAttribute('aria-hidden', 'true')
+  // Focus starts on the safe action and stays inside the dialog while tabbing around.
+  const back = dialog.getByRole('button', { name: es['rm.back'] })
+  await expect(back).toBeFocused()
+  for (let step = 0; step < 4; step += 1) {
+    await page.keyboard.press('Tab')
+    await expect.poll(() => page.evaluate(() => document.activeElement?.closest('[role="alertdialog"]') ? 'inside' : `${document.activeElement?.tagName}.${document.activeElement?.className}`)).toBe('inside')
+  }
+  const box = (await dialog.boundingBox())!
+  const viewport = page.viewportSize()!
+  if (mobile) {
+    // Phones: a bottom sheet glued to the bottom edge, full width.
+    expect(Math.round(box.y + box.height)).toBe(viewport.height)
+    expect(Math.round(box.width)).toBe(viewport.width)
+  } else {
+    expect(box.width).toBeLessThanOrEqual(470)
+    expect(Math.abs(box.x + box.width / 2 - viewport.width / 2)).toBeLessThan(2)
+  }
+  expect(await noHorizontalOverflow(page)).toBe(true)
+
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeHidden()
+  expect(sent).toBe(0)
+  await sendButton(page).click()
+  await dialog.getByRole('button', { name: es['rm.back'] }).click()
+  await expect(dialog).toBeHidden()
+  expect(sent).toBe(0)
+  await sendButton(page).click()
+  await dialog.getByRole('button', { name: 'Enviar solicitud' }).click()
+  await expect.poll(() => sent).toBe(1)
+  await expect(dialog).toBeHidden()
+})
+
+test('S3 the dialog respects reduced motion and reads in Portuguese and in dark mode', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: 'dark' })
+  await page.addInitScript(() => {
+    window.localStorage.setItem('sipad.student.lang', 'pt-BR')
+    window.localStorage.setItem('sipad-theme', 'dark')
+  })
+  const dialog = await openSendDialog(page, ptBR['confirm.send'])
+  await expect(dialog).toBeVisible()
+  await expect(dialog).toHaveAccessibleName(ptBR['confirm.send'])
+  await expect(dialog.getByRole('heading', { name: ptBR['dlg.next'] })).toBeVisible()
+  expect(await dialog.evaluate((el) => getComputedStyle(el).transitionDuration)).toBe('0s')
+  await dialog.getByRole('button', { name: ptBR['rm.back'] }).click()
+  await expect(dialog).toBeHidden()
+})
+
+test('S3 cancelling the request asks first in the same dialog, in the danger tone, and sends the cancel on confirm', async ({ page }) => {
+  let cancelled = 0
+  await mockStudent(page, { '/api/student-portal/reenrollment': { ...reenrollmentWithRecursado, request: pendingRequest() } })
+  await page.route((url) => url.pathname === '/api/student-portal/reenrollment/request/cancel', async (route) => {
+    cancelled += 1
+    await route.fulfill({ status: 200, contentType: 'application/json', body: '{}' })
+  })
+  await page.goto('/estudiante/rematricula')
+  await page.getByRole('button', { name: es['rm.cancelButton'] }).click()
+  const dialog = page.getByRole('alertdialog')
+  await expect(dialog).toHaveAccessibleName(es['rm.cancelButton'])
+  await expect(dialog).toHaveAttribute('data-tone', 'danger')
+  await expect(dialog).toContainText('I/2027')
+  await expect(dialog).toContainText('M-01')
+  await expect(dialog).toContainText(es['rm.cancelConsequence'])
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeHidden()
+  expect(cancelled).toBe(0)
+  await page.getByRole('button', { name: es['rm.cancelButton'] }).click()
+  await dialog.getByRole('button', { name: es['rm.cancelButton'] }).click()
+  await expect.poll(() => cancelled).toBe(1)
+})
+
+test('S3/S4 enrolling in an intensive course asks first and then says the request was sent, in the info tone, never «Quedaste inscrito»', async ({ page }) => {
+  const enrolled: string[] = []
+  await mockStudent(page, { '/api/student-portal/intensive-courses': ticketsView })
+  await page.route((url) => url.pathname === '/api/student-portal/intensive-courses/1/enroll', async (route) => {
+    enrolled.push(new URL(route.request().url()).pathname)
+    await route.fulfill({ status: 200, contentType: 'application/json', body: '{}' })
+  })
+  await page.goto('/estudiante/intensivos')
+
+  await page.locator('section[aria-labelledby="cc-available-title"] li.cc-card').first().getByRole('button', { name: es['courses.enroll'] }).click()
+  const dialog = page.getByRole('alertdialog')
+  await expect(dialog).toHaveAccessibleName(es['courses.enrollTitle'])
+  await expect(dialog).toContainText(es['courses.enrollConsequence'])
+  expect(enrolled).toEqual([])
+  await dialog.getByRole('button', { name: es['courses.enrollConfirm'] }).click()
+  await expect.poll(() => enrolled).toEqual(['/api/student-portal/intensive-courses/1/enroll'])
+
+  const message = page.getByRole('status').filter({ hasText: es['courses.requestSent'] })
+  await expect(message).toBeVisible()
+  await expect(message).toHaveAttribute('data-slot', 'alert')
+  await expect(message.locator('xpath=self::*[contains(@class, "border-info")]')).toHaveCount(1)
+  await expect(page.getByText(/Quedaste inscrito/)).toHaveCount(0)
+  await expect(page.getByText(/Enviaste tu solicitud de inscripción\. Registro la revisará y te avisaremos cuando la confirme\./)).toBeVisible()
+})
+
+test('S4 the enrollment message speaks Portuguese', async ({ page }) => {
+  await page.addInitScript(() => window.localStorage.setItem('sipad.student.lang', 'pt-BR'))
+  await mockStudent(page, { '/api/student-portal/intensive-courses': ticketsView })
+  await page.route((url) => url.pathname === '/api/student-portal/intensive-courses/1/enroll', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: '{}' }))
+  await page.goto('/estudiante/intensivos')
+  await page.locator('section[aria-labelledby="cc-available-title"] li.cc-card').first().getByRole('button', { name: ptBR['courses.enroll'] }).click()
+  await page.getByRole('alertdialog').getByRole('button', { name: ptBR['courses.enrollConfirm'] }).click()
+  await expect(page.getByRole('status').filter({ hasText: ptBR['courses.requestSent'] })).toBeVisible()
+  await expect(page.getByText(/foi inscrito|ficou inscrito/i)).toHaveCount(0)
+})
+
+const morphologyCourse = intensiveCourse(5, 'INV/2099', { subject: { id: 5, code: 'MRF 0110', name: 'Morfología' } })
+
+for (const lang of ['es', 'pt-BR'] as const) {
+  test(`S5 blocked subjects are a section with a lock, the count, chips for the missing prerequisites and the way to an intensive course (${lang})`, async ({ page }, testInfo) => {
+    await page.setViewportSize(testInfo.project.name === 'mobile-chromium' ? { width: 320, height: 640 } : { width: 1280, height: 800 })
+    await page.addInitScript((value) => window.localStorage.setItem('sipad.student.lang', value), lang)
+    const text = lang === 'es' ? es : ptBR
+    await mockStudent(page, {
+      '/api/student-portal/reenrollment': reenrollmentWithRecursado,
+      '/api/student-portal/intensive-courses': { courses: [morphologyCourse], enrollments: [] },
+    })
+    await page.goto('/estudiante/rematricula')
+
+    const section = page.locator('#rm-blocked')
+    await expect(section.getByRole('heading', { name: text['rm.blockedTitle'].replace('{n}', '1') })).toBeVisible()
+    await expect(section.locator('.rm-blocked-lock svg')).toBeVisible()
+    const card = section.getByRole('listitem').filter({ hasText: 'MRF 0300' }).first()
+    await expect(card).toContainText('Fisiopatología')
+    await expect(card).toContainText(text['blocked.why.one'])
+    const chip = card.locator('.rm-blocked-chip')
+    await expect(chip).toHaveCount(1)
+    await expect(chip).toContainText('MRF 0110')
+    await expect(chip).toContainText('Morfología')
+    await expect(chip).toContainText(text['blocked.state.recursado'])
+    await expect(card).toContainText(text['blocked.next'].replace('{list}', 'Morfología'))
+    const link = card.getByRole('link', { name: text['blocked.intensive.winter'].replace('{subject}', 'Morfología') })
+    await expect(link).toHaveAttribute('href', '/estudiante/intensivos')
+    expect(await noHorizontalOverflow(page)).toBe(true)
+    await link.click()
+    await expect(page).toHaveURL(/\/estudiante\/intensivos$/)
+  })
+}
+
+test('S5 without an intensive course for the prerequisite the blocked subject has no link, and the page still loads when the courses fail', async ({ page }) => {
+  await mockStudent(page, { '/api/student-portal/reenrollment': reenrollmentWithRecursado })
+  await page.goto('/estudiante/rematricula')
+  const section = page.locator('#rm-blocked')
+  await expect(section).toContainText('Aprueba Morfología para poder llevarla.')
+  await expect(section.getByRole('link')).toHaveCount(0)
+  await expect(page.getByRole('alert')).toHaveCount(0)
+})
+
+const groupChange = { from_code: 'T-01', to_code: 'M-01', to_shift: 'M', reason: 'El grupo T-01 se quedó sin cupos.', changed_at: '2027-01-13T15:30:00' }
+
+test('S8 the student sees Registro changed the main group, with the reason and the date, as information', async ({ page }) => {
+  await mockStudent(page, { '/api/student-portal/reenrollment': { ...reenrollmentWithRecursado, request: pendingRequest({ group_change: groupChange }) } })
+  await page.goto('/estudiante/rematricula')
+  const notice = page.getByRole('status', { name: es['groupChange.region'] })
+  await expect(notice).toContainText('Registro te cambió al grupo M-01 · Mañana')
+  await expect(notice).toContainText('Antes estabas en el grupo T-01.')
+  await expect(notice).toContainText('Motivo: El grupo T-01 se quedó sin cupos.')
+  await expect(notice).toContainText('13/01/2027')
+  await expect(notice).toHaveClass(/border-info/)
+  await expect(page.getByRole('alert').filter({ hasText: 'Registro te cambió' })).toHaveCount(0)
+  expect(await noHorizontalOverflow(page)).toBe(true)
+})
+
+test('S8 the completed view shows the group change once, in Portuguese too, and no notice without a change', async ({ page }) => {
+  await page.addInitScript(() => window.localStorage.setItem('sipad.student.lang', 'pt-BR'))
+  await mockStudent(page, { '/api/student-portal/reenrollment': { ...completedPage, request: completedRequest({ group_change: groupChange }) } })
+  await page.goto('/estudiante/rematricula')
+  const notice = page.getByRole('status', { name: ptBR['groupChange.region'] })
+  await expect(notice).toHaveCount(1)
+  await expect(notice).toContainText('O Registro mudou você para o grupo M-01 · Manhã')
+  await expect(notice).toContainText('Motivo: El grupo T-01 se quedó sin cupos.')
+})
+
+test('S8 a request without a group change shows no notice', async ({ page }) => {
+  await mockStudent(page, { '/api/student-portal/reenrollment': { ...reenrollmentWithRecursado, request: pendingRequest({ group_change: null }) } })
+  await page.goto('/estudiante/rematricula')
+  await expect(page.locator('.rm-lock')).toBeVisible()
+  await expect(page.getByRole('status', { name: es['groupChange.region'] })).toHaveCount(0)
 })

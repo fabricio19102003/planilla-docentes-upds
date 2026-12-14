@@ -199,7 +199,7 @@ test('Historial keeps the metrics, icons, animated fills that respect reduced mo
 test('Cursos de verano e invierno puts an icon on each course and keeps the confirmation', () => {
   const code = read('src/pages/student/StudentIntensivePage.tsx')
   assert.match(code, /\b(?:Sun|Snowflake)\b/)
-  assert.match(code, /<ConfirmAlertDialog\b/)
+  assert.match(code, /<StudentConfirmDialog\b/)
   assert.match(code, /active:scale-/)
 })
 

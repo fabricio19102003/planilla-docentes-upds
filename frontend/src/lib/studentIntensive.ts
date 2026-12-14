@@ -3,10 +3,12 @@
 
 import { tEs, type MessageKey, type Translate } from '../i18n/student/core.ts'
 import { seasonTone } from '../components/student/courses/course-season.ts'
+import type { StudentConfirmSummary } from '../components/student/confirm-dialog.ts'
 import { canCancelRequest, requestFlow } from '../components/student/reenrollment/reenrollment-view.ts'
 import { requestStatusView, type RequestStatus, type RequestStatusIcon, type RequestStatusTone } from '../components/student/status.ts'
-import { weekdayTitle } from '../components/student/student-labels.ts'
+import { priceLabel, termName, weekdayTitle } from '../components/student/student-labels.ts'
 import { formatDateInBolivia } from './boliviaDates.ts'
+import { formatBs } from './reenrollmentState.ts'
 import type { ScheduleEntry, StudentScheduleView } from './studentScheduleState.ts'
 
 export type CourseStatus = 'open' | 'closed' | 'cancelled'
@@ -199,6 +201,42 @@ export function minimumView(
     label: t('ci.min.label', { n: course.enrolled, min: course.min_enrolled }),
     notice: below ? t('ci.min.notice') : null,
   }
+}
+
+// ── Enrolling and cancelling (qa-feedback S3, S4) ────────────────────────────────────────────────────────────
+
+/** The confirmation before asking for the enrollment or before cancelling it: the course in four rows and what happens next. */
+export function enrollmentConfirmSummary(
+  course: Pick<StudentCourse, 'term_code' | 'subject' | 'classes_start_on' | 'classes_end_on' | 'price'>,
+  action: 'enroll' | 'cancel',
+  t: Translate = tEs,
+): StudentConfirmSummary {
+  const rows = [
+    { label: t('courses.confirm.subject'), value: `${course.subject.code} · ${course.subject.name}` },
+    { label: t('courses.confirm.term'), value: termName(course.term_code, t) },
+    { label: t('courses.confirm.dates'), value: classDatesLabel(course.classes_start_on, course.classes_end_on, t) },
+    { label: t('courses.confirm.price'), value: priceLabel(course.price, formatBs, t) },
+  ]
+  if (action === 'enroll') {
+    return {
+      tone: 'primary', icon: 'enroll', title: t('courses.enrollTitle'), description: t('dlg.review'),
+      confirmLabel: t('courses.enrollConfirm'), rows, consequence: t('courses.enrollConsequence'),
+    }
+  }
+  return {
+    tone: 'danger', icon: 'cancel', title: t('courses.cancelTitle'), description: t('dlg.review'),
+    confirmLabel: t('courses.cancelTitle'), rows, consequence: t('courses.cancelConsequence'),
+  }
+}
+
+/**
+ * The message after the student acts on a course. Enrolling only sends a request: Registro decides, so it is an info message
+ * («Enviaste tu solicitud…») and never a green «you are in»; cancelling is done at once, so it reads as success.
+ */
+export function enrollmentFeedback(action: 'enroll' | 'cancel', t: Translate = tEs): { tone: 'info' | 'success'; text: string } {
+  return action === 'cancel'
+    ? { tone: 'success', text: t('courses.cancelled') }
+    : { tone: 'info', text: t('courses.requestSent') }
 }
 
 // ── Enrollment ticket (S4) ───────────────────────────────────────────────────────────────────────────────────

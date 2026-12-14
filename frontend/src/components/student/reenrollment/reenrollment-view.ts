@@ -8,6 +8,7 @@ import {
 } from '../../../lib/reenrollmentState.ts'
 import { PAYMENTS_URL, shiftLabel, type GroupChoices } from '../../../lib/studentPortalState.ts'
 import { formatCompletedDate } from '../../../lib/studentReceipt.ts'
+import type { StudentConfirmSummary } from '../confirm-dialog.ts'
 import { requestStatusView, type RequestStatus } from '../status.ts'
 import { blockLine, itemGroupText, itemScheduleText, paymentText, shiftTurno, weekdayName } from '../student-labels.ts'
 
@@ -239,10 +240,13 @@ export interface ConfirmSubmitInput {
 }
 
 /** The summary the confirmation dialog shows before sending: what the student is about to send. */
-export function confirmSubmitSummary({ kind, semester, groupLabel, extras, plan, total }: ConfirmSubmitInput, t: Translate = tEs) {
+export function confirmSubmitSummary({ kind, semester, groupLabel, extras, plan, total }: ConfirmSubmitInput, t: Translate = tEs): StudentConfirmSummary {
   const sending = kind === 'enviada'
   return {
+    tone: 'primary',
+    icon: sending ? 'send' : 'save',
     title: t(sending ? 'confirm.send' : 'confirm.save'),
+    description: t('rm.confirmDesc'),
     confirmLabel: t(sending ? 'confirm.send' : 'confirm.save'),
     rows: [
       { label: t('confirm.semester'), value: semester === null ? '—' : String(semester) },
@@ -252,6 +256,22 @@ export function confirmSubmitSummary({ kind, semester, groupLabel, extras, plan,
       { label: t('confirm.total'), value: total },
     ],
     consequence: t(sending ? 'confirm.sendConsequence' : 'confirm.saveConsequence'),
+  }
+}
+
+/** The summary of the confirmation before cancelling the request: the term and the group whose places are released. */
+export function cancelRequestSummary(request: { term_code: string; main_group: { code: string } }, t: Translate = tEs): StudentConfirmSummary {
+  return {
+    tone: 'danger',
+    icon: 'cancel',
+    title: t('rm.cancelButton'),
+    description: t('dlg.review'),
+    confirmLabel: t('rm.cancelButton'),
+    rows: [
+      { label: t('rm.cancelPeriod'), value: request.term_code },
+      { label: t('confirm.group'), value: request.main_group.code },
+    ],
+    consequence: t('rm.cancelConsequence'),
   }
 }
 
