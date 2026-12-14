@@ -53,6 +53,13 @@ def test_exact_and_parameterized_messages_translate_and_keep_data_values():
         "A turma N-01 ainda não está habilitada para a rematrícula")
 
 
+def test_the_already_requested_intensive_message_does_not_promise_an_enrollment():
+    assert intensive_courses.ALREADY_ENROLLED == "Ya enviaste una solicitud para este curso."
+    assert student_i18n.translate(intensive_courses.ALREADY_ENROLLED, "pt-BR") == (
+        "Você já enviou uma solicitação para este curso.")
+    assert student_i18n.translate(intensive_courses.ALREADY_ENROLLED, "es") == intensive_courses.ALREADY_ENROLLED
+
+
 def test_a_nested_reason_is_translated_and_the_plantilla_stays_as_stored():
     message = reenrollment.NOT_AL_DIA.format(reason=f"Cuota 1 de {NEW_PLANTILLA} sin pagar")
     assert student_i18n.translate(message, "pt-BR") == (

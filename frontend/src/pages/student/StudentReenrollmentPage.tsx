@@ -1,10 +1,10 @@
 import { useState } from 'react'
 
 import { useStudentMigrationSubmissions } from '@/api/hooks/useStudentMigrationSubmissions'
-import { useCancelReenrollment, useStudentMe, useStudentReenrollment, useSubmitReenrollment, type StudentProfile, type StudentReenrollment } from '@/api/hooks/useStudentPortal'
-import { ConfirmAlertDialog } from '@/components/shared/ConfirmAlertDialog'
+import { useCancelReenrollment, useStudentIntensiveCourses, useStudentMe, useStudentReenrollment, useSubmitReenrollment, type StudentProfile, type StudentReenrollment } from '@/api/hooks/useStudentPortal'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { Eyebrow, Sheet, ThermalLoader } from '@/components/student'
+import { StudentConfirmDialog } from '@/components/student/StudentConfirmDialog'
 import { BlockedSubjects } from '@/components/student/reenrollment/BlockedSubjects'
 import { ReceiptTicket } from '@/components/student/reenrollment/ReceiptTicket'
 import { MigrationSubmissionCard } from '@/components/student/migration/MigrationSubmissionCard'
@@ -13,14 +13,14 @@ import { NextActionPanel } from '@/components/student/reenrollment/NextActionPan
 import { GroupCards } from '@/components/student/reenrollment/GroupCards'
 import { RmSection } from '@/components/student/reenrollment/RmSection'
 import { CompletedView } from '@/components/student/reenrollment/CompletedView'
-import { ConfirmSendDialog } from '@/components/student/reenrollment/ConfirmSendDialog'
+import { GroupChangeNotice } from '@/components/student/reenrollment/GroupChangeNotice'
 import { ReviewLockNotice } from '@/components/student/reenrollment/ReviewLockNotice'
 import { StatusFlow } from '@/components/student/reenrollment/StatusFlow'
 import { SubjectChoice } from '@/components/student/reenrollment/SubjectChoice'
 import { SubmitBar } from '@/components/student/reenrollment/SubmitBar'
 import { SummarySheet } from '@/components/student/reenrollment/SummarySheet'
 import { useReenrollmentChoice, type ReenrollmentChoiceState } from '@/components/student/reenrollment/use-reenrollment-choice'
-import { canCancelRequest, chosenSummary, confirmSubmitSummary, enablementSteps, firstChoiceClash, gatesLockRequest, requestFlow, semesterEstimate, submitKind, type SubmitKind } from '@/components/student/reenrollment/reenrollment-view'
+import { cancelRequestSummary, canCancelRequest, chosenSummary, confirmSubmitSummary, enablementSteps, firstChoiceClash, gatesLockRequest, requestFlow, semesterEstimate, submitKind, type SubmitKind } from '@/components/student/reenrollment/reenrollment-view'
 import { Alert, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -30,6 +30,7 @@ import { choiceProblem } from '@/lib/reenrollmentChoice'
 import { planLines, requestLocked } from '@/lib/reenrollmentPlans'
 import { formatBs } from '@/lib/reenrollmentState'
 import { buildSubmission, shiftLabel, submissionProblem } from '@/lib/studentPortalState'
+import type { StudentCourse } from '@/lib/studentIntensive'
 import { buildReceipt } from '@/lib/studentReceipt'
 import { apiErrorMessage } from '@/lib/userCredentials'
 import '@/styles/student/reenrollment.css'
@@ -37,6 +38,8 @@ import '@/styles/student/reenrollment.css'
 interface FormProps {
   view: StudentReenrollment
   student: StudentProfile | undefined
+  /** The intensive courses offered to the student (empty while they load): a blocked subject links to one for its prerequisite. */
+  courses: StudentCourse[]
   /** The subject choice, its plans and its quote; it lives above the keyed Form with the payment card that reads the same plans. */
   selection: ReenrollmentChoiceState
   /** The mutation lives above the keyed Form: the refetch after a send remounts this component. */
@@ -44,7 +47,7 @@ interface FormProps {
   onSend: (payload: ReturnType<typeof buildSubmission>, kind: SubmitKind) => void
 }
 
-function Form({ view, student, selection, submit, onSend }: FormProps) {
+function Form({ view, student, courses, selection, submit, onSend }: FormProps) {
   const t = useStudentT()
   const [confirming, setConfirming] = useState(false)
   const [mainGroup, setMainGroup] = useState<number | null>(view.request?.main_group.id ?? null)
@@ -86,10 +89,8 @@ function Form({ view, student, selection, submit, onSend }: FormProps) {
           <SubjectChoice disabled={locked} shown={shown} choice={choice} targetSemester={eligibility.target_semester}
             items={request?.items ?? []} problem={selection.problem} notice={selection.notice} onToggle={selection.toggle} />
           {blocked.length > 0 && (
-            <RmSection id="rm-blocked" title={t('rm.blockedTitle', { n: blocked.length })}
-              description={t('rm.blockedDesc')}>
-              <BlockedSubjects subjects={blocked} />
-            </RmSection>
+            <BlockedSubjects subjects={blocked} courses={courses} recursado={shown.recursado} pending={shown.pending}
+              known={[...shown.regular, ...shown.recursado, ...shown.pending]} />
           )}
         </div>
         <aside className="rm-side" aria-label={t('sum.aside')}>
@@ -119,13 +120,12 @@ function Form({ view, student, selection, submit, onSend }: FormProps) {
           total={plans ? formatBs(estimate.total) : '—'} problem={problem ?? clash} loading={submit.isPending}
           label={t(request && request.status !== 'anulada' ? 'confirm.save' : 'confirm.send')} />
       )}
-      <ConfirmSendDialog
+      <StudentConfirmDialog
         summary={confirming ? confirmSubmitSummary({
           kind, semester: eligibility.target_semester,
           groupLabel: mainOption ? `${mainOption.code} · ${shiftLabel(mainOption.shift, t)}` : t('chosen.none'),
           extras: extraLines, total: formatBs(estimate.total), plan: planText || null,
         }, t) : null}
-        description={t('rm.confirmDesc')}
         cancelLabel={t('rm.back')}
         onConfirm={() => {
           setConfirming(false)
@@ -186,17 +186,9 @@ function CancelRequest({ view }: { view: StudentReenrollment }) {
         </div>
       )}
       {cancel.isError && <Alert variant="error" role="alert"><AlertTitle>{apiErrorMessage(cancel.error, t('rm.cancelError'))}</AlertTitle></Alert>}
-      <ConfirmAlertDialog
-        summary={confirming ? {
-          title: t('rm.cancelButton'), confirmLabel: t('rm.cancelButton'), tone: 'destructive',
-          rows: [
-            { label: t('rm.cancelPeriod'), value: request.term_code },
-            { label: t('confirm.group'), value: request.main_group.code },
-          ],
-          consequence: t('rm.cancelConsequence'),
-        } : null}
+      <StudentConfirmDialog
+        summary={confirming ? cancelRequestSummary(request, t) : null}
         pending={cancel.isPending}
-        description={t('dlg.review')}
         cancelLabel={t('rm.back')}
         onConfirm={() => cancel.mutate(undefined, { onSettled: () => setConfirming(false) })}
         onCancel={() => setConfirming(false)}
@@ -210,6 +202,8 @@ function ReenrollmentContent({ view, student }: { view: StudentReenrollment; stu
   const { window, request, eligibility, payment, gates } = view
   const submit = useSubmitReenrollment()
   const selection = useReenrollmentChoice(view, student?.id)
+  const blocked = eligibility.blocked ?? []
+  const intensive = useStudentIntensiveCourses(blocked.length > 0)
   const [sent, setSent] = useState<SubmitKind | null>(null)
   const send = (payload: ReturnType<typeof buildSubmission>, kind: SubmitKind) => {
     setSent(null)
@@ -235,6 +229,7 @@ function ReenrollmentContent({ view, student }: { view: StudentReenrollment; stu
           <StatusFlow request={request} window={window} />
         </NextActionPanel>
       )}
+      {request && !done && <GroupChangeNotice change={request.group_change} />}
       {window && !done && (
         <EnablementTracker enablement={enablement} payment={payment}
           quote={{ plans: selection.plans, due: selection.quoteDue, updating: selection.updating, error: selection.error }} />
@@ -247,7 +242,7 @@ function ReenrollmentContent({ view, student }: { view: StudentReenrollment; stu
         ? <Alert variant="warning"><AlertTitle>{t('sub.noHistory')}</AlertTitle></Alert>
         : done && request ? <CompletedView request={request} mainGroups={view.main_groups} payment={payment} />
         : gateLocked && requestStep ? <RequestLockedNotice step={requestStep} />
-        : window && <Form key={request?.submitted_at ?? 'new'} view={view} student={student} selection={selection} submit={submit} onSend={send} />}
+        : window && <Form key={request?.submitted_at ?? 'new'} view={view} student={student} courses={intensive.data?.courses ?? []} selection={selection} submit={submit} onSend={send} />}
     </>
   )
 }

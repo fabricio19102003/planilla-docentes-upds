@@ -529,7 +529,7 @@ def test_a_full_course_and_a_second_enrollment_are_refused(client, db_session, w
     assert client.post(f"{PORTAL}/{course['id']}/enroll", headers=_as(first)).status_code == 200
 
     again = client.post(f"{PORTAL}/{course['id']}/enroll", headers=_as(first))
-    assert (again.status_code, again.json()["detail"]) == (409, "Ya estás inscrito en este curso intensivo")
+    assert (again.status_code, again.json()["detail"]) == (409, "Ya enviaste una solicitud para este curso.")
     before = _snapshot(db_session)
     full = client.post(f"{PORTAL}/{course['id']}/enroll", headers=_as(second))
     assert (full.status_code, full.json()["detail"]) == (409, "El curso intensivo ya no tiene cupos")

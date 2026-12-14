@@ -517,7 +517,7 @@ def test_enrolling_again_after_cancelling_reactivates_the_same_ticket(client, db
     kinds = [e["kind"] for e in client.get(f"{ADMIN}/enrollments/{first['id']}").json()["events"]]
     assert kinds == ["submitted", "cancelled", "submitted"]
     assert client.post(f"{PORTAL}/{course['id']}/enroll", headers=_as(token)).json()["detail"] == (
-        "Ya estás inscrito en este curso intensivo")
+        "Ya enviaste una solicitud para este curso.")
 
 
 def test_a_reactivated_ticket_respects_the_capacity(client, db_session, world):

@@ -1,22 +1,19 @@
-import { BookOpen, CheckCircle2, ClipboardList, Snowflake, Sun } from 'lucide-react'
+import { BookOpen, CheckCircle2, ClipboardList, Info, Snowflake, Sun } from 'lucide-react'
 import { useState } from 'react'
 
 import { useIntensiveEnrollment, useStudentIntensiveCourses } from '@/api/hooks/useStudentPortal'
-import { ConfirmAlertDialog, type ConfirmAlertSummary } from '@/components/shared/ConfirmAlertDialog'
 import { EmptyState } from '@/components/shared/EmptyState'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { Alert, AlertTitle } from '@/components/ui/alert'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useStudentT } from '@/i18n/student/useStudentLanguage'
-import type { Translate } from '@/i18n/student/core'
 import { CourseCard, type CourseAction } from '@/components/student/courses/CourseCard'
 import { EnrollmentTicket } from '@/components/student/courses/EnrollmentTicket'
 import { seasonTone } from '@/components/student/courses/course-season'
 import { Eyebrow } from '@/components/student/Eyebrow'
 import { Sheet } from '@/components/student/Sheet'
-import { formatBs } from '@/lib/reenrollmentState'
-import { priceLabel, termName } from '@/components/student/student-labels'
-import { classDatesLabel, type StudentCourse, type StudentEnrollment } from '@/lib/studentIntensive'
+import { StudentConfirmDialog } from '@/components/student/StudentConfirmDialog'
+import { enrollmentConfirmSummary, enrollmentFeedback, type StudentCourse, type StudentEnrollment } from '@/lib/studentIntensive'
 import { apiErrorMessage } from '@/lib/userCredentials'
 import '@/styles/student/courses.css'
 
@@ -74,24 +71,6 @@ function CourseSkeleton() {
   )
 }
 
-function summaryFor(course: StudentCourse, action: Action, t: Translate): ConfirmAlertSummary {
-  const rows = [
-    { label: t('courses.confirm.subject'), value: `${course.subject.code} · ${course.subject.name}` },
-    { label: t('courses.confirm.term'), value: termName(course.term_code, t) },
-    { label: t('courses.confirm.dates'), value: classDatesLabel(course.classes_start_on, course.classes_end_on, t) },
-    { label: t('courses.confirm.price'), value: priceLabel(course.price, formatBs, t) },
-  ]
-  return action === 'enroll'
-    ? {
-      title: t('courses.enrollTitle'), confirmLabel: t('courses.enroll'), rows,
-      consequence: t('courses.enrollConsequence'),
-    }
-    : {
-      title: t('courses.cancelTitle'), confirmLabel: t('courses.cancelTitle'), tone: 'destructive', rows,
-      consequence: t('courses.cancelConsequence'),
-    }
-}
-
 export function StudentIntensivePage() {
   const t = useStudentT()
   const view = useStudentIntensiveCourses()
@@ -121,14 +100,16 @@ export function StudentIntensivePage() {
     )
   }
   const { courses, enrollments } = view.data
+  const feedback = change.isSuccess && change.variables ? enrollmentFeedback(change.variables.action, t) : null
 
   return (
     <div className="cc-page">
       {header}
       {change.isError && <Alert variant="error" role="alert"><AlertTitle>{apiErrorMessage(change.error, t('courses.changeError'))}</AlertTitle></Alert>}
-      {change.isSuccess && (
-        <Alert variant="success" role="status">
-          <CheckCircle2 aria-hidden="true" /><AlertTitle>{t(change.variables?.action === 'cancel' ? 'courses.cancelled' : 'courses.enrolledOk')}</AlertTitle>
+      {feedback && (
+        // Enrolling only sends a request that Registro reviews: info, never the green «you are in».
+        <Alert variant={feedback.tone} role="status">
+          {feedback.tone === 'info' ? <Info aria-hidden="true" /> : <CheckCircle2 aria-hidden="true" />}<AlertTitle>{feedback.text}</AlertTitle>
         </Alert>
       )}
 
@@ -153,10 +134,9 @@ export function StudentIntensivePage() {
           : <CourseGrid courses={courses} onAction={request} />}
       </section>
 
-      <ConfirmAlertDialog
-        summary={confirm ? summaryFor(confirm.course, confirm.action, t) : null}
+      <StudentConfirmDialog
+        summary={confirm ? enrollmentConfirmSummary(confirm.course, confirm.action, t) : null}
         pending={change.isPending}
-        description={t('dlg.review')}
         cancelLabel={t('dlg.cancel')}
         onConfirm={() => confirm && change.mutate({ courseId: confirm.course.id, action: confirm.action }, { onSettled: () => setConfirm(null) })}
         onCancel={() => setConfirm(null)}

@@ -208,9 +208,6 @@ export const ptBR = {
   "pay.lastImport": "Último relatório importado em {date}",
   "pay.noImport": "Nenhum relatório de pagamentos foi importado ainda",
 
-  // blocked
-  "blocked.requires": "Requer aprovação em {list}",
-
   // item
   "item.unassigned": "A definir",
   "item.scheduleTbd": "Horário a definir",
@@ -562,6 +559,18 @@ export const ptBR = {
 
   // blocked
   "blocked.label": "Disciplinas bloqueadas por pré-requisitos",
+  "blocked.why.one": "Você ainda não pode cursá-la: o pré-requisito ainda não foi aprovado.",
+  "blocked.why.many": "Você ainda não pode cursá-la: os pré-requisitos ainda não foram aprovados.",
+  "blocked.prereq.one": "Pré-requisito que falta",
+  "blocked.prereq.many": "Pré-requisitos que faltam",
+  "blocked.next": "Aprove {list} para poder cursá-la.",
+  "blocked.and": "e",
+  "blocked.state.recursado": "A refazer",
+  "blocked.state.pendiente": "Pendente",
+  "blocked.state.missing": "Não aprovada",
+  "blocked.intensive.summer": "Há um curso de verão para {subject}",
+  "blocked.intensive.winter": "Há um curso de inverno para {subject}",
+  "blocked.intensive.other": "Há um curso intensivo para {subject}",
 
   // tracker
   "tracker.label": "Etapas da sua rematrícula",
@@ -762,7 +771,7 @@ export const ptBR = {
   "courses.lead": "Você pode se inscrever nos cursos de verão e inverno vigentes das disciplinas que reprovou ou tem pendentes. Quando o Registro encerra a inscrição, o preço final é fixado e você paga em pagos.upds.edu.bo.",
   "courses.loadError": "Não foi possível carregar os cursos de verão e inverno.",
   "courses.loading": "Carregando cursos",
-  "courses.enrolledOk": "Você foi inscrito no curso.",
+  "courses.requestSent": "Você enviou sua solicitação de inscrição. O Registro vai analisá-la e avisaremos quando ela for confirmada.",
   "courses.cancelled": "Você cancelou sua inscrição.",
   "courses.changeError": "Não foi possível atualizar sua inscrição.",
   "courses.mine": "Minhas inscrições",
@@ -778,9 +787,10 @@ export const ptBR = {
   "courses.confirm.term": "Período",
   "courses.confirm.dates": "Aulas",
   "courses.confirm.price": "Preço",
-  "courses.enrollTitle": "Inscrever-me no curso",
+  "courses.enrollTitle": "Solicitar inscrição",
+  "courses.enrollConfirm": "Enviar solicitação",
   "courses.enroll": "Inscrever-me",
-  "courses.enrollConsequence": "O preço é provisório: diminui se mais estudantes se inscreverem e fica fixo quando o Registro encerra a inscrição. Você paga depois desse encerramento, em pagos.upds.edu.bo.",
+  "courses.enrollConsequence": "O Registro vai analisar sua solicitação e avisaremos quando ela for confirmada: até lá ela fica «Em análise». O preço é provisório: diminui se mais estudantes se inscreverem e fica fixo quando o Registro encerra a inscrição. Você paga depois desse encerramento, em pagos.upds.edu.bo.",
   "courses.cancelTitle": "Cancelar inscrição",
   "courses.cancelConsequence": "Você libera sua vaga. Enquanto a inscrição estiver aberta, pode se inscrever novamente se houver vaga.",
 
@@ -836,13 +846,13 @@ export const ptBR = {
   "ci.reason.otro": "Outro motivo",
   "ci.cancelled.default": "Curso cancelado por não atingir o mínimo",
   "ci.cancelled.reason": "Motivo: {reason}",
-  "ci.hint.pendiente": "O Registro ainda não concluiu sua inscrição. Ele a conclui quando o curso encerra e seu pagamento aparece no relatório.",
+  "ci.hint.pendiente": "O Registro está analisando sua solicitação e ainda não confirmou sua inscrição. Ele a conclui quando o curso encerra e seu pagamento aparece no relatório.",
   "ci.hint.realizada": "O Registro concluiu sua inscrição. Suas aulas aparecem em «Meu horário».",
   "ci.hint.observada": "O Registro encontrou algo a resolver antes de concluir sua inscrição.",
   "ci.hint.anulada": "Sua inscrição está cancelada e não ocupa mais uma vaga.",
   "ci.cancelNote.closed": "Você não pode mais cancelar: a inscrição deste curso encerrou.",
   "ci.ticket.label": "Sua inscrição em {subject}",
-  "ci.ticket.enrolledOn": "Inscrição de {date}",
+  "ci.ticket.enrolledOn": "Solicitação enviada em {date}",
   "ci.ticket.observation": "Observação do Registro",
   "ci.step.region": "Situação da sua inscrição",
   "ci.pay.label": "Pagamento do curso",
@@ -866,6 +876,15 @@ export const ptBR = {
   // dlg
   "dlg.review": "Revise o resumo antes de continuar.",
   "dlg.cancel": "Cancelar",
+  "dlg.summary": "Resumo",
+  "dlg.next": "O que acontece",
+
+  // groupChange
+  "groupChange.region": "Mudança de grupo feita pelo Registro",
+  "groupChange.title": "O Registro mudou você para o grupo {group} · {shift}",
+  "groupChange.from": "Antes você estava no grupo {group}.",
+  "groupChange.reason": "Motivo",
+  "groupChange.date": "Data da mudança",
 
   // reenrollment-payment-plans
   "choice.atLeastOne": "Escolha pelo menos uma disciplina para o seu semestre.",

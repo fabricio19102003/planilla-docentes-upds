@@ -100,7 +100,7 @@ test('S3: Cursos keeps one PageHeader h1, the section titles and the confirmatio
   const page = read('src/pages/student/StudentIntensivePage.tsx')
   assert.equal((page.match(/<PageHeader as="h1"/g) ?? []).length, 1)
   for (const text of ['Cursos de verano e invierno', 'Mis inscripciones', 'Cursos disponibles para ti']) assert.ok(page.includes(text), text)
-  assert.match(page, /<ConfirmAlertDialog\b/)
+  assert.match(page, /<StudentConfirmDialog\b/)
   assert.match(page, /<EmptyState\b[^>]*icon=\{/)
   assert.match(page, /<Skeleton\b/)
 })
