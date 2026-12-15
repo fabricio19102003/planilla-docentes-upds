@@ -233,6 +233,58 @@ def _snapshot_line(
     )
 
 
+def _practice_designation_hours(
+    db: Session, teacher_ci: str, academic_period: str,
+) -> dict[tuple[str, ...], list[int]]:
+    """Official semester hours of the teacher's practice designations, by practice scope."""
+    by_scope: dict[tuple[str, ...], list[int]] = {}
+    for row in db.query(Designation).filter(
+        Designation.teacher_ci == teacher_ci,
+        Designation.academic_period == academic_period,
+        Designation.designation_type == "practice",
+        Designation.semester_hours > 0,
+    ).order_by(Designation.id):
+        scope = practice_scope_key(row.subject, row.group_code, row.semester)
+        by_scope.setdefault(scope, []).append(int(row.semester_hours))
+    return by_scope
+
+
+def _is_designated(
+    source: PayrollScheduleSource,
+    subject_labels: dict[str, str],
+    by_scope: dict[tuple[str, ...], list[int]],
+) -> bool:
+    """Whether a practice source matches a designation, by its contract label or its own subject."""
+    return any(
+        practice_scope_key(subject, source.group_code, source.semester) in by_scope
+        for subject in (subject_labels.get(source.source_key), source.subject)
+    )
+
+
+def _designated_practice_sources(
+    db: Session,
+    sources: list[PayrollScheduleSource],
+    subject_labels: dict[str, str],
+    teacher_ci: str,
+    academic_period: str,
+) -> list[PayrollScheduleSource]:
+    """A teacher with practice designations is contracted for those practice groups only.
+
+    Practice lines of published blocks with no matching designation (a group
+    of an earlier publication segment, a relabeled subject) are left out. A
+    teacher without practice designations keeps every practice line, and
+    theory lines are never filtered.
+    """
+    by_scope = _practice_designation_hours(db, teacher_ci, academic_period)
+    if not by_scope:
+        return sources
+    return [
+        source for source in sources
+        if source.activity_kind != "practice"
+        or _is_designated(source, subject_labels, by_scope)
+    ]
+
+
 def _official_practice_hours(
     db: Session,
     sources: list[PayrollScheduleSource],
@@ -252,15 +304,7 @@ def _official_practice_hours(
     practice = [source for source in sources if source.activity_kind == "practice"]
     if not practice:
         return {}
-    by_scope: dict[tuple[str, ...], list[int]] = {}
-    for row in db.query(Designation).filter(
-        Designation.teacher_ci == teacher_ci,
-        Designation.academic_period == academic_period,
-        Designation.designation_type == "practice",
-        Designation.semester_hours > 0,
-    ).order_by(Designation.id):
-        scope = practice_scope_key(row.subject, row.group_code, row.semester)
-        by_scope.setdefault(scope, []).append(int(row.semester_hours))
+    by_scope = _practice_designation_hours(db, teacher_ci, academic_period)
     official: dict[str, tuple[tuple[str, ...], int]] = {}
     for source in practice:
         for subject in (subject_labels.get(source.source_key), source.subject):
@@ -538,6 +582,9 @@ def build_contract_snapshot(
         teacher_sources,
         line_terms,
         _latest_designation_update(db, academic_period, period_start, period_end),
+    )
+    teacher_sources = _designated_practice_sources(
+        db, teacher_sources, subject_labels, teacher_ci, academic_period,
     )
     line_terms = _state_official_practice_hours(
         db, teacher_sources, line_terms, subject_labels, teacher_ci, academic_period,
