@@ -162,7 +162,7 @@ def test_a_restart_on_the_same_day_never_repeats_a_reminder(client, db_session, 
     assert _kinds(student_notifications(db_session, reenrollment_world["other"])).count("reenrollment_reminder_last") == 1
 
 
-def test_a_window_opening_on_its_last_day_sends_the_opened_notice_and_no_reminder(client, db_session, reenrollment_world):
+def test_a_window_opening_on_its_last_day_sends_the_opened_notice_and_the_last_day_reminder(client, db_session, reenrollment_world):
     _student_token(client, reenrollment_world["other"], paid=False)
     window = _window(db_session)
     window.starts_on = window.ends_on = ENDS
@@ -170,7 +170,22 @@ def test_a_window_opening_on_its_last_day_sends_the_opened_notice_and_no_reminde
 
     result = notification_scheduler.run_scheduled(db_session, today=ENDS)
 
-    assert (result["window_opened"], result["window_reminders"]) == (1, 0)
+    assert (result["window_opened"], result["window_reminders"]) == (1, 1)
+    assert _kinds(student_notifications(db_session, reenrollment_world["other"])) == [
+        "reenrollment_window_opened", "reenrollment_reminder_last"]
+
+
+def test_a_window_opening_three_days_before_its_end_also_sends_the_3_day_reminder(client, db_session, reenrollment_world):
+    _student_token(client, reenrollment_world["other"], paid=False)
+    window = _window(db_session)
+    window.starts_on = ENDS - timedelta(days=3)
+    db_session.commit()
+
+    result = notification_scheduler.run_scheduled(db_session, today=ENDS - timedelta(days=3))
+
+    assert (result["window_opened"], result["window_reminders"]) == (1, 1)
+    assert _kinds(student_notifications(db_session, reenrollment_world["other"])) == [
+        "reenrollment_window_opened", "reenrollment_reminder_3d"]
 
 
 # ── S4 · intensive reminders ─────────────────────────────────────────────────

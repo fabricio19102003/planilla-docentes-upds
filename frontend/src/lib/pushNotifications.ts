@@ -145,3 +145,13 @@ export function notificationFromPayload(payload: PushPayload, origin: string): P
   if (tag) options.tag = tag
   return { title: payload.title || GENERIC_TITLE, options }
 }
+
+const HAS_OFFSET = /(?:Z|[+-]\d{2}:?\d{2})$/i
+
+/** Date and time of a notification in Bolivia. The API sends naive UTC («2026-12-15T14:55:25»), so a value without an offset is read as UTC. */
+export function formatNotificationTime(value: string, locale: string): string {
+  const ms = Date.parse(HAS_OFFSET.test(value) ? value : `${value}Z`)
+  return new Intl.DateTimeFormat(locale, {
+    timeZone: 'America/La_Paz', day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit',
+  }).format(ms)
+}

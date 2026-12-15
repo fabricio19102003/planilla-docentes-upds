@@ -500,3 +500,12 @@ test('package.json wires test:push-notifications', () => {
   const scripts = JSON.parse(read('package.json')).scripts
   assert.equal(scripts['test:push-notifications'], 'node --experimental-strip-types --test scripts/check-push-notifications.mjs')
 })
+
+test('history reads the API timestamp as UTC (Bolivia sees 10:55, not 14:55)', async () => {
+  const { formatNotificationTime } = await import('../src/lib/pushNotifications.ts')
+  assert.match(formatNotificationTime('2026-12-15T14:55:25', 'es'), /10:55/)
+  assert.match(formatNotificationTime('2026-12-15T14:55:25', 'pt-BR'), /10:55/)
+  assert.match(formatNotificationTime('2026-12-15T14:55:25Z', 'es'), /10:55/)
+  assert.doesNotMatch(read('src/pages/student/StudentNotificationsPage.tsx'), /new Date\(item\.created_at\)/)
+  assert.doesNotMatch(read('src/pages/NotificationsPage.tsx'), /new Date\(notif\.created_at\)/)
+})
