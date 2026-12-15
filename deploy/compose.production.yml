@@ -81,6 +81,9 @@ services:
       TWILIO_WHATSAPP_SANDBOX_TEST_RECIPIENT: ${TWILIO_WHATSAPP_SANDBOX_TEST_RECIPIENT:-}
       TWILIO_API_BASE_URL: ${TWILIO_API_BASE_URL:-https://api.twilio.com}
       WHATSAPP_TIMEOUT_SECONDS: ${WHATSAPP_TIMEOUT_SECONDS:-3.0}
+      VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
+      VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
+      VAPID_SUBJECT: ${VAPID_SUBJECT:-}
     command:
       - uvicorn
       - app.main:app
@@ -135,6 +138,23 @@ services:
         - CMD-SHELL
         - >-
           tr '\0' ' ' </proc/1/cmdline | grep -Fq app.workers.official_whatsapp_runner && python -c "from sqlalchemy import text; from app.database import SessionLocal; db=SessionLocal(); db.execute(text('SELECT 1')); db.close()"
+      interval: 15s
+      timeout: 5s
+      retries: 8
+      start_period: 15s
+
+  # Scheduled notices (window opened, reminders) and the Web Push outbox. One long-lived process: the backend runs
+  # several uvicorn workers, so nothing of this lives there. It reaches the push services through edge_net, the
+  # network the backend already uses for outbound calls (backend_net is internal).
+  notifications_worker:
+    extends:
+      service: backend
+    command: ["python", "-m", "app.workers.notifications_runner"]
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          tr '\0' ' ' </proc/1/cmdline | grep -Fq app.workers.notifications_runner && python -c "from sqlalchemy import text; from app.database import SessionLocal; db=SessionLocal(); db.execute(text('SELECT 1')); db.close()"
       interval: 15s
       timeout: 5s
       retries: 8
