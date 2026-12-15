@@ -13,8 +13,8 @@ from typing import Any, Optional
 from fastapi import HTTPException, Request
 
 from app.services import (
-    intensive_courses, intensive_payments, intensive_tickets, migration_documents, migration_submissions, reenrollment, reenrollment_payments,
-    reenrollment_plans, student_accounts, student_schedule,
+    intensive_courses, intensive_payments, intensive_tickets, migration_documents, migration_submissions,
+    notification_copy, reenrollment, reenrollment_payments, reenrollment_plans, student_accounts, student_schedule,
 )
 from app.services.reenrollment_clashes import WEEKDAYS_ES
 
@@ -112,6 +112,9 @@ _PAIRS: list[tuple[str, str]] = [
     (intensive_payments.DUE_FINAL, "Falta pagar {amount} Bs"),
     (intensive_payments.DUE_PROVISIONAL,
      "Pague quando o Registro encerrar a inscrição; preço provisório {amount} Bs"),
+    ("Notificación no encontrada", "Notificação não encontrada"),
+    # push notifications and their history
+    *notification_copy.STUDENT_PAIRS,
     # schedule clash (one entry per weekday, so the Portuguese article agrees)
     *((_CLASH_ES.replace("{day}", WEEKDAYS_ES[day]), _CLASH_PT.replace("{day}", pt))
       for day, pt in _WEEKDAYS_PT.items()),

@@ -53,14 +53,15 @@ def _columns(connection, table):
     return {c["name"]: c for c in sa.inspect(connection).get_columns(table)}
 
 
-def test_the_revision_follows_the_production_head_and_is_the_only_head():
+def test_the_revision_follows_the_production_head_and_stays_in_the_single_chain():
     backend = Path(__file__).parents[1]
     config = Config(str(backend / "alembic.ini"))
     config.set_main_option("script_location", str(backend / "alembic"))
     scripts = ScriptDirectory.from_config(config)
 
     assert scripts.get_revision(REVISION).down_revision == PREVIOUS
-    assert scripts.get_heads() == [REVISION]
+    (head,) = scripts.get_heads()  # later revisions move the head; it stays one and this one stays in its history
+    assert REVISION in {revision.revision for revision in scripts.walk_revisions(base="base", head=head)}
 
 
 def test_upgrade_adds_the_schedule_the_minimum_the_plantilla_and_the_ticket_columns(tmp_path, monkeypatch):
