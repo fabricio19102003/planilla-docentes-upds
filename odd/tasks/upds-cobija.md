@@ -16,8 +16,8 @@ Branch feat/upds-cobija from master ff091c4 (production). Companion feature in t
 - S8 · No regression: everything else behaves as today; the exam system keeps working with the old ticket if it ignores the new claims.
 
 ## Tasks
-- [ ] T1 [S1, S2] Identity rename in SIPAD (frontend, backend PDFs/Excel/messages, docs) with tests updated/added. Route: worker. Commit: —
-- [ ] T2 [S3-S7] Exams entry fixes + integration API + tests. Route: worker (parallel with T1, disjoint surfaces). Commit: —
+- [x] T1 [S1, S2] Identity rename in SIPAD (frontend, backend PDFs/Excel/messages, docs) with tests updated/added. Route: worker. Commit: —
+- [x] T2 [S3-S7] Exams entry fixes + integration API + tests. Route: worker (parallel with T1, disjoint surfaces). Commit: —
 - [ ] T3 [all] Verify with both apps connected. Route: verify (joint with the exam feature).
 - [ ] T4 PR/merge/deploy (user decision). Route: parent.
 
@@ -26,3 +26,4 @@ Branch feat/upds-cobija from master ff091c4 (production). Companion feature in t
 - L2 (user answers): name "UPDS Cobija"; domain "Mantenerla por ahora (Recomendado)"; exams "Módulo de UPDS Cobija (Recomendado)" — mismo nombre, logo, colores, fuente y modo oscuro; título «UPDS Cobija · Exámenes»; español y portugués para alumnos; SUPERADMIN "Solo los que se asignen (Recomendado)" — el primer admin y los que un SUPERADMIN promueva.
 - L3 (explore): rebrand surface mapped (frontend ~25 strings, student i18n 5 keys each, index/manifest/offline/sw, report_generator/audit_report_pdf/schedule_pdf/practice_attendance_export/planilla generators/reenrollment_receipt_pdf/billing_pdf metadata, whatsapp sandbox text, exams_sso audit text, docs). Official WhatsApp template wording lives in Twilio (not in the repo). Roster: production II/2026 `student_subject_records` 21,856 rows (19,046 pendiente, 2,810 retirado), group codes are letters A-H (designations use M-1/N-2), teacher_ci set on 19,126 rows. Production exam system: 1 SUPERADMIN, 0 exams, 0 enrolments.
 - L-contract (parent): the signed <path> includes the raw query string exactly as sent (pathname + "?" + query); both workers told; exams adds nullable Exam.sipadDesignationId/sipadSection and StudentExam.sipadStudentId.
+- L4 (parent): T1+T2 committed (4bdb4e6 identity, f6287a9 identity tests, c0f3056 exams entry + integration API). Backend full suite isolated: 2727 passed, 68 skipped, 0 failed.
