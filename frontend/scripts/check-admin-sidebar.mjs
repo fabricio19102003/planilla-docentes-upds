@@ -85,8 +85,8 @@ test('search items expose the label the filter matches on', () => {
   assert.equal(item.value, '/planilla')
 })
 
-test('quick access has four entries and the unread dot only shows on a closed Docentes group', () => {
-  assert.equal(adminQuickAccess.length, 4)
+test('quick access has five entries and the unread dot only shows on a closed Docentes group', () => {
+  assert.equal(adminQuickAccess.length, 5)
   const docentes = group('Docentes')
   assert.equal(showGroupPendingDot(docentes, 3, false), true)
   assert.equal(showGroupPendingDot(docentes, 3, true), false)

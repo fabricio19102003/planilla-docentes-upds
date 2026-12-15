@@ -41,6 +41,7 @@ from app.routers import (
 )
 from app.routers.docente_attendance import router as docente_attendance_router
 from app.routers.chat import router as chat_router
+from app.routers.exams_integration import router as exams_integration_router
 from app.routers.exams_sso import router as exams_sso_router
 from app.routers.classroom_reservations import (
     admin_router as classroom_reservations_admin_router,
@@ -469,6 +470,7 @@ app.include_router(migration_documents_admin_router)
 app.include_router(group_opening_router)
 app.include_router(chat_router)
 app.include_router(exams_sso_router)
+app.include_router(exams_integration_router)
 app.include_router(classroom_reservations_portal_router)
 app.include_router(classroom_reservations_admin_router)
 app.include_router(designation_admin_router)

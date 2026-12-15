@@ -53,6 +53,7 @@ def chat_preview(body: str) -> str:
 
 STUDENT_REENROLLMENT_URL = "/estudiante/rematricula"
 STUDENT_INTENSIVE_URL = "/estudiante/intensivos"
+STUDENT_EXAMS_URL = "/estudiante/examenes"
 
 REENROLLMENT_OBSERVED_TITLE = "Tu rematrícula tiene una observación"
 REENROLLMENT_OBSERVED = "Registro observó tu solicitud de rematrícula de {term_code}. Motivo: {reason}"
@@ -82,6 +83,15 @@ INTENSIVE_REMINDER_3D_TITLE = "La inscripción al curso intensivo cierra en 3 d�
 INTENSIVE_REMINDER_3D = "Inscríbete en el curso intensivo de {subject} hasta el {ends_on}."
 INTENSIVE_REMINDER_LAST_TITLE = "Hoy es el último día para inscribirte al curso intensivo"
 INTENSIVE_REMINDER_LAST = "Hoy cierra la inscripción al curso intensivo de {subject}."
+
+# Exam system notices (UPDS Cobija S7). The dated and the scored variants come first: a template with a field at the
+# end would also match their text.
+EXAM_ASSIGNED_TITLE = "Tienes un examen asignado"
+EXAM_ASSIGNED_DATED = "Se te asignó el examen «{exam_title}» de {subject} para el {starts_at}."
+EXAM_ASSIGNED = "Se te asignó el examen «{exam_title}» de {subject}."
+EXAM_RESULT_TITLE = "Ya está tu resultado del examen"
+EXAM_RESULT_SCORED = "Ya puedes ver tu resultado de «{exam_title}» de {subject}: {score} de {max_score}."
+EXAM_RESULT = "Ya puedes ver tu resultado de «{exam_title}» de {subject}."
 
 STUDENT_PAIRS: list[tuple[str, str]] = [
     (REENROLLMENT_OBSERVED_TITLE, "Sua rematrícula tem uma observação"),
@@ -116,6 +126,12 @@ STUDENT_PAIRS: list[tuple[str, str]] = [
     (INTENSIVE_REMINDER_3D, "Inscreva-se no curso intensivo de {subject} até {ends_on}."),
     (INTENSIVE_REMINDER_LAST_TITLE, "Hoje é o último dia para se inscrever no curso intensivo"),
     (INTENSIVE_REMINDER_LAST, "Hoje fecha a inscrição no curso intensivo de {subject}."),
+    (EXAM_ASSIGNED_TITLE, "Você tem uma prova atribuída"),
+    (EXAM_ASSIGNED_DATED, "A prova «{exam_title}» de {subject} foi atribuída a você para {starts_at}."),
+    (EXAM_ASSIGNED, "A prova «{exam_title}» de {subject} foi atribuída a você."),
+    (EXAM_RESULT_TITLE, "Seu resultado da prova já está disponível"),
+    (EXAM_RESULT_SCORED, "Você já pode ver seu resultado de «{exam_title}» de {subject}: {score} de {max_score}."),
+    (EXAM_RESULT, "Você já pode ver seu resultado de «{exam_title}» de {subject}."),
 ]
 
 

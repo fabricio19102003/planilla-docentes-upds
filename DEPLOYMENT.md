@@ -88,6 +88,23 @@ chmod 600 exams-sso-private.pem
 | `SIPAD_SSO_PUBLIC_KEY` | Exam system | Contents of `exams-sso-public.pem` (public, safe to share). |
 | `SIPAD_BASE_URL` | Exam system | Public URL of UPDS Cobija. |
 
+### Exam system integration API (optional)
+
+The exam system also calls UPDS Cobija server to server (courses, rosters, session status and notices) under
+`/api/integrations/exams/v1/`. Every call is signed with a secret both sides share, so nothing is open without it:
+until `EXAMS_INTEGRATION_SECRET` is set, those endpoints answer `503 integración no configurada`.
+
+```bash
+openssl rand -hex 32   # the value of EXAMS_INTEGRATION_SECRET, the same on both sides
+```
+
+| Setting | Where | Value |
+|---|---|---|
+| `EXAMS_INTEGRATION_SECRET` | UPDS Cobija (`deploy/.env.production`) and the exam system | The same random value on both sides. Never log, commit or share it. Rotate by changing both. |
+| `SIPAD_INTEGRATION_URL` | Exam system | Optional, defaults to `SIPAD_BASE_URL`. |
+
+The request format, the endpoints and a signature test vector are in `docs/integraciones/examenes.md`.
+
 Delete `exams-sso-private.pem` from the machine where it was generated once it is stored in
 the protected environment file. To rotate the key, generate a new pair and update both sides.
 

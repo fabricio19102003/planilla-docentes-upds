@@ -41,6 +41,9 @@ class Settings(BaseSettings):
     # EXAMS_BASE_URL is the exam system's public URL. Both unset leaves the integration off.
     EXAMS_SSO_PRIVATE_KEY: Optional[str] = None
     EXAMS_BASE_URL: Optional[str] = None
+    # Shared secret that signs (HMAC-SHA256) every request of the exam system to /api/integrations/exams/v1.
+    # Unset answers 503 «integración no configurada» to all of them.
+    EXAMS_INTEGRATION_SECRET: Optional[str] = None
 
     # Admin bootstrap — password for seed admin accounts (read by auth_service)
     ADMIN_DEFAULT_PASSWORD: Optional[str] = None
@@ -120,6 +123,7 @@ class Settings(BaseSettings):
         "WHATSAPP_RECIPIENT_HMAC_KEY",
         "EXAMS_SSO_PRIVATE_KEY",
         "EXAMS_BASE_URL",
+        "EXAMS_INTEGRATION_SECRET",
         "VAPID_PUBLIC_KEY",
         "VAPID_PRIVATE_KEY",
         "VAPID_SUBJECT",

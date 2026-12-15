@@ -100,6 +100,10 @@ export const es = {
   "exams.error.generic": "No pudimos abrir el sistema de exámenes. Inténtalo de nuevo en unos minutos.",
   "exams.retry": "Intentar de nuevo",
   "exams.back": "Volver al inicio",
+  "exams.go": "Ir a Exámenes",
+  "exams.backToPortal": "Volver a mi portal",
+  "exams.returning": "Volviste desde Exámenes. ¿A dónde quieres ir?",
+  "exams.error.offline": "El sistema de exámenes no está disponible en este momento. Inténtalo de nuevo en unos minutos.",
 
   // shell
   "shell.theme": "Cambiar tema",

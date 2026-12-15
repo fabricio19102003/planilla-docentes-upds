@@ -294,7 +294,7 @@ function QuickAccess({ iconMode }: { iconMode: boolean }) {
             end={item.exact}
             onClick={closeMobile}
             className={cn(
-              'relative flex flex-col gap-1.5 rounded-lg bg-sidebar-accent/70 p-2.5 text-xs leading-tight text-sidebar-foreground outline-hidden ring-sidebar-ring hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2',
+              'relative flex flex-col gap-1.5 rounded-lg bg-sidebar-accent/70 p-2.5 [&:last-child:nth-child(odd)]:col-span-2 text-xs leading-tight text-sidebar-foreground outline-hidden ring-sidebar-ring hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2',
               active &&
                 'bg-sidebar-primary text-sidebar-primary-foreground shadow-md shadow-black/20 hover:bg-sidebar-primary hover:text-sidebar-primary-foreground',
             )}
