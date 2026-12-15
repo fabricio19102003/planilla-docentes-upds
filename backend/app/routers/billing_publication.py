@@ -27,6 +27,7 @@ from app.services.billing_notification_service import (
     BillingNotificationService,
     SqlAlchemyAttemptStore,
 )
+from app.services import notification_copy, push_notifications
 from app.services.email_service import EmailService
 from app.services.monetary_snapshot import SnapshotReconciliationError, require_reconciled_snapshot
 from app.services.publication_revisions import (
@@ -488,19 +489,16 @@ def publish_billing(
         month_name = MONTH_NAMES.get(month, str(month))
 
         for docente in docente_users:
-            notif = Notification(
-                user_id=docente.id,
-                title=f"Facturación {month_name} {year} publicada",
-                message=(
-                    f"El monto a facturar para {month_name} {year} ya está disponible. "
-                    f"Revisá tu portal para ver el detalle."
-                ),
+            push_notifications.notify_teacher_user(
+                db, docente,
+                title=notification_copy.billing_title(month_name, year, practice=False),
+                message=notification_copy.billing_message(
+                    month_name, year, teacher_map[docente.teacher_ci]["total_payment"], practice=False),
                 notification_type="billing_published",
-                is_read=False,
+                url=notification_copy.TEACHER_BILLING_URL,
                 reference_month=month,
                 reference_year=year,
             )
-            db.add(notif)
 
         log_activity(
             db,
@@ -1107,19 +1105,16 @@ def publish_practice_billing(
         ]
 
         for docente in docente_users:
-            notif = Notification(
-                user_id=docente.id,
-                title=f"Facturación de prácticas {month_name} {year} publicada",
-                message=(
-                    f"El monto a facturar por prácticas para {month_name} {year} ya está disponible. "
-                    f"Revisá tu portal para ver el detalle."
-                ),
+            push_notifications.notify_teacher_user(
+                db, docente,
+                title=notification_copy.billing_title(month_name, year, practice=True),
+                message=notification_copy.billing_message(
+                    month_name, year, teacher_map[docente.teacher_ci]["total_payment"], practice=True),
                 notification_type="practice_billing_published",
-                is_read=False,
+                url=notification_copy.TEACHER_BILLING_URL,
                 reference_month=month,
                 reference_year=year,
             )
-            db.add(notif)
 
         log_activity(
             db,

@@ -16,6 +16,7 @@ from app.models.migration_documents import (
     SUBMISSION_ALTERNATIVES, SUBMISSION_STATUSES, StudentMigrationSubmission,
 )
 from app.models.user import User
+from app.services import notification_copy, push_notifications
 
 STORAGE_DIR = "migration-submissions"
 MAX_BYTES = 10 * 1024 * 1024
@@ -163,6 +164,10 @@ def approve(db: Session, submission_id: int, expires_on: Optional[date], today: 
     item.status, item.expires_on, item.rejection_reason = "aprobado", expires_on, None
     item.reviewed_by, item.reviewed_at = reviewer.id, datetime.utcnow()
     db.flush()
+    push_notifications.notify_student(
+        db, item.student_id, title=notification_copy.MIGRATION_APPROVED_TITLE,
+        message=notification_copy.MIGRATION_APPROVED, notification_type="migration_document_approved",
+        url=notification_copy.STUDENT_REENROLLMENT_URL)
     return item
 
 
@@ -174,4 +179,8 @@ def reject(db: Session, submission_id: int, reason: str, reviewer: User) -> Stud
     item.status, item.rejection_reason, item.expires_on = "rechazado", reason, None
     item.reviewed_by, item.reviewed_at = reviewer.id, datetime.utcnow()
     db.flush()
+    push_notifications.notify_student(
+        db, item.student_id, title=notification_copy.MIGRATION_REJECTED_TITLE,
+        message=notification_copy.MIGRATION_REJECTED.format(reason=reason),
+        notification_type="migration_document_rejected", url=notification_copy.STUDENT_REENROLLMENT_URL)
     return item
