@@ -184,7 +184,8 @@ def test_official_hours_match_group_semester_and_teacher_only(db_session, world)
     db_session.flush()
     _publish(db_session, program, teacher, subject, sequence=1,
              effective_from=date(2026, 8, 10), effective_to=date(2026, 8, 31))
-    # Another group and another teacher's group do not lend their hours.
+    # Another group and another teacher's group do not lend their hours: the teacher's own designation
+    # (T-03) is the only practice line, and the published T-2 block it does not match is left out.
     _designation(db_session, teacher, group="T-03")
     _designation(db_session, other, group="T-02")
 
@@ -193,7 +194,7 @@ def test_official_hours_match_group_semester_and_teacher_only(db_session, world)
     by_group = {
         line["group_label"]: Decimal(line["term_hours"]) for line in document.full_snapshot["lines"]
     }
-    assert by_group == {"T-2": Decimal("8"), "T-03": Decimal("60")}
+    assert by_group == {"T-03": Decimal("60")}
 
 
 def test_reissue_after_importing_the_designation_is_an_amendment_and_keeps_the_original(
