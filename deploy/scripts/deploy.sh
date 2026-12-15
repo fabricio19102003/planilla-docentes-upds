@@ -19,7 +19,7 @@ compose up --detach db
 wait_for_healthy db 60
 
 info "Stopping application traffic before backup and migration"
-compose stop app backend >/dev/null 2>&1 || true
+compose stop app notifications_worker backend >/dev/null 2>&1 || true
 
 if [[ -z "${PREMIGRATION_BACKUP_PATH:-}" ]]; then
   backup_path="$("$SCRIPT_DIR/backup.sh" | tail -n 1)"
@@ -38,8 +38,9 @@ fi
 "$SCRIPT_DIR/migrate.sh"
 
 info "Starting the reviewed release"
-compose up --detach --no-build backend app
+compose up --detach --no-build backend notifications_worker app
 wait_for_healthy backend 60
+wait_for_healthy notifications_worker 30
 wait_for_healthy app 30
 
 host_port="$(env_value APP_HOST_PORT)"

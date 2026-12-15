@@ -1,0 +1,80 @@
+# Notificaciones y avisos push
+
+SIPAD avisa a docentes y estudiantes de lo que les importa. Cada aviso se **guarda primero** en la campana del portal (con contador de no leídos, historial y enlace a la pantalla relacionada) y, si la persona activó las notificaciones, **además** llega como aviso push al celular o al navegador. El push es un extra: si no hay permiso, suscripción, o el envío falla, el aviso sigue en la campana.
+
+## Qué avisos existen
+
+### Docentes (portal docente, enlaces `/portal/...`)
+
+| Aviso | Cuándo se crea | Enlace |
+|-------|----------------|--------|
+| Facturación publicada (teoría) | Al publicar la facturación del mes; incluye el monto neto de esa persona | `/portal/planilla` |
+| Facturación de prácticas publicada | Al publicar la facturación de prácticas; incluye su monto | `/portal/planilla` |
+| Se emitió tu contrato | Al emitir una versión **nueva** del contrato. Un contrato sin cambios (devolución idempotente) no avisa | `/portal` |
+| Nuevo mensaje de Registro | Cuando Registro responde en el chat del docente. Los mensajes del docente a Registro no avisan | `/portal/chat` |
+
+La facturación publicada mantiene además sus avisos por WhatsApp y correo, sin cambios.
+
+### Estudiantes (portal del estudiante, enlaces `/estudiante/...`; texto neutro «tú», en español y pt-BR según el idioma del portal)
+
+| Aviso | Cuándo se crea | Enlace |
+|-------|----------------|--------|
+| Rematrícula observada | Registro observa la solicitud; incluye el motivo | `/estudiante/rematricula` |
+| Rematrícula realizada | Registro marca la solicitud como realizada (ya se puede bajar el comprobante) | `/estudiante/rematricula` |
+| Cambió tu grupo principal | Registro cambia el grupo principal; incluye el motivo | `/estudiante/rematricula` |
+| Documento migratorio aprobado / rechazado | Registro revisa el documento; el rechazo incluye el motivo | `/estudiante/rematricula` |
+| Inscripción al curso intensivo realizada | Registro marca la inscripción como realizada | `/estudiante/intensivos` |
+| Curso intensivo confirmado / cancelado | Registro cierra el curso. La cancelación solo avisa cuando el personal cierra o anula el curso, nunca cuando el propio estudiante cancela | `/estudiante/intensivos` |
+| Se abrió la rematrícula | Al llegar la fecha de inicio de la ventana (o al crearla/editarla ya abierta). A **todas las cuentas activas**, una vez por ventana | `/estudiante/rematricula` |
+| Recordatorio de rematrícula | 3 días antes del cierre y el último día, solo a quienes **no enviaron** solicitud (una solicitud anulada cuenta como no enviada). También el día de apertura, si coincide | `/estudiante/rematricula` |
+| Recordatorio de curso intensivo | 3 días antes del cierre de la inscripción y el último día, a los estudiantes a quienes el portal ofrece el curso (materia a recursar o pendiente, sin cupo tomado) | `/estudiante/intensivos` |
+
+Los avisos programados (apertura y recordatorios) se envían **una sola vez** por ventana o curso: el sistema anota cada envío (`notification_markers`), así que reiniciar el servicio no los repite. La fecha es la de Bolivia. Si el servicio estuvo apagado justo el día de un recordatorio, ese recordatorio no se envía después.
+
+## Configuración (una vez)
+
+Web Push firma cada envío con una clave VAPID. Sin las tres variables, SIPAD sigue guardando los avisos en la campana pero no envía push (el worker lo registra una sola vez en el log).
+
+1. Generar el par de claves (en cualquier equipo con Python y `cryptography`, por ejemplo el venv del backend):
+
+   ```bash
+   python -c "import base64;from cryptography.hazmat.primitives.asymmetric import ec;from cryptography.hazmat.primitives import serialization as s;k=ec.generate_private_key(ec.SECP256R1());b=lambda x:base64.urlsafe_b64encode(x).rstrip(b'=').decode();print('VAPID_PUBLIC_KEY='+b(k.public_key().public_bytes(s.Encoding.X962,s.PublicFormat.UncompressedPoint)));print('VAPID_PRIVATE_KEY='+b(k.private_numbers().private_value.to_bytes(32,'big')))"
+   ```
+
+2. Agregar al archivo de entorno protegido de producción (el mismo de `DEPLOYMENT.md`, nunca en git) las dos líneas impresas y un contacto:
+
+   ```
+   VAPID_PUBLIC_KEY=<la clave pública>
+   VAPID_PRIVATE_KEY=<la clave privada>
+   VAPID_SUBJECT=mailto:soporte@upds.edu.bo
+   ```
+
+   `VAPID_SUBJECT` debe empezar con `mailto:` (o ser una URL `https://`). La clave privada nunca se devuelve por la API ni se registra; la pública la sirve la API a los portales (`/api/portal/push/public-key` y `/api/student-portal/push/public-key`).
+
+3. Reiniciar `backend` y `notifications_worker`. **No cambies el par después**: las suscripciones existentes quedan atadas a la clave pública con que se crearon y dejarían de recibir avisos.
+
+## El servicio `notifications_worker`
+
+Es un proceso aparte (como `official_whatsapp_worker`) definido en `deploy/compose.production.yml`:
+
+- Ejecuta `python -m app.workers.notifications_runner`, con la misma imagen y variables que `backend`, `read_only` y healthcheck propio. `deploy/scripts/deploy.sh` lo detiene antes de migrar y lo levanta después; `rollback.sh` lo deja detenido (la imagen anterior puede no tener el módulo).
+- Cada ciclo (≈30 s) hace dos cosas: **(1)** guarda los avisos programados que toquen hoy (apertura y recordatorios) y **(2)** envía los push pendientes de la cola `push_outbox`.
+- Un push se envía **como máximo una vez por aviso y suscripción**. Si el servicio de push responde 404/410, la suscripción venció y se borra. Cualquier otro error se reintenta con espera creciente (1, 2, 4… minutos, tope 1 hora, 6 intentos) y luego queda como `failed`; un aviso con más de 24 h se descarta sin enviar. Nada de esto toca el aviso guardado.
+- Sale a internet por `edge_net`, igual que `backend` (`backend_net` es interna).
+
+Revisar que corre (desde la raíz del repositorio, con el archivo de entorno de producción):
+
+```bash
+docker compose --env-file <archivo-de-entorno> --file deploy/compose.production.yml ps notifications_worker
+docker compose --env-file <archivo-de-entorno> --file deploy/compose.production.yml logs --tail=50 notifications_worker
+```
+
+## Para las personas usuarias
+
+- Cada portal muestra **«Activar notificaciones»**; el permiso del navegador solo se pide tras tocar ese botón (iOS lo exige). Si el navegador lo bloqueó, el portal explica cómo reactivarlo; en iPhone hace falta instalar SIPAD en la pantalla de inicio (iOS 16.4 o superior).
+- Un mismo navegador puede tener una suscripción de docente y otra de estudiante a la vez. Al cerrar sesión en un portal se borra la suscripción de ese portal en ese dispositivo.
+- Tocar un aviso (push o campana) abre la pantalla relacionada.
+
+## Base de datos
+
+La migración `e2a4c6d8f013` agrega `push_subscriptions`, `student_notifications`, `push_outbox`, `notification_markers` y la columna `notifications.url`. Solo agrega: no cambia filas existentes y su `downgrade` borra lo que creó. Se aplica con el paso de migración habitual del despliegue.

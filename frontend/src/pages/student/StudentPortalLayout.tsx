@@ -8,6 +8,7 @@ import { Logo } from '@/components/layout/Logo'
 import { ThemeToggle } from '@/components/layout/ThemeToggle'
 import { InfoTip, NotchTabBar } from '@/components/student'
 import { LanguageSwitch } from '@/components/student/LanguageSwitch'
+import { StudentNotificationBell } from '@/components/student/StudentNotificationBell'
 import { Button } from '@/components/ui/button'
 import { Menu, MenuGroup, MenuGroupLabel, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from '@/components/ui/menu'
 import { useStudentT } from '@/i18n/student/useStudentLanguage'
@@ -67,6 +68,7 @@ export function StudentPortalLayout() {
               </span>
             </InfoTip>
             <LanguageSwitch />
+            <StudentNotificationBell />
             <Menu>
               <MenuTrigger
                 render={

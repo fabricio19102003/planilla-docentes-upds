@@ -19,7 +19,7 @@ from app.models.student_portal import StudentAccount
 from app.models.teacher import Teacher
 from app.models.user import User
 from app.services import academic_records_service
-from app.services import intensive_payments, intensive_tickets
+from app.services import intensive_payments, intensive_tickets, notification_copy, push_notifications
 from app.services import reenrollment_eligibility as eligibility
 from app.services.reenrollment import bolivia_today
 
@@ -420,8 +420,24 @@ def close_course(db: Session, course_id: int, actor: User, decision: Optional[st
         for enrollment in held:
             intensive_tickets.annul(db, enrollment, actor=actor, reason="curso_cancelado", message=CANCEL_REASON,
                                     details={"reason": "course_cancelled"})
+            push_notifications.notify_student(
+                db, enrollment.student_id, title=notification_copy.INTENSIVE_CANCELLED_TITLE,
+                message=notification_copy.INTENSIVE_CANCELLED.format(
+                    subject=notification_copy.subject_label(course.subject), reason=CANCEL_REASON),
+                notification_type="intensive_course_cancelled", url=notification_copy.STUDENT_INTENSIVE_URL)
     else:
         course.status = "closed"
+        confirmed = (
+            db.query(IntensiveEnrollment.student_id)
+            .filter(IntensiveEnrollment.course_id == course.id, IntensiveEnrollment.status != "anulada")
+            .order_by(IntensiveEnrollment.id).all()
+        )
+        for (student_id,) in confirmed:
+            push_notifications.notify_student(
+                db, student_id, title=notification_copy.INTENSIVE_CONFIRMED_TITLE,
+                message=notification_copy.INTENSIVE_CONFIRMED.format(
+                    subject=notification_copy.subject_label(course.subject)),
+                notification_type="intensive_course_confirmed", url=notification_copy.STUDENT_INTENSIVE_URL)
     db.flush()
     return course
 

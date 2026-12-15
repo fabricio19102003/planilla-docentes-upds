@@ -22,7 +22,7 @@ from app.models.academic_management import (
 )
 from app.models.designation import Designation
 from app.models.teacher import Teacher
-from app.services import app_settings_service
+from app.services import app_settings_service, notification_copy, push_notifications
 from app.services.payroll_schedule_source_service import (
     PayrollScheduleSource,
     payroll_schedule_sources,
@@ -968,6 +968,13 @@ def issue_contract(
         ))
     db.add(document)
     try:
+        # The teacher's notice is stored (and its push queued) in the same transaction as the new version, so a
+        # collision below rolls both back and the replay of the other issuer notifies nobody twice.
+        push_notifications.notify_teacher(
+            db, teacher_ci, title=notification_copy.CONTRACT_TITLE,
+            message=notification_copy.contract_message(sequence + 1, academic_period),
+            notification_type="contract_issued", url=notification_copy.TEACHER_CONTRACT_URL,
+        )
         db.commit()
     except IntegrityError:
         db.rollback()

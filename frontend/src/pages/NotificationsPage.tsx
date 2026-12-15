@@ -1,13 +1,16 @@
+import { Link } from 'react-router-dom'
 import { useNotifications, useMarkRead, useMarkAllRead } from '@/api/hooks/useNotifications'
-import { AlertCircle, Bell, CheckCheck, Clock, Receipt } from 'lucide-react'
+import { AlertCircle, Bell, CheckCheck, ChevronRight, Clock, Receipt } from 'lucide-react'
 import { Alert, AlertAction, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
+import { PushOptIn } from '@/components/notifications/PushOptIn'
 import { EmptyState } from '@/components/shared/EmptyState'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { StatusBadge } from '@/components/shared/StatusBadge'
 import { TONE_CHIP } from '@/components/shared/tones'
+import { formatNotificationTime, safeNotificationPath } from '@/lib/pushNotifications'
 import { cn } from '@/lib/utils'
 
 function getNotificationErrorMessage(error: unknown, fallback: string) {
@@ -86,6 +89,8 @@ export function NotificationsPage() {
         }
       />
 
+      <PushOptIn />
+
       {(markRead.error || markAllRead.error) && (
         <Alert variant="error">
           <AlertCircle aria-hidden="true" />
@@ -114,59 +119,69 @@ export function NotificationsPage() {
         <div className="space-y-2">
           {notifications.map((notif) => {
             const isBillingNotification = notif.notification_type.endsWith('billing_published')
+            const path = safeNotificationPath(notif.url, window.location.origin, 'teacher')
+            const rowClass =
+              'flex w-full items-start gap-3 rounded-[inherit] p-4 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring enabled:hover:bg-accent/50 disabled:cursor-default'
+            const markAsRead = () => {
+              if (!notif.is_read && !markRead.isPending && !markAllRead.isPending) {
+                markRead.reset()
+                markRead.mutate(notif.id)
+              }
+            }
+            const content = (
+              <>
+                <div
+                  className={cn(
+                    'flex size-9 shrink-0 items-center justify-center rounded-lg',
+                    TONE_CHIP[isBillingNotification ? 'success' : 'primary'],
+                  )}
+                >
+                  {isBillingNotification ? (
+                    <Receipt size={16} aria-hidden="true" />
+                  ) : (
+                    <Bell size={16} aria-hidden="true" />
+                  )}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p
+                      className={cn(
+                        'text-sm',
+                        !notif.is_read ? 'font-semibold text-foreground' : 'font-medium text-muted-foreground',
+                      )}
+                    >
+                      {notif.title}
+                    </p>
+                    {!notif.is_read && <StatusBadge tone="info">Sin leer</StatusBadge>}
+                  </div>
+                  <p className="mt-0.5 text-xs text-muted-foreground">{notif.message}</p>
+                  <p className="mt-1 flex items-center gap-1 text-xs tabular-nums text-muted-foreground">
+                    <Clock size={10} aria-hidden="true" />
+                    {formatNotificationTime(notif.created_at, 'es-BO')}
+                  </p>
+                </div>
+                {path && <ChevronRight size={16} aria-hidden="true" className="mt-2 shrink-0 text-muted-foreground" />}
+              </>
+            )
             return (
               <Card
                 key={notif.id}
                 className={cn(!notif.is_read && 'border-l-4 border-l-primary bg-primary/4')}
               >
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (!notif.is_read && !markRead.isPending && !markAllRead.isPending) {
-                      markRead.reset()
-                      markRead.mutate(notif.id)
-                    }
-                  }}
-                  disabled={markRead.isPending || markAllRead.isPending || notif.is_read}
-                  className="flex w-full items-start gap-3 rounded-[inherit] p-4 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring enabled:hover:bg-accent/50 disabled:cursor-default"
-                >
-                  <div
-                    className={cn(
-                      'flex size-9 shrink-0 items-center justify-center rounded-lg',
-                      TONE_CHIP[isBillingNotification ? 'success' : 'primary'],
-                    )}
+                {path ? (
+                  <Link to={path} onClick={markAsRead} className={rowClass}>
+                    {content}
+                  </Link>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={markAsRead}
+                    disabled={markRead.isPending || markAllRead.isPending || notif.is_read}
+                    className={rowClass}
                   >
-                    {isBillingNotification ? (
-                      <Receipt size={16} aria-hidden="true" />
-                    ) : (
-                      <Bell size={16} aria-hidden="true" />
-                    )}
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <p
-                        className={cn(
-                          'text-sm',
-                          !notif.is_read ? 'font-semibold text-foreground' : 'font-medium text-muted-foreground',
-                        )}
-                      >
-                        {notif.title}
-                      </p>
-                      {!notif.is_read && <StatusBadge tone="info">Sin leer</StatusBadge>}
-                    </div>
-                    <p className="mt-0.5 text-xs text-muted-foreground">{notif.message}</p>
-                    <p className="mt-1 flex items-center gap-1 text-xs tabular-nums text-muted-foreground">
-                      <Clock size={10} aria-hidden="true" />
-                      {new Date(notif.created_at).toLocaleDateString('es-BO', {
-                        day: '2-digit',
-                        month: 'short',
-                        year: 'numeric',
-                        hour: '2-digit',
-                        minute: '2-digit',
-                      })}
-                    </p>
-                  </div>
-                </button>
+                    {content}
+                  </button>
+                )}
               </Card>
             )
           })}

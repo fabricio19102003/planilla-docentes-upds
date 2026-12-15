@@ -26,7 +26,8 @@ for image in "$registry/sipad-backend:$previous_tag" "$registry/sipad-app:$previ
 done
 
 info "Rolling application containers back to image tag $previous_tag without changing the database"
-compose stop app backend >/dev/null 2>&1 || true
+# The notifications worker runs a module the previous image may not have: it stays stopped until the next deploy.
+compose stop app notifications_worker backend >/dev/null 2>&1 || true
 IMAGE_TAG="$previous_tag" docker compose --env-file "$ENV_FILE" --file "$COMPOSE_FILE" up --detach --no-build backend app
 
 wait_for_healthy backend 60

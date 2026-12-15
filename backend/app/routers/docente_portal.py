@@ -17,7 +17,8 @@ from app.models.notification import Notification
 from app.models.teacher import Teacher
 from app.models.teacher_ci_alias import TeacherCiAlias
 from app.models.user import User
-from app.services import app_settings_service
+from app.schemas.push import PublicKeyResponse, PushEndpointPayload, PushSubscriptionPayload
+from app.services import app_settings_service, push_notifications
 from app.services.activity_logger import log_activity
 from app.services.designation_window import contract_end_dates, is_zero_hours_row, period_note
 from app.services.exclusion_matching import exclusion_matches_designation
@@ -350,6 +351,7 @@ class NotificationResponse(BaseModel):
     is_read: bool
     reference_month: Optional[int] = None
     reference_year: Optional[int] = None
+    url: Optional[str] = None
     created_at: datetime
 
 
@@ -1073,6 +1075,7 @@ def get_notifications(
             is_read=n.is_read,
             reference_month=n.reference_month,
             reference_year=n.reference_year,
+            url=n.url,
             created_at=n.created_at,
         )
         for n in notifications
@@ -1131,3 +1134,40 @@ def mark_all_notifications_read(
     ).update({"is_read": True})
     db.commit()
     return {"success": True}
+
+
+# ------------------------------------------------------------------
+# Web Push subscriptions (one per browser; the same browser may hold a student one too)
+# ------------------------------------------------------------------
+
+
+@router.get("/push/public-key", response_model=PublicKeyResponse)
+def get_push_public_key(current_user: User = Depends(require_docente)) -> PublicKeyResponse:
+    """The VAPID public key the browser subscribes with; null while push is not configured."""
+    return PublicKeyResponse(public_key=push_notifications.public_key())
+
+
+@router.post("/push/subscriptions", status_code=status.HTTP_204_NO_CONTENT)
+def subscribe_push(
+    payload: PushSubscriptionPayload,
+    current_user: User = Depends(require_docente),
+    db: Session = Depends(get_db),
+) -> Response:
+    push_notifications.upsert_subscription(
+        db, audience=push_notifications.TEACHER, owner_id=current_user.id, endpoint=payload.endpoint,
+        p256dh=payload.keys.p256dh, auth=payload.keys.auth,
+    )
+    db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.delete("/push/subscriptions", status_code=status.HTTP_204_NO_CONTENT)
+def unsubscribe_push(
+    payload: PushEndpointPayload,
+    current_user: User = Depends(require_docente),
+    db: Session = Depends(get_db),
+) -> Response:
+    push_notifications.remove_subscription(
+        db, audience=push_notifications.TEACHER, owner_id=current_user.id, endpoint=payload.endpoint)
+    db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

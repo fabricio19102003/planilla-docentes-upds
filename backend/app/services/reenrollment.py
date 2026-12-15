@@ -20,7 +20,7 @@ from app.models.student_portal import (
     StudentAccount,
 )
 from app.models.user import User
-from app.services import migration_documents
+from app.services import migration_documents, notification_copy, push_notifications
 from app.services import (
     curriculum_prerequisites, reenrollment_electives, reenrollment_payments, reenrollment_plans, reenrollment_tickets,
 )
@@ -823,11 +823,21 @@ def handle(db: Session, request: ReenrollmentRequest, actor: User, status: str,
     request.handled_by = actor.id
     request.handled_at = datetime.utcnow()
     db.flush()
+    term_code = request.window.term_code
     if status == "realizada":
         reenrollment_tickets.record_event(db, request, "completed", actor=actor)
+        push_notifications.notify_student(
+            db, request.student_id, title=notification_copy.REENROLLMENT_COMPLETED_TITLE,
+            message=notification_copy.REENROLLMENT_COMPLETED.format(term_code=term_code),
+            notification_type="reenrollment_completed", url=notification_copy.STUDENT_REENROLLMENT_URL)
     elif status == "observada":
         reenrollment_tickets.record_event(db, request, "observed", actor=actor, message=message,
                                           details={"reason": reason, "label": OBSERVATION_LABELS.get(reason or "")})
+        push_notifications.notify_student(
+            db, request.student_id, title=notification_copy.REENROLLMENT_OBSERVED_TITLE,
+            message=notification_copy.REENROLLMENT_OBSERVED.format(
+                term_code=term_code, reason=message or OBSERVATION_LABELS.get(reason or "", "")),
+            notification_type="reenrollment_observed", url=notification_copy.STUDENT_REENROLLMENT_URL)
     else:
         reenrollment_tickets.record_event(db, request, "reopened", actor=actor)
     return request
@@ -982,4 +992,9 @@ def change_main_group(db: Session, request: ReenrollmentRequest, actor: User, gr
         details={"type": reenrollment_tickets.MAIN_GROUP_CHANGED, "from_group_id": previous.id,
                  "from_code": previous.code, "to_group_id": group.id, "to_code": group.code, "reason": text,
                  "unassigned_items": unassigned})
+    push_notifications.notify_student(
+        db, request.student_id, title=notification_copy.GROUP_CHANGED_TITLE,
+        message=notification_copy.GROUP_CHANGED.format(
+            from_code=previous.code, to_code=group.code, term_code=term_code, reason=text),
+        notification_type="reenrollment_group_changed", url=notification_copy.STUDENT_REENROLLMENT_URL)
     return request, unassigned

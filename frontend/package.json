@@ -53,6 +53,8 @@
     "test:ui-portal": "node --experimental-strip-types --test scripts/check-ui-portal.mjs",
     "test:docente-portal": "node --experimental-strip-types --test scripts/check-docente-portal.mjs",
     "test:pwa": "node --experimental-strip-types --test scripts/check-pwa.mjs scripts/check-pwa-multitab.mjs",
+    "test:launch-screen": "node --experimental-strip-types --test scripts/check-launch-screen.mjs",
+    "test:push-notifications": "node --experimental-strip-types --test scripts/check-push-notifications.mjs",
     "test:e2e": "playwright test",
     "test:e2e:install": "playwright install chromium",
     "preview": "vite preview",

@@ -20,6 +20,7 @@ from app.config import settings
 from app.models.chat import ChatAttachment, ChatConversation, ChatMessage
 from app.models.teacher import Teacher
 from app.models.user import User
+from app.services import notification_copy, push_notifications
 from app.services.activity_logger import log_activity
 from app.schemas.chat import (
     ChatAttachmentResponse,
@@ -236,6 +237,12 @@ def send_message(
         db.add(message)
         conversation.last_message_at = now
         db.flush()
+        if sender_role == "admin":
+            push_notifications.notify_teacher(
+                db, conversation.teacher_ci, title=notification_copy.CHAT_TITLE,
+                message=notification_copy.chat_preview(body), notification_type="chat_message",
+                url=notification_copy.TEACHER_CHAT_URL,
+            )
         log_activity(
             db,
             action="chat_message_sent",

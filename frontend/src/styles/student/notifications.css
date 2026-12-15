@@ -1,0 +1,165 @@
+/*
+ * Student portal · notifications: the header bell with its unread badge and the history list.
+ * Colors come from the --sp-* tokens (light and dark), never from literals.
+ */
+@layer components {
+  .spn-bell {
+    overflow: visible;
+  }
+
+  .spn-badge {
+    position: absolute;
+    top: -0.375rem;
+    right: -0.375rem;
+    display: inline-grid;
+    place-items: center;
+    min-width: 1.25rem;
+    height: 1.25rem;
+    padding: 0 0.3125rem;
+    border-radius: 9999px;
+    /* The same solid red as the staff bell: white text keeps AA in both themes (--sp-fill-bad turns light in dark mode). */
+    background: var(--solid-destructive);
+    color: #fff;
+    font-size: 0.6875rem;
+    font-weight: 900;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+    box-shadow: 0 0 0 2px var(--brand-surface);
+  }
+
+  .spn-list {
+    display: grid;
+    gap: 0.75rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .spn-item {
+    position: relative;
+    border-radius: 1.25rem;
+    background: var(--sp-sheet);
+    color: var(--sp-ink);
+    box-shadow: var(--sp-sh1);
+    transition: box-shadow 0.25s var(--sp-ease), transform 0.25s var(--sp-ease);
+  }
+
+  .spn-item[data-unread='true'] {
+    background: linear-gradient(90deg, var(--sp-tint), transparent 55%), var(--sp-sheet);
+    box-shadow: var(--sp-sh2);
+  }
+
+  .spn-item[data-unread='true']::before {
+    content: '';
+    position: absolute;
+    inset: 0.75rem auto 0.75rem 0;
+    width: 4px;
+    border-radius: 0 4px 4px 0;
+    background: var(--sp-violet);
+  }
+
+  .spn-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.875rem;
+    width: 100%;
+    padding: 1rem 1.125rem;
+    border-radius: inherit;
+    color: inherit;
+    text-align: left;
+    text-decoration: none;
+    background: none;
+    border: 0;
+    cursor: pointer;
+  }
+
+  .spn-row:hover {
+    background: color-mix(in oklab, var(--sp-violet) 5%, transparent);
+  }
+
+  .spn-row:focus-visible {
+    outline: 3px solid var(--student-accent-ring);
+    outline-offset: -3px;
+  }
+
+  .spn-row[aria-disabled='true'] {
+    cursor: default;
+  }
+
+  .spn-chip {
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+    width: 2.25rem;
+    height: 2.25rem;
+    border-radius: 0.75rem;
+    background: var(--sp-tint);
+    color: var(--sp-violet-text);
+  }
+
+  .spn-chip svg {
+    width: 1.125rem;
+    height: 1.125rem;
+  }
+
+  .spn-body {
+    display: grid;
+    gap: 0.25rem;
+    min-width: 0;
+    flex: 1;
+  }
+
+  .spn-title {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 0.9375rem;
+    font-weight: 600;
+    line-height: 1.3;
+    color: var(--sp-ink-2);
+    overflow-wrap: anywhere;
+  }
+
+  .spn-item[data-unread='true'] .spn-title {
+    font-weight: 800;
+    color: var(--sp-ink);
+  }
+
+  .spn-message {
+    font-size: 0.875rem;
+    line-height: 1.45;
+    color: var(--sp-ink-2);
+    overflow-wrap: anywhere;
+  }
+
+  .spn-time {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    font-size: 0.75rem;
+    font-variant-numeric: tabular-nums;
+    color: var(--sp-mute);
+  }
+
+  .spn-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.125rem 0.5rem;
+    border-radius: 9999px;
+    background: var(--sp-tint-2);
+    color: var(--sp-violet-text);
+    font-size: 0.6875rem;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+
+  .spn-go {
+    flex: none;
+    align-self: center;
+    width: 1.125rem;
+    height: 1.125rem;
+    color: var(--sp-mute);
+  }
+}

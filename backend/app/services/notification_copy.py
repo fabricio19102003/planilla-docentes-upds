@@ -1,0 +1,129 @@
+"""Copy of the portal notifications (push-notifications S8).
+
+Teacher copy is Spanish like the portal. Student copy is neutral «tú» Spanish, stored as written here and translated to
+Portuguese at read time by ``student_i18n`` (``STUDENT_PAIRS`` feeds its catalog), so a template and its Portuguese text
+share the same ``{named}`` fields.
+"""
+from __future__ import annotations
+
+from datetime import date
+from decimal import Decimal
+
+MESSAGE_PREVIEW = 140
+
+# ── Teacher ──────────────────────────────────────────────────────────────────
+
+TEACHER_BILLING_URL = "/portal/planilla"
+TEACHER_CONTRACT_URL = "/portal"
+TEACHER_CHAT_URL = "/portal/chat"
+
+CHAT_TITLE = "Nuevo mensaje de Registro"
+CHAT_ATTACHMENT = "Registro te envió un archivo adjunto."
+CONTRACT_TITLE = "Se emitió tu contrato"
+CONTRACT_MESSAGE = "Se emitió la versión {version} de tu contrato del período {period}. Consultá con Administración."
+
+
+def money(amount: Decimal | float | int) -> str:
+    return f"Bs {Decimal(str(amount)):,.2f}"
+
+
+def billing_title(month_name: str, year: int, practice: bool) -> str:
+    return f"Facturación de prácticas {month_name} {year} publicada" if practice else f"Facturación {month_name} {year} publicada"
+
+
+def billing_message(month_name: str, year: int, amount: Decimal | float | int, practice: bool) -> str:
+    what = "por prácticas " if practice else ""
+    return (f"El monto a facturar {what}para {month_name} {year} ya está disponible: {money(amount)}. "
+            f"Revisá tu portal para ver el detalle.")
+
+
+def contract_message(version: int, period: str) -> str:
+    return CONTRACT_MESSAGE.format(version=version, period=period)
+
+
+def chat_preview(body: str) -> str:
+    """The first words of a staff reply; a reply with files only says so."""
+    text = " ".join((body or "").split())
+    if not text:
+        return CHAT_ATTACHMENT
+    return text if len(text) <= MESSAGE_PREVIEW else text[:MESSAGE_PREVIEW - 1] + "…"
+
+
+# ── Student ──────────────────────────────────────────────────────────────────
+
+STUDENT_REENROLLMENT_URL = "/estudiante/rematricula"
+STUDENT_INTENSIVE_URL = "/estudiante/intensivos"
+
+REENROLLMENT_OBSERVED_TITLE = "Tu rematrícula tiene una observación"
+REENROLLMENT_OBSERVED = "Registro observó tu solicitud de rematrícula de {term_code}. Motivo: {reason}"
+REENROLLMENT_COMPLETED_TITLE = "Tu rematrícula fue realizada"
+REENROLLMENT_COMPLETED = "Registro realizó tu rematrícula de {term_code}. Ya puedes descargar tu comprobante."
+GROUP_CHANGED_TITLE = "Cambió tu grupo principal"
+GROUP_CHANGED = ("Registro cambió tu grupo principal de {from_code} a {to_code} en la rematrícula de {term_code}. "
+                 "Motivo: {reason}")
+MIGRATION_APPROVED_TITLE = "Tu documento migratorio fue aprobado"
+MIGRATION_APPROVED = "Registro aprobó tu documento migratorio."
+MIGRATION_REJECTED_TITLE = "Tu documento migratorio fue rechazado"
+MIGRATION_REJECTED = "Registro rechazó tu documento migratorio. Motivo: {reason}"
+INTENSIVE_COMPLETED_TITLE = "Tu inscripción al curso intensivo fue realizada"
+INTENSIVE_COMPLETED = "Registro realizó tu inscripción al curso intensivo de {subject}."
+INTENSIVE_CONFIRMED_TITLE = "Tu curso intensivo fue confirmado"
+INTENSIVE_CONFIRMED = ("El curso intensivo de {subject} fue confirmado. "
+                       "Revisa el pago y el horario en la sección de intensivos.")
+INTENSIVE_CANCELLED_TITLE = "Tu curso intensivo fue cancelado"
+INTENSIVE_CANCELLED = "El curso intensivo de {subject} fue cancelado. Motivo: {reason}"
+WINDOW_OPENED_TITLE = "Se abrió la rematrícula"
+WINDOW_OPENED = "La rematrícula de {term_code} está abierta del {starts_on} al {ends_on}. Envía tu solicitud a tiempo."
+WINDOW_REMINDER_3D_TITLE = "La rematrícula cierra en 3 días"
+WINDOW_REMINDER_3D = "La rematrícula de {term_code} cierra el {ends_on} y aún no has enviado tu solicitud."
+WINDOW_REMINDER_LAST_TITLE = "Hoy es el último día de rematrícula"
+WINDOW_REMINDER_LAST = "La rematrícula de {term_code} cierra hoy y aún no has enviado tu solicitud."
+INTENSIVE_REMINDER_3D_TITLE = "La inscripción al curso intensivo cierra en 3 días"
+INTENSIVE_REMINDER_3D = "Inscríbete en el curso intensivo de {subject} hasta el {ends_on}."
+INTENSIVE_REMINDER_LAST_TITLE = "Hoy es el último día para inscribirte al curso intensivo"
+INTENSIVE_REMINDER_LAST = "Hoy cierra la inscripción al curso intensivo de {subject}."
+
+STUDENT_PAIRS: list[tuple[str, str]] = [
+    (REENROLLMENT_OBSERVED_TITLE, "Sua rematrícula tem uma observação"),
+    (REENROLLMENT_OBSERVED,
+     "O Registro fez uma observação na sua solicitação de rematrícula de {term_code}. Motivo: {reason}"),
+    (REENROLLMENT_COMPLETED_TITLE, "Sua rematrícula foi realizada"),
+    (REENROLLMENT_COMPLETED,
+     "O Registro realizou sua rematrícula de {term_code}. Agora você já pode baixar seu comprovante."),
+    (GROUP_CHANGED_TITLE, "Sua turma principal foi alterada"),
+    (GROUP_CHANGED,
+     "O Registro alterou sua turma principal de {from_code} para {to_code} na rematrícula de {term_code}. "
+     "Motivo: {reason}"),
+    (MIGRATION_APPROVED_TITLE, "Seu documento migratório foi aprovado"),
+    (MIGRATION_APPROVED, "O Registro aprovou seu documento migratório."),
+    (MIGRATION_REJECTED_TITLE, "Seu documento migratório foi rejeitado"),
+    (MIGRATION_REJECTED, "O Registro rejeitou seu documento migratório. Motivo: {reason}"),
+    (INTENSIVE_COMPLETED_TITLE, "Sua inscrição no curso intensivo foi realizada"),
+    (INTENSIVE_COMPLETED, "O Registro realizou sua inscrição no curso intensivo de {subject}."),
+    (INTENSIVE_CONFIRMED_TITLE, "Seu curso intensivo foi confirmado"),
+    (INTENSIVE_CONFIRMED,
+     "O curso intensivo de {subject} foi confirmado. Confira o pagamento e o horário na seção de intensivos."),
+    (INTENSIVE_CANCELLED_TITLE, "Seu curso intensivo foi cancelado"),
+    (INTENSIVE_CANCELLED, "O curso intensivo de {subject} foi cancelado. Motivo: {reason}"),
+    (WINDOW_OPENED_TITLE, "A rematrícula foi aberta"),
+    (WINDOW_OPENED,
+     "A rematrícula de {term_code} está aberta de {starts_on} a {ends_on}. Envie sua solicitação a tempo."),
+    (WINDOW_REMINDER_3D_TITLE, "A rematrícula fecha em 3 dias"),
+    (WINDOW_REMINDER_3D, "A rematrícula de {term_code} fecha em {ends_on} e você ainda não enviou sua solicitação."),
+    (WINDOW_REMINDER_LAST_TITLE, "Hoje é o último dia de rematrícula"),
+    (WINDOW_REMINDER_LAST, "A rematrícula de {term_code} fecha hoje e você ainda não enviou sua solicitação."),
+    (INTENSIVE_REMINDER_3D_TITLE, "A inscrição no curso intensivo fecha em 3 dias"),
+    (INTENSIVE_REMINDER_3D, "Inscreva-se no curso intensivo de {subject} até {ends_on}."),
+    (INTENSIVE_REMINDER_LAST_TITLE, "Hoje é o último dia para se inscrever no curso intensivo"),
+    (INTENSIVE_REMINDER_LAST, "Hoje fecha a inscrição no curso intensivo de {subject}."),
+]
+
+
+def subject_label(subject) -> str:
+    """``Name (CODE)`` of an academic subject."""
+    return f"{subject.name} ({subject.code})"
+
+
+def day(value: date) -> str:
+    """``dd/mm/yyyy``, the way the portals show dates."""
+    return value.strftime("%d/%m/%Y")
