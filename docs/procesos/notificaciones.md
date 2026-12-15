@@ -26,7 +26,7 @@ La facturación publicada mantiene además sus avisos por WhatsApp y correo, sin
 | Inscripción al curso intensivo realizada | Registro marca la inscripción como realizada | `/estudiante/intensivos` |
 | Curso intensivo confirmado / cancelado | Registro cierra el curso. La cancelación solo avisa cuando el personal cierra o anula el curso, nunca cuando el propio estudiante cancela | `/estudiante/intensivos` |
 | Se abrió la rematrícula | Al llegar la fecha de inicio de la ventana (o al crearla/editarla ya abierta). A **todas las cuentas activas**, una vez por ventana | `/estudiante/rematricula` |
-| Recordatorio de rematrícula | 3 días antes del cierre y el último día, solo a quienes **no enviaron** solicitud (una solicitud anulada cuenta como no enviada). Nunca el día de apertura | `/estudiante/rematricula` |
+| Recordatorio de rematrícula | 3 días antes del cierre y el último día, solo a quienes **no enviaron** solicitud (una solicitud anulada cuenta como no enviada). También el día de apertura, si coincide | `/estudiante/rematricula` |
 | Recordatorio de curso intensivo | 3 días antes del cierre de la inscripción y el último día, a los estudiantes a quienes el portal ofrece el curso (materia a recursar o pendiente, sin cupo tomado) | `/estudiante/intensivos` |
 
 Los avisos programados (apertura y recordatorios) se envían **una sola vez** por ventana o curso: el sistema anota cada envío (`notification_markers`), así que reiniciar el servicio no los repite. La fecha es la de Bolivia. Si el servicio estuvo apagado justo el día de un recordatorio, ese recordatorio no se envía después.

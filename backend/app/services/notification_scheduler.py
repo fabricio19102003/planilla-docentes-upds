@@ -83,8 +83,6 @@ def _window_notices(db: Session, today: date) -> dict[str, int]:
     ).order_by(ReenrollmentWindow.id).all()
     for window in windows:
         opened += _notify_window(db, WINDOW_OPENED, window, _active_accounts(db))
-        if window.starts_on >= today:  # the opening day has its own notice
-            continue
         if today == window.ends_on - timedelta(days=REMINDER_DAYS):
             kind = WINDOW_REMINDER_3D
         elif today == window.ends_on:
@@ -102,6 +100,7 @@ def _intensive_notices(db: Session, today: date) -> dict[str, int]:
         IntensiveCourse.enrollment_ends_on >= today,
     ).order_by(IntensiveCourse.id).all()
     sent = 0
+    eligible: dict[int, set[str]] = {}  # per account, shared by every course due today (eligibility is the slow part)
     for course in courses:
         if today == course.enrollment_ends_on - timedelta(days=REMINDER_DAYS):
             kind, title, template = INTENSIVE_REMINDER_3D, copy.INTENSIVE_REMINDER_3D_TITLE, copy.INTENSIVE_REMINDER_3D
@@ -119,7 +118,7 @@ def _intensive_notices(db: Session, today: date) -> dict[str, int]:
         # The audience is the one the student portal offers the course to: an eligible subject and no seat held.
         accounts = [
             account for account in _active_accounts(db)
-            if account.student_id not in held and course.subject.code in intensive_courses._eligible_codes(db, account)
+            if account.student_id not in held and course.subject.code in _codes(db, account, eligible)
         ]
         if not _claim(db, kind, course.id):
             continue
@@ -127,15 +126,24 @@ def _intensive_notices(db: Session, today: date) -> dict[str, int]:
         push_notifications.notify_accounts(
             db, accounts, title=title, message=message, notification_type=kind,
             url=copy.STUDENT_INTENSIVE_URL)
+        db.commit()  # one course per transaction: its pushes go out without waiting for the next course
         sent += len(accounts)
     return {"intensive_reminders": sent}
+
+
+def _codes(db: Session, account: StudentAccount, cache: dict[int, set[str]]) -> set[str]:
+    if account.id not in cache:
+        cache[account.id] = intensive_courses._eligible_codes(db, account)
+    return cache[account.id]
 
 
 def run_scheduled(db: Session, today: Optional[date] = None) -> dict[str, Any]:
     """Store (and queue the push of) every notice due today, then commit; returns how many each kind sent."""
     today = today or reenrollment.bolivia_today()
     try:
-        counts = {**_window_notices(db, today), **_intensive_notices(db, today)}
+        counts = _window_notices(db, today)
+        db.commit()  # window notices never wait for the slower intensive reminders
+        counts.update(_intensive_notices(db, today))
         db.commit()
     except Exception:
         db.rollback()

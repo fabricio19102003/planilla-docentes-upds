@@ -10,7 +10,7 @@ import { EmptyState } from '@/components/shared/EmptyState'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { StatusBadge } from '@/components/shared/StatusBadge'
 import { TONE_CHIP } from '@/components/shared/tones'
-import { safeNotificationPath } from '@/lib/pushNotifications'
+import { formatNotificationTime, safeNotificationPath } from '@/lib/pushNotifications'
 import { cn } from '@/lib/utils'
 
 function getNotificationErrorMessage(error: unknown, fallback: string) {
@@ -157,13 +157,7 @@ export function NotificationsPage() {
                   <p className="mt-0.5 text-xs text-muted-foreground">{notif.message}</p>
                   <p className="mt-1 flex items-center gap-1 text-xs tabular-nums text-muted-foreground">
                     <Clock size={10} aria-hidden="true" />
-                    {new Date(notif.created_at).toLocaleDateString('es-BO', {
-                      day: '2-digit',
-                      month: 'short',
-                      year: 'numeric',
-                      hour: '2-digit',
-                      minute: '2-digit',
-                    })}
+                    {formatNotificationTime(notif.created_at, 'es-BO')}
                   </p>
                 </div>
                 {path && <ChevronRight size={16} aria-hidden="true" className="mt-2 shrink-0 text-muted-foreground" />}

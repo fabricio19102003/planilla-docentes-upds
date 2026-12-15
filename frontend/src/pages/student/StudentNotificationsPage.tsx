@@ -15,7 +15,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useStudentLanguage } from '@/i18n/student/useStudentLanguage'
-import { safeNotificationPath } from '@/lib/pushNotifications'
+import { formatNotificationTime, safeNotificationPath } from '@/lib/pushNotifications'
 import '@/styles/student/history.css'
 import '@/styles/student/notifications.css'
 
@@ -101,7 +101,7 @@ export function StudentNotificationsPage() {
                   <span className="spn-message">{item.message}</span>
                   <time className="spn-time" dateTime={item.created_at}>
                     <Clock aria-hidden="true" className="size-3" />
-                    {new Date(item.created_at).toLocaleString(locale, { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                    {formatNotificationTime(item.created_at, locale)}
                   </time>
                 </span>
                 {path && <ChevronRight aria-hidden="true" className="spn-go" />}
