@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session, joinedload
 from app.models.academic_records import Student
 from app.models.intensive_courses import IntensiveCourse, IntensiveEnrollment, IntensiveEnrollmentEvent
 from app.models.user import User
-from app.services import intensive_payments, reenrollment_tickets
+from app.services import intensive_payments, notification_copy, push_notifications, reenrollment_tickets
 
 NOT_FOUND = "Inscripción no encontrada"
 ANULADA = "La inscripción fue anulada"
@@ -162,6 +162,11 @@ def handle(db: Session, enrollment: IntensiveEnrollment, actor: User, status: st
     db.flush()
     if status == "realizada":
         record_event(db, enrollment, "completed", actor=actor)
+        push_notifications.notify_student(
+            db, enrollment.student_id, title=notification_copy.INTENSIVE_COMPLETED_TITLE,
+            message=notification_copy.INTENSIVE_COMPLETED.format(
+                subject=notification_copy.subject_label(enrollment.course.subject)),
+            notification_type="intensive_enrollment_completed", url=notification_copy.STUDENT_INTENSIVE_URL)
     elif status == "observada":
         record_event(db, enrollment, "observed", actor=actor, message=message,
                      details={"reason": reason, "label": OBSERVATION_LABELS.get(reason or "")})
