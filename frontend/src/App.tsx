@@ -37,6 +37,7 @@ import { StudentLanguageRoot } from './i18n/student/StudentLanguageProvider'
 import { StudentChangePasswordPage } from './pages/student/StudentChangePasswordPage'
 import { StudentHistoryPage } from './pages/student/StudentHistoryPage'
 import { StudentHomePage } from './pages/student/StudentHomePage'
+import { StudentNotificationsPage } from './pages/student/StudentNotificationsPage'
 import { StudentLoginPage } from './pages/student/StudentLoginPage'
 import { StudentNotFoundPage } from './pages/student/StudentNotFoundPage'
 import { StudentPortalLayout } from './pages/student/StudentPortalLayout'
@@ -99,6 +100,7 @@ function AppRoutes() {
               <Route path="/estudiante/horario" element={<StudentSchedulePage />} />
               <Route path="/estudiante/intensivos" element={<StudentIntensivePage />} />
               <Route path="/estudiante/examenes" element={<StudentExamsPage />} />
+              <Route path="/estudiante/notificaciones" element={<StudentNotificationsPage />} />
               <Route path="/estudiante/*" element={<StudentNotFoundPage />} />
             </Route>
           </Route>

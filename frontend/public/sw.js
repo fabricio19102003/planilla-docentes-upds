@@ -107,3 +107,89 @@ self.addEventListener('message', (event) => {
     )
   }
 })
+
+// ---- Web Push (S5/S6): show the notification, open its screen, ask the page to resubscribe ----
+// The helpers mirror src/lib/pushNotifications.ts (scripts/check-push-notifications.mjs runs both on the same cases).
+const PUSH_ICON = '/icons/icon-192.png'
+const PUSH_BADGE = '/icons/favicon-48.png'
+const PORTAL_ROOTS = { teacher: '/portal', student: '/estudiante' }
+const PORTAL_HISTORY = { teacher: '/portal/notifications', student: '/estudiante/notificaciones' }
+
+function readPushPayload(event) {
+  const generic = { title: 'SIPAD', body: '', url: null }
+  let value
+  try {
+    value = event.data ? event.data.json() : null
+  } catch {
+    return generic
+  }
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return generic
+  const payload = {
+    title: typeof value.title === 'string' && value.title ? value.title : generic.title,
+    body: typeof value.body === 'string' ? value.body : '',
+    url: typeof value.url === 'string' ? value.url : null,
+  }
+  if (typeof value.tag === 'string' && value.tag) payload.tag = value.tag
+  if (typeof value.notification_id === 'number') payload.notification_id = value.notification_id
+  if (value.audience === 'teacher' || value.audience === 'student') payload.audience = value.audience
+  return payload
+}
+
+/** Same origin and inside /portal or /estudiante (only the audience's own portal when it is known); otherwise the audience's history page. */
+function resolveClickUrl(url, audience) {
+  const origin = self.location.origin
+  const fallback = audience ? PORTAL_HISTORY[audience] : '/'
+  if (typeof url !== 'string' || !(url.startsWith('/') || /^https?:\/\//i.test(url))) return fallback
+  let parsed
+  try {
+    parsed = new URL(url, origin)
+  } catch {
+    return fallback
+  }
+  if (parsed.origin !== origin) return fallback
+  const roots = audience ? [PORTAL_ROOTS[audience]] : Object.values(PORTAL_ROOTS)
+  const inPortal = roots.some((root) => parsed.pathname === root || parsed.pathname.startsWith(`${root}/`))
+  return inPortal ? `${parsed.pathname}${parsed.search}${parsed.hash}` : fallback
+}
+
+self.addEventListener('push', (event) => {
+  const payload = readPushPayload(event)
+  const tag = payload.tag ?? (payload.notification_id !== undefined ? `sipad-${payload.notification_id}` : undefined)
+  const data = { url: resolveClickUrl(payload.url, payload.audience) }
+  if (payload.notification_id !== undefined) data.notification_id = payload.notification_id
+  if (payload.audience) data.audience = payload.audience
+  const options = { body: payload.body, icon: PUSH_ICON, badge: PUSH_BADGE, data }
+  if (tag) options.tag = tag
+  event.waitUntil(self.registration.showNotification(payload.title, options))
+})
+
+async function openNotificationTarget(path) {
+  const target = new URL(path, self.location.origin).href
+  const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+  const ours = windows.find((client) => new URL(client.url).origin === self.location.origin)
+  if (ours) {
+    try {
+      const focused = await ours.focus()
+      await (focused ?? ours).navigate(target)
+      return
+    } catch {
+      // Not controlled by this worker or already gone: open a new window instead.
+    }
+  }
+  await self.clients.openWindow(target)
+}
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close()
+  const data = event.notification.data ?? {}
+  event.waitUntil(openNotificationTarget(resolveClickUrl(data.url, data.audience)))
+})
+
+// Re-subscribing needs the session token, which only a page has: tell the open pages (a page opened later checks on load).
+self.addEventListener('pushsubscriptionchange', (event) => {
+  event.waitUntil(
+    self.clients
+      .matchAll({ type: 'window', includeUncontrolled: true })
+      .then((windows) => windows.forEach((client) => client.postMessage({ type: 'PUSH_SUBSCRIPTION_CHANGE' }))),
+  )
+})

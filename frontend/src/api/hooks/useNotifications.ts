@@ -6,6 +6,8 @@ export interface NotificationItem {
   title: string
   message: string
   notification_type: string
+  /** A path inside `/portal`, or null when the notice has no screen to open. */
+  url: string | null
   is_read: boolean
   reference_month: number | null
   reference_year: number | null
