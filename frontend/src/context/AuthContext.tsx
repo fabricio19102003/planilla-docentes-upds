@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
 import { api, consumePostLoginReturnUrl } from '@/api/client'
 import type { AuthUser, LoginResponse } from '@/api/types'
+import { releasePush } from '@/api/pushPortals'
 import { clearServiceWorkerCaches } from '@/lib/registerServiceWorker'
 
 interface AuthContextType {
@@ -85,6 +86,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [])
 
   const logout = useCallback(() => {
+    // This device stops receiving this portal's pushes; it needs the token, so it goes out before the token is cleared.
+    if (user?.role === 'docente') releasePush('teacher')
     localStorage.removeItem(TOKEN_KEY)
     setToken(null)
     setUser(null)
@@ -92,7 +95,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     queryClient.clear()
     clearServiceWorkerCaches()
     navigate('/login')
-  }, [navigate, queryClient])
+  }, [navigate, queryClient, user?.role])
 
   const mustChangePassword = user?.must_change_password ?? false
 

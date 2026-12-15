@@ -108,13 +108,22 @@ export interface DocenteMockOptions {
   hasRetention?: boolean
   unreadMessages?: number
   unreadNotifications?: number
+  /** GET /portal/notifications. Defaults to none. */
+  notifications?: unknown[]
+  /** GET /portal/push/public-key: the VAPID public key, or null when the server has none. Defaults to a valid key. */
+  pushPublicKey?: string | null
 }
 
 /** Requests the mocked API received, for assertions. */
 export interface DocenteMockLog {
   handoffCalls: number
   attendanceQueries: string[]
+  /** Push and notification calls the portal made: `METHOD /api/path`, its JSON body and its Authorization header. */
+  pushCalls: { call: string; body: unknown; authorization: string | null }[]
 }
+
+/** A well-formed (65 bytes, base64url) public key the fake PushManager accepts. */
+export const E2E_VAPID_PUBLIC_KEY = 'BEl62iUYgUivxIkv69yViEuiBIa-Ib9-SkvMeAtA3LFgDzkrxZJjSgSfFvLHXmlHj6hR6UJHNGb5bFZeSBlnPhM'
 
 const docenteUser = {
   id: 42,
@@ -150,7 +159,7 @@ export async function mockAuthenticatedDocente(
   requests: DetailRequestResponse[] = [],
   options: DocenteMockOptions = {},
 ): Promise<DocenteMockLog> {
-  const log: DocenteMockLog = { handoffCalls: 0, attendanceQueries: [] }
+  const log: DocenteMockLog = { handoffCalls: 0, attendanceQueries: [], pushCalls: [] }
   await page.addInitScript(() => {
     window.localStorage.setItem('auth_token', 'e2e-docente-token')
   })
@@ -211,7 +220,16 @@ export async function mockAuthenticatedDocente(
       return
     }
     if (request.method() === 'GET' && pathname === '/api/portal/notifications') {
-      await json(route, [])
+      await json(route, options.notifications ?? [])
+      return
+    }
+    if (request.method() === 'GET' && pathname === '/api/portal/push/public-key') {
+      await json(route, { public_key: options.pushPublicKey === undefined ? E2E_VAPID_PUBLIC_KEY : options.pushPublicKey })
+      return
+    }
+    if (request.method() !== 'GET' && (pathname.startsWith('/api/portal/push/') || pathname.startsWith('/api/portal/notifications/'))) {
+      log.pushCalls.push({ call: `${request.method()} ${pathname}`, body: request.postDataJSON(), authorization: request.headers().authorization ?? null })
+      await route.fulfill({ status: 204 })
       return
     }
     if (request.method() === 'GET' && pathname === '/api/portal/schedule') {

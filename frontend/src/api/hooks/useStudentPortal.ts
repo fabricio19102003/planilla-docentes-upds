@@ -5,6 +5,7 @@ import type { StudentDetail } from '@/lib/academicRecordsState'
 import type { StudentHistoryPayload } from '@/lib/studentHistorySummary'
 import type { PendingDocuments } from '@/lib/migrationDocumentsState'
 import { getTodayInBolivia } from '@/lib/boliviaDates'
+import { releasePush } from '@/api/pushPortals'
 import { clearServiceWorkerCaches } from '@/lib/registerServiceWorker'
 import { normalizeSchedule, type RawScheduleView, type StudentIntensiveView } from '@/lib/studentIntensive'
 import type { SubjectChoice } from '@/lib/reenrollmentChoice'
@@ -64,6 +65,8 @@ export function useStudentChangePassword() {
 export function useStudentLogout() {
   const queryClient = useQueryClient()
   return () => {
+    // This device stops receiving this portal's pushes; it needs the token, so it goes out before the token is cleared.
+    releasePush('student')
     localStorage.removeItem(STUDENT_TOKEN_KEY)
     // Shared devices: nothing of this session survives in memory or in the service worker.
     queryClient.clear()
