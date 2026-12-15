@@ -12,6 +12,7 @@ Guías paso a paso para el personal administrativo que opera SIPAD. Cada guía u
 | Emitir contratos, recuperar PDFs y revisar sus versiones | [Contratos](contratos.md) | Docentes y académico → **Contratos** |
 | Cerrar el mes: biométrico, asistencia, planilla, aprobación y publicación | [Cierre mensual](cierre-mensual.md) | **Cierre mensual** |
 | Malla, estudiantes, rematrícula, cursos intensivos, grupos y documentos migratorios | [Gestión estudiantil](gestion-estudiantil.md) | **Gestión estudiantil** |
+| Saber qué avisos reciben docentes y estudiantes, y activar el push (claves VAPID, worker) | [Notificaciones](notificaciones.md) | Campana de cada portal |
 | Dar de alta docentes, crear usuarios y entregar credenciales | [Docentes y usuarios](docentes-y-usuarios.md) | Docentes y académico → **Docentes** · Administración → **Usuarios** |
 
 ## Orden de un semestre típico
