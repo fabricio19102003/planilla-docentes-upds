@@ -12,13 +12,13 @@ class Settings(BaseSettings):
     BILLING_MEDIA_DIR: str = "./data/billing-media"
     CHAT_ATTACHMENTS_DIR: str = "./data/chat-attachments"
     BILLING_MEDIA_PUBLIC_BASE_URL: Optional[str] = None
-    # Public origin of the web app (e.g. https://sipad.upds.edu.bo); the re-enrollment receipt QR points there. Unset:
+    # Public origin of the web app (e.g. https://sipad.upds-cobija.cloud); the re-enrollment receipt QR points there. Unset:
     # the origin is taken from the request (X-Forwarded-Proto + Host).
     PUBLIC_APP_URL: Optional[str] = None
 
     # App metadata
-    APP_TITLE: str = "SIPAD — Sistema Integrado de Pago Docente"
-    APP_DESCRIPTION: str = "Sistema de gestión de planilla docente para UPDS Medicina"
+    APP_TITLE: str = "UPDS Cobija"
+    APP_DESCRIPTION: str = "Sistema académico y administrativo de la sede Cobija"
     APP_VERSION: str = "1.0.0"
     APP_ENV: str = "development"
     # Development keeps the legacy convenience bootstrap. Production must run

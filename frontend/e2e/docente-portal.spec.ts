@@ -324,7 +324,7 @@ test.describe('Exámenes', () => {
 
     await expect(page.getByRole('heading', { level: 1, name: 'Exámenes' })).toBeVisible()
     await expect(page.getByText('Listo para abrir')).toBeVisible()
-    await expect(page.getByText('Se abre con tu sesión de SIPAD: no necesitas otra contraseña.')).toBeVisible()
+    await expect(page.getByText('Se abre con tu sesión de UPDS Cobija: no necesitas otra contraseña.')).toBeVisible()
     await expect(page.getByRole('heading', { name: 'Qué puedes hacer ahí' })).toBeVisible()
     await page.waitForTimeout(300)
     expect(log.handoffCalls).toBe(0)
@@ -341,7 +341,7 @@ test.describe('Exámenes', () => {
 
     await expect(page.getByText('Acceso todavía no disponible')).toBeVisible()
     await expect(page.getByText('No configurado', { exact: true })).toBeVisible()
-    await expect(page.getByText('El acceso al sistema de exámenes todavía no está configurado. Avisa al administrador de SIPAD.')).toBeVisible()
+    await expect(page.getByText('El acceso al sistema de exámenes todavía no está configurado. Avisa al administrador de UPDS Cobija.')).toBeVisible()
     await expect(page.getByRole('link', { name: 'Escribir un mensaje' })).toHaveAttribute('href', '/portal/chat')
     const button = page.getByRole('button', { name: 'Abrir sistema de exámenes' })
     await expect(button).toHaveAttribute('aria-disabled', 'true')

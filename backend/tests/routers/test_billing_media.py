@@ -128,6 +128,7 @@ def test_billing_pdf_is_professional_deterministic_and_excludes_internal_metadat
     assert b"sipad-billing-detail-v2" in first
     assert reader.metadata is not None
     assert reader.metadata.get("/Keywords") == "sipad-billing-detail-v2"
+    assert reader.metadata.get("/Creator") == "UPDS Cobija"
     assert "Universidad Privada Domingo Savio" in text.title()
     assert "Detalle de honorarios docentes" in text
     assert "María José Núñez" in text

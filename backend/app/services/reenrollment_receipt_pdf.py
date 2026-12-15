@@ -35,7 +35,7 @@ SLACK = 2  # points a page keeps below its content so rounding never pushes the 
 
 TEXTS: dict[str, dict[str, Any]] = {
     SPANISH: {
-        "brand": "UPDS · SIPAD", "title": "Comprobante de rematrícula", "term": "Rematrícula {term}",
+        "brand": "UPDS Cobija", "title": "Comprobante de rematrícula", "term": "Rematrícula {term}",
         "mark": "INFORMATIVO", "student": "Estudiante", "document": "Documento", "semester": "Semestre",
         "group": "Grupo principal", "status": "Estado", "sent": "Enviada",
         "statuses": {"pendiente": "En revisión", "realizada": "Realizada", "observada": "Observada",
@@ -55,7 +55,7 @@ TEXTS: dict[str, dict[str, Any]] = {
         "pdf_title": "Comprobante de rematrícula {term}",
     },
     PORTUGUESE: {
-        "brand": "UPDS · SIPAD", "title": "Comprovante de rematrícula", "term": "Rematrícula {term}",
+        "brand": "UPDS Cobija", "title": "Comprovante de rematrícula", "term": "Rematrícula {term}",
         "mark": "INFORMATIVO", "student": "Estudante", "document": "Documento", "semester": "Semestre",
         "group": "Turma principal", "status": "Situação", "sent": "Enviada em",
         "statuses": {"pendiente": "Em análise", "realizada": "Concluída", "observada": "Com observação",

@@ -209,7 +209,7 @@ class AuthService:
 
     # Default admin accounts created on first startup (seed)
     _DEFAULT_ADMINS = [
-        {"ci": "admin", "full_name": "Administrador SIPAD"},
+        {"ci": "admin", "full_name": "Administrador UPDS Cobija"},
         {"ci": "daniel", "full_name": "Daniel (Admin)"},
         {"ci": "pedro", "full_name": "Pedro (Admin)"},
     ]

@@ -31,10 +31,10 @@ const payload = {
   verification_code: 'A7K2-9QXM',
 }
 
-test('a valid receipt reads «Comprobante válido» with the UPDS · SIPAD identity and the verification code', () => {
+test('a valid receipt reads «Comprobante válido» with the UPDS Cobija identity and the verification code', () => {
   const view = verificationView(payload)
   assert.equal(view.title, 'Comprobante válido')
-  assert.equal(view.identity, 'UPDS · SIPAD')
+  assert.equal(view.identity, 'UPDS Cobija')
   assert.equal(view.codeLabel, 'Código de verificación')
   assert.equal(view.code, 'A7K2-9QXM')
   assert.match(view.hint, /Registro/)

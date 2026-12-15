@@ -330,7 +330,7 @@ def generate_schedule_pdf(teacher, designations) -> bytes:
         fontSize=7, textColor=colors.gray, alignment=TA_CENTER,
     )
     elements.append(Paragraph(
-        f'Generado el {datetime.now().strftime("%d/%m/%Y %H:%M")}  |  SIPAD — Sistema Integrado de Pago Docente',
+        f'Generado el {datetime.now().strftime("%d/%m/%Y %H:%M")}  |  UPDS Cobija',
         footer_style,
     ))
 

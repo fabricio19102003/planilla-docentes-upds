@@ -85,7 +85,7 @@ export function SettingsCard() {
         <div>
           <CardTitle className="text-base">Montos de cursos intensivos</CardTitle>
           <CardDescription>
-            El precio por estudiante es el pago al docente (horas × tarifa) por el factor de margen, dividido entre los inscritos, entre el mínimo y el máximo. Son tarifas propias, independientes de la planilla. Es informativo: no se cobra en SIPAD.
+            El precio por estudiante es el pago al docente (horas × tarifa) por el factor de margen, dividido entre los inscritos, entre el mínimo y el máximo. Son tarifas propias, independientes de la planilla. Es informativo: no se cobra en UPDS Cobija.
           </CardDescription>
         </div>
         {data && !editing && <Button variant="outline" onClick={() => setEditing(true)}>{data.is_configured ? 'Cambiar montos' : 'Configurar montos'}</Button>}

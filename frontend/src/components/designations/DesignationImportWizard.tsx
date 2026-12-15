@@ -243,7 +243,7 @@ export function DesignationImportWizard({ periods = [], onImported }: {
                 warning: desPreview.teachers.updates + desPreview.designations.updates + desPreview.users.updates > 0
                   ? 'Las actualizaciones reemplazan datos ya guardados de docentes, designaciones y cuentas.'
                   : null,
-                consequence: 'Los datos se guardan en SIPAD y afectan la planilla del período. No se activa el período académico.',
+                consequence: 'Los datos se guardan en UPDS Cobija y afectan la planilla del período. No se activa el período académico.',
               }
             : null
         }

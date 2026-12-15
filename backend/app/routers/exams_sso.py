@@ -26,7 +26,7 @@ def staff_handoff(
     result = exams_sso_service.staff_handoff(current_user)
     log_activity(
         db, action="exams_sso_handoff", category="integrations",
-        description="Ingreso al sistema de exámenes desde SIPAD", user=current_user, request=request,
+        description="Ingreso al sistema de exámenes desde UPDS Cobija", user=current_user, request=request,
     )
     db.commit()
     return result
