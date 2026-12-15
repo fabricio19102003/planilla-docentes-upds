@@ -1,20 +1,25 @@
 """Student portal API: login, password change, own profile and academic history."""
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Optional
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.database import get_db
+from app.models.push_notifications import StudentNotification
 from app.models.student_portal import StudentAccount
 from app.schemas.auth import PasswordChange
+from app.schemas.push import PublicKeyResponse, PushEndpointPayload, PushSubscriptionPayload
 from app.services import academic_records_queries as records_queries
 from app.services import (
-    exams_sso_service, intensive_courses, migration_documents, reenrollment, reenrollment_receipt_pdf,
-    reenrollment_verification, student_accounts, student_history, student_i18n, student_schedule,
+    exams_sso_service, intensive_courses, migration_documents, push_notifications, reenrollment,
+    reenrollment_receipt_pdf, reenrollment_verification, student_accounts, student_history, student_i18n,
+    student_schedule,
 )
 from app.services.activity_logger import log_activity
 from app.utils.student_auth import require_student, require_student_session
@@ -211,3 +216,84 @@ def migration_documents_view(db: Session = Depends(get_db), account: StudentAcco
     """The student's own missing and expired documents; staff notes and the full list stay out."""
     result = migration_documents.status(db, account.student, reenrollment.bolivia_today())
     return {key: result[key] for key in ("applies", "regularizado", "missing", "expired")}
+
+
+# ── Notifications and Web Push ───────────────────────────────────────────────
+
+class StudentNotificationResponse(BaseModel):
+    id: int
+    title: str
+    message: str
+    notification_type: str
+    url: Optional[str] = None
+    is_read: bool
+    created_at: datetime
+
+
+def _own_notifications(db: Session, account: StudentAccount):
+    return db.query(StudentNotification).filter(StudentNotification.student_account_id == account.id)
+
+
+@router.get("/notifications", response_model=list[StudentNotificationResponse])
+def list_notifications(request: Request, limit: int = Query(20, ge=1, le=100), db: Session = Depends(get_db),
+                       account: StudentAccount = Depends(require_student)):
+    """The newest notifications of the student; their copy follows the portal's language like every other message."""
+    language = student_i18n.language_from(request)
+    rows = _own_notifications(db, account).order_by(
+        StudentNotification.created_at.desc(), StudentNotification.id.desc()).limit(limit).all()
+    return [
+        StudentNotificationResponse(
+            id=n.id, title=student_i18n.translate(n.title, language), message=student_i18n.translate(n.message, language),
+            notification_type=n.notification_type, url=n.url, is_read=n.is_read, created_at=n.created_at)
+        for n in rows
+    ]
+
+
+@router.get("/notifications/unread-count")
+def notifications_unread_count(db: Session = Depends(get_db), account: StudentAccount = Depends(require_student)):
+    count = _own_notifications(db, account).filter(StudentNotification.is_read == False).with_entities(  # noqa: E712
+        func.count(StudentNotification.id)).scalar()
+    return {"count": int(count or 0)}
+
+
+@router.post("/notifications/read-all")
+def mark_all_notifications_read(db: Session = Depends(get_db), account: StudentAccount = Depends(require_student)):
+    _own_notifications(db, account).filter(StudentNotification.is_read == False).update(  # noqa: E712
+        {"is_read": True}, synchronize_session=False)
+    db.commit()
+    return {"success": True}
+
+
+@router.post("/notifications/{notification_id}/read")
+def mark_notification_read(notification_id: int, db: Session = Depends(get_db),
+                           account: StudentAccount = Depends(require_student)):
+    notification = _own_notifications(db, account).filter(StudentNotification.id == notification_id).first()
+    if notification is None:
+        raise HTTPException(status_code=404, detail="Notificación no encontrada")
+    notification.is_read = True
+    db.commit()
+    return {"success": True}
+
+
+@router.get("/push/public-key", response_model=PublicKeyResponse)
+def push_public_key(account: StudentAccount = Depends(require_student)):
+    return PublicKeyResponse(public_key=push_notifications.public_key())
+
+
+@router.post("/push/subscriptions", status_code=204)
+def subscribe_push(payload: PushSubscriptionPayload, request: Request, db: Session = Depends(get_db),
+                   account: StudentAccount = Depends(require_student)):
+    push_notifications.upsert_subscription(
+        db, audience=push_notifications.STUDENT, owner_id=account.id, endpoint=payload.endpoint,
+        p256dh=payload.keys.p256dh, auth=payload.keys.auth, language=student_i18n.language_from(request))
+    db.commit()
+    return Response(status_code=204)
+
+
+@router.delete("/push/subscriptions", status_code=204)
+def unsubscribe_push(payload: PushEndpointPayload, db: Session = Depends(get_db),
+                     account: StudentAccount = Depends(require_student)):
+    push_notifications.remove_subscription(
+        db, audience=push_notifications.STUDENT, owner_id=account.id, endpoint=payload.endpoint)
+    db.commit()
+    return Response(status_code=204)

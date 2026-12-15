@@ -49,6 +49,13 @@ class Settings(BaseSettings):
     # Users are forced to change it on first login via must_change_password=True.
     DOCENTE_DEFAULT_PASSWORD: str = "upds*2026"
 
+    # Web Push (VAPID). Unset leaves sending off: notifications are still stored and shown in the portals.
+    # VAPID_PUBLIC_KEY is the uncompressed P-256 point and VAPID_PRIVATE_KEY the raw key, both base64url (never logged);
+    # VAPID_SUBJECT is a ``mailto:`` (or https) contact for the push services.
+    VAPID_PUBLIC_KEY: Optional[str] = None
+    VAPID_PRIVATE_KEY: Optional[str] = None
+    VAPID_SUBJECT: Optional[str] = None
+
     # Outbound email / Resend integration
     # Disabled by default so billing publication never requires provider credentials.
     EMAIL_ENABLED: bool = False
@@ -113,6 +120,9 @@ class Settings(BaseSettings):
         "WHATSAPP_RECIPIENT_HMAC_KEY",
         "EXAMS_SSO_PRIVATE_KEY",
         "EXAMS_BASE_URL",
+        "VAPID_PUBLIC_KEY",
+        "VAPID_PRIVATE_KEY",
+        "VAPID_SUBJECT",
         mode="before",
     )
     @classmethod

@@ -13,6 +13,7 @@ from app.models.detail_request import DetailRequest
 from app.models.report import Report
 from app.models.billing_publication import BillingPublication, BillingPublicationRevision
 from app.models.notification import Notification
+from app.models.push_notifications import NotificationMarker, PushOutbox, PushSubscription, StudentNotification
 from app.models.outbound_notification_attempt import OutboundNotificationAttempt
 from app.models.activity_log import ActivityLog
 from app.models.app_setting import AppSetting

@@ -19,6 +19,8 @@ class Notification(Base):
     # Optional reference to related entity
     reference_month: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     reference_year: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    # Portal screen the notification opens (``/portal/...``); none for the rows created before links existed.
+    url: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
 
     created_at: Mapped[datetime] = mapped_column(DateTime, default=func.now(), nullable=False)
 
