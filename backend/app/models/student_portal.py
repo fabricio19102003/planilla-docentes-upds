@@ -4,7 +4,9 @@ from __future__ import annotations
 from datetime import date, datetime
 from typing import Optional
 
-from sqlalchemy import JSON, Boolean, CheckConstraint, Date, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import (
+    JSON, Boolean, CheckConstraint, Date, DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint,
+)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
@@ -18,9 +20,7 @@ class StudentAccount(TimestampedCatalog, Base):
     __table_args__ = (UniqueConstraint("student_id", name="uq_student_account_student"),)
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    student_id: Mapped[int] = mapped_column(
-        ForeignKey("students.id", ondelete="RESTRICT"), nullable=False, index=True
-    )
+    student_id: Mapped[int] = mapped_column(ForeignKey("students.id", ondelete="RESTRICT"), nullable=False)
     password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
     must_change_password: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
@@ -92,6 +92,8 @@ class ReenrollmentRequest(TimestampedCatalog, Base):
             "observation_reason IS NULL OR observation_reason IN ('documentos_migracion', 'pago_pendiente', 'otro')",
             name="ck_reenrollment_request_reason",
         ),
+        # The staff inbox: one window, filtered by status, oldest submission first.
+        Index("ix_reenrollment_requests_window_status_submitted", "window_id", "status", "submitted_at", "id"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)

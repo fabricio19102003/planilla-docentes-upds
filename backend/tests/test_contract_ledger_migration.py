@@ -26,6 +26,7 @@ from app.models.designation import Designation
 from app.models.teacher import Teacher
 from app.services import contract_ledger_service as ledger
 from app.services.payroll_schedule_source_service import PayrollScheduleSource
+from tests.test_perf_indexes_migration import touched_index_names
 
 REVISION = "e3a5c7f9b128"
 PREDECESSOR = "d2f4a6b8e017"
@@ -61,7 +62,8 @@ def test_contract_ledger_fresh_upgrade_constraints_defaults_and_model_parity(tmp
         assert module._validate_table(inspector, table) == []
         model = Base.metadata.tables[table.name]
         assert set(model.c.keys()) == set(table.c.keys())
-        assert {item.name for item in model.indexes} == {item.name for item in table.indexes}
+        touched = touched_index_names()  # indexes a later revision (phase-0 index hardening) dropped or created
+        assert {item.name for item in model.indexes} - touched == {item.name for item in table.indexes} - touched
         assert {item.name for item in model.constraints if item.name} == {
             item.name for item in table.constraints if item.name
         }

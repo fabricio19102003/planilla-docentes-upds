@@ -54,7 +54,7 @@ class AttendanceRecord(Base):
     late_minutes: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     observation: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     biometric_record_id: Mapped[Optional[int]] = mapped_column(
-        Integer, ForeignKey("biometric_records.id", ondelete="SET NULL"), nullable=True
+        Integer, ForeignKey("biometric_records.id", ondelete="SET NULL"), nullable=True, index=True
     )
     month: Mapped[int] = mapped_column(Integer, nullable=False)
     year: Mapped[int] = mapped_column(Integer, nullable=False)

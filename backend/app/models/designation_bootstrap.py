@@ -28,7 +28,7 @@ class DesignationBootstrapReceipt(Base):
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    operation_key: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    operation_key: Mapped[str] = mapped_column(String(64), nullable=False)
     preview_digest: Mapped[str] = mapped_column(String(64), nullable=False)
     official_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
     salary_sha256: Mapped[str] = mapped_column(String(64), nullable=False)

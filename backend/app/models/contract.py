@@ -183,19 +183,19 @@ class ContractLine(Base):
     source_kind: Mapped[str] = mapped_column(String(12), nullable=False)
     source_id: Mapped[int] = mapped_column(Integer, nullable=False)
     designation_id: Mapped[Optional[int]] = mapped_column(
-        ForeignKey("designations.id", ondelete="RESTRICT")
+        ForeignKey("designations.id", ondelete="RESTRICT"), index=True
     )
     publication_id: Mapped[Optional[int]] = mapped_column(
-        ForeignKey("academic_schedule_publications.id", ondelete="RESTRICT")
+        ForeignKey("academic_schedule_publications.id", ondelete="RESTRICT"), index=True
     )
     publication_sequence: Mapped[Optional[int]] = mapped_column(Integer)
     publication_program_id: Mapped[Optional[int]] = mapped_column(Integer)
     authority_effective_from: Mapped[date] = mapped_column(Date, nullable=False)
     published_block_id: Mapped[Optional[int]] = mapped_column(
-        ForeignKey("academic_schedule_published_blocks.id", ondelete="RESTRICT")
+        ForeignKey("academic_schedule_published_blocks.id", ondelete="RESTRICT"), index=True
     )
     published_assignment_id: Mapped[Optional[int]] = mapped_column(
-        ForeignKey("academic_schedule_published_assignments.id", ondelete="RESTRICT")
+        ForeignKey("academic_schedule_published_assignments.id", ondelete="RESTRICT"), index=True
     )
     change_kind: Mapped[str] = mapped_column(String(12), nullable=False)
     previous_hours: Mapped[Optional[Decimal]] = mapped_column(Numeric(12, 2))
