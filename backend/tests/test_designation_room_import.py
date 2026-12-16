@@ -274,7 +274,7 @@ def test_only_admins_can_use_the_importer(client, world):
 @pytest.mark.parametrize("content, message", [
     (b"not a workbook", "El archivo no es un Excel válido."),
     (_workbook([], sheet="OTRA"), "El Excel debe tener la hoja DOCENTES TEORICOS."),
-])
+], ids=["not-a-workbook", "missing-sheet"])
 def test_an_unreadable_workbook_is_a_422_with_the_loader_message(client, world, content, message):
     for url, form in ((PREVIEW, {}), (APPLY, {"preview_digest": "0" * 64})):
         response = _post(client, url, content, **form)

@@ -7,7 +7,7 @@ import uuid
 from typing import Any, Optional
 
 from fastapi import HTTPException, status
-from jose import jwt
+import jwt
 from pydantic import BaseModel
 
 from app.config import settings

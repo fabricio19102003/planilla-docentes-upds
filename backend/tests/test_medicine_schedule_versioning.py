@@ -80,7 +80,7 @@ def test_medicine_models_are_registered_and_isolated():
 def test_feature_is_default_disabled_and_registered(client, db_session):
     assert app_settings_service.get_medicine_schedule_assistant_enabled(db_session) is False
     assert router.prefix == "/api/medicine-schedules"
-    assert any(route.path == "/api/medicine-schedules/status" for route in app.routes)
+    assert app.url_path_for("medicine_schedule_status") == "/api/medicine-schedules/status"
     assert client.get("/api/medicine-schedules/status").status_code == 404
     settings = client.get("/api/admin/settings")
     assert settings.status_code == 200

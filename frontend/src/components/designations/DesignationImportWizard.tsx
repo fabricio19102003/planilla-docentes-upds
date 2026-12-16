@@ -3,7 +3,8 @@ import { CheckCircle, TriangleAlert, Users } from 'lucide-react'
 
 import { api } from '@/api/client'
 import { usePreviewDesignations, useUploadDesignations } from '@/api/hooks/useBiometric'
-import type { DesignationImportChange, DesignationImportPreview, DesignationUploadResponse } from '@/api/types'
+import type { DesignationImportChange, DesignationImportPreview, DesignationTeacherCredential, DesignationUploadResponse } from '@/api/types'
+import { TeacherCredentialsDialog } from '@/components/designations/TeacherCredentialsDialog'
 import { ConfirmAlertDialog } from '@/components/shared/ConfirmAlertDialog'
 import { FileUploader } from '@/components/shared/FileUploader'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
@@ -84,6 +85,8 @@ export function DesignationImportWizard({ periods = [], onImported }: {
   const [desFile, setDesFile] = useState<File | null>(null)
   const [desPreview, setDesPreview] = useState<DesignationImportPreview | null>(null)
   const [desResult, setDesResult] = useState<DesignationUploadResponse | null>(null)
+  // Temporary passwords of the accounts just created: kept only until the admin closes the dialog.
+  const [credentials, setCredentials] = useState<DesignationTeacherCredential[]>([])
   const [desProgress, setDesProgress] = useState(0)
   const [confirmDesApply, setConfirmDesApply] = useState(false)
   // The server value is only a suggested selection; importing never activates a period.
@@ -114,13 +117,21 @@ export function DesignationImportWizard({ periods = [], onImported }: {
     )
   }
 
+  const closeCredentials = () => { setCredentials([]); uploadDesignations.reset() }
+
   const handleDesApply = () => {
     if (!desFile || !desPreview?.can_apply) return
     setDesProgress(0)
     uploadDesignations.mutate(
       { file: desFile, academic_period: academicPeriod, confirmation_digest: desPreview.digest, onProgress: setDesProgress },
       {
-        onSuccess: (data) => { setDesResult(data); setDesPreview(null); setDesFile(null); onImported?.(data) },
+        onSuccess: ({ teacher_credentials: created = [], ...summary }) => {
+          setCredentials(created)
+          setDesResult(summary)
+          setDesPreview(null)
+          setDesFile(null)
+          onImported?.(summary)
+        },
         onSettled: () => setConfirmDesApply(false),
       },
     )
@@ -221,11 +232,13 @@ export function DesignationImportWizard({ periods = [], onImported }: {
             <Alert variant="info">
               <Users aria-hidden="true" />
               <AlertTitle>{desResult.users.creates} usuarios docentes creados automáticamente</AlertTitle>
-              <AlertDescription>Los docentes deberán solicitar el restablecimiento de su contraseña al administrador.</AlertDescription>
+              <AlertDescription>Cada cuenta tiene una clave temporal propia y debe cambiarla al ingresar. Las claves se muestran una sola vez al confirmar la importación.</AlertDescription>
             </Alert>
           )}
         </div>
       )}
+
+      <TeacherCredentialsDialog credentials={credentials} onClose={closeCredentials} />
 
       <ConfirmAlertDialog
         summary={

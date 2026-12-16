@@ -3,10 +3,10 @@ from __future__ import annotations
 
 from urllib.parse import urlsplit
 
+import jwt
 import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec
-from jose import jwt
 
 from app.config import Settings, settings
 from app.models.academic_records import Student
@@ -177,14 +177,14 @@ def test_ticket_is_rejected_by_a_different_public_key(db_session, configured):
         serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo
     ).decode()
 
-    with pytest.raises(jwt.JWTError):
+    with pytest.raises(jwt.InvalidTokenError):
         _decode(exams_sso_service.build_staff_ticket(_staff(db_session)), other)
 
 
 def test_sipad_session_tokens_are_never_a_ticket(db_session, configured):
     token = _staff_headers(_staff(db_session))["Authorization"].split()[1]
 
-    with pytest.raises(jwt.JWTError):
+    with pytest.raises(jwt.InvalidTokenError):
         _decode(token, configured)
 
 

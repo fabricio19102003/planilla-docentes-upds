@@ -8,7 +8,7 @@ import unicodedata
 from pathlib import Path
 
 import openpyxl
-from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile, status
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, Response, UploadFile, status
 from sqlalchemy.orm import Session
 
 from app.database import get_db
@@ -331,6 +331,7 @@ async def preview_designations(
 )
 async def upload_designations(
     request: Request,
+    response: Response,
     file: UploadFile = File(...),
     academic_period: str = Query(..., description="Período académico explícito, ej: II/2026"),
     confirmation_digest: str = Query(..., min_length=64, max_length=64),
@@ -370,9 +371,12 @@ async def upload_designations(
             request=request,
         )
         db.commit()
+        # The body carries the temporary passwords: nothing in between may keep a copy.
+        response.headers["Cache-Control"] = "no-store"
         return DesignationImportApplyResponse(
             **_preview_response(plan).model_dump(),
             applied=True,
+            teacher_credentials=plan.teacher_credentials,
         )
     except DesignationImportError as exc:
         db.rollback()

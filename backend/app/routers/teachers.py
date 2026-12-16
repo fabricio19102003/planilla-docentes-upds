@@ -158,7 +158,7 @@ def get_teacher(
     except HTTPException:
         raise
     except Exception as exc:
-        logger.exception("Failed to load teacher %s: %s", ci, exc)
+        logger.exception("Failed to load teacher: %s", exc)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="No se pudo obtener el docente",

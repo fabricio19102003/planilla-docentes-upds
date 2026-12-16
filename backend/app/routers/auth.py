@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.models.user import User
 from app.schemas.auth import LoginRequest, LoginResponse, PasswordChange, UserResponse
-from app.services.auth_service import auth_service
+from app.services.auth_service import AccountDisabled, auth_service
 from app.services.activity_logger import log_activity
 from app.utils.auth import get_current_user
 
@@ -31,18 +31,18 @@ def login(payload: LoginRequest, request: Request, db: Session = Depends(get_db)
     """Authenticate user and return JWT token."""
     try:
         user = auth_service.authenticate_user(db=db, ci=payload.ci, password=payload.password)
-    except HTTPException as exc:
-        if exc.status_code == status.HTTP_403_FORBIDDEN:
-            # Disabled account — log before re-raising
-            log_activity(
-                db,
-                "login_disabled",
-                "auth",
-                f"Intento de login con cuenta deshabilitada (CI: {payload.ci})",
-                status="denied",
-                request=request,
-            )
-            db.commit()
+    except AccountDisabled as exc:
+        # Only reached with the right password; the typed CI is never stored, the account is linked instead.
+        log_activity(
+            db,
+            "login_disabled",
+            "auth",
+            "Intento de login con cuenta deshabilitada",
+            user=exc.user,
+            status="denied",
+            request=request,
+        )
+        db.commit()
         raise
 
     if user is None:
@@ -50,7 +50,7 @@ def login(payload: LoginRequest, request: Request, db: Session = Depends(get_db)
             db,
             "login_failed",
             "auth",
-            f"Intento de login fallido (CI: {payload.ci})",
+            "Intento de login fallido",
             status="error",
             request=request,
         )

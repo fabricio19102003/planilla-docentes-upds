@@ -1,0 +1,163 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    name: Backend (pytest on SQLite, Alembic single head)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+
+      # Same interpreter as deploy/backend.Dockerfile.
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+
+      - name: Install dependencies
+        run: python -m pip install --requirement requirements.txt
+
+      # More than one head means two branches of migrations were merged without a merge revision.
+      - name: Alembic has a single head
+        env:
+          DATABASE_URL: sqlite:///alembic-heads.sqlite
+          ASYNC_DATABASE_URL: sqlite:///alembic-heads.sqlite
+        run: |
+          heads=$(python -m alembic heads)
+          echo "$heads"
+          test "$(printf '%s\n' "$heads" | grep -c '(head)')" -eq 1
+
+      # tests/conftest.py gives every pytest process its own SQLite file and a low bcrypt cost, so the workers
+      # of -n auto never share a database.
+      - name: Tests
+        run: python -m pytest tests -q -p no:cacheprovider -n auto
+
+  backend-postgres:
+    name: Backend (PostgreSQL-only tests)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: backend
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: test
+          POSTGRES_PASSWORD: test
+          # The tests refuse a database whose name does not contain "test": they drop its public schema.
+          POSTGRES_DB: sipad_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U test -d sipad_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+
+      - name: Install dependencies
+        run: python -m pip install --requirement requirements.txt
+
+      # Every test module that needs a real PostgreSQL reads its own *_POSTGRES_URL variable and skips without it.
+      - name: Tests that need PostgreSQL
+        run: |
+          url=postgresql://test:test@localhost:5432/sipad_test
+          while read -r variable; do
+            export "$variable=$url"
+          done < <(grep -rhoE '[A-Z0-9_]+_POSTGRES_URL' tests --include='*.py' | sort -u)
+          mapfile -t files < <(grep -rl 'POSTGRES_URL' tests --include='*.py' | sort)
+          python -m pytest "${files[@]}" -q -p no:cacheprovider -rs
+
+  frontend:
+    name: Frontend (tests, tsc, eslint, build)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+
+      # Major version of deploy/frontend.Dockerfile.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      # Every check script, so a new test:* script is picked up without touching this file.
+      # The Playwright suite (test:e2e*) needs a running stack and a browser, so it is not part of this job.
+      - name: test:* scripts
+        run: |
+          failed=()
+          while read -r script; do
+            echo "::group::npm run $script"
+            npm run --silent "$script" || failed+=("$script")
+            echo "::endgroup::"
+          done < <(node -p "Object.keys(require('./package.json').scripts).filter(name => name.startsWith('test:') && !name.startsWith('test:e2e')).join('\n')")
+          if [ ${#failed[@]} -gt 0 ]; then
+            echo "::error::Failed scripts: ${failed[*]}"
+            exit 1
+          fi
+
+      - name: Type check
+        run: npx tsc -b
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Build
+        run: npm run build
+
+  audit:
+    name: Dependency advisories (informational)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    # New advisories appear without any change here; they are reported, never a reason to block a merge.
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: pip-audit
+        run: |
+          python -m pip install pip-audit
+          python -m pip_audit --requirement backend/requirements.txt
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: npm audit
+        working-directory: frontend
+        run: npm audit --omit=dev

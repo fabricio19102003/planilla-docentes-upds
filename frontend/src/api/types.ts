@@ -1018,8 +1018,16 @@ export interface DesignationAdminFilters {
   teacher_ci?: string
 }
 
+/** A teacher account created by the import; the temporary password is returned only in the apply response. */
+export interface DesignationTeacherCredential {
+  ci: string
+  full_name: string
+  temporary_password: string
+}
+
 export interface DesignationUploadResponse extends DesignationImportPreview {
   applied: boolean
+  teacher_credentials?: DesignationTeacherCredential[]
 }
 
 export interface PaginatedResponse<T> {
