@@ -50,14 +50,16 @@ def _rows(connection):
         "FROM notifications ORDER BY id"))]
 
 
-def test_the_revision_follows_the_production_head_and_is_the_only_head():
+def test_the_revision_follows_the_production_head_and_is_an_ancestor_of_the_only_head():
     backend = Path(__file__).parents[1]
     config = Config(str(backend / "alembic.ini"))
     config.set_main_option("script_location", str(backend / "alembic"))
     scripts = ScriptDirectory.from_config(config)
 
     assert scripts.get_revision(REVISION).down_revision == PREVIOUS
-    assert scripts.get_heads() == [REVISION]
+    heads = scripts.get_heads()
+    assert len(heads) == 1
+    assert REVISION in {revision.revision for revision in scripts.walk_revisions(base="base", head=heads[0])}
 
 
 def test_upgrade_creates_the_tables_and_leaves_the_existing_notifications_untouched(tmp_path, monkeypatch):

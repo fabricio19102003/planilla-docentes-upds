@@ -9,7 +9,7 @@ from app.database import Base
 class Teacher(Base):
     __tablename__ = "teachers"
 
-    ci: Mapped[str] = mapped_column(String(20), primary_key=True, index=True)
+    ci: Mapped[str] = mapped_column(String(20), primary_key=True)
     full_name: Mapped[str] = mapped_column(String(200), nullable=False)
     email: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
     phone: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)

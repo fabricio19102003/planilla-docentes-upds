@@ -1,0 +1,148 @@
+{
+  "eligibility": {
+    "blocked": [],
+    "graded_term": "I/2026",
+    "last_term": "I/2026",
+    "max_subjects": 10,
+    "pending": [
+      {
+        "code": "CBC 0200",
+        "is_elective": false,
+        "name": "Caso Básico Clínico II",
+        "semester": 2
+      }
+    ],
+    "primary_semester": 2,
+    "recursado": [],
+    "recursado_fee": {
+      "charged_subjects": 0,
+      "per_subject": 1200,
+      "subjects": 0,
+      "total": 0
+    },
+    "regular": [
+      {
+        "code": "FUN 0300",
+        "is_elective": false,
+        "name": "Farmacología I",
+        "semester": 3
+      },
+      {
+        "code": "FUN 0310",
+        "is_elective": false,
+        "name": "Fisiología I",
+        "semester": 3
+      },
+      {
+        "code": "CIR 0300",
+        "is_elective": false,
+        "name": "Introducción a la Cirugía I",
+        "semester": 3
+      },
+      {
+        "code": "SCP 0300",
+        "is_elective": false,
+        "name": "Promoción de la Salud en el Ciclo de Vida I",
+        "semester": 3
+      },
+      {
+        "code": "INF 0310",
+        "is_elective": false,
+        "name": "Informática Biomédica I",
+        "semester": 3
+      },
+      {
+        "code": "CBC 0300",
+        "is_elective": false,
+        "name": "Caso Básico Clínico III",
+        "semester": 3
+      },
+      {
+        "code": "LIN 0330",
+        "is_elective": false,
+        "name": "Inglés Técnico III",
+        "semester": 3
+      }
+    ],
+    "scholarship": {
+      "average": 72.5,
+      "category": "fundador",
+      "cuota": 825,
+      "cuotas": 5,
+      "label": "Beca Fundador",
+      "never_failed": true,
+      "total": 4125
+    },
+    "semester_size": 7,
+    "target_semester": 3
+  },
+  "gates": {
+    "is_foreign": false,
+    "migration_regularizado": null
+  },
+  "groups_by_semester": {
+    "2": []
+  },
+  "main_groups": [
+    {
+      "blocks": [],
+      "capacity": 100,
+      "code": "M-01",
+      "free": 85,
+      "id": 1,
+      "is_full": false,
+      "semester": 3,
+      "shift": "M",
+      "taken": 15
+    }
+  ],
+  "payment": {
+    "due": {
+      "amount": 0,
+      "lines": [],
+      "source": "report"
+    },
+    "last_import_at": "<datetime>",
+    "manual_review": [],
+    "paid": {
+      "plantillas": [
+        {
+          "cuotas": 1,
+          "monto_pagado": 150.0,
+          "monto_total": 150.0,
+          "pagadas": 1,
+          "plantilla": "MED SIN BECA"
+        }
+      ],
+      "totals": {
+        "monto_pagado": 150.0,
+        "monto_pendiente": 0.0,
+        "monto_total": 150.0
+      }
+    },
+    "reasons": [],
+    "status": "al_dia"
+  },
+  "plans": {
+    "reprobadas": null,
+    "semester": {
+      "category": "fundador",
+      "counted_subjects": 7,
+      "cuota": 825,
+      "cuotas": 5,
+      "label": "Beca Fundador",
+      "review_reason": null,
+      "review_required": false,
+      "total": 4125,
+      "total_subjects": 7
+    }
+  },
+  "request": null,
+  "window": {
+    "ends_on": "2026-12-20",
+    "id": 1,
+    "is_open": true,
+    "starts_on": "2026-12-01",
+    "term_code": "I/2027"
+  }
+}

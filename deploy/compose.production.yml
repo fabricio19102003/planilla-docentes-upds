@@ -96,6 +96,8 @@ services:
       - ${BACKEND_WORKERS:-2}
       - --proxy-headers
       - --forwarded-allow-ips=${BACKEND_FORWARDED_ALLOW_IPS:-*}
+      - --timeout-keep-alive
+      - "75"
     volumes:
       - uploads_data:/app/backend/data/uploads
       - billing_media_data:/app/backend/data/billing-media

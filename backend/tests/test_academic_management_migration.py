@@ -8,6 +8,7 @@ from alembic.config import Config
 
 from app.config import settings
 from app.database import Base
+from tests.test_perf_indexes_migration import touched_index_names
 
 REVISION = "e7a9c1d3f501"
 PREDECESSOR = "a2c4e6f8b003"
@@ -123,10 +124,11 @@ def test_migration_contract_matches_orm_unique_constraints_and_indexes():
             for constraint in migrated.constraints if isinstance(constraint, sa.UniqueConstraint)
         }
         assert migration_unique == model_unique
+        touched = touched_index_names()  # indexes a later revision (phase-0 index hardening) dropped or created
         assert {
             (index.name, tuple(column.name for column in index.columns), index.unique)
-            for index in migrated.indexes
+            for index in migrated.indexes if index.name not in touched
         } == {
             (index.name, tuple(column.name for column in index.columns), index.unique)
-            for index in model.indexes
+            for index in model.indexes if index.name not in touched
         }

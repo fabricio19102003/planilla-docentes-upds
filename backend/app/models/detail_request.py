@@ -9,7 +9,7 @@ from app.database import Base
 class DetailRequest(Base):
     __tablename__ = "detail_requests"
 
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True, index=True)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     teacher_ci: Mapped[str] = mapped_column(
         String(20), ForeignKey("teachers.ci", ondelete="CASCADE"), nullable=False, index=True
     )

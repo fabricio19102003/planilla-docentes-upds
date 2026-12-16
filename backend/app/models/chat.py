@@ -39,7 +39,7 @@ class ChatMessage(Base):
         Integer, ForeignKey("chat_conversations.id", ondelete="CASCADE"), nullable=False, index=True
     )
     sender_user_id: Mapped[Optional[int]] = mapped_column(
-        Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+        Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True
     )
     sender_role: Mapped[str] = mapped_column(String(20), nullable=False)  # 'admin' | 'docente'
     body: Mapped[str] = mapped_column(Text, nullable=False, default="")

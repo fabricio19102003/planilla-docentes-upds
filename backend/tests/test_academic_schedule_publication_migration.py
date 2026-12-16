@@ -9,6 +9,7 @@ from alembic.config import Config
 
 from app.config import settings
 from app.database import Base
+from tests.test_perf_indexes_migration import touched_index_names
 
 
 REVISION = "b0d2e4f6c804"
@@ -136,7 +137,8 @@ def test_publication_migration_fresh_upgrade_and_model_parity(tmp_path, monkeypa
         assert module._validate_table(inspector, table) == []
         model = Base.metadata.tables[table.name]
         assert set(model.c.keys()) - LATER_COLUMNS.get(table.name, set()) == set(table.c.keys())
-        assert {item.name for item in model.indexes} == {item.name for item in table.indexes}
+        touched = touched_index_names()  # indexes a later revision (phase-0 index hardening) dropped or created
+        assert {item.name for item in model.indexes} - touched == {item.name for item in table.indexes} - touched
         assert {item.name for item in model.constraints if item.name} == {
             item.name for item in table.constraints if item.name
         }

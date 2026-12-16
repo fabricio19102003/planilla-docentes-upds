@@ -73,7 +73,7 @@ class BillingNotificationJob(Base):
         Integer, ForeignKey("billing_notification_batches.id", ondelete="CASCADE"), nullable=False
     )
     teacher_ci: Mapped[str] = mapped_column(
-        String(20), ForeignKey("teachers.ci", ondelete="CASCADE"), nullable=False
+        String(20), ForeignKey("teachers.ci", ondelete="CASCADE"), nullable=False, index=True
     )
     channel: Mapped[str] = mapped_column(String(20), nullable=False)
     intent_type: Mapped[str] = mapped_column(
@@ -206,7 +206,7 @@ class BillingMediaToken(Base):
         Integer, ForeignKey("billing_notification_batches.id", ondelete="CASCADE"), nullable=False, index=True
     )
     teacher_ci: Mapped[str] = mapped_column(
-        String(20), ForeignKey("teachers.ci", ondelete="CASCADE"), nullable=False
+        String(20), ForeignKey("teachers.ci", ondelete="CASCADE"), nullable=False, index=True
     )
     token_hash: Mapped[str] = mapped_column(String(64), nullable=False)
     artifact_hash: Mapped[str] = mapped_column(String(64), nullable=False)

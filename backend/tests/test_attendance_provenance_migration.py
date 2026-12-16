@@ -11,6 +11,7 @@ from sqlalchemy.exc import IntegrityError
 
 from app.config import settings
 from app.database import Base
+from tests.test_perf_indexes_migration import touched_index_names
 
 
 REVISION = "c1e3f5a7d906"
@@ -137,7 +138,8 @@ def test_migration_preserves_legacy_ids_and_matches_model(tmp_path, monkeypatch)
     assert module._validate_table(inspector, expected) == []
     model = Base.metadata.tables["attendance_records"]
     assert set(model.c.keys()) == set(expected.c.keys())
-    assert {item.name for item in model.indexes} == {item.name for item in expected.indexes}
+    touched = touched_index_names()  # indexes a later revision (phase-0 index hardening) dropped or created
+    assert {item.name for item in model.indexes} - touched == {item.name for item in expected.indexes} - touched
     with engine.connect() as connection:
         row = connection.execute(sa.text(
             "SELECT id, designation_id, published_schedule_assignment_id FROM attendance_records"
