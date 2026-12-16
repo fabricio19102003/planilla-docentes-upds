@@ -3,8 +3,9 @@ from __future__ import annotations
 
 from typing import Any, Optional
 
-from sqlalchemy import func, or_
+from sqlalchemy import func, inspect, or_
 from sqlalchemy.orm import Session, joinedload, selectinload
+from sqlalchemy.orm.util import identity_key
 
 from app.models.academic_records import (
     AcademicTerm, CurriculumPlan, CurriculumSubject, Student, StudentSubjectRecord,
@@ -85,8 +86,20 @@ def list_students(
     return {"items": items, "total": total, "page": page, "page_size": page_size}
 
 
+def _fully_loaded(plan: Optional[CurriculumPlan]) -> bool:
+    return plan is not None and "subjects" not in inspect(plan).unloaded and all(
+        "subject" not in inspect(slot).unloaded for slot in plan.subjects)
+
+
 def load_plan(db: Session, plan_id: int) -> Optional[CurriculumPlan]:
-    """A curriculum plan with its slots and their subjects in two statements, however many subjects it has."""
+    """A curriculum plan with its slots and their subjects in two statements, however many subjects it has.
+
+    A plan the session already holds with its slots and subjects loaded is returned as is: a request that needs the
+    plan in several steps reads it once.
+    """
+    held = db.identity_map.get(identity_key(CurriculumPlan, plan_id))
+    if _fully_loaded(held):
+        return held
     return (
         db.query(CurriculumPlan)
         .options(selectinload(CurriculumPlan.subjects).joinedload(CurriculumSubject.subject))

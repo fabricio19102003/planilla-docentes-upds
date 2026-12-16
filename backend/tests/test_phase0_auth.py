@@ -169,7 +169,7 @@ def test_unknown_ci_and_wrong_password_get_the_same_401(client, admin, verify_ca
     assert response.status_code == 401
     assert response.json() == {"detail": LOGIN_FAILED}
     assert response.headers["www-authenticate"] == "Bearer"
-    assert len(verify_calls) == 1
+    assert len(verify_calls) == 2  # once at each cost, whatever the outcome
 
 
 def test_disabled_account_with_a_wrong_password_looks_like_an_unknown_ci(client, db_session, admin, verify_calls):
@@ -179,16 +179,18 @@ def test_disabled_account_with_a_wrong_password_looks_like_an_unknown_ci(client,
 
     assert response.status_code == 401
     assert response.json() == {"detail": LOGIN_FAILED}
-    assert len(verify_calls) == 1
+    assert len(verify_calls) == 2
 
 
-def test_unknown_ci_verifies_against_a_hash_of_the_same_cost_as_a_real_account(client, admin, verify_calls):
+def test_unknown_ci_verifies_against_hashes_of_the_same_costs_as_a_real_account(client, admin, verify_calls):
     _login(client, ADMIN_CI, WRONG_PASSWORD)
+    real_calls = list(verify_calls)
+    verify_calls.clear()
     _login(client, "0000000", WRONG_PASSWORD)
 
-    real_hash, dummy_hash = verify_calls
-    assert real_hash != dummy_hash
-    assert real_hash.split("$")[2] == dummy_hash.split("$")[2]
+    assert real_calls[0] not in verify_calls  # the unknown CI never touches a real account's hash
+    assert sorted(_cost(h) for h in verify_calls) == sorted(_cost(h) for h in real_calls)
+    assert len({_cost(h) for h in verify_calls}) == 2
 
 
 def test_disabled_account_is_only_told_apart_after_the_password_is_verified(client, db_session, admin, verify_calls):
@@ -198,7 +200,7 @@ def test_disabled_account_is_only_told_apart_after_the_password_is_verified(clie
 
     assert response.status_code == 403
     assert response.json()["detail"].startswith(DISABLED)
-    assert len(verify_calls) == 1
+    assert len(verify_calls) == 2
     entry = db_session.query(ActivityLog).filter_by(action="login_disabled").one()
     assert (entry.status, entry.user_ci) == ("denied", ADMIN_CI)
     assert ADMIN_CI not in entry.description

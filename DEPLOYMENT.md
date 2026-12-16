@@ -411,7 +411,19 @@ PostgreSQL runs with `max_connections=100` (3 are reserved for superusers). Ever
 | Operator `psql` sessions | a few | 1 | 4 |
 | **Total** | | | **67** of 97 usable |
 
-Rule: `BACKEND_WORKERS x 15 + 15 + 15 + ~7 <= 97`. Each extra uvicorn worker costs 15. Raise a pool size only after recomputing it; a bigger pool only postpones exhaustion (audit C2), and a request that cannot get a connection within `DB_POOL_TIMEOUT` (10 s) fails fast instead of holding a thread for 30 s. See what is in use:
+The settings reach the `backend` container and, through `extends`, both workers, from the `.env` next to `deploy/compose.production.yml`; unset, each takes its default:
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `DB_POOL_SIZE` | `10` | Pooled connections per process. |
+| `DB_MAX_OVERFLOW` | `5` | Extra connections per process while the pool is busy. |
+| `DB_POOL_TIMEOUT` | `10` | Seconds a request waits for a connection before it gets a 503 with `Retry-After`. |
+| `DB_STATEMENT_TIMEOUT_MS` | `30000` | `statement_timeout` of the app connections; `0` disables it. |
+| `DB_IDLE_IN_TRANSACTION_TIMEOUT_MS` | `60000` | `idle_in_transaction_session_timeout` of the app connections; `0` disables it. |
+
+Changing any of them needs `docker compose ... up -d backend notifications_worker official_whatsapp_worker` so the processes restart with the new values.
+
+Rule: `BACKEND_WORKERS x (DB_POOL_SIZE + DB_MAX_OVERFLOW) + 15 + 15 + ~7 <= 97` (with the defaults, `BACKEND_WORKERS x 15 + 15 + 15 + ~7`). Each extra uvicorn worker costs 15. Raise a pool size only after recomputing it; a bigger pool only postpones exhaustion (audit C2), and a request that cannot get a connection within `DB_POOL_TIMEOUT` (10 s) fails fast instead of holding a thread for 30 s. See what is in use:
 
 ```bash
 docker exec -i sipad-db-1 sh -c 'exec psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"' <<'SQL'

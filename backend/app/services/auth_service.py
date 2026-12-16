@@ -23,6 +23,10 @@ TEMPORARY_PASSWORD_ROUNDS = 8
 ACCOUNT_DISABLED = "Tu cuenta ha sido deshabilitada. Contactá al administrador para más información."
 
 
+def _cost(hashed: str) -> str:
+    return hashed.split("$")[2]
+
+
 class AccountDisabled(HTTPException):
     """The password was right but the account is disabled; ``user`` is the account, for the audit log."""
 
@@ -33,7 +37,7 @@ class AccountDisabled(HTTPException):
 
 class AuthService:
     pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
-    _dummy_hash: Optional[str] = None
+    _dummy_hashes: dict[Optional[int], str] = {}
 
     # ------------------------------------------------------------------
     # Password helpers
@@ -75,22 +79,39 @@ class AuthService:
     # Authentication
     # ------------------------------------------------------------------
 
-    def _unknown_account_hash(self) -> str:
-        """A hash with the same cost as a real account's, so an unknown CI takes as long as a wrong password."""
-        if self._dummy_hash is None:
-            AuthService._dummy_hash = self.hash_password(secrets.token_urlsafe(16))
-        return self._dummy_hash
+    def _dummy_hash(self, rounds: Optional[int] = None) -> str:
+        """A hash of a random password at the normal cost, or at ``rounds``, for the verifications that find nothing."""
+        if rounds not in self._dummy_hashes:
+            self._dummy_hashes[rounds] = self.hash_password(secrets.token_urlsafe(16), rounds=rounds)
+        return self._dummy_hashes[rounds]
+
+    def _verify_at_both_costs(self, password: str, hashed: Optional[str]) -> bool:
+        """Whether ``password`` matches ``hashed`` (``None``: no such account), in the same time for every outcome.
+
+        An account hashed at the normal cost and one hashed at the temporary cost take very different times to
+        verify, so every login verifies once at each cost, against a dummy hash for the cost the account does not use.
+        An unknown CI, a wrong password and a right one cannot be told apart by the time.
+        """
+        normal, temporary = self._dummy_hash(), self._dummy_hash(TEMPORARY_PASSWORD_ROUNDS)
+        target = hashed or normal
+        valid = self.verify_password(password, target)
+        self.verify_password(password, normal if _cost(target) == _cost(temporary) else temporary)
+        return hashed is not None and valid
 
     def authenticate_user(self, db: Session, ci: str, password: str) -> Optional[User]:
         """The user when CI and password match, ``None`` for an unknown CI or a wrong password.
 
-        The password is always verified first (against a dummy hash when the CI is unknown), so neither the
-        answer nor the time tells an existing account from a missing one. Only someone who knows the right
-        password learns that the account is disabled (``AccountDisabled``).
+        The password is always verified (against dummy hashes when the CI is unknown), so neither the answer nor
+        the time tells an existing account from a missing one. Only someone who knows the right password learns that
+        the account is disabled (``AccountDisabled``). The read is committed before bcrypt runs, so the connection
+        is back in the pool while the CPU works instead of waiting with the request.
         """
-        user = db.query(User).filter(User.ci == ci).first()
-        valid = self.verify_password(password, user.password_hash if user else self._unknown_account_hash())
-        if user is None or not valid:
+        account = db.query(User.id, User.password_hash).filter(User.ci == ci).first()
+        db.commit()
+        if not self._verify_at_both_costs(password, account.password_hash if account else None):
+            return None
+        user = db.get(User, account.id)
+        if user is None:
             return None
         if not user.is_active:
             raise AccountDisabled(user)
