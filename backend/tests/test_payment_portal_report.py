@@ -165,6 +165,6 @@ def test_columns_are_found_by_name_not_position_and_the_other_columns_are_ignore
     (b"", "El archivo está vacío"),
     (b"esto no es un excel", "No se pudo leer el archivo: subí el reporte como Excel (.xlsx)"),
     (xlsx([]), "El reporte no tiene filas"),
-])
+], ids=["empty-file", "not-an-excel", "headers-only"])
 def test_unreadable_empty_and_headers_only_files_are_refused(content, message):
     assert _errors(content) == (message, [])

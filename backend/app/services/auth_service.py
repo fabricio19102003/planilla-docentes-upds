@@ -17,6 +17,9 @@ from app.models.user import User
 
 logger = logging.getLogger(__name__)
 
+# Temporary passwords are random (about 64 bits), so a lower bcrypt cost keeps bulk issuing fast without making
+# them guessable; the password a person chooses uses the normal cost.
+TEMPORARY_PASSWORD_ROUNDS = 8
 ACCOUNT_DISABLED = "Tu cuenta ha sido deshabilitada. Contactá al administrador para más información."
 
 
@@ -36,8 +39,11 @@ class AuthService:
     # Password helpers
     # ------------------------------------------------------------------
 
-    def hash_password(self, password: str) -> str:
-        return self.pwd_context.hash(password)
+    def hash_password(self, password: str, *, rounds: Optional[int] = None) -> str:
+        """Hash at the normal cost, or at ``rounds`` for the random temporary passwords."""
+        if rounds is None:
+            return self.pwd_context.hash(password)
+        return self.pwd_context.hash(password, rounds=rounds)
 
     def verify_password(self, plain: str, hashed: str) -> bool:
         return self.pwd_context.verify(plain, hashed)

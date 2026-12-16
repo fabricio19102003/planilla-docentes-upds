@@ -108,6 +108,38 @@ def test_temporary_passwords_are_neither_logged_nor_stored_in_activity(client, d
     assert password not in db_session.query(User).filter_by(ci="9000001").one().password_hash
 
 
+def _cost(password_hash: str) -> str:
+    return password_hash.split("$")[2]
+
+
+def test_temporary_password_hash_uses_the_low_cost_and_the_chosen_one_the_normal_cost(client, db_session):
+    response = _import(client, _envelope("9000001"))
+    temporary = response.json()["teacher_credentials"][0]["temporary_password"]
+
+    stored = db_session.query(User).filter_by(ci="9000001").one().password_hash
+    assert _cost(stored) == "08"
+    assert AuthService.pwd_context.verify(temporary, stored)
+    token = _login(client, "9000001", temporary).json()["access_token"]
+
+    chosen = "Chosen-Password-1"
+    changed = client.put(
+        "/api/auth/change-password",
+        json={"current_password": temporary, "new_password": chosen},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert changed.status_code == 200, changed.text
+    stored = db_session.query(User).filter_by(ci="9000001").one().password_hash
+    assert _cost(stored) == _cost(AuthService().hash_password("any")) != "08"
+    assert _login(client, "9000001", chosen).status_code == 200
+    assert _login(client, "9000001", temporary).status_code == 401
+
+
+def test_hash_password_keeps_the_normal_cost_for_every_other_caller():
+    assert _cost(AuthService().hash_password("any")) == _cost(AuthService.pwd_context.hash("any"))
+    assert _cost(AuthService().hash_password("any", rounds=8)) == "08"
+
+
 # ── S6: staff login does not tell accounts apart ─────────────────────────────
 
 

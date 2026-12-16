@@ -43,9 +43,10 @@ jobs:
           echo "$heads"
           test "$(printf '%s\n' "$heads" | grep -c '(head)')" -eq 1
 
-      # tests/conftest.py gives every pytest process its own SQLite file and a low bcrypt cost.
+      # tests/conftest.py gives every pytest process its own SQLite file and a low bcrypt cost, so the workers
+      # of -n auto never share a database.
       - name: Tests
-        run: python -m pytest tests -q -p no:cacheprovider
+        run: python -m pytest tests -q -p no:cacheprovider -n auto
 
   backend-postgres:
     name: Backend (PostgreSQL-only tests)

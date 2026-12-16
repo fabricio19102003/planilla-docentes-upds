@@ -20,7 +20,7 @@ from sqlalchemy.orm import Session
 from app.models.designation import Designation
 from app.models.teacher import Teacher
 from app.models.user import User
-from app.services.auth_service import AuthService
+from app.services.auth_service import TEMPORARY_PASSWORD_ROUNDS, AuthService
 from app.services.designation_loader import DesignationLoader, normalize_name
 from app.services.student_accounts import generate_temporary_password
 from app.utils.helpers import calc_academic_hours, normalize_group_code
@@ -416,7 +416,7 @@ class DesignationImportService:
                 user = User(
                     ci=row.teacher_ci,
                     full_name=row.teacher_name,
-                    password_hash=self.auth_service.hash_password(temporary_password),
+                    password_hash=self.auth_service.hash_password(temporary_password, rounds=TEMPORARY_PASSWORD_ROUNDS),
                     role="docente",
                     teacher_ci=row.teacher_ci,
                     is_active=True,
