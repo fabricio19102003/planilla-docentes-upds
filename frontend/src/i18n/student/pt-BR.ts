@@ -102,6 +102,10 @@ export const ptBR = {
   "exams.error.generic": "Não conseguimos abrir o sistema de provas. Tente novamente em alguns minutos.",
   "exams.retry": "Tentar novamente",
   "exams.back": "Voltar ao início",
+  "exams.go": "Ir para Provas",
+  "exams.backToPortal": "Voltar ao meu portal",
+  "exams.returning": "Você voltou de Provas. Para onde quer ir?",
+  "exams.error.offline": "O sistema de provas não está disponível neste momento. Tente novamente em alguns minutos.",
 
   // shell
   "shell.theme": "Alterar tema",

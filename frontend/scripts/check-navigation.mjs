@@ -123,6 +123,7 @@ test('quick access entries exist in adminNav with the same label', () => {
       ['Planilla', '/planilla'],
       ['Asistencia teóricas', '/attendance'],
       ['Mensajes', '/chat'],
+      ['Exámenes', '/examenes'],
     ],
   )
   const all = adminNav.flatMap((entry) => ('children' in entry ? entry.children : [entry]))

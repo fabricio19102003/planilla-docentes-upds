@@ -215,7 +215,7 @@ export async function mockAuthenticatedDocente(
     }
     if (request.method() === 'POST' && pathname === '/api/integrations/exams/handoff') {
       log.handoffCalls += 1
-      const handoff = options.examsHandoff ?? { status: 200, body: { url: 'http://127.0.0.1:4173/__exam-system#ticket=e2e' } }
+      const handoff = options.examsHandoff ?? { status: 200, body: { url: `${new URL(request.url()).origin}/__exam-system#ticket=e2e` } }
       await json(route, handoff.body ?? { detail: 'Handoff failed' }, handoff.status)
       return
     }

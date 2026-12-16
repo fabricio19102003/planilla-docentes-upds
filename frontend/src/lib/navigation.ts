@@ -122,6 +122,7 @@ export const adminQuickAccess: NavItemDef[] = [
   { to: '/planilla', label: 'Planilla', icon: 'planilla' },
   { to: '/attendance', label: 'Asistencia teóricas', icon: 'attendance' },
   { to: '/chat', label: 'Mensajes', icon: 'messages' },
+  { to: '/examenes', label: 'Exámenes', icon: 'exams' },
 ]
 
 export const docenteNav: AdminNavEntry[] = [
