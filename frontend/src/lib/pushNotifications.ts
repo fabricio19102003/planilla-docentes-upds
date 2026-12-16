@@ -76,7 +76,7 @@ export interface PushPayload {
   audience?: PushPortal
 }
 
-const GENERIC_TITLE = 'SIPAD'
+const GENERIC_TITLE = 'UPDS Cobija'
 
 function isPortal(value: unknown): value is PushPortal {
   return value === 'teacher' || value === 'student'

@@ -349,7 +349,7 @@ def generate_practice_attendance_pdf(
         # Line 2
         y2 = y1 - 9
         canvas.drawString(left_x, y2, f"Direccion IP: {client_ip}")
-        canvas.drawRightString(right_x, y2, "Sistema: SIPAD v1.0 — Universidad Privada Domingo Savio")
+        canvas.drawRightString(right_x, y2, "Sistema: UPDS Cobija — Universidad Privada Domingo Savio")
 
         # Page number
         y3 = y2 - 9
@@ -360,7 +360,7 @@ def generate_practice_attendance_pdf(
         canvas.setFillColor(colors.HexColor("#999999"))
         y4 = y3 - 8
         canvas.drawCentredString(page_width / 2, y4,
-            "Este documento fue generado automaticamente por SIPAD. "
+            "Este documento fue generado automaticamente por UPDS Cobija. "
             "Cualquier alteracion manual invalida su contenido.")
 
         canvas.restoreState()

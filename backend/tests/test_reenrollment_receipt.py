@@ -139,7 +139,7 @@ def test_the_sent_ticket_has_every_section_of_a_receipt_in_spanish():
     text = _text(receipt_pdf.generate_receipt_pdf(_fake_request()))
 
     for expected in (
-        "UPDS · SIPAD", "Comprobante de rematrícula", "Rematrícula I/2027", "INFORMATIVO",
+        "UPDS Cobija", "Comprobante de rematrícula", "Rematrícula I/2027", "INFORMATIVO",
         "Estudiante: Valeria Mamani", "Documento: 9876543", "Semestre: 3", "Grupo principal: M-01 (M)",
         "Estado: En revisión", "Enviada: 09/12/2026 21:30",
         "Regulares (2)", "REG 0000 Materia REG0", "REG 0001 Materia REG1",
@@ -161,7 +161,7 @@ def test_the_ticket_in_portuguese_uses_the_portuguese_texts():
     text = _text(receipt_pdf.generate_receipt_pdf(_fake_request(), lang="pt-BR"))
 
     for expected in (
-        "UPDS · SIPAD", "Comprovante de rematrícula", "Rematrícula I/2027", "INFORMATIVO",
+        "UPDS Cobija", "Comprovante de rematrícula", "Rematrícula I/2027", "INFORMATIVO",
         "Estudante: Valeria Mamani", "Documento: 9876543", "Semestre: 3", "Turma principal: M-01 (M)",
         "Situação: Em análise", "Enviada em: 09/12/2026 21:30",
         "Regulares (2)", "Repetições (1)", "Pendentes (1)",
@@ -315,7 +315,7 @@ def test_the_student_downloads_the_ticket_of_their_own_request(client, db_sessio
     response = _own_pdf(client, world["token"])
 
     text = _assert_pdf(response)
-    for expected in ("UPDS · SIPAD", "Comprobante de rematrícula", "Rematrícula I/2027", "INFORMATIVO",
+    for expected in ("UPDS Cobija", "Comprobante de rematrícula", "Rematrícula I/2027", "INFORMATIVO",
                      f"Estudiante: {world['failing'].full_name}", "Documento: FAIL-PDF", "Semestre: 3",
                      "Grupo principal: N-01 (N)", "Estado: Realizada", "Regulares (7)", "Recursadas (1)",
                      "LIN 0130", "Plan sin beca", "5 cuotas × 1.650 Bs = 8.250 Bs", "Materias reprobadas (1)",

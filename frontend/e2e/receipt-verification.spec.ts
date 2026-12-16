@@ -60,7 +60,7 @@ test('a valid receipt shows «Comprobante válido» in green with the identity, 
   await expect(page).toHaveURL(`/verificar/rematricula/${TOKEN}`)
   const hero = page.locator('.rv-hero[data-state="valid"]')
   await expect(hero.getByRole('heading', { name: 'Comprobante válido' })).toBeVisible()
-  await expect(page.getByText('UPDS · SIPAD')).toBeVisible()
+  await expect(page.getByText('UPDS Cobija', { exact: true })).toBeVisible()
   await expect(hero.locator('.rv-code')).toContainText('Código de verificación')
   await expect(hero.locator('.rv-code b')).toHaveText('A7K2-9QXM')
   await expect(hero.locator('svg').first()).toBeVisible()
@@ -92,7 +92,7 @@ test('an invalid or no longer valid receipt says «Comprobante no válido o ya n
 
   const hero = page.locator('.rv-hero[data-state="invalid"]')
   await expect(hero.getByRole('heading', { name: 'Comprobante no válido o ya no vigente' })).toBeVisible()
-  await expect(page.getByText('UPDS · SIPAD')).toBeVisible()
+  await expect(page.getByText('UPDS Cobija', { exact: true })).toBeVisible()
   const [red, green, blue] = await rgbOf(hero, 'borderBottomColor')
   expect(red).toBeGreaterThan(green)
   expect(red).toBeGreaterThan(blue)

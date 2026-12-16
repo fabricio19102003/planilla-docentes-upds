@@ -198,7 +198,7 @@ export function DashboardPage() {
       <section className="bg-brand rounded-2xl p-5 shadow-lg shadow-brand-surface/20 sm:p-6">
         <PageHeader
           className="mb-0 [&_h2]:text-brand-foreground [&_p]:text-brand-foreground [&_span[aria-hidden]]:bg-brand-foreground/80"
-          title="Panel de Administración — SIPAD"
+          title="Panel de Administración — UPDS Cobija"
           description={activePeriod}
           actions={
             <div className="rounded-xl border border-brand-foreground/20 bg-brand-foreground/10 px-4 py-2 backdrop-blur sm:text-right">

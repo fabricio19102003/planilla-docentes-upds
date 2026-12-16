@@ -116,7 +116,7 @@ const PORTAL_ROOTS = { teacher: '/portal', student: '/estudiante' }
 const PORTAL_HISTORY = { teacher: '/portal/notifications', student: '/estudiante/notificaciones' }
 
 function readPushPayload(event) {
-  const generic = { title: 'SIPAD', body: '', url: null }
+  const generic = { title: 'UPDS Cobija', body: '', url: null }
   let value
   try {
     value = event.data ? event.data.json() : null

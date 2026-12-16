@@ -1,8 +1,8 @@
 {
   "id": "/",
-  "name": "SIPAD — UPDS",
-  "short_name": "SIPAD",
-  "description": "Sistema Integrado de Pago Docente de la UPDS: panel administrativo, portal docente y portal del estudiante.",
+  "name": "UPDS Cobija",
+  "short_name": "UPDS Cobija",
+  "description": "Sistema académico y administrativo de la sede Cobija: panel administrativo, portal docente y portal del estudiante.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

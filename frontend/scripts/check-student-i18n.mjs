@@ -132,7 +132,7 @@ const SCOPE_FILES = [
 ]
 // Student-facing strings of helpers shared with the staff screens stay Spanish there; they are listed here on purpose.
 const ALLOW = new Set([
-  'UPDS', 'UPDS COBIJA', 'Bs', 'PDF', 'JPG', 'PNG', 'WebP', 'SIPAD', 'es-BO', 'MERCOSUR', 'B', 'KB', 'MB', 'min', 'h',
+  'UPDS', 'UPDS COBIJA', 'Bs', 'PDF', 'JPG', 'PNG', 'WebP', 'es-BO', 'MERCOSUR', 'B', 'KB', 'MB', 'min', 'h',
 ])
 const ATTRS = 'aria-label|aria-description|aria-valuetext|title|alt|placeholder|label|content|description|eyebrow|hint|caption|text|subtitle|lead|heading'
 const SPANISH_WORDS = /\b(tu|tus|para|sin|una|que|con|los|las|del|por|mi|mis|ver|hay|ya|aún|cargando|inicio|historial|horario|nota|notas|materia|materias|semestre|rematrícula|rematricula|estado|archivo|subir|enviar|cerrar|volver|guardar|cancelar|todavía|registro|elige|toca|abierta|cerrada|solicitud|pago|pagos|cuota|cuotas|grupo|grupos|aprobado|rechazado|revisión|documento|migratorio|contraseña|clave|salir|ingresar|portal|estudiante)\b/i

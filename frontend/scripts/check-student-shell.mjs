@@ -95,9 +95,9 @@ test('the underline colour is a student token utility, not a literal', () => {
 
 // ---- student-ux-pass S6 (H18): the logo subtitle of the student portal. ----
 
-test('the shared Logo takes a subtitle; staff keeps «Sistema de Pago» and the student band passes «Portal del estudiante»', () => {
+test('the shared Logo takes a subtitle; staff keeps «Cobija» and the student band passes «Portal del estudiante»', () => {
   const logo = read('src/components/layout/Logo.tsx')
-  assert.match(logo, /subtitle = 'Sistema de Pago'/)
+  assert.match(logo, /subtitle = 'Cobija'/)
   assert.match(logo, /\{subtitle\}/)
   assert.match(layout, /<Logo\b[^>]*subtitle="Portal del estudiante"/)
   for (const page of ['src/pages/LoginPage.tsx', 'src/pages/ForceChangePasswordPage.tsx']) {

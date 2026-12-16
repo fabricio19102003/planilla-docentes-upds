@@ -1,6 +1,6 @@
 # Notificaciones y avisos push
 
-SIPAD avisa a docentes y estudiantes de lo que les importa. Cada aviso se **guarda primero** en la campana del portal (con contador de no leídos, historial y enlace a la pantalla relacionada) y, si la persona activó las notificaciones, **además** llega como aviso push al celular o al navegador. El push es un extra: si no hay permiso, suscripción, o el envío falla, el aviso sigue en la campana.
+UPDS Cobija avisa a docentes y estudiantes de lo que les importa. Cada aviso se **guarda primero** en la campana del portal (con contador de no leídos, historial y enlace a la pantalla relacionada) y, si la persona activó las notificaciones, **además** llega como aviso push al celular o al navegador. El push es un extra: si no hay permiso, suscripción, o el envío falla, el aviso sigue en la campana.
 
 ## Qué avisos existen
 
@@ -33,7 +33,7 @@ Los avisos programados (apertura y recordatorios) se envían **una sola vez** po
 
 ## Configuración (una vez)
 
-Web Push firma cada envío con una clave VAPID. Sin las tres variables, SIPAD sigue guardando los avisos en la campana pero no envía push (el worker lo registra una sola vez en el log).
+Web Push firma cada envío con una clave VAPID. Sin las tres variables, UPDS Cobija sigue guardando los avisos en la campana pero no envía push (el worker lo registra una sola vez en el log).
 
 1. Generar el par de claves (en cualquier equipo con Python y `cryptography`, por ejemplo el venv del backend):
 
@@ -71,7 +71,7 @@ docker compose --env-file <archivo-de-entorno> --file deploy/compose.production.
 
 ## Para las personas usuarias
 
-- Cada portal muestra **«Activar notificaciones»**; el permiso del navegador solo se pide tras tocar ese botón (iOS lo exige). Si el navegador lo bloqueó, el portal explica cómo reactivarlo; en iPhone hace falta instalar SIPAD en la pantalla de inicio (iOS 16.4 o superior).
+- Cada portal muestra **«Activar notificaciones»**; el permiso del navegador solo se pide tras tocar ese botón (iOS lo exige). Si el navegador lo bloqueó, el portal explica cómo reactivarlo; en iPhone hace falta instalar UPDS Cobija en la pantalla de inicio (iOS 16.4 o superior).
 - Un mismo navegador puede tener una suscripción de docente y otra de estudiante a la vez. Al cerrar sesión en un portal se borra la suscripción de ese portal en ese dispositivo.
 - Tocar un aviso (push o campana) abre la pantalla relacionada.
 

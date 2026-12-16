@@ -71,7 +71,7 @@ test('import counts become labelled rows', () => {
     { label: 'Materias cursadas sin cambios', value: 2 },
     { label: 'Períodos nuevos', value: 1 },
     { label: 'Materias nuevas en el catálogo', value: 0 },
-    { label: 'Registros vinculados a un docente de SIPAD', value: 7 },
+    { label: 'Registros vinculados a un docente de UPDS Cobija', value: 7 },
   ])
 })
 

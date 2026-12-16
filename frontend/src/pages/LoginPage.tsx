@@ -60,8 +60,8 @@ export function LoginPage() {
             <Logo size="md" />
           </div>
           <div>
-            <h1 className="text-lg font-semibold tracking-tight text-brand-foreground">SIPAD</h1>
-            <p className="text-sm text-brand-foreground">Sistema Integrado de Pago Docente</p>
+            <h1 className="text-lg font-semibold tracking-tight text-brand-foreground">UPDS Cobija</h1>
+            <p className="text-sm text-brand-foreground">Sistema académico y administrativo de la sede Cobija</p>
           </div>
         </div>
 

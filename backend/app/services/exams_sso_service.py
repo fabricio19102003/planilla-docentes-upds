@@ -4,10 +4,11 @@ from __future__ import annotations
 import logging
 import time
 import uuid
-from typing import Optional
+from typing import Any, Optional
 
 from fastapi import HTTPException, status
 from jose import jwt
+from pydantic import BaseModel
 
 from app.config import settings
 from app.models.academic_records import Student
@@ -20,6 +21,27 @@ AUDIENCE = "examenes-upds"
 ALGORITHM = "ES256"
 TICKET_SECONDS = 60
 NOT_CONFIGURED = "La integración con el sistema de exámenes no está configurada."
+LANGUAGES = ("es", "pt-BR")
+THEMES = ("light", "dark")
+
+
+class ContinuityHints(BaseModel):
+    """What the page knows about the person's screen: the exam system matches it. Anything else is dropped."""
+
+    lang: Optional[Any] = None
+    theme: Optional[Any] = None
+
+
+def _continuity(hints: Optional[ContinuityHints]) -> dict[str, str]:
+    """The optional ``lang`` and ``theme`` claims; an unknown or missing value never blocks the handoff."""
+    if hints is None:
+        return {}
+    claims: dict[str, str] = {}
+    if hints.lang in LANGUAGES:
+        claims["lang"] = hints.lang
+    if hints.theme in THEMES:
+        claims["theme"] = hints.theme
+    return claims
 
 
 def _not_configured() -> HTTPException:
@@ -64,7 +86,7 @@ def _sign(claims: dict, now: Optional[int]) -> str:
         raise _not_configured() from None
 
 
-def build_staff_ticket(user: User, now: Optional[int] = None) -> str:
+def build_staff_ticket(user: User, now: Optional[int] = None, hints: Optional[ContinuityHints] = None) -> str:
     return _sign(
         {
             "kind": "staff",
@@ -74,12 +96,13 @@ def build_staff_ticket(user: User, now: Optional[int] = None) -> str:
             "name": user.full_name,
             "email": user.email or None,
             "role": user.role,
+            **_continuity(hints),
         },
         now,
     )
 
 
-def build_student_ticket(student: Student, now: Optional[int] = None) -> str:
+def build_student_ticket(student: Student, now: Optional[int] = None, hints: Optional[ContinuityHints] = None) -> str:
     return _sign(
         {
             "kind": "student",
@@ -88,6 +111,7 @@ def build_student_ticket(student: Student, now: Optional[int] = None) -> str:
             "document_number": student.document_number,
             "name": student.full_name,
             "email": student.academic_email or None,
+            **_continuity(hints),
         },
         now,
     )
@@ -101,13 +125,13 @@ def handoff_url(ticket: str) -> str:
     return f"{base}/sso#ticket={ticket}"
 
 
-def staff_handoff(user: User) -> dict[str, str]:
+def staff_handoff(user: User, hints: Optional[ContinuityHints] = None) -> dict[str, str]:
     if not is_configured():
         raise _not_configured()
-    return {"url": handoff_url(build_staff_ticket(user))}
+    return {"url": handoff_url(build_staff_ticket(user, hints=hints))}
 
 
-def student_handoff(student: Student) -> dict[str, str]:
+def student_handoff(student: Student, hints: Optional[ContinuityHints] = None) -> dict[str, str]:
     if not is_configured():
         raise _not_configured()
-    return {"url": handoff_url(build_student_ticket(student))}
+    return {"url": handoff_url(build_student_ticket(student, hints=hints))}

@@ -1,4 +1,4 @@
-# Frontend de SIPAD
+# Frontend de UPDS Cobija
 
 React 19 + TypeScript + Vite + Tailwind CSS 4, con componentes coss UI sobre Base UI y datos vía TanStack Query. Sirve tres interfaces: el panel de administración, el portal docente (`/portal`) y el portal del estudiante (`/estudiante`).
 

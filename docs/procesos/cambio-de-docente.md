@@ -1,6 +1,6 @@
 # Cambiar de docente una materia (designaciones y horario publicado)
 
-Cuando un docente deja una materia y otro la toma, hay que decidir **desde qué día** cobra cada uno y asegurarse de que la planilla y el horario lo reflejen. En SIPAD lo habitual se hace **en un solo paso** desde **Gestión académica → Cambiar docente**: el cambio termina y crea las **designaciones** y, en la misma operación, reemplaza al docente en los **bloques del horario publicado** desde la fecha del cambio. Pide un **motivo**, verifica al docente entrante, queda en un **historial** y se puede **deshacer** mientras no haya planilla aprobada. El **Planificador de horarios** (**Reemplazar docente**) queda para cambiar un bloque en un borrador y volver a publicar.
+Cuando un docente deja una materia y otro la toma, hay que decidir **desde qué día** cobra cada uno y asegurarse de que la planilla y el horario lo reflejen. En UPDS Cobija lo habitual se hace **en un solo paso** desde **Gestión académica → Cambiar docente**: el cambio termina y crea las **designaciones** y, en la misma operación, reemplaza al docente en los **bloques del horario publicado** desde la fecha del cambio. Pide un **motivo**, verifica al docente entrante, queda en un **historial** y se puede **deshacer** mientras no haya planilla aprobada. El **Planificador de horarios** (**Reemplazar docente**) queda para cambiar un bloque en un borrador y volver a publicar.
 
 ## Antes de empezar
 

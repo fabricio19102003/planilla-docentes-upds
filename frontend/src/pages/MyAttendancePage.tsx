@@ -371,7 +371,7 @@ export function MyAttendancePage() {
               <Link to="/portal/requests" className="font-semibold text-primary underline underline-offset-4">
                 Solicitudes
               </Link>
-              ; la respuesta queda en SIPAD.
+              ; la respuesta queda en UPDS Cobija.
             </p>
           </AlertDescription>
         </Alert>

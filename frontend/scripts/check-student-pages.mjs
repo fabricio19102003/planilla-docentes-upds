@@ -31,10 +31,10 @@ const student = { termCode: 'I/2027', studentName: 'Valeria Mamani', documentNum
 const all = { regular: ['FUN 0400', 'INF 0410'], recursado: ['LIN 0130', 'MRF 0110'] }
 const receipt = (over = {}, t) => buildReceipt({ eligibility: eligibility(), choice: all, plans, ...student, ...over }, t)
 
-test('S2 the receipt is a ticket: UPDS/SIPAD header with the term, student data, subjects, plan lines, total and the payment note', () => {
+test('S2 the receipt is a ticket: UPDS Cobija header with the term, student data, subjects, plan lines, total and the payment note', () => {
   const result = receipt()
   assert.equal(result.title, 'UPDS COBIJA')
-  assert.equal(result.subtitle, 'SIPAD')
+  assert.equal(result.subtitle, 'Sistema académico y administrativo de la sede Cobija')
   assert.equal(result.term, 'Rematrícula I/2027')
   assert.deepEqual(result.student, [
     { label: 'Estudiante', value: 'Valeria Mamani' },

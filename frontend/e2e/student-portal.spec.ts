@@ -265,7 +265,7 @@ test('Rematrícula shows the comprobante as a receipt ticket with the plan, show
   await expect(page.getByText('Total a pagar en caja')).toHaveCount(0)
   const receipt = page.locator('.rm-ticket')
   await expect(receipt).toContainText('UPDS COBIJA')
-  await expect(receipt).toContainText('SIPAD')
+  await expect(receipt).toContainText('Sistema académico y administrativo de la sede Cobija')
   await expect(receipt).toContainText('Rematrícula I/2027')
   await expect(receipt).toContainText('Valeria Mamani')
   await expect(receipt).toContainText('9876543')

@@ -12,13 +12,13 @@ class Settings(BaseSettings):
     BILLING_MEDIA_DIR: str = "./data/billing-media"
     CHAT_ATTACHMENTS_DIR: str = "./data/chat-attachments"
     BILLING_MEDIA_PUBLIC_BASE_URL: Optional[str] = None
-    # Public origin of the web app (e.g. https://sipad.upds.edu.bo); the re-enrollment receipt QR points there. Unset:
+    # Public origin of the web app (e.g. https://sipad.upds-cobija.cloud); the re-enrollment receipt QR points there. Unset:
     # the origin is taken from the request (X-Forwarded-Proto + Host).
     PUBLIC_APP_URL: Optional[str] = None
 
     # App metadata
-    APP_TITLE: str = "SIPAD — Sistema Integrado de Pago Docente"
-    APP_DESCRIPTION: str = "Sistema de gestión de planilla docente para UPDS Medicina"
+    APP_TITLE: str = "UPDS Cobija"
+    APP_DESCRIPTION: str = "Sistema académico y administrativo de la sede Cobija"
     APP_VERSION: str = "1.0.0"
     APP_ENV: str = "development"
     # Development keeps the legacy convenience bootstrap. Production must run
@@ -41,6 +41,9 @@ class Settings(BaseSettings):
     # EXAMS_BASE_URL is the exam system's public URL. Both unset leaves the integration off.
     EXAMS_SSO_PRIVATE_KEY: Optional[str] = None
     EXAMS_BASE_URL: Optional[str] = None
+    # Shared secret that signs (HMAC-SHA256) every request of the exam system to /api/integrations/exams/v1.
+    # Unset answers 503 «integración no configurada» to all of them.
+    EXAMS_INTEGRATION_SECRET: Optional[str] = None
 
     # Admin bootstrap — password for seed admin accounts (read by auth_service)
     ADMIN_DEFAULT_PASSWORD: Optional[str] = None
@@ -120,6 +123,7 @@ class Settings(BaseSettings):
         "WHATSAPP_RECIPIENT_HMAC_KEY",
         "EXAMS_SSO_PRIVATE_KEY",
         "EXAMS_BASE_URL",
+        "EXAMS_INTEGRATION_SECRET",
         "VAPID_PUBLIC_KEY",
         "VAPID_PRIVATE_KEY",
         "VAPID_SUBJECT",

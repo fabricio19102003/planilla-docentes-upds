@@ -833,7 +833,7 @@ class PracticePlanillaGenerator:
         # Row 1: Title
         ws.merge_cells(f"A{ROW_TITLE}:{last_col_letter}{ROW_TITLE}")
         title_cell = ws.cell(row=ROW_TITLE, column=1)
-        title_cell.value = f"SIPAD — PLANILLA DOCENTES ASISTENCIALES — {month_name} {year}"
+        title_cell.value = f"UPDS COBIJA — PLANILLA DOCENTES ASISTENCIALES — {month_name} {year}"
         title_cell.font = Font(name="Calibri", size=14, bold=True, color=COLOR_WHITE)
         title_cell.fill = PatternFill("solid", fgColor=COLOR_HEADER_BG)
         title_cell.alignment = Alignment(horizontal="center", vertical="center")

@@ -643,7 +643,7 @@ export function UsersPage() {
                   { label: 'CI', value: deactivateTarget.ci },
                   { label: 'Rol', value: deactivateTarget.role === 'admin' ? 'Administrador' : 'Docente' },
                 ],
-                consequence: 'El usuario no podrá ingresar a SIPAD hasta que lo vuelvas a activar.',
+                consequence: 'El usuario no podrá ingresar a UPDS Cobija hasta que lo vuelvas a activar.',
               }
             : null
         }

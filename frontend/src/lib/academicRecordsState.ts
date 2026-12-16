@@ -211,7 +211,7 @@ const COUNT_LABELS: [keyof ImportCounts, string][] = [
   ['records_unchanged', 'Materias cursadas sin cambios'],
   ['terms_new', 'Períodos nuevos'],
   ['subjects_new', 'Materias nuevas en el catálogo'],
-  ['teachers_linked', 'Registros vinculados a un docente de SIPAD'],
+  ['teachers_linked', 'Registros vinculados a un docente de UPDS Cobija'],
 ]
 
 export function importCountRows(counts: ImportCounts) {

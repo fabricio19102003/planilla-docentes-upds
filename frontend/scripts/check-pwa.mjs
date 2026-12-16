@@ -19,7 +19,7 @@ import {
 } from '../src/lib/registerServiceWorker.ts'
 import { buildId, stampServiceWorker } from './stamp-sw.mjs'
 
-// PWA: installable SIPAD, app-shell service worker that never caches user data, update prompt, logout cleanup.
+// PWA: installable UPDS Cobija, app-shell service worker that never caches user data, update prompt, logout cleanup.
 
 const root = resolve(import.meta.dirname, '..')
 const repo = resolve(root, '..')
@@ -40,8 +40,8 @@ const manifest = () => JSON.parse(read('public/manifest.webmanifest'))
 
 test('S1: one manifest for the whole app at the root scope', () => {
   const m = manifest()
-  assert.equal(m.name, 'SIPAD — UPDS')
-  assert.equal(m.short_name, 'SIPAD')
+  assert.equal(m.name, 'UPDS Cobija')
+  assert.equal(m.short_name, 'UPDS Cobija')
   assert.equal(m.start_url, '/')
   assert.equal(m.scope, '/')
   assert.equal(m.display, 'standalone')
@@ -89,7 +89,7 @@ test('S6: index.html declares language, manifest, theme colours, Apple metas and
   assert.match(html, /<meta name="theme-color" content="#[0-9a-f]{6}" media="\(prefers-color-scheme: dark\)"/i)
   assert.match(html, /<link rel="apple-touch-icon" href="\/icons\/apple-touch-icon\.png"/)
   assert.match(html, /<meta name="apple-mobile-web-app-capable" content="yes"/)
-  assert.match(html, /<meta name="apple-mobile-web-app-title" content="SIPAD"/)
+  assert.match(html, /<meta name="apple-mobile-web-app-title" content="UPDS Cobija"/)
   assert.match(html, /<meta name="apple-mobile-web-app-status-bar-style" content="[a-z-]+"/)
   assert.doesNotMatch(html, /favicon\.svg/, "Vite's default favicon is gone")
   assert.match(html, /<link rel="icon"[^>]*href="\/icons\/favicon-32\.png"/)
@@ -412,9 +412,9 @@ test('S4: a waiting worker next to an existing controller raises the update prom
   assert.deepEqual(reloads, ['reload'], 'reloads exactly once')
 })
 
-test('S4: the update prompt is the toast «Hay una nueva versión de SIPAD» with «Actualizar»', () => {
+test('S4: the update prompt is the toast «Hay una nueva versión de UPDS Cobija» with «Actualizar»', () => {
   const prompt = read('src/components/pwa/UpdatePrompt.tsx')
-  assert.match(prompt, /Hay una nueva versión de SIPAD/)
+  assert.match(prompt, /Hay una nueva versión de UPDS Cobija/)
   assert.match(prompt, /children: 'Actualizar'/)
   assert.match(prompt, /applyUpdate/)
   assert.match(prompt, /timeout: 0/)

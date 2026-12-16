@@ -14,7 +14,7 @@
     <meta name="theme-color" content="#0a1421" media="(prefers-color-scheme: dark)" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-title" content="SIPAD" />
+    <meta name="apple-mobile-web-app-title" content="UPDS Cobija" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <script>
       // Apply the saved theme before React loads so a dark browser never flashes white.
@@ -79,15 +79,17 @@
         font-size: 1.75rem;
         font-weight: 900;
         line-height: 1.1;
-        letter-spacing: 0.25em;
-        text-indent: 0.25em;
+        letter-spacing: 0.1em;
+        text-indent: 0.1em;
       }
       #sipad-launch .sipad-launch-subtitle {
-        margin: 0.375rem 0 0;
+        max-width: 18rem;
+        margin: 0.5rem 0 0;
         font-size: 0.6875rem;
         font-weight: 700;
-        letter-spacing: 0.2em;
-        text-indent: 0.2em;
+        line-height: 1.4;
+        letter-spacing: 0.12em;
+        text-indent: 0.12em;
         text-transform: uppercase;
         color: var(--launch-muted);
       }
@@ -147,14 +149,14 @@
         display: none;
       }
     </style>
-    <title>SIPAD — Sistema Integrado de Pago Docente</title>
+    <title>UPDS Cobija</title>
   </head>
   <body>
     <div id="root">
-      <div id="sipad-launch" role="status" aria-label="Cargando SIPAD">
+      <div id="sipad-launch" role="status" aria-label="Cargando UPDS Cobija">
         <img src="/icons/icon-192.png" alt="" width="96" height="96" />
-        <p class="sipad-launch-brand">SIPAD</p>
-        <p class="sipad-launch-subtitle">UPDS</p>
+        <p class="sipad-launch-brand">UPDS Cobija</p>
+        <p class="sipad-launch-subtitle">Sistema académico y administrativo de la sede Cobija</p>
         <div class="sipad-launch-progress" aria-hidden="true"><span></span></div>
         <p class="sipad-launch-slow" id="sipad-launch-slow" hidden>Está tardando más de lo normal.</p>
         <a id="sipad-launch-retry" href="/" hidden>Reintentar</a>

@@ -52,7 +52,7 @@ export interface NavGroupDef {
 
 export type AdminNavEntry = NavItemDef | NavGroupDef
 
-export const FALLBACK_TITLE = 'UPDS Planilla'
+export const FALLBACK_TITLE = 'UPDS Cobija'
 export const RETENTION_LETTER_PATH = '/portal/retention-letter'
 
 export const adminNav: AdminNavEntry[] = [
@@ -122,6 +122,7 @@ export const adminQuickAccess: NavItemDef[] = [
   { to: '/planilla', label: 'Planilla', icon: 'planilla' },
   { to: '/attendance', label: 'Asistencia teóricas', icon: 'attendance' },
   { to: '/chat', label: 'Mensajes', icon: 'messages' },
+  { to: '/examenes', label: 'Exámenes', icon: 'exams' },
 ]
 
 export const docenteNav: AdminNavEntry[] = [

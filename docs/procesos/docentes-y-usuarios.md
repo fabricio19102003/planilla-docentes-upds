@@ -2,7 +2,7 @@
 
 ## Para qué sirve
 
-Con esta guía vas a mantener el padrón de docentes (alta, edición, foto, baja y corrección de CI), completar perfiles de forma masiva con el importador seguro, registrar el consentimiento de WhatsApp de cada docente, crear las cuentas de acceso a SIPAD (administradores y docentes), resetear contraseñas y activar o desactivar usuarios. También explica qué es un alias de CI y cuándo aparece, para que no te sorprenda.
+Con esta guía vas a mantener el padrón de docentes (alta, edición, foto, baja y corrección de CI), completar perfiles de forma masiva con el importador seguro, registrar el consentimiento de WhatsApp de cada docente, crear las cuentas de acceso a UPDS Cobija (administradores y docentes), resetear contraseñas y activar o desactivar usuarios. También explica qué es un alias de CI y cuándo aparece, para que no te sorprenda.
 
 ## Antes de empezar
 
@@ -12,7 +12,7 @@ Con esta guía vas a mantener el padrón de docentes (alta, edición, foto, baja
   - **Cierre mensual → Subir biométrico** (pantalla «Carga de datos», tarjeta **Lista de Docentes**: importador de perfiles).
   - **Administración → Usuarios** (cuentas de acceso).
   - **Administración → Configuración** (permisos de **Mi Perfil** docente y envío por WhatsApp).
-- **Docente ≠ usuario.** Un *docente* es la ficha del padrón (CI, datos académicos y bancarios); un *usuario* es la cuenta con la que alguien entra a SIPAD. Primero se crea el docente y después, si hace falta, su usuario con rol **Docente** vinculado a esa ficha.
+- **Docente ≠ usuario.** Un *docente* es la ficha del padrón (CI, datos académicos y bancarios); un *usuario* es la cuenta con la que alguien entra a UPDS Cobija. Primero se crea el docente y después, si hace falta, su usuario con rol **Docente** vinculado a esa ficha.
 - **Tipos de docente** (campo **Tipo**): **Externo**, **Permanente** y **Titular**.
 
 ## Paso a paso
@@ -36,7 +36,7 @@ El listado se puede buscar por **nombre o C.I.** y muestra Nombre Completo, C.I.
 
 1. En el detalle tocá **Editar** y cambiá el campo **C.I. \***.
 2. Aparece el aviso «Al guardar, el docente ingresará al portal con el C.I. X. Su contraseña no cambia.»
-3. Tocá **Guardar Cambios**. SIPAD actualiza el CI en designaciones, asistencia, biométrico, solicitudes, contratos y demás registros del docente, y guarda el CI anterior como **alias** (ver «Alias de CI» abajo). Te lleva automáticamente a la nueva URL del docente.
+3. Tocá **Guardar Cambios**. UPDS Cobija actualiza el CI en designaciones, asistencia, biométrico, solicitudes, contratos y demás registros del docente, y guarda el CI anterior como **alias** (ver «Alias de CI» abajo). Te lleva automáticamente a la nueva URL del docente.
 
 ### 4. Eliminar docentes
 
@@ -123,7 +123,7 @@ En **Administración → Configuración**, sección «Permisos de Mi Perfil doce
 
 ## Preguntas frecuentes
 
-**¿Qué es un alias de CI y dónde lo veo?** Es el registro de un CI anterior de un docente. No hay una pantalla para administrarlos: SIPAD los usa solo por detrás. Se crean (1) al corregir el CI de un docente, para que las facturaciones ya publicadas (que no se pueden modificar) sigan encontrándose en el portal del docente, y (2) al subir el biométrico cuando un CI no coincide con ninguna ficha: el sistema busca al docente por nombre y avisa «Se resolvieron N CI(s) biométrico(s) por nombre (CIs no coincidían entre sistemas).» Si el nombre no coincide, esas marcas no se vinculan.
+**¿Qué es un alias de CI y dónde lo veo?** Es el registro de un CI anterior de un docente. No hay una pantalla para administrarlos: UPDS Cobija los usa solo por detrás. Se crean (1) al corregir el CI de un docente, para que las facturaciones ya publicadas (que no se pueden modificar) sigan encontrándose en el portal del docente, y (2) al subir el biométrico cuando un CI no coincide con ninguna ficha: el sistema busca al docente por nombre y avisa «Se resolvieron N CI(s) biométrico(s) por nombre (CIs no coincidían entre sistemas).» Si el nombre no coincide, esas marcas no se vinculan.
 
 **¿Cómo hago que un docente deje de entrar sin borrarlo?** Desactivá su usuario en **Administración → Usuarios**. Conserva todo su historial; podés activarlo de nuevo cuando quieras.
 

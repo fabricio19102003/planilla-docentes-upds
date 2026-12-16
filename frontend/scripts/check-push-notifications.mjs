@@ -88,7 +88,7 @@ test('notificationFromPayload maps the payload to the notification title and opt
 
 test('notificationFromPayload falls back to safe values for a thin or hostile payload', () => {
   const thin = notificationFromPayload({ title: '', body: '', url: null, audience: 'student' }, ORIGIN)
-  assert.equal(thin.title, 'SIPAD')
+  assert.equal(thin.title, 'UPDS Cobija')
   assert.equal(thin.options.data.url, '/estudiante/notificaciones')
   assert.equal(thin.options.tag, undefined)
   const hostile = notificationFromPayload({ title: 'x', body: 'y', url: 'https://evil.test/portal/x', audience: 'teacher' }, ORIGIN)
@@ -102,7 +102,7 @@ test('parsePushPayload reads the JSON payload and survives anything else', () =>
   assert.deepEqual(plain(parsed), { title: 'T', body: 'B', url: '/estudiante/rematricula', tag: 'g', notification_id: 3, audience: 'student' })
   for (const bad of ['', 'not json', '[]', '42', 'null', undefined, null]) {
     const fallback = parsePushPayload(bad)
-    assert.equal(fallback.title, 'SIPAD')
+    assert.equal(fallback.title, 'UPDS Cobija')
     assert.equal(fallback.url, null)
   }
   assert.equal(parsePushPayload('{"title":5,"audience":"admin"}').audience, undefined)
@@ -390,8 +390,8 @@ test('sw.js push with an empty, unreadable or hostile payload still shows a safe
   await worker.dispatch('push', pushEvent('not json'))
   await worker.dispatch('push', pushEvent({ title: 'x', body: 'y', url: 'https://evil.test/portal/z', audience: 'student' }))
   assert.equal(worker.shown.length, 3)
-  assert.equal(worker.shown[0].title, 'SIPAD')
-  assert.equal(worker.shown[1].title, 'SIPAD')
+  assert.equal(worker.shown[0].title, 'UPDS Cobija')
+  assert.equal(worker.shown[1].title, 'UPDS Cobija')
   assert.equal(worker.shown[2].options.data.url, '/estudiante/notificaciones')
 })
 

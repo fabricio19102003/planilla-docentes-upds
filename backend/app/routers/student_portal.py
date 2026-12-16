@@ -66,8 +66,9 @@ def change_password(
 
 
 @router.post("/exams/handoff")
-def exams_handoff(account: StudentAccount = Depends(require_student)):
-    return exams_sso_service.student_handoff(account.student)
+def exams_handoff(hints: Optional[exams_sso_service.ContinuityHints] = None,
+                  account: StudentAccount = Depends(require_student)):
+    return exams_sso_service.student_handoff(account.student, hints)
 
 
 @router.get("/me")

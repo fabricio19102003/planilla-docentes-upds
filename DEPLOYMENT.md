@@ -1,6 +1,8 @@
-# Deploy SIPAD safely on the UPDS VPS
+# Deploy UPDS Cobija safely on the UPDS VPS
 
-SIPAD runs as three private containers—PostgreSQL, FastAPI, and the React/Nginx app—behind the VPS host Nginx. Only the app container publishes a port, and it binds to loopback. Database migration is an explicit, fail-closed gate between an externally copied backup and application startup.
+UPDS Cobija runs as three private containers—PostgreSQL, FastAPI, and the React/Nginx app—behind the VPS host Nginx. Only the app container publishes a port, and it binds to loopback. Database migration is an explicit, fail-closed gate between an externally copied backup and application startup.
+
+> **Naming.** The product is called **UPDS Cobija** (formerly SIPAD). Internal names keep `sipad` on purpose: database, compose project, images, containers, the nginx upstream, backup file names, environment variables and the domain `sipad.upds-cobija.cloud`.
 
 > **Current gate:** do not deploy until the intended source changes and migration files are reviewed, committed, and identified by an immutable release tag.
 
@@ -68,8 +70,8 @@ Email remains disabled until the provider key and verified sender are ready. Nev
 
 ### Exam system sign-in (optional)
 
-SIPAD can hand logged-in staff and students over to the exam system with a ticket valid for
-60 seconds, signed with ES256 (P-256). SIPAD keeps the private key; the exam system only
+UPDS Cobija can hand logged-in staff and students over to the exam system with a ticket valid for
+60 seconds, signed with ES256 (P-256). UPDS Cobija keeps the private key; the exam system only
 receives the public half. The "Exámenes" entries stay visible, but they answer with a plain
 "not configured" message until both settings below are set.
 
@@ -81,10 +83,27 @@ chmod 600 exams-sso-private.pem
 
 | Setting | Where | Value |
 |---|---|---|
-| `EXAMS_SSO_PRIVATE_KEY` | SIPAD (`deploy/.env.production`) | Contents of `exams-sso-private.pem`. In an env file write it on one line with `\n` between lines (`awk 'NF {printf "%s\\n", $0}' exams-sso-private.pem`). Never log, commit or share it. |
-| `EXAMS_BASE_URL` | SIPAD (`deploy/.env.production`) | Public URL of the exam system, for example `https://examenes.example.edu`; a trailing `/` is ignored. |
+| `EXAMS_SSO_PRIVATE_KEY` | UPDS Cobija (`deploy/.env.production`) | Contents of `exams-sso-private.pem`. In an env file write it on one line with `\n` between lines (`awk 'NF {printf "%s\\n", $0}' exams-sso-private.pem`). Never log, commit or share it. |
+| `EXAMS_BASE_URL` | UPDS Cobija (`deploy/.env.production`) | Public URL of the exam system, for example `https://examenes.example.edu`; a trailing `/` is ignored. |
 | `SIPAD_SSO_PUBLIC_KEY` | Exam system | Contents of `exams-sso-public.pem` (public, safe to share). |
-| `SIPAD_BASE_URL` | Exam system | Public URL of SIPAD. |
+| `SIPAD_BASE_URL` | Exam system | Public URL of UPDS Cobija. |
+
+### Exam system integration API (optional)
+
+The exam system also calls UPDS Cobija server to server (courses, rosters, session status and notices) under
+`/api/integrations/exams/v1/`. Every call is signed with a secret both sides share, so nothing is open without it:
+until `EXAMS_INTEGRATION_SECRET` is set, those endpoints answer `503 integración no configurada`.
+
+```bash
+openssl rand -hex 32   # the value of EXAMS_INTEGRATION_SECRET, the same on both sides
+```
+
+| Setting | Where | Value |
+|---|---|---|
+| `EXAMS_INTEGRATION_SECRET` | UPDS Cobija (`deploy/.env.production`) and the exam system | The same random value on both sides. Never log, commit or share it. Rotate by changing both. |
+| `SIPAD_INTEGRATION_URL` | Exam system | Optional, defaults to `SIPAD_BASE_URL`. |
+
+The request format, the endpoints and a signature test vector are in `docs/integraciones/examenes.md`.
 
 Delete `exams-sso-private.pem` from the machine where it was generated once it is stored in
 the protected environment file. To rotate the key, generate a new pair and update both sides.
