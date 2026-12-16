@@ -2,14 +2,14 @@
 from __future__ import annotations
 
 from datetime import date, datetime, timedelta, timezone
-from typing import Any, Literal, Optional, Union
+from typing import Any, Iterable, Literal, Optional, Union
 
 from fastapi import HTTPException
 from sqlalchemy import func, or_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, contains_eager, joinedload, selectinload
 
-from app.models.academic_management import AcademicGroup
+from app.models.academic_management import AcademicGroup, AcademicSchedulePublication
 from app.models.academic_records import Student
 from app.models.student_portal import (
     REQUEST_STATUSES,
@@ -115,22 +115,65 @@ def current_window(db: Session) -> Optional[ReenrollmentWindow]:
 
 # ── Groups and places ────────────────────────────────────────────────────────
 
-def group_readiness(db: Session, term_code: str) -> list[tuple[AcademicGroup, list[str]]]:
+class TermSchedule:
+    """The groups of a term and the schedule publication of each program, each read once.
+
+    A request that needs readiness, places and blocks passes one instance down instead of letting every step
+    read the same rows again. The publication of a program is the one in force today, else the next to take effect.
+    """
+
+    def __init__(self, db: Session, term_code: str):
+        self.db = db
+        self.term_code = term_code
+        self._groups: Optional[list[AcademicGroup]] = None
+        self._program_ids: dict[int, int] = {}
+        self._unknown_groups: set[int] = set()
+        self._publications: dict[int, Optional[AcademicSchedulePublication]] = {}
+
+    @property
+    def groups(self) -> list[AcademicGroup]:
+        """Every group of the term, by semester and code."""
+        if self._groups is None:
+            self._groups = (
+                self.db.query(AcademicGroup).filter(AcademicGroup.academic_period == self.term_code)
+                .order_by(AcademicGroup.semester, AcademicGroup.code, AcademicGroup.id).all()
+            )
+            self._program_ids.update({group.id: group.program_id for group in self._groups})
+        return self._groups
+
+    def program_ids(self, group_ids: Iterable[int]) -> dict[int, int]:
+        """Group id -> program id of the groups that exist (a group of another term is looked up once)."""
+        wanted = set(group_ids)
+        missing = sorted(wanted - self._program_ids.keys() - self._unknown_groups)
+        if missing:
+            found = dict(self.db.query(AcademicGroup.id, AcademicGroup.program_id).filter(AcademicGroup.id.in_(missing)))
+            self._program_ids.update(found)
+            self._unknown_groups.update(set(missing) - found.keys())
+        return {group_id: self._program_ids[group_id] for group_id in wanted if group_id in self._program_ids}
+
+    def publication(self, program_id: int) -> Optional[AcademicSchedulePublication]:
+        from app.services.student_schedule import _publication_for  # student_schedule imports this module
+
+        if program_id not in self._publications:
+            self._publications[program_id] = _publication_for(self.db, program_id, self.term_code, bolivia_today())
+        return self._publications[program_id]
+
+
+def _term_of(db: Session, term_code: str, term: Optional[TermSchedule]) -> TermSchedule:
+    return term if term is not None and term.term_code == term_code else TermSchedule(db, term_code)
+
+
+def group_readiness(db: Session, term_code: str, term: Optional[TermSchedule] = None) -> list[tuple[AcademicGroup, list[str]]]:
     """Every group of the term with the reasons it is not ready for re-enrollment (none when it is ready).
 
     Ready means active, with a size, and with a block in the program's schedule publication for the term
     (the one in force today, else the next to take effect).
     """
-    from app.services.student_schedule import _publication_for  # student_schedule imports this module
-
-    groups = (
-        db.query(AcademicGroup).filter(AcademicGroup.academic_period == term_code)
-        .order_by(AcademicGroup.semester, AcademicGroup.code, AcademicGroup.id).all()
-    )
-    today = bolivia_today()
+    term = _term_of(db, term_code, term)
+    groups = term.groups
     scheduled: dict[int, set[int]] = {}
     for program_id in {group.program_id for group in groups}:
-        publication = _publication_for(db, program_id, term_code, today)
+        publication = term.publication(program_id)
         scheduled[program_id] = {block.source_group_id for block in publication.blocks} if publication else set()
     result = []
     for group in groups:
@@ -145,8 +188,8 @@ def group_readiness(db: Session, term_code: str) -> list[tuple[AcademicGroup, li
     return result
 
 
-def ready_group_ids(db: Session, term_code: str) -> set[int]:
-    return {group.id for group, reasons in group_readiness(db, term_code) if not reasons}
+def ready_group_ids(db: Session, term_code: str, term: Optional[TermSchedule] = None) -> set[int]:
+    return {group.id for group, reasons in group_readiness(db, term_code, term) if not reasons}
 
 
 def window_readiness(db: Session, window: ReenrollmentWindow) -> dict[str, Any]:
@@ -186,18 +229,15 @@ def _taken(db: Session, group_ids: list[int], exclude_request_id: Optional[int] 
     return {group_id: len(ids) for group_id, ids in members.items()}
 
 
-def group_blocks(db: Session, term_code: str, wanted: dict[int, set[str]]) -> dict[int, list[Block]]:
+def group_blocks(db: Session, term_code: str, wanted: dict[int, set[str]],
+                 term: Optional[TermSchedule] = None) -> dict[int, list[Block]]:
     """Published blocks of each group (id -> subject codes the student takes there), earliest first.
 
     Uses the same publication as readiness and "Mi horario": the one in force today, else the next to take effect.
     """
-    from app.services.student_schedule import _publication_for  # student_schedule imports this module
-
-    programs = dict(db.query(AcademicGroup.id, AcademicGroup.program_id).filter(AcademicGroup.id.in_(sorted(wanted))))
-    today = bolivia_today()
-    publications = {
-        program_id: _publication_for(db, program_id, term_code, today) for program_id in set(programs.values())
-    }
+    term = _term_of(db, term_code, term)
+    programs = term.program_ids(wanted)
+    publications = {program_id: term.publication(program_id) for program_id in set(programs.values())}
     result: dict[int, list[Block]] = {}
     for group_id, codes in wanted.items():
         publication = publications[programs[group_id]] if group_id in programs else None
@@ -226,15 +266,13 @@ def _group_payload(group: AcademicGroup, taken: int) -> dict[str, Any]:
 
 
 def groups_for(db: Session, window: ReenrollmentWindow, semesters: set[int],
-               exclude_request_id: Optional[int] = None) -> dict[int, list[dict[str, Any]]]:
-    ready = ready_group_ids(db, window.term_code)
-    groups = (
-        db.query(AcademicGroup)
-        .filter(AcademicGroup.academic_period == window.term_code, AcademicGroup.semester.in_(semesters),
-                AcademicGroup.active.is_(True), AcademicGroup.id.in_(sorted(ready)))
-        .order_by(AcademicGroup.semester, AcademicGroup.code)
-        .all()
-    ) if semesters and ready else []
+               exclude_request_id: Optional[int] = None,
+               term: Optional[TermSchedule] = None) -> dict[int, list[dict[str, Any]]]:
+    term = _term_of(db, window.term_code, term)
+    groups = [
+        group for group, reasons in group_readiness(db, window.term_code, term)
+        if not reasons and group.semester in semesters
+    ]
     taken = _taken(db, [g.id for g in groups], exclude_request_id)
     by_semester: dict[int, list[dict[str, Any]]] = {s: [] for s in semesters}
     for group in groups:
@@ -251,24 +289,25 @@ def window_groups(db: Session, window: ReenrollmentWindow) -> list[dict[str, Any
     return [{"id": g.id, "code": g.code, "semester": g.semester, "shift": g.shift} for g in groups]
 
 
-def request_groups(db: Session, request: ReenrollmentRequest) -> dict[str, Any]:
+def request_groups(db: Session, request: ReenrollmentRequest, term: Optional[TermSchedule] = None) -> dict[str, Any]:
     """The ready groups of the request's target semester with their places (the request's own seat is not counted)."""
     target = request.target_semester
     return {
         "target_semester": target, "main_group_id": request.main_group_id,
-        "groups": groups_for(db, request.window, {target}, request.id)[target],
+        "groups": groups_for(db, request.window, {target}, request.id, term)[target],
     }
 
 
 # ── Requests ─────────────────────────────────────────────────────────────────
 
-def _item_groups(db: Session, request: ReenrollmentRequest) -> dict[int, dict[str, Any]]:
+def _item_groups(db: Session, request: ReenrollmentRequest,
+                 term: Optional[TermSchedule] = None) -> dict[int, dict[str, Any]]:
     """Item id -> its assigned group with the published blocks of the subject in it (items without group are absent)."""
     wanted: dict[int, set[str]] = {}
     for item in request.items:
         if item.group_id is not None:
             wanted.setdefault(item.group_id, set()).add(item.subject_code)
-    blocks = group_blocks(db, request.window.term_code, wanted) if wanted else {}
+    blocks = group_blocks(db, request.window.term_code, wanted, term) if wanted else {}
     return {
         item.id: {
             "id": item.group.id, "code": item.group.code, "shift": item.group.shift,
@@ -278,13 +317,17 @@ def _item_groups(db: Session, request: ReenrollmentRequest) -> dict[int, dict[st
     }
 
 
-def serialize_request(request: Optional[ReenrollmentRequest], db: Optional[Session] = None) -> Optional[dict[str, Any]]:
-    """The request as the student and staff see it; with ``db`` every assigned item group carries its schedule."""
+def serialize_request(request: Optional[ReenrollmentRequest], db: Optional[Session] = None,
+                      term: Optional[TermSchedule] = None) -> Optional[dict[str, Any]]:
+    """The request as the student and staff see it; with ``db`` every assigned item group carries its schedule.
+
+    ``term`` is the groups and schedules the caller already read for the request's term.
+    """
     if request is None:
         return None
     from app.services import reenrollment_receipt_pdf  # imports this module: loaded late
 
-    groups = _item_groups(db, request) if db is not None else {}
+    groups = _item_groups(db, request, term) if db is not None else {}
     snapshot = request.snapshot
     if snapshot is not None and not snapshot.get("plans"):
         # A request sent before the plans were stored shows what the ticket prints; the stored snapshot is untouched.
@@ -348,13 +391,17 @@ def _request_for(db: Session, student_id: int, window: ReenrollmentWindow) -> Op
 
 def student_view(db: Session, account: StudentAccount) -> dict[str, Any]:
     window = current_window(db)
-    result = eligibility.evaluate(db, account.student, window)
+    # Held until the view is built: the session only keeps a plan alive while someone references it, and the
+    # request's own serialization (a legacy request's plans) asks for the same plan again.
+    plan = eligibility.plan_for(db, account.student)
+    result = eligibility.evaluate(db, account.student, window, plan)
     request = _request_for(db, account.student_id, window) if window else None
+    term = TermSchedule(db, window.term_code) if window else None
     main_groups: list[dict[str, Any]] = []
     other_groups: dict[int, list[dict[str, Any]]] = {}
     if window and result["target_semester"] is not None:
         extra = {item["semester"] for item in result["recursado"] + result["pending"]}
-        groups = groups_for(db, window, {result["target_semester"], *extra}, request.id if request else None)
+        groups = groups_for(db, window, {result["target_semester"], *extra}, request.id if request else None, term)
         main_groups = groups[result["target_semester"]]
         other_groups = {semester: groups[semester] for semester in extra}
         # Each group carries only the blocks of the subjects the student would take in it.
@@ -368,7 +415,7 @@ def student_view(db: Session, account: StudentAccount) -> dict[str, Any]:
         for semester, semester_groups in other_groups.items():
             for group in semester_groups:
                 wanted.setdefault(group["id"], set()).update(offered.get(semester, set()))
-        blocks = group_blocks(db, window.term_code, wanted)
+        blocks = group_blocks(db, window.term_code, wanted, term)
 
         def with_blocks(group: dict[str, Any], codes: set[str]) -> dict[str, Any]:
             return {**group, "blocks": [_block_payload(b) for b in blocks[group["id"]] if b.subject_code in codes]}
@@ -387,7 +434,7 @@ def student_view(db: Session, account: StudentAccount) -> dict[str, Any]:
     payment, report_lines = reenrollment_payments.status_and_due_for_student(db, window, student)
     return {
         "window": window_payload(window), "eligibility": {**result, "max_subjects": MAX_SUBJECTS}, "main_groups": main_groups,
-        "groups_by_semester": other_groups, "request": serialize_request(request, db), "plans": plans,
+        "groups_by_semester": other_groups, "request": serialize_request(request, db, term), "plans": plans,
         "payment": {**payment, "due": due_for(db, student, window, plans, report_lines)},
         # What stops sending besides payment: a foreign student needs a cleared migration status.
         "gates": {

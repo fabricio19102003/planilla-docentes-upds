@@ -100,15 +100,19 @@ def scholarship_for(records: list[StudentSubjectRecord], graded: list[StudentSub
     }
 
 
-def evaluate(db: Session, student: Student, window: Optional[ReenrollmentWindow] = None) -> dict[str, Any]:
-    """What the student takes next term; with a window, elective slots show the subject fixed for it."""
+def evaluate(db: Session, student: Student, window: Optional[ReenrollmentWindow] = None,
+             plan: Optional[CurriculumPlan] = None) -> dict[str, Any]:
+    """What the student takes next term; with a window, elective slots show the subject fixed for it.
+
+    ``plan`` is the student's plan when the caller already loaded it with ``plan_for``.
+    """
     records = (
         db.query(StudentSubjectRecord)
         .options(joinedload(StudentSubjectRecord.term), joinedload(StudentSubjectRecord.subject))
         .filter(StudentSubjectRecord.student_id == student.id)
         .all()
     )
-    plan = plan_for(db, student)
+    plan = plan or plan_for(db, student)
     slots = sorted(plan.subjects, key=lambda slot: (slot.semester, slot.position))
     semester_of = semester_by_code(plan)
 
