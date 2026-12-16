@@ -34,6 +34,9 @@ UPDS Cobija runs as three private containers—PostgreSQL, FastAPI, and the Reac
 | `deploy/.env.production` | Protected production values; never commit it. |
 | `deploy/nginx/host-vhost.conf.example` | Template for the VPS host Nginx vhost. |
 | `deploy/state/` | Local release pointers and pre-migration backups; ignored by Git and not an external backup. |
+| `/etc/sipad-backup/`, `/usr/local/lib/sipad-backup/`, `/etc/cron.d/sipad-backup` | Scheduled-backup public key, settings, root-owned scripts and cron entries; installed once by the operator with `sudo` (see [Scheduled backups](#scheduled-backups)). |
+| `deploy/nginx/app-nginx.conf`, `deploy/nginx/security-headers.conf` | App Nginx: compression, caching, security headers, rate limits, real client address (see [Edge hardening](#edge-hardening-app-nginx)). |
+| `deploy/sql/app-role-timeouts.sql` | Per-role `statement_timeout` / `idle_in_transaction_session_timeout`, run by the operator (see [Role timeouts](#role-timeouts-sql-for-you-to-run)). |
 | External backup location | Encrypted storage outside the VPS, with retention and access controls defined by the operator. |
 
 ## Prepare the production environment
@@ -219,7 +222,7 @@ docker compose --env-file deploy/.env.production -f deploy/compose.production.ym
 
 ## External backup and restore drill
 
-`deploy/state/backups` and the in-app backup volume are **not** disaster recovery because they live on the same VPS.
+`deploy/state/backups` and the in-app backup volume are **not** disaster recovery because they live on the same VPS. The daily encrypted, off-VPS, restore-verified backup is described in [Scheduled backups](#scheduled-backups); the steps below are the per-migration safety copy.
 
 For every migration:
 
@@ -238,6 +241,214 @@ pg_restore --exit-on-error --no-owner --no-acl \
 ```
 
 Validate row counts/invariants, Alembic revision, authentication, and representative read-only payroll queries. Delete the isolated instance according to the data-handling policy.
+
+## Edge hardening (app Nginx)
+
+`deploy/nginx/app-nginx.conf` (plus the header list in `deploy/nginx/security-headers.conf`, copied into the image) is the only place the browser-facing hardening lives, so it travels with every proxy in front of the app. The host vhost needs **no change**; it only has to keep forwarding the peer it saw in `X-Forwarded-For` (`proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;`, already in the production vhost and in `host-vhost.conf.example`).
+
+| Concern | Behaviour |
+|---|---|
+| Compression | `gzip` for HTML, JS, CSS, JSON (including API responses), SVG and the web manifest. The frontend image also prebuilds `.gz` copies and Nginx serves them with `gzip_static`, so the 2.9 MB entry bundle is not compressed on every first visit. |
+| Caching | One `Cache-Control` per response: `public, max-age=31536000, immutable` for `/assets/*` (hashed names), `no-cache` for `index.html`, SPA routes, `/sw.js`, `/manifest.webmanifest` and icons. API responses keep the backend's own header. |
+| Security headers | `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy` (camera, microphone, geolocation, payment, USB off) and `Content-Security-Policy-Report-Only` on every response, errors included. HSTS stays on the host vhost. |
+| Login rate limit | `/api/auth/login` and `/api/student-portal/auth/login`: 20 requests/min per real client address, burst 80, one counter for staff and one for students. Excess gets `429` with `{"detail": "Demasiados intentos. ..."}` and `Retry-After: 60`. |
+| Connection limit | 150 in-flight requests per address on `/api/` and `/uploads/` (static files are not counted). |
+| Client address | The last `X-Forwarded-For` entry sent by the host Nginx (loopback/private peers only) becomes the client address. Whatever the browser sent before it is discarded, and the backend receives `X-Forwarded-For` and `X-Real-IP` set to that single address. |
+
+**Why these numbers.** About 40 people share one campus NAT address. 40 people mistyping a password once each is 80 attempts in the first minute, and the burst of 80 lets all of them through; 20/min refills from there. A script on one address is held to ~28,800 attempts/day instead of unlimited. This is per address only; per-account lockout and a random password per teacher are separate work (audit C3). The connection limit is ~40 users x 3-4 parallel calls and stays below what the backend can serve (2 workers x 40 threads).
+
+**Watching it.** Rejections are `warn` lines in the app container log:
+
+```bash
+docker compose --env-file deploy/.env.production -f deploy/compose.production.yml logs --since 1h app | grep -E 'limiting (requests|connections)'
+```
+
+**CSP.** It is report-only: the browser logs violations in its console and blocks nothing, and there is no report endpoint yet. Browse the three portals (student, teacher, admin, including the PDF viewer and the push permission prompt) with the console open. When nothing is reported, rename the header to `Content-Security-Policy` in one commit; `'unsafe-inline'` for scripts remains until the two inline bootstrap scripts in `frontend/index.html` move to files.
+
+**Backend trust of `X-Forwarded-For`.** `--forwarded-allow-ips` is now `${BACKEND_FORWARDED_ALLOW_IPS:-*}`. With `*` uvicorn believes the header from anyone who can reach port 8000; today only the app Nginx can (the port is not published and the Compose networks hold only this stack), and that Nginx always overwrites the header, so a spoofed `X-Forwarded-For` from a browser never reaches the backend as `request.client.host`. To narrow it to the app container, set `BACKEND_FORWARDED_ALLOW_IPS=<app container IP>` in the protected environment file (exact addresses, comma-separated; uvicorn 0.30 does not accept CIDR). Docker may assign a new address when the container is recreated, and a wrong value is fail-safe (the backend then logs the Nginx address instead of the user's), so pin it only together with a static address for the `app` service; that network change is a Phase 1 item.
+
+**Verify after deploy** (from the VPS, through the loopback port):
+
+```bash
+curl -sI -H 'Accept-Encoding: gzip' http://127.0.0.1:<APP_HOST_PORT>/ | grep -iE 'content-encoding|cache-control|x-frame|x-content-type|referrer|permissions|content-security'
+curl -sI -H 'Accept-Encoding: gzip' http://127.0.0.1:<APP_HOST_PORT>/assets/<HASHED_FILE>.js | grep -iE 'content-encoding|cache-control'
+```
+
+Check the packaged files with `nginx -t` (`app-nginx.conf` is the container's full `nginx.conf` and the upstream name must resolve):
+
+```bash
+docker run --rm --add-host backend:127.0.0.1 \
+  -v "$PWD/deploy/nginx/app-nginx.conf:/etc/nginx/nginx.conf:ro" \
+  -v "$PWD/deploy/nginx/security-headers.conf:/etc/nginx/snippets/security-headers.conf:ro" \
+  nginx:1.27.4-alpine3.21 nginx -t
+```
+
+Nginx drops server-level `add_header` lines in any location that defines its own, so the locations that set `Cache-Control` include the snippet again; keep that when adding a location with `add_header`.
+
+## Scheduled backups
+
+The daily backup runs on the **host**, as root, outside Compose, so it survives a broken release. `POST /api/admin/backup` no longer runs `pg_dump` inside a request: it answers `410` and points here (the backup page's old files can still be listed, downloaded and deleted).
+
+```text
+pg_dump -Fc (inside sipad-db-1)  ->  gpg public-key encryption  ->  /var/backups/sipad  ->  retention 14d/8w/6m  ->  off-VPS copy
+```
+
+- The database password never leaves the container: the dump runs through `docker exec`, and `POSTGRES_USER`/`POSTGRES_DB` are expanded by the container's own shell. The plaintext dump only exists in a pipe.
+- Files are `sipad-<UTC>.dump.gpg` plus a `.sha256`, mode 0600 in a 0700 directory. Retention keeps the newest backup of each of the last 14 days, 8 ISO weeks and 6 months (up to 24 files); anything else the script created is deleted, unrelated files never.
+- **Encryption uses a public key only.** The private key must never be on the VPS: anyone who can read the VPS could then read every backup and every off-VPS copy. `age` is supported as an optional alternative (`sudo apt install age`, `BACKUP_ENCRYPTION=age`, recipients file from `age-keygen`); gpg is the default because it is already installed.
+
+### Setup (once)
+
+**1. On your own computer, not the VPS**, create the key pair. `never` matters: an expired key makes every backup fail.
+
+```bash
+gpg --quick-generate-key 'UPDS Cobija backups <backups@example.edu>' default default never
+gpg --armor --export backups@example.edu > sipad-backup-recipient.pub           # public: goes to the VPS
+gpg --armor --export-secret-keys backups@example.edu > sipad-backup-private.asc  # PRIVATE: see below
+gpg --fingerprint backups@example.edu                                             # write the fingerprint down
+```
+
+Keep `sipad-backup-private.asc` and its passphrase in at least two places that are not the VPS (password manager and an offline copy). Losing it makes every backup unreadable; a copy on the VPS defeats the encryption.
+
+**2. On the VPS**, with `sudo`: install the public key, then root-owned copies of the scripts. Never schedule a root job that runs files a deploy account can edit.
+
+```bash
+scp sipad-backup-recipient.pub <SSH_TARGET>:/tmp/
+# then on the VPS, from the checked-out release:
+sudo install -d -m 0755 /etc/sipad-backup /usr/local/lib/sipad-backup
+sudo install -m 0644 /tmp/sipad-backup-recipient.pub /etc/sipad-backup/recipient.pub
+sudo install -m 0755 -o root -g root \
+  deploy/scripts/backup-common.sh deploy/scripts/backup-cron.sh deploy/scripts/verify-restore.sh \
+  /usr/local/lib/sipad-backup/
+sudo tee /etc/sipad-backup/backup.env >/dev/null <<'CONF'
+SIPAD_DB_CONTAINER=sipad-db-1
+BACKUP_DIR=/var/backups/sipad
+BACKUP_RECIPIENT_FILE=/etc/sipad-backup/recipient.pub
+OFFSITE_COMMAND=
+CONF
+sudo chmod 0600 /etc/sipad-backup/backup.env
+```
+
+`gpg --show-keys /etc/sipad-backup/recipient.pub` must show the fingerprint you wrote down.
+
+**3. Run both once by hand** and read the output:
+
+```bash
+sudo /usr/local/lib/sipad-backup/backup-cron.sh
+sudo /usr/local/lib/sipad-backup/verify-restore.sh
+```
+
+**4. Schedule them** (daily 02:15 backup, Sunday 03:45 restore check, server time) and rotate the log:
+
+```bash
+sudo tee /etc/cron.d/sipad-backup >/dev/null <<'CRON'
+SHELL=/bin/bash
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+MAILTO=<YOUR_EMAIL_OR_EMPTY>
+15 2 * * * root /usr/local/lib/sipad-backup/backup-cron.sh >>/var/log/sipad-backup.log 2>&1 || echo "sipad backup FAILED: see /var/log/sipad-backup.log"
+45 3 * * 0 root /usr/local/lib/sipad-backup/verify-restore.sh >>/var/log/sipad-backup.log 2>&1 || echo "sipad restore verification FAILED: see /var/log/sipad-backup.log"
+CRON
+sudo chmod 0644 /etc/cron.d/sipad-backup
+sudo tee /etc/logrotate.d/sipad-backup >/dev/null <<'ROTATE'
+/var/log/sipad-backup.log {
+    monthly
+    rotate 12
+    compress
+    missingok
+    notifempty
+}
+ROTATE
+```
+
+Every failure is one `ERROR` line in `/var/log/sipad-backup.log` (and in syslog: `journalctl -t sipad-backup -t sipad-verify -p err`) and a non-zero exit, which makes cron send the `echo` text to `MAILTO` if the VPS has a mail agent. Without one, read `/var/backups/sipad/last_backup.status` and `last_verify.status` (`result=ok|failed`, timestamp) from whatever monitoring you have.
+
+### Off-VPS copy
+
+Disabled by default: each run logs `WARN ... OFFSITE COPY IS DISABLED`, because a backup that lives on the same disk does not survive losing the server. Enable it with `OFFSITE_COMMAND` in `/etc/sipad-backup/backup.env`: a shell command run with the encrypted file as `$1` and its checksum as `$2`. If it exits non-zero the run fails.
+
+```bash
+# rsync over SSH with a dedicated key (sudo ssh-keygen -t ed25519 -N '' -f /etc/sipad-backup/offsite_ed25519; authorise its .pub on the backup host)
+OFFSITE_COMMAND='rsync -a --chmod=F600 -e "ssh -i /etc/sipad-backup/offsite_ed25519 -o BatchMode=yes" "$1" "$2" backup@backup-host.example:/srv/sipad-backups/'
+# scp
+OFFSITE_COMMAND='scp -i /etc/sipad-backup/offsite_ed25519 -o BatchMode=yes -q "$1" "$2" backup@backup-host.example:/srv/sipad-backups/'
+# rclone (configure the remote once with `sudo rclone config`; use a bucket key that can write but not delete)
+OFFSITE_COMMAND='rclone copyto "$1" "offsite:sipad-backups/$(basename "$1")" && rclone copyto "$2" "offsite:sipad-backups/$(basename "$2")"'
+```
+
+The SSH or rclone credential has to live on the VPS, so scope it on the destination to adding files only. The script never deletes remotely and `rsync --delete` is deliberately not used: a mirror would also erase the remote copy the day the local directory is lost. Apply 14/8/6 on the destination (a lifecycle rule or a cron there).
+
+### RPO and RTO
+
+| | Value | Basis |
+|---|---|---|
+| RPO | up to 24 h | one dump per day; no WAL archiving or point-in-time recovery yet (Phase 1). Without the off-VPS copy, losing the server loses everything since the last migration backup. |
+| RTO | target 2 h | on the 49 MB QA copy a backup takes ~2 s and a verified restore ~8 s; the rest is provisioning a PostgreSQL, fetching the private key and redeploying. Confirm it with the first drill below and write the measured time here. |
+
+### What the weekly check proves, and the drill
+
+The VPS has no private key, so the weekly job (`verify-restore.sh`) cannot decrypt. It checks that the newest encrypted file is less than 30 h old, matches its SHA-256 and is addressed to the configured key, then streams a **fresh** `pg_dump -Fc` of the live database into a throwaway PostgreSQL container (no network, memory-capped, same image as the database) and requires `pg_restore --exit-on-error` to succeed, the number of public tables to equal the live database, and rows in `users`, `students`, `teachers` and `alembic_version`. It proves the backup pipeline and the database restore; it does not prove the encrypted file decrypts.
+
+That last link is the operator drill. **Once a month, on your computer** (needs Docker, gpg and the private key), restore a copy fetched from the off-VPS location:
+
+```bash
+deploy/scripts/verify-restore.sh --file sipad-<UTC>.dump.gpg
+```
+
+It decrypts with your keyring, restores into a throwaway container and prints `Restore drill OK: tables=... users=...`. For `.age` files add `--identity <age private key file>`. Restoring over production remains the human-approved procedure in [Database restore boundary](#database-restore-boundary).
+
+`deploy/scripts/test-backup-restore.sh` exercises all of the above (encryption, failure paths, retention, off-VPS command, verification, drill) against a disposable database container: `SIPAD_DB_CONTAINER=sipad-qa-db deploy/scripts/test-backup-restore.sh`.
+
+## Database connections and timeouts
+
+PostgreSQL runs with `max_connections=100` (3 are reserved for superusers). Every Python process that imports `app.database` owns its own pool, so the budget is the sum over processes of `pool_size + max_overflow` (`DB_POOL_SIZE` + `DB_MAX_OVERFLOW`, 10 + 5 by default):
+
+| Consumer | Processes | Connections each (pool + overflow) | Worst case |
+|---|---|---|---|
+| `backend` (uvicorn `--workers ${BACKEND_WORKERS:-2}`) | 2 | 15 | 30 |
+| `notifications_worker` | 1 | 15 | 15 |
+| `official_whatsapp_worker` | 1 | 15 | 15 |
+| Alembic during deploy, `backup-cron.sh`, `verify-restore.sh` | 1 each, never together | 1 | 3 |
+| Operator `psql` sessions | a few | 1 | 4 |
+| **Total** | | | **67** of 97 usable |
+
+The settings reach the `backend` container and, through `extends`, both workers, from the `.env` next to `deploy/compose.production.yml`; unset, each takes its default:
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `DB_POOL_SIZE` | `10` | Pooled connections per process. |
+| `DB_MAX_OVERFLOW` | `5` | Extra connections per process while the pool is busy. |
+| `DB_POOL_TIMEOUT` | `10` | Seconds a request waits for a connection before it gets a 503 with `Retry-After`. |
+| `DB_STATEMENT_TIMEOUT_MS` | `30000` | `statement_timeout` of the app connections; `0` disables it. |
+| `DB_IDLE_IN_TRANSACTION_TIMEOUT_MS` | `60000` | `idle_in_transaction_session_timeout` of the app connections; `0` disables it. |
+
+Changing any of them needs `docker compose ... up -d backend notifications_worker official_whatsapp_worker` so the processes restart with the new values.
+
+Rule: `BACKEND_WORKERS x (DB_POOL_SIZE + DB_MAX_OVERFLOW) + 15 + 15 + ~7 <= 97` (with the defaults, `BACKEND_WORKERS x 15 + 15 + 15 + ~7`). Each extra uvicorn worker costs 15. Raise a pool size only after recomputing it; a bigger pool only postpones exhaustion (audit C2), and a request that cannot get a connection within `DB_POOL_TIMEOUT` (10 s) fails fast instead of holding a thread for 30 s. See what is in use:
+
+```bash
+docker exec -i sipad-db-1 sh -c 'exec psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"' <<'SQL'
+show max_connections;
+select state, count(*) from pg_stat_activity where datname = current_database() group by state order by 2 desc;
+SQL
+```
+
+### Role timeouts (SQL for you to run)
+
+The app sets `statement_timeout` (30 s) and `idle_in_transaction_session_timeout` (60 s) on its own connections. `deploy/sql/app-role-timeouts.sql` sets the same two defaults on the database role so every other session of that role gets them too. It only runs two `ALTER ROLE ... SET` statements: it does not create a role or change privileges (the non-superuser application role is Phase 1).
+
+```bash
+docker exec -i sipad-db-1 sh -c 'exec psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1' \
+  < deploy/sql/app-role-timeouts.sql
+```
+
+It prints the two settings it stored. Verify from a **new** session, then restart the backend and workers so pooled connections pick it up:
+
+```bash
+docker exec sipad-db-1 sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atc "show statement_timeout; show idle_in_transaction_session_timeout;"'
+# expected: 30s and 1min
+```
+
+Exempt, on purpose: `pg_dump` (it disables both limits itself, which the backup relies on) and Alembic (`deploy/scripts/migrate.sh` passes `PGOPTIONS` so an index build is not cancelled at 30 s). A manual `psql` maintenance session that needs longer must run `SET statement_timeout = 0;` first. To undo: `ALTER ROLE <role> RESET statement_timeout;` and the same for `idle_in_transaction_session_timeout`.
 
 ## Rollback
 
@@ -285,6 +496,8 @@ No bundled script automatically restores production.
 - [ ] Loopback and public readiness checks pass.
 - [ ] Non-destructive application smoke checks pass.
 - [ ] Restore drill and rollback owner are documented.
+- [ ] Scheduled backups installed, the off-VPS command enabled, and `last_backup.status` / `last_verify.status` report `result=ok`.
+- [ ] Edge checks pass: gzip, one `Cache-Control`, security headers and the login `429`.
 
 ## Official WhatsApp billing rollout and rollback
 

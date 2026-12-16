@@ -2,10 +2,11 @@ from __future__ import annotations
 
 import logging
 import os
+import secrets
 from datetime import datetime, timedelta
 from typing import Optional
 
-from jose import JWTError, jwt
+import jwt
 from passlib.context import CryptContext
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
@@ -16,16 +17,37 @@ from app.models.user import User
 
 logger = logging.getLogger(__name__)
 
+# Temporary passwords are random (about 64 bits), so a lower bcrypt cost keeps bulk issuing fast without making
+# them guessable; the password a person chooses uses the normal cost.
+TEMPORARY_PASSWORD_ROUNDS = 8
+ACCOUNT_DISABLED = "Tu cuenta ha sido deshabilitada. Contactá al administrador para más información."
+
+
+def _cost(hashed: str) -> str:
+    return hashed.split("$")[2]
+
+
+class AccountDisabled(HTTPException):
+    """The password was right but the account is disabled; ``user`` is the account, for the audit log."""
+
+    def __init__(self, user: User):
+        super().__init__(status_code=status.HTTP_403_FORBIDDEN, detail=ACCOUNT_DISABLED)
+        self.user = user
+
 
 class AuthService:
     pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
+    _dummy_hashes: dict[Optional[int], str] = {}
 
     # ------------------------------------------------------------------
     # Password helpers
     # ------------------------------------------------------------------
 
-    def hash_password(self, password: str) -> str:
-        return self.pwd_context.hash(password)
+    def hash_password(self, password: str, *, rounds: Optional[int] = None) -> str:
+        """Hash at the normal cost, or at ``rounds`` for the random temporary passwords."""
+        if rounds is None:
+            return self.pwd_context.hash(password)
+        return self.pwd_context.hash(password, rounds=rounds)
 
     def verify_password(self, plain: str, hashed: str) -> bool:
         return self.pwd_context.verify(plain, hashed)
@@ -46,7 +68,7 @@ class AuthService:
         try:
             payload = jwt.decode(token, settings.JWT_SECRET, algorithms=[settings.JWT_ALGORITHM])
             return payload
-        except JWTError as exc:
+        except jwt.PyJWTError as exc:
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Token inválido o expirado",
@@ -57,22 +79,42 @@ class AuthService:
     # Authentication
     # ------------------------------------------------------------------
 
+    def _dummy_hash(self, rounds: Optional[int] = None) -> str:
+        """A hash of a random password at the normal cost, or at ``rounds``, for the verifications that find nothing."""
+        if rounds not in self._dummy_hashes:
+            self._dummy_hashes[rounds] = self.hash_password(secrets.token_urlsafe(16), rounds=rounds)
+        return self._dummy_hashes[rounds]
+
+    def _verify_at_both_costs(self, password: str, hashed: Optional[str]) -> bool:
+        """Whether ``password`` matches ``hashed`` (``None``: no such account), in the same time for every outcome.
+
+        An account hashed at the normal cost and one hashed at the temporary cost take very different times to
+        verify, so every login verifies once at each cost, against a dummy hash for the cost the account does not use.
+        An unknown CI, a wrong password and a right one cannot be told apart by the time.
+        """
+        normal, temporary = self._dummy_hash(), self._dummy_hash(TEMPORARY_PASSWORD_ROUNDS)
+        target = hashed or normal
+        valid = self.verify_password(password, target)
+        self.verify_password(password, normal if _cost(target) == _cost(temporary) else temporary)
+        return hashed is not None and valid
+
     def authenticate_user(self, db: Session, ci: str, password: str) -> Optional[User]:
-        """Authenticate user. Raises HTTPException with specific detail for disabled accounts."""
-        # First check if user exists (active or not)
-        user = db.query(User).filter(User.ci == ci).first()
+        """The user when CI and password match, ``None`` for an unknown CI or a wrong password.
+
+        The password is always verified (against dummy hashes when the CI is unknown), so neither the answer nor
+        the time tells an existing account from a missing one. Only someone who knows the right password learns that
+        the account is disabled (``AccountDisabled``). The read is committed before bcrypt runs, so the connection
+        is back in the pool while the CPU works instead of waiting with the request.
+        """
+        account = db.query(User.id, User.password_hash).filter(User.ci == ci).first()
+        db.commit()
+        if not self._verify_at_both_costs(password, account.password_hash if account else None):
+            return None
+        user = db.get(User, account.id)
         if user is None:
-            return None  # User not found
-
+            return None
         if not user.is_active:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Tu cuenta ha sido deshabilitada. Contactá al administrador para más información.",
-            )
-
-        if not self.verify_password(password, user.password_hash):
-            return None  # Wrong password
-
+            raise AccountDisabled(user)
         return user
 
     def get_current_user(self, token: str, db: Session) -> User:

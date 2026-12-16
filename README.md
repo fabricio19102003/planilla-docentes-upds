@@ -55,7 +55,7 @@ createdb planilla_docentes_upds
 cd backend
 python -m venv venv          # solo la primera vez
 venv\Scripts\activate        # Windows CMD (o .\venv\Scripts\Activate.ps1 en PowerShell)
-pip install -r requirements.txt  # solo la primera vez
+pip install -r requirements-dev.txt  # solo la primera vez (incluye las herramientas de tests)
 cp .env.example .env         # solo la primera vez — editar con tu password de PostgreSQL
 uvicorn app.main:app --reload --port 8000
 
@@ -151,7 +151,7 @@ Sabras que esta activo cuando veas `(venv)` al inicio de la linea de tu terminal
 Con el entorno virtual activo:
 
 ```bash
-pip install -r requirements.txt
+pip install -r requirements-dev.txt  # app + herramientas de tests; producción usa requirements.txt
 ```
 
 #### 3.4 Configurar variables de entorno
@@ -343,7 +343,7 @@ npm run build
 | Problema | Solucion |
 |----------|----------|
 | `uvicorn: command not found` | No activaste el entorno virtual. Ejecuta `venv\Scripts\activate` primero. |
-| `ModuleNotFoundError` | No instalaste las dependencias. Ejecuta `pip install -r requirements.txt` con el venv activo. |
+| `ModuleNotFoundError` | No instalaste las dependencias. Ejecuta `pip install -r requirements-dev.txt` con el venv activo. |
 | PowerShell bloquea la activacion | Ejecuta `Set-ExecutionPolicy -ExecutionPolicy RemoteSigned -Scope CurrentUser` |
 | `connection refused` al PostgreSQL | Verifica que PostgreSQL esta corriendo y que la contraseña en `.env` es correcta. |
 | No se crean los admins al iniciar | Verifica que `ADMIN_DEFAULT_PASSWORD=Admin123` esta en tu archivo `backend/.env`. |

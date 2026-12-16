@@ -20,8 +20,10 @@ from sqlalchemy import (
     Integer,
     String,
     Text,
+    Index,
     UniqueConstraint,
     func,
+    literal_column,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -120,7 +122,7 @@ class AcademicTerm(TimestampedCatalog, Base):
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    code: Mapped[str] = mapped_column(String(30), nullable=False, index=True)
+    code: Mapped[str] = mapped_column(String(30), nullable=False)  # uq_academic_term_code is its index
     year: Mapped[int] = mapped_column(Integer, nullable=False)
     kind: Mapped[str] = mapped_column(String(4), nullable=False)
     name: Mapped[str] = mapped_column(String(80), nullable=False)
@@ -152,7 +154,7 @@ class Student(TimestampedCatalog, Base):
     __table_args__ = (UniqueConstraint("document_number", name="uq_student_document_number"),)
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    document_number: Mapped[str] = mapped_column(String(30), nullable=False, index=True)
+    document_number: Mapped[str] = mapped_column(String(30), nullable=False)  # uq_student_document_number is its index
     document_type: Mapped[str] = mapped_column(String(60), nullable=False)
     first_names: Mapped[str] = mapped_column(String(120), nullable=False)
     last_names: Mapped[str] = mapped_column(String(120), nullable=False)
@@ -171,7 +173,7 @@ class Student(TimestampedCatalog, Base):
         ForeignKey("academic_programs.id", ondelete="RESTRICT"), nullable=True, index=True
     )
     curriculum_plan_id: Mapped[Optional[int]] = mapped_column(
-        ForeignKey("curriculum_plans.id", ondelete="RESTRICT"), nullable=True
+        ForeignKey("curriculum_plans.id", ondelete="RESTRICT"), nullable=True, index=True
     )
     last_import_id: Mapped[Optional[int]] = mapped_column(
         ForeignKey("academic_history_imports.id", ondelete="SET NULL"), nullable=True
@@ -182,6 +184,19 @@ class Student(TimestampedCatalog, Base):
     @property
     def full_name(self) -> str:
         return f"{self.first_names} {self.last_names}".strip()
+
+
+# Trigram indexes of the student search (``academic_records_queries.list_students``: ``lower(...) LIKE '%term%'``),
+# PostgreSQL only: the ``pg_trgm`` extension is created before the tables (see ``app.database``). The name expression
+# is grouped as PostgreSQL stores it, ``(first || ' ') || last``, so that ``alembic check`` finds no difference.
+Index(
+    "ix_students_name_trgm", func.lower(literal_column("(first_names || ' ') || last_names", String)).label("name_lower"),
+    postgresql_using="gin", postgresql_ops={"name_lower": "gin_trgm_ops"}, _table=Student.__table__,
+)
+Index(
+    "ix_students_document_number_trgm", func.lower(Student.document_number).label("document_lower"),
+    postgresql_using="gin", postgresql_ops={"document_lower": "gin_trgm_ops"},
+)
 
 
 class StudentSubjectRecord(TimestampedCatalog, Base):
@@ -220,7 +235,7 @@ class StudentSubjectRecord(TimestampedCatalog, Base):
     status: Mapped[str] = mapped_column(String(12), nullable=False, index=True)
     grade: Mapped[Optional[int]] = mapped_column(Integer)
     last_import_id: Mapped[Optional[int]] = mapped_column(
-        ForeignKey("academic_history_imports.id", ondelete="SET NULL"), nullable=True
+        ForeignKey("academic_history_imports.id", ondelete="SET NULL"), nullable=True, index=True
     )
 
     student: Mapped[Student] = relationship(back_populates="records")

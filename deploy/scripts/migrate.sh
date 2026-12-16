@@ -22,7 +22,9 @@ backup_age_seconds=$(( $(date +%s) - $(stat -c '%Y' "$backup_path") ))
 (( backup_age_seconds <= 86400 )) || die "Pre-migration backup is older than 24 hours; create and externally copy a fresh backup"
 
 info "Applying Alembic migrations as a separate fail-closed gate"
-compose run --rm --no-deps backend alembic upgrade head
+compose run --rm --no-deps \
+  -e PGOPTIONS="-c statement_timeout=0 -c idle_in_transaction_session_timeout=0" \
+  backend alembic upgrade head
 
 info "Verifying the database is on the packaged Alembic head"
 current_output="$(compose run --rm --no-deps backend alembic current)"

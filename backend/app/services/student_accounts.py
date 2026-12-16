@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from app.models.academic_records import Student
 from app.models.student_portal import StudentAccount
 from app.models.user import User
-from app.services.auth_service import auth_service
+from app.services.auth_service import TEMPORARY_PASSWORD_ROUNDS, auth_service
 from app.services.payment_portal_report import normalize_document
 
 SCOPE = "student"
@@ -27,7 +27,7 @@ SAME_PASSWORD = "La nueva contraseña debe ser diferente de la actual"
 _ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789"
 # Temporary passwords are random (about 64 bits), so a lower bcrypt cost keeps bulk issuing fast
 # without making them guessable; the password the student chooses uses the normal cost.
-_temporary_context = CryptContext(schemes=["bcrypt"], bcrypt__rounds=8)
+_temporary_context = CryptContext(schemes=["bcrypt"], bcrypt__rounds=TEMPORARY_PASSWORD_ROUNDS)
 # One dummy hash per cost: every login verifies once at each cost, so an unknown document, a
 # temporary password and a chosen one cost the same time and cannot be told apart.
 _DUMMY_TEMPORARY = _temporary_context.hash(secrets.token_urlsafe(16))

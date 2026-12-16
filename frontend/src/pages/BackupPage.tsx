@@ -1,15 +1,14 @@
 import { useState } from 'react'
-import { AlertCircle, CheckCircle2, Database, Download, Trash2, HardDrive, Info } from 'lucide-react'
+import { AlertCircle, Database, Download, Trash2, Info } from 'lucide-react'
 import { Alert, AlertAction, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
-import { Card, CardDescription, CardHeader, CardPanel, CardTitle } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { ConfirmAlertDialog } from '@/components/shared/ConfirmAlertDialog'
 import { EmptyState } from '@/components/shared/EmptyState'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { TableCard } from '@/components/shared/TableCard'
-import { useCreateBackup, useBackups, downloadBackup, useDeleteBackup } from '@/api/hooks/useBackup'
+import { useBackups, downloadBackup, useDeleteBackup } from '@/api/hooks/useBackup'
 import type { BackupEntry } from '@/api/hooks/useBackup'
 import { apiErrorMessage } from '@/lib/userCredentials'
 
@@ -31,27 +30,16 @@ function formatDate(iso: string): string {
 }
 
 export function BackupPage() {
-  const createBackup = useCreateBackup()
   const { data: backups, isLoading: backupsLoading, error: backupsError, refetch } = useBackups()
   const deleteBackup = useDeleteBackup()
   const [confirmDelete, setConfirmDelete] = useState<BackupEntry | null>(null)
   const [deleteError, setDeleteError] = useState<string | null>(null)
-  const [lastCreated, setLastCreated] = useState<string | null>(null)
-
-  const handleCreate = () => {
-    createBackup.mutate(undefined, {
-      onSuccess: (data) => {
-        setLastCreated(data.filename)
-      },
-    })
-  }
 
   const handleDelete = (backup: BackupEntry) => {
     setDeleteError(null)
     deleteBackup.mutate(backup.filename, {
       onSuccess: () => {
         setConfirmDelete(null)
-        if (lastCreated === backup.filename) setLastCreated(null)
       },
       onError: (err) => setDeleteError(apiErrorMessage(err, 'No se pudo eliminar el respaldo.')),
     })
@@ -61,54 +49,16 @@ export function BackupPage() {
     <div className="space-y-6">
       <PageHeader
         title="Respaldo de Base de Datos"
-        description="Creá y gestioná respaldos del sistema"
+        description="Consultá y descargá los respaldos del sistema"
       />
 
-      {/* Create Backup Card */}
-      <Card>
-        <CardHeader className="border-b">
-          <CardTitle className="text-base">Crear Nuevo Respaldo</CardTitle>
-          <CardDescription>Generá un backup completo de la base de datos PostgreSQL</CardDescription>
-        </CardHeader>
-        <CardPanel className="flex flex-col gap-4">
-          <Button onClick={handleCreate} loading={createBackup.isPending} className="w-fit">
-            {createBackup.isPending ? (
-              'Creando respaldo...'
-            ) : (
-              <>
-                <HardDrive aria-hidden="true" />
-                Crear Respaldo
-              </>
-            )}
-          </Button>
-
-          {createBackup.isError && (
-            <Alert variant="error">
-              <AlertCircle aria-hidden="true" />
-              <AlertDescription>
-                Error al crear el respaldo. Verificá que pg_dump esté disponible y que DATABASE_URL esté configurado.
-              </AlertDescription>
-            </Alert>
-          )}
-
-          {lastCreated && !createBackup.isError && (
-            <Alert variant="success">
-              <CheckCircle2 aria-hidden="true" />
-              <AlertDescription>
-                Respaldo creado exitosamente: <strong className="text-foreground">{lastCreated}</strong>
-              </AlertDescription>
-            </Alert>
-          )}
-        </CardPanel>
-      </Card>
-
-      {/* Info */}
       <Alert variant="info">
         <Info aria-hidden="true" />
+        <AlertTitle>Respaldos automáticos</AlertTitle>
         <AlertDescription>
-          Los respaldos incluyen toda la información del sistema: docentes, designaciones, asistencia,
-          planillas, usuarios y configuración. Los archivos se almacenan en el servidor y pueden
-          descargarse en cualquier momento.
+          La base de datos se respalda todos los días de forma automática, cifrada y con una copia fuera del
+          servidor. Ya no se crean respaldos desde esta pantalla. Los archivos que aparecen abajo son respaldos
+          anteriores que podés descargar o eliminar.
         </AlertDescription>
       </Alert>
 
@@ -152,7 +102,7 @@ export function BackupPage() {
           ) : !backups || backups.length === 0 ? (
             <TableRow className="hover:bg-transparent">
               <TableCell colSpan={4} className="p-0 whitespace-normal">
-                <EmptyState illustration="empty-box" icon={Database} title="No hay respaldos disponibles" description="Creá el primero." />
+                <EmptyState illustration="empty-box" icon={Database} title="No hay respaldos en esta lista" description="Los respaldos automáticos diarios se guardan cifrados fuera de esta pantalla." />
               </TableCell>
             </TableRow>
           ) : (

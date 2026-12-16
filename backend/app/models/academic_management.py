@@ -49,7 +49,7 @@ class AcademicProgram(TimestampedCatalog, Base):
     __table_args__ = (UniqueConstraint("code", name="uq_academic_program_code"),)
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    code: Mapped[str] = mapped_column(String(30), nullable=False, index=True)
+    code: Mapped[str] = mapped_column(String(30), nullable=False)
     name: Mapped[str] = mapped_column(String(200), nullable=False)
     active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False, index=True)
 
@@ -63,7 +63,7 @@ class AcademicSubject(TimestampedCatalog, Base):
     __table_args__ = (UniqueConstraint("code", name="uq_academic_subject_code"),)
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    code: Mapped[str] = mapped_column(String(30), nullable=False, index=True)
+    code: Mapped[str] = mapped_column(String(30), nullable=False)
     name: Mapped[str] = mapped_column(String(200), nullable=False)
     description: Mapped[Optional[str]] = mapped_column(Text)
     active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False, index=True)
@@ -146,7 +146,7 @@ class Classroom(TimestampedCatalog, Base):
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    code: Mapped[str] = mapped_column(String(30), nullable=False, index=True)
+    code: Mapped[str] = mapped_column(String(30), nullable=False)
     name: Mapped[str] = mapped_column(String(200), nullable=False)
     campus: Mapped[str] = mapped_column(String(120), nullable=False)
     capacity: Mapped[Optional[int]] = mapped_column(Integer)
@@ -289,10 +289,6 @@ class AcademicSchedulePublication(Base):
         ),
         UniqueConstraint("source_draft_id", name="uq_academic_schedule_publication_source_draft"),
         CheckConstraint("sequence > 0", name="ck_academic_schedule_publication_sequence"),
-        Index(
-            "ix_academic_schedule_publications_scope_effective",
-            "program_id", "academic_period", "effective_from", "sequence",
-        ),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -431,7 +427,7 @@ class HistoricalScheduleImport(Base):
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    idempotency_key: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    idempotency_key: Mapped[str] = mapped_column(String(64), nullable=False)
     preview_digest: Mapped[str] = mapped_column(String(64), nullable=False)
     input_digest: Mapped[str] = mapped_column(String(64), nullable=False)
     pre_state_digest: Mapped[str] = mapped_column(String(64), nullable=False)

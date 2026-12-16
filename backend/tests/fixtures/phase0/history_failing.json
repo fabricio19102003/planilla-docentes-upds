@@ -1,0 +1,50 @@
+{
+  "history": [
+    {
+      "records": [
+        {
+          "grade": 75,
+          "group_code": "Q",
+          "in_curriculum": true,
+          "legacy_registration_id": 50001,
+          "shift": "Noche",
+          "status": "aprobado",
+          "subject_code": "MRF 0200",
+          "subject_name": "Anatomía Humana II",
+          "teacher_name": "Lesly Guerrero Ortega"
+        },
+        {
+          "grade": 70,
+          "group_code": "Q",
+          "in_curriculum": true,
+          "legacy_registration_id": 50002,
+          "shift": "Noche",
+          "status": "aprobado",
+          "subject_code": "FUN 0200",
+          "subject_name": "Bioquímica y Biología Molecular II",
+          "teacher_name": "Lesly Guerrero Ortega"
+        },
+        {
+          "grade": 40,
+          "group_code": "Q",
+          "in_curriculum": true,
+          "legacy_registration_id": 50000,
+          "shift": "Noche",
+          "status": "reprobado",
+          "subject_code": "LIN 0130",
+          "subject_name": "Inglés Técnico I",
+          "teacher_name": "Lesly Guerrero Ortega"
+        }
+      ],
+      "studied_semester": 2,
+      "term": {
+        "code": "I/2026",
+        "is_intensive": false,
+        "kind": "I",
+        "name": "Primer Semestre 2026",
+        "year": 2026
+      }
+    }
+  ],
+  "period_average": null
+}

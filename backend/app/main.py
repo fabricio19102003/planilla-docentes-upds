@@ -85,8 +85,6 @@ def _validate_production_settings() -> None:
             and any(character.isdigit() for character in value)
         )
 
-    if not strong_bootstrap_password(settings.DOCENTE_DEFAULT_PASSWORD):
-        errors.append("DOCENTE_DEFAULT_PASSWORD must contain 16+ characters, upper/lowercase, and a digit")
     if not strong_bootstrap_password(settings.ADMIN_DEFAULT_PASSWORD):
         errors.append("ADMIN_DEFAULT_PASSWORD must contain 16+ characters, upper/lowercase, and a digit")
     if any("localhost" in origin or "127.0.0.1" in origin for origin in settings.get_cors_origins()):

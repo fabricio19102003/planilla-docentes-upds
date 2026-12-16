@@ -78,5 +78,13 @@ class DesignationImportPreviewResponse(BaseModel):
     changes: list[DesignationImportChange] = Field(default_factory=list)
 
 
+class TeacherCredential(BaseModel):
+    ci: str
+    full_name: str
+    temporary_password: str
+
+
 class DesignationImportApplyResponse(DesignationImportPreviewResponse):
     applied: bool = True
+    # One entry per account this apply created; the only time the temporary passwords are shown.
+    teacher_credentials: list[TeacherCredential] = Field(default_factory=list)

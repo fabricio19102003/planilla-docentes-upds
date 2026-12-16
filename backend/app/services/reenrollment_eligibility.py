@@ -20,6 +20,7 @@ from app.models.academic_management import AcademicSubject
 from app.models.academic_records import CurriculumPlan, CurriculumSubject, Student, StudentSubjectRecord
 from app.models.student_portal import ReenrollmentWindow
 from app.services import academic_records_service, curriculum_prerequisites, reenrollment_electives
+from app.services import academic_records_queries as records_queries
 from app.services.academic_records_queries import term_sort_key
 
 REGULAR_KINDS = ("I", "II")
@@ -39,9 +40,9 @@ NO_SCHOLARSHIP = ("sin_beca", "Sin beca", None, True, 1650)
 
 
 def plan_for(db: Session, student: Student) -> CurriculumPlan:
-    if student.curriculum_plan_id:
-        return db.get(CurriculumPlan, student.curriculum_plan_id)
-    return academic_records_service.load_default_curriculum(db)
+    """The student's plan with its slots and subjects loaded (callers walk every slot)."""
+    plan_id = student.curriculum_plan_id or academic_records_service.load_default_curriculum(db).id
+    return records_queries.load_plan(db, plan_id)
 
 
 def _code(record: StudentSubjectRecord) -> str:
@@ -99,15 +100,19 @@ def scholarship_for(records: list[StudentSubjectRecord], graded: list[StudentSub
     }
 
 
-def evaluate(db: Session, student: Student, window: Optional[ReenrollmentWindow] = None) -> dict[str, Any]:
-    """What the student takes next term; with a window, elective slots show the subject fixed for it."""
+def evaluate(db: Session, student: Student, window: Optional[ReenrollmentWindow] = None,
+             plan: Optional[CurriculumPlan] = None) -> dict[str, Any]:
+    """What the student takes next term; with a window, elective slots show the subject fixed for it.
+
+    ``plan`` is the student's plan when the caller already loaded it with ``plan_for``.
+    """
     records = (
         db.query(StudentSubjectRecord)
         .options(joinedload(StudentSubjectRecord.term), joinedload(StudentSubjectRecord.subject))
         .filter(StudentSubjectRecord.student_id == student.id)
         .all()
     )
-    plan = plan_for(db, student)
+    plan = plan or plan_for(db, student)
     slots = sorted(plan.subjects, key=lambda slot: (slot.semester, slot.position))
     semester_of = semester_by_code(plan)
 
