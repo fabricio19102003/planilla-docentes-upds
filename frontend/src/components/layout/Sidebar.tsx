@@ -700,13 +700,17 @@ export function AppSidebar() {
         {/* The 3rem collapsed rail leaves room for p-2 plus the 2rem badge, the same box as the menu icons. */}
         <SidebarHeader className="px-4 py-3 group-data-[collapsible=icon]:px-2">
           <div className="flex items-center gap-2.5 overflow-hidden">
-            <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-sidebar-primary text-sm font-black text-sidebar-primary-foreground shadow-md shadow-black/25 ring-1 ring-sidebar-border">
-              S
-            </div>
+            <img
+              src="/icons/icon-192.png"
+              alt=""
+              width={32}
+              height={32}
+              className="size-8 shrink-0 rounded-lg shadow-md shadow-black/25 ring-1 ring-sidebar-border"
+            />
             <div className="grid min-w-0 leading-tight group-data-[collapsible=icon]:hidden">
-              <span className="truncate text-sm font-bold tracking-wide text-sidebar-accent-foreground">UPDS</span>
+              <span className="truncate text-sm font-bold tracking-wide text-sidebar-accent-foreground">UPDS Cobija</span>
               <span className="truncate text-[10px] font-medium uppercase tracking-[0.18em] text-sidebar-foreground/85">
-                Sistema de Pago
+                Sistema académico
               </span>
             </div>
           </div>

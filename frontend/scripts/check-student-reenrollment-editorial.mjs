@@ -493,7 +493,7 @@ test('S8/S9 the semester estimate is the API plans: the plan, its cuota lines an
   ])
   assert.equal(estimate.total, 11850)
   assert.equal(estimate.totalLabel, 'Total estimado')
-  assert.equal(estimate.note, 'Estimación de SIPAD según tu plan y tus materias; el cobro real lo define Registro.')
+  assert.equal(estimate.note, 'Estimación de UPDS Cobija según tu plan y tus materias; el cobro real lo define Registro.')
   assert.equal(view.semesterEstimate(null).plan, null)
   assert.equal(view.semesterEstimate(null).total, 0)
   assert.equal(view.semesterEstimate(plans, pt).title, 'Custo estimado do semestre')
@@ -532,10 +532,10 @@ test('S7 «te falta pagar» shows the exact amount with its lines and source, an
   assert.deepEqual(due.reasons, ['Cuota 1 de MED sin pagar'])
   assert.equal(due.text, null)
   assert.equal(due.source, 'Según el reporte de pagos: la cuota 1 de cada plan del período y las cuotas vencidas de períodos anteriores.')
-  // The quote follows the subject choice and says it is the SIPAD computation.
+  // The quote follows the subject choice and says it is the UPDS Cobija computation.
   const quoted = view.paymentBlocks({ ...owing, due: { amount: 0, source: 'computed', lines: [] }, paid: undefined }, { plans, quoteDue: { amount: 1650, source: 'computed', lines: [{ label: 'Plan sin beca', amount: 1650 }] } })
   assert.equal(quoted.due.amount, '1.650 Bs')
-  assert.match(quoted.due.source, /^Calculado por SIPAD con tu plan y tus materias/)
+  assert.match(quoted.due.source, /^Calculado por UPDS Cobija con tu plan y tus materias/)
   // Without any server amount the cuota 1 of the plans is shown, never 0.
   const fallback = view.paymentBlocks({ status: 'no_al_dia', reasons: [], manual_review: [], last_import_at: null }, { plans })
   assert.equal(fallback.due.amount, '2.370 Bs')

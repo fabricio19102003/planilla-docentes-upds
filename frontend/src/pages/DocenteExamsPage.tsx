@@ -40,7 +40,7 @@ const CAPABILITIES: Array<{ icon: LucideIcon; title: string; description: string
 
 const STEPS = [
   'Pulsas «Abrir sistema de exámenes».',
-  'SIPAD pide un acceso de un solo uso con tu sesión.',
+  'UPDS Cobija pide un acceso de un solo uso con tu sesión.',
   'El sistema de exámenes se abre ya con tu cuenta.',
 ]
 
@@ -69,7 +69,7 @@ export function DocenteExamsPage() {
     <div className="max-w-5xl">
       <PageHeader
         title="Exámenes"
-        description="Sistema de exámenes de la universidad · se abre con tu sesión de SIPAD"
+        description="Sistema de exámenes de la universidad · se abre con tu sesión de UPDS Cobija"
       />
       <div className="grid gap-4 lg:grid-cols-3">
         <Card className="gap-5 p-4 sm:p-6 lg:col-span-2" render={<section aria-labelledby="exams-system-heading" />}>
@@ -81,7 +81,7 @@ export function DocenteExamsPage() {
               <h3 id="exams-system-heading" className="text-base font-semibold text-foreground">
                 Sistema de exámenes
               </h3>
-              <p className="text-sm text-muted-foreground">Se abre con tu sesión de SIPAD: no necesitas otra contraseña.</p>
+              <p className="text-sm text-muted-foreground">Se abre con tu sesión de UPDS Cobija: no necesitas otra contraseña.</p>
             </div>
             <StatusBadge tone={badge.tone}>{badge.label}</StatusBadge>
           </div>
@@ -132,7 +132,7 @@ export function DocenteExamsPage() {
           <p className="-mt-2 text-sm text-muted-foreground">
             {access === 'unavailable'
               ? 'El botón se activa cuando el administrador termine la configuración.'
-              : 'Te llevamos al sistema de exámenes y tu sesión de SIPAD sigue abierta aquí.'}
+              : 'Te llevamos al sistema de exámenes y tu sesión de UPDS Cobija sigue abierta aquí.'}
           </p>
 
           <div className="border-t pt-5">

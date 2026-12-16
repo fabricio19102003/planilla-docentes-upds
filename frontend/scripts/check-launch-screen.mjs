@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import test from 'node:test'
 
-// S9: a branded SIPAD launch screen paints from the first frame (inline, no bundle needed) until React replaces it.
+// S9: a branded UPDS Cobija launch screen paints from the first frame (inline, no bundle needed) until React replaces it.
 
 const root = resolve(import.meta.dirname, '..')
 const read = (path) => readFileSync(resolve(root, path), 'utf8')
@@ -32,13 +32,13 @@ test('S9: the launch markup lives inside #root so React replaces it on mount', (
   const rootContent = html.slice(rootStart, moduleScript)
   assert.match(rootContent, /<div id="root">\s*<div id="sipad-launch"/)
   assert.match(rootContent, /role="status"/)
-  assert.match(rootContent, /aria-label="Cargando SIPAD"/)
+  assert.match(rootContent, /aria-label="Cargando UPDS Cobija"/)
 })
 
-test('S9: the launch screen shows the UPDS icon and the SIPAD wordmark', () => {
+test('S9: the launch screen shows the UPDS icon and the «UPDS Cobija» wordmark', () => {
   assert.match(bodyBeforeBundle, /<img[^>]*src="\/icons\/icon-192\.png"[^>]*alt=""/)
   assert.match(bodyBeforeBundle, /<img[^>]*width="\d+"[^>]*height="\d+"/, 'icon has explicit size so nothing shifts')
-  assert.match(bodyBeforeBundle, />\s*SIPAD\s*</)
+  assert.match(bodyBeforeBundle, />\s*UPDS Cobija\s*</)
 })
 
 test('S9: it is styled by an inline <style> in the head, not by external CSS or web fonts', () => {

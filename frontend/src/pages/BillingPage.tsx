@@ -482,7 +482,7 @@ function MonthContent({ month, months }: { month: PublishedMonth; months: Publis
           <Info aria-hidden="true" />
           <AlertTitle>¿Algo no cuadra?</AlertTitle>
           <AlertDescription>
-            <p>Pide el resumen de horas o escribe a Planillas; la respuesta queda en SIPAD.</p>
+            <p>Pide el resumen de horas o escribe a Planillas; la respuesta queda en UPDS Cobija.</p>
             <p className="flex flex-wrap gap-x-4 gap-y-1">
               <Link to="/portal/requests" className="font-semibold text-primary underline underline-offset-4">
                 Ir a Solicitudes

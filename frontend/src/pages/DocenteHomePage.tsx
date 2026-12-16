@@ -313,7 +313,7 @@ export function DocenteHomePage() {
 
   const spaces: SpaceLink[] = [
     { to: '/portal/schedule', icon: CalendarDays, title: 'Mi dictado', detail: classDetail(next, schedule.isLoading) },
-    { to: '/portal/examenes', icon: NotebookPen, title: 'Exámenes', detail: 'Crear, monitorear y calificar con tu sesión de SIPAD' },
+    { to: '/portal/examenes', icon: NotebookPen, title: 'Exámenes', detail: 'Crear, monitorear y calificar con tu sesión de UPDS Cobija' },
     {
       to: '/portal/chat',
       icon: MessagesSquare,

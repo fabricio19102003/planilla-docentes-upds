@@ -4,7 +4,7 @@ export const EXAMS_DOCENTE_PATH = '/portal/examenes'
 export const EXAMS_STUDENT_PATH = '/estudiante/examenes'
 
 export const EXAMS_UNAVAILABLE_MESSAGE =
-  'El acceso al sistema de exámenes todavía no está configurado. Avisa al administrador de SIPAD.'
+  'El acceso al sistema de exámenes todavía no está configurado. Avisa al administrador de UPDS Cobija.'
 export const EXAMS_FAILED_MESSAGE = 'No pudimos abrir el sistema de exámenes. Inténtalo de nuevo en unos minutos.'
 
 export type ExamsHandoffFailure = 'unavailable' | 'failed'

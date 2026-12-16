@@ -52,8 +52,8 @@ for (const colorScheme of ['light', 'dark'] as const) {
 
       const launch = page.locator('#sipad-launch')
       await expect(launch).toBeVisible()
-      await expect(launch).toHaveAttribute('aria-label', 'Cargando SIPAD')
-      await expect(page.locator('.sipad-launch-brand')).toHaveText('SIPAD')
+      await expect(launch).toHaveAttribute('aria-label', 'Cargando UPDS Cobija')
+      await expect(page.locator('.sipad-launch-brand')).toHaveText('UPDS Cobija')
       await expect(launch.locator('img')).toBeVisible()
       await expect(page.locator('html')).toHaveClass(colorScheme === 'dark' ? /dark/ : /^(?!.*dark).*$/)
       await expect(launch).toHaveCSS('background-color', colorScheme === 'dark' ? DARK_CANVAS : LIGHT_CANVAS)

@@ -145,7 +145,7 @@ def _add_footer(elements: list, styles: Any, generated_by_name: str | None = Non
     by_part = f" | Generado por: {generated_by_name}" if generated_by_name else ""
     footer_text = (
         f"Generado: {now.strftime('%d/%m/%Y %H:%M:%S')}{by_part}  |  "
-        "SIPAD — Sistema Integrado de Pago Docente"
+        "UPDS Cobija"
     )
 
     elements.append(Spacer(1, 16))

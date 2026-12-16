@@ -288,7 +288,7 @@ def _render_billing_pdf(detail: dict[str, Any], context: dict[str, Any], teacher
         title="Detalle de honorarios docentes",
         author="Universidad Privada Domingo Savio",
         subject="Documento informativo de honorarios docentes",
-        creator="SIPAD",
+        creator="UPDS Cobija",
         keywords=_PDF_FORMAT_MARKER,
     )
     styles = _styles()

@@ -1,1 +1,1 @@
-# SIPAD - Sistema Integrado de Pago Docente
+# UPDS Cobija (internal name: SIPAD) - sistema académico y administrativo de la sede Cobija

@@ -52,7 +52,7 @@ export interface NavGroupDef {
 
 export type AdminNavEntry = NavItemDef | NavGroupDef
 
-export const FALLBACK_TITLE = 'UPDS Planilla'
+export const FALLBACK_TITLE = 'UPDS Cobija'
 export const RETENTION_LETTER_PATH = '/portal/retention-letter'
 
 export const adminNav: AdminNavEntry[] = [

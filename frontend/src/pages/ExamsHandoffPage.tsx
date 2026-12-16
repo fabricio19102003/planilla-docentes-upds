@@ -31,7 +31,7 @@ export function ExamsHandoffPage() {
         pendingMessage="Te estamos llevando al sistema de exámenes…"
         errorMessage={isError ? staffExamsMessage(error) : undefined}
         retryLabel="Intentar de nuevo"
-        backLabel="Volver a SIPAD"
+        backLabel="Volver a UPDS Cobija"
         onRetry={open}
         onBack={() => navigate(isAdmin ? '/' : '/portal', { replace: true })}
       />

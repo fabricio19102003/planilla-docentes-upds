@@ -1,4 +1,4 @@
-# SIPAD — Sistema Integrado de Pago Docente
+# UPDS Cobija
 
 <p align="center">
   <strong>Sistema web para la gestión integral de pagos docentes</strong><br>
@@ -7,9 +7,11 @@
 
 ---
 
+> **Identidad.** El sistema antes llamado SIPAD es ahora **UPDS Cobija**: el sistema académico y administrativo de la sede Cobija, para administrativos, docentes y estudiantes. Los nombres internos conservan «sipad» a propósito y no se renombran: base de datos, proyecto de compose, imágenes y contenedores, upstream de nginx, archivos de respaldo (`sipad_backup_*.sql`), claves de almacenamiento del navegador (`sipad-theme`, `sipad.student.lang`, `sipad.push.*`), prefijos de caché del service worker, claims del ticket de exámenes (`sipad_user_id`, `sipad_student_id`), variables de entorno y el dominio `sipad.upds-cobija.cloud`.
+
 ## Descripcion General
 
-SIPAD procesa designaciones docentes, datos biometricos de asistencia y genera planillas de pago con calculo automatizado. Incluye retencion RC-IVA 13%, ajustes manuales del admin, publicacion de facturacion para docentes, contratos PDF con historial inmutable de versiones, planificador de horarios con publicaciones, reportes multiples, auditoria de asistencia, mensajeria admin-docente y registro completo de actividad.
+UPDS Cobija procesa designaciones docentes, datos biometricos de asistencia y genera planillas de pago con calculo automatizado. Incluye retencion RC-IVA 13%, ajustes manuales del admin, publicacion de facturacion para docentes, contratos PDF con historial inmutable de versiones, planificador de horarios con publicaciones, reportes multiples, auditoria de asistencia, mensajeria admin-docente y registro completo de actividad.
 
 Ademas cubre la gestion estudiantil de Medicina: malla curricular, historial academico importado del sistema anterior, portal del estudiante con rematricula, cursos de verano e invierno, apertura de grupos y documentos migratorios.
 
@@ -611,7 +613,7 @@ Otros documentos PDF:
 - **Carta de Retencion** — Solicitud RC-IVA 13% formal con logo UPDS
 - **Horario Semanal** — Grilla coloreada por materia con leyenda
 
-Todos los PDFs incluyen: logo UPDS (isologo), header branded, footer de auditoria (generado por, fecha/hora, SIPAD).
+Todos los PDFs incluyen: logo UPDS (isologo), header branded, footer de auditoria (generado por, fecha/hora, UPDS Cobija).
 
 ## Deteccion Automatica de Rango Biometrico
 
@@ -642,26 +644,26 @@ Importar designaciones no cambia el periodo activo. La activacion sigue siendo u
 
 ## Gestion estudiantil (malla, estudiantes e historial)
 
-El sistema academico anterior sigue siendo el registro oficial. SIPAD importa sus exportaciones CSV (`gestion-AAAA.csv`, una fila por materia cursada, 48 columnas) y puede reimportarlas las veces que haga falta.
+El sistema academico anterior sigue siendo el registro oficial. UPDS Cobija importa sus exportaciones CSV (`gestion-AAAA.csv`, una fila por materia cursada, 48 columnas) y puede reimportarlas las veces que haga falta.
 
 - **Malla curricular** (`/curriculum`): Medicina 510-01, 10 semestres y 80 materias (4 electivas sin codigo). La definicion esta en `backend/data/curricula/medicina-510-01.json`; se carga con `POST /api/admin/academic-records/curricula/default/load` o sola en la primera importacion. Reutiliza el programa `MED 510-01` y las materias existentes por codigo (`MRF 0100`) sin renombrarlas.
 - **Periodos**: `Primer Semestre`, `Segundo Semestre`, `Invierno` y `Verano` de cada `OfertaGestion` se guardan como `I/AAAA`, `II/AAAA`, `INV/AAAA` y `VER/AAAA`; el `OfertaNombre` original (`2023/1/1`, `2025/ Semestre I`, `INVIERNO 2024`) queda como evidencia.
-- **Importacion** (`/academic-history-import`): `POST /imports/preview` no escribe nada; `POST /imports/apply` exige el `expected_sha256` de la vista previa y responde `409` si el archivo cambio. Los estudiantes se reconocen por `EstudianteNroDocumento` y cada materia por `RegistroMateriaID`, asi que reimportar actualiza (por ejemplo `Pendiente` a `Aprobado`) y nunca duplica. Las filas con error se omiten y se informan con su numero de fila (tambien una fila incompleta o un valor mas largo que su campo, por ejemplo `EstudianteCelular supera 40 caracteres`); un CSV mal formado, como una comilla sin cerrar, se rechaza entero con `422`. Las materias fuera de la malla se importan con una advertencia. La importacion nunca crea docentes: vincula el registro a un docente de SIPAD solo si su documento coincide (tambien por alias de CI). Cada aplicacion guarda un recibo con nombre, SHA-256, conteos y usuario.
+- **Importacion** (`/academic-history-import`): `POST /imports/preview` no escribe nada; `POST /imports/apply` exige el `expected_sha256` de la vista previa y responde `409` si el archivo cambio. Los estudiantes se reconocen por `EstudianteNroDocumento` y cada materia por `RegistroMateriaID`, asi que reimportar actualiza (por ejemplo `Pendiente` a `Aprobado`) y nunca duplica. Las filas con error se omiten y se informan con su numero de fila (tambien una fila incompleta o un valor mas largo que su campo, por ejemplo `EstudianteCelular supera 40 caracteres`); un CSV mal formado, como una comilla sin cerrar, se rechaza entero con `422`. Las materias fuera de la malla se importan con una advertencia. La importacion nunca crea docentes: vincula el registro a un docente de UPDS Cobija solo si su documento coincide (tambien por alias de CI). Cada aplicacion guarda un recibo con nombre, SHA-256, conteos y usuario.
 - **Notas**: un `0` en una materia `Pendiente` o `Retirado` es el valor de relleno del sistema anterior y se guarda sin nota. El promedio del periodo que muestra el detalle del estudiante solo cuenta materias aprobadas y reprobadas.
 - **Archivos grandes**: el proxy acepta hasta 25 MB y `gestion-2026.csv` pesa ~27 MB, por eso el navegador comprime el CSV con gzip antes de subirlo; la API acepta CSV plano o gzip (maximo 20 MB subidos, 120 MB descomprimidos); un gzip cortado o con contenido extra se rechaza con `400`.
 - **Privacidad**: todos los endpoints `/api/admin/academic-records/*` y las pantallas de Gestion estudiantil son solo para administradores.
-- **Editar la malla** (*Malla curricular → Editar malla*): agregar, editar o quitar materias (nombre, sigla, HT, HP, creditos, electiva), moverlas de semestre, reordenarlas, y agregar un semestre o quitar el ultimo si esta vacio. Los cambios aplican a la malla vigente para todos los estudiantes y cada uno queda en el registro de actividad con el antes y el despues; quitar una materia no borra el historial de nadie. La malla incluida en SIPAD se carga una sola vez: despues la importacion del historial ya no la sobrescribe.
+- **Editar la malla** (*Malla curricular → Editar malla*): agregar, editar o quitar materias (nombre, sigla, HT, HP, creditos, electiva), moverlas de semestre, reordenarlas, y agregar un semestre o quitar el ultimo si esta vacio. Los cambios aplican a la malla vigente para todos los estudiantes y cada uno queda en el registro de actividad con el antes y el despues; quitar una materia no borra el historial de nadie. La malla incluida en UPDS Cobija se carga una sola vez: despues la importacion del historial ya no la sobrescribe.
 - **Ofertas desde la malla**: en el modo de edicion, *Generar ofertas* crea las ofertas de un periodo (`I/2027`, `II/2027`, `INV/2027`, `VER/2027`) con la materia, el semestre y las horas de la malla. Las que ya existen no se tocan (se conservan sus cambios manuales) y las electivas sin sigla se informan como no generadas.
 
 ## Portal del estudiante y rematricula
 
-El estudiante pide su rematricula desde SIPAD y Registro la carga en el sistema academico anterior, que sigue siendo el oficial.
+El estudiante pide su rematricula desde UPDS Cobija y Registro la carga en el sistema academico anterior, que sigue siendo el oficial.
 
 - **Cuenta** (`/estudiante/login`): el estudiante entra con su numero de documento. Registro genera una clave temporal desde el detalle del estudiante o para hasta 100 estudiantes seleccionados en la lista (se muestra una sola vez y se puede descargar como CSV); el estudiante la cambia en su primer ingreso. Generar una clave nueva o deshabilitar la cuenta cierra las sesiones abiertas. La sesion del portal (`student_token`) es independiente de la de admin/docente: un token de estudiante nunca abre rutas de staff y viceversa.
 - **Ventanas** (*Gestion estudiantil → Rematricula*): el admin abre la rematricula de un periodo destino (por ejemplo `I/2027`) con fecha de inicio y fin, en hora de Bolivia. Fuera de la ventana el portal solo muestra el historial y el estado de la solicitud.
 - **Que le toca cursar**: el semestre siguiente a su semestre principal del ultimo periodo regular (I o II), es decir el semestre del que curso mas materias distintas (empate al mayor), con tope en el ultimo semestre de la malla. Recursado: materias con un `Reprobado` y sin `Aprobado`. Pendientes sin cargo: materias de semestres anteriores que solo tienen `Retirado`. Las materias en curso (`Pendiente`) no aparecen. `SPC 0100` y `SVB 0800` del sistema anterior equivalen a `SCP 0100` y `CVB 0800` de la malla.
 - **Grupos y cupos**: los grupos del periodo destino se cargan en *Gestion academica* (codigo, turno, semestre y capacidad). El estudiante elige un grupo de su semestre y uno por cada materia de recursado o pendiente que quiera cursar. Las solicitudes pendientes y realizadas ocupan cupo; un grupo lleno no se puede elegir y un grupo sin capacidad no tiene limite.
-- **Montos (informativos)**: Beca Fundador (promedio > 64) 850 Bs por cuota, Beca Desafio (promedio > 61) 1300 Bs, Sin beca 1600 Bs, 5 cuotas. Las dos becas exigen no haber reprobado nunca una materia; el promedio es el del ultimo periodo regular con notas finales, sin `Retirado`. Recursado: 1200 Bs por materia elegida, cobrando como maximo 3. SIPAD no cobra nada; Registro verifica el pago del recursado en caja.
+- **Montos (informativos)**: Beca Fundador (promedio > 64) 850 Bs por cuota, Beca Desafio (promedio > 61) 1300 Bs, Sin beca 1600 Bs, 5 cuotas. Las dos becas exigen no haber reprobado nunca una materia; el promedio es el del ultimo periodo regular con notas finales, sin `Retirado`. Recursado: 1200 Bs por materia elegida, cobrando como maximo 3. UPDS Cobija no cobra nada; Registro verifica el pago del recursado en caja.
 - **Bandeja de Registro**: filtra por estado, semestre, nacionalidad y nombre o documento. Cada solicitud se marca como *Realizada* despues de cargarla en el sistema anterior, o como *Observada* con un motivo (`Documentos de migracion`, `Pago pendiente`, `Otro`) y un mensaje que el estudiante ve en su portal; mientras la ventana esta abierta el estudiante puede corregirla y vuelve a *Pendiente*. Todas las acciones quedan en el registro de actividad.
 
 ## Cursos intensivos, horario, apertura de grupos y documentos migratorios
@@ -773,6 +775,6 @@ Proyecto privado — UPDS Sede Cobija.
 
 ## Contacto
 
-SIPAD — Sistema Integrado de Pago Docente
+UPDS Cobija
 Desarrollado para la Universidad Privada Domingo Savio — Sede Cobija, Pando, Bolivia
 Gestion 2026

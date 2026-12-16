@@ -1,6 +1,6 @@
-# Guías de procesos de SIPAD
+# Guías de procesos de UPDS Cobija
 
-Guías paso a paso para el personal administrativo que opera SIPAD. Cada guía usa los nombres exactos de los menús y botones del sistema, y explica qué bloquea una acción y qué hacer en ese caso.
+Guías paso a paso para el personal administrativo que opera UPDS Cobija. Cada guía usa los nombres exactos de los menús y botones del sistema, y explica qué bloquea una acción y qué hacer en ese caso.
 
 ## ¿Qué querés hacer?
 
