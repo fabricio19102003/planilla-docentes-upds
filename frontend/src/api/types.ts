@@ -1646,3 +1646,8 @@ export interface ChatConversationSummary extends ChatConversation {
 export interface ChatUnreadCount {
   unread_count: number
 }
+
+/** Teachers who never logged in and would get a new temporary password (admin shared-password reset). */
+export interface SharedPasswordPreview {
+  count: number
+}

@@ -29,6 +29,7 @@
     "test:contract-ledger": "node scripts/check-contract-ledger.mjs",
     "test:admin-request-resolution": "node --experimental-strip-types --test scripts/check-admin-request-resolution.mjs",
     "test:report-preview": "node --test scripts/check-report-preview.mjs",
+    "test:teacher-access": "node --experimental-strip-types --test scripts/check-teacher-access.mjs",
     "test:whatsapp-consent": "node scripts/check-whatsapp-consent-card.mjs",
     "test:billing-invoice": "node --experimental-strip-types --test scripts/check-billing-invoice.mjs",
     "test:billing-mobile-cards": "node --experimental-strip-types --test scripts/check-billing-mobile-cards.mjs",

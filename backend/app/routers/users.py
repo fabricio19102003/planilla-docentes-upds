@@ -3,12 +3,13 @@ from __future__ import annotations
 import logging
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models.user import User
 from app.schemas.auth import (
+    SharedPasswordPreview,
     PaginatedUsersResponse,
     PasswordReset,
     UserCreate,
@@ -18,6 +19,7 @@ from app.schemas.auth import (
 )
 from app.services.auth_service import auth_service
 from app.services.activity_logger import log_activity
+from app.services import teacher_access_service
 from app.utils.auth import require_admin
 
 logger = logging.getLogger(__name__)
@@ -99,6 +101,54 @@ def create_user(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="No se pudo crear el usuario",
         ) from exc
+
+
+@router.get("/teacher-access/shared-password/preview", response_model=SharedPasswordPreview)
+def preview_shared_password_reset(
+    response: Response,
+    _: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+) -> SharedPasswordPreview:
+    """How many teachers the shared-password reset would give a new temporary password (admin only)."""
+    response.headers["Cache-Control"] = "no-store"
+    return SharedPasswordPreview(count=teacher_access_service.count_awaiting_first_login(db))
+
+
+@router.post("/teacher-access/shared-password/reset")
+def reset_shared_passwords(
+    request: Request,
+    current_user: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+) -> Response:
+    """Give every teacher who never logged in a new temporary password; answer with them as a CSV, once (admin only)."""
+    try:
+        credentials = teacher_access_service.reset_awaiting_first_login(db)
+        log_activity(
+            db,
+            "reset_shared_passwords",
+            "users",
+            f"Contraseñas temporales nuevas para {len(credentials)} docentes que aún no ingresaron",
+            user=current_user,
+            details={"count": len(credentials)},
+            request=request,
+        )
+        db.commit()
+    except Exception as exc:
+        db.rollback()
+        logger.error("Failed to reset the shared teacher passwords: %s", type(exc).__name__)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="No se pudieron generar las contraseñas temporales",
+        ) from exc
+    return Response(
+        content=teacher_access_service.credentials_csv(credentials),
+        media_type="text/csv; charset=utf-8",
+        headers={
+            "Cache-Control": "no-store",
+            "Content-Disposition": f'attachment; filename="{teacher_access_service.CSV_FILENAME}"',
+            "X-Reset-Count": str(len(credentials)),
+        },
+    )
 
 
 @router.get("/{user_id}", response_model=UserResponse)
