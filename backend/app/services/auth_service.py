@@ -2,10 +2,11 @@ from __future__ import annotations
 
 import logging
 import os
+import secrets
 from datetime import datetime, timedelta
 from typing import Optional
 
-from jose import JWTError, jwt
+import jwt
 from passlib.context import CryptContext
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
@@ -16,9 +17,20 @@ from app.models.user import User
 
 logger = logging.getLogger(__name__)
 
+ACCOUNT_DISABLED = "Tu cuenta ha sido deshabilitada. Contactá al administrador para más información."
+
+
+class AccountDisabled(HTTPException):
+    """The password was right but the account is disabled; ``user`` is the account, for the audit log."""
+
+    def __init__(self, user: User):
+        super().__init__(status_code=status.HTTP_403_FORBIDDEN, detail=ACCOUNT_DISABLED)
+        self.user = user
+
 
 class AuthService:
     pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
+    _dummy_hash: Optional[str] = None
 
     # ------------------------------------------------------------------
     # Password helpers
@@ -46,7 +58,7 @@ class AuthService:
         try:
             payload = jwt.decode(token, settings.JWT_SECRET, algorithms=[settings.JWT_ALGORITHM])
             return payload
-        except JWTError as exc:
+        except jwt.PyJWTError as exc:
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Token inválido o expirado",
@@ -57,22 +69,25 @@ class AuthService:
     # Authentication
     # ------------------------------------------------------------------
 
+    def _unknown_account_hash(self) -> str:
+        """A hash with the same cost as a real account's, so an unknown CI takes as long as a wrong password."""
+        if self._dummy_hash is None:
+            AuthService._dummy_hash = self.hash_password(secrets.token_urlsafe(16))
+        return self._dummy_hash
+
     def authenticate_user(self, db: Session, ci: str, password: str) -> Optional[User]:
-        """Authenticate user. Raises HTTPException with specific detail for disabled accounts."""
-        # First check if user exists (active or not)
+        """The user when CI and password match, ``None`` for an unknown CI or a wrong password.
+
+        The password is always verified first (against a dummy hash when the CI is unknown), so neither the
+        answer nor the time tells an existing account from a missing one. Only someone who knows the right
+        password learns that the account is disabled (``AccountDisabled``).
+        """
         user = db.query(User).filter(User.ci == ci).first()
-        if user is None:
-            return None  # User not found
-
+        valid = self.verify_password(password, user.password_hash if user else self._unknown_account_hash())
+        if user is None or not valid:
+            return None
         if not user.is_active:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Tu cuenta ha sido deshabilitada. Contactá al administrador para más información.",
-            )
-
-        if not self.verify_password(password, user.password_hash):
-            return None  # Wrong password
-
+            raise AccountDisabled(user)
         return user
 
     def get_current_user(self, token: str, db: Session) -> User:

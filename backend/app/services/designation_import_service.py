@@ -17,12 +17,12 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
-from app.config import settings
 from app.models.designation import Designation
 from app.models.teacher import Teacher
 from app.models.user import User
 from app.services.auth_service import AuthService
 from app.services.designation_loader import DesignationLoader, normalize_name
+from app.services.student_accounts import generate_temporary_password
 from app.utils.helpers import calc_academic_hours, normalize_group_code
 
 
@@ -128,6 +128,8 @@ class DesignationImportPlan:
     rows: list[CanonicalDesignationRow] = field(default_factory=list, repr=False)
     # One entry per resolved row so an admin can see exactly what the import will do.
     changes: list[dict[str, Any]] = field(default_factory=list)
+    # Temporary passwords of the accounts this apply created. Returned once to the admin and never stored or logged.
+    teacher_credentials: list[dict[str, str]] = field(default_factory=list, repr=False)
 
     @property
     def can_apply(self) -> bool:
@@ -410,10 +412,11 @@ class DesignationImportService:
             assert row.teacher_ci is not None
             user = users_by_ci.get(row.teacher_ci)
             if user is None:
+                temporary_password = generate_temporary_password()
                 user = User(
                     ci=row.teacher_ci,
                     full_name=row.teacher_name,
-                    password_hash=self.auth_service.hash_password(settings.DOCENTE_DEFAULT_PASSWORD),
+                    password_hash=self.auth_service.hash_password(temporary_password),
                     role="docente",
                     teacher_ci=row.teacher_ci,
                     is_active=True,
@@ -422,6 +425,9 @@ class DesignationImportService:
                 )
                 db.add(user)
                 users_by_ci[row.teacher_ci] = user
+                plan.teacher_credentials.append(
+                    {"ci": row.teacher_ci, "full_name": row.teacher_name, "temporary_password": temporary_password}
+                )
             elif user.teacher_ci is None:
                 user.teacher_ci = row.teacher_ci
         db.flush()

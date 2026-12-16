@@ -2,21 +2,34 @@
 Test configuration and shared fixtures.
 Phase 2 will add fixtures for DB session, test client, sample data.
 """
+import atexit
 import pytest
 import os
+import shutil
 import tempfile
 
 # ── Test env defaults ─────────────────────────────────────────────────────────
 # Ensure DATABASE_URL and ASYNC_DATABASE_URL are set before any app module is
 # imported (pydantic-settings requires them at instantiation time).
 # Tests can override via TEST_DATABASE_URL / environment variables.
-_TEST_DB_FILE = os.path.join(tempfile.gettempdir(), "planilla_docentes_upds_test.sqlite")
+#
+# The SQLite file lives in a directory owned by this process, so two pytest runs (two worktrees, or the
+# workers of ``pytest -n``) never share or drop each other's tables.
+_TEST_DB_DIR = tempfile.mkdtemp(prefix="planilla-docentes-upds-test-")
+atexit.register(shutil.rmtree, _TEST_DB_DIR, ignore_errors=True)
+_TEST_DB_FILE = os.path.join(_TEST_DB_DIR, "test.sqlite")
 _DEFAULT_DB_URL = f"sqlite:///{_TEST_DB_FILE}"
 _DEFAULT_ASYNC_DB_URL = f"sqlite+aiosqlite:///{_TEST_DB_FILE}"
 
 os.environ.setdefault("DATABASE_URL", _DEFAULT_DB_URL)
 os.environ.setdefault("ASYNC_DATABASE_URL", _DEFAULT_ASYNC_DB_URL)
 # ─────────────────────────────────────────────────────────────────────────────
+
+# bcrypt at its production cost (12) takes ~0.3 s per hash and most fixtures create a user. Lower the cost
+# before the app modules hash anything at import time; hashes made at any other cost still verify.
+from app.services.auth_service import AuthService  # noqa: E402
+
+AuthService.pwd_context.update(bcrypt__rounds=4)
 
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
