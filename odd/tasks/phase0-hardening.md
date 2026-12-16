@@ -13,10 +13,10 @@ Branch feat/phase0-hardening from master 48b6315 (production). Audit: /home/pedr
 - S9 · Dependencies (audit A8, PR 0.8). Upgrade fastapi/starlette/python-multipart to versions without the known advisories, replace python-jose with PyJWT for staff/student/receipt/exams tokens without invalidating existing sessions' format (HS256, same claims), and record `pip-audit` / `npm audit --omit=dev` results (with network) in the PR.
 
 ## Tasks
-- [ ] T1 [S2, S3, S4-docs] Edge and ops: nginx app conf, compose/uvicorn flags, backup script + cron + verify + docs, DB role/timeouts SQL for the user, load smoke docs. Route: worker. Commit: —
-- [ ] T2 [S4, S5, S7] Backend performance: pool settings, N+1, query budgets, index migration. Route: worker. Commit: —
-- [ ] T3 [S6, S8, S9] Auth, test infrastructure + CI, dependencies. Route: worker. Commit: —
-- [ ] T4 [all] Verify on local QA data (load test, headers, budgets, auth). Route: verify.
+- [x] T1 [S2, S3, S4-docs] Edge and ops: nginx app conf, compose/uvicorn flags, backup script + cron + verify + docs, DB role/timeouts SQL for the user, load smoke docs. Route: worker. Commit: —
+- [x] T2 [S4, S5, S7] Backend performance: pool settings, N+1, query budgets, index migration. Route: worker. Commit: —
+- [x] T3 [S6, S8, S9] Auth, test infrastructure + CI, dependencies. Route: worker. Commit: —
+- [x] T4 [all] Verify on local QA data (load test, headers, budgets, auth). Route: verify.
 - [ ] T5 PRs/merge/deploy (user decision; S3 cron and DB settings need the user's sudo). Route: parent.
 
 ## Log
@@ -26,3 +26,6 @@ Branch feat/phase0-hardening from master 48b6315 (production). Audit: /home/pedr
 - L-gh (user, verbatim): "ok ahora una cosa cambie por un momento mi cuenta de gh porque estoy trabajando en otra cosa asi que te avisare cuando haya vuelta a mi cuenta regular para poder subir cambios al remoto" — no push/PR/gh until the user says the regular account is back.
 - L5 (verify T4, real images + nginx + QA copy): GO S2 (deviation: --forwarded-allow-ips default * documented), S3 (weekly check restores a fresh dump; encrypted restore proven by the drill), S4 (100 via nginx 0 errors; tiny pool → 503 Retry-After while /health,/ready OK; longest admin statement 191 ms, idle gaps ≤ 8.1 s), S7 (3.3 s, no blocking locks, downgrade byte-identical), S8 (local), S9 (pip-audit only pytest). NO-GO: S5 /reenrollment 18-24 queries on real students (budget 20) — groups and schedule publications read twice; S6 timing leak — wrong password on a cost-8 temporary account ~10x faster than unknown CI (dummy verify only at cost 12). Advisories: DB_POOL_* not passed through compose; pytest in production requirements; 80 simultaneous logins → 503s (bcrypt while holding a DB slot).
 - L6 (worker T4 fix): S6 staff login verifies at both costs for every outcome and runs bcrypt after committing the session read; S5 TermSchedule reads groups/publications once and the plan stays loaded: /reenrollment on 6 real students 22-24 → 17-19, JSON byte-identical; S4 DB_* settings passed through compose + DEPLOYMENT.md; pytest/pytest-asyncio/pytest-xdist moved to requirements-dev.txt (CI installs it; production image installs requirements.txt). 631 passed (-n auto). Known: 80 simultaneous staff logins on 2 cores still give some 503 (CPU-bound bcrypt; nginx limits login bursts) — Phase 1.
+- L7 (parent): frontend all test:* + tsc + lint + build 0 fail; full Playwright under load (avg 24) had ~20 failures; serial rerun of the 5 affected spec files: 243 passed, 1 failed (student-portal «Rematrícula: an observed request…», intermittent on other branches too), which passes 5/5 alone with --repeat-each=5.
+- L8 (parent): backend full suite after the fixes: 2790 passed, 70 skipped, 0 failed (-n auto, Python 3.12, requirements-dev.txt), 178 s.
+- L9 (re-verify T4): GO S6 (4 cases within 1.06x, same 401 body; disabled+correct 403; temp cost 8 → forced change), S5 (/reenrollment 19 for 6 real students, 0 repeated SELECTs; /me 3, /history 9, /intensive 8-11, inbox 8; 32 responses byte-identical to 48b6315), S4 (compose defaults/overrides on backend + both workers; no pytest in requirements.txt tree). Advisory: /history 9/10 reads plan/subjects/records twice. Parent added the verifier probes (8 passed) and is checking the built image for pytest.

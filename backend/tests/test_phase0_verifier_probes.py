@@ -100,3 +100,22 @@ def test_reenrollment_of_a_request_sent_before_plans_were_stored_reads_the_curri
 
     curriculum_reads = [s for s in statements if "FROM curriculum_plans" in s]
     assert len(curriculum_reads) == 1, [" ".join(s.split())[:80] for s in curriculum_reads]
+
+
+def test_disabled_account_with_a_wrong_password_looks_like_an_unknown_ci(client, db_session, bcrypt_costs):
+    from tests.test_phase0_auth import DISABLED, LOGIN_FAILED, _disable
+
+    response = _import(client, _envelope("9000001"))
+    password = response.json()["teacher_credentials"][0]["temporary_password"]
+    _disable(db_session, "9000001")
+
+    bcrypt_costs.clear()
+    disabled = _login(client, "9000001", WRONG_PASSWORD)
+    disabled_costs = sorted(bcrypt_costs)
+    bcrypt_costs.clear()
+    unknown = _login(client, "NO-SUCH-CI-1", WRONG_PASSWORD)
+
+    assert (disabled.status_code, disabled.json()) == (unknown.status_code, unknown.json()) == (401, {"detail": LOGIN_FAILED})
+    assert disabled_costs == sorted(bcrypt_costs)
+    right = _login(client, "9000001", password)
+    assert right.status_code == 403 and right.json()["detail"].startswith(DISABLED)
