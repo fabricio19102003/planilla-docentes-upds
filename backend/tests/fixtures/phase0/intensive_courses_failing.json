@@ -1,0 +1,35 @@
+{
+  "courses": [
+    {
+      "below_minimum": true,
+      "blocks": [],
+      "cancel_reason": null,
+      "capacity": 2,
+      "classes_end_on": null,
+      "classes_start_on": null,
+      "enrolled": 0,
+      "enrollment_ends_on": "2026-12-20",
+      "enrollment_starts_on": "2026-12-01",
+      "free": 2,
+      "id": 1,
+      "is_enrollment_open": true,
+      "is_full": false,
+      "min_enrolled": 5,
+      "practice_hours": 34,
+      "price": {
+        "amount": 1600,
+        "is_final": false
+      },
+      "status": "open",
+      "subject": {
+        "code": "LIN 0130",
+        "id": 8,
+        "name": "Inglés Técnico I"
+      },
+      "teacher_name": "Docente Cien",
+      "term_code": "VER/2027",
+      "theory_hours": 34
+    }
+  ],
+  "enrollments": []
+}

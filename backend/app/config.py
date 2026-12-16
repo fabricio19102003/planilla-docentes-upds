@@ -7,6 +7,23 @@ import json
 class Settings(BaseSettings):
     DATABASE_URL: str
     ASYNC_DATABASE_URL: str
+    # Connection pool of every process that imports app.database (each uvicorn worker, the notifications worker and
+    # the WhatsApp worker). Connection budget against Postgres ``max_connections`` (100 in production):
+    #   2 uvicorn workers x (10 + 5) = 30, notifications worker 15, optional WhatsApp worker 15  ->  45-60 at most,
+    # which leaves 40+ for superuser_reserved_connections, psql/Alembic, the backup and its weekly restore check.
+    # Raise these only after recomputing that sum; a longer timeout only delays the failure. ``get_db`` admits one
+    # request per pooled connection and answers 503 to the one that waits more than DB_POOL_TIMEOUT seconds for a
+    # slot; the pool itself raises after the same time for code that opens its own session.
+    DB_POOL_SIZE: int = 10
+    DB_MAX_OVERFLOW: int = 5
+    DB_POOL_TIMEOUT: float = 10
+    DB_POOL_RECYCLE: int = 1800
+    DB_POOL_PRE_PING: bool = True
+    # Postgres session limits of the app connections, in milliseconds; 0 disables one. The statement timeout stops a
+    # runaway query from holding a connection; the idle-in-transaction timeout releases the locks of a request that died
+    # between statements. Alembic opens its own connections and is not affected.
+    DB_STATEMENT_TIMEOUT_MS: int = 30_000
+    DB_IDLE_IN_TRANSACTION_TIMEOUT_MS: int = 60_000
     CORS_ORIGINS: str = '["http://localhost:5173","http://localhost:3000"]'
     UPLOAD_DIR: str = "./data/uploads"
     BILLING_MEDIA_DIR: str = "./data/billing-media"

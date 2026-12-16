@@ -73,7 +73,7 @@ def exams_handoff(hints: Optional[exams_sso_service.ContinuityHints] = None,
 
 @router.get("/me")
 def me(db: Session = Depends(get_db), account: StudentAccount = Depends(require_student_session)):
-    profile = records_queries.student_detail(db, account.student)["student"]
+    profile = records_queries.student_profile_of(db, account.student)
     return {**profile, "must_change_password": account.must_change_password}
 
 

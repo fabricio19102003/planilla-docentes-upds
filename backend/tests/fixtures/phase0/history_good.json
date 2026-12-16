@@ -1,0 +1,73 @@
+{
+  "history": [
+    {
+      "records": [
+        {
+          "grade": 75,
+          "group_code": "Q",
+          "in_curriculum": true,
+          "legacy_registration_id": 50018,
+          "shift": "Noche",
+          "status": "aprobado",
+          "subject_code": "MRF 0200",
+          "subject_name": "Anatomía Humana II",
+          "teacher_name": "Lesly Guerrero Ortega"
+        },
+        {
+          "grade": 70,
+          "group_code": "Q",
+          "in_curriculum": true,
+          "legacy_registration_id": 50019,
+          "shift": "Noche",
+          "status": "aprobado",
+          "subject_code": "FUN 0200",
+          "subject_name": "Bioquímica y Biología Molecular II",
+          "teacher_name": "Lesly Guerrero Ortega"
+        },
+        {
+          "grade": null,
+          "group_code": "Q",
+          "in_curriculum": true,
+          "legacy_registration_id": 50020,
+          "shift": "Noche",
+          "status": "retirado",
+          "subject_code": "CBC 0200",
+          "subject_name": "Caso Básico Clínico II",
+          "teacher_name": "Lesly Guerrero Ortega"
+        }
+      ],
+      "studied_semester": 2,
+      "term": {
+        "code": "I/2026",
+        "is_intensive": false,
+        "kind": "I",
+        "name": "Primer Semestre 2026",
+        "year": 2026
+      }
+    },
+    {
+      "records": [
+        {
+          "grade": 80,
+          "group_code": "Q",
+          "in_curriculum": true,
+          "legacy_registration_id": 50017,
+          "shift": "Noche",
+          "status": "aprobado",
+          "subject_code": "MRF 0100",
+          "subject_name": "Anatomía Humana I",
+          "teacher_name": "Lesly Guerrero Ortega"
+        }
+      ],
+      "studied_semester": 1,
+      "term": {
+        "code": "I/2025",
+        "is_intensive": false,
+        "kind": "I",
+        "name": "Primer Semestre 2025",
+        "year": 2025
+      }
+    }
+  ],
+  "period_average": null
+}

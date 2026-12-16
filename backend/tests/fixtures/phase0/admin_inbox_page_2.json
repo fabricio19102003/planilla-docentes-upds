@@ -1,0 +1,200 @@
+{
+  "items": [
+    {
+      "assignee": null,
+      "document_number": "BUD-10",
+      "full_name": "Est BUD-10",
+      "id": 12,
+      "is_foreign": false,
+      "main_group_code": "M-01",
+      "main_group_shift": "M",
+      "migration_regularizado": null,
+      "payment": {
+        "last_import_at": "<datetime>",
+        "manual_review": [],
+        "paid": {
+          "plantillas": [],
+          "totals": {
+            "monto_pagado": 0.0,
+            "monto_pendiente": 0.0,
+            "monto_total": 0.0
+          }
+        },
+        "reasons": [
+          "Sin cuotas del período 2027/1 en el reporte de pagos"
+        ],
+        "status": "no_al_dia"
+      },
+      "pending_count": 0,
+      "recursado_count": 0,
+      "review_reason": null,
+      "review_required": false,
+      "scholarship_label": "Sin beca",
+      "status": "pendiente",
+      "student_id": 12,
+      "submitted_at": "<datetime>",
+      "target_semester": 3,
+      "unscheduled_count": 0
+    },
+    {
+      "assignee": null,
+      "document_number": "BUD-11",
+      "full_name": "Est BUD-11",
+      "id": 13,
+      "is_foreign": false,
+      "main_group_code": "M-01",
+      "main_group_shift": "M",
+      "migration_regularizado": null,
+      "payment": {
+        "last_import_at": "<datetime>",
+        "manual_review": [],
+        "paid": {
+          "plantillas": [],
+          "totals": {
+            "monto_pagado": 0.0,
+            "monto_pendiente": 0.0,
+            "monto_total": 0.0
+          }
+        },
+        "reasons": [
+          "Sin cuotas del período 2027/1 en el reporte de pagos"
+        ],
+        "status": "no_al_dia"
+      },
+      "pending_count": 0,
+      "recursado_count": 0,
+      "review_reason": null,
+      "review_required": false,
+      "scholarship_label": "Sin beca",
+      "status": "pendiente",
+      "student_id": 13,
+      "submitted_at": "<datetime>",
+      "target_semester": 3,
+      "unscheduled_count": 0
+    },
+    {
+      "assignee": null,
+      "document_number": "BUD-12",
+      "full_name": "Est BUD-12",
+      "id": 14,
+      "is_foreign": false,
+      "main_group_code": "M-01",
+      "main_group_shift": "M",
+      "migration_regularizado": null,
+      "payment": {
+        "last_import_at": "<datetime>",
+        "manual_review": [],
+        "paid": {
+          "plantillas": [],
+          "totals": {
+            "monto_pagado": 0.0,
+            "monto_pendiente": 0.0,
+            "monto_total": 0.0
+          }
+        },
+        "reasons": [
+          "Sin cuotas del período 2027/1 en el reporte de pagos"
+        ],
+        "status": "no_al_dia"
+      },
+      "pending_count": 0,
+      "recursado_count": 0,
+      "review_reason": null,
+      "review_required": false,
+      "scholarship_label": "Sin beca",
+      "status": "pendiente",
+      "student_id": 14,
+      "submitted_at": "<datetime>",
+      "target_semester": 3,
+      "unscheduled_count": 0
+    },
+    {
+      "assignee": null,
+      "document_number": "BUD-13",
+      "full_name": "Est BUD-13",
+      "id": 15,
+      "is_foreign": false,
+      "main_group_code": "M-01",
+      "main_group_shift": "M",
+      "migration_regularizado": null,
+      "payment": {
+        "last_import_at": "<datetime>",
+        "manual_review": [],
+        "paid": {
+          "plantillas": [],
+          "totals": {
+            "monto_pagado": 0.0,
+            "monto_pendiente": 0.0,
+            "monto_total": 0.0
+          }
+        },
+        "reasons": [
+          "Sin cuotas del período 2027/1 en el reporte de pagos"
+        ],
+        "status": "no_al_dia"
+      },
+      "pending_count": 0,
+      "recursado_count": 0,
+      "review_reason": null,
+      "review_required": false,
+      "scholarship_label": "Sin beca",
+      "status": "pendiente",
+      "student_id": 15,
+      "submitted_at": "<datetime>",
+      "target_semester": 3,
+      "unscheduled_count": 0
+    },
+    {
+      "assignee": null,
+      "document_number": "BUD-FAIL",
+      "full_name": "Est BUD-FAIL",
+      "id": 1,
+      "is_foreign": false,
+      "main_group_code": "M-01",
+      "main_group_shift": "M",
+      "migration_regularizado": null,
+      "payment": {
+        "last_import_at": "<datetime>",
+        "manual_review": [],
+        "paid": {
+          "plantillas": [
+            {
+              "cuotas": 1,
+              "monto_pagado": 150.0,
+              "monto_total": 150.0,
+              "pagadas": 1,
+              "plantilla": "MED SIN BECA"
+            }
+          ],
+          "totals": {
+            "monto_pagado": 150.0,
+            "monto_pendiente": 0.0,
+            "monto_total": 150.0
+          }
+        },
+        "reasons": [],
+        "status": "al_dia"
+      },
+      "pending_count": 0,
+      "recursado_count": 1,
+      "review_reason": null,
+      "review_required": false,
+      "scholarship_label": "Sin beca",
+      "status": "pendiente",
+      "student_id": 1,
+      "submitted_at": "<datetime>",
+      "target_semester": 3,
+      "unscheduled_count": 0
+    }
+  ],
+  "page": 2,
+  "page_size": 10,
+  "total": 15,
+  "window": {
+    "ends_on": "2026-12-20",
+    "id": 1,
+    "is_open": true,
+    "starts_on": "2026-12-01",
+    "term_code": "I/2027"
+  }
+}

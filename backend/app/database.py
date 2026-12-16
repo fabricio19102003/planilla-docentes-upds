@@ -1,8 +1,12 @@
-from sqlalchemy import create_engine
-from sqlalchemy.orm import sessionmaker, DeclarativeBase
-from typing import Generator
+from typing import Any, AsyncGenerator, Optional
 
-from app.config import settings
+import anyio
+from fastapi import HTTPException
+from sqlalchemy import DDL, create_engine, event
+from sqlalchemy.engine import make_url
+from sqlalchemy.orm import Session, sessionmaker, DeclarativeBase
+
+from app.config import Settings, settings
 
 
 # SQLAlchemy 2.0 declarative base
@@ -10,14 +14,37 @@ class Base(DeclarativeBase):
     pass
 
 
+def engine_options(database_url: str, config: Settings = settings) -> dict[str, Any]:
+    """Keyword arguments of ``create_engine``: the pool sizing and, on Postgres, the session timeouts.
+
+    The sizes come from the settings (see the connection budget next to ``DB_POOL_SIZE``). SQLite, used by the tests
+    and local development, takes the same pool but no server options.
+    """
+    options: dict[str, Any] = {
+        "echo": False,  # Set True for SQL debug logging
+        "pool_pre_ping": config.DB_POOL_PRE_PING,  # Verify connections before use
+        "pool_size": config.DB_POOL_SIZE,
+        "max_overflow": config.DB_MAX_OVERFLOW,
+        "pool_timeout": config.DB_POOL_TIMEOUT,
+        "pool_recycle": config.DB_POOL_RECYCLE,
+    }
+    if make_url(database_url).get_backend_name() == "postgresql":
+        session_limits = {
+            "statement_timeout": config.DB_STATEMENT_TIMEOUT_MS,
+            "idle_in_transaction_session_timeout": config.DB_IDLE_IN_TRANSACTION_TIMEOUT_MS,
+        }
+        server_options = " ".join(f"-c {name}={value}" for name, value in session_limits.items() if value > 0)
+        if server_options:
+            options["connect_args"] = {"options": server_options}
+    return options
+
+
 # Sync engine (psycopg2)
-engine = create_engine(
-    settings.DATABASE_URL,
-    echo=False,  # Set True for SQL debug logging
-    pool_pre_ping=True,  # Verify connections before use
-    pool_size=5,
-    max_overflow=10,
-)
+engine = create_engine(settings.DATABASE_URL, **engine_options(settings.DATABASE_URL))
+
+# Indexes that use ``gin_trgm_ops`` (the student search) need the extension before ``create_all`` builds them;
+# Alembic revision b7d9f1a3c5e8 does the same on a migrated database.
+event.listen(Base.metadata, "before_create", DDL("CREATE EXTENSION IF NOT EXISTS pg_trgm").execute_if(dialect="postgresql"))
 
 # Session factory
 SessionLocal = sessionmaker(
@@ -27,13 +54,41 @@ SessionLocal = sessionmaker(
 )
 
 
-def get_db() -> Generator:
-    """FastAPI dependency: yields a DB session and ensures it's closed after use."""
+BUSY = "El servicio está ocupado; intente de nuevo en unos segundos."
+_session_slots: Optional[anyio.Semaphore] = None
+
+
+def _slots() -> anyio.Semaphore:
+    """One slot per pooled connection of this process, created on first use inside the running event loop."""
+    global _session_slots
+    if _session_slots is None:
+        _session_slots = anyio.Semaphore(settings.DB_POOL_SIZE + settings.DB_MAX_OVERFLOW)
+    return _session_slots
+
+
+async def get_db() -> AsyncGenerator[Session, None]:
+    """FastAPI dependency: yields a DB session, at most one per pooled connection, and closes it after use.
+
+    Endpoints are sync functions that run in a thread pool, one thread per step of the request (dependencies, then
+    the handler). A request that already holds a connection waits for a free thread to run its next step; if the
+    threads were all blocked waiting for a connection, nobody could finish and release one until ``pool_timeout``
+    (the audit's 30 s stalls and 500s). Waiting for a slot here costs no thread, so a thread never blocks on the pool
+    and the requests queue on the event loop instead. Closing the session needs no free slot of the thread limiter.
+    """
+    try:
+        with anyio.fail_after(settings.DB_POOL_TIMEOUT):
+            await _slots().acquire()
+    except TimeoutError:
+        raise HTTPException(status_code=503, detail=BUSY, headers={"Retry-After": "2"}) from None
     db = SessionLocal()
     try:
         yield db
     finally:
-        db.close()
+        with anyio.CancelScope(shield=True):
+            try:
+                await anyio.to_thread.run_sync(db.close, limiter=anyio.CapacityLimiter(1))
+            finally:
+                _slots().release()
 
 
 def create_tables() -> None:

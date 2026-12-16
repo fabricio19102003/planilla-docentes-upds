@@ -7,7 +7,7 @@ from typing import Any, Literal, Optional, Union
 from fastapi import HTTPException
 from sqlalchemy import func, or_
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session, joinedload
+from sqlalchemy.orm import Session, contains_eager, joinedload, selectinload
 
 from app.models.academic_management import AcademicGroup
 from app.models.academic_records import Student
@@ -339,6 +339,8 @@ def group_change_of(db: Session, request: ReenrollmentRequest) -> Optional[dict[
 def _request_for(db: Session, student_id: int, window: ReenrollmentWindow) -> Optional[ReenrollmentRequest]:
     return (
         db.query(ReenrollmentRequest)
+        .options(joinedload(ReenrollmentRequest.main_group),
+                 selectinload(ReenrollmentRequest.items).joinedload(ReenrollmentRequestItem.group))
         .filter(ReenrollmentRequest.student_id == student_id, ReenrollmentRequest.window_id == window.id)
         .one_or_none()
     )
@@ -382,11 +384,11 @@ def student_view(db: Session, account: StudentAccount) -> dict[str, Any]:
         default_regular, default_recursado = resolve_choice(result, None, None, require_subject=False)
         plans = reenrollment_plans.plans_for(
             result["scholarship"], len(default_regular), len(default_recursado), result["semester_size"])
-    payment = reenrollment_payments.status_for_students(db, window, [student])[account.student_id]
+    payment, report_lines = reenrollment_payments.status_and_due_for_student(db, window, student)
     return {
         "window": window_payload(window), "eligibility": {**result, "max_subjects": MAX_SUBJECTS}, "main_groups": main_groups,
         "groups_by_semester": other_groups, "request": serialize_request(request, db), "plans": plans,
-        "payment": {**payment, "due": due_for(db, student, window, plans)},
+        "payment": {**payment, "due": due_for(db, student, window, plans, report_lines)},
         # What stops sending besides payment: a foreign student needs a cleared migration status.
         "gates": {
             "is_foreign": student.is_foreign,
@@ -492,10 +494,12 @@ def ensure_within_limit(result: dict[str, Any], regular: list[dict[str, Any]], r
 
 
 def due_for(db: Session, student: Student, window: Optional[ReenrollmentWindow],
-            plans: Optional[dict[str, Any]]) -> dict[str, Any]:
+            plans: Optional[dict[str, Any]],
+            due_lines: Optional[tuple[bool, list[dict[str, Any]]]] = None) -> dict[str, Any]:
     """What the student still has to pay to be enabled (S7): the report when it has cuotas of the window's period,
-    else cuota 1 of the plans of the choice (plus any overdue cuota of earlier periods the report shows)."""
-    has_cuotas, lines = reenrollment_payments.due_for_student(db, window, student)
+    else cuota 1 of the plans of the choice (plus any overdue cuota of earlier periods the report shows).
+    ``due_lines`` are the report's lines when the caller already read them with the payment status."""
+    has_cuotas, lines = due_lines if due_lines is not None else reenrollment_payments.due_for_student(db, window, student)
     source = "report"
     if not has_cuotas:
         source = "computed"
@@ -674,7 +678,8 @@ def filtered_requests(db: Session, *, window_id: Optional[int], status: Optional
         return None, None
     query = (
         db.query(ReenrollmentRequest).join(Student, Student.id == ReenrollmentRequest.student_id)
-        .options(joinedload(ReenrollmentRequest.main_group), joinedload(ReenrollmentRequest.items))
+        .options(contains_eager(ReenrollmentRequest.student), joinedload(ReenrollmentRequest.main_group),
+                 joinedload(ReenrollmentRequest.items), joinedload(ReenrollmentRequest.assignee))
         .filter(ReenrollmentRequest.window_id == window.id)
     )
     if status:

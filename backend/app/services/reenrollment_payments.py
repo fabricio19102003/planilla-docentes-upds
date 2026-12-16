@@ -26,6 +26,7 @@ from app.services.payment_portal_report import ReportRow, normalize_document, re
 __all__ = [
     "normalize_document", "payment_status", "paid_summary", "period_of_term", "status_for_students", "last_import_at",
     "window_config", "set_config", "import_report", "list_imports", "due_lines", "due_for_student",
+    "status_and_due_for_student",
 ]
 
 LOOKUP_CHUNK = 500
@@ -177,14 +178,8 @@ def _installments_by_document(db: Session, period: Optional[Period], imported_at
     return by_document
 
 
-def status_for_students(db: Session, window: Optional[ReenrollmentWindow],
-                        students: Iterable[Student]) -> dict[int, dict[str, Any]]:
-    """Student id -> payment status of the window, with the time of the last import."""
-    students = list(students)
-    imported_at = last_import_at(db)
-    period = _window_period(window)
-    by_document = _installments_by_document(db, period, imported_at, students)
-
+def _statuses(period: Optional[Period], imported_at: Optional[datetime],
+              by_document: dict[str, list[PaymentPortalInstallment]], students: list[Student]) -> dict[int, dict[str, Any]]:
     def status(student: Student) -> dict[str, Any]:
         if period is not None and imported_at is None:
             return not_controlled(NO_IMPORT)
@@ -197,11 +192,29 @@ def status_for_students(db: Session, window: Optional[ReenrollmentWindow],
             for student in students}
 
 
+def status_for_students(db: Session, window: Optional[ReenrollmentWindow],
+                        students: Iterable[Student]) -> dict[int, dict[str, Any]]:
+    """Student id -> payment status of the window, with the time of the last import."""
+    students = list(students)
+    imported_at = last_import_at(db)
+    period = _window_period(window)
+    return _statuses(period, imported_at, _installments_by_document(db, period, imported_at, students), students)
+
+
 def due_for_student(db: Session, window: Optional[ReenrollmentWindow], student: Student) -> tuple[bool, list[dict[str, Any]]]:
     """``due_lines`` of the student's cuotas in the last import (no cuotas without a period or an import)."""
+    return status_and_due_for_student(db, window, student)[1]
+
+
+def status_and_due_for_student(
+    db: Session, window: Optional[ReenrollmentWindow], student: Student,
+) -> tuple[dict[str, Any], tuple[bool, list[dict[str, Any]]]]:
+    """The payment status and the ``due_lines`` of one student from a single read of the last import."""
+    imported_at = last_import_at(db)
     period = _window_period(window)
-    by_document = _installments_by_document(db, period, last_import_at(db), [student])
-    return due_lines(period, by_document.get(normalize_document(student.document_number), []))
+    by_document = _installments_by_document(db, period, imported_at, [student])
+    due = due_lines(period, by_document.get(normalize_document(student.document_number), []))
+    return _statuses(period, imported_at, by_document, [student])[student.id], due
 
 
 # ── Window configuration ─────────────────────────────────────────────────────

@@ -4,9 +4,11 @@ from __future__ import annotations
 from typing import Any, Optional
 
 from sqlalchemy import func, or_
-from sqlalchemy.orm import Session, joinedload
+from sqlalchemy.orm import Session, joinedload, selectinload
 
-from app.models.academic_records import AcademicTerm, CurriculumPlan, Student, StudentSubjectRecord
+from app.models.academic_records import (
+    AcademicTerm, CurriculumPlan, CurriculumSubject, Student, StudentSubjectRecord,
+)
 
 # Chronological order of the terms within one year.
 TERM_ORDER = {"VER": 0, "I": 1, "INV": 2, "II": 3}
@@ -83,8 +85,47 @@ def list_students(
     return {"items": items, "total": total, "page": page, "page_size": page_size}
 
 
-def student_detail(db: Session, student: Student) -> dict[str, Any]:
+def load_plan(db: Session, plan_id: int) -> Optional[CurriculumPlan]:
+    """A curriculum plan with its slots and their subjects in two statements, however many subjects it has."""
+    return (
+        db.query(CurriculumPlan)
+        .options(selectinload(CurriculumPlan.subjects).joinedload(CurriculumSubject.subject))
+        .filter(CurriculumPlan.id == plan_id)
+        .one_or_none()
+    )
+
+
+def student_profile(student: Student, plan: Optional[CurriculumPlan]) -> dict[str, Any]:
+    return {
+        "id": student.id,
+        "document_number": student.document_number,
+        "document_type": student.document_type,
+        "first_names": student.first_names,
+        "last_names": student.last_names,
+        "full_name": student.full_name,
+        "birth_date": student.birth_date.isoformat() if student.birth_date else None,
+        "gender": student.gender,
+        "phone": student.phone,
+        "personal_email": student.personal_email,
+        "academic_email": student.academic_email,
+        "birth_country": student.birth_country,
+        "nationality": student.nationality,
+        "is_foreign": student.is_foreign,
+        "school": student.school,
+        "address": student.address,
+        "legacy_enrollment_status": student.legacy_enrollment_status,
+        "curriculum_plan": plan.name if plan else None,
+    }
+
+
+def student_profile_of(db: Session, student: Student) -> dict[str, Any]:
+    """The profile alone: no history is built, and the plan is read without its slots."""
     plan = db.get(CurriculumPlan, student.curriculum_plan_id) if student.curriculum_plan_id else None
+    return student_profile(student, plan)
+
+
+def student_detail(db: Session, student: Student) -> dict[str, Any]:
+    plan = load_plan(db, student.curriculum_plan_id) if student.curriculum_plan_id else None
     curriculum = {slot.subject.code for slot in plan.subjects if slot.subject} if plan else set()
     records = (
         db.query(StudentSubjectRecord)
@@ -115,25 +156,6 @@ def student_detail(db: Session, student: Student) -> dict[str, Any]:
             ],
         })
     return {
-        "student": {
-            "id": student.id,
-            "document_number": student.document_number,
-            "document_type": student.document_type,
-            "first_names": student.first_names,
-            "last_names": student.last_names,
-            "full_name": student.full_name,
-            "birth_date": student.birth_date.isoformat() if student.birth_date else None,
-            "gender": student.gender,
-            "phone": student.phone,
-            "personal_email": student.personal_email,
-            "academic_email": student.academic_email,
-            "birth_country": student.birth_country,
-            "nationality": student.nationality,
-            "is_foreign": student.is_foreign,
-            "school": student.school,
-            "address": student.address,
-            "legacy_enrollment_status": student.legacy_enrollment_status,
-            "curriculum_plan": plan.name if plan else None,
-        },
+        "student": student_profile(student, plan),
         "history": history,
     }

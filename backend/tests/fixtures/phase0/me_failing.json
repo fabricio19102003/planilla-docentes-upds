@@ -1,0 +1,21 @@
+{
+  "academic_email": null,
+  "address": null,
+  "birth_country": null,
+  "birth_date": null,
+  "curriculum_plan": "Medicina 510-01",
+  "document_number": "BUD-FAIL",
+  "document_type": "CI",
+  "first_names": "Est",
+  "full_name": "Est BUD-FAIL",
+  "gender": null,
+  "id": 1,
+  "is_foreign": false,
+  "last_names": "BUD-FAIL",
+  "legacy_enrollment_status": null,
+  "must_change_password": false,
+  "nationality": "Boliviana",
+  "personal_email": null,
+  "phone": null,
+  "school": null
+}

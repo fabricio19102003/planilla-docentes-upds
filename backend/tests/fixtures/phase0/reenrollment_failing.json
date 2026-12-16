@@ -1,0 +1,294 @@
+{
+  "eligibility": {
+    "blocked": [],
+    "graded_term": "I/2026",
+    "last_term": "I/2026",
+    "max_subjects": 10,
+    "pending": [],
+    "primary_semester": 2,
+    "recursado": [
+      {
+        "code": "LIN 0130",
+        "is_elective": false,
+        "name": "Inglés Técnico I",
+        "semester": 1
+      }
+    ],
+    "recursado_fee": {
+      "charged_subjects": 1,
+      "per_subject": 1200,
+      "subjects": 1,
+      "total": 1200
+    },
+    "regular": [
+      {
+        "code": "FUN 0300",
+        "is_elective": false,
+        "name": "Farmacología I",
+        "semester": 3
+      },
+      {
+        "code": "FUN 0310",
+        "is_elective": false,
+        "name": "Fisiología I",
+        "semester": 3
+      },
+      {
+        "code": "CIR 0300",
+        "is_elective": false,
+        "name": "Introducción a la Cirugía I",
+        "semester": 3
+      },
+      {
+        "code": "SCP 0300",
+        "is_elective": false,
+        "name": "Promoción de la Salud en el Ciclo de Vida I",
+        "semester": 3
+      },
+      {
+        "code": "INF 0310",
+        "is_elective": false,
+        "name": "Informática Biomédica I",
+        "semester": 3
+      },
+      {
+        "code": "CBC 0300",
+        "is_elective": false,
+        "name": "Caso Básico Clínico III",
+        "semester": 3
+      },
+      {
+        "code": "LIN 0330",
+        "is_elective": false,
+        "name": "Inglés Técnico III",
+        "semester": 3
+      }
+    ],
+    "scholarship": {
+      "average": 61.67,
+      "category": "sin_beca",
+      "cuota": 1650,
+      "cuotas": 5,
+      "label": "Sin beca",
+      "never_failed": false,
+      "total": 8250
+    },
+    "semester_size": 7,
+    "target_semester": 3
+  },
+  "gates": {
+    "is_foreign": false,
+    "migration_regularizado": null
+  },
+  "groups_by_semester": {
+    "1": [
+      {
+        "blocks": [],
+        "capacity": 30,
+        "code": "M-01",
+        "free": 30,
+        "id": 2,
+        "is_full": false,
+        "semester": 1,
+        "shift": "M",
+        "taken": 0
+      }
+    ]
+  },
+  "main_groups": [
+    {
+      "blocks": [],
+      "capacity": 100,
+      "code": "M-01",
+      "free": 86,
+      "id": 1,
+      "is_full": false,
+      "semester": 3,
+      "shift": "M",
+      "taken": 14
+    }
+  ],
+  "payment": {
+    "due": {
+      "amount": 0,
+      "lines": [],
+      "source": "report"
+    },
+    "last_import_at": "<datetime>",
+    "manual_review": [],
+    "paid": {
+      "plantillas": [
+        {
+          "cuotas": 1,
+          "monto_pagado": 150.0,
+          "monto_total": 150.0,
+          "pagadas": 1,
+          "plantilla": "MED SIN BECA"
+        }
+      ],
+      "totals": {
+        "monto_pagado": 150.0,
+        "monto_pendiente": 0.0,
+        "monto_total": 150.0
+      }
+    },
+    "reasons": [],
+    "status": "al_dia"
+  },
+  "plans": {
+    "reprobadas": {
+      "charged": 1,
+      "cuota": 240,
+      "cuotas": 5,
+      "subjects": 1,
+      "total": 1200
+    },
+    "semester": {
+      "category": "sin_beca",
+      "counted_subjects": 8,
+      "cuota": 1650,
+      "cuotas": 5,
+      "label": "Sin beca",
+      "review_reason": null,
+      "review_required": false,
+      "total": 8250,
+      "total_subjects": 7
+    }
+  },
+  "request": {
+    "group_change": null,
+    "handled_at": null,
+    "id": 1,
+    "items": [
+      {
+        "group": {
+          "blocks": [],
+          "code": "M-01",
+          "id": 2,
+          "shift": "M"
+        },
+        "id": 1,
+        "kind": "recursado",
+        "semester": 1,
+        "subject_code": "LIN 0130",
+        "subject_name": "Inglés Técnico I"
+      }
+    ],
+    "locked": true,
+    "main_group": {
+      "code": "M-01",
+      "id": 1,
+      "shift": "M"
+    },
+    "observation_label": null,
+    "observation_message": null,
+    "observation_reason": null,
+    "receipt_available": false,
+    "snapshot": {
+      "graded_term": "I/2026",
+      "last_term": "I/2026",
+      "pending": [],
+      "plans": {
+        "reprobadas": {
+          "charged": 1,
+          "cuota": 240,
+          "cuotas": 5,
+          "subjects": 1,
+          "total": 1200
+        },
+        "semester": {
+          "category": "sin_beca",
+          "counted_subjects": 8,
+          "cuota": 1650,
+          "cuotas": 5,
+          "label": "Sin beca",
+          "review_reason": null,
+          "review_required": false,
+          "total": 8250,
+          "total_subjects": 7
+        }
+      },
+      "primary_semester": 2,
+      "recursado": [
+        {
+          "code": "LIN 0130",
+          "is_elective": false,
+          "name": "Inglés Técnico I",
+          "semester": 1
+        }
+      ],
+      "recursado_fee": {
+        "charged_subjects": 1,
+        "per_subject": 1200,
+        "subjects": 1,
+        "total": 1200
+      },
+      "regular": [
+        {
+          "code": "FUN 0300",
+          "is_elective": false,
+          "name": "Farmacología I",
+          "semester": 3
+        },
+        {
+          "code": "FUN 0310",
+          "is_elective": false,
+          "name": "Fisiología I",
+          "semester": 3
+        },
+        {
+          "code": "CIR 0300",
+          "is_elective": false,
+          "name": "Introducción a la Cirugía I",
+          "semester": 3
+        },
+        {
+          "code": "SCP 0300",
+          "is_elective": false,
+          "name": "Promoción de la Salud en el Ciclo de Vida I",
+          "semester": 3
+        },
+        {
+          "code": "INF 0310",
+          "is_elective": false,
+          "name": "Informática Biomédica I",
+          "semester": 3
+        },
+        {
+          "code": "CBC 0300",
+          "is_elective": false,
+          "name": "Caso Básico Clínico III",
+          "semester": 3
+        },
+        {
+          "code": "LIN 0330",
+          "is_elective": false,
+          "name": "Inglés Técnico III",
+          "semester": 3
+        }
+      ],
+      "scholarship": {
+        "average": 61.67,
+        "category": "sin_beca",
+        "cuota": 1650,
+        "cuotas": 5,
+        "label": "Sin beca",
+        "never_failed": false,
+        "total": 8250
+      }
+    },
+    "status": "pendiente",
+    "submitted_at": "<datetime>",
+    "target_semester": 3,
+    "term_code": "I/2027",
+    "unscheduled_count": 0,
+    "window_id": 1
+  },
+  "window": {
+    "ends_on": "2026-12-20",
+    "id": 1,
+    "is_open": true,
+    "starts_on": "2026-12-01",
+    "term_code": "I/2027"
+  }
+}
