@@ -6,7 +6,10 @@ import test from 'node:test'
 import { expandMessages } from './check-student-i18n-source.mjs'
 import { es } from '../src/i18n/student/es.ts'
 import { ptBR } from '../src/i18n/student/pt-BR.ts'
-import { makeTranslator } from '../src/i18n/student/core.ts'
+import { loadStudentDictionary, makeTranslator } from '../src/i18n/student/core.ts'
+
+// pt-BR is a lazy dictionary in the app; the checks load it up front.
+await loadStudentDictionary('pt-BR')
 
 // QA feedback 2026-12-14, student side: S3 shared confirmation dialog, S4 intensive enrollment copy, S5 blocked subjects, S8 group change notice.
 

@@ -471,7 +471,10 @@ test('the payment card shows per-plantilla progress, a state badge, totals and a
 
 const view = await import('../src/components/student/reenrollment/reenrollment-view.ts')
 const { requestStatusView } = await import('../src/components/student/status.ts')
-const pt = (await import('../src/i18n/student/core.ts')).makeTranslator('pt-BR')
+const core = await import('../src/i18n/student/core.ts')
+// pt-BR is a lazy dictionary in the app; the checks load it up front.
+await core.loadStudentDictionary('pt-BR')
+const pt = core.makeTranslator('pt-BR')
 const esSource = readFileSync(resolve(root, 'src/i18n/student/es.ts'), 'utf8')
 const ptSource = readFileSync(resolve(root, 'src/i18n/student/pt-BR.ts'), 'utf8')
 const plans = {

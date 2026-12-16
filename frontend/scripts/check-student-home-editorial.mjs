@@ -32,6 +32,8 @@ const homeFiles = existsSync(homeDir) ? readdirSync(homeDir).filter((name) => na
 const homeSources = Object.fromEntries(homeFiles.map((name) => [name, read(`src/components/student/home/${name}`)]))
 const page = read('src/pages/student/StudentHomePage.tsx')
 const layout = read('src/pages/student/StudentPortalLayout.tsx')
+// The account menu is its own chunk (the popup loads on first use): the popup and the stand-in button are two files.
+const accountMenu = `${read('src/components/student/AccountMenu.tsx')}\n${read('src/components/student/DeferredAccountMenu.tsx')}`
 const homeCss = existsSync(resolve(root, 'src/styles/student/home.css')) ? read('src/styles/student/home.css') : ''
 const shellCss = existsSync(resolve(root, 'src/styles/student/shell.css')) ? read('src/styles/student/shell.css') : ''
 const tsx = { StudentHomePage: page, StudentPortalLayout: layout, ...homeSources }
@@ -254,12 +256,12 @@ test('the shell has icon nav with heavier type, a tipped theme toggle and a glas
   assert.match(layout, /<InfoTip\b[^>]*>[\s\S]*?<ThemeToggle\b[^>]*variant="brand"/)
   assert.match(layout, /content="Cambiar tema"/)
   assert.match(layout, /font-(?:extra)?bold|font-black/, 'heavier nav type')
-  assert.match(layout, /sp-glass-sheet/, 'glass account menu')
-  assert.match(layout, /document_number/)
-  assert.match(layout, /curriculum_plan/)
-  assert.match(layout, /initials\(me\.data\.full_name\)/, 'avatar initials')
+  assert.match(accountMenu, /sp-glass-sheet/, 'glass account menu')
+  assert.match(accountMenu, /document_number/)
+  assert.match(accountMenu, /curriculum_plan/)
+  assert.match(accountMenu, /initials\(profile\.full_name\)/, 'avatar initials')
   assert.match(layout, /aria-current=\{isActive|NavLink/)
-  assert.ok(layout.includes('Cambiar contraseña') && layout.includes('Salir'))
+  assert.ok(accountMenu.includes('Cambiar contraseña') && accountMenu.includes('Salir'))
   assert.match(layout, /className="student-scope[^"]*\bfont-student\b/)
   assert.match(layout, /<NotchTabBar\b/)
 })

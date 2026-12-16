@@ -1,10 +1,16 @@
 import { Monitor, Moon, Sun, type LucideIcon } from 'lucide-react'
+import { Suspense, cloneElement } from 'react'
 
 import { Button } from '@/components/ui/button'
-import { Menu, MenuPopup, MenuRadioGroup, MenuRadioItem, MenuTrigger } from '@/components/ui/menu'
 import { useTheme } from '@/context/ThemeContext'
+import { useLoadOnIntent } from '@/hooks/use-load-on-intent'
+import { lazyNamed } from '@/lib/lazyNamed'
 import type { ThemePreference } from '@/lib/theme'
 import { cn } from '@/lib/utils'
+
+// The menu popup (floating-ui, base-ui menu) is a separate chunk: the toggle paints as a plain button and swaps in the
+// menu on the first hover, focus or press.
+const ThemeMenu = lazyNamed(() => import('./ThemeMenu'), 'ThemeMenu')
 
 const OPTIONS: { value: ThemePreference; label: string; Icon: LucideIcon }[] = [
   { value: 'light', label: 'Claro', Icon: Sun },
@@ -30,36 +36,35 @@ export function ThemeToggle({ variant = 'default', className, labels = DEFAULT_L
   const options = OPTIONS.map((option) => ({ ...option, label: labels[option.value] }))
   const current = options.find((option) => option.value === preference) ?? options[2]
   const CurrentIcon = current.Icon
+  const { intent, handlers } = useLoadOnIntent()
+
+  const button = (
+    <Button
+      type="button"
+      variant={variant === 'brand' ? 'outline' : 'ghost'}
+      size="icon"
+      aria-label={`${labels.title}: ${current.label}`}
+      title={`${labels.title}: ${current.label}`}
+      className={cn(VARIANT_CLASS[variant], className)}
+    />
+  )
+  const icon = <CurrentIcon aria-hidden="true" />
+  const standIn = cloneElement(button, { ...handlers, 'aria-haspopup': 'menu', 'aria-expanded': false } as object, icon)
+  if (!intent) return standIn
 
   return (
-    <Menu>
-      <MenuTrigger
-        render={
-          <Button
-            type="button"
-            variant={variant === 'brand' ? 'outline' : 'ghost'}
-            size="icon"
-            aria-label={`${labels.title}: ${current.label}`}
-            title={`${labels.title}: ${current.label}`}
-            className={cn(VARIANT_CLASS[variant], className)}
-          />
-        }
-      >
-        <CurrentIcon aria-hidden="true" />
-      </MenuTrigger>
-      <MenuPopup align="end" className="min-w-40">
-        <MenuRadioGroup
-          aria-label={labels.group}
-          value={preference}
-          onValueChange={(next) => setPreference(next as ThemePreference)}
-        >
-          {options.map(({ value, label, Icon }) => (
-            <MenuRadioItem key={value} value={value} aria-label={`${labels.title}: ${label}`}>
-              <span className="flex items-center gap-2"><Icon aria-hidden="true" />{label}</span>
-            </MenuRadioItem>
-          ))}
-        </MenuRadioGroup>
-      </MenuPopup>
-    </Menu>
+    <Suspense fallback={standIn}>
+      <ThemeMenu
+        trigger={button}
+        triggerIcon={icon}
+        options={options}
+        groupLabel={labels.group}
+        titleLabel={labels.title}
+        preference={preference}
+        onChange={setPreference}
+        defaultOpen={intent === 'press' || intent === 'touch'}
+        focusOnMount={intent === 'focus'}
+      />
+    </Suspense>
   )
 }

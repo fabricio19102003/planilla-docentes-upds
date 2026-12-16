@@ -2,7 +2,7 @@
 /* eslint-disable react-hooks/refs -- vendored @coss/chat component, kept as published upstream. */
 
 import { XIcon } from "lucide-react";
-import { motion, usePresence, useReducedMotion } from "motion/react";
+import { m, usePresence, useReducedMotion } from "motion/react";
 import type { ReactElement, ReactNode, RefObject } from "react";
 import { useLayoutEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
@@ -65,7 +65,7 @@ export function ChatReplyPreview({
 
   return (
     <>
-      <motion.button
+      <m.button
         type="button"
         tabIndex={-1}
         aria-label={cancelLabel}
@@ -89,14 +89,14 @@ export function ChatReplyPreview({
             data-slot="chat-reply-focus"
             className="relative mx-4 mt-auto shrink-0"
           >
-            <motion.div
+            <m.div
               aria-hidden="true"
               className="absolute -inset-x-4 -top-20 -bottom-4 bg-linear-to-t from-[calc(100%-4rem)] from-popover to-transparent"
               initial={{ opacity: 0 }}
               animate={{ opacity: isPresent ? 1 : 0 }}
               transition={{ duration: reduceMotion ? 0 : 0.22 }}
             />
-            <motion.div
+            <m.div
               key={origin === null ? "measuring" : "positioned"}
               initial={
                 reduceMotion
@@ -136,7 +136,7 @@ export function ChatReplyPreview({
               )}
             >
               {!own && (
-                <motion.div
+                <m.div
                   className="col-start-1 row-start-2 w-7"
                   initial={{ opacity: target.firstInGroup ? 1 : 0 }}
                   animate={{
@@ -145,9 +145,9 @@ export function ChatReplyPreview({
                   transition={{ duration: reduceMotion ? 0 : 0.18 }}
                 >
                   {avatar}
-                </motion.div>
+                </m.div>
               )}
-              <motion.div
+              <m.div
                 className={cn(
                   "flex h-lh min-w-0 max-w-full items-center gap-2 px-1 font-medium text-muted-foreground text-xs",
                   own ? "justify-self-end" : "col-start-2 row-start-1",
@@ -161,7 +161,7 @@ export function ChatReplyPreview({
                 <span role="status" className="min-w-0 truncate">
                   {isPresent ? replyLabel : author}
                 </span>
-              </motion.div>
+              </m.div>
               <div
                 ref={bubbleRef}
                 style={{ width: target.width }}
@@ -178,7 +178,7 @@ export function ChatReplyPreview({
                 >
                   {children}
                 </ChatMessageBubble>
-                <motion.div
+                <m.div
                   className={cn(
                     "absolute -top-2.5 z-10 flex rounded-full bg-popover",
                     own ? "-start-2.5" : "-end-2.5",
@@ -207,9 +207,9 @@ export function ChatReplyPreview({
                     </TooltipTrigger>
                     <TooltipPopup>{cancelLabel}</TooltipPopup>
                   </Tooltip>
-                </motion.div>
+                </m.div>
               </div>
-            </motion.div>
+            </m.div>
           </div>
         </ScrollArea>
       </div>

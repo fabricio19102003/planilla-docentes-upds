@@ -12,10 +12,11 @@ import {
   optionalDate,
   resolveDiscountMode,
 } from '../src/lib/planillaGenerationGuard.ts'
+import { readPlanillaSource } from './planilla-source.mjs'
 
 const root = resolve(import.meta.dirname, '..')
 const read = (path) => readFileSync(resolve(root, path), 'utf8')
-const theoryPage = read('src/pages/PlanillaPage.tsx')
+const theoryPage = readPlanillaSource(root)
 const practicePage = read('src/pages/PracticaPlanillaContent.tsx')
 const dialog = read('src/components/shared/ConfirmActionDialog.tsx')
 

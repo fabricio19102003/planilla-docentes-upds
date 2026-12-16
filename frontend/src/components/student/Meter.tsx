@@ -1,4 +1,4 @@
-import { motion, useReducedMotion } from 'motion/react'
+import { m, useReducedMotion } from 'motion/react'
 import type { CSSProperties } from 'react'
 
 import { useStudentT } from '@/i18n/student/useStudentLanguage'
@@ -46,7 +46,7 @@ export function Meter({ value, max = 100, label, tone = 'default', segments, val
 
   return (
     <div {...common} className={cn('sp-meter', className)}>
-      <motion.div
+      <m.div
         aria-hidden="true"
         className="sp-meter-fill"
         style={{ width: `${percent}%` }}

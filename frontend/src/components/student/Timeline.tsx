@@ -1,5 +1,5 @@
 import { ChevronDown, type LucideIcon } from 'lucide-react'
-import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
+import { AnimatePresence, m, useReducedMotion } from 'motion/react'
 import { useId, useState, type ReactNode } from 'react'
 
 import { cn } from '@/lib/utils'
@@ -70,7 +70,7 @@ export function TimelineItem({ title, meta, tone = 'default', icon: Icon, childr
       {collapsible ? (
         <AnimatePresence initial={false}>
           {open ? (
-            <motion.div
+            <m.div
               key="body"
               id={bodyId}
               className="sp-tl-body"
@@ -80,7 +80,7 @@ export function TimelineItem({ title, meta, tone = 'default', icon: Icon, childr
               transition={reduceMotion ? { duration: 0 } : { duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
             >
               <div className="sp-tl-body-inner">{children}</div>
-            </motion.div>
+            </m.div>
           ) : null}
         </AnimatePresence>
       ) : null}

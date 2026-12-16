@@ -24,7 +24,7 @@ npm run test:e2e              # Playwright, API simulada (primera vez: npm run t
 | `src/pages/` | Una pantalla por ruta; `pages/student/` es el portal del estudiante |
 | `src/components/ui/` | Primitivas coss UI (Button, Dialog, Sheet, Menu, Table, Select…). No se editan salvo bugs |
 | `src/components/shared/` | Piezas comunes de página: `PageHeader`, `StatCard` (+ `CountUp`), `StatusBadge`, `EmptyState`, `TableCard`, `PersonAvatar`, `TeacherTypeBadge`, `tones.ts` |
-| `src/components/<módulo>/` | Componentes de un módulo (designations, contracts, curriculum, schedule-planner, chat…) |
+| `src/components/<módulo>/` | Componentes de un módulo (designations, contracts, curriculum, schedule-planner, planilla, chat…) |
 | `src/lib/` | Lógica pura y testeable: estado de pantallas, formatos, navegación (`navigation.ts`), colores académicos (`academicTones.ts`) |
 | `src/api/` | `client.ts` (staff), `studentClient.ts` (portal estudiante, sesión separada) y `hooks/` de TanStack Query |
 | `src/context/` | `AuthContext` y `ThemeContext` (modo oscuro) |
@@ -48,7 +48,7 @@ npm run test:e2e              # Playwright, API simulada (primera vez: npm run t
 ## Agregar una pantalla
 
 1. Creá `src/pages/MiPagina.tsx` con `PageHeader` y los estados de carga, error y vacío.
-2. Registrá la ruta en `src/App.tsx` y el ítem en `src/lib/navigation.ts` (grupo, ícono, etiqueta). `test:navigation` valida la navegación.
+2. Registrá la ruta en `src/App.tsx` con `lazyNamed(() => import('./pages/MiPagina'), 'MiPagina')` (cada pantalla es su propio chunk; no la importes de forma estática) y el ítem en `src/lib/navigation.ts` (grupo, ícono, etiqueta). `test:navigation` valida la navegación y `test:bundle-budget` que el portal del estudiante siga bajo 250 kB gzip de JS inicial.
 3. Poné la lógica pura en `src/lib/` con su `scripts/check-<nombre>.mjs` (RED primero), y registrala en `package.json` como `test:<nombre>`.
 4. Si la pantalla es crítica, agregá un spec en `e2e/` con la API simulada.
 

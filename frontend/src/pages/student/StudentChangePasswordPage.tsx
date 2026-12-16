@@ -10,7 +10,7 @@ import { PasswordChecklist } from '@/components/student/access/PasswordChecklist
 import { PasswordStrength } from '@/components/student/access/PasswordStrength'
 import { StudentPasswordField } from '@/components/student/access/StudentPasswordField'
 import { passwordRules } from '@/components/student/access/student-access'
-import { InfoTip } from '@/components/student/InfoTip'
+import { InfoTip } from '@/components/student'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Field, FieldLabel } from '@/components/ui/field'

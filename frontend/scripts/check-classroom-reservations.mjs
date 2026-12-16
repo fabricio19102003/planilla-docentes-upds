@@ -137,7 +137,7 @@ test('timeline positions are percentages of the day window', () => {
 
 test('the app routes the reservation page inside the portal', () => {
   assert.match(app, /path="classroom-reservations"\s+element=\{<ClassroomReservationPage \/>\}/)
-  assert.match(app, /import \{ ClassroomReservationPage \} from '\.\/pages\/ClassroomReservationPage'/)
+  assert.match(app, /const ClassroomReservationPage = lazyNamed\(\(\) => import\('\.\/pages\/ClassroomReservationPage'\), 'ClassroomReservationPage'\)/)
   const portalStart = app.indexOf('path="/portal"')
   assert.ok(app.indexOf('element={<ClassroomReservationPage />}') > portalStart)
 })

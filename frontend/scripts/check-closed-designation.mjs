@@ -4,6 +4,7 @@ import { resolve } from 'node:path'
 import test from 'node:test'
 
 import { NO_CLASSES_NOTE, planillaRowNote, portalRowNote } from '../src/lib/closedDesignation.ts'
+import { readPlanillaSource } from './planilla-source.mjs'
 
 const root = resolve(import.meta.dirname, '..')
 const page = (name) => readFileSync(resolve(root, 'src/pages', name), 'utf8')
@@ -50,7 +51,7 @@ test('history page replaces the amounts with the note on cards and table rows', 
 })
 
 test('theory and practice admin planilla replace the amount cells with the note', () => {
-  const theory = page('PlanillaPage.tsx')
+  const theory = readPlanillaSource(root)
   assert.match(theory, /from '@\/lib\/closedDesignation'/)
   assert.equal(theory.match(/planillaRowNote\((d|row)\) \? \(/g)?.length, 2)
   const practice = page('PracticaPlanillaContent.tsx')

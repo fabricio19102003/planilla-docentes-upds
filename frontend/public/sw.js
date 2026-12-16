@@ -4,8 +4,9 @@
  * Anything that can carry user data (/api, /uploads, /health, /ready, requests with Authorization,
  * non-GET, cross-origin, Range) goes straight to the network and is never read or written here.
  * The build (scripts/stamp-sw.mjs) stamps BUILD_ID with a hash of the whole shell — index.html, offline.html,
- * the manifest, the icons and this file — so any deploy that changes them changes this file and the browser
- * installs the new worker (it waits until the user accepts the update prompt).
+ * the manifest, the icons, this file and the names of the hashed route chunks in /assets — so any deploy that changes
+ * them changes this file and the browser installs the new worker (it waits until the user accepts the update prompt).
+ * Route chunks are cached the first time a page asks for them (cache-first), not up front.
  */
 const BUILD_ID = '__BUILD_ID__'
 const CACHE_PREFIX = 'sipad-'
