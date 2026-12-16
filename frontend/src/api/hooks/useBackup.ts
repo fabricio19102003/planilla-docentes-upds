@@ -8,26 +8,6 @@ export interface BackupEntry {
   created_at: string
 }
 
-export interface CreateBackupResponse {
-  success: boolean
-  filename: string
-  file_size: number
-  created_at: string
-}
-
-export function useCreateBackup() {
-  const qc = useQueryClient()
-  return useMutation({
-    mutationFn: async () => {
-      const res = await api.post<CreateBackupResponse>('/admin/backup')
-      return res.data
-    },
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: ['backups'] })
-    },
-  })
-}
-
 export function useBackups() {
   return useQuery({
     queryKey: ['backups'],
