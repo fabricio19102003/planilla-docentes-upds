@@ -21,10 +21,12 @@ fi
 backup_age_seconds=$(( $(date +%s) - $(stat -c '%Y' "$backup_path") ))
 (( backup_age_seconds <= 86400 )) || die "Pre-migration backup is older than 24 hours; create and externally copy a fresh backup"
 
-info "Applying Alembic migrations as a separate fail-closed gate"
+# The migrate service connects as the owner role (DB_MIGRATOR_USER), the only process allowed to change the schema; the
+# backend and the workers run as the runtime role and could not apply a migration.
+info "Applying Alembic migrations as a separate fail-closed gate (owner role)"
 compose run --rm --no-deps \
   -e PGOPTIONS="-c statement_timeout=0 -c idle_in_transaction_session_timeout=0" \
-  backend alembic upgrade head
+  migrate alembic upgrade head
 
 info "Verifying the database is on the packaged Alembic head"
 current_output="$(compose run --rm --no-deps backend alembic current)"
