@@ -395,3 +395,10 @@ def test_documented_final_check_keys_are_printed_by_check():
     assert "before." in step
     assert documented - {"*_not_owned_by_owner"} <= printed | {"runtime_alembic_version_not_read_only"}
     assert "runtime_alembic_version_not_read_only" in documented
+
+
+def test_rollback_section_reapplies_the_roles_before_redeploying_the_current_release():
+    text = (DEPLOY.parent / "DEPLOYMENT.md").read_text()
+    sentence = text.split("To come back to the current release later", 1)[1].split("\n", 1)[0]
+    assert sentence.index("apply-db-settings") < sentence.index("db-roles-setup.sh apply") < sentence.index(
+        "only then deploy the current release")

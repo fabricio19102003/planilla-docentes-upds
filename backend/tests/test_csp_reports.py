@@ -246,3 +246,18 @@ def test_other_routes_are_unchanged_by_the_sink(sink):
 
     assert response.status_code == 200
     assert response.json()["status"] == "ok"
+
+
+@pytest.mark.parametrize("url,expected", [
+    ("https://h/academic-management", "/academic-management"),
+    ("https://h/admin/teachers/7654321", "/admin/teachers/:id"),
+    ("https://h/students/juanaperezmamani", "/students/:id"),
+    ("https://h/students/JuanaPerez", "/students/:id"),
+    ("https://h/jos%C3%A9", "/:id"),
+    ("https://h/x/juan.perez@upds.edu.bo", "/x/:id"),
+    ("https://h/p?ci=7654321#f", "/p"),
+])
+def test_document_path_masks_identifiers(url, expected):
+    from app.routers.csp_reports import _document_path
+
+    assert _document_path(url) == expected
