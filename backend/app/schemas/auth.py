@@ -41,6 +41,10 @@ class PaginatedUsersResponse(BaseModel):
     summary: UserListSummary = Field(default_factory=UserListSummary)
 
 
+class SharedPasswordPreview(BaseModel):
+    count: int
+
+
 class UserCreate(BaseModel):
     ci: str
     full_name: str

@@ -91,6 +91,17 @@ En la tabla **Lista de Usuarios** (columnas Nombre, CI, Rol, Vinculado a, Estado
 - **Resetear contraseña** (ícono de flecha circular): se abre «Resetear Contraseña», escribí la **Nueva Contraseña \*** y tocá **Guardar**. Al próximo ingreso el usuario verá **«Debés cambiar tu contraseña»** y tendrá que escribir la contraseña temporal actual, una nueva y su confirmación, y tocar **Establecer nueva contraseña**.
 - **Desactivar** (ícono de usuario tachado): pide confirmación («Desactivar usuario»); el usuario no podrá ingresar hasta que lo actives. **Activar** lo reactiva sin confirmación.
 
+#### Claves temporales para docentes que aún no ingresaron
+
+En **Administración → Usuarios**, la tarjeta **Claves temporales de docentes** reemplaza la contraseña compartida por una clave distinta para cada docente que todavía no ingresó:
+
+1. Tocá **Generar claves temporales**. Se abre una confirmación con los **Docentes afectados**: usuarios activos con rol Docente que nunca ingresaron y deben cambiar su contraseña. Si no hay ninguno, la pantalla te avisa y no genera nada.
+2. Tocá **Generar y descargar CSV**. Cada docente recibe una clave temporal distinta, la contraseña compartida deja de funcionar para ellos y se descarga `claves-temporales-docentes.csv` (CI, Nombre, Clave temporal).
+3. **Descargalo ahora: no se puede volver a descargar.** Las claves no se guardan en texto plano, no se registran en logs y el registro de actividad solo guarda la cantidad.
+4. Entregá a cada docente su clave. Entra con su CI y la cambia la primera vez.
+
+No toca a los administradores, a los usuarios desactivados ni a los docentes que ya ingresaron o eligieron su contraseña. Si lo repetís antes de que ingresen, se generan claves nuevas para quienes siguen pendientes y las del CSV anterior dejan de servir.
+
 ### 9. Qué pueden hacer los docentes en su portal
 
 En **Administración → Configuración**, sección «Permisos de Mi Perfil docente», dos interruptores definen qué puede autogestionar un docente: **Editar datos personales y bancarios** y **Subir o eliminar foto propia**. Si están apagados, el docente ve su ficha en modo lectura; los administradores siempre pueden gestionar la foto desde el detalle. Guardá con **Guardar Cambios**.
