@@ -1,0 +1,10 @@
+[Unit]
+Description=Ejecuta el monitor de UPDS cada minuto
+
+[Timer]
+OnCalendar=minutely
+AccuracySec=5s
+Persistent=false
+
+[Install]
+WantedBy=timers.target
