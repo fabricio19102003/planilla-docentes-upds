@@ -1,5 +1,5 @@
 import type { MouseEvent, ReactNode } from 'react'
-import { motion, useMotionValue, useReducedMotion, useSpring } from 'motion/react'
+import { m, useMotionValue, useReducedMotion, useSpring } from 'motion/react'
 
 import { cn } from '@/lib/utils'
 import { GLASS_SPRING, tiltAngles, trackPointer } from './student-helpers'
@@ -41,14 +41,14 @@ export function GlassCard({ className, tilt = true, children }: GlassCardProps) 
 
   return (
     <div className="sp-glass-perspective" style={{ perspective: 1000 }}>
-      <motion.div
+      <m.div
         className={cn('sp-glass-card lg-glass lg-text', className)}
         onMouseMove={onMove}
         onMouseLeave={onLeave}
         style={tilting ? { rotateX, rotateY } : undefined}
       >
         {children}
-      </motion.div>
+      </m.div>
     </div>
   )
 }

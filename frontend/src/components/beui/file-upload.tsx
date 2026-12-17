@@ -20,7 +20,7 @@ import {
   UploadCloud,
   X,
 } from "lucide-react";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import { useCallback, useId, useRef, useState } from "react";
 import { Tooltip } from "@/components/beui/tooltip";
 import { EASE_OUT } from "@/lib/beui/ease";
@@ -284,7 +284,7 @@ function StatusIcon({
 
   return (
     <AnimatePresence mode="wait" initial={false}>
-      <motion.span
+      <m.span
         key={status}
         initial={
           reduce
@@ -316,7 +316,7 @@ function StatusIcon({
           <FileIcon className={iconClassName} />
         )}
         <span className="sr-only">{t(status)}</span>
-      </motion.span>
+      </m.span>
     </AnimatePresence>
   );
 }
@@ -343,7 +343,7 @@ function FileUploadRow({
   const LeadingIcon = getFileIcon(item);
 
   return (
-    <motion.li
+    <m.li
       layout={!reduce}
       initial={
         reduce ? { opacity: 0 } : { opacity: 0, transform: "translateY(8px)" }
@@ -435,7 +435,7 @@ function FileUploadRow({
                 classNames?.progress,
               )}
             >
-              <motion.div
+              <m.div
                 className={cn(
                   "h-full rounded-full",
                   status === "success"
@@ -456,7 +456,7 @@ function FileUploadRow({
           ) : null}
         </div>
       </div>
-    </motion.li>
+    </m.li>
   );
 }
 
@@ -612,7 +612,7 @@ export function FileUpload({
           classNames?.dropzone,
         )}
       >
-        <motion.span
+        <m.span
           aria-hidden="true"
           className={cn(
             "grid shrink-0 place-items-center bg-muted text-foreground",
@@ -632,7 +632,7 @@ export function FileUpload({
           transition={FAST_TRANSITION}
         >
           <UploadCloud className={centered ? "h-7 w-7" : "h-6 w-6"} />
-        </motion.span>
+        </m.span>
 
         <span className={cn("min-w-0", centered ? "max-w-xs" : "flex-1")}>
           <span

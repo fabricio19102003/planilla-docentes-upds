@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+
+import { readPlanillaSource } from './planilla-source.mjs'
 
 const hook = readFileSync(new URL('../src/api/hooks/useBillingPublication.ts', import.meta.url), 'utf8')
-const page = readFileSync(new URL('../src/pages/PlanillaPage.tsx', import.meta.url), 'utf8')
+const page = readPlanillaSource(fileURLToPath(new URL('..', import.meta.url)))
 
 assert.match(hook, /\/billing\/notifications\/readiness/)
 assert.match(hook, /\/billing\/notifications\/preview/)

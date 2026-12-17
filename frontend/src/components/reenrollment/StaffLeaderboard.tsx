@@ -1,5 +1,5 @@
 import { Crown, Medal, Trophy } from 'lucide-react'
-import { motion, useReducedMotion } from 'motion/react'
+import { m, useReducedMotion } from 'motion/react'
 import { useState } from 'react'
 
 import { useReenrollmentLeaderboard } from '@/api/hooks/useReenrollmentLeaderboard'
@@ -55,7 +55,7 @@ function Podium({ podium, currentUserId, spring }: { podium: (LeaderboardRow | n
       {slots.map(({ row, className, pedestal }) => {
         const mine = isCurrentUser(row, currentUserId)
         return (
-          <motion.li key={rowKey(row)} layout transition={spring} data-current={mine ? '' : undefined}
+          <m.li key={rowKey(row)} layout transition={spring} data-current={mine ? '' : undefined}
             className={cn('flex w-1/3 max-w-36 min-w-0 flex-col items-center gap-1 text-center', className)}>
             <MedalIcon rank={row.rank} />
             <PersonAvatar name={row.full_name} colorKey={row.user_id ?? row.full_name} size="lg" className={cn(mine && 'ring-2 ring-primary ring-offset-2 ring-offset-card')} />
@@ -65,7 +65,7 @@ function Podium({ podium, currentUserId, spring }: { podium: (LeaderboardRow | n
             <div className={cn('mt-1 flex w-full items-start justify-center rounded-t-lg pt-1.5 text-base font-semibold tabular-nums', TONE_CHIP[MEDAL_TONE[row.rank] ?? 'neutral'], pedestal)}>
               <span className="sr-only">{rankLabel(row.rank)} lugar, </span>{row.total}
             </div>
-          </motion.li>
+          </m.li>
         )
       })}
     </ol>
@@ -78,7 +78,7 @@ function RankedList({ rows, currentUserId, spring, reduceMotion }: { rows: Leade
       {rows.map((row) => {
         const mine = isCurrentUser(row, currentUserId)
         return (
-          <motion.li key={rowKey(row)} layout transition={spring} data-current={mine ? '' : undefined}
+          <m.li key={rowKey(row)} layout transition={spring} data-current={mine ? '' : undefined}
             initial={reduceMotion ? false : { opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }}
             className={cn('flex items-center gap-3 rounded-lg px-2.5 py-2', mine ? 'bg-primary/8 ring-1 ring-primary/30' : 'hover:bg-muted/50')}>
             <span className="w-7 shrink-0 text-sm font-semibold tabular-nums text-muted-foreground">{rankLabel(row.rank)}</span>
@@ -91,7 +91,7 @@ function RankedList({ rows, currentUserId, spring, reduceMotion }: { rows: Leade
               <p className="text-xs text-muted-foreground">{tallyLabel(row)}</p>
             </div>
             <span className="shrink-0 text-lg font-semibold tabular-nums text-foreground" aria-label={`${row.total} en total`}>{row.total}</span>
-          </motion.li>
+          </m.li>
         )
       })}
     </ol>

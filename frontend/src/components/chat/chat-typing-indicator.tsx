@@ -2,7 +2,7 @@
 
 import {
   AnimatePresence,
-  motion,
+  m,
   usePresence,
   useReducedMotion,
 } from "motion/react";
@@ -47,7 +47,7 @@ function ChatTypingIndicatorContent({
   const reduceMotion = useReducedMotion();
   const [isPresent, safeToRemove] = usePresence();
   return (
-    <motion.div
+    <m.div
       className="overflow-hidden"
       initial={{ height: 0, opacity: 0 }}
       animate={
@@ -67,7 +67,7 @@ function ChatTypingIndicatorContent({
         className={cn("flex items-center gap-2.5", className)}
         {...props}
       >
-        <motion.div
+        <m.div
           aria-hidden="true"
           className="flex origin-bottom-left items-center gap-1 rounded-2xl rounded-es-md bg-muted/72 px-3 py-3.5 rtl:origin-bottom-right"
           initial={{ transform: reduceMotion ? "scale(1)" : "scale(0.92)" }}
@@ -80,7 +80,7 @@ function ChatTypingIndicatorContent({
           }}
         >
           {[0, 1, 2].map((dot) => (
-            <motion.span
+            <m.span
               key={dot}
               className="block size-1.5 rounded-full bg-muted-foreground"
               initial={{
@@ -113,9 +113,9 @@ function ChatTypingIndicatorContent({
               }
             />
           ))}
-        </motion.div>
+        </m.div>
         <span className="min-w-0 text-muted-foreground text-xs">{label}</span>
       </div>
-    </motion.div>
+    </m.div>
   );
 }

@@ -1,4 +1,4 @@
-import { motion, useReducedMotion } from 'motion/react'
+import { m, useReducedMotion } from 'motion/react'
 import type { ReactNode } from 'react'
 
 import { cn } from '@/lib/utils'
@@ -34,7 +34,7 @@ export function ProgressRing({ value, size = 120, stroke = 9, label, children, c
     >
       <svg viewBox={`0 0 ${size} ${size}`} aria-hidden="true" focusable="false">
         <circle className="sp-ring-track" cx={center} cy={center} r={(size - stroke) / 2} strokeWidth={stroke} />
-        <motion.circle
+        <m.circle
           className="sp-ring-value"
           cx={center}
           cy={center}

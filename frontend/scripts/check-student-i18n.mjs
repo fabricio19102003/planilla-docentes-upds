@@ -8,6 +8,8 @@ import {
   HTML_LANG,
   STUDENT_LANG_KEY,
   interpolate,
+  isDictionaryLoaded,
+  loadStudentDictionary,
   makeTranslator,
   plural,
   readStudentLang,
@@ -19,6 +21,9 @@ import { ptBR } from '../src/i18n/student/pt-BR.ts'
 
 const root = new URL('..', import.meta.url).pathname
 const read = (path) => readFileSync(join(root, path), 'utf8')
+
+// pt-BR is a lazy dictionary in the app (its own chunk); the checks below that read it load it up front.
+await loadStudentDictionary('pt-BR')
 
 test('every Spanish key exists in Portuguese and the other way round', () => {
   const spanish = Object.keys(es)
@@ -227,4 +232,25 @@ test('the selected language reads dark ink on the white pill in both themes (WCA
 test('the login error is strong text on the alert, not muted grey on pink (WCAG AA)', () => {
   const login = read('src/pages/student/StudentLoginPage.tsx')
   assert.match(login, /<AlertDescription className="[^"]*\btext-\(--sp-bad\)[^"]*"/)
+})
+
+test('pt-BR is not bundled with the entry: core loads its dictionary on demand and falls back to Spanish until then', async () => {
+  assert.doesNotMatch(read('src/i18n/student/core.ts'), /^import[^\n]*pt-BR/m, 'core imports pt-BR only dynamically')
+  assert.match(read('src/i18n/student/core.ts'), /import\('\.\/pt-BR\.ts'\)/)
+  const fresh = await import('../src/i18n/student/core.ts?lazy-dictionary')
+  assert.equal(fresh.isDictionaryLoaded('es'), true, 'Spanish ships with the entry')
+  assert.equal(fresh.isDictionaryLoaded('pt-BR'), false)
+  assert.equal(fresh.translate('pt-BR', 'lang.label'), es['lang.label'], 'Spanish while the dictionary is not in')
+  await fresh.loadStudentDictionary('pt-BR')
+  await fresh.loadStudentDictionary('pt-BR')
+  assert.equal(fresh.isDictionaryLoaded('pt-BR'), true)
+  assert.equal(fresh.translate('pt-BR', 'lang.label'), ptBR['lang.label'])
+  assert.equal(fresh.translate('es', 'lang.label'), es['lang.label'])
+})
+
+test('the language provider waits for the dictionary: a stored pt-BR shows the loading visual, a switch keeps the screen until it is in', () => {
+  const provider = read('src/i18n/student/StudentLanguageProvider.tsx')
+  assert.match(provider, /isDictionaryLoaded\(lang\)/)
+  assert.match(provider, /if \(!ready\) return <RouteFallback \/>/)
+  assert.match(provider, /void loadStudentDictionary\(next\)\.then\(\(\) => \{\s*setLangState\(next\)/)
 })

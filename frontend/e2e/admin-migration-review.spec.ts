@@ -220,8 +220,9 @@ test('approving with an explicit expiry sends the date, advances to the next doc
   await shot(page, 'approve', true)
   await approve.click()
 
+  // The request reaches the mock a moment after the click: poll instead of reading the log at once.
+  await expect.poll(() => calls.find((call) => call.path.endsWith('/submissions/102/approve'))?.method).toBe('POST')
   const sent = calls.find((call) => call.path.endsWith('/submissions/102/approve'))
-  expect(sent?.method).toBe('POST')
   expect(typeof sent?.body?.expires_on).toBe('string')
   expect(String(sent?.body?.expires_on)).toMatch(/^\d{4}-\d{2}-\d{2}$/)
   expect(String(sent?.body?.expires_on) > day(170) && String(sent?.body?.expires_on) < day(190)).toBe(true)
@@ -284,7 +285,7 @@ test('rejecting uses an editable template and needs at least 5 characters', asyn
   await shot(page, 'reject', true)
   await reject.click()
 
-  expect(calls.find((call) => call.path.endsWith('/submissions/102/reject'))?.body).toEqual({ reason: 'Imagen borrosa: vuelve a subir la con buena luz.'.replace('subir la', 'subirla') })
+  await expect.poll(() => calls.find((call) => call.path.endsWith('/submissions/102/reject'))?.body).toEqual({ reason: 'Imagen borrosa: vuelve a subir la con buena luz.'.replace('subir la', 'subirla') })
   await expect(page.getByText('Joao Pedro Almeida Lima rechazado')).toBeVisible()
   await expect(page.getByText(/El estudiante verá el motivo y podrá volver a subir\. Siguiente: Valeria Quispe Mamani\./)).toBeVisible()
   await expect(counter(page, /Rechazados/)).toContainText('2')

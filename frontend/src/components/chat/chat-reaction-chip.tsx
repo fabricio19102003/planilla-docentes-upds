@@ -1,7 +1,7 @@
 "use client";
 /* eslint-disable react-hooks/set-state-in-effect -- vendored @coss/chat component, kept as published upstream. */
 
-import { motion, useReducedMotion } from "motion/react";
+import { m, useReducedMotion } from "motion/react";
 import type { ComponentProps, ReactElement, ReactNode } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
@@ -87,7 +87,7 @@ export function ChatReactionChip({
         onClick();
       }}
     >
-      <motion.span
+      <m.span
         className="inline-flex"
         initial={false}
         animate={
@@ -109,7 +109,7 @@ export function ChatReactionChip({
         }}
       >
         {emoji}
-      </motion.span>
+      </m.span>
       <span className="tabular-nums">{count}</span>
     </Toggle>
   );
@@ -211,7 +211,7 @@ export function ChatReactionChip({
   );
 
   return (
-    <motion.span
+    <m.span
       className={cn(
         "inline-flex origin-top",
         animateEntrance && !reduceMotion && "will-change-transform",
@@ -232,6 +232,6 @@ export function ChatReactionChip({
       }
     >
       {content}
-    </motion.span>
+    </m.span>
   );
 }

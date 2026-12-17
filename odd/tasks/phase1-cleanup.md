@@ -9,9 +9,9 @@ Branch feat/phase1-cleanup from master c9d491b (production). Audit: /home/pedro/
 - S5 · No regression: backend full suite, frontend checks and Playwright stay green; production deploy needs no migration unless stated.
 
 ## Tasks
-- [ ] T1 [S1] Shared password action (backend + UI + tests). Route: worker. Commit: —
-- [ ] T2 [S4 backend] Split planilla generators with golden tests. Route: worker (parallel with T1). Commit: —
-- [ ] T3 [S2, S3, S4 frontend] Code splitting, dependency upgrades, PlanillaPage split. Route: worker (after T1, shares frontend). Commit: —
+- [x] T1 [S1] Shared password action (backend + UI + tests). Route: worker. Commit: —
+- [x] T2 [S4 backend] Split planilla generators with golden tests. Route: worker (parallel with T1). Commit: —
+- [x] T3 [S2, S3, S4 frontend] Code splitting, dependency upgrades, PlanillaPage split. Route: worker (after T1, shares frontend). Commit: —
 - [ ] T4 [all] Verify. Route: verify.
 - [ ] T5 PRs/merge/deploy (user decision).
 
@@ -19,3 +19,4 @@ Branch feat/phase1-cleanup from master c9d491b (production). Audit: /home/pedro/
 - L1 (user, verbatim): "ok haremos lo de los docentes + carga de cada portal cuando hace falta + dependencias del frontend + el codigo espagueti"
 - L2 (user answers): 32 docentes "Nueva temporal y CSV (Recomendado)"; espagueti "Los archivos más grandes (Recomendado)" — Planilla en UPDS Cobija y las dos pantallas gigantes de Exámenes, partidos por partes sin cambiar comportamiento.
 - L3 (audit): 32 active teachers never logged in with the shared default password; bundle single chunk 2.9 MB (815 KB gzip), 0 lazy routes; npm audit 28 (2 critical, 15 high); planilla_generator.py 2,533 lines.
+- L4 (worker T3): S2 route-level lazy pages, LazyMotion, deferred popups, lazy pt-BR dictionary: student /estudiante 801 → 227.5 KB gzip render-critical (253 KB incl. post-paint motion chunk), login 230 KB, staff login 180 KB; budget check test:bundle-budget in CI loop; sw.js stamp hashes chunk names. S3 npm audit --omit=dev 28 → 0 (axios 1.22, react-router-dom 7.18.8, vite 8.4.4, tailwind 4.3.5; CLIs to devDependencies). S4 PlanillaPage 1847 → 414 lines + 20 components, 18 interaction states byte-identical. All test:*, tsc, lint, build; Playwright 421 passed, 0 failed. Check-script edits listed in the worker report (same assertions; one stricter).

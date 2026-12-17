@@ -6,7 +6,7 @@
  * one shared-layout element that follows the active row. Base UI owns the active state here.
  */
 
-import { motion } from "motion/react";
+import { m } from "motion/react";
 import * as React from "react";
 import { useReducedMotion } from "@/hooks/use-reduced-motion";
 import { cn } from "@/lib/utils";
@@ -45,7 +45,7 @@ export function SelectHighlight({
   const reduce = useReducedMotion();
   if (!context) return null;
   return (
-    <motion.span
+    <m.span
       aria-hidden="true"
       className={cn(
         "pointer-events-none absolute inset-0 -z-10 rounded-[inherit] bg-foreground/[0.07]",

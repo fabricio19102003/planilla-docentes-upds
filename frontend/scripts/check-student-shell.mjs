@@ -10,6 +10,8 @@ import { expandMessages } from './check-student-i18n-source.mjs'
 const root = resolve(import.meta.dirname, '..')
 const read = (path) => expandMessages(readFileSync(resolve(root, path), 'utf8'))
 const layout = read('src/pages/student/StudentPortalLayout.tsx')
+// The account menu is its own chunk (the popup loads on first use): the popup and the stand-in button are two files.
+const accountMenu = `${read('src/components/student/AccountMenu.tsx')}\n${read('src/components/student/DeferredAccountMenu.tsx')}`
 const notFound = read('src/pages/student/StudentNotFoundPage.tsx')
 const app = read('src/App.tsx')
 const css = read('src/index.css')
@@ -28,7 +30,8 @@ test('the layout keeps the session guards, the brand toggle and the page-enter o
   assert.match(layout, /me\.data\?\.must_change_password[\s\S]*?<Navigate to="\/estudiante\/cambiar-clave" replace \/>/)
   assert.match(layout, /<ThemeToggle\b[^>]*variant="brand"/)
   assert.match(layout, /<main\b[^>]*key=\{pathname\}[^>]*page-enter/)
-  assert.match(layout, /me\.data\.full_name/, 'the student name stays in the band')
+  assert.match(layout, /<DeferredAccountMenu\b[^>]*profile=\{me\.data\}/, 'the student profile feeds the account menu')
+  assert.match(accountMenu, /\{profile\.full_name\}/, 'the student name stays in the band')
 })
 
 test('six destinations feed both the top nav and the mobile bar, with their icons and short labels', () => {
@@ -50,7 +53,7 @@ test('the desktop top nav marks the active link and slides an underline between 
   assert.match(layout, /layoutId=/)
   assert.match(layout, /useReducedMotion/)
   assert.match(layout, /duration: 0/, 'reduced motion lands on the same underline without sliding')
-  assert.match(layout, /hidden md:/, 'the top nav is desktop only')
+  assert.match(layout, /<nav\b[^>]*className="[^"]*\bhidden\b[^"]*\bmd:flex\b/, 'the top nav is desktop only')
   assert.match(layout, /focus-visible:/, 'visible focus on the links')
   assert.match(layout, /active:scale-95/, 'press feedback')
 })
@@ -63,17 +66,17 @@ test('the mobile bar is the R1 NotchTabBar, reserves space and never hides conte
 })
 
 test('the account menu holds Cambiar contraseña and Salir, reachable in two taps', () => {
-  assert.match(layout, /<Menu>[\s\S]*<MenuTrigger[\s\S]*aria-label=\{[^}]*Cuenta/)
-  assert.match(layout, /<MenuPopup[\s\S]*Cambiar contraseña[\s\S]*Salir[\s\S]*<\/MenuPopup>/)
+  assert.match(accountMenu, /<Menu\b[^>]*>[\s\S]*<MenuTrigger[\s\S]*aria-label=\{[^}]*Cuenta/)
+  assert.match(accountMenu, /<MenuPopup[\s\S]*Cambiar contraseña[\s\S]*Salir[\s\S]*<\/MenuPopup>/)
   assert.match(layout, /navigate\('\/estudiante\/cambiar-clave'\)/)
   assert.match(layout, /logout\(\)[\s\S]*navigate\('\/estudiante\/login', \{ replace: true \}\)/)
   assert.doesNotMatch(layout, /to: '\/estudiante\/cambiar-clave'/, 'the password link left the nav')
-  assert.match(layout, /min-h-11/, 'menu items reach 44px')
+  assert.match(accountMenu, /min-h-11/, 'menu items reach 44px')
 })
 
 // The splat is absolute like its siblings: a bare path="*" would be parsed as a staff page by check-navigation.
 test('the 404 route lives under the /estudiante layout and renders the Spanish clinic 404 contained', () => {
-  assert.match(app, /import \{ StudentNotFoundPage \} from '\.\/pages\/student\/StudentNotFoundPage'/)
+  assert.match(app, /const StudentNotFoundPage = lazyNamed\(\(\) => import\('\.\/pages\/student\/StudentNotFoundPage'\), 'StudentNotFoundPage'\)/)
   assert.match(app, /<Route path="\/estudiante" element=\{<StudentPortalLayout \/>\}>[\s\S]*<Route path="\/estudiante\/\*" element=\{<StudentNotFoundPage \/>\} \/>[\s\S]*?<\/Route>/)
   assert.match(notFound, /<ClinicNotFound\b[^>]*\bcontained\b/, 'fixed would cover the band and the bottom bar')
   assert.match(notFound, /relative/, 'the contained 404 needs a positioned parent')

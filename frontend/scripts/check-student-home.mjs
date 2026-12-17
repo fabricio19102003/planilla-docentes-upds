@@ -205,7 +205,10 @@ test('Inicio keeps colors in tokens: no hex, gradients or palette classes in the
 
 import { averageFigure, formatDecimal, homeHero, showTodaySheet } from '../src/lib/studentHomeState.ts'
 import { careerSemesters } from '../src/components/student/home/home-state.ts'
-import { makeTranslator } from '../src/i18n/student/core.ts'
+import { loadStudentDictionary, makeTranslator } from '../src/i18n/student/core.ts'
+
+// pt-BR is a lazy dictionary in the app; the checks load it up front.
+await loadStudentDictionary('pt-BR')
 
 const OPEN = { is_open: true, term_code: 'II/2026', ends_on: '2026-12-20' }
 const CLOSED = { is_open: false, term_code: 'II/2026', ends_on: '2026-12-20' }

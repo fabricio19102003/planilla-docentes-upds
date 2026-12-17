@@ -1,6 +1,6 @@
 "use client";
 
-import { motion, useReducedMotion } from "motion/react";
+import { m, useReducedMotion } from "motion/react";
 import type { ReactElement } from "react";
 import { cn } from "@/lib/utils";
 import { ChatBubble, type ChatBubbleProps } from "./chat-bubble";
@@ -40,7 +40,7 @@ export function ChatMessageBubble({
       data-slot="chat-message-bubble"
       className={cn(highlighted ? "origin-center" : entranceOrigin, className)}
       render={
-        <motion.div
+        <m.div
           initial={
             animateEntrance && !reduceMotion
               ? { transform: "scale(0.92)" }
@@ -72,7 +72,7 @@ export function ChatMessageBubble({
     >
       {children}
       {highlighted && (
-        <motion.div
+        <m.div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 rounded-[inherit] ring-2 ring-foreground/25 ring-offset-2 ring-offset-background"
           initial={{ opacity: 0 }}

@@ -125,7 +125,7 @@ test.describe('Docente', () => {
 
     await page.getByRole('link', { name: /Planilla de octubre publicada/ }).click()
     await expect(page).toHaveURL('/portal/planilla')
-    expect(log.pushCalls.map((entry) => entry.call)).toContain('POST /api/portal/notifications/1/read')
+    await expect.poll(() => log.pushCalls.map((entry) => entry.call)).toContain('POST /api/portal/notifications/1/read')
   })
 
   test('an unread item without a link is marked read in place and «Marcar todo como leído» marks every item', async ({ page }) => {
@@ -304,7 +304,7 @@ test.describe('Estudiante', () => {
 
     await page.getByRole('link', { name: /Documento migratorio aprobado/ }).click()
     await expect(page).toHaveURL('/estudiante')
-    expect(mock.calls.map((entry) => entry.call)).toContain('POST /api/student-portal/notifications/12/read')
+    await expect.poll(() => mock.calls.map((entry) => entry.call)).toContain('POST /api/student-portal/notifications/12/read')
     await expect(page.getByRole('link', { name: 'Notificaciones, 3 sin leer' })).toBeVisible()
   })
 

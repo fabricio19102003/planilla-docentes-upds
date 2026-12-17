@@ -1,16 +1,17 @@
-import { CalendarDays, ChevronDown, ClipboardCheck, ClipboardPen, GraduationCap, House, IdCard, KeyRound, LogOut, NotebookPen, Sun, type LucideIcon } from 'lucide-react'
-import { motion, useReducedMotion } from 'motion/react'
+import { CalendarDays, ClipboardPen, GraduationCap, House, NotebookPen, Sun, type LucideIcon } from 'lucide-react'
+import { m, useReducedMotion } from 'motion/react'
+import { Suspense } from 'react'
 import { NavLink, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom'
 
 import { useStudentLogout, useStudentMe } from '@/api/hooks/useStudentPortal'
 import { STUDENT_TOKEN_KEY } from '@/api/studentClient'
 import { Logo } from '@/components/layout/Logo'
+import { RouteFallback } from '@/components/layout/RouteFallback'
 import { ThemeToggle } from '@/components/layout/ThemeToggle'
 import { InfoTip, NotchTabBar } from '@/components/student'
+import { DeferredAccountMenu } from '@/components/student/DeferredAccountMenu'
 import { LanguageSwitch } from '@/components/student/LanguageSwitch'
 import { StudentNotificationBell } from '@/components/student/StudentNotificationBell'
-import { Button } from '@/components/ui/button'
-import { Menu, MenuGroup, MenuGroupLabel, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from '@/components/ui/menu'
 import { useStudentT } from '@/i18n/student/useStudentLanguage'
 import type { MessageKey } from '@/i18n/student/core'
 import { cn } from '@/lib/utils'
@@ -34,9 +35,6 @@ const DESTINATIONS: Destination[] = [
   { to: '/estudiante/intensivos', label: 'nav.courses', short: 'nav.courses.short', icon: Sun, end: false },
   { to: '/estudiante/examenes', label: 'nav.exams', short: 'nav.exams', icon: NotebookPen, end: false },
 ]
-
-const initials = (name: string) =>
-  name.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]!.toUpperCase()).join('')
 
 export function StudentPortalLayout() {
   const navigate = useNavigate()
@@ -69,48 +67,11 @@ export function StudentPortalLayout() {
             </InfoTip>
             <LanguageSwitch />
             <StudentNotificationBell />
-            <Menu>
-              <MenuTrigger
-                render={
-                  <Button
-                    type="button"
-                    variant="outline"
-                    aria-label={me.data ? t('shell.accountOf', { name: me.data.full_name }) : t('shell.account')}
-                    className="sps-account h-11 gap-2 border-brand-foreground/30 bg-brand-foreground/10 px-1.5 text-brand-foreground hover:bg-brand-foreground/20 hover:text-brand-foreground active:scale-95 motion-reduce:active:scale-100 sm:h-10 md:pr-3"
-                  />
-                }
-              >
-                <span aria-hidden="true" className="sps-avatar">
-                  {me.data ? initials(me.data.full_name) : <GraduationCap />}
-                </span>
-                {me.data && <span className="hidden max-w-48 truncate text-sm font-extrabold md:inline">{me.data.full_name}</span>}
-                <ChevronDown aria-hidden="true" className="sps-chevron hidden md:block" />
-              </MenuTrigger>
-              <MenuPopup align="end" sideOffset={10} className="sp-glass-sheet sps-menu">
-                <MenuGroup>
-                  {me.data && (
-                    <MenuGroupLabel className="sps-menu-head">
-                      <span aria-hidden="true" className="sps-avatar sps-avatar--lg">{initials(me.data.full_name)}</span>
-                      <span className="sps-menu-who">
-                        <b className="truncate">{me.data.full_name}</b>
-                        {me.data.document_number && <span><IdCard aria-hidden="true" />{t('shell.doc', { number: me.data.document_number })}</span>}
-                        {me.data.curriculum_plan && <span><ClipboardCheck aria-hidden="true" />{t('shell.plan', { plan: me.data.curriculum_plan })}</span>}
-                      </span>
-                    </MenuGroupLabel>
-                  )}
-                  <MenuItem className="sps-menu-item min-h-11 sm:min-h-11" onClick={() => navigate('/estudiante/cambiar-clave')}>
-                    <KeyRound aria-hidden="true" />{t('shell.changePassword')}
-                  </MenuItem>
-                  <MenuSeparator />
-                  <MenuItem
-                    className="sps-menu-item sps-menu-item--danger min-h-11 sm:min-h-11"
-                    onClick={() => { logout(); navigate('/estudiante/login', { replace: true }) }}
-                  >
-                    <LogOut aria-hidden="true" />{t('shell.logout')}
-                  </MenuItem>
-                </MenuGroup>
-              </MenuPopup>
-            </Menu>
+            <DeferredAccountMenu
+              profile={me.data}
+              onChangePassword={() => navigate('/estudiante/cambiar-clave')}
+              onLogout={() => { logout(); navigate('/estudiante/login', { replace: true }) }}
+            />
           </div>
         </div>
         <nav aria-label={t('nav.main')} className="mx-auto hidden max-w-5xl gap-1 px-4 md:flex">
@@ -134,7 +95,7 @@ export function StudentPortalLayout() {
                   <span className="lg:hidden">{t(short)}</span>
                   <span className="hidden lg:inline">{t(label)}</span>
                   {isActive && (
-                    <motion.span
+                    <m.span
                       layoutId="student-nav-underline"
                       aria-hidden="true"
                       transition={slide}
@@ -151,7 +112,9 @@ export function StudentPortalLayout() {
         key={pathname}
         className="page-enter mx-auto max-w-5xl space-y-5 px-4 pt-6 pb-[calc(7.5rem+env(safe-area-inset-bottom))] md:pb-10"
       >
-        <Outlet />
+        <Suspense fallback={<RouteFallback />}>
+          <Outlet />
+        </Suspense>
       </main>
       <NotchTabBar items={barItems} label={t('nav.label')} className="md:hidden" />
     </div>

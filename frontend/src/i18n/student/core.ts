@@ -1,7 +1,6 @@
 // Pure core of the student portal i18n: lookups, interpolation and the persisted language.
 // No React and no alias imports, so node scripts can import it directly.
 import { es } from './es.ts'
-import { ptBR } from './pt-BR.ts'
 
 export type StudentLang = 'es' | 'pt-BR'
 export type MessageKey = keyof typeof es
@@ -15,7 +14,28 @@ export const STUDENT_LANG_KEY = 'sipad.student.lang'
 /** Value of `document.documentElement.lang` for each language. */
 export const HTML_LANG: Record<StudentLang, string> = { es: 'es', 'pt-BR': 'pt-BR' }
 
-const DICTIONARIES: Record<StudentLang, Record<MessageKey, string>> = { es, 'pt-BR': ptBR }
+type Dictionary = Record<MessageKey, string>
+
+// Spanish is the source and the fallback, so it ships with the entry; the other dictionaries are separate chunks that
+// load before their language is shown (see loadStudentDictionary).
+const DICTIONARIES: Partial<Record<StudentLang, Dictionary>> = { es }
+const LOADERS: Partial<Record<StudentLang, () => Promise<Dictionary>>> = {
+  'pt-BR': () => import('./pt-BR.ts').then((module) => module.ptBR),
+}
+
+export function isDictionaryLoaded(lang: StudentLang): boolean {
+  return lang in DICTIONARIES
+}
+
+/** Loads the dictionary of `lang` once. A failed load leaves the language on the Spanish fallback instead of throwing. */
+export async function loadStudentDictionary(lang: StudentLang): Promise<void> {
+  if (isDictionaryLoaded(lang)) return
+  try {
+    DICTIONARIES[lang] = await LOADERS[lang]!()
+  } catch {
+    DICTIONARIES[lang] = {} as Dictionary
+  }
+}
 
 export function isStudentLang(value: unknown): value is StudentLang {
   return value === 'es' || value === 'pt-BR'
@@ -28,7 +48,7 @@ export function interpolate(template: string, params?: MessageParams): string {
 }
 
 export function translate(lang: StudentLang, key: MessageKey, params?: MessageParams): string {
-  return interpolate(DICTIONARIES[lang][key] ?? es[key], params)
+  return interpolate(DICTIONARIES[lang]?.[key] ?? es[key], params)
 }
 
 export function makeTranslator(lang: StudentLang): Translate {

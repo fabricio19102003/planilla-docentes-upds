@@ -3,11 +3,13 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import test from 'node:test'
 
+import { readPlanillaSource } from './planilla-source.mjs'
+
 const root = resolve(import.meta.dirname, '..')
 const read = (path) => readFileSync(resolve(root, path), 'utf8')
 
 const PAGES = {
-  PlanillaPage: read('src/pages/PlanillaPage.tsx'),
+  PlanillaPage: readPlanillaSource(root),
   PracticaPlanillaContent: read('src/pages/PracticaPlanillaContent.tsx'),
   ReportsPage: read('src/pages/ReportsPage.tsx'),
 }
