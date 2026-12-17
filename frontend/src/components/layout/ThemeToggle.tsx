@@ -1,16 +1,21 @@
 import { Monitor, Moon, Sun, type LucideIcon } from 'lucide-react'
-import { Suspense, cloneElement } from 'react'
+import { cloneElement, useEffect, useState, type KeyboardEvent, type PointerEvent } from 'react'
 
 import { Button } from '@/components/ui/button'
 import { useTheme } from '@/context/ThemeContext'
 import { useLoadOnIntent } from '@/hooks/use-load-on-intent'
-import { lazyNamed } from '@/lib/lazyNamed'
 import type { ThemePreference } from '@/lib/theme'
 import { cn } from '@/lib/utils'
+import type { ThemeMenu as ThemeMenuComponent } from './ThemeMenu'
 
-// The menu popup (floating-ui, base-ui menu) is a separate chunk: the toggle paints as a plain button and swaps in the
-// menu on the first hover, focus or press.
-const ThemeMenu = lazyNamed(() => import('./ThemeMenu'), 'ThemeMenu')
+// The menu popup (floating-ui, base-ui menu) is a separate chunk: the toggle paints as a plain button, the chunk starts
+// loading on the first hover, focus or press, and the menu replaces the button once it is there. The button stays in
+// the page meanwhile (no Suspense fallback remount), so the focus stays on it and a press made before the chunk
+// arrives is remembered and opens the menu as soon as it mounts.
+const loadThemeMenu = () => import('./ThemeMenu')
+
+/** Keys that open the menu from its trigger. */
+const OPEN_KEYS = ['Enter', ' ', 'ArrowDown']
 
 const OPTIONS: { value: ThemePreference; label: string; Icon: LucideIcon }[] = [
   { value: 'light', label: 'Claro', Icon: Sun },
@@ -37,6 +42,20 @@ export function ThemeToggle({ variant = 'default', className, labels = DEFAULT_L
   const current = options.find((option) => option.value === preference) ?? options[2]
   const CurrentIcon = current.Icon
   const { intent, handlers } = useLoadOnIntent()
+  const [menu, setMenu] = useState<{ Component: typeof ThemeMenuComponent } | null>(null)
+  const [openRequested, setOpenRequested] = useState(false)
+  const [focused, setFocused] = useState(false)
+
+  useEffect(() => {
+    if (!intent && !openRequested) return
+    let current = true
+    loadThemeMenu().then(
+      ({ ThemeMenu: Component }) => { if (current) setMenu({ Component }) },
+      // The chunk did not arrive: the next press asks again.
+      () => { if (current) setOpenRequested(false) },
+    )
+    return () => { current = false }
+  }, [intent, openRequested])
 
   const button = (
     <Button
@@ -49,22 +68,39 @@ export function ThemeToggle({ variant = 'default', className, labels = DEFAULT_L
     />
   )
   const icon = <CurrentIcon aria-hidden="true" />
-  const standIn = cloneElement(button, { ...handlers, 'aria-haspopup': 'menu', 'aria-expanded': false } as object, icon)
-  if (!intent) return standIn
+  const standIn = cloneElement(button, {
+    ...handlers,
+    onFocus: () => { setFocused(true); handlers.onFocus() },
+    onBlur: () => setFocused(false),
+    onPointerDown: (event: PointerEvent) => {
+      handlers.onPointerDown(event)
+      // A touch opens on the click that follows, as the real trigger does.
+      if (event.pointerType !== 'touch') setOpenRequested(true)
+    },
+    onKeyDown: (event: KeyboardEvent) => {
+      if (!OPEN_KEYS.includes(event.key)) return
+      if (event.key === 'ArrowDown') event.preventDefault()
+      setOpenRequested(true)
+    },
+    onClick: () => setOpenRequested(true),
+    'aria-haspopup': 'menu',
+    'aria-expanded': false,
+    // Tells the tooltip wrapped around the toggle that a press is waiting for the menu: it must not remount the toggle.
+    'data-open-pending': openRequested ? 'true' : undefined,
+  } as object, icon)
+  if (!menu) return standIn
 
   return (
-    <Suspense fallback={standIn}>
-      <ThemeMenu
-        trigger={button}
-        triggerIcon={icon}
-        options={options}
-        groupLabel={labels.group}
-        titleLabel={labels.title}
-        preference={preference}
-        onChange={setPreference}
-        defaultOpen={intent === 'press' || intent === 'touch'}
-        focusOnMount={intent === 'focus'}
-      />
-    </Suspense>
+    <menu.Component
+      trigger={button}
+      triggerIcon={icon}
+      options={options}
+      groupLabel={labels.group}
+      titleLabel={labels.title}
+      preference={preference}
+      onChange={setPreference}
+      defaultOpen={openRequested}
+      focusOnMount={focused}
+    />
   )
 }
