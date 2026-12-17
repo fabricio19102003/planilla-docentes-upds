@@ -176,7 +176,7 @@ test('S3: sw.js uses a versioned cache name', () => {
 test('S3: install precaches the offline page, the manifest and the icons, and does not skip waiting', async () => {
   const worker = await installed()
   const urls = worker.cachedUrls().map((href) => new URL(href).pathname)
-  for (const expected of ['/offline.html', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png', '/icons/icon-512-maskable.png', '/icons/apple-touch-icon.png']) {
+  for (const expected of ['/offline.html', '/offline-theme.js', '/offline-retry.js', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png', '/icons/icon-512-maskable.png', '/icons/apple-touch-icon.png']) {
     assert.ok(urls.includes(expected), `${expected} precached`)
   }
   assert.equal(worker.state.skipWaiting, 0, 'no blind skipWaiting on install')
@@ -314,7 +314,12 @@ test('S3: offline.html is self-contained, Spanish, branded, with retry and light
   assert.match(html, /UPDS/)
   assert.match(html, /prefers-color-scheme: dark/)
   assert.match(html, /<meta name="viewport"/)
-  assert.doesNotMatch(html, /<script[^>]+src=/, 'no external script')
+  // The CSP allows no inline script: its two scripts are same-origin files, and both are precached so they run offline.
+  const scripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/g)]
+  assert.deepEqual(scripts.map((script) => script[1].match(/\bsrc="([^"]+)"/)?.[1]), ['/offline-theme.js', '/offline-retry.js'])
+  for (const script of scripts) assert.equal(script[2].trim(), '', 'no inline script body')
+  const precached = read('public/sw.js').match(/const PRECACHE_URLS = \[([\s\S]*?)\]/)[1]
+  for (const path of ['/offline-theme.js', '/offline-retry.js']) assert.ok(precached.includes(`'${path}'`), `${path} precached`)
   assert.doesNotMatch(html, /<link[^>]+rel="stylesheet"/, 'no external stylesheet')
   assert.doesNotMatch(html, /https?:\/\//, 'no remote resource')
 })
@@ -528,6 +533,10 @@ function fakeDist() {
   const files = {
     'index.html': '<html>shell</html>',
     'offline.html': '<html>offline</html>',
+    'theme-init.js': 'theme',
+    'launch-retry.js': 'retry',
+    'offline-theme.js': 'offline theme',
+    'offline-retry.js': 'offline retry',
     'manifest.webmanifest': '{"name":"SIPAD"}',
     'icons/icon-192.png': 'icon-192',
     'icons/icon-512.png': 'icon-512',
@@ -550,6 +559,10 @@ test('S4: the build id changes when any file of the shell changes, not only inde
     for (const [file, content] of [
       ['index.html', '<html>other shell</html>'],
       ['offline.html', '<html>other offline</html>'],
+      ['theme-init.js', 'other theme'],
+      ['launch-retry.js', 'other retry'],
+      ['offline-theme.js', 'other offline theme'],
+      ['offline-retry.js', 'other offline retry'],
       ['manifest.webmanifest', '{"name":"SIPAD 2"}'],
       ['icons/icon-192.png', 'new icon'],
       ['sw.js', "const BUILD_ID = '__BUILD_ID__' // changed\n"],
@@ -563,7 +576,7 @@ test('S4: the build id changes when any file of the shell changes, not only inde
     scratch.push(renamed)
     renameSync(join(renamed, 'icons/icon-512.png'), join(renamed, 'icons/icon-512-new.png'))
     ids.add(buildId(renamed))
-    assert.equal(ids.size, 7, 'every variant has its own id')
+    assert.equal(ids.size, 11, 'every variant has its own id')
     const same = fakeDist()
     scratch.push(same)
     assert.equal(buildId(same), buildId(baseline), 'the id depends on the content only')
