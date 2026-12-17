@@ -10,6 +10,7 @@ import pytest
 
 from app.models.activity_log import ActivityLog
 from app.models.user import User
+from app.services import teacher_access_service as svc
 from app.services.auth_service import AuthService, auth_service
 
 PREVIEW = "/api/users/teacher-access/shared-password/preview"
@@ -239,3 +240,24 @@ def test_existing_single_user_reset_still_works(client, db_session, staff):
 
     assert response.status_code == 200
     assert _login(client, "9100003", "Chosen-Password-1").status_code == 200
+
+
+def test_reset_skips_boundaries_and_reissues_only_pending(db_session):
+    target = _user(db_session, "P1V-T")
+    others = [
+        _user(db_session, "P1V-I", active=False),
+        _user(db_session, "P1V-N", must_change=False),
+        _user(db_session, "P1V-A", role="admin"),
+        _user(db_session, "P1V-L", last_login=datetime(2026, 12, 1)),
+    ]
+    before = {u.ci: u.password_hash for u in others}
+
+    issued = {c["ci"] for c in svc.reset_awaiting_first_login(db_session)}
+
+    assert "P1V-T" in issued and not issued & set(before)
+    assert all(u.password_hash == before[u.ci] for u in others)
+    assert not auth_service.verify_password(SHARED_DEFAULT, target.password_hash)
+    target.last_login = datetime(2026, 12, 2)
+    db_session.flush()
+    assert "P1V-T" not in {c["ci"] for c in svc.reset_awaiting_first_login(db_session)}
+    assert svc.credentials_csv([]) == "\ufeffCI,Nombre,Clave temporal\r\n"

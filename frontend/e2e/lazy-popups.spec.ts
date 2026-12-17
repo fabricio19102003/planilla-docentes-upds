@@ -1,5 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 
+import { authenticateAdmin } from './support/admin'
+
 // S2: the popup code of the student shell (account menu, theme menu, tooltips) is a chunk that loads on the first
 // hover, focus or press; the trigger is on screen before that and behaves the same afterwards.
 
@@ -79,4 +81,94 @@ test('the theme toggle tooltip opens on hover and stays described', async ({ pag
   await expect(toggle).toBeVisible()
   await toggle.hover()
   await expect(page.getByRole('tooltip')).toContainText('Cambiar tema')
+})
+
+const CHUNK_DELAY_MS = 300
+
+/** The popup chunk arrives well after the press: the press must not be lost meanwhile. */
+async function delayChunk(page: Page, name: string) {
+  await page.route(`**/${name}*`, async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, CHUNK_DELAY_MS))
+    await route.continue()
+  })
+}
+
+/** Tabs until the focus lands on a control whose accessible name matches, like a keyboard user would. */
+async function tabTo(page: Page, label: RegExp) {
+  for (let i = 0; i < 40; i++) {
+    await page.keyboard.press('Tab')
+    const hit = await page.evaluate(
+      ([source]) => new RegExp(source).test(document.activeElement?.getAttribute('aria-label') ?? ''),
+      [label.source],
+    )
+    if (hit) return
+  }
+  throw new Error(`Tab never reached ${label}`)
+}
+
+test('Tab to the theme toggle and Enter at once opens the menu', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop-chromium', 'Keyboard behavior')
+  await delayChunk(page, 'ThemeMenu')
+  await mockStudent(page)
+  await page.goto('/estudiante')
+  await expect(page.getByRole('button', { name: /^Tema: / })).toBeVisible()
+  await tabTo(page, /^Tema: /)
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('menuitemradio')).toHaveCount(3)
+})
+
+test('Tab to the theme toggle and Space at once opens the menu', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop-chromium', 'Keyboard behavior')
+  await delayChunk(page, 'ThemeMenu')
+  await mockStudent(page)
+  await page.goto('/estudiante')
+  await expect(page.getByRole('button', { name: /^Tema: / })).toBeVisible()
+  await tabTo(page, /^Tema: /)
+  await page.keyboard.press('Space')
+  await expect(page.getByRole('menuitemradio')).toHaveCount(3)
+})
+
+test('Tab to the account menu and Enter at once opens the menu', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop-chromium', 'Keyboard behavior')
+  await delayChunk(page, 'AccountMenu')
+  await mockStudent(page)
+  await page.goto('/estudiante')
+  await expect(page.getByRole('button', { name: /^Cuenta de / })).toBeVisible()
+  await tabTo(page, /^Cuenta de /)
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('menuitem', { name: 'Salir' })).toBeVisible()
+  // As on the loaded menu: the focus is inside it, and Escape gives it back to the trigger.
+  await expect.poll(() => page.evaluate(() => document.activeElement?.closest('[role="menu"]') !== null)).toBe(true)
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('button', { name: /^Cuenta de / })).toBeFocused()
+})
+
+test('Tab to the account menu and ArrowDown at once opens the menu', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop-chromium', 'Keyboard behavior')
+  await delayChunk(page, 'AccountMenu')
+  await mockStudent(page)
+  await page.goto('/estudiante')
+  await expect(page.getByRole('button', { name: /^Cuenta de / })).toBeVisible()
+  await tabTo(page, /^Cuenta de /)
+  await page.keyboard.press('ArrowDown')
+  await expect(page.getByRole('menuitem', { name: 'Salir' })).toBeVisible()
+})
+
+test('a click on the account menu before its chunk arrives still opens it', async ({ page }) => {
+  await delayChunk(page, 'AccountMenu')
+  await mockStudent(page)
+  await page.goto('/estudiante')
+  await page.getByRole('button', { name: /^Cuenta de / }).click()
+  await expect(page.getByRole('menuitem', { name: 'Salir' })).toBeVisible()
+})
+
+test('Tab to the staff theme toggle and Enter at once opens the menu', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop-chromium', 'Keyboard behavior')
+  await delayChunk(page, 'ThemeMenu')
+  await authenticateAdmin(page)
+  await page.goto('/')
+  await expect(page.getByRole('button', { name: /^Tema: / })).toBeVisible()
+  await tabTo(page, /^Tema: /)
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('menuitemradio')).toHaveCount(3)
 })

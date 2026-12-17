@@ -21,8 +21,9 @@ const SWAP_SETTLE_MS = 400
 /** A custom child holding controls of its own (the theme toggle) keeps state that the swap would reset. */
 const CONTROLS = 'button, a[href], input, select, textarea, [aria-expanded]'
 
-/** The child is being used: focus inside it or a popup of its own open. */
-const inUse = (node: HTMLElement) => node.contains(document.activeElement) || node.querySelector('[aria-expanded="true"]') !== null
+/** The child is being used: focus inside it, a popup of its own open, or a press waiting for its popup to load. */
+const inUse = (node: HTMLElement) =>
+  node.contains(document.activeElement) || node.querySelector('[aria-expanded="true"], [data-open-pending]') !== null
 
 interface Swap {
   /** The focus was inside the stand-in when it was swapped, so the real trigger takes it. */
