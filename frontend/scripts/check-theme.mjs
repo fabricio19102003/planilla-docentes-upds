@@ -49,14 +49,17 @@ test('system follows the OS preference', () => {
 
 test('index.html applies the theme before React loads, without a flash', () => {
   const html = read('index.html')
-  const script = html.match(/<script>([\s\S]*?)<\/script>/)
-  assert.ok(script, 'an inline (non-module) script exists')
-  assert.ok(html.indexOf('<script>') < html.indexOf('src="/src/main.tsx"'), 'inline script runs before the app bundle')
-  assert.match(script[1], /sipad-theme/)
-  assert.match(script[1], /prefers-color-scheme: dark/)
-  assert.match(script[1], /classList\.toggle\(\s*'dark'/)
-  assert.match(script[1], /colorScheme/)
-  assert.match(script[1], /try\s*{[\s\S]*catch/)
+  const tag = html.match(/<script src="\/theme-init\.js"><\/script>/)
+  assert.ok(tag, 'a blocking classic script file (no defer/async/module) applies the theme: the CSP allows no inline script')
+  assert.ok(html.indexOf(tag[0]) < html.indexOf('src="/src/main.tsx"'), 'the theme script runs before the app bundle')
+  assert.ok(html.indexOf(tag[0]) < html.indexOf('<style>'), 'and before the launch screen is painted')
+  assert.doesNotMatch(html, /<script>/, 'no inline script')
+  const script = read('public/theme-init.js')
+  assert.match(script, /sipad-theme/)
+  assert.match(script, /prefers-color-scheme: dark/)
+  assert.match(script, /classList\.toggle\(\s*'dark'/)
+  assert.match(script, /colorScheme/)
+  assert.match(script, /try\s*{[\s\S]*catch/)
 })
 
 test('the provider wraps the app and follows OS changes live', () => {

@@ -1,0 +1,9 @@
+[Unit]
+Description=UPDS monitor (SIPAD y exámenes): una pasada de comprobaciones
+
+[Service]
+Type=oneshot
+ExecStart=@PYTHON@ @TARGET@/upds_monitor.py
+TimeoutStartSec=55
+NoNewPrivileges=yes
+PrivateTmp=yes

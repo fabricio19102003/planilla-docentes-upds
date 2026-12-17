@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import secrets
 from datetime import datetime
-from typing import Any, Optional
+from typing import Any, NamedTuple, Optional
 
 from fastapi import HTTPException, status
 from passlib.context import CryptContext
@@ -124,14 +124,39 @@ def _student_by_document(db: Session, document_number: str) -> Optional[Student]
     return db.get(Student, matches[0]) if len(matches) == 1 else None
 
 
-def login(db: Session, document_number: str, password: str) -> dict[str, Any]:
+class LoginTarget(NamedTuple):
+    """The account a login found: all the password check needs, readable after the connection is given back."""
+
+    id: int
+    password_hash: str
+
+
+def find_login_account(db: Session, document_number: str) -> Optional[LoginTarget]:
+    """The account of the student who typed this document, or ``None``; committed, so no connection is held after it."""
     student = _student_by_document(db, document_number)
     account = get_account(db, student) if student else None
-    target = account.password_hash if account else _DUMMY_CHOSEN
-    valid = auth_service.verify_password(password, target)
-    other = _DUMMY_CHOSEN if _cost(target) == _cost(_DUMMY_TEMPORARY) else _DUMMY_TEMPORARY
+    target = LoginTarget(account.id, account.password_hash) if account else None
+    db.commit()
+    return target
+
+
+def verify_login(password: str, target: Optional[LoginTarget]) -> bool:
+    """Whether ``password`` is the account's (``None``: nobody), in the same time for every outcome.
+
+    Every login verifies once at each cost (against a dummy hash for the one the account does not use). Needs no
+    database; it is the slow step of a login.
+    """
+    hashed = target.password_hash if target else _DUMMY_CHOSEN
+    valid = auth_service.verify_password(password, hashed)
+    other = _DUMMY_CHOSEN if _cost(hashed) == _cost(_DUMMY_TEMPORARY) else _DUMMY_TEMPORARY
     auth_service.verify_password(password, other)
-    if account is None or not valid:
+    return target is not None and valid
+
+
+def finish_login(db: Session, target: Optional[LoginTarget], valid: bool) -> dict[str, Any]:
+    """The session of the account once its password was verified: 401 if not right, 403 if the account is disabled."""
+    account = db.get(StudentAccount, target.id) if target is not None and valid else None
+    if account is None:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=LOGIN_FAILED)
     if not account.is_active:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=ACCOUNT_DISABLED)
@@ -139,6 +164,11 @@ def login(db: Session, document_number: str, password: str) -> dict[str, Any]:
     db.flush()
     return {"access_token": _token(account), "token_type": "bearer",
             "must_change_password": account.must_change_password}
+
+
+def login(db: Session, document_number: str, password: str) -> dict[str, Any]:
+    target = find_login_account(db, document_number)
+    return finish_login(db, target, verify_login(password, target))
 
 
 def account_from_token(db: Session, token: str) -> StudentAccount:

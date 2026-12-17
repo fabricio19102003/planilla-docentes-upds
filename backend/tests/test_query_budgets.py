@@ -26,7 +26,7 @@ from tests.test_student_accounts import _as
 
 TODAY = date(2026, 12, 10)
 INBOX_EXTRA_STUDENTS = 14
-BUDGETS = {"me": 10, "history": 10, "reenrollment": 20, "intensive_courses": 15, "inbox": 12}
+BUDGETS = {"me": 10, "history": 6, "reenrollment": 20, "intensive_courses": 15, "inbox": 12}
 _BOOKKEEPING = ("SAVEPOINT", "RELEASE SAVEPOINT", "ROLLBACK TO SAVEPOINT")
 
 
@@ -115,6 +115,21 @@ def test_me_stays_within_its_budget_and_does_not_build_the_history(client, db_se
 
 def test_history_stays_within_its_budget(client, db_session, world):
     _assert_within(BUDGETS["history"], _statements_for(client, db_session, f"{PORTAL}/history", _as(world["token"])))
+
+
+def test_history_without_a_plan_stays_within_its_budget(client, db_session, world):
+    from app.models.academic_records import Student
+
+    db_session.get(Student, world["student_id"]).curriculum_plan_id = None
+    db_session.flush()
+    _assert_within(7, _statements_for(client, db_session, f"{PORTAL}/history", _as(world["token"])))
+
+
+def test_history_reads_the_plan_and_the_records_once(client, db_session, world):
+    statements = _statements_for(client, db_session, f"{PORTAL}/history", _as(world["token"]))
+
+    for table in ("FROM student_subject_records", "FROM curriculum_plans", "FROM curriculum_subjects"):
+        assert sum(table in s for s in statements) == 1, table
 
 
 def test_reenrollment_stays_within_its_budget(client, db_session, world):

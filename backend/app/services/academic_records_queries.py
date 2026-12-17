@@ -138,6 +138,13 @@ def student_profile_of(db: Session, student: Student) -> dict[str, Any]:
 
 
 def student_detail(db: Session, student: Student) -> dict[str, Any]:
+    return student_detail_with_sources(db, student)[0]
+
+
+def student_detail_with_sources(
+    db: Session, student: Student,
+) -> tuple[dict[str, Any], Optional[CurriculumPlan], list[StudentSubjectRecord]]:
+    """The detail plus the plan and the records it was built from, for a caller that needs them too (one read)."""
     plan = load_plan(db, student.curriculum_plan_id) if student.curriculum_plan_id else None
     curriculum = {slot.subject.code for slot in plan.subjects if slot.subject} if plan else set()
     records = (
@@ -168,7 +175,4 @@ def student_detail(db: Session, student: Student) -> dict[str, Any]:
                 for record in sorted(term_records, key=lambda item: (item.subject.name, item.legacy_registration_id))
             ],
         })
-    return {
-        "student": student_profile(student, plan),
-        "history": history,
-    }
+    return {"student": student_profile(student, plan), "history": history}, plan, records

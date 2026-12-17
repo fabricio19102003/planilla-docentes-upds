@@ -17,7 +17,7 @@ if [[ "${SKIP_GIT_CLEAN_CHECK:-0}" != "1" ]] && [[ -n "$(git -C "$REPO_ROOT" sta
   die "Repository is dirty. Deploy only an immutable reviewed commit, or set SKIP_GIT_CLEAN_CHECK=1 for an explicit non-production inspection."
 fi
 
-required_keys=(IMAGE_TAG APP_HOST_PORT POSTGRES_DB POSTGRES_USER POSTGRES_PASSWORD CORS_ORIGINS JWT_SECRET DOCENTE_DEFAULT_PASSWORD)
+required_keys=(IMAGE_TAG APP_HOST_PORT POSTGRES_DB POSTGRES_USER POSTGRES_PASSWORD DB_RUNTIME_USER DB_RUNTIME_PASSWORD DB_MIGRATOR_USER DB_MIGRATOR_PASSWORD CORS_ORIGINS JWT_SECRET DOCENTE_DEFAULT_PASSWORD)
 for key in "${required_keys[@]}"; do
   value="$(env_value "$key")"
   [[ -n "$value" ]] || die "$key is empty or missing in $ENV_FILE"
@@ -50,6 +50,8 @@ validate_bootstrap_password() {
   [[ "$password" =~ [[:lower:]] ]] || die "$key must contain a lowercase letter"
   [[ "$password" =~ [[:digit:]] ]] || die "$key must contain a digit"
 }
+
+validate_db_role_settings
 
 validate_bootstrap_password DOCENTE_DEFAULT_PASSWORD true
 validate_bootstrap_password ADMIN_DEFAULT_PASSWORD false

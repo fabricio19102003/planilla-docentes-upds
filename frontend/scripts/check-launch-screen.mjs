@@ -13,7 +13,7 @@ const manifest = JSON.parse(read('public/manifest.webmanifest'))
 
 const rootStart = html.indexOf('<div id="root">')
 const moduleScript = html.indexOf('<script type="module" src="/src/main.tsx">')
-// Everything between the opening of #root and the app bundle: the root div (with its launch markup) and the retry script.
+// Everything between the opening of #root and the app bundle: the root div (with its launch markup) and the retry script tag.
 const bodyBeforeBundle = html.slice(rootStart, moduleScript)
 const styles = [...html.matchAll(/<style>([\s\S]*?)<\/style>/g)].map((match) => match[1]).join('\n')
 const hex = '#[0-9a-f]{6}'
@@ -59,9 +59,9 @@ test('S9: light and dark versions, dark following the .dark class of the theme s
   assert.notEqual(lightLaunchBackground(), darkLaunchBackground())
   assert.match(styles, /html\.dark\s*#sipad-launch|\.dark\s+#sipad-launch|html\.dark\s*{/)
   assert.match(styles, /html\s*{[^}]*background:\s*var\(--launch-bg\)|html\s*{[^}]*background(-color)?:\s*#/i, 'the page itself is painted, not left to the UA canvas')
-  const themeScript = html.match(/<script>([\s\S]*?)<\/script>/)
-  assert.match(themeScript[1], /classList\.toggle\(\s*'dark'/)
-  assert.ok(html.indexOf(themeScript[0]) < html.indexOf('<style>'), 'the theme class is set before the launch styles are evaluated')
+  const themeTag = '<script src="/theme-init.js"></script>'
+  assert.match(read('public/theme-init.js'), /classList\.toggle\(\s*'dark'/)
+  assert.ok(html.indexOf(themeTag) > -1 && html.indexOf(themeTag) < html.indexOf('<style>'), 'the theme class is set before the launch styles are evaluated')
 })
 
 test('S9: the dark launch background is the app dark canvas, the light one the app light canvas', () => {
@@ -86,22 +86,24 @@ test('S9: it is centred, fixed, and safe on a 320 px phone', () => {
 
 test('S9: when the bundle does not arrive, a «Reintentar» link appears after about 12 s and reloads', () => {
   assert.match(bodyBeforeBundle, /<a[^>]*id="sipad-launch-retry"[^>]*hidden[^>]*>\s*Reintentar\s*<\/a>/)
-  const retryScript = bodyBeforeBundle.match(/<script>([\s\S]*?)<\/script>/)
-  assert.ok(retryScript, 'an inline script drives the fallback')
-  assert.match(retryScript[1], /setTimeout\([\s\S]*,\s*12000\)/)
-  assert.match(retryScript[1], /sipad-launch-retry/)
-  assert.match(retryScript[1], /location\.reload\(\)/)
-  assert.match(retryScript[1], /preventDefault/)
+  assert.match(bodyBeforeBundle, /<script src="\/launch-retry\.js"><\/script>/, 'a same-origin script file drives the fallback (the CSP allows no inline script)')
+  const retryScript = read('public/launch-retry.js')
+  assert.match(retryScript, /setTimeout\([\s\S]*,\s*12000\)/)
+  assert.match(retryScript, /sipad-launch-retry/)
+  assert.match(retryScript, /location\.reload\(\)/)
+  assert.match(retryScript, /preventDefault/)
 })
 
 test('S9: the manifest splash background is the launch screen light background', () => {
   assert.equal(manifest.background_color.toLowerCase(), lightLaunchBackground())
 })
 
-test('S9: the theme script is still the first inline script and runs before the bundle', () => {
-  const first = html.match(/<script>([\s\S]*?)<\/script>/)
-  assert.match(first[1], /sipad-theme/)
-  assert.ok(html.indexOf('<script>') < html.indexOf('src="/src/main.tsx"'))
+test('S9: the theme script is still the first script and runs before the bundle', () => {
+  const first = html.match(/<script\b[^>]*>/)[0]
+  assert.equal(first, '<script src="/theme-init.js">')
+  assert.match(read('public/theme-init.js'), /sipad-theme/)
+  assert.ok(html.indexOf(first) < html.indexOf('src="/src/main.tsx"'))
+  assert.doesNotMatch(html, /<script>/, 'no inline script is left in index.html')
 })
 
 test('S9: the offline page uses the same light and dark backgrounds', () => {
