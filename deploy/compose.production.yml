@@ -7,8 +7,24 @@ x-logging: &default-logging
     max-file: "5"
 
 services:
+  # POSTGRES_USER is the bootstrap superuser: it owns the cluster and is used only by backups, restores and the one-time
+  # role setup (deploy/operators/db-roles-setup.sh). The application never connects as that user: the backend and the
+  # workers use the runtime role (DML only), Alembic uses the owner role through the migrate service.
   db:
     image: postgres:16.6-alpine3.21
+    # pg_stat_statements needs the preload and a restart. Slow statements (500 ms) are logged with time, pid, user and
+    # database. Changing this recreates db, so it is applied once by `db-roles-setup.sh apply-db-settings`, never as a
+    # side effect of a release deploy.
+    command:
+      - postgres
+      - -c
+      - shared_preload_libraries=pg_stat_statements
+      - -c
+      - pg_stat_statements.track=top
+      - -c
+      - log_min_duration_statement=500
+      - -c
+      - "log_line_prefix=%m [%p] %q%u@%d "
     environment:
       POSTGRES_DB: ${POSTGRES_DB:?POSTGRES_DB is required}
       POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER is required}
@@ -39,8 +55,8 @@ services:
     environment:
       APP_ENV: ${APP_ENV:-production}
       AUTO_SCHEMA_BOOTSTRAP: ${AUTO_SCHEMA_BOOTSTRAP:-false}
-      DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
-      ASYNC_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+      DATABASE_URL: postgresql+psycopg2://${DB_RUNTIME_USER:?DB_RUNTIME_USER is required}:${DB_RUNTIME_PASSWORD:?DB_RUNTIME_PASSWORD is required}@db:5432/${POSTGRES_DB}
+      ASYNC_DATABASE_URL: postgresql+asyncpg://${DB_RUNTIME_USER}:${DB_RUNTIME_PASSWORD}@db:5432/${POSTGRES_DB}
       CORS_ORIGINS: ${CORS_ORIGINS:?CORS_ORIGINS is required}
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
       JWT_EXPIRE_MINUTES: ${JWT_EXPIRE_MINUTES:-480}
@@ -136,6 +152,20 @@ services:
     mem_limit: ${BACKEND_MEMORY_LIMIT:-1g}
     cpus: 1.5
     logging: *default-logging
+
+  # Alembic only, run by deploy/scripts/migrate.sh during a deploy: it is the one process that connects as the owner role
+  # (DDL on the application schema). Never started by `up` (profile), so no long-lived process holds that password.
+  migrate:
+    extends:
+      service: backend
+    profiles: ["migrate"]
+    command: ["alembic", "upgrade", "head"]
+    environment:
+      DATABASE_URL: postgresql+psycopg2://${DB_MIGRATOR_USER:?DB_MIGRATOR_USER is required}:${DB_MIGRATOR_PASSWORD:?DB_MIGRATOR_PASSWORD is required}@db:5432/${POSTGRES_DB}
+      ASYNC_DATABASE_URL: postgresql+asyncpg://${DB_MIGRATOR_USER}:${DB_MIGRATOR_PASSWORD}@db:5432/${POSTGRES_DB}
+    healthcheck:
+      disable: true
+    restart: "no"
 
   official_whatsapp_worker:
     extends:
