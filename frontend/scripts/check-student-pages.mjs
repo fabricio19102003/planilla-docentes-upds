@@ -5,7 +5,10 @@ import test from 'node:test'
 
 import { expandMessages } from './check-student-i18n-source.mjs'
 
-import { makeTranslator } from '../src/i18n/student/core.ts'
+import { loadStudentDictionary, makeTranslator } from '../src/i18n/student/core.ts'
+
+// pt-BR is a lazy dictionary in the app; the checks load it up front.
+await loadStudentDictionary('pt-BR')
 import { buildReceipt } from '../src/lib/studentReceipt.ts'
 import { defaultScheduleMode, scheduleViewDays, scheduleViewEmpty } from '../src/lib/studentScheduleView.ts'
 

@@ -1,10 +1,21 @@
 import { Monitor, Moon, Sun, type LucideIcon } from 'lucide-react'
+import { cloneElement, useEffect, useState, type KeyboardEvent, type PointerEvent } from 'react'
 
 import { Button } from '@/components/ui/button'
-import { Menu, MenuPopup, MenuRadioGroup, MenuRadioItem, MenuTrigger } from '@/components/ui/menu'
 import { useTheme } from '@/context/ThemeContext'
+import { useLoadOnIntent } from '@/hooks/use-load-on-intent'
 import type { ThemePreference } from '@/lib/theme'
 import { cn } from '@/lib/utils'
+import type { ThemeMenu as ThemeMenuComponent } from './ThemeMenu'
+
+// The menu popup (floating-ui, base-ui menu) is a separate chunk: the toggle paints as a plain button, the chunk starts
+// loading on the first hover, focus or press, and the menu replaces the button once it is there. The button stays in
+// the page meanwhile (no Suspense fallback remount), so the focus stays on it and a press made before the chunk
+// arrives is remembered and opens the menu as soon as it mounts.
+const loadThemeMenu = () => import('./ThemeMenu')
+
+/** Keys that open the menu from its trigger. */
+const OPEN_KEYS = ['Enter', ' ', 'ArrowDown']
 
 const OPTIONS: { value: ThemePreference; label: string; Icon: LucideIcon }[] = [
   { value: 'light', label: 'Claro', Icon: Sun },
@@ -30,36 +41,66 @@ export function ThemeToggle({ variant = 'default', className, labels = DEFAULT_L
   const options = OPTIONS.map((option) => ({ ...option, label: labels[option.value] }))
   const current = options.find((option) => option.value === preference) ?? options[2]
   const CurrentIcon = current.Icon
+  const { intent, handlers } = useLoadOnIntent()
+  const [menu, setMenu] = useState<{ Component: typeof ThemeMenuComponent } | null>(null)
+  const [openRequested, setOpenRequested] = useState(false)
+  const [focused, setFocused] = useState(false)
+
+  useEffect(() => {
+    if (!intent && !openRequested) return
+    let current = true
+    loadThemeMenu().then(
+      ({ ThemeMenu: Component }) => { if (current) setMenu({ Component }) },
+      // The chunk did not arrive: the next press asks again.
+      () => { if (current) setOpenRequested(false) },
+    )
+    return () => { current = false }
+  }, [intent, openRequested])
+
+  const button = (
+    <Button
+      type="button"
+      variant={variant === 'brand' ? 'outline' : 'ghost'}
+      size="icon"
+      aria-label={`${labels.title}: ${current.label}`}
+      title={`${labels.title}: ${current.label}`}
+      className={cn(VARIANT_CLASS[variant], className)}
+    />
+  )
+  const icon = <CurrentIcon aria-hidden="true" />
+  const standIn = cloneElement(button, {
+    ...handlers,
+    onFocus: () => { setFocused(true); handlers.onFocus() },
+    onBlur: () => setFocused(false),
+    onPointerDown: (event: PointerEvent) => {
+      handlers.onPointerDown(event)
+      // A touch opens on the click that follows, as the real trigger does.
+      if (event.pointerType !== 'touch') setOpenRequested(true)
+    },
+    onKeyDown: (event: KeyboardEvent) => {
+      if (!OPEN_KEYS.includes(event.key)) return
+      if (event.key === 'ArrowDown') event.preventDefault()
+      setOpenRequested(true)
+    },
+    onClick: () => setOpenRequested(true),
+    'aria-haspopup': 'menu',
+    'aria-expanded': false,
+    // Tells the tooltip wrapped around the toggle that a press is waiting for the menu: it must not remount the toggle.
+    'data-open-pending': openRequested ? 'true' : undefined,
+  } as object, icon)
+  if (!menu) return standIn
 
   return (
-    <Menu>
-      <MenuTrigger
-        render={
-          <Button
-            type="button"
-            variant={variant === 'brand' ? 'outline' : 'ghost'}
-            size="icon"
-            aria-label={`${labels.title}: ${current.label}`}
-            title={`${labels.title}: ${current.label}`}
-            className={cn(VARIANT_CLASS[variant], className)}
-          />
-        }
-      >
-        <CurrentIcon aria-hidden="true" />
-      </MenuTrigger>
-      <MenuPopup align="end" className="min-w-40">
-        <MenuRadioGroup
-          aria-label={labels.group}
-          value={preference}
-          onValueChange={(next) => setPreference(next as ThemePreference)}
-        >
-          {options.map(({ value, label, Icon }) => (
-            <MenuRadioItem key={value} value={value} aria-label={`${labels.title}: ${label}`}>
-              <span className="flex items-center gap-2"><Icon aria-hidden="true" />{label}</span>
-            </MenuRadioItem>
-          ))}
-        </MenuRadioGroup>
-      </MenuPopup>
-    </Menu>
+    <menu.Component
+      trigger={button}
+      triggerIcon={icon}
+      options={options}
+      groupLabel={labels.group}
+      titleLabel={labels.title}
+      preference={preference}
+      onChange={setPreference}
+      defaultOpen={openRequested}
+      focusOnMount={focused}
+    />
   )
 }

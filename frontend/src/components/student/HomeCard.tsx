@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import type { LucideIcon } from 'lucide-react'
-import { motion, useReducedMotion } from 'motion/react'
+import { m, useReducedMotion } from 'motion/react'
 
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { cn } from '@/lib/utils'
@@ -21,7 +21,7 @@ interface HomeCardProps {
 export function HomeCard({ icon: Icon, title, description, badge, index = 0, className, children }: HomeCardProps) {
   const reduceMotion = useReducedMotion()
   return (
-    <motion.div
+    <m.div
       className={cn('group min-w-0', className)}
       // Reduced motion lands on the same end state without moving.
       initial={reduceMotion ? false : { opacity: 0, y: 14 }}
@@ -44,6 +44,6 @@ export function HomeCard({ icon: Icon, title, description, badge, index = 0, cla
         </CardHeader>
         {children && <CardContent className="space-y-3 text-sm">{children}</CardContent>}
       </Card>
-    </motion.div>
+    </m.div>
   )
 }

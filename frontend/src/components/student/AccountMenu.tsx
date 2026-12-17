@@ -1,0 +1,60 @@
+import { ClipboardCheck, IdCard, KeyRound, LogOut } from 'lucide-react'
+import type { ReactElement, ReactNode } from 'react'
+
+import { Menu, MenuGroup, MenuGroupLabel, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from '@/components/ui/menu'
+import { useStudentT } from '@/i18n/student/useStudentLanguage'
+import { initials } from './account-initials'
+
+const focusNode = (node: HTMLElement | null) => node?.focus()
+
+export interface AccountProfile {
+  full_name: string
+  document_number?: string | null
+  curriculum_plan?: string | null
+}
+
+interface AccountMenuProps {
+  /** The trigger button, built by DeferredAccountMenu (the stand-in shows the same one). */
+  trigger: ReactElement
+  triggerContent: ReactNode
+  profile: AccountProfile | undefined
+  onChangePassword: () => void
+  onLogout: () => void
+  /** Opens as soon as it mounts: the stand-in was already pressed. */
+  defaultOpen: boolean
+  /** Takes the focus as soon as it mounts: the stand-in had it. */
+  focusOnMount: boolean
+}
+
+/** The popup half of the account menu of the student shell: its own chunk, loaded on the first hover, focus or press. */
+export function AccountMenu({ trigger, triggerContent, profile, onChangePassword, onLogout, defaultOpen, focusOnMount }: AccountMenuProps) {
+  const t = useStudentT()
+  return (
+    <Menu defaultOpen={defaultOpen}>
+      <MenuTrigger ref={focusOnMount ? focusNode : undefined} render={trigger}>
+        {triggerContent}
+      </MenuTrigger>
+      <MenuPopup align="end" sideOffset={10} className="sp-glass-sheet sps-menu">
+        <MenuGroup>
+          {profile && (
+            <MenuGroupLabel className="sps-menu-head">
+              <span aria-hidden="true" className="sps-avatar sps-avatar--lg">{initials(profile.full_name)}</span>
+              <span className="sps-menu-who">
+                <b className="truncate">{profile.full_name}</b>
+                {profile.document_number && <span><IdCard aria-hidden="true" />{t('shell.doc', { number: profile.document_number })}</span>}
+                {profile.curriculum_plan && <span><ClipboardCheck aria-hidden="true" />{t('shell.plan', { plan: profile.curriculum_plan })}</span>}
+              </span>
+            </MenuGroupLabel>
+          )}
+          <MenuItem className="sps-menu-item min-h-11 sm:min-h-11" onClick={onChangePassword}>
+            <KeyRound aria-hidden="true" />{t('shell.changePassword')}
+          </MenuItem>
+          <MenuSeparator />
+          <MenuItem className="sps-menu-item sps-menu-item--danger min-h-11 sm:min-h-11" onClick={onLogout}>
+            <LogOut aria-hidden="true" />{t('shell.logout')}
+          </MenuItem>
+        </MenuGroup>
+      </MenuPopup>
+    </Menu>
+  )
+}

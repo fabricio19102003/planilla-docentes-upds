@@ -2,7 +2,7 @@
 // Adapted for SIPAD: imports point at the vendored copies and `cn` comes from `@/lib/utils`.
 "use client";
 
-import { motion, useReducedMotion, type Variants } from "motion/react";
+import { m, useReducedMotion, type Variants } from "motion/react";
 import type { ComponentProps, ReactNode, Ref } from "react";
 import { EASE_OUT } from "@/lib/beui/ease";
 import { cn } from "@/lib/utils";
@@ -38,7 +38,7 @@ export function TooltipSurface({
   instant = false,
   style,
   ...props
-}: Omit<ComponentProps<typeof motion.span>, "children"> & {
+}: Omit<ComponentProps<typeof m.span>, "children"> & {
   children?: ReactNode;
   /** Start the entrance only after the positioning layer has been measured. */
   ready?: boolean;
@@ -51,7 +51,7 @@ export function TooltipSurface({
 }) {
   const reduce = useReducedMotion() ?? false;
   return (
-    <motion.span
+    <m.span
       ref={ref}
       role="tooltip"
       custom={instant}
@@ -70,6 +70,6 @@ export function TooltipSurface({
       {...props}
     >
       {children}
-    </motion.span>
+    </m.span>
   );
 }

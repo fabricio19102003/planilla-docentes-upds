@@ -574,6 +574,30 @@ test('S4: the build id changes when any file of the shell changes, not only inde
   }
 })
 
+test('S4: the build id changes when a lazy route chunk is added, removed or renamed (changed content = new hash name)', () => {
+  const scratch = []
+  try {
+    const baseline = fakeDist()
+    scratch.push(baseline)
+    const ids = new Set([buildId(baseline)])
+    const added = fakeDist()
+    scratch.push(added)
+    writeFileSync(join(added, 'assets/DashboardPage-def456.js'), 'a lazy route chunk')
+    ids.add(buildId(added))
+    const removed = fakeDist()
+    scratch.push(removed)
+    rmSync(join(removed, 'assets/index-abc123.js'))
+    ids.add(buildId(removed))
+    const renamed = fakeDist()
+    scratch.push(renamed)
+    renameSync(join(renamed, 'assets/index-abc123.js'), join(renamed, 'assets/index-fff999.js'))
+    ids.add(buildId(renamed))
+    assert.equal(ids.size, 4, 'every variant has its own id')
+  } finally {
+    for (const dir of scratch) rmSync(dir, { recursive: true, force: true })
+  }
+})
+
 test('S4: stamping replaces every placeholder with the id of the shell', () => {
   const dist = fakeDist()
   try {

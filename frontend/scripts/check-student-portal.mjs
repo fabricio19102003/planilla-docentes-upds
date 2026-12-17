@@ -9,7 +9,10 @@ import {
 import {
   canDownloadReceipt, dueSummary, planLines, planReview, plansLimitNote, plansTotal, receiptDownloadRequest, receiptFilename, requestLocked,
 } from '../src/lib/reenrollmentPlans.ts'
-import { makeTranslator } from '../src/i18n/student/core.ts'
+import { loadStudentDictionary, makeTranslator } from '../src/i18n/student/core.ts'
+
+// pt-BR is a lazy dictionary in the app; the checks load it up front.
+await loadStudentDictionary('pt-BR')
 
 const scholarship = { category: 'sin_beca', label: 'Sin beca', average: 55, never_failed: false, cuota: 1600, cuotas: 5, total: 8000 }
 const eligibility = {

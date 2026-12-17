@@ -12,6 +12,7 @@ import {
   humanizeCode,
   resolveActivityCategoryLabel,
 } from '../src/lib/displayFormat.ts'
+import { readPlanillaSource } from './planilla-source.mjs'
 
 const root = resolve(import.meta.dirname, '..')
 const backendApp = resolve(root, '../backend/app')
@@ -128,7 +129,7 @@ test('admin pages use the shared display helpers instead of raw codes and raw ho
   const planner = source('src/components/schedule-planner/PlannerSidePanel.tsx')
   assert.match(planner, /formatHours\(item\.theory_minutes_week \/ 60\)/)
   assert.doesNotMatch(planner, /_minutes_week \/ 60\}\s*h/)
-  const planilla = source('src/pages/PlanillaPage.tsx')
+  const planilla = readPlanillaSource(root)
   assert.match(planilla, /formatHours\(item\.total_hours\)/)
   assert.match(planilla, /formatHours\(lastResult\.total_hours\)/)
 })

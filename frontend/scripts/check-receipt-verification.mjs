@@ -3,7 +3,10 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import test from 'node:test'
 
-import { makeTranslator } from '../src/i18n/student/core.ts'
+import { loadStudentDictionary, makeTranslator } from '../src/i18n/student/core.ts'
+
+// pt-BR is a lazy dictionary in the app; the checks load it up front.
+await loadStudentDictionary('pt-BR')
 import { invalidVerification, unavailableVerification, verificationView } from '../src/pages/public/receipt-verification-view.ts'
 
 // qa-round S4: the public page a QR scan opens: «Comprobante válido» with the receipt, or «Comprobante no válido o ya no vigente».
@@ -93,7 +96,7 @@ test('the page route is public: outside ProtectedRoute and outside the student p
   const app = read('src/App.tsx')
   const route = app.indexOf('path="/verificar/rematricula/:token"')
   assert.ok(route > 0, 'the route exists')
-  assert.match(app, /import \{ ReceiptVerificationPage \} from '\.\/pages\/public\/ReceiptVerificationPage'/)
+  assert.match(app, /const ReceiptVerificationPage = lazyNamed\(\(\) => import\('\.\/pages\/public\/ReceiptVerificationPage'\), 'ReceiptVerificationPage'\)/)
   const line = app.slice(route, app.indexOf('\n', route))
   assert.match(line, /<ReceiptVerificationPage \/>/)
   // The ProtectedRoute wrappers and the student layout come after, as siblings: nothing wraps the route.

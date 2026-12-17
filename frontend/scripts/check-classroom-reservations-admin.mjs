@@ -114,7 +114,7 @@ test('the weekday name comes from the calendar date, not the local zone', () => 
 
 test('the app routes the admin grid page inside the admin block, before the portal', () => {
   assert.match(app, /path="classroom-reservations"\s+element=\{<ClassroomReservationsAdminPage \/>\}/)
-  assert.match(app, /import \{ ClassroomReservationsAdminPage \} from '\.\/pages\/ClassroomReservationsAdminPage'/)
+  assert.match(app, /const ClassroomReservationsAdminPage = lazyNamed\(\(\) => import\('\.\/pages\/ClassroomReservationsAdminPage'\), 'ClassroomReservationsAdminPage'\)/)
   const adminRoute = app.indexOf('element={<ClassroomReservationsAdminPage />}')
   assert.ok(adminRoute > 0 && adminRoute < app.indexOf('path="/portal"'))
   assert.ok(adminRoute > app.indexOf('path="schedule-planner"'))

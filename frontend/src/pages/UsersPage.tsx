@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useUsers, useCreateUser, useUpdateUser, useResetUserPassword } from '@/api/hooks/useAuth'
 import { useTeachers } from '@/api/hooks/useTeachers'
+import { SharedPasswordReset } from '@/components/teachers/SharedPasswordReset'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Field, FieldLabel } from '@/components/ui/field'
@@ -485,6 +486,8 @@ export function UsersPage() {
         <StatCard icon={GraduationCap} title="Docentes" value={data?.summary.docentes ?? 0} subtitle="Rol docente" tone="success" />
         <StatCard icon={UserCheck} title="Activos" value={data?.summary.active ?? 0} subtitle="Usuarios activos" tone="primary" />
       </div>
+
+      <SharedPasswordReset />
 
       {/* Server-side search and filters */}
       <Card render={<section aria-label="Filtros de usuarios" />} className="p-5">

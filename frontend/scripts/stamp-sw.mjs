@@ -1,16 +1,19 @@
 import { createHash } from 'node:crypto'
-import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
 
 // Stamps dist/sw.js with a build id so a deploy that changes the shell installs a new worker (and a new cache).
 // The id hashes everything the shell is made of or the worker serves: the page, the offline page, the manifest,
-// the icons and the unstamped worker itself.
+// the icons and the unstamped worker itself, plus the names of the hashed files in assets/ (the lazy route chunks):
+// a name carries the hash of its content, so a deploy that adds, removes or changes any chunk gets a new id even when
+// the entry chunk that imports it did not change.
 
 export const PLACEHOLDER = '__BUILD_ID__'
 const SHELL_FILES = ['index.html', 'offline.html', 'manifest.webmanifest', 'sw.js']
 const SHELL_DIRS = ['icons']
+const HASHED_DIR = 'assets'
 
 function filesUnder(dir) {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
@@ -24,6 +27,9 @@ export function buildId(dist) {
   for (const file of files.sort()) {
     hash.update(relative(dist, file)).update('\0').update(readFileSync(file)).update('\0')
   }
+  // Names only: a hashed file name already is the hash of its content.
+  const assets = existsSync(join(dist, HASHED_DIR)) ? filesUnder(join(dist, HASHED_DIR)) : []
+  for (const file of assets.sort()) hash.update(relative(dist, file)).update('\0')
   return hash.digest('hex').slice(0, 12)
 }
 

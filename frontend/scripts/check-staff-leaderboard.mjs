@@ -93,7 +93,7 @@ test('the card has the title, tabs, states, highlight and reduced motion', () =>
   assert.match(card, /apiErrorMessage\(/)
   assert.match(card, /role="alert"/)
   assert.match(card, /useReducedMotion\(\)/)
-  assert.match(card, /<motion\.li\b[^>]*\blayout\b/)
+  assert.match(card, /<m\.li\b[^>]*\blayout\b/)
   assert.match(card, /Crown|Medal/)
   assert.doesNotMatch(card, /#[0-9a-fA-F]{6}\b/)
 })

@@ -1,6 +1,6 @@
 import { useId, useRef, type KeyboardEvent } from 'react'
 import type { LucideIcon } from 'lucide-react'
-import { motion, useReducedMotion } from 'motion/react'
+import { m, useReducedMotion } from 'motion/react'
 
 import { cn } from '@/lib/utils'
 import { GLASS_SPRING, nextRovingIndex, trackPointer } from './student-helpers'
@@ -55,7 +55,7 @@ export function GlassSwitch<T extends string>({ options, value, onChange, label,
       {options.map(({ value: optionValue, label: text, icon: Icon, controls }, index) => {
         const selected = optionValue === value
         return (
-          <motion.button
+          <m.button
             key={optionValue}
             ref={(node) => {
               tabs.current[index] = node
@@ -73,7 +73,7 @@ export function GlassSwitch<T extends string>({ options, value, onChange, label,
           >
             {selected && (
               // The key changes on every selection so the pill replays its stretch.
-              <motion.span
+              <m.span
                 key={`pill-${optionValue}`}
                 layoutId={`${prefix}-pill`}
                 className="sp-glass-switch-pill"
@@ -89,7 +89,7 @@ export function GlassSwitch<T extends string>({ options, value, onChange, label,
             )}
             <Icon className="sp-glass-switch-icon" aria-hidden="true" />
             <span className="sp-glass-switch-label">{text}</span>
-          </motion.button>
+          </m.button>
         )
       })}
     </div>

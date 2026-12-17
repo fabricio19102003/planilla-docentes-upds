@@ -5,7 +5,7 @@ COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci
 COPY frontend/ ./
 RUN npm run build
-# Precompressed copies for nginx gzip_static: the entry bundle is ~2.9 MB and every first visit would otherwise pay
+# Precompressed copies for nginx gzip_static: the entry and route chunks are large and every first visit would otherwise pay
 # for compressing it again.
 RUN find dist -type f \( -name '*.js' -o -name '*.css' -o -name '*.html' -o -name '*.svg' -o -name '*.json' -o -name '*.webmanifest' \) -exec gzip -9 -k -f {} +
 

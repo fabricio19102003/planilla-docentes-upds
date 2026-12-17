@@ -112,7 +112,9 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      # Every check script, so a new test:* script is picked up without touching this file.
+      # Every check script, so a new test:* script is picked up without touching this file. That includes
+      # test:bundle-budget: it builds into a temp directory and fails when the student portal's initial JS
+      # (entry + the chunks /estudiante and /estudiante/login need) passes 250 kB gzip or a portal imports another's code.
       # The Playwright suite (test:e2e*) needs a running stack and a browser, so it is not part of this job.
       - name: test:* scripts
         run: |

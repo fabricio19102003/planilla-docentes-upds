@@ -1,5 +1,5 @@
 import { Award, ClipboardCheck, GraduationCap, History, TriangleAlert } from 'lucide-react'
-import { useMemo } from 'react'
+import { Suspense, useMemo } from 'react'
 
 import { useStudentMigrationSubmissions } from '@/api/hooks/useStudentMigrationSubmissions'
 import { useStudentHistoryPayload, useStudentMe, useStudentMigrationDocuments, useStudentReenrollment } from '@/api/hooks/useStudentPortal'
@@ -9,7 +9,6 @@ import { DataGrid } from '@/components/student/home/DataGrid'
 import { heroDateLabel } from '@/components/student/home/home-state'
 import { HomeSkeleton } from '@/components/student/home/HomeSkeleton'
 import { LinkButton } from '@/components/student/home/LinkButton'
-import { MigrationSubmissionCard } from '@/components/student/migration/MigrationSubmissionCard'
 import { IntensivePaymentNotice } from '@/components/student/home/IntensivePaymentNotice'
 import { RequestNotice } from '@/components/student/home/RequestNotice'
 import { RequestStepper } from '@/components/student/home/RequestStepper'
@@ -22,10 +21,14 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Skeleton } from '@/components/ui/skeleton'
 import { RichText } from '@/i18n/student/RichText'
 import { useStudentLanguage } from '@/i18n/student/useStudentLanguage'
+import { lazyNamed } from '@/lib/lazyNamed'
 import { formatDateInBolivia } from '@/lib/boliviaDates'
 import { summarizeHistory } from '@/lib/studentHistorySummary'
 import { formatDecimal, homeHero } from '@/lib/studentHomeState'
 import '@/styles/student/home.css'
+
+// Only students with a pending migration document see it; its upload widgets stay out of the portal's first load.
+const MigrationSubmissionCard = lazyNamed(() => import('@/components/student/migration/MigrationSubmissionCard'), 'MigrationSubmissionCard')
 
 export function StudentHomePage() {
   const { t, lang } = useStudentLanguage()
@@ -149,7 +152,11 @@ export function StudentHomePage() {
           </div>
         </>
       )}
-      {migration?.applies && !migration.regularizado && <MigrationSubmissionCard compact />}
+      {migration?.applies && !migration.regularizado && (
+        <Suspense fallback={<Skeleton className="h-40 w-full" />}>
+          <MigrationSubmissionCard compact />
+        </Suspense>
+      )}
       {me.data && <DataGrid data={me.data} />}
     </>
   )
