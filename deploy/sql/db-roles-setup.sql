@@ -3,7 +3,7 @@
 --
 --   bootstrap superuser   the user psql connects as: db container, backups, restores and this script. Untouched.
 --   owner role            owns every object of schema public; used only by Alembic (the migrate compose service).
---   runtime role          SELECT/INSERT/UPDATE/DELETE on tables, USAGE/SELECT/UPDATE on sequences, EXECUTE on functions;
+--   runtime role          SELECT/INSERT/UPDATE/DELETE on tables (alembic_version: SELECT only), USAGE/SELECT/UPDATE on sequences, EXECUTE on functions;
 --                         no DDL, no TRUNCATE, no superuser/createdb/createrole; used by the backend and every worker.
 --
 -- Variables (psql -v / \set):
@@ -16,7 +16,7 @@
 --   changes                      1 (default) applies; 0 only reports (operator `check`)
 --   finish                       COMMIT (default) or ROLLBACK (operator `--dry-run`); everything is one transaction
 --   reset_passwords              1 sets the passwords of existing roles too (rotation)
---   monitor_role                 optional existing role that receives pg_read_all_stats (reads pg_stat_statements)
+--   monitor_role                 optional existing role that receives pg_read_all_stats, inherited (reads pg_stat_statements)
 --
 -- Idempotent: a rerun finds nothing to move or grant and changes nothing. It prints only counts (key=value), never a
 -- name of a table or a password. Extension members (pg_trgm, pg_stat_statements) keep their owner.
@@ -68,6 +68,8 @@ SET LOCAL statement_timeout = 0;
 SET LOCAL idle_in_transaction_session_timeout = 0;
 -- A failing statement must not copy a password into the server log.
 SET LOCAL log_min_error_statement = panic;
+-- A rerun finds the extensions in place: no `already exists, skipping` notice.
+SET LOCAL client_min_messages = warning;
 
 SELECT (SELECT rolsuper FROM pg_roles WHERE rolname = current_user)::text AS is_super \gset
 \if :is_super
@@ -103,7 +105,11 @@ SELECT (to_regclass('public.alembic_version') IS NULL AND NOT EXISTS (
 \if :changes
   \if :at_head
   \else
-    DO $$ BEGIN RAISE EXCEPTION 'Alembic is not at the expected head: run the migration gate first (nothing was changed)'; END $$;
+    \if :allow_empty
+      DO $$ BEGIN RAISE EXCEPTION 'The database is not empty: --empty-database is only for a new server without application tables; use apply without it (nothing was changed)'; END $$;
+    \else
+      DO $$ BEGIN RAISE EXCEPTION 'Alembic is not at the expected head: run the migration gate first (nothing was changed)'; END $$;
+    \endif
   \endif
 \endif
 
@@ -170,9 +176,15 @@ BEGIN
     END IF;
     RETURN QUERY SELECT 'runtime_tables_missing_dml', count(*)
       FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
-     WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p')
+     WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') AND c.relname <> 'alembic_version'
        AND NOT (has_table_privilege(runtime_oid, c.oid, 'SELECT') AND has_table_privilege(runtime_oid, c.oid, 'INSERT')
                 AND has_table_privilege(runtime_oid, c.oid, 'UPDATE') AND has_table_privilege(runtime_oid, c.oid, 'DELETE'));
+    -- Alembic's own bookkeeping: the application only reads it (startup head check); only the owner role writes it.
+    RETURN QUERY SELECT 'runtime_alembic_version_not_read_only', count(*)
+      FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+     WHERE n.nspname = 'public' AND c.relname = 'alembic_version' AND c.relkind = 'r'
+       AND NOT (has_table_privilege(runtime_oid, c.oid, 'SELECT') AND NOT has_table_privilege(runtime_oid, c.oid, 'INSERT')
+                AND NOT has_table_privilege(runtime_oid, c.oid, 'UPDATE') AND NOT has_table_privilege(runtime_oid, c.oid, 'DELETE'));
     RETURN QUERY SELECT 'runtime_tables_extra_privileges', count(*)
       FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
      WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p')
@@ -265,9 +277,15 @@ SELECT 'before.' || k || '=' || v FROM pg_temp.dbroles_report(:'owner_role', :'r
   -- (pg_stat_statements_reset() must stay out of reach of the runtime role) and a rerun changes nothing.
   SELECT format('GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE %I.%I TO %I', n.nspname, c.relname, :'runtime_role')
     FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
-   WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p', 'v', 'm', 'f')
+   WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p', 'v', 'm', 'f') AND c.relname <> 'alembic_version'
      AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.classid = 'pg_class'::regclass AND d.objid = c.oid AND d.deptype = 'e')
    ORDER BY c.relname \gexec
+  -- alembic_version is the one table the runtime role may only read. On a new server the default privileges give it DML
+  -- the moment Alembic creates the table; the first apply after the first migration takes it back.
+  SELECT format('GRANT SELECT ON TABLE public.alembic_version TO %I', :'runtime_role')
+   WHERE to_regclass('public.alembic_version') IS NOT NULL \gexec
+  SELECT format('REVOKE INSERT, UPDATE, DELETE ON TABLE public.alembic_version FROM %I', :'runtime_role')
+   WHERE to_regclass('public.alembic_version') IS NOT NULL \gexec
   SELECT format('REVOKE TRUNCATE, REFERENCES, TRIGGER ON TABLE %I.%I FROM %I', n.nspname, c.relname, :'runtime_role')
     FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
    WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p', 'v', 'm', 'f')
@@ -303,7 +321,8 @@ SELECT 'before.' || k || '=' || v FROM pg_temp.dbroles_report(:'owner_role', :'r
   -- Needs shared_preload_libraries=pg_stat_statements (compose db command) to collect anything.
   CREATE EXTENSION IF NOT EXISTS pg_stat_statements WITH SCHEMA public;
   \if :{?monitor_role}
-    GRANT pg_read_all_stats TO :"monitor_role";
+    -- WITH INHERIT TRUE: a membership without inheritance does not show statement text; a rerun repairs one.
+    GRANT pg_read_all_stats TO :"monitor_role" WITH INHERIT TRUE;
   \endif
 
   SELECT 'after.' || k || '=' || v FROM pg_temp.dbroles_report(:'owner_role', :'runtime_role');

@@ -4,7 +4,9 @@
 # runtime role (DB_RUNTIME_USER, DML only, used by the backend and every worker). See DEPLOYMENT.md, "Database roles".
 #
 # Usage: db-roles-setup.sh <mode> [options]
-#   check                        read-only report of roles, ownership, privileges and db settings (counts only)
+#   check                        read-only report of roles, ownership, privileges and db settings (counts only, each
+#                                printed as before.<key>=N); says so when `apply` has to run (a new server, or after a
+#                                database restore, which brings back no owners and no grants)
 #   apply-db-settings            recreate ONLY the db service when its compose configuration changed (pg_stat_statements
 #                                preload, slow query log), then CREATE EXTENSION pg_stat_statements. Needs the same fresh
 #                                backup gate as migrate.sh: PREMIGRATION_BACKUP_PATH + CONFIRM_EXTERNAL_BACKUP=YES.
@@ -14,7 +16,8 @@
 #   rollback [--dry-run] [--drop-roles]
 #                                give every object back to the bootstrap role and remove all privileges of both roles
 # Options:
-#   --expected-head REV[,REV]    Alembic head(s) the database must be on (default: `alembic heads` of the backend image)
+#   --expected-head REV[,REV]    Alembic head(s) the database must be on (default: `alembic heads` of the backend image of
+#                                IMAGE_TAG in the env file, started with `compose run`; that image must exist locally)
 #   --empty-database             apply: a new server whose database has no tables yet; creates the roles so that Alembic
 #                                (migrate service) can build the schema as the owner role. No Alembic head is needed.
 #   --reset-passwords            apply: set the passwords of roles that already exist (rotation)
@@ -114,6 +117,15 @@ run_sql_file() {
   { psql_variables; cat "$file"; } | run_psql || die "$(basename "$file") failed; the transaction was rolled back and nothing was changed"
 }
 
+# Reads the `check` report on stdin: succeeds when the owner/runtime setup is not (completely) in place.
+check_needs_apply() {
+  awk -F= '
+    /^before\.[a-z_]+_not_owned_by_owner=/ || /^before\.runtime_(tables_missing_dml|tables_extra_privileges|sequences_missing_privileges|alembic_version_not_read_only)=/ { if ($2 > 0) bad = 1 }
+    /^before\.(owner_role_present|runtime_role_present)=0$/ { bad = 1 }
+    /^before\.default_privileges_ok=/ { if ($2 != 3) bad = 1 }
+    END { exit !bad }'
+}
+
 resolve_expected_heads() {
   if ((allow_empty)); then
     expected_heads="none"
@@ -185,6 +197,7 @@ apply_db_settings() {
   printf 'db.compose_config_matches_running_container=%s\n' "$after"
   [[ "$after" != "no" ]] || die "The db container still differs from the compose configuration"
   docker exec -i "$container" sh -c 'exec psql -X -Atq -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1' >/dev/null <<'SQL' ||
+SET client_min_messages = warning;
 CREATE EXTENSION IF NOT EXISTS pg_stat_statements WITH SCHEMA public;
 SELECT count(*) FROM pg_stat_statements;
 SQL
@@ -199,8 +212,12 @@ case "$mode" in
     changes=0 finish=ROLLBACK
     resolve_expected_heads
     info "Read-only report (nothing is changed)"
-    run_sql_file "$SQL_DIR/db-roles-setup.sql"
+    report="$(run_sql_file "$SQL_DIR/db-roles-setup.sql")"
+    printf '%s\n' "$report"
     report_db_settings
+    if check_needs_apply <<<"$report"; then
+      info "The roles are not (fully) in place: owners or grants are missing. On a new server, or after a restore (pg_restore --no-owner --no-acl brings back neither), run deploy/operators/db-roles-setup.sh apply (add --expected-head REV when the backend image is not the one to read it from) before starting the backend; until then the runtime role gets permission denied"
+    fi
     ;;
   apply)
     require_running_db

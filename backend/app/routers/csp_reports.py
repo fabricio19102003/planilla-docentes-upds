@@ -25,7 +25,8 @@ ACCEPTED_CONTENT_TYPES = {"application/csp-report", "application/reports+json"}
 
 _DIRECTIVE = re.compile(r"[a-z][a-z-]{0,39}")
 _KEYWORD = re.compile(r"[a-z][a-z-]{0,23}")
-_ROUTE_WORD = re.compile(r"[a-z][a-z-]{0,39}")
+# A route word: lowercase letters only, at most 15 per word (a longer run is an identifier or a token); hyphens join words.
+_ROUTE_WORD = re.compile(r"[a-z]{1,15}(?:-[a-z]{1,15}){0,3}")
 _UNKNOWN = "unknown"
 
 
@@ -58,7 +59,7 @@ def _blocked_origin(value: Any) -> str:
 
 
 def _document_path(value: Any) -> str:
-    """The path of the page, never its query or fragment; a segment that is not a plain route word (an id, a token) -> ``:id``."""
+    """The path of the page, never its query or fragment; a segment that is not a short route word (a digit, a symbol, a capital, 16 or more letters in a row) -> ``:id``."""
     try:
         path = urlsplit(_text(value).strip()).path
     except ValueError:

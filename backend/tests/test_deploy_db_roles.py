@@ -196,6 +196,30 @@ def test_role_timeouts_sql_names_its_target_role_explicitly():
     assert "ALTER ROLE :\"app_role\" SET statement_timeout" in text
 
 
+def test_monitor_role_grant_is_inherited():
+    sql = (DEPLOY / "sql" / "db-roles-setup.sql").read_text()
+    assert 'GRANT pg_read_all_stats TO :"monitor_role" WITH INHERIT TRUE;' in sql
+
+
+def test_setup_sql_leaves_the_runtime_role_read_only_on_alembic_version():
+    text = sql(SETUP_SQL)
+    assert "GRANT SELECT ON TABLE public.alembic_version TO %I" in text
+    assert "REVOKE INSERT, UPDATE, DELETE ON TABLE public.alembic_version FROM %I" in text
+    assert "runtime_alembic_version_not_read_only" in text
+    # The generic DML grant skips it, so a rerun never grants and revokes the same privilege.
+    grant = text.split("GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE %I.%I TO %I", 1)[1].split("\\gexec", 1)[0]
+    assert "alembic_version" in grant
+
+
+def test_empty_database_flag_on_a_database_with_tables_says_it_is_not_empty():
+    text = sql(SETUP_SQL)
+    assert re.search(r"RAISE EXCEPTION '[^']*database is not empty", text)
+
+
+def test_setup_sql_does_not_print_notices_for_extensions_that_already_exist():
+    assert "SET LOCAL client_min_messages = warning;" in sql(SETUP_SQL)
+
+
 # ── operator script ──────────────────────────────────────────────────────────────────────────────────────────────────
 
 
@@ -300,6 +324,28 @@ def test_effective_compose_config_gives_each_service_its_own_role(tmp_path):
     assert services["migrate"]["command"] == ["alembic", "upgrade", "head"]
 
 
+def test_operator_check_tells_the_operator_to_reapply_when_the_roles_are_not_in_place():
+    text = OPERATOR.read_text()
+    assert "check_needs_apply" in text
+    assert re.search(r"after a restore", text, re.I) and "db-roles-setup.sh apply" in text
+
+
+def test_second_apply_db_settings_does_not_print_the_extension_notice():
+    text = OPERATOR.read_text()
+    assert "SET client_min_messages = warning;" in text.split("apply_db_settings() {", 1)[1].split("\nSQL\n", 1)[0]
+
+
+# ── nginx ────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+def test_nginx_resolves_the_backend_again_after_it_is_recreated():
+    conf = (DEPLOY / "nginx" / "app-nginx.conf").read_text()
+    upstream = re.search(r"upstream sipad_backend \{(.*?)\n    \}", conf, re.S).group(1)
+    assert re.search(r"^\s*zone sipad_backend \d+k;", upstream, re.M)
+    assert re.search(r"^\s*server backend:8000 resolve;", upstream, re.M)
+    assert re.search(r"^    resolver 127\.0\.0\.11 valid=\d+s ipv6=off;", conf, re.M)  # Docker's embedded DNS
+
+
 # ── documentation ────────────────────────────────────────────────────────────────────────────────────────────────────
 
 
@@ -311,3 +357,41 @@ def test_deployment_guide_documents_the_switch_in_order_and_the_rollback():
     setup = text.index("db-roles-setup.sh apply")
     assert setup < text.index("pg_stat_statements", setup)
     assert re.search(r"(?i)downtime", text[setup:])
+
+
+def test_restore_boundary_says_to_reapply_the_roles():
+    text = (DEPLOY.parent / "DEPLOYMENT.md").read_text()
+    section = text.split("### Database restore boundary", 1)[1].split("\n## ", 1)[0]
+    assert "db-roles-setup.sh apply" in section
+    assert "--expected-head" in section and "before starting the backend" in section.lower()
+
+
+def test_restore_drill_and_verify_restore_guidance_mentions_the_role_setup():
+    text = (DEPLOY.parent / "DEPLOYMENT.md").read_text()
+    drill = text.split("## External backup and restore drill", 1)[1].split("\n## ", 1)[0]
+    assert "db-roles-setup.sh apply" in drill
+
+
+def test_rollback_guidance_says_the_previous_compose_recreates_db_without_the_preload():
+    text = (DEPLOY.parent / "DEPLOYMENT.md").read_text()
+    section = text.split("### Rotate a password, or go back", 1)[1].split("\n### ", 1)[0]
+    assert "recreates `db`" in section and "without" in section and "pg_stat_statements" in section
+    assert "20-40" in section
+
+
+def test_apply_guidance_says_the_head_comes_from_the_image_tag_of_the_env_file():
+    text = (DEPLOY.parent / "DEPLOYMENT.md").read_text()
+    section = text.split("### What the operator script does", 1)[1].split("### The switch", 1)[0]
+    assert "running backend image" not in text
+    assert "IMAGE_TAG" in section and "locally" in section
+
+
+def test_documented_final_check_keys_are_printed_by_check():
+    text = (DEPLOY.parent / "DEPLOYMENT.md").read_text()
+    step = text.split("Expected final `check`", 1)[1].split("\n", 1)[0]
+    documented = set(re.findall(r"`(?:before\.)?([a-z_.]+?)=", step))
+    printed = set(re.findall(r"'(runtime_[a-z_]+|default_privileges_ok|[a-z_]+_not_owned_by_owner)'", SETUP_SQL.read_text()))
+    printed |= {"db.pg_stat_statements_preloaded", "db.compose_config_matches_running_container"}
+    assert "before." in step
+    assert documented - {"*_not_owned_by_owner"} <= printed | {"runtime_alembic_version_not_read_only"}
+    assert "runtime_alembic_version_not_read_only" in documented

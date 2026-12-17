@@ -311,7 +311,8 @@ def test_runtime_role_can_read_and_write_every_table_and_use_locks_and_extension
     assert len(tables) >= 80
     for table in tables:
         assert query(conn, f'SELECT count(*) FROM public."{table}"') is not None
-        query(conn, f'DELETE FROM public."{table}" WHERE false')  # DELETE privilege without touching data
+        if table != "alembic_version":  # read-only for the runtime role, see test_runtime_role_only_reads_alembic_version
+            query(conn, f'DELETE FROM public."{table}" WHERE false')  # DELETE privilege without touching data
     query(conn, "INSERT INTO app_settings (key, value, description, updated_at) VALUES ('P2A_PROBE', '1', 'probe', now())")
     query(conn, "UPDATE app_settings SET value = '2' WHERE key = 'P2A_PROBE'")
     assert query(conn, "SELECT value FROM app_settings WHERE key = 'P2A_PROBE'") == [("2",)]
@@ -370,7 +371,134 @@ def test_runtime_role_cannot_change_the_schema_or_escalate(pg, applied, statemen
     check.close()
 
 
-# ── owner role: migrations and default privileges ────────────────────────────────────────────────────────────────────
+def test_runtime_role_only_reads_alembic_version(pg, applied):
+    conn = runtime_conn(pg)
+    assert query(conn, "SELECT version_num FROM alembic_version") == [(pg["head"],)]
+    for statement in ("INSERT INTO alembic_version (version_num) VALUES ('p2a')", "UPDATE alembic_version SET version_num = 'p2a'",
+                      "DELETE FROM alembic_version"):
+        with pytest.raises(psycopg2.errors.InsufficientPrivilege):
+            query(conn, statement)
+    conn.close()
+    assert report(operator(pg, "check", "--expected-head", pg["head"]).stdout, "before")["runtime_alembic_version_not_read_only"] == 0
+
+
+def test_a_write_grant_on_alembic_version_is_reported_and_taken_back_by_apply(pg, applied):
+    """A new server: the default privileges give the runtime role DML on the table Alembic creates; apply closes it."""
+    snap = snapshot(pg)
+    conn = boot(pg)
+    conn.autocommit = True
+    query(conn, "GRANT UPDATE ON TABLE public.alembic_version TO sipad_app")
+    conn.close()
+    checked = operator(pg, "check", "--expected-head", pg["head"])
+    assert report(checked.stdout, "before")["runtime_alembic_version_not_read_only"] == 1
+    assert "db-roles-setup.sh apply" in checked.stdout + checked.stderr
+    operator(pg, "apply", "--expected-head", pg["head"])
+    assert snapshot(pg) == snap
+
+
+def test_check_says_to_reapply_after_a_restore_dropped_the_privileges_and_apply_repairs_it(pg, applied):
+    snap = snapshot(pg)
+    healthy = operator(pg, "check", "--expected-head", pg["head"])
+    assert "db-roles-setup.sh apply" not in healthy.stdout + healthy.stderr
+    assert "db-roles-setup.sh apply" in applied["check"].stdout + applied["check"].stderr  # roles not there yet
+
+    # What pg_restore --no-owner --no-acl leaves behind: tables owned by the bootstrap role, with no grant to the roles.
+    conn = boot(pg)
+    conn.autocommit = True
+    for (table,) in query(conn, "SELECT tablename FROM pg_tables WHERE schemaname = 'public'"):
+        query(conn, f'ALTER TABLE public."{table}" OWNER TO {BOOT}')
+        query(conn, f'REVOKE ALL ON TABLE public."{table}" FROM sipad_app')
+    conn.close()
+    denied = runtime_conn(pg)
+    with pytest.raises(psycopg2.errors.InsufficientPrivilege):
+        query(denied, "SELECT count(*) FROM public.users")
+    denied.close()
+    broken = operator(pg, "check", "--expected-head", pg["head"])
+    counts = report(broken.stdout, "before")
+    assert counts["tables_not_owned_by_owner"] > 0 and counts["runtime_tables_missing_dml"] > 0
+    assert "db-roles-setup.sh apply" in broken.stdout + broken.stderr
+    assert "restore" in broken.stdout + broken.stderr
+
+    operator(pg, "apply", "--expected-head", pg["head"])
+    assert snapshot(pg) == snap
+    fixed = runtime_conn(pg)
+    assert query(fixed, "SELECT count(*) FROM public.users")[0][0] >= 0
+    fixed.close()
+    again = operator(pg, "check", "--expected-head", pg["head"])
+    assert "db-roles-setup.sh apply" not in again.stdout + again.stderr
+
+
+def test_empty_database_flag_on_a_database_with_tables_says_so_and_changes_nothing(pg, applied):
+    snap = snapshot(pg)
+    refused = operator(pg, "apply", "--empty-database", check=False)
+    assert refused.returncode != 0
+    assert "database is not empty" in refused.stderr and "not at the expected head" not in refused.stderr
+    assert snapshot(pg) == snap
+
+
+# ── monitor role (S3) ────────────────────────────────────────────────────────────────────────────────────────────────
+
+MONITOR_SQL = DEPLOY / "monitoring" / "sql" / "monitor-role.sql"
+
+
+def as_monitor(sql):
+    """The monitor reaches the database through `docker exec ... psql -U upds_monitor` on the local socket."""
+    return sh("docker", "exec", "-i", CONTAINER, "sh", "-c", 'exec psql -X -Atq -U upds_monitor -d "$POSTGRES_DB" -v ON_ERROR_STOP=1',
+              input=sql).stdout.strip()
+
+
+def as_bootstrap(sql):
+    return sh("docker", "exec", "-i", CONTAINER, "sh", "-c", 'exec psql -X -Atq -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1',
+              input=sql).stdout.strip()
+
+
+def install_monitor_role():
+    sh("docker", "exec", "-i", CONTAINER, "sh", "-c",
+       'exec psql -X -q -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1 -v dbname="$POSTGRES_DB"', input=MONITOR_SQL.read_text())
+
+
+def become_the_role_the_old_sql_created():
+    """NOINHERIT role and a grant of pg_read_all_stats that is not inherited: what servers that ran the old SQL have."""
+    as_bootstrap("""
+        DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'upds_monitor') THEN
+          CREATE ROLE upds_monitor LOGIN NOINHERIT; END IF; END $$;
+        ALTER ROLE upds_monitor NOINHERIT;
+        GRANT pg_read_all_stats TO upds_monitor WITH INHERIT FALSE;""")
+
+
+def statement_text_visibility():
+    """(statements whose text the monitor cannot see, statements it sees as text), in pg_stat_statements as the monitor."""
+    hidden, visible = as_monitor("""SELECT count(*) FILTER (WHERE query = '<insufficient privilege>'),
+                                           count(*) FILTER (WHERE query <> '<insufficient privilege>') FROM pg_stat_statements""").split("|")
+    return int(hidden), int(visible)
+
+
+def test_monitor_role_sees_statement_text(pg, applied):
+    query(boot(pg), "SELECT 1")
+    install_monitor_role()
+    install_monitor_role()  # idempotent
+    hidden, visible = statement_text_visibility()
+    assert hidden == 0 and visible > 0
+    assert as_monitor("SELECT pg_has_role('upds_monitor', 'pg_read_all_stats', 'USAGE')") == "t"
+    assert as_monitor("SHOW default_transaction_read_only") == "on"
+
+
+def test_monitor_role_sql_repairs_a_role_created_with_noinherit(pg, applied):
+    become_the_role_the_old_sql_created()
+    hidden, _ = statement_text_visibility()
+    assert hidden > 0  # the defect: member of pg_read_all_stats but not inheriting it
+    install_monitor_role()
+    assert statement_text_visibility()[0] == 0
+
+
+def test_operator_monitor_role_option_repairs_a_grant_that_is_not_inherited(pg, applied):
+    become_the_role_the_old_sql_created()
+    assert statement_text_visibility()[0] > 0
+    operator(pg, "apply", "--expected-head", pg["head"], "--monitor-role", "upds_monitor")
+    assert statement_text_visibility()[0] == 0
+
+
+# ── server settings ────────────────────────────────────────────────────────────────────
 
 
 def test_owner_role_migrates_one_revision_back_and_new_objects_reach_the_runtime_role(pg, applied):
@@ -544,6 +672,7 @@ def test_apply_db_settings_recreates_only_db_once_and_a_later_deploy_does_not(co
     assert container_id(project) == second
     again = subprocess.run(["bash", str(OPERATOR), "apply-db-settings"], capture_output=True, text=True, env=env, timeout=300)
     assert again.returncode == 0 and "nothing to restart" in again.stdout
+    assert "NOTICE" not in again.stderr and "skipping" not in again.stderr  # CREATE EXTENSION IF NOT EXISTS stays quiet
     assert container_id(project) == second
     exec_sql("DROP TABLE p2a_marker", second)
 
@@ -581,3 +710,66 @@ def wait_container_healthy(project):
             return
         time.sleep(2)
     raise AssertionError("compose db did not become healthy")
+
+
+# ── app nginx behind Docker's DNS ────────────────────────────────────────────────────────────────────────────────────
+
+
+def test_nginx_follows_the_backend_when_it_is_recreated_or_starts_late(tmp_path):
+    """The `backend` name is resolved while nginx runs: a recreated backend (new IP) is reached again without restarting
+    the app container, and the app container starts even when the backend is not up yet."""
+    image = re.search(r"^FROM (nginx:\S+)", (DEPLOY / "frontend.Dockerfile").read_text(), re.M).group(1)
+    (tmp_path / "html").mkdir()
+    (tmp_path / "html" / "index.html").write_text("ok")
+    (tmp_path / "backend.conf").write_text("events {}\nhttp { server { listen 8000; location / { return 202; } } }\n")
+    for path in (tmp_path, tmp_path / "html"):
+        path.chmod(0o755)
+    for path in (tmp_path / "html" / "index.html", tmp_path / "backend.conf"):
+        path.chmod(0o644)
+    network, app = "p2a-nginx-net", "p2a-nginx-app"
+
+    def backend(name):
+        sh("docker", "run", "-d", "--rm", "--name", name, "--label", "p2a=1", "--network", network, "--network-alias", "backend",
+           "-v", f"{tmp_path / 'backend.conf'}:/etc/nginx/nginx.conf:ro", image)
+
+    def status(port):
+        out = subprocess.run(["curl", "-s", "-o", "/dev/null", "-w", "%{http_code}", "--max-time", "5", f"http://127.0.0.1:{port}/health"],
+                             capture_output=True, text=True)
+        return out.stdout
+
+    def wait_for(port, code, seconds=45):
+        deadline = time.time() + seconds
+        seen = ""
+        while time.time() < deadline:
+            seen = status(port)
+            if seen == code:
+                return
+            time.sleep(1)
+        raise AssertionError(f"/health answered {seen!r}, expected {code}\n" + sh("docker", "logs", app, check=False).stderr[-1500:])
+
+    def ip(name):
+        return sh("docker", "inspect", "--format", "{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}", name).stdout.strip()
+
+    for name in (app, "p2a-nginx-b1", "p2a-nginx-b2", "p2a-nginx-filler"):
+        sh("docker", "rm", "-f", name, check=False)
+    sh("docker", "network", "rm", network, check=False)
+    sh("docker", "network", "create", network)
+    try:
+        sh("docker", "run", "-d", "--rm", "--name", app, "--label", "p2a=1", "--network", network, "-p", "127.0.0.1::8080",
+           "-v", f"{DEPLOY / 'nginx' / 'app-nginx.conf'}:/etc/nginx/nginx.conf:ro",
+           "-v", f"{DEPLOY / 'nginx' / 'security-headers.conf'}:/etc/nginx/snippets/security-headers.conf:ro",
+           "-v", f"{tmp_path / 'html'}:/usr/share/nginx/html:ro", image)
+        port = sh("docker", "port", app, "8080/tcp").stdout.split(":")[-1].strip()
+        wait_for(port, "502")  # nginx is up although the backend does not exist yet
+        backend("p2a-nginx-b1")
+        wait_for(port, "202")  # ... and finds it once it appears
+        first_ip = ip("p2a-nginx-b1")
+        sh("docker", "stop", "-t", "1", "p2a-nginx-b1")
+        sh("docker", "run", "-d", "--rm", "--name", "p2a-nginx-filler", "--label", "p2a=1", "--network", network, image)  # takes the freed IP
+        backend("p2a-nginx-b2")
+        assert ip("p2a-nginx-b2") != first_ip, "the recreated backend must have another address for this proof"
+        wait_for(port, "202")  # no restart of the app container
+    finally:
+        for name in (app, "p2a-nginx-b1", "p2a-nginx-b2", "p2a-nginx-filler"):
+            sh("docker", "rm", "-f", name, check=False)
+        sh("docker", "network", "rm", network, check=False)

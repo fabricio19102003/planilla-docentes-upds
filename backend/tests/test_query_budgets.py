@@ -117,6 +117,14 @@ def test_history_stays_within_its_budget(client, db_session, world):
     _assert_within(BUDGETS["history"], _statements_for(client, db_session, f"{PORTAL}/history", _as(world["token"])))
 
 
+def test_history_without_a_plan_stays_within_its_budget(client, db_session, world):
+    from app.models.academic_records import Student
+
+    db_session.get(Student, world["student_id"]).curriculum_plan_id = None
+    db_session.flush()
+    _assert_within(7, _statements_for(client, db_session, f"{PORTAL}/history", _as(world["token"])))
+
+
 def test_history_reads_the_plan_and_the_records_once(client, db_session, world):
     statements = _statements_for(client, db_session, f"{PORTAL}/history", _as(world["token"]))
 
