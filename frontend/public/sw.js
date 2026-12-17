@@ -15,6 +15,8 @@ const RUNTIME_CACHE = `sipad-runtime-${BUILD_ID}`
 const OFFLINE_URL = '/offline.html'
 const PRECACHE_URLS = [
   OFFLINE_URL,
+  '/offline-theme.js',
+  '/offline-retry.js',
   '/manifest.webmanifest',
   '/icons/icon-192.png',
   '/icons/icon-512.png',

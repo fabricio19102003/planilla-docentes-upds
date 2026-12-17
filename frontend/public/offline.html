@@ -8,15 +8,7 @@
     <meta name="robots" content="noindex" />
     <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png" />
     <title>Sin conexión — UPDS Cobija</title>
-    <script>
-      // Same saved theme as the app, so a dark browser never flashes white.
-      try {
-        var stored = localStorage.getItem('sipad-theme');
-        var dark = stored === 'dark' || (stored !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
-        document.documentElement.classList.toggle('dark', dark);
-        document.documentElement.classList.toggle('light', !dark);
-      } catch (e) {}
-    </script>
+    <script src="/offline-theme.js"></script>
     <style>
       :root {
         color-scheme: light;
@@ -147,14 +139,6 @@
       <p class="message">No pudimos conectar con UPDS Cobija. Revisa tu conexión a internet e inténtalo de nuevo.</p>
       <button type="button" id="retry">Reintentar</button>
     </main>
-    <script>
-      document.getElementById('retry').addEventListener('click', function () {
-        location.reload();
-      });
-      // Back online: go straight to the page that was requested.
-      window.addEventListener('online', function () {
-        location.reload();
-      });
-    </script>
+    <script src="/offline-retry.js"></script>
   </body>
 </html>

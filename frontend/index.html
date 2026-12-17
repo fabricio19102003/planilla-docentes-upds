@@ -16,15 +16,8 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="UPDS Cobija" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-    <script>
-      // Apply the saved theme before React loads so a dark browser never flashes white.
-      try {
-        var stored = localStorage.getItem('sipad-theme');
-        var dark = stored === 'dark' || (stored !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
-        document.documentElement.classList.toggle('dark', dark);
-        document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
-      } catch (e) {}
-    </script>
+    <!-- Blocking on purpose: the theme class must be on <html> before the first paint. A file because the CSP allows no inline scripts. -->
+    <script src="/theme-init.js"></script>
     <style>
       /*
        * Launch screen: painted from the first frame, before the JS bundle and the app CSS arrive.
@@ -162,19 +155,7 @@
         <a id="sipad-launch-retry" href="/" hidden>Reintentar</a>
       </div>
     </div>
-    <script>
-      // Bundle never arrived (offline, stale chunk): React would have replaced the launch screen by now.
-      setTimeout(function () {
-        var retry = document.getElementById('sipad-launch-retry');
-        if (!retry) return;
-        document.getElementById('sipad-launch-slow').hidden = false;
-        retry.hidden = false;
-        retry.addEventListener('click', function (event) {
-          event.preventDefault();
-          location.reload();
-        });
-      }, 12000);
-    </script>
+    <script src="/launch-retry.js"></script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
