@@ -4,13 +4,15 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Optional
 
+import anyio
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from app.database import get_db
+from app.database import get_db, slot_released
 from app.models.push_notifications import StudentNotification
 from app.models.student_portal import StudentAccount
 from app.schemas.auth import PasswordChange
@@ -22,6 +24,7 @@ from app.services import (
     student_schedule,
 )
 from app.services.activity_logger import log_activity
+from app.services.auth_service import hashing_limiter
 from app.utils.student_auth import require_student, require_student_session
 
 router = APIRouter(prefix="/api/student-portal", tags=["student-portal"])
@@ -40,8 +43,17 @@ class StudentLoginRequest(BaseModel):
 
 
 @router.post("/auth/login")
-def login(payload: StudentLoginRequest, request: Request, db: Session = Depends(get_db)):
-    result = student_accounts.login(db, payload.document_number, payload.password)
+async def login(payload: StudentLoginRequest, request: Request, db: Session = Depends(get_db)):
+    """The request gives its DB slot back while bcrypt runs, so a burst of logins does not answer 503 to the queue."""
+    target = await run_in_threadpool(student_accounts.find_login_account, db, payload.document_number)
+    async with slot_released(db):
+        valid = await anyio.to_thread.run_sync(
+            student_accounts.verify_login, payload.password, target, limiter=hashing_limiter())
+    return await run_in_threadpool(_finish_login, db, request, target, valid)
+
+
+def _finish_login(db: Session, request: Request, target, valid: bool):
+    result = student_accounts.finish_login(db, target, valid)
     account = student_accounts.account_from_token(db, result["access_token"])
     log_activity(
         db, action="student_login", category=CATEGORY, description="Ingreso al portal de estudiante",

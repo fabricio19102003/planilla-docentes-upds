@@ -7,7 +7,7 @@ import pytest
 
 from app.models.activity_log import ActivityLog
 from app.models.user import User
-from app.services.auth_service import auth_service
+from app.services.auth_service import AuthService, auth_service
 from tests.test_academic_history_import import _csv, _rows
 from tests.test_academic_records_api import _apply
 
@@ -174,9 +174,11 @@ def test_every_failed_login_costs_the_same_bcrypt_work(client, students, monkeyp
     client.put(f"{PORTAL}/auth/change-password", headers=_as(token),
                json={"current_password": chosen, "new_password": "NuevaClave2026"})
     seen: list[str] = []
-    real = auth_service.verify_password
-    monkeypatch.setattr(auth_service, "verify_password",
-                        lambda plain, hashed: seen.append(hashed.split("$")[2]) or real(plain, hashed))
+    real = AuthService.verify_password
+    # Patch the class, not the shared instance: monkeypatch would restore a bound method on the instance and hide
+    # every later class-level spy.
+    monkeypatch.setattr(AuthService, "verify_password",
+                        lambda self, plain, hashed: seen.append(hashed.split("$")[2]) or real(self, plain, hashed))
 
     costs = []
     # «i11626046» reaches Raimunda through the loose match: it must cost the same as the others.

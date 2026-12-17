@@ -42,7 +42,9 @@ def sink():
 
 
 @pytest.fixture
-def lines(caplog):
+def lines(caplog, monkeypatch):
+    # Alembic's fileConfig (run by the migration tests in the same process) disables loggers that already exist.
+    monkeypatch.setattr(logging.getLogger(LOGGER), "disabled", False)
     caplog.set_level(logging.DEBUG, logger=LOGGER)
     return lambda: [record for record in caplog.records if record.name == LOGGER]
 

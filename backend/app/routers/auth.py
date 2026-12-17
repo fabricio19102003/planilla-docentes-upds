@@ -3,13 +3,15 @@ from __future__ import annotations
 import logging
 from datetime import datetime
 
+import anyio
 from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi.concurrency import run_in_threadpool
 from sqlalchemy.orm import Session
 
-from app.database import get_db
+from app.database import get_db, slot_released
 from app.models.user import User
 from app.schemas.auth import LoginRequest, LoginResponse, PasswordChange, UserResponse
-from app.services.auth_service import AccountDisabled, auth_service
+from app.services.auth_service import AccountDisabled, auth_service, hashing_limiter
 from app.services.activity_logger import log_activity
 from app.utils.auth import get_current_user
 
@@ -27,10 +29,22 @@ def _user_response_with_avatar(user: User) -> UserResponse:
 
 
 @router.post("/login", response_model=LoginResponse)
-def login(payload: LoginRequest, request: Request, db: Session = Depends(get_db)) -> LoginResponse:
-    """Authenticate user and return JWT token."""
+async def login(payload: LoginRequest, request: Request, db: Session = Depends(get_db)) -> LoginResponse:
+    """Authenticate user and return JWT token.
+
+    The request gives its DB slot back while bcrypt runs (twice, for the same time whatever the outcome), so a burst
+    of logins does not hold every slot and answer 503 to the ones queued behind.
+    """
+    account = await run_in_threadpool(auth_service.find_login_account, db, payload.ci)
+    async with slot_released(db):
+        valid = await anyio.to_thread.run_sync(
+            auth_service.verify_login, payload.password, account, limiter=hashing_limiter())
+    return await run_in_threadpool(_finish_login, db, request, account, valid)
+
+
+def _finish_login(db: Session, request: Request, account, valid: bool) -> LoginResponse:
     try:
-        user = auth_service.authenticate_user(db=db, ci=payload.ci, password=payload.password)
+        user = auth_service.login_user(db, account, valid)
     except AccountDisabled as exc:
         # Only reached with the right password; the typed CI is never stored, the account is linked instead.
         log_activity(
