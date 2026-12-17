@@ -172,3 +172,61 @@ test('Tab to the staff theme toggle and Enter at once opens the menu', async ({ 
   await page.keyboard.press('Enter')
   await expect(page.getByRole('menuitemradio')).toHaveCount(3)
 })
+
+// The tooltip around a control swaps in a few hundred ms after the first hover; a click made at any moment of that
+// window still reaches the control.
+const HOVER_SWEEP_MS = [450, 550, 650, 750]
+
+test('the theme toggle opens on a click made after hovering it for about half a second', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop-chromium', 'Hover behavior')
+  await mockStudent(page)
+  for (const hoverMs of HOVER_SWEEP_MS) {
+    await page.goto('/estudiante')
+    const toggle = page.getByRole('button', { name: /^Tema: / })
+    await expect(toggle).toBeVisible()
+    const box = await toggle.boundingBox()
+    if (!box) throw new Error('toggle has no box')
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+    await page.waitForTimeout(hoverMs)
+    await page.mouse.down()
+    await page.mouse.up()
+    await expect(page.getByRole('menuitemradio'), `hover ${hoverMs} ms`).toHaveCount(3)
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('menuitemradio')).toHaveCount(0)
+  }
+})
+
+test('the account menu opens on a click made after hovering it for about half a second', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop-chromium', 'Hover behavior')
+  await mockStudent(page)
+  for (const hoverMs of [0, 150, 300, ...HOVER_SWEEP_MS]) {
+    await page.goto('/estudiante')
+    const trigger = page.getByRole('button', { name: /^Cuenta de / })
+    await expect(trigger).toBeVisible()
+    const box = await trigger.boundingBox()
+    if (!box) throw new Error('trigger has no box')
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+    await page.waitForTimeout(hoverMs)
+    await page.mouse.down()
+    await page.mouse.up()
+    await expect(page.getByRole('menuitem', { name: 'Salir' }), `hover ${hoverMs} ms`).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('menuitem', { name: 'Salir' })).toHaveCount(0)
+  }
+})
+
+test('the password eye toggles on a click made after hovering it for any time', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop-chromium', 'Hover behavior')
+  for (const hoverMs of [0, 150, 300, ...HOVER_SWEEP_MS]) {
+    await page.goto('/estudiante/login')
+    const eye = page.locator('button.sa-eye')
+    await expect(eye).toHaveAttribute('aria-pressed', 'false')
+    const box = await eye.boundingBox()
+    if (!box) throw new Error('eye has no box')
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+    await page.waitForTimeout(hoverMs)
+    await page.mouse.down()
+    await page.mouse.up()
+    await expect(eye, `hover ${hoverMs} ms`).toHaveAttribute('aria-pressed', 'true')
+  }
+})
