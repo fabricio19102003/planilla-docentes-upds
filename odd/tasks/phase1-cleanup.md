@@ -12,7 +12,7 @@ Branch feat/phase1-cleanup from master c9d491b (production). Audit: /home/pedro/
 - [x] T1 [S1] Shared password action (backend + UI + tests). Route: worker. Commit: —
 - [x] T2 [S4 backend] Split planilla generators with golden tests. Route: worker (parallel with T1). Commit: —
 - [x] T3 [S2, S3, S4 frontend] Code splitting, dependency upgrades, PlanillaPage split. Route: worker (after T1, shares frontend). Commit: —
-- [ ] T4 [all] Verify. Route: verify.
+- [x] T4 [all] Verify. Route: verify.
 - [ ] T5 PRs/merge/deploy (user decision).
 
 ## Log
@@ -25,3 +25,4 @@ Branch feat/phase1-cleanup from master c9d491b (production). Audit: /home/pedro/
 - L7 (worker T4 fix): B1 fixed — the lazy theme toggle (student and staff) and the account menu keep their stand-in mounted until the chunk loads (prefetch on hover/focus), remember Enter/Space/ArrowDown/press and open the real menu with defaultOpen and focus inside; 7 new e2e tests (RED on HEAD for student theme Enter/Space, account Enter, staff theme Enter), lazy-popups 13 passed x2; related specs 142 passed; bundle 228/230 KB; test:pwa 46; tsc, lint, build OK; backend teacher-access edge-case test added (16 passed).
 - L8 (re-verify, production builds): keyboard 48/48 on HEAD twice (base even drops focus in 3 cases); touch, click and hover 150/400 ms OK; tooltip 16/16; budget 228/230 KB. NO-GO B3: on /estudiante, hovering the theme toggle ~0.5-0.65 s then clicking opens nothing (base always opens); introduced by T3 (0565894 too). Likely cause: DeferredInfoTip swaps the tooltip in ~400 ms after hover and remounts ThemeToggle through Suspense, losing the click; its guard only holds while focus is inside, aria-expanded or data-open-pending.
 - L9 (worker T4 fix): B3 fixed in DeferredInfoTip (no Suspense fallback replacing the child; the swap waits while any pointer/key is down or the child is in use and commits with flushSync), covering every student InfoTip; 3 new hover sweeps (theme toggle RED on HEAD in dev and prod, GREEN after); lazy-popups 16 passed x2; student-portal + portal-navigation 111 passed; budget 228/230 KB; test:pwa 46; tsc, lint OK.
+- L10 (re-verify, production builds base vs HEAD 1ccae9c): GO S2 — mouse 72/72 (hover 0-1200 ms x chunk delay 0/300/1500 x theme/account/eye), keyboard 20/20, touch 9/9 (+ chip taps 2/2), tooltips 5/5; the probe catches the old bug (11/24 failures on 4ad0326); budget 228.1/230.1 KB. Parent added the slow-chunk hover-then-click test (1 passed).

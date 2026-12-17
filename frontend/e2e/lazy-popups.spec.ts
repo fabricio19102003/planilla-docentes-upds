@@ -230,3 +230,31 @@ test('the password eye toggles on a click made after hovering it for any time', 
     await expect(eye, `hover ${hoverMs} ms`).toHaveAttribute('aria-pressed', 'true')
   }
 })
+
+// S2/B3: hover-then-click must survive a slow tooltip chunk too (the version before the fix failed at 450-1200 ms with 1500 ms).
+test('the theme toggle opens after a hover-then-click while its chunks are slow', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop-chromium', 'Hover behavior')
+  await mockStudent(page)
+  for (const hoverMs of [450, 650, 1200]) {
+    let armed = false
+    await page.route('**/*.{js,ts,tsx}', async (route) => {
+      if (armed) await new Promise((r) => setTimeout(r, 1500))
+      await route.continue()
+    })
+    await page.goto('/estudiante')
+    const toggle = page.getByRole('button', { name: /^Tema: / })
+    await expect(toggle).toBeVisible()
+    armed = true
+    const box = await toggle.boundingBox()
+    if (!box) throw new Error('toggle has no box')
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+    await page.waitForTimeout(hoverMs)
+    await page.mouse.down()
+    await page.mouse.up()
+    await expect(page.getByRole('menuitemradio'), `hover ${hoverMs} ms`).toHaveCount(3, { timeout: 5000 })
+    await page.waitForTimeout(700)
+    await expect(page.getByRole('menuitemradio')).toHaveCount(3)
+    await page.keyboard.press('Escape')
+    await page.unrouteAll({ behavior: 'ignoreErrors' })
+  }
+})
