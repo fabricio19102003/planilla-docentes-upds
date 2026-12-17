@@ -94,6 +94,8 @@ docker exec -i sipad-db-1    sh -c 'exec psql -U "$POSTGRES_USER" -d "$POSTGRES_
 docker exec -i examenes-db-1 sh -c 'exec psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1 -v dbname="$POSTGRES_DB"' < ~/upds-monitor/sql/monitor-role.sql
 ```
 
+El rol hereda `pg_read_all_stats` (sin eso `pg_stat_statements` muestra `<insufficient privilege>` en lugar del texto de cada consulta). Si ya ejecutó una versión anterior de este archivo, vuelva a ejecutarlo: es idempotente y corrige el rol existente.
+
 El monitor consulta con `docker exec ... psql -U upds_monitor` por el socket local del contenedor, con transacciones de solo lectura y `statement_timeout` de 5 s. El texto de cada consulta se normaliza (se enmascaran literales, números y correos) y se recorta a 60 caracteres antes de salir hacia Telegram.
 
 ## 5xx de exámenes (opcional)

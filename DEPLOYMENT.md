@@ -244,7 +244,7 @@ pg_restore --exit-on-error --no-owner --no-acl \
   --dbname=<ISOLATED_RESTORE_DATABASE> <BACKUP_FILE>
 ```
 
-Validate row counts/invariants, Alembic revision, authentication, and representative read-only payroll queries. Delete the isolated instance according to the data-handling policy.
+Validate row counts/invariants, Alembic revision, authentication, and representative read-only payroll queries. Delete the isolated instance according to the data-handling policy. If the drill target is the database the application will use, run `deploy/operators/db-roles-setup.sh apply` after the restore and before starting the backend (`--no-owner --no-acl` restores carry no owner and no grants; see [Database restore boundary](#database-restore-boundary)).
 
 ## Edge hardening (app Nginx)
 
@@ -390,7 +390,7 @@ The SSH or rclone credential has to live on the VPS, so scope it on the destinat
 
 ### What the weekly check proves, and the drill
 
-The VPS has no private key, so the weekly job (`verify-restore.sh`) cannot decrypt. It checks that the newest encrypted file is less than 30 h old, matches its SHA-256 and is addressed to the configured key, then streams a **fresh** `pg_dump -Fc` of the live database into a throwaway PostgreSQL container (no network, memory-capped, same image as the database) and requires `pg_restore --exit-on-error` to succeed, the number of public tables to equal the live database, and rows in `users`, `students`, `teachers` and `alembic_version`. It proves the backup pipeline and the database restore; it does not prove the encrypted file decrypts.
+The VPS has no private key, so the weekly job (`verify-restore.sh`) cannot decrypt. It checks that the newest encrypted file is less than 30 h old, matches its SHA-256 and is addressed to the configured key, then streams a **fresh** `pg_dump -Fc` of the live database into a throwaway PostgreSQL container (no network, memory-capped, same image as the database) and requires `pg_restore --exit-on-error` to succeed, the number of public tables to equal the live database, and rows in `users`, `students`, `teachers` and `alembic_version`. It proves the backup pipeline and the database restore; it does not prove the encrypted file decrypts. It restores into a throwaway database, so it neither needs nor checks the application roles: a restore over production does, see [Database restore boundary](#database-restore-boundary) (rerun `deploy/operators/db-roles-setup.sh apply` before starting the backend).
 
 That last link is the operator drill. **Once a month, on your computer** (needs Docker, gpg and the private key), restore a copy fetched from the off-VPS location:
 
@@ -422,9 +422,9 @@ What the application does that the runtime role must be able to do was checked i
 
 | Command | Effect |
 |---|---|
-| `db-roles-setup.sh check` | Read-only report: are the roles there, how many tables/sequences/functions are not yet owned by the owner role, does the runtime role miss any privilege, is `pg_stat_statements` preloaded, does the running db container match the compose configuration. |
+| `db-roles-setup.sh check` | Read-only report (lines `before.<key>=N`): are the roles there, how many tables/sequences/functions are not yet owned by the owner role, does the runtime role miss any privilege, is `pg_stat_statements` preloaded, does the running db container match the compose configuration. When the roles or grants are missing (a new server, a restore) it ends with a line telling you to run `apply`. |
 | `db-roles-setup.sh apply --dry-run` | Runs the whole setup in one transaction and rolls it back; prints the counts before and after. |
-| `db-roles-setup.sh apply` | Creates the roles (once), moves ownership of every application object in `public` from the bootstrap user to the owner role (objects of `pg_trgm` and `pg_stat_statements` stay), grants the runtime role, sets the default privileges and the runtime role's `statement_timeout` (30 s) and `idle_in_transaction_session_timeout` (60 s), and creates `pg_stat_statements`. One transaction; a rerun changes nothing; it refuses unless Alembic is at the head packaged in the running backend image (`--expected-head REV` overrides). Options: `--reset-passwords` (rotation), `--monitor-role NAME` (grants `pg_read_all_stats` to an existing role), `--empty-database` (new server). |
+| `db-roles-setup.sh apply` | Creates the roles (once), moves ownership of every application object in `public` from the bootstrap user to the owner role (objects of `pg_trgm` and `pg_stat_statements` stay), grants the runtime role, sets the default privileges and the runtime role's `statement_timeout` (30 s) and `idle_in_transaction_session_timeout` (60 s), and creates `pg_stat_statements`. One transaction; a rerun changes nothing; it refuses unless Alembic is at the head packaged in the backend image (`--expected-head REV` overrides). That head is read with `docker compose run` from the backend image named by `IMAGE_TAG` in the protected environment file, so that image must exist locally (it does after a deploy; after a restore on a fresh machine pass `--expected-head` or load the image first). The runtime role keeps only `SELECT` on `alembic_version`: the application reads it at startup and never writes it. Options: `--reset-passwords` (rotation), `--monitor-role NAME` (grants `pg_read_all_stats` to an existing role), `--empty-database` (new server). |
 | `db-roles-setup.sh apply-db-settings` | The one deliberate restart of the database: see step 3 below. |
 | `db-roles-setup.sh rollback [--dry-run] [--drop-roles]` | Gives every object back to the bootstrap user and removes all privileges and default privileges of both roles. |
 
@@ -451,7 +451,7 @@ Order matters: **operator steps first, then the normal deploy.** The running app
    deploy/operators/db-roles-setup.sh check
    ```
 
-   `apply` takes brief locks on the application tables (it waits at most 15 s for each and then fails without changing anything; rerun it at a quieter moment). Expected final `check`: every `*_not_owned_by_owner=0`, `runtime_tables_missing_dml=0`, `runtime_tables_extra_privileges=0`, `runtime_can_create_in_public=0`, `default_privileges_ok=3`, `runtime_timeouts_set=1`, `db.pg_stat_statements_preloaded=yes`, `db.compose_config_matches_running_container=yes`.
+   `apply` takes brief locks on the application tables (it waits at most 15 s for each and then fails without changing anything; rerun it at a quieter moment). Expected final `check` (every report line carries the prefix `before.`; the two `db.` lines have none): every `before.*_not_owned_by_owner=0`, `before.runtime_tables_missing_dml=0`, `before.runtime_tables_extra_privileges=0`, `before.runtime_alembic_version_not_read_only=0`, `before.runtime_can_create_in_public=0`, `before.default_privileges_ok=3`, `before.runtime_timeouts_set=1`, `db.pg_stat_statements_preloaded=yes`, `db.compose_config_matches_running_container=yes`, and no closing line asking for `apply`.
 5. Deploy the release as usual (`deploy/scripts/deploy.sh`, or the supervised deploy worker). `backend`, `notifications_worker` and `official_whatsapp_worker` are recreated with the runtime URLs (the usual restart of a deploy). Migrations of that release run through `deploy/scripts/migrate.sh`, which now starts the `migrate` service as the owner role; its arguments, backup gate and checks did not change. **The deploy does not recreate `db`**: step 3 already applied the new `db` command, so its Compose config hash equals the one of the running container (`check` prints `db.compose_config_matches_running_container=yes`; the integration test proves that `compose up` leaves such a container alone). If that line says `no`, a deploy would restart the database: rerun step 3 first.
 6. Verify: `check` again; the application login works; as the runtime role `CREATE TABLE`, `DROP TABLE`, `ALTER TABLE` and `CREATE ROLE` are refused; and the roles and the slowest statements look right:
 
@@ -474,7 +474,7 @@ On an empty database the owner role must exist before Alembic builds the schema.
 deploy/operators/db-roles-setup.sh apply --empty-database
 ```
 
-It creates the roles, `pg_trgm` and `pg_stat_statements`, the privileges and the default privileges, and refuses a database that already has tables. The first `deploy.sh` then migrates as the owner role. The db container of a new server already starts with the new command, so `apply-db-settings` is not needed there.
+It creates the roles, `pg_trgm` and `pg_stat_statements`, the privileges and the default privileges, and refuses a database that already has tables (`The database is not empty`; use `apply` without the flag). The first `deploy.sh` then migrates as the owner role. The db container of a new server already starts with the new command, so `apply-db-settings` is not needed there. One more step: Alembic creates `alembic_version` after the setup, and the default privileges give the runtime role write access to it; run `deploy/operators/db-roles-setup.sh apply` once after the first deploy (it reads the head from the image of `IMAGE_TAG`) and `check` shows `before.runtime_alembic_version_not_read_only=0`.
 
 ### Rotate a password, or go back
 
@@ -484,7 +484,7 @@ To go back to the bootstrap superuser everywhere, in reverse order:
 
 1. Redeploy the previous release with its previous compose file and environment (the bootstrap URLs work again; a superuser needs no ownership). `rollback.sh` of an image keeps the current compose file and therefore keeps the roles.
 2. Optional, to remove the roles: `deploy/operators/db-roles-setup.sh rollback --dry-run`, then `rollback` (add `--drop-roles` to drop both roles). Every object returns to the bootstrap user and all privileges and default privileges of both roles are removed, in one transaction. Do not run it while the application still uses the runtime role.
-3. The `db` command (pg_stat_statements, slow query log) stays; removing it needs a compose change and another restart of `db`.
+3. The previous release's compose file has no preload command, so deploying it (`deploy/scripts/deploy.sh` runs `compose up --detach db`) **recreates `db`** without the preload, with its old configuration: the database is down for about 20-40 s at that moment, `shared_preload_libraries` is empty again, `log_min_duration_statement` goes back to the default, and `pg_stat_statements` stays installed but unusable (reading it fails with `pg_stat_statements must be loaded via shared_preload_libraries`; the monitor's slow-query summary reports it as unavailable until the preload is back). Only `rollback.sh` of an image keeps the current compose file and therefore the preload. Sequence when you do go back with the previous compose: take and copy a fresh backup; deploy the previous release at a quiet moment. To come back to the current release later, do it in this order, before its deploy: take and copy a fresh backup, run `apply-db-settings` (backup gate included; it recreates `db` with the preload) and then `db-roles-setup.sh apply` (it recreates the roles if step 2 removed them and gives the schema back to the owner role), and only then deploy the current release. Deploying the current release first fails: after step 2 the owner role cannot read `alembic_version`, so `migrate.sh` stops with `permission denied` while the app is already down; without step 2 the deploy itself recreates `db` as an unannounced restart.
 
 ### Slow queries
 
@@ -568,6 +568,16 @@ Do **not** assume Alembic downgrade or image rollback reverses destructive data 
 6. Replace the production database only through the approved database recovery procedure.
 
 No bundled script automatically restores production.
+
+**After any restore over production, reapply the database roles before starting the backend.** The dump is taken and restored with `--no-owner --no-acl` (`backup.sh`, `verify-restore.sh`), so the restored tables belong to the user that ran `pg_restore` and carry no grant for the runtime role: the backend refuses to start (it cannot read `alembic_version`) and any query would fail with `permission denied`. A restore also brings back whatever the old `alembic_version` said, so give the head explicitly when the backend image is not at hand; read it with `SELECT version_num FROM alembic_version;` as the bootstrap user. With the db container up and the backend still stopped:
+
+```bash
+deploy/operators/db-roles-setup.sh check                       # prints a line asking for `apply` when the roles are not in place
+deploy/operators/db-roles-setup.sh apply --expected-head <REVISION_OF_THE_RESTORED_DATABASE>
+deploy/operators/db-roles-setup.sh check                       # every line as in "The switch on the running server", step 4
+```
+
+`apply` is idempotent and moves ownership to the owner role, grants the runtime role and sets the default privileges again; the roles themselves (and their passwords) are not part of the dump of one database, so on a restore into a new database it creates them from the protected environment file first. Only then start `backend`, `notifications_worker` and `official_whatsapp_worker`.
 
 ## Security and data boundaries
 

@@ -200,6 +200,13 @@ def test_the_blocked_uri_is_reduced_to_scheme_and_host(sink, lines, blocked, exp
         ("https://sipad.example.edu", "/"),
         ("https://sipad.example.edu/verificar/rematricula/MTIz.c2lnbmF0dXJl", "/verificar/rematricula/:id"),
         ("https://sipad.example.edu/estudiante/12345678/horario", "/estudiante/:id/horario"),
+        ("https://sipad.example.edu/estudiante/abcdefghijklmnopqrstuvwx/horario", "/estudiante/:id/horario"),
+        ("https://sipad.example.edu/estudiante/abcdefghijklmnop/horario", "/estudiante/:id/horario"),
+        ("https://sipad.example.edu/estudiante/abcdefghijklmno/horario", "/estudiante/abcdefghijklmno/horario"),
+        ("https://sipad.example.edu/portal/a1b2/x", "/portal/:id/x"),
+        ("https://sipad.example.edu/portal/ab_cd/x", "/portal/:id/x"),
+        ("https://sipad.example.edu/Portal/x", "/:id/x"),
+        ("https://sipad.example.edu/admin/academic-management/plans", "/admin/academic-management/plans"),
         ("not a url", "/"),
         ("", "/"),
     ],
@@ -239,3 +246,18 @@ def test_other_routes_are_unchanged_by_the_sink(sink):
 
     assert response.status_code == 200
     assert response.json()["status"] == "ok"
+
+
+@pytest.mark.parametrize("url,expected", [
+    ("https://h/academic-management", "/academic-management"),
+    ("https://h/admin/teachers/7654321", "/admin/teachers/:id"),
+    ("https://h/students/juanaperezmamani", "/students/:id"),
+    ("https://h/students/JuanaPerez", "/students/:id"),
+    ("https://h/jos%C3%A9", "/:id"),
+    ("https://h/x/juan.perez@upds.edu.bo", "/x/:id"),
+    ("https://h/p?ci=7654321#f", "/p"),
+])
+def test_document_path_masks_identifiers(url, expected):
+    from app.routers.csp_reports import _document_path
+
+    assert _document_path(url) == expected
