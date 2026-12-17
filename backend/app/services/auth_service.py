@@ -6,6 +6,7 @@ import secrets
 from datetime import datetime, timedelta
 from typing import Optional
 
+import anyio
 import jwt
 from passlib.context import CryptContext
 from sqlalchemy import or_
@@ -25,6 +26,23 @@ ACCOUNT_DISABLED = "Tu cuenta ha sido deshabilitada. Contactá al administrador 
 
 def _cost(hashed: str) -> str:
     return hashed.split("$")[2]
+
+
+_hashing: Optional[anyio.CapacityLimiter] = None
+
+
+def hashing_limiter() -> anyio.CapacityLimiter:
+    """The threads that may run bcrypt at once in this process: one per CPU, created inside the running event loop.
+
+    bcrypt is CPU-bound, so more threads than CPUs only make each one slower. They are kept apart from the thread
+    pool the requests' database steps use: in a burst of logins the hashing queue is long, and a step queued behind
+    it would hold its pool slot all that time and make the requests behind it wait for one (the 503s).
+    """
+    global _hashing
+    if _hashing is None:
+        cpus = len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else os.cpu_count()
+        _hashing = anyio.CapacityLimiter(cpus or 2)
+    return _hashing
 
 
 class AccountDisabled(HTTPException):
@@ -98,17 +116,22 @@ class AuthService:
         self.verify_password(password, normal if _cost(target) == _cost(temporary) else temporary)
         return hashed is not None and valid
 
-    def authenticate_user(self, db: Session, ci: str, password: str) -> Optional[User]:
-        """The user when CI and password match, ``None`` for an unknown CI or a wrong password.
-
-        The password is always verified (against dummy hashes when the CI is unknown), so neither the answer nor
-        the time tells an existing account from a missing one. Only someone who knows the right password learns that
-        the account is disabled (``AccountDisabled``). The read is committed before bcrypt runs, so the connection
-        is back in the pool while the CPU works instead of waiting with the request.
-        """
+    def find_login_account(self, db: Session, ci: str):
+        """The ``(id, password_hash)`` row of the CI, or ``None``; committed, so no connection is held after it."""
         account = db.query(User.id, User.password_hash).filter(User.ci == ci).first()
         db.commit()
-        if not self._verify_at_both_costs(password, account.password_hash if account else None):
+        return account
+
+    def verify_login(self, password: str, account) -> bool:
+        """Whether ``password`` is the one of ``account`` (``None``: unknown CI), in the same time for every outcome.
+
+        Needs no database; it is the slow step of a login.
+        """
+        return self._verify_at_both_costs(password, account.password_hash if account else None)
+
+    def login_user(self, db: Session, account, valid: bool) -> Optional[User]:
+        """The user once the password was verified: ``None`` if it was not right, ``AccountDisabled`` if disabled."""
+        if not valid:
             return None
         user = db.get(User, account.id)
         if user is None:
@@ -116,6 +139,18 @@ class AuthService:
         if not user.is_active:
             raise AccountDisabled(user)
         return user
+
+    def authenticate_user(self, db: Session, ci: str, password: str) -> Optional[User]:
+        """The user when CI and password match, ``None`` for an unknown CI or a wrong password.
+
+        The password is always verified (against dummy hashes when the CI is unknown), so neither the answer nor
+        the time tells an existing account from a missing one. Only someone who knows the right password learns that
+        the account is disabled (``AccountDisabled``). The read is committed before bcrypt runs, so the connection
+        is back in the pool while the CPU works instead of waiting with the request; the login endpoint also gives
+        the request's slot back (``database.slot_released``) by running the three steps itself.
+        """
+        account = self.find_login_account(db, ci)
+        return self.login_user(db, account, self.verify_login(password, account))
 
     def get_current_user(self, token: str, db: Session) -> User:
         payload = self.decode_token(token)

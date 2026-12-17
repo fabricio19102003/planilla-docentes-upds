@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import Any, Optional
 
-from sqlalchemy.orm import Session, joinedload
+from sqlalchemy.orm import Session
 
 from app.models.academic_records import Student, StudentSubjectRecord
 from app.services import academic_records_queries as records_queries
@@ -47,13 +47,9 @@ def _period_average(records: list[StudentSubjectRecord], window_term_code: Optio
 
 
 def student_history(db: Session, student: Student) -> dict[str, Any]:
-    history = records_queries.student_detail(db, student)["history"]
-    records = (
-        db.query(StudentSubjectRecord)
-        .options(joinedload(StudentSubjectRecord.term), joinedload(StudentSubjectRecord.subject))
-        .filter(StudentSubjectRecord.student_id == student.id).all()
-    )
-    semester_of = eligibility.semester_by_code(eligibility.plan_for(db, student))
+    detail, plan, records = records_queries.student_detail_with_sources(db, student)
+    history = detail["history"]
+    semester_of = eligibility.semester_by_code(plan if plan is not None else eligibility.plan_for(db, student))
     for item in history:
         regular = item["term"]["kind"] in eligibility.REGULAR_KINDS
         item["studied_semester"] = eligibility.studied_semester(

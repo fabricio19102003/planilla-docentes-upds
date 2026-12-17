@@ -1,4 +1,6 @@
+from contextlib import asynccontextmanager
 from typing import Any, AsyncGenerator, Optional
+from weakref import WeakKeyDictionary
 
 import anyio
 from fastapi import HTTPException
@@ -66,6 +68,53 @@ def _slots() -> anyio.Semaphore:
     return _session_slots
 
 
+async def _acquire_slot() -> None:
+    try:
+        with anyio.fail_after(settings.DB_POOL_TIMEOUT):
+            await _slots().acquire()
+    except TimeoutError:
+        raise HTTPException(status_code=503, detail=BUSY, headers={"Retry-After": "2"}) from None
+
+
+class _SlotHold:
+    """The slot one request holds, which its handler may give back while it works without the database."""
+
+    def __init__(self) -> None:
+        self.held = True
+
+    def release(self) -> None:
+        if self.held:
+            self.held = False
+            _slots().release()
+
+    async def reacquire(self) -> None:
+        if not self.held:
+            await _acquire_slot()
+            self.held = True
+
+
+# The hold of each session ``get_db`` yielded; a session from anywhere else (the tests' own) has none.
+_holds: "WeakKeyDictionary[Session, _SlotHold]" = WeakKeyDictionary()
+
+
+@asynccontextmanager
+async def slot_released(db: Session) -> AsyncGenerator[None, None]:
+    """Give the request's slot back while the block runs, and take one again when it ends (503 if none frees up).
+
+    For work that needs no connection and takes long, like bcrypt: ``db`` must not hold a connection (commit or
+    roll back first), and nothing in the block may use it. A request waiting for a slot here costs no thread.
+    """
+    hold = _holds.get(db)
+    if hold is None:
+        yield
+        return
+    hold.release()
+    try:
+        yield
+    finally:
+        await hold.reacquire()
+
+
 async def get_db() -> AsyncGenerator[Session, None]:
     """FastAPI dependency: yields a DB session, at most one per pooled connection, and closes it after use.
 
@@ -74,13 +123,17 @@ async def get_db() -> AsyncGenerator[Session, None]:
     threads were all blocked waiting for a connection, nobody could finish and release one until ``pool_timeout``
     (the audit's 30 s stalls and 500s). Waiting for a slot here costs no thread, so a thread never blocks on the pool
     and the requests queue on the event loop instead. Closing the session needs no free slot of the thread limiter.
+    A handler that does long work without the database (the logins verify bcrypt twice) gives the slot back with
+    ``slot_released``, so a burst of them does not queue on the slots and time out.
     """
+    await _acquire_slot()
+    hold = _SlotHold()
     try:
-        with anyio.fail_after(settings.DB_POOL_TIMEOUT):
-            await _slots().acquire()
-    except TimeoutError:
-        raise HTTPException(status_code=503, detail=BUSY, headers={"Retry-After": "2"}) from None
-    db = SessionLocal()
+        db = SessionLocal()
+    except BaseException:
+        hold.release()
+        raise
+    _holds[db] = hold
     try:
         yield db
     finally:
@@ -88,7 +141,7 @@ async def get_db() -> AsyncGenerator[Session, None]:
             try:
                 await anyio.to_thread.run_sync(db.close, limiter=anyio.CapacityLimiter(1))
             finally:
-                _slots().release()
+                hold.release()
 
 
 def create_tables() -> None:
