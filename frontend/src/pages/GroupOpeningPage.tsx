@@ -1,5 +1,6 @@
-import { Layers } from 'lucide-react'
+import { Layers, Plus } from 'lucide-react'
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 
 import { useGroupOpening, useSaveGroupSize } from '@/api/hooks/useGroupOpening'
 import { useReenrollmentWindows } from '@/api/hooks/useReenrollment'
@@ -15,7 +16,7 @@ import { Label } from '@/components/ui/label'
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { formatDateInBolivia, getTodayInBolivia } from '@/lib/boliviaDates'
-import { activeWindowId, capacityLabel, differenceBadge, groupSizeProblem, shiftLabel } from '@/lib/groupOpeningState'
+import { activeWindowId, capacityLabel, createGroupsLink, differenceBadge, groupSizeProblem, missingGroups, shiftLabel } from '@/lib/groupOpeningState'
 import { windowState } from '@/lib/reenrollmentState'
 import { apiErrorMessage } from '@/lib/userCredentials'
 
@@ -48,6 +49,7 @@ export function GroupOpeningPage() {
   const today = getTodayInBolivia()
   const data = opening.data
   const state = data?.window ? windowState(data.window, today) : null
+  const termCode = data?.window?.term_code ?? ''
 
   return (
     <div className="space-y-5">
@@ -89,7 +91,7 @@ export function GroupOpeningPage() {
       )}
       {data?.window && data.rows.length > 0 && (
         <TableCard
-          tableClassName="min-w-[900px]"
+          tableClassName="min-w-[1000px]"
           footer={<p className="text-sm text-muted-foreground">Los recursantes eligen grupo por materia y solo se muestran para informar: no suman a los grupos sugeridos.</p>}
         >
           <TableHeader>
@@ -102,6 +104,7 @@ export function GroupOpeningPage() {
               <TableHead className="px-4 text-right">Grupos creados</TableHead>
               <TableHead className="px-4 text-right">Capacidad</TableHead>
               <TableHead className="px-4">Diferencia</TableHead>
+              <TableHead className="px-4"><span className="sr-only">Acciones</span></TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -117,6 +120,13 @@ export function GroupOpeningPage() {
                   <TableCell className="px-4 py-3 text-right tabular-nums">{row.existing_groups}</TableCell>
                   <TableCell className="px-4 py-3 text-right tabular-nums">{capacityLabel(row)}</TableCell>
                   <TableCell className="px-4 py-3"><Badge variant={badge.variant}>{badge.label}</Badge></TableCell>
+                  <TableCell className="px-4 py-3 text-right">
+                    {missingGroups(row) > 0 && (
+                      <Button size="sm" variant="outline" render={<Link to={createGroupsLink(row, termCode, data.group_size)} />}>
+                        <Plus aria-hidden="true" />Crear {missingGroups(row)} {missingGroups(row) === 1 ? 'grupo' : 'grupos'}
+                      </Button>
+                    )}
+                  </TableCell>
                 </TableRow>
               )
             })}
@@ -129,7 +139,7 @@ export function GroupOpeningPage() {
               <TableCell className="px-4 py-3 text-right tabular-nums">{data.totals.suggested_groups}</TableCell>
               <TableCell className="px-4 py-3 text-right tabular-nums">{data.totals.existing_groups}</TableCell>
               <TableCell className="px-4 py-3 text-right tabular-nums">{data.totals.existing_capacity}</TableCell>
-              <TableCell className="px-4 py-3 text-sm text-muted-foreground">
+              <TableCell colSpan={2} className="px-4 py-3 text-sm text-muted-foreground">
                 {data.totals.missing_groups} por abrir · {data.totals.leftover_groups} de más
               </TableCell>
             </TableRow>

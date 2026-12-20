@@ -9,6 +9,8 @@ import {
 } from '../src/lib/classroomReservationsGrid.ts'
 import { nextBookableDate } from '../src/lib/classroomReservationDay.ts'
 import { academicHoursLabel, roomLabel, semesterLabel } from '../src/lib/portalSchedule.ts'
+import { createGroupsLink, differenceBadge, missingGroups, shiftLabel } from '../src/lib/groupOpeningState.ts'
+import { advanceGroupLaunch, groupLaunch, nextGroupCode } from '../src/lib/academicManagementState.ts'
 import {
   availabilityPayloads,
   categoryFilterOptions,
@@ -318,4 +320,70 @@ test('one availability block is built per chosen day, in week order, with the sa
     { teacher_ci: '123', academic_period: 'II/2026', weekday: 'wednesday', start_time: '08:00', end_time: '10:00' },
   ])
   assert.deepEqual(availabilityPayloads('123', 'II/2026', [], { start_time: '08:00', end_time: '10:00' }), [])
+})
+
+// ── M8: group opening ────────────────────────────────────────────────────────
+
+const openingRow = (patch = {}) => ({
+  semester: 3, shift: 'M', requests: 90, retakers: 0, suggested_groups: 3, existing_groups: 1, existing_capacity: 45,
+  groups_without_capacity: 0, difference: 2, status: 'faltan', label: 'Faltan 2 grupos', ...patch,
+})
+
+test('a semester with no re-enrollment data is not flagged as having too many groups', () => {
+  assert.deepEqual(differenceBadge(openingRow({ requests: 0, retakers: 0, existing_groups: 2, suggested_groups: 0, difference: -2, status: 'sobran', label: 'Sobran 2 grupos' })),
+    { label: 'Sin datos de rematrícula', variant: 'outline' })
+  // With requests behind it, a surplus is still a surplus.
+  assert.deepEqual(differenceBadge(openingRow({ requests: 12, difference: -1, status: 'sobran', label: 'Sobra 1 grupo' })),
+    { label: 'Sobra 1 grupo', variant: 'warning' })
+  assert.deepEqual(differenceBadge(openingRow()), { label: 'Faltan 2 grupos', variant: 'error' })
+})
+
+test('a shift the page does not know is named as a shift instead of a bare letter', () => {
+  assert.equal(shiftLabel('M'), 'M Mañana')
+  assert.equal(shiftLabel('A'), 'Turno A')
+  assert.equal(shiftLabel('Mañana'), 'Mañana')
+})
+
+test('only a shortfall offers to create groups, as many as are missing', () => {
+  assert.equal(missingGroups(openingRow()), 2)
+  assert.equal(missingGroups(openingRow({ status: 'sobran', difference: -1 })), 0)
+  assert.equal(missingGroups(openingRow({ status: 'correcto', difference: 0 })), 0)
+  assert.equal(createGroupsLink(openingRow(), 'I/2027', 45),
+    '/academic-management?tab=groups&new=1&period=I%2F2027&semester=3&shift=M&count=2&size=45')
+})
+
+test('the next group code continues the numbering of its shift', () => {
+  assert.equal(nextGroupCode(['M-01', 'M-02', 'T-01'], 'M'), 'M-03')
+  assert.equal(nextGroupCode(['M-1', 'M-9'], 'M'), 'M-10')
+  assert.equal(nextGroupCode([], 'T'), 'T-01')
+  assert.equal(nextGroupCode([], 'Mañana'), 'M-01')
+  assert.equal(nextGroupCode(['A-1', 'A-2'], 'A'), 'A-03')
+})
+
+const params = (text) => ({ get: (name) => new URLSearchParams(text).get(name) })
+const existingGroups = [
+  { program_id: 1, academic_period: 'I/2027', semester: 3, shift: 'M', code: 'M-01', active: true },
+  { program_id: 1, academic_period: 'I/2027', semester: 4, shift: 'M', code: 'M-05', active: true },
+]
+
+test('the groups tab opens its dialog filled in from the link: the only program, the period, semester, shift and size', () => {
+  const launch = groupLaunch(params('tab=groups&new=1&period=I/2027&semester=3&shift=M&count=2&size=45'), existingGroups, [{ id: 1, active: true }])
+  assert.deepEqual(launch, {
+    form: { program_id: '1', academic_period: 'I/2027', semester: '3', shift: 'M', code: 'M-02', expected_size: '45' },
+    remaining: 2,
+  })
+  const two = groupLaunch(params('new=1&period=I/2027&semester=3&shift=M&count=1'), existingGroups, [{ id: 1, active: true }, { id: 2, active: true }])
+  assert.equal(two.form.program_id, '')
+  assert.equal(two.form.expected_size, '')
+  assert.equal(groupLaunch(params('tab=groups'), existingGroups, []), null)
+  assert.equal(groupLaunch(params('new=1&period=I/2027&shift=M&count=1'), existingGroups, []), null)
+})
+
+test('after a group is saved the dialog moves on to the next code until none is missing', () => {
+  const launch = groupLaunch(params('new=1&period=I/2027&semester=3&shift=M&count=2&size=45'), existingGroups, [{ id: 1, active: true }])
+  const saved = [...existingGroups, { program_id: 1, academic_period: 'I/2027', semester: 3, shift: 'M', code: 'M-02', active: true }]
+  const next = advanceGroupLaunch(launch, saved)
+  assert.equal(next.form.code, 'M-03')
+  assert.equal(next.remaining, 1)
+  assert.equal(advanceGroupLaunch(next, saved), null)
 })

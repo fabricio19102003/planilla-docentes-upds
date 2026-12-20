@@ -45,11 +45,13 @@ import {
   CATEGORY_OPTIONS, UNCLASSIFIED, categoryFromForm, categoryLabel, categoryToForm,
 } from '@/components/academic/subjectCategory'
 import {
+  advanceGroupLaunch,
   availabilityPayloads,
   categoryFilterOptions,
   classroomTypeLabel,
   deactivationSummary,
   filterSubjectsByCategory,
+  groupLaunch,
   groupGroupsBySemester,
   groupOfferingsByPeriod,
   groupSubjectsBySemester,
@@ -61,7 +63,7 @@ import {
   unclassifiedCount,
   comparePeriods,
 } from '@/lib/academicManagementState'
-import type { CategoryFilter } from '@/lib/academicManagementState'
+import type { CategoryFilter, GroupLaunch } from '@/lib/academicManagementState'
 import { TeacherCombobox } from '@/components/academic-management/TeacherCombobox'
 
 type FormState = Record<string, string>
@@ -107,6 +109,9 @@ function CatalogSection<T extends AcademicCatalogBase>({
   searchable = false,
   extraFilter,
   toolbar,
+  launch,
+  advanceLaunch,
+  onLaunchDone,
 }: {
   resource: Exclude<AcademicResource, 'availability'>
   title: string
@@ -134,6 +139,11 @@ function CatalogSection<T extends AcademicCatalogBase>({
   extraFilter?: (item: T) => boolean
   /** Controls next to the search box. */
   toolbar?: ReactNode
+  /** Opens the dialog filled in on arrival (a link from another screen) and walks through the records still to create. */
+  launch?: GroupLaunch | null
+  /** The dialog of the next record once one was saved, or null when none is left. */
+  advanceLaunch?: (launch: GroupLaunch, saved: Record<string, unknown>) => GroupLaunch | null
+  onLaunchDone?: () => void
 }) {
   const [search, setSearch] = useState('')
   const items = query.data?.filter((item) => (!searchable || matchesCatalogSearch({
@@ -147,15 +157,21 @@ function CatalogSection<T extends AcademicCatalogBase>({
   const [deactivating, setDeactivating] = useState<T | null>(null)
   const usage = useCatalogUsage(resource, deactivating?.id ?? null)
   const [editing, setEditing] = useState<T | null>(null)
-  const [open, setOpen] = useState(false)
-  const [form, setForm] = useState<FormState>(emptyForm)
+  const [pending, setPending] = useState<GroupLaunch | null>(launch ?? null)
+  const [open, setOpen] = useState(Boolean(launch))
+  const [form, setForm] = useState<FormState>(launch?.form ?? emptyForm)
   const [error, setError] = useState<string | null>(null)
   const errorId = `${resource}-form-error`
+  const closeDialog = (next: boolean) => {
+    setOpen(next)
+    if (!next && pending) { setPending(null); onLaunchDone?.() }
+  }
 
   const beginCreate = () => {
     setEditing(null)
     setForm(emptyForm)
     setError(null)
+    setPending(null)
     setOpen(true)
   }
   const beginEdit = (item: T) => {
@@ -175,8 +191,15 @@ function CatalogSection<T extends AcademicCatalogBase>({
       return
     }
     try {
-      await save.mutateAsync({ id: editing?.id, payload: toPayload(form) })
-      setOpen(false)
+      const payload = toPayload(form)
+      await save.mutateAsync({ id: editing?.id, payload })
+      const next = pending && advanceLaunch ? advanceLaunch(pending, payload) : null
+      if (next) {
+        setPending(next)
+        setForm(next.form)
+      } else {
+        closeDialog(false)
+      }
     } catch (caught) {
       setError(errorMessage(caught))
     }
@@ -294,12 +317,13 @@ function CatalogSection<T extends AcademicCatalogBase>({
         onCancel={() => setDeactivating(null)}
       />
 
-      <Dialog open={open} onOpenChange={setOpen}>
+      <Dialog open={open} onOpenChange={closeDialog}>
         <DialogPopup className="sm:max-w-xl">
           <DialogHeader>
             <DialogTitle>{editing ? `Editar ${title.toLowerCase()}` : `Agregar ${title.toLowerCase()}`}</DialogTitle>
             <DialogDescription>Complete los campos obligatorios antes de guardar.</DialogDescription>
           </DialogHeader>
+          {pending && <p role="status" className="px-6 text-sm font-medium text-foreground">{pending.remaining === 1 ? 'Queda 1 grupo por crear' : `Quedan ${pending.remaining} grupos por crear`}</p>}
           <DialogPanel>
             <form onSubmit={submit} className="flex flex-col gap-4">
               {fields.map((field) => {
@@ -339,7 +363,7 @@ function CatalogSection<T extends AcademicCatalogBase>({
               })}
               {error && <Alert id={errorId} variant="error" role="alert"><AlertCircle aria-hidden="true" /><AlertDescription>{error}</AlertDescription></Alert>}
               <div className="flex justify-end gap-2">
-                <Button type="button" variant="outline" onClick={() => setOpen(false)}>Cancelar</Button>
+                <Button type="button" variant="outline" onClick={() => closeDialog(false)}>Cancelar</Button>
                 <Button type="submit" disabled={save.isPending}>{save.isPending ? 'Guardando…' : 'Guardar'}</Button>
               </div>
             </form>
@@ -514,6 +538,12 @@ export function AcademicManagementPage() {
   const classrooms = useAcademicCollection('classrooms')
   const programOptions = programs.data?.filter((item) => item.active).map((item) => ({ value: String(item.id), label: `${item.code} — ${item.name}` })) ?? []
   const subjectOptions = subjects.data?.filter((item) => item.active).map((item) => ({ value: String(item.id), label: `${item.code} — ${item.name}` })) ?? []
+  const launch = activeTab === 'groups' && groups.data && programs.data ? groupLaunch(searchParams, groups.data, programs.data) : null
+  const clearLaunch = () => setSearchParams((current) => {
+    const next = new URLSearchParams(current)
+    for (const name of ['new', 'period', 'semester', 'shift', 'count', 'size']) next.delete(name)
+    return next
+  }, { replace: true })
   const [categoryFilter, setCategoryFilter] = useState<CategoryFilter>('all')
   const [offeringPeriod, setOfferingPeriod] = useState('all')
   const [catalogPeriod, setCatalogPeriod] = useState('II/2026')
@@ -563,7 +593,7 @@ export function AcademicManagementPage() {
         <TabsContent value="offerings"><CatalogSection<SubjectOffering> resource="offerings" title="Ofertas académicas" description="Carga teórica y práctica por programa, período y semestre." query={offerings} fields={[{ name: 'subject_id', label: 'Asignatura', type: 'select', required: true, options: subjectOptions }, { name: 'program_id', label: 'Programa', type: 'select', required: true, options: programOptions }, { name: 'academic_period', label: 'Período académico', required: true, placeholder: 'II/2026' }, { name: 'semester', label: 'Semestre', type: 'number', min: 1, required: true }, { name: 'theory_hours', label: 'Horas de teoría', type: 'number', min: 0, required: true }, { name: 'practice_hours', label: 'Horas de práctica', type: 'number', min: 0, required: true }]} emptyForm={{ subject_id: '', program_id: '', academic_period: '', semester: '1', theory_hours: '0', practice_hours: '0' }} toForm={(item) => ({ subject_id: String(item.subject_id), program_id: String(item.program_id), academic_period: item.academic_period, semester: String(item.semester), theory_hours: String(item.theory_hours), practice_hours: String(item.practice_hours) })} toPayload={(form) => ({ ...form, subject_id: Number(form.subject_id), program_id: Number(form.program_id), semester: Number(form.semester), theory_hours: Number(form.theory_hours), practice_hours: Number(form.practice_hours) })} summary={(item) => `${item.subject.code} · ${item.subject.name} · ${item.program.code} · ${item.academic_period} · Sem. ${item.semester} · T${item.theory_hours}/P${item.practice_hours}`} recordLabel={(item) => `${item.subject.code} · ${item.program.code} · ${item.academic_period} · Sem. ${item.semester} · T${item.theory_hours}/P${item.practice_hours}`} searchable sections={groupOfferingsByPeriod} extraFilter={(item) => offeringPeriod === 'all' || item.academic_period === offeringPeriod} toolbar={<div className="flex flex-col gap-1.5"><Label htmlFor="offerings-period">Período</Label><Select value={offeringPeriodItems.some((option) => option.value === offeringPeriod) ? offeringPeriod : 'all'} items={offeringPeriodItems} onValueChange={(value) => setOfferingPeriod(value ?? 'all')}><SelectTrigger id="offerings-period" aria-label="Período de las ofertas" className="w-48"><SelectValue /></SelectTrigger><SelectPopup>{offeringPeriodItems.map((option) => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}</SelectPopup></Select></div>} columns={{ headers: ['Asignatura', 'Programa', 'Período', 'Semestre', 'Horas teóricas', 'Horas prácticas'], cells: (item) => [`${item.subject.code} · ${item.subject.name}`, item.program.code, item.academic_period, `${item.semester}.º`, item.theory_hours, item.practice_hours] }} /></TabsContent>
         <TabsContent value="groups" className="flex flex-col gap-4">
           <CatalogPeriodField value={catalogPeriod} onChange={setCatalogPeriod} />
-          <CatalogSection<AcademicGroup> resource="groups" title="Grupos" description="Cada semestre se conforma por sus grupos; consulte su horario en la pestaña Horarios." query={groups} fields={[{ name: 'program_id', label: 'Programa', type: 'select', required: true, options: programOptions }, { name: 'academic_period', label: 'Período académico', required: true }, { name: 'semester', label: 'Semestre', type: 'number', min: 1, required: true }, { name: 'shift', label: 'Turno', required: true }, { name: 'code', label: 'Código', required: true }, { name: 'expected_size', label: 'Cantidad esperada', type: 'number', min: 1 }]} emptyForm={{ program_id: '', academic_period: '', semester: '1', shift: '', code: '', expected_size: '' }} toForm={(item) => ({ program_id: String(item.program_id), academic_period: item.academic_period, semester: String(item.semester), shift: item.shift, code: item.code, expected_size: item.expected_size ? String(item.expected_size) : '' })} toPayload={(form) => ({ ...form, program_id: Number(form.program_id), semester: Number(form.semester), expected_size: optionalPositiveInteger(form.expected_size) })} summary={(item) => `${item.program.code} · ${item.code} · ${item.academic_period} · Sem. ${item.semester} · ${item.shift}`} recordLabel={(item) => `${item.code} (${item.program.code} · ${item.academic_period})`} searchable sections={groupSections} columns={{ headers: ['Código', 'Semestre', 'Turno', 'Tamaño esperado', 'Período'], cells: (item) => [item.code, `${item.semester}.º`, item.shift, item.expected_size ?? '—', item.academic_period] }} />
+          <CatalogSection<AcademicGroup> key={launch ? 'launch' : 'plain'} launch={launch} advanceLaunch={(current, saved) => advanceGroupLaunch(current, [...(groups.data ?? []), saved as unknown as AcademicGroup])} onLaunchDone={clearLaunch} resource="groups" title="Grupos" description="Cada semestre se conforma por sus grupos; consulte su horario en la pestaña Horarios." query={groups} fields={[{ name: 'program_id', label: 'Programa', type: 'select', required: true, options: programOptions }, { name: 'academic_period', label: 'Período académico', required: true }, { name: 'semester', label: 'Semestre', type: 'number', min: 1, required: true }, { name: 'shift', label: 'Turno', required: true }, { name: 'code', label: 'Código', required: true }, { name: 'expected_size', label: 'Cantidad esperada', type: 'number', min: 1 }]} emptyForm={{ program_id: '', academic_period: '', semester: '1', shift: '', code: '', expected_size: '' }} toForm={(item) => ({ program_id: String(item.program_id), academic_period: item.academic_period, semester: String(item.semester), shift: item.shift, code: item.code, expected_size: item.expected_size ? String(item.expected_size) : '' })} toPayload={(form) => ({ ...form, program_id: Number(form.program_id), semester: Number(form.semester), expected_size: optionalPositiveInteger(form.expected_size) })} summary={(item) => `${item.program.code} · ${item.code} · ${item.academic_period} · Sem. ${item.semester} · ${item.shift}`} recordLabel={(item) => `${item.code} (${item.program.code} · ${item.academic_period})`} searchable sections={groupSections} columns={{ headers: ['Código', 'Semestre', 'Turno', 'Tamaño esperado', 'Período'], cells: (item) => [item.code, `${item.semester}.º`, item.shift, item.expected_size ?? '—', item.academic_period] }} />
         </TabsContent>
         <TabsContent value="classrooms"><CatalogSection<Classroom> resource="classrooms" title="Aulas" description="Ambientes, capacidad y equipamiento disponible." query={classrooms} fields={[...commonFields, { name: 'campus', label: 'Campus', required: true }, { name: 'capacity', label: 'Capacidad', type: 'number', min: 1, required: (form) => form.classroom_type === 'classroom' || form.classroom_type === 'laboratory' }, { name: 'classroom_type', label: 'Tipo', type: 'select', required: true, options: [{ value: 'classroom', label: 'Aula' }, { value: 'laboratory', label: 'Laboratorio' }, { value: 'virtual', label: 'Virtual' }, { value: 'other', label: 'Otro' }] }, { name: 'resources', label: 'Recursos (separados por comas)', placeholder: 'proyector, pizarra' }]} emptyForm={{ code: '', name: '', campus: '', capacity: '', classroom_type: 'classroom', resources: '' }} toForm={(item) => ({ code: item.code, name: item.name, campus: item.campus, capacity: item.capacity === null ? '' : String(item.capacity), classroom_type: item.classroom_type, resources: item.resources.join(', ') })} toPayload={(form) => ({ ...form, capacity: form.capacity ? Number(form.capacity) : null, resources: normalizeClassroomResources(form.resources) })} summary={(item) => `${item.code} — ${item.name} · ${item.campus} · Cap. ${item.capacity ?? 'No aplica'} · ${item.resources.join(', ') || 'Sin recursos'}`} searchable columns={{ headers: ['Código', 'Nombre', 'Campus', 'Capacidad', 'Tipo', 'Recursos'], cells: (item) => [item.code, item.name, item.campus, item.capacity ?? 'No aplica', classroomTypeLabel(item.classroom_type), item.resources.join(', ') || 'Sin recursos'] }} /></TabsContent>
         <TabsContent value="availability"><AvailabilitySection /></TabsContent>

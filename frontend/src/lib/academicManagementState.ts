@@ -268,3 +268,65 @@ export function availabilityPayloads(
   return [...days].sort((a, b) => WEEK_ORDER.indexOf(a) - WEEK_ORDER.indexOf(b))
     .map((weekday) => availabilityPayload(teacherCi, academicPeriod, { weekday, ...times }))
 }
+
+// ── Groups created from «Apertura de grupos» ─────────────────────────────────
+
+const GROUP_CODE = /^([A-Za-z]+)-0*(\d+)$/
+
+/** «M-03»: the next number after the highest one of the shift (its letter, or the first letter of its name). */
+export function nextGroupCode(codes: string[], shift: string): string {
+  const prefix = (shift.trim().match(/[A-Za-zÁÉÍÓÚÑ]/)?.[0] ?? 'G').toUpperCase()
+  const numbers = codes.map((code) => GROUP_CODE.exec(code.trim())).filter((match) => match && match[1].toUpperCase() === prefix)
+    .map((match) => Number(match![2]))
+  return `${prefix}-${String((numbers.length ? Math.max(...numbers) : 0) + 1).padStart(2, '0')}`
+}
+
+export interface GroupLaunch {
+  /** Values of the «Agregar grupos» dialog. */
+  form: Record<string, string>
+  /** Groups still to create, this one included. */
+  remaining: number
+}
+
+interface LaunchGroup { academic_period: string; semester: number; shift: string; code: string }
+
+function launchForm(
+  fixed: { programId: string; period: string; semester: string; shift: string; size: string },
+  groups: LaunchGroup[],
+): Record<string, string> {
+  const codes = groups
+    .filter((group) => group.academic_period === fixed.period && String(group.semester) === fixed.semester && group.shift === fixed.shift)
+    .map((group) => group.code)
+  return {
+    program_id: fixed.programId, academic_period: fixed.period, semester: fixed.semester, shift: fixed.shift,
+    code: nextGroupCode(codes, fixed.shift), expected_size: fixed.size,
+  }
+}
+
+/** What the groups tab opens with when the link comes from «Apertura de grupos»; null for an ordinary visit. */
+export function groupLaunch(
+  params: { get: (name: string) => string | null },
+  groups: LaunchGroup[],
+  programs: Array<{ id: number; active: boolean }>,
+): GroupLaunch | null {
+  const period = params.get('period')
+  const semester = params.get('semester')
+  const shift = params.get('shift')
+  const count = Number(params.get('count'))
+  if (params.get('new') !== '1' || !period || !semester || !shift || !Number.isInteger(count) || count < 1) return null
+  const active = programs.filter((program) => program.active)
+  return {
+    form: launchForm({ programId: active.length === 1 ? String(active[0].id) : '', period, semester, shift, size: params.get('size') ?? '' }, groups),
+    remaining: count,
+  }
+}
+
+/** The dialog for the next missing group once one was saved (`groups` already includes it); null when none is left. */
+export function advanceGroupLaunch(launch: GroupLaunch, groups: LaunchGroup[]): GroupLaunch | null {
+  if (launch.remaining <= 1) return null
+  const { program_id, academic_period, semester, shift, expected_size } = launch.form
+  return {
+    form: launchForm({ programId: program_id, period: academic_period, semester, shift, size: expected_size }, groups),
+    remaining: launch.remaining - 1,
+  }
+}
