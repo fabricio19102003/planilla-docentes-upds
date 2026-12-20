@@ -8,6 +8,7 @@ import {
   roomHeading,
 } from '../src/lib/classroomReservationsGrid.ts'
 import { nextBookableDate } from '../src/lib/classroomReservationDay.ts'
+import { academicHoursLabel, roomLabel, semesterLabel } from '../src/lib/portalSchedule.ts'
 import {
   availabilityLabel,
   blockDurationPresets,
@@ -227,4 +228,28 @@ test('teachers listed without a covering availability carry a warning label', ()
   assert.equal(availabilityLabel('outside'), 'Fuera de su disponibilidad')
   assert.equal(availabilityLabel('covers'), null)
   assert.equal(availabilityLabel(undefined), null)
+})
+
+// ── H7: «Mi horario» wording ─────────────────────────────────────────────────
+
+test('the semester is labelled, whether the server sends a number or its ordinal word', () => {
+  assert.equal(semesterLabel('4'), 'Sem. 4')
+  assert.equal(semesterLabel('PRIMERO'), 'Sem. 1')
+  assert.equal(semesterLabel('Décimo'), 'Sem. 10')
+  assert.equal(semesterLabel('Quinto semestre'), 'Sem. 5')
+  assert.equal(semesterLabel('First semester'), 'First semester')
+  assert.equal(semesterLabel(''), '')
+})
+
+test('hours are said to be academic hours, never clock hours', () => {
+  assert.equal(academicHoursLabel(3), '3 h académicas')
+  assert.equal(academicHoursLabel(1), '1 h académica')
+  assert.equal(academicHoursLabel(0), '0 h académicas')
+})
+
+test('the room is its readable name, else its code, else nothing', () => {
+  assert.equal(roomLabel('COB-ANTIGUO-P1-A1', 'Antiguo / Piso 1 / Aula 1'), 'Antiguo / Piso 1 / Aula 1')
+  assert.equal(roomLabel('COB-ANTIGUO-P1-A1', null), 'COB-ANTIGUO-P1-A1')
+  assert.equal(roomLabel(null, null), null)
+  assert.equal(roomLabel(undefined, '  '), null)
 })

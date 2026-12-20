@@ -1168,6 +1168,9 @@ export interface PortalDesignationSchedule {
   activity_kind: 'theory' | 'practice'
   effective_from: string | null
   effective_to: string | null
+  /** Where the class is given; null when no room is registered. */
+  classroom_code?: string | null
+  classroom_name?: string | null
   schedule: PortalScheduleSlot[]
 }
 
