@@ -42,12 +42,15 @@ import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from '@/c
 import { Skeleton } from '@/components/ui/skeleton'
 import { Spinner } from '@/components/ui/spinner'
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { getTodayInBolivia } from '@/lib/boliviaDates'
 import {
   PRACTICE_STATUS_CONFIG,
   defaultPracticeDay,
+  practiceRange,
   practiceRateBadge,
   practiceTotals,
+  rangeHint,
 } from '@/lib/practiceAttendanceState'
 import { cn } from '@/lib/utils'
 
@@ -132,8 +135,8 @@ function TimeField({ label, value, onChange }: { label: string; value: string | 
       step="60"
       size="sm"
       aria-label={label}
-      className="mx-auto w-28"
-      inputClassName="text-center tabular-nums"
+      className="w-[5.25rem]"
+      inputClassName="px-1.5 text-center tabular-nums"
       value={value?.slice(0, 5) ?? ''}
       onChange={(e) => onChange(e.target.value)}
     />
@@ -198,6 +201,21 @@ function ObservationCell({ entry, editing, value, onValueChange, onStart, onSave
   )
 }
 
+/** Subject with its group and origin underneath: three narrow columns became one. */
+function SubjectCell({ entry }: { entry: PracticeAttendanceEntry }) {
+  return (
+    <TableCell className="max-w-[16rem]">
+      <p className="truncate" title={entry.subject ?? ''}>{entry.subject}</p>
+      <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+        <span>Grupo {entry.group_code}</span>
+        <StatusBadge tone={entry.source_kind === 'published' ? 'primary' : 'neutral'}>
+          {entry.source_kind === 'published' ? 'Publicado' : 'Heredado'}
+        </StatusBadge>
+      </p>
+    </TableCell>
+  )
+}
+
 function PracticeAttendanceSkeleton() {
   return (
     <div className="space-y-6" role="status" aria-label="Cargando asistencia de prácticas">
@@ -236,24 +254,11 @@ export function PracticeAttendancePage() {
   const [deleteTarget, setDeleteTarget] = useState<PracticeAttendanceEntry | null>(null)
   const [bulkTarget, setBulkTarget] = useState<'attended' | 'absent' | null>(null)
 
-  const { data: entries, isLoading } = usePracticeAttendance(
-    month, year,
-    teacherFilter || undefined,
-    startDate || undefined,
-    endDate || undefined,
-  )
-  const { data: summaries } = usePracticeAttendanceSummary(
-    month, year,
-    teacherFilter || undefined,
-    startDate || undefined,
-    endDate || undefined,
-  )
-  const { data: teacherSummaries } = usePracticeAttendanceSummary(
-    month, year,
-    undefined,
-    startDate || undefined,
-    endDate || undefined,
-  )
+  // The server takes a range only with both ends, and then it replaces the month.
+  const range = practiceRange(startDate, endDate)
+  const { data: entries, isLoading } = usePracticeAttendance(month, year, teacherFilter || undefined, range.start, range.end)
+  const { data: summaries } = usePracticeAttendanceSummary(month, year, teacherFilter || undefined, range.start, range.end)
+  const { data: teacherSummaries } = usePracticeAttendanceSummary(month, year, undefined, range.start, range.end)
   const generateMutation = useGeneratePracticeAttendance()
   const updateMutation = useUpdatePracticeAttendance()
   const deleteMutation = useDeletePracticeAttendance()
@@ -278,9 +283,9 @@ export function PracticeAttendancePage() {
   }, [entries, teacherSummaries])
 
   const exportDateRange = useMemo(() => ({
-    start_date: selectedDate || startDate || undefined,
-    end_date: selectedDate || endDate || undefined,
-  }), [selectedDate, startDate, endDate])
+    start_date: selectedDate || range.start,
+    end_date: selectedDate || range.end,
+  }), [selectedDate, range.start, range.end])
 
   // The day being taken: the chosen date, else the last day with classes up to today (unless the month view was chosen).
   const defaultDay = useMemo(
@@ -332,12 +337,7 @@ export function PracticeAttendancePage() {
   }
 
   function handleGenerate() {
-    generateMutation.mutate({
-      month,
-      year,
-      start_date: startDate || undefined,
-      end_date: endDate || undefined,
-    })
+    generateMutation.mutate({ month, year, start_date: range.start, end_date: range.end })
   }
 
   async function handleBulkStatus(newStatus: 'attended' | 'absent') {
@@ -448,11 +448,11 @@ export function PracticeAttendancePage() {
       {/* Controls */}
       <Card>
         <CardContent className="space-y-4">
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-6">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-[repeat(4,minmax(0,1fr))_minmax(0,1.2fr)_minmax(0,1.6fr)]">
             <Field>
               <FieldLabel>Mes</FieldLabel>
-              <Select value={String(month)} items={MONTH_ITEMS} onValueChange={(v) => setMonth(Number(v))}>
-                <SelectTrigger>
+              <Select value={String(month)} items={MONTH_ITEMS} disabled={range.active} onValueChange={(v) => setMonth(Number(v))}>
+                <SelectTrigger aria-label="Mes">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectPopup>
@@ -464,9 +464,9 @@ export function PracticeAttendancePage() {
             </Field>
 
             <Field>
-              <FieldLabel>Anio</FieldLabel>
-              <Select value={String(year)} items={yearItems} onValueChange={(v) => setYear(Number(v))}>
-                <SelectTrigger>
+              <FieldLabel>Año</FieldLabel>
+              <Select value={String(year)} items={yearItems} disabled={range.active} onValueChange={(v) => setYear(Number(v))}>
+                <SelectTrigger aria-label="Año">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectPopup>
@@ -479,12 +479,12 @@ export function PracticeAttendancePage() {
 
             <Field>
               <FieldLabel>Desde</FieldLabel>
-              <Input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} />
+              <Input type="date" aria-label="Desde" value={startDate} onChange={(e) => setStartDate(e.target.value)} />
             </Field>
 
             <Field>
               <FieldLabel>Hasta</FieldLabel>
-              <Input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} />
+              <Input type="date" aria-label="Hasta" value={endDate} onChange={(e) => setEndDate(e.target.value)} />
             </Field>
 
             <Field>
@@ -505,33 +505,38 @@ export function PracticeAttendancePage() {
               </Select>
             </Field>
 
-            <Field className="relative">
+            <Field>
               <FieldLabel>
                 <CalendarDays className="size-3.5" aria-hidden="true" />
-                Fecha Especifica
+                Fecha específica
               </FieldLabel>
-              <Input
-                type="date"
-                value={dayDate}
-                onChange={(e) => {
-                  setSelectedDate(e.target.value)
-                  setMonthView(!e.target.value)
-                }}
-              />
-              {dayDate && (
-                <Button
-                  variant="ghost"
-                  size="icon-xs"
-                  aria-label="Limpiar fecha"
-                  title="Limpiar fecha"
-                  className="absolute -top-1.5 right-0"
-                  onClick={showWholeMonth}
-                >
-                  <X />
-                </Button>
-              )}
+              <div className="relative w-full">
+                <Input
+                  type="date"
+                  aria-label="Fecha específica"
+                  value={dayDate}
+                  onChange={(e) => {
+                    setSelectedDate(e.target.value)
+                    setMonthView(!e.target.value)
+                  }}
+                />
+                {dayDate && (
+                  <Button
+                    variant="ghost"
+                    size="icon-xs"
+                    aria-label="Limpiar fecha"
+                    title="Limpiar fecha"
+                    className="absolute right-9 top-1/2 -translate-y-1/2"
+                    onClick={showWholeMonth}
+                  >
+                    <X />
+                  </Button>
+                )}
+              </div>
             </Field>
           </div>
+
+          {rangeHint(range) && <p role="status" className="text-sm text-muted-foreground">{rangeHint(range)}</p>}
 
           {generateMutation.isSuccess && (
             <Alert variant="success">
@@ -552,6 +557,24 @@ export function PracticeAttendancePage() {
         </CardContent>
       </Card>
 
+      {/* Month totals stay in view whichever tab is open. */}
+      {/* Summary cards */}
+      {summaries && summaries.length > 0 && (
+        <div className={cn('grid grid-cols-1 gap-4 sm:grid-cols-2 [&_p]:whitespace-normal', totals.pending > 0 ? 'lg:grid-cols-5' : 'lg:grid-cols-4')}>
+          <StatCard icon={Users} title="Docentes" value={summaries.length} tone="primary" />
+          <StatCard icon={Calendar} title="Clases Programadas" value={totals.scheduled} tone="info" />
+          <StatCard icon={CheckCircle} title="Asistidas" value={totals.attended} subtitle={totals.recorded > 0 ? `${totals.rate}%` : 'Sin registrar'} tone="success" />
+          <StatCard icon={XCircle} title="Ausentes" value={totals.absent} tone="destructive" />
+          {totals.pending > 0 && <StatCard icon={Clock} title="Pendientes" value={totals.pending} subtitle="Sin registrar" tone="neutral" />}
+        </div>
+      )}
+
+      <Tabs value={dayDate ? 'day' : 'summary'} onValueChange={(value) => { if (value === 'summary') showWholeMonth(); else { setSelectedDate(''); setMonthView(false) } }} className="gap-4">
+        <TabsList>
+          <TabsTrigger value="day">Día</TabsTrigger>
+          <TabsTrigger value="summary">Resumen del mes</TabsTrigger>
+        </TabsList>
+        <TabsContent value="day" className="space-y-6">
       {/* ===== DAILY VIEW (when a specific date is selected) ===== */}
       {dayDate && (
         <>
@@ -621,13 +644,10 @@ export function PracticeAttendancePage() {
               <TableHeader>
                 <TableRow>
                   <TableHead>Docente</TableHead>
-                  <TableHead>Materia</TableHead>
-                  <TableHead>Grupo</TableHead>
-                  <TableHead className="text-center">Origen</TableHead>
+                  <TableHead>Materia y grupo</TableHead>
                   <TableHead className="text-center">Horario</TableHead>
                   <TableHead className="text-center">Estado</TableHead>
-                  <TableHead className="text-center">Hora Llegada</TableHead>
-                  <TableHead className="text-center">Hora Salida</TableHead>
+                  <TableHead className="text-center">Hora real (llegada – salida)</TableHead>
                   <TableHead>Obs</TableHead>
                   <TableHead className="w-px"><span className="sr-only">Acciones</span></TableHead>
                 </TableRow>
@@ -637,18 +657,10 @@ export function PracticeAttendancePage() {
                   const cfg = PRACTICE_STATUS_CONFIG[entry.status] ?? PRACTICE_STATUS_CONFIG.pending
                   return (
                     <TableRow key={entry.id} className={cfg.rowTint}>
-                      <TableCell className="font-medium">
+                      <TableCell className="max-w-44 whitespace-normal font-medium">
                         {entry.teacher_name ?? entry.teacher_ci}
                       </TableCell>
-                      <TableCell className="max-w-[200px] truncate" title={entry.subject ?? ''}>
-                        {entry.subject}
-                      </TableCell>
-                      <TableCell className="text-muted-foreground">{entry.group_code}</TableCell>
-                      <TableCell className="text-center">
-                        <StatusBadge tone={entry.source_kind === 'published' ? 'primary' : 'neutral'}>
-                          {entry.source_kind === 'published' ? 'Publicado' : 'Heredado'}
-                        </StatusBadge>
-                      </TableCell>
+                      <SubjectCell entry={entry} />
                       <TableCell className="text-center tabular-nums text-muted-foreground">
                         {formatTime(entry.scheduled_start)} - {formatTime(entry.scheduled_end)}
                       </TableCell>
@@ -659,19 +671,20 @@ export function PracticeAttendancePage() {
                           onChange={(status) => handleStatusChange(entry, status)}
                         />
                       </TableCell>
-                      <TableCell className="text-center">
-                        <TimeField
-                          label={`Hora de llegada de ${entry.teacher_name ?? entry.teacher_ci}`}
-                          value={entry.actual_start}
-                          onChange={(value) => handleStartChange(entry, value)}
-                        />
-                      </TableCell>
-                      <TableCell className="text-center">
-                        <TimeField
-                          label={`Hora de salida de ${entry.teacher_name ?? entry.teacher_ci}`}
-                          value={entry.actual_end}
-                          onChange={(value) => handleEndChange(entry, value)}
-                        />
+                      <TableCell>
+                        <div className="flex items-center justify-center gap-1">
+                          <TimeField
+                            label={`Hora de llegada de ${entry.teacher_name ?? entry.teacher_ci}`}
+                            value={entry.actual_start}
+                            onChange={(value) => handleStartChange(entry, value)}
+                          />
+                          <span aria-hidden="true" className="text-muted-foreground">–</span>
+                          <TimeField
+                            label={`Hora de salida de ${entry.teacher_name ?? entry.teacher_ci}`}
+                            value={entry.actual_end}
+                            onChange={(value) => handleEndChange(entry, value)}
+                          />
+                        </div>
                       </TableCell>
                       <TableCell>
                         <ObservationCell
@@ -705,17 +718,8 @@ export function PracticeAttendancePage() {
         </>
       )}
 
-      {/* Summary cards */}
-      {summaries && summaries.length > 0 && (
-        <div className={cn('grid grid-cols-1 gap-4 sm:grid-cols-2 [&_p]:whitespace-normal', totals.pending > 0 ? 'lg:grid-cols-5' : 'lg:grid-cols-4')}>
-          <StatCard icon={Users} title="Docentes" value={summaries.length} tone="primary" />
-          <StatCard icon={Calendar} title="Clases Programadas" value={totals.scheduled} tone="info" />
-          <StatCard icon={CheckCircle} title="Asistidas" value={totals.attended} subtitle={totals.recorded > 0 ? `${totals.rate}%` : 'Sin registrar'} tone="success" />
-          <StatCard icon={XCircle} title="Ausentes" value={totals.absent} tone="destructive" />
-          {totals.pending > 0 && <StatCard icon={Clock} title="Pendientes" value={totals.pending} subtitle="Sin registrar" tone="neutral" />}
-        </div>
-      )}
-
+        </TabsContent>
+        <TabsContent value="summary" className="space-y-6">
       {/* Per-teacher summary table */}
       {summaries && summaries.length > 0 && (
         <TableCard title="Resumen por Docente">
@@ -778,13 +782,10 @@ export function PracticeAttendancePage() {
               <TableHeader>
                 <TableRow>
                   <TableHead>Fecha</TableHead>
-                  <TableHead>Materia</TableHead>
-                  <TableHead>Grupo</TableHead>
-                  <TableHead className="text-center">Origen</TableHead>
+                  <TableHead>Materia y grupo</TableHead>
                   <TableHead className="text-center">Horario Prog.</TableHead>
                   <TableHead className="text-center">Estado</TableHead>
-                  <TableHead className="text-center">Hora Real Inicio</TableHead>
-                  <TableHead className="text-center">Hora Real Fin</TableHead>
+                  <TableHead className="text-center">Hora real (inicio – fin)</TableHead>
                   <TableHead className="text-right">Hrs</TableHead>
                   <TableHead>Observacion</TableHead>
                   <TableHead className="w-px"><span className="sr-only">Acciones</span></TableHead>
@@ -798,22 +799,14 @@ export function PracticeAttendancePage() {
                     <Fragment key={entry.id}>
                       {showDateHeader && (
                         <TableRow className="bg-muted/50 hover:bg-muted/50">
-                          <TableCell colSpan={11} className="py-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                          <TableCell colSpan={8} className="py-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                             {formatDate(entry.date)}
                           </TableCell>
                         </TableRow>
                       )}
                       <TableRow className={cfg.rowTint}>
                         <TableCell className="tabular-nums">{formatDate(entry.date)}</TableCell>
-                        <TableCell className="max-w-[200px] truncate" title={entry.subject ?? ''}>
-                          {entry.subject}
-                        </TableCell>
-                        <TableCell className="text-muted-foreground">{entry.group_code}</TableCell>
-                        <TableCell className="text-center">
-                          <StatusBadge tone={entry.source_kind === 'published' ? 'primary' : 'neutral'}>
-                            {entry.source_kind === 'published' ? 'Publicado' : 'Heredado'}
-                          </StatusBadge>
-                        </TableCell>
+                        <SubjectCell entry={entry} />
                         <TableCell className="text-center tabular-nums text-muted-foreground">
                           {formatTime(entry.scheduled_start)} - {formatTime(entry.scheduled_end)}
                         </TableCell>
@@ -824,19 +817,20 @@ export function PracticeAttendancePage() {
                             onChange={(status) => handleStatusChange(entry, status)}
                           />
                         </TableCell>
-                        <TableCell className="text-center">
-                          <TimeField
-                            label={`Hora real de inicio, ${formatDate(entry.date)} ${formatTime(entry.scheduled_start)}`}
-                            value={entry.actual_start}
-                            onChange={(value) => handleStartChange(entry, value)}
-                          />
-                        </TableCell>
-                        <TableCell className="text-center">
-                          <TimeField
-                            label={`Hora real de fin, ${formatDate(entry.date)} ${formatTime(entry.scheduled_start)}`}
-                            value={entry.actual_end}
-                            onChange={(value) => handleEndChange(entry, value)}
-                          />
+                        <TableCell>
+                          <div className="flex items-center justify-center gap-1">
+                            <TimeField
+                              label={`Hora real de inicio, ${formatDate(entry.date)} ${formatTime(entry.scheduled_start)}`}
+                              value={entry.actual_start}
+                              onChange={(value) => handleStartChange(entry, value)}
+                            />
+                            <span aria-hidden="true" className="text-muted-foreground">–</span>
+                            <TimeField
+                              label={`Hora real de fin, ${formatDate(entry.date)} ${formatTime(entry.scheduled_start)}`}
+                              value={entry.actual_end}
+                              onChange={(value) => handleEndChange(entry, value)}
+                            />
+                          </div>
                         </TableCell>
                         <TableCell className="text-right tabular-nums text-muted-foreground">{entry.academic_hours}h</TableCell>
                         <TableCell>
@@ -871,6 +865,9 @@ export function PracticeAttendancePage() {
           ))}
         </>
       )}
+
+        </TabsContent>
+      </Tabs>
 
       {/* Pending state for inline saves */}
       {(updateMutation.isPending || deleteMutation.isPending || bulkLoading) && (

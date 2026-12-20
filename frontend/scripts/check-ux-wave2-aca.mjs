@@ -10,6 +10,7 @@ import {
 import { nextBookableDate } from '../src/lib/classroomReservationDay.ts'
 import { academicHoursLabel, roomLabel, semesterLabel } from '../src/lib/portalSchedule.ts'
 import { createGroupsLink, differenceBadge, missingGroups, shiftLabel } from '../src/lib/groupOpeningState.ts'
+import { practiceRange, rangeHint } from '../src/lib/practiceAttendanceState.ts'
 import { causeDescription, causeTitle, countCauses, groupClashes } from '../src/lib/scheduleConflictsState.ts'
 import { advanceGroupLaunch, groupLaunch, nextGroupCode } from '../src/lib/academicManagementState.ts'
 import {
@@ -438,4 +439,19 @@ test('teacher and group causes name the person or group and list their classes',
   assert.equal(causeDescription(group), '2 clases a la vez: Anatomía, Fisiología.')
   const split = groupClashes([pair(cblock('a', 'M-1', 1), cblock('b', 'M-1', 1, { activity_type: 'practice' }), { kind: 'split_group', severity: 'warning', group_code: 'M-1', semester: 1, classroom_code: null })])[0]
   assert.equal(causeDescription(split), 'Tiene teoría y práctica de Anatomía a la vez (grupo dividido).')
+})
+
+// ── M12: practice attendance, month or range ─────────────────────────────────
+
+test('a range is used only when both ends are given, and then it replaces the month', () => {
+  assert.deepEqual(practiceRange('2026-11-02', '2026-11-20'), { start: '2026-11-02', end: '2026-11-20', active: true, incomplete: false })
+  assert.deepEqual(practiceRange('', ''), { start: undefined, end: undefined, active: false, incomplete: false })
+  assert.deepEqual(practiceRange('2026-11-02', ''), { start: undefined, end: undefined, active: false, incomplete: true })
+  assert.deepEqual(practiceRange('', '2026-11-20'), { start: undefined, end: undefined, active: false, incomplete: true })
+})
+
+test('the filters say which of month and range is in charge', () => {
+  assert.equal(rangeHint(practiceRange('', '')), null)
+  assert.equal(rangeHint(practiceRange('2026-11-02', '')), 'Complete Desde y Hasta: el rango reemplaza a Mes y Año y solo se aplica con las dos fechas.')
+  assert.equal(rangeHint(practiceRange('2026-11-02', '2026-11-20')), 'Se usa el rango Desde–Hasta; Mes y Año no se aplican.')
 })
