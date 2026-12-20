@@ -767,6 +767,20 @@ export interface TeacherWithDesignations extends Teacher {
 export interface TeacherDetail extends Teacher {
   designations: TeacherWorkload[]
   attendance_summary: TeacherAttendanceSummary
+  /** Designations of the active period that already ended, which the current workload leaves out (admin only). */
+  designation_summary?: { academic_period: string; finalized: number } | null
+  contracts_summary?: { count: number; latest_period: string | null } | null
+}
+
+/** A month the teacher was paid, read from the published billing snapshot. */
+export interface TeacherRecentPayment {
+  month: number
+  year: number
+  planilla_type: 'regular' | 'practice'
+  published_at: string | null
+  total_hours: number
+  gross_payment: number
+  net_payment: number
 }
 
 export interface BiometricUpload {

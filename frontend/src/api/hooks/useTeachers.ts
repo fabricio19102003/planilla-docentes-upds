@@ -6,6 +6,7 @@ import type {
   Teacher,
   TeacherDetail,
   TeacherPhotoPayload,
+  TeacherRecentPayment,
   WhatsAppPreferenceAdminResponse,
   WhatsAppPreferenceOptOutRequest,
   WhatsAppPreferencePutRequest,
@@ -65,6 +66,15 @@ export function useProfessionSuggestions(enabled: boolean = true) {
     enabled,
     staleTime: 5 * 60_000,
     queryFn: async () => (await api.get<string[]>('/teachers/professions')).data,
+  })
+}
+
+/** The last published months of a teacher (net payment), for the profile. */
+export function useTeacherRecentPayments(ci?: string) {
+  return useQuery({
+    queryKey: ['teacher-recent-payments', ci],
+    enabled: Boolean(ci),
+    queryFn: async () => (await api.get<TeacherRecentPayment[]>(`/teachers/${encodeURIComponent(ci ?? '')}/recent-payments`, { params: { limit: 3 } })).data,
   })
 }
 
