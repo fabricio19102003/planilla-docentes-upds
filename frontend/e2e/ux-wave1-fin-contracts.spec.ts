@@ -37,7 +37,14 @@ const TEACHERS = [
 async function mockContracts(page: Page, preview: unknown = PREVIEW) {
   const calls = { preview: [] as unknown[], batch: [] as unknown[], teacherRequests: [] as URL[] }
   await authenticateAdmin(page)
-  await page.route('**/api/contracts/history', (route) => route.fulfill({ json: [BAJA_CONTRACT] }))
+  // The history comes by page of teachers since wave 2 (FIN H8).
+  await page.route('**/api/contracts/history*', (route) => route.fulfill({
+    json: {
+      items: [BAJA_CONTRACT], page: 1, per_page: 15, total_teachers: 1, total_documents: 1,
+      kind_counts: { all: 1, original: 1, amendment: 0 }, periods: ['II/2026'],
+      summary: { documents: 1, originals: 1, amendments: 0, teachers: 1, hours: 0, amount: 0 },
+    },
+  }))
   await page.route('**/api/admin/settings', (route) => route.fulfill({
     json: { active_academic_period: 'II/2026', hourly_rate: 70, practice_hourly_rate: 50, company_name: 'X', company_nit: '1' },
   }))
