@@ -30,7 +30,11 @@ def _outputs(client, mode, path):
 
 
 @pytest.mark.parametrize("mode", ["attendance", "full"])
-def test_generated_pending_logs_pay_like_absent_through_the_api(client, db_session, tmp_path, mode):
+def test_generated_pending_logs_pay_like_absent_through_the_api(client, db_session, tmp_path, monkeypatch, mode):
+    # The endpoint writes its workbook to a fixed shared path; under xdist another worker may overwrite it mid-read.
+    output = tmp_path / "output"
+    output.mkdir()
+    monkeypatch.setattr("app.routers.practice_planilla._output_dir", lambda: output)
     _seed(db_session)
     assert client.post("/api/practice-attendance/generate", json={"month": 6, "year": 2026}).status_code == 200
     logs = db_session.query(PracticeAttendanceLog).order_by(PracticeAttendanceLog.id).all()
