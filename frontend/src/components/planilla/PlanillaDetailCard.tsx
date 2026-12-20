@@ -35,11 +35,13 @@ interface PlanillaDetailCardProps {
   isBillingPublished: boolean
   billing: BillingDelivery
   overrides: PaymentOverrides
+  /** The planilla action bar is shown over this card. */
+  actionBarVisible?: boolean
 }
 
 const formatBs = (value: number) => `Bs ${value.toLocaleString('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 
-export function PlanillaDetailCard({ month, year, detail, detailLoading, detailError, detailQuery, effectiveDiscountMode, detailTab, setDetailTab, searchTerm, setSearchTerm, visibleTeacherTotals, allVisibleTeachersSelected, isBillingPublished, billing, overrides }: PlanillaDetailCardProps) {
+export function PlanillaDetailCard({ month, year, detail, detailLoading, detailError, detailQuery, effectiveDiscountMode, detailTab, setDetailTab, searchTerm, setSearchTerm, visibleTeacherTotals, allVisibleTeachersSelected, isBillingPublished, billing, overrides, actionBarVisible }: PlanillaDetailCardProps) {
   const totals = planillaTotals(detail?.total_payment ?? 0, detail?.teacher_totals ?? [])
   return (
     <Card>
@@ -120,6 +122,7 @@ export function PlanillaDetailCard({ month, year, detail, detailLoading, detailE
                   isBillingPublished={isBillingPublished}
                   billing={billing}
                   overrides={overrides}
+                  actionBarVisible={actionBarVisible}
                 />
               </div>
             )}

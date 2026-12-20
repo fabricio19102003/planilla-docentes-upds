@@ -9,12 +9,15 @@ export type TableVariant = "default" | "card";
 
 export type TableProps = React.ComponentProps<"table"> & {
   variant?: TableVariant;
+  /** Classes of the scroll container around the table (for example to let a sticky header follow the page). */
+  containerClassName?: string;
   render?: useRender.ComponentProps<"div">["render"];
 };
 
 export function Table({
   className,
   variant = "default",
+  containerClassName,
   render,
   ...props
 }: TableProps): React.ReactElement {
@@ -29,7 +32,7 @@ export function Table({
         {...props}
       />
     ),
-    className: "relative w-full overflow-x-auto",
+    className: cn("relative w-full overflow-x-auto", containerClassName),
     "data-slot": "table-container",
     "data-variant": variant,
   };

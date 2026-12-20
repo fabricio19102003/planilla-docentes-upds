@@ -14,6 +14,8 @@ export interface TableCardProps {
   footer?: ReactNode
   /** Classes for the inner `<table>`. */
   tableClassName?: string
+  /** Classes for the scroll container around the table. */
+  tableContainerClassName?: string
   className?: string
   /** `TableHeader` / `TableBody` / `TableRow` content from `@/components/ui/table`. */
   children: ReactNode
@@ -29,7 +31,7 @@ export interface TableCardProps {
  *   <TableBody>...</TableBody>
  * </TableCard>
  */
-export function TableCard({ title, description, toolbar, footer, tableClassName, className, children }: TableCardProps) {
+export function TableCard({ title, description, toolbar, footer, tableClassName, tableContainerClassName, className, children }: TableCardProps) {
   const hasHeader = title != null || description != null || toolbar != null
 
   return (
@@ -41,7 +43,7 @@ export function TableCard({ title, description, toolbar, footer, tableClassName,
           {toolbar != null && <CardAction className="flex flex-wrap items-center gap-2">{toolbar}</CardAction>}
         </CardHeader>
       )}
-      <Table className={tableClassName}>{children}</Table>
+      <Table className={tableClassName} containerClassName={tableContainerClassName}>{children}</Table>
       {footer != null && <div className="border-t px-4 py-3">{footer}</div>}
     </Card>
   )
