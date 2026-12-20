@@ -1,4 +1,4 @@
-import type { ClashKind, FreeSlot, ScheduleClash } from '@/api/types'
+import type { ClashKind, ConflictBlockSummary, FreeSlot, ScheduleClash } from '@/api/types'
 
 const CLASH_LABELS: Record<ClashKind, string> = {
   teacher: 'Docente',
@@ -32,6 +32,79 @@ export function clashDescription(clash: ScheduleClash) {
     return `${groupName(clash.semester, clash.group_code)} tiene teoría y práctica de ${left.subject_name} a la vez (grupo dividido).`
   }
   return `${groupName(clash.semester, clash.group_code)} tiene dos clases a la vez: ${left.subject_name} y ${right.subject_name}.`
+}
+
+/** One real problem behind one or many reported pairs: a room, teacher or group double booked in a stretch of the day. */
+export interface ClashCause {
+  key: string
+  kind: ClashKind
+  severity: 'conflict' | 'warning'
+  weekday: string
+  start_time: string
+  end_time: string
+  /** How many reported pairs of blocks this cause covers. */
+  pairs: number
+  blocks: ConflictBlockSummary[]
+  classroom_code: string | null
+  teacher_ci: string | null
+  group_code: string | null
+  semester: number | null
+}
+
+const resourceKey = (clash: ScheduleClash) => (clash.kind === 'classroom'
+  ? clash.classroom_code ?? ''
+  : clash.kind === 'teacher' ? clash.teacher_ci ?? '' : `${clash.semester}|${clash.group_code}`)
+
+/** Pairs of the same kind, resource and day whose overlaps chain together are one cause («4 grupos en la misma aula», not 6 filas). */
+export function groupClashes(clashes: ScheduleClash[]): ClashCause[] {
+  const byResource = new Map<string, ScheduleClash[]>()
+  for (const clash of clashes) {
+    const key = `${clash.kind}|${resourceKey(clash)}|${clash.weekday}`
+    byResource.set(key, [...(byResource.get(key) ?? []), clash])
+  }
+  const causes: ClashCause[] = []
+  for (const [key, members] of byResource) {
+    let open: ClashCause | null = null
+    for (const clash of [...members].sort((a, b) => a.start_time.localeCompare(b.start_time) || a.end_time.localeCompare(b.end_time))) {
+      if (open && clash.start_time < open.end_time) {
+        open.end_time = clash.end_time > open.end_time ? clash.end_time : open.end_time
+        open.pairs += 1
+        if (clash.severity === 'conflict') open.severity = 'conflict'
+        for (const block of clash.blocks) if (!open.blocks.some((known) => known.key === block.key)) open.blocks.push(block)
+        continue
+      }
+      open = {
+        key: `${key}|${clash.start_time}`, kind: clash.kind, severity: clash.severity, weekday: clash.weekday,
+        start_time: clash.start_time, end_time: clash.end_time, pairs: 1, blocks: [...clash.blocks],
+        classroom_code: clash.classroom_code, teacher_ci: clash.teacher_ci, group_code: clash.group_code, semester: clash.semester,
+      }
+      causes.push(open)
+    }
+  }
+  return causes
+}
+
+export const countCauses = (clashes: ScheduleClash[]) => groupClashes(clashes).length
+
+/** «COB-NUEVO-P3-A22 · Lunes 08:00–09:30». */
+export function causeTitle(cause: ClashCause): string {
+  const who = cause.kind === 'classroom'
+    ? cause.classroom_code
+    : cause.kind === 'teacher'
+      ? cause.blocks.find((block) => block.teacher_ci === cause.teacher_ci)?.teacher_name || cause.teacher_ci
+      : groupName(cause.semester, cause.group_code)
+  return `${who} · ${weekdayLabel(cause.weekday)} ${cause.start_time}–${cause.end_time}`
+}
+
+/** What is stacked on that room, teacher or group in that stretch. */
+export function causeDescription(cause: ClashCause): string {
+  const groups = [...new Set(cause.blocks.map((block) => groupName(block.semester, block.group_code)))]
+  if (cause.kind === 'classroom') return `${groups.length} ${groups.length === 1 ? 'grupo' : 'grupos'} a la vez: ${groups.join(', ')}.`
+  if (cause.kind === 'split_group') return `Tiene teoría y práctica de ${cause.blocks[0]?.subject_name ?? 'la materia'} a la vez (grupo dividido).`
+  if (cause.kind === 'teacher') {
+    return `${cause.blocks.length} clases a la vez: ${cause.blocks.map((block) => `${block.subject_name} (${groupName(block.semester, block.group_code)})`).join(', ')}.`
+  }
+  return `${cause.blocks.length} clases a la vez: ${cause.blocks.map((block) => block.subject_name).join(', ')}.`
 }
 
 export interface ConflictsFilters {

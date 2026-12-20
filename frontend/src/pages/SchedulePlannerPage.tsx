@@ -46,7 +46,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { semesterTone } from '@/lib/academicTones'
 import { getTodayInBolivia } from '@/lib/boliviaDates'
 import { formatHours } from '@/lib/displayFormat'
-import { clashDescription } from '@/lib/scheduleConflictsState'
+import { causeDescription, causeTitle, groupClashes } from '@/lib/scheduleConflictsState'
 import {
   clickSelection,
   plannerErrorMessage,
@@ -103,6 +103,8 @@ export function SchedulePlannerPage() {
     period: selectedDraft?.academic_period ?? '', source: 'draft', draftId: effectiveDraftId, date: referenceDate, threshold: 40,
   })
   const draftClashes = useMemo(() => conflicts.data?.clashes ?? [], [conflicts.data])
+  // The alert counts causes (one room with four groups is one), not the pairs the server reports.
+  const draftCauses = useMemo(() => groupClashes(draftClashes), [draftClashes])
   const clashKinds = useMemo(() => clashesByBlock(draftClashes), [draftClashes])
   const layouts = useMemo(() => blockLayout(blockList), [blockList])
 
@@ -366,13 +368,13 @@ export function SchedulePlannerPage() {
               )}
               {selectedDraft && data && !blocks.isLoading ? (
                 <div className="flex flex-col gap-3">
-                {draftClashes.length > 0 && (
+                {draftCauses.length > 0 && (
                   <Alert variant="error">
                     <TriangleAlert aria-hidden="true" />
-                    <AlertTitle>{draftClashes.length === 1 ? '1 choque en este borrador' : `${draftClashes.length} choques en este borrador`}</AlertTitle>
+                    <AlertTitle>{draftCauses.length === 1 ? '1 choque en este borrador' : `${draftCauses.length} choques en este borrador`}</AlertTitle>
                     <AlertDescription>
                       <ul className="list-disc pl-4">
-                        {draftClashes.slice(0, 3).map((clash) => <li key={`${clash.kind}-${clash.keys.join('-')}`}>{clashDescription(clash)}</li>)}
+                        {draftCauses.slice(0, 3).map((cause) => <li key={cause.key}>{causeTitle(cause)}: {causeDescription(cause)}</li>)}
                       </ul>
                       <Link className="mt-1 inline-block font-medium underline underline-offset-2" to={conflictsLink(selectedDraft.id, selectedDraft.academic_period)}>
                         Ver choques de este borrador

@@ -10,6 +10,7 @@ import {
 import { nextBookableDate } from '../src/lib/classroomReservationDay.ts'
 import { academicHoursLabel, roomLabel, semesterLabel } from '../src/lib/portalSchedule.ts'
 import { createGroupsLink, differenceBadge, missingGroups, shiftLabel } from '../src/lib/groupOpeningState.ts'
+import { causeDescription, causeTitle, countCauses, groupClashes } from '../src/lib/scheduleConflictsState.ts'
 import { advanceGroupLaunch, groupLaunch, nextGroupCode } from '../src/lib/academicManagementState.ts'
 import {
   availabilityPayloads,
@@ -386,4 +387,55 @@ test('after a group is saved the dialog moves on to the next code until none is 
   assert.equal(next.form.code, 'M-03')
   assert.equal(next.remaining, 1)
   assert.equal(advanceGroupLaunch(next, saved), null)
+})
+
+// ── M7: conflicts grouped by cause ───────────────────────────────────────────
+
+const cblock = (key, group, semester, patch = {}) => ({
+  key, semester, group_code: group, subject_name: 'Anatomía', activity_type: 'theory', start_time: '08:00', end_time: '09:30',
+  teacher_ci: 'T1', teacher_name: 'Ana Pérez', classroom_code: 'COB-NUEVO-P3-A22', ...patch,
+})
+const pair = (a, b, patch = {}) => ({
+  kind: 'classroom', severity: 'conflict', weekday: 'lunes', start_time: '08:00', end_time: '09:30', overlap_minutes: 90,
+  teacher_ci: null, group_code: null, semester: null, classroom_code: 'COB-NUEVO-P3-A22', keys: [a.key, b.key], blocks: [a, b], ...patch,
+})
+const roomBlocks = [cblock('a', 'M-1', 5), cblock('b', 'M-3', 6), cblock('c', 'M-1', 7), cblock('d', 'M-4', 8)]
+const roomPairs = roomBlocks.flatMap((left, index) => roomBlocks.slice(index + 1).map((right) => pair(left, right)))
+
+test('six pairs of one double-booked room and slot are one cause with its four blocks', () => {
+  assert.equal(roomPairs.length, 6)
+  const causes = groupClashes(roomPairs)
+  assert.equal(causes.length, 1)
+  assert.deepEqual([causes[0].kind, causes[0].weekday, causes[0].start_time, causes[0].end_time, causes[0].pairs], ['classroom', 'lunes', '08:00', '09:30', 6])
+  assert.deepEqual(causes[0].blocks.map((item) => item.key), ['a', 'b', 'c', 'd'])
+  assert.equal(countCauses(roomPairs), 1)
+  assert.equal(causeTitle(causes[0]), 'COB-NUEVO-P3-A22 · Lunes 08:00–09:30')
+  assert.equal(causeDescription(causes[0]), '4 grupos a la vez: 5.º M-1, 6.º M-3, 7.º M-1, 8.º M-4.')
+})
+
+test('different rooms, days, kinds or non-overlapping slots are different causes', () => {
+  const other = pair(cblock('x', 'M-1', 1), cblock('y', 'M-2', 1), { classroom_code: 'COB-NUEVO-P3-A23' })
+  const tuesday = pair(cblock('p', 'M-1', 1), cblock('q', 'M-2', 1), { weekday: 'martes' })
+  const later = pair(cblock('r', 'M-1', 1, { start_time: '10:00', end_time: '11:00' }), cblock('s', 'M-2', 1, { start_time: '10:00', end_time: '11:00' }), { start_time: '10:00', end_time: '11:00' })
+  const teacher = pair(cblock('t', 'M-1', 1), cblock('u', 'M-2', 1), { kind: 'teacher', teacher_ci: 'T1', classroom_code: null })
+  assert.equal(countCauses([...roomPairs, other, tuesday, later, teacher]), 5)
+  assert.equal(countCauses([]), 0)
+})
+
+test('a chain of overlapping slots in one room is one cause covering the whole stretch', () => {
+  const first = pair(cblock('a', 'M-1', 1), cblock('b', 'M-2', 1), { start_time: '08:00', end_time: '09:00' })
+  const second = pair(cblock('b', 'M-2', 1), cblock('c', 'M-3', 1), { start_time: '08:30', end_time: '10:00' })
+  const [cause] = groupClashes([second, first])
+  assert.deepEqual([cause.start_time, cause.end_time, cause.blocks.length, cause.pairs], ['08:00', '10:00', 3, 2])
+})
+
+test('teacher and group causes name the person or group and list their classes', () => {
+  const teacher = groupClashes([pair(cblock('a', 'M-1', 1), cblock('b', 'M-2', 1, { subject_name: 'Fisiología' }), { kind: 'teacher', teacher_ci: 'T1', classroom_code: null })])[0]
+  assert.equal(causeTitle(teacher), 'Ana Pérez · Lunes 08:00–09:30')
+  assert.equal(causeDescription(teacher), '2 clases a la vez: Anatomía (1.º M-1), Fisiología (1.º M-2).')
+  const group = groupClashes([pair(cblock('a', 'M-1', 1), cblock('b', 'M-1', 1, { subject_name: 'Fisiología' }), { kind: 'group', group_code: 'M-1', semester: 1, classroom_code: null })])[0]
+  assert.equal(causeTitle(group), '1.º M-1 · Lunes 08:00–09:30')
+  assert.equal(causeDescription(group), '2 clases a la vez: Anatomía, Fisiología.')
+  const split = groupClashes([pair(cblock('a', 'M-1', 1), cblock('b', 'M-1', 1, { activity_type: 'practice' }), { kind: 'split_group', severity: 'warning', group_code: 'M-1', semester: 1, classroom_code: null })])[0]
+  assert.equal(causeDescription(split), 'Tiene teoría y práctica de Anatomía a la vez (grupo dividido).')
 })
