@@ -115,8 +115,10 @@ export function ContractsPage() {
   const [downloadingZip, setDownloadingZip] = useState(false)
   const [downloadingFile, setDownloadingFile] = useState<string | null>(null)
 
-  // Teachers de baja keep their contracts but are not offered for new ones.
+  // Teachers de baja keep their contracts but are not offered for new ones: the picker reads the active teachers,
+  // while the history keeps the data (type badge) of every teacher, de baja included.
   const { data: teachersData } = useTeachers({ page: 1, perPage: 500, status: 'active' })
+  const { data: allTeachersData } = useTeachers({ page: 1, perPage: 500 })
   const { data: settings } = useAppSettings()
   // Exclude placeholder TEMP teachers — they have no real CI and should not get contracts
   const teachers = (teachersData?.items ?? []).filter((t) => !t.ci.startsWith('TEMP-'))
@@ -124,7 +126,7 @@ export function ContractsPage() {
   const previewBatch = useBatchContractPreview()
   const contractHistory = useContractHistory()
 
-  const teacherTypes = new Map((teachersData?.items ?? []).map((t) => [t.ci, t.external_permanent]))
+  const teacherTypes = new Map((allTeachersData?.items ?? []).map((t) => [t.ci, t.external_permanent]))
   const history = contractHistory.data ?? []
   const kpis = historyKpis(history)
   const periods = historyPeriods(history)

@@ -19,21 +19,33 @@ const RESULT = {
   issued_new: 1, recovered: 1, skipped: 1,
 }
 
+const BAJA_CONTRACT = {
+  id: 9, public_id: 'p9', teacher_ci: 'T-4', teacher_name: 'DIEGO VARGAS', academic_period: 'II/2026',
+  document_kind: 'original', amendment_sequence: 0, version: 1, effective_date: '2026-09-01',
+  issued_at: '2026-09-01T10:00:00', source_digest: 'a'.repeat(64), artifact_sha256: 'b'.repeat(64),
+  artifact_size: 1000, filename: 'd.pdf', download_url: '/api/contracts/documents/p9/download', status: 'issued', lines: [],
+}
+
+// The server lists every teacher unless asked for one status; T-4 is de baja and has a contract in the history.
+const TEACHERS = [
+  { ci: 'T-1', full_name: 'ANA PEREZ', is_active: true, external_permanent: 'PERMANENTE' },
+  { ci: 'T-2', full_name: 'BRUNO ROJAS', is_active: true, external_permanent: 'TITULAR' },
+  { ci: 'T-3', full_name: 'CARLA SOLIZ', is_active: true, external_permanent: 'PERMANENTE' },
+  { ci: 'T-4', full_name: 'DIEGO VARGAS', is_active: false, external_permanent: 'EXTERNO' },
+]
+
 async function mockContracts(page: Page, preview: unknown = PREVIEW) {
   const calls = { preview: [] as unknown[], batch: [] as unknown[], teacherRequests: [] as URL[] }
   await authenticateAdmin(page)
-  await page.route('**/api/contracts/history', (route) => route.fulfill({ json: [] }))
+  await page.route('**/api/contracts/history', (route) => route.fulfill({ json: [BAJA_CONTRACT] }))
   await page.route('**/api/admin/settings', (route) => route.fulfill({
     json: { active_academic_period: 'II/2026', hourly_rate: 70, practice_hourly_rate: 50, company_name: 'X', company_nit: '1' },
   }))
   await page.route('**/api/teachers?*', async (route) => {
     calls.teacherRequests.push(new URL(route.request().url()))
-    await route.fulfill({
-      json: {
-        items: ['T-1', 'T-2', 'T-3'].map((ci, index) => ({ ci, full_name: ['ANA PEREZ', 'BRUNO ROJAS', 'CARLA SOLIZ'][index], is_active: true })),
-        total: 3, page: 1, per_page: 500,
-      },
-    })
+    const status = new URL(route.request().url()).searchParams.get('status')
+    const items = status === 'active' ? TEACHERS.filter((teacher) => teacher.is_active) : TEACHERS
+    await route.fulfill({ json: { items, total: items.length, page: 1, per_page: 500 } })
   })
   await page.route('**/api/contracts/generate-batch/preview', async (route) => {
     calls.preview.push(route.request().postDataJSON())
@@ -96,5 +108,24 @@ test('the teachers offered for new contracts are the active ones', async ({ page
   const calls = await mockContracts(page)
   await page.goto('/contracts')
   await expect.poll(() => calls.teacherRequests.length).toBeGreaterThan(0)
-  expect(calls.teacherRequests.at(-1)?.searchParams.get('status')).toBe('active')
+  expect(calls.teacherRequests.map((url) => url.searchParams.get('status'))).toContain('active')
+})
+
+test('the history keeps the teacher-type badge of a teacher de baja', async ({ page }) => {
+  await mockContracts(page)
+  await page.goto('/contracts')
+
+  const group = page.getByRole('listitem').filter({ hasText: 'DIEGO VARGAS' })
+  await expect(group.getByText('Externo', { exact: true })).toBeVisible()
+})
+
+test('a teacher de baja is not offered in the picker for new contracts', async ({ page }) => {
+  await mockContracts(page)
+  await page.goto('/contracts')
+  await page.getByRole('button', { name: 'Emitir contratos' }).click()
+  const panel = page.getByRole('dialog', { name: 'Emitir contratos' })
+  await panel.getByRole('button', { name: 'Seleccionar docentes' }).click()
+
+  await expect(panel.getByText('ANA PEREZ')).toBeVisible()
+  await expect(panel.getByText('DIEGO VARGAS')).toHaveCount(0)
 })
