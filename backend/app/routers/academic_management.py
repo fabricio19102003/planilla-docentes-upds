@@ -28,6 +28,7 @@ from app.schemas.academic_management import (
     AvailabilityCompatibilityQuery,
     AvailabilityResponse,
     AvailabilityUpdate,
+    CatalogUsageResponse,
     ClassroomCreate,
     ClassroomResponse,
     ClassroomUpdate,
@@ -310,7 +311,7 @@ def _audit(
 ):
     action_labels = {
         "create": "creado", "update": "actualizado", "deactivate": "desactivado",
-        "archive": "archivado", "delete": "eliminado", "replace": "reemplazado",
+        "reactivate": "reactivado", "archive": "archivado", "delete": "eliminado", "replace": "reemplazado",
         "correct": "corregido", "publish": "publicado", "clone": "clonado",
     }
     entity_labels = {
@@ -396,6 +397,16 @@ def deactivate_program(entity_id: int, request: Request, user: User = Depends(re
     return service.deactivate_entity(db, service.get_or_404(db, AcademicProgram, entity_id), _audit(db, request, user, "deactivate", "academic_program"))
 
 
+@router.post("/programs/{entity_id}/reactivate", response_model=ProgramResponse)
+def reactivate_program(entity_id: int, request: Request, user: User = Depends(require_admin), db: Session = Depends(get_db)):
+    return service.reactivate_entity(db, service.get_or_404(db, AcademicProgram, entity_id), _audit(db, request, user, "reactivate", "academic_program"))
+
+
+@router.get("/programs/{entity_id}/usage", response_model=CatalogUsageResponse)
+def program_usage(entity_id: int, _: User = Depends(require_admin), db: Session = Depends(get_db)):
+    return service.catalog_usage(db, service.get_or_404(db, AcademicProgram, entity_id))
+
+
 @router.get("/subjects", response_model=list[SubjectResponse])
 def list_subjects(search: str | None = None, db: Session = Depends(get_db)):
     return service.list_catalog(db, AcademicSubject, search)
@@ -433,6 +444,16 @@ def deactivate_subject(entity_id: int, request: Request, user: User = Depends(re
     return service.deactivate_entity(db, service.get_or_404(db, AcademicSubject, entity_id), _audit(db, request, user, "deactivate", "academic_subject"))
 
 
+@router.post("/subjects/{entity_id}/reactivate", response_model=SubjectResponse)
+def reactivate_subject(entity_id: int, request: Request, user: User = Depends(require_admin), db: Session = Depends(get_db)):
+    return service.reactivate_entity(db, service.get_or_404(db, AcademicSubject, entity_id), _audit(db, request, user, "reactivate", "academic_subject"))
+
+
+@router.get("/subjects/{entity_id}/usage", response_model=CatalogUsageResponse)
+def subject_usage(entity_id: int, _: User = Depends(require_admin), db: Session = Depends(get_db)):
+    return service.catalog_usage(db, service.get_or_404(db, AcademicSubject, entity_id))
+
+
 @router.get("/offerings", response_model=list[OfferingResponse])
 def list_offerings(db: Session = Depends(get_db)):
     return service.list_catalog(db, SubjectOffering)
@@ -451,6 +472,16 @@ def update_offering(entity_id: int, payload: OfferingUpdate, request: Request, u
 @router.post("/offerings/{entity_id}/deactivate", response_model=OfferingResponse)
 def deactivate_offering(entity_id: int, request: Request, user: User = Depends(require_admin), db: Session = Depends(get_db)):
     return service.deactivate_entity(db, service.get_or_404(db, SubjectOffering, entity_id), _audit(db, request, user, "deactivate", "subject_offering"))
+
+
+@router.post("/offerings/{entity_id}/reactivate", response_model=OfferingResponse)
+def reactivate_offering(entity_id: int, request: Request, user: User = Depends(require_admin), db: Session = Depends(get_db)):
+    return service.reactivate_entity(db, service.get_or_404(db, SubjectOffering, entity_id), _audit(db, request, user, "reactivate", "subject_offering"))
+
+
+@router.get("/offerings/{entity_id}/usage", response_model=CatalogUsageResponse)
+def offering_usage(entity_id: int, _: User = Depends(require_admin), db: Session = Depends(get_db)):
+    return service.catalog_usage(db, service.get_or_404(db, SubjectOffering, entity_id))
 
 
 @router.get("/groups", response_model=list[GroupResponse])
@@ -473,6 +504,16 @@ def deactivate_group(entity_id: int, request: Request, user: User = Depends(requ
     return service.deactivate_entity(db, service.get_or_404(db, AcademicGroup, entity_id), _audit(db, request, user, "deactivate", "academic_group"))
 
 
+@router.post("/groups/{entity_id}/reactivate", response_model=GroupResponse)
+def reactivate_group(entity_id: int, request: Request, user: User = Depends(require_admin), db: Session = Depends(get_db)):
+    return service.reactivate_entity(db, service.get_or_404(db, AcademicGroup, entity_id), _audit(db, request, user, "reactivate", "academic_group"))
+
+
+@router.get("/groups/{entity_id}/usage", response_model=CatalogUsageResponse)
+def group_usage(entity_id: int, _: User = Depends(require_admin), db: Session = Depends(get_db)):
+    return service.catalog_usage(db, service.get_or_404(db, AcademicGroup, entity_id))
+
+
 @router.get("/classrooms", response_model=list[ClassroomResponse])
 def list_classrooms(search: str | None = None, db: Session = Depends(get_db)):
     return service.list_catalog(db, Classroom, search)
@@ -491,6 +532,16 @@ def update_classroom(entity_id: int, payload: ClassroomUpdate, request: Request,
 @router.post("/classrooms/{entity_id}/deactivate", response_model=ClassroomResponse)
 def deactivate_classroom(entity_id: int, request: Request, user: User = Depends(require_admin), db: Session = Depends(get_db)):
     return service.deactivate_entity(db, service.get_or_404(db, Classroom, entity_id), _audit(db, request, user, "deactivate", "classroom"))
+
+
+@router.post("/classrooms/{entity_id}/reactivate", response_model=ClassroomResponse)
+def reactivate_classroom(entity_id: int, request: Request, user: User = Depends(require_admin), db: Session = Depends(get_db)):
+    return service.reactivate_entity(db, service.get_or_404(db, Classroom, entity_id), _audit(db, request, user, "reactivate", "classroom"))
+
+
+@router.get("/classrooms/{entity_id}/usage", response_model=CatalogUsageResponse)
+def classroom_usage(entity_id: int, _: User = Depends(require_admin), db: Session = Depends(get_db)):
+    return service.catalog_usage(db, service.get_or_404(db, Classroom, entity_id))
 
 
 @router.post("/classroom-catalog/preview")
@@ -550,6 +601,12 @@ def update_availability(entity_id: int, payload: AvailabilityUpdate, request: Re
 @router.post("/availability/{entity_id}/deactivate", response_model=AvailabilityResponse)
 def deactivate_availability(entity_id: int, request: Request, user: User = Depends(require_admin), db: Session = Depends(get_db)):
     item = service.deactivate_entity(db, service.get_or_404(db, TeacherAvailability, entity_id), _audit(db, request, user, "deactivate", "teacher_availability"))
+    return _availability_response(item)
+
+
+@router.post("/availability/{entity_id}/reactivate", response_model=AvailabilityResponse)
+def reactivate_availability(entity_id: int, request: Request, user: User = Depends(require_admin), db: Session = Depends(get_db)):
+    item = service.reactivate_entity(db, service.get_or_404(db, TeacherAvailability, entity_id), _audit(db, request, user, "reactivate", "teacher_availability"))
     return _availability_response(item)
 
 

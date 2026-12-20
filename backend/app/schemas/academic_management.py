@@ -35,6 +35,14 @@ class CatalogResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
+class CatalogUsageResponse(BaseModel):
+    """What a catalog record is still used by; every counter is 0 when it does not apply to the record."""
+    published_blocks: int = 0
+    draft_blocks: int = 0
+    active_offerings: int = 0
+    active_groups: int = 0
+
+
 class ProgramCreate(BaseModel):
     code: str = Field(min_length=1, max_length=30)
     name: str = Field(min_length=1, max_length=200)
