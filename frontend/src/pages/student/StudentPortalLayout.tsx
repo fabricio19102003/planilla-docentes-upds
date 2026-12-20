@@ -25,6 +25,8 @@ interface Destination {
   short: MessageKey
   icon: LucideIcon
   end: boolean
+  /** Shown in the phone tab bar; false moves the destination to the account menu so the bar keeps five wide tabs. */
+  tab?: boolean
 }
 
 const DESTINATIONS: Destination[] = [
@@ -33,7 +35,7 @@ const DESTINATIONS: Destination[] = [
   { to: '/estudiante/rematricula', label: 'nav.reenroll', short: 'nav.reenroll', icon: ClipboardPen, end: false },
   { to: '/estudiante/historial', label: 'nav.history', short: 'nav.history.short', icon: GraduationCap, end: false },
   { to: '/estudiante/intensivos', label: 'nav.courses', short: 'nav.courses.short', icon: Sun, end: false },
-  { to: '/estudiante/examenes', label: 'nav.exams', short: 'nav.exams', icon: NotebookPen, end: false },
+  { to: '/estudiante/examenes', label: 'nav.exams', short: 'nav.exams', icon: NotebookPen, end: false, tab: false },
 ]
 
 export function StudentPortalLayout() {
@@ -47,7 +49,7 @@ export function StudentPortalLayout() {
   if (!localStorage.getItem(STUDENT_TOKEN_KEY)) return <Navigate to="/estudiante/login" replace />
   if (me.data?.must_change_password) return <Navigate to="/estudiante/cambiar-clave" replace />
 
-  const barItems = DESTINATIONS.map(({ to, short, icon, end }) => ({ to, label: t(short), icon, end }))
+  const barItems = DESTINATIONS.filter(({ tab }) => tab !== false).map(({ to, short, icon, end }) => ({ to, label: t(short), icon, end }))
 
   // Same end state with reduced motion: the underline lands on the active item without sliding.
   const slide = reduceMotion ? { duration: 0 } : { type: 'spring' as const, stiffness: 420, damping: 36 }
@@ -70,6 +72,7 @@ export function StudentPortalLayout() {
             <DeferredAccountMenu
               profile={me.data}
               onChangePassword={() => navigate('/estudiante/cambiar-clave')}
+              onOpenExams={() => navigate('/estudiante/examenes')}
               onLogout={() => { logout(); navigate('/estudiante/login', { replace: true }) }}
             />
           </div>

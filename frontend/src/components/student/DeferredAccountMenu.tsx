@@ -19,11 +19,13 @@ const OPEN_KEYS = ['Enter', ' ', 'ArrowDown']
 interface DeferredAccountMenuProps {
   profile: AccountProfile | undefined
   onChangePassword: () => void
+  /** Exámenes is not a tab of the phone bar: the account menu offers it there. */
+  onOpenExams: () => void
   onLogout: () => void
 }
 
 /** Account menu of the student header; the popup code loads on first use. */
-export function DeferredAccountMenu({ profile, onChangePassword, onLogout }: DeferredAccountMenuProps) {
+export function DeferredAccountMenu({ profile, onChangePassword, onOpenExams, onLogout }: DeferredAccountMenuProps) {
   const t = useStudentT()
   const { intent, handlers } = useLoadOnIntent()
   const [menu, setMenu] = useState<{ Component: typeof AccountMenuComponent } | null>(null)
@@ -84,6 +86,7 @@ export function DeferredAccountMenu({ profile, onChangePassword, onLogout }: Def
       triggerContent={content}
       profile={profile}
       onChangePassword={onChangePassword}
+      onOpenExams={onOpenExams}
       onLogout={onLogout}
       defaultOpen={openRequested}
       focusOnMount={focused}

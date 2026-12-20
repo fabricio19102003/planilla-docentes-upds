@@ -1,4 +1,4 @@
-import { ClipboardCheck, IdCard, KeyRound, LogOut } from 'lucide-react'
+import { ClipboardCheck, IdCard, KeyRound, LogOut, NotebookPen } from 'lucide-react'
 import type { ReactElement, ReactNode } from 'react'
 
 import { Menu, MenuGroup, MenuGroupLabel, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from '@/components/ui/menu'
@@ -19,6 +19,7 @@ interface AccountMenuProps {
   triggerContent: ReactNode
   profile: AccountProfile | undefined
   onChangePassword: () => void
+  onOpenExams: () => void
   onLogout: () => void
   /** Opens as soon as it mounts: the stand-in was already pressed. */
   defaultOpen: boolean
@@ -27,7 +28,7 @@ interface AccountMenuProps {
 }
 
 /** The popup half of the account menu of the student shell: its own chunk, loaded on the first hover, focus or press. */
-export function AccountMenu({ trigger, triggerContent, profile, onChangePassword, onLogout, defaultOpen, focusOnMount }: AccountMenuProps) {
+export function AccountMenu({ trigger, triggerContent, profile, onChangePassword, onOpenExams, onLogout, defaultOpen, focusOnMount }: AccountMenuProps) {
   const t = useStudentT()
   return (
     <Menu defaultOpen={defaultOpen}>
@@ -46,6 +47,9 @@ export function AccountMenu({ trigger, triggerContent, profile, onChangePassword
               </span>
             </MenuGroupLabel>
           )}
+          <MenuItem className="sps-menu-item min-h-11 sm:min-h-11 md:hidden" onClick={onOpenExams}>
+            <NotebookPen aria-hidden="true" />{t('nav.exams')}
+          </MenuItem>
           <MenuItem className="sps-menu-item min-h-11 sm:min-h-11" onClick={onChangePassword}>
             <KeyRound aria-hidden="true" />{t('shell.changePassword')}
           </MenuItem>

@@ -15,6 +15,7 @@ import { RmSection } from '@/components/student/reenrollment/RmSection'
 import { CompletedView } from '@/components/student/reenrollment/CompletedView'
 import { GroupChangeNotice } from '@/components/student/reenrollment/GroupChangeNotice'
 import { ReviewLockNotice } from '@/components/student/reenrollment/ReviewLockNotice'
+import { ReviewSummary } from '@/components/student/reenrollment/ReviewSummary'
 import { StatusFlow } from '@/components/student/reenrollment/StatusFlow'
 import { SubjectChoice } from '@/components/student/reenrollment/SubjectChoice'
 import { SubmitBar } from '@/components/student/reenrollment/SubmitBar'
@@ -82,15 +83,20 @@ function Form({ view, student, courses, selection, submit, onSend }: FormProps) 
       <div className="rm-grid">
         <div className="rm-main">
           {reviewing && <ReviewLockNotice />}
-          <RmSection fieldset id="rm-group" title={t('rm.groupTitle', { n: eligibility.target_semester ?? '' })}
-            description={t('rm.groupDesc')} disabled={locked}>
-            <GroupCards groups={view.main_groups} mainGroup={mainGroup} onChange={setMainGroup} disabled={locked} />
-          </RmSection>
-          <SubjectChoice disabled={locked} shown={shown} choice={choice} targetSemester={eligibility.target_semester}
-            items={request?.items ?? []} problem={selection.problem} notice={selection.notice} onToggle={selection.toggle} />
-          {blocked.length > 0 && (
-            <BlockedSubjects subjects={blocked} courses={courses} recursado={shown.recursado} pending={shown.pending}
-              known={[...shown.regular, ...shown.recursado, ...shown.pending]} />
+          {/* While Registro reviews the request nothing can change: the student reads what was sent instead of a form to fill. */}
+          {reviewing && request ? <ReviewSummary request={request} mainGroups={view.main_groups} /> : (
+            <>
+              <RmSection fieldset id="rm-group" title={t('rm.groupTitle', { n: eligibility.target_semester ?? '' })}
+                description={t('rm.groupDesc')} disabled={locked}>
+                <GroupCards groups={view.main_groups} mainGroup={mainGroup} onChange={setMainGroup} disabled={locked} />
+              </RmSection>
+              <SubjectChoice disabled={locked} shown={shown} choice={choice} targetSemester={eligibility.target_semester}
+                items={request?.items ?? []} problem={selection.problem} notice={selection.notice} onToggle={selection.toggle} />
+              {blocked.length > 0 && (
+                <BlockedSubjects subjects={blocked} courses={courses} recursado={shown.recursado} pending={shown.pending}
+                  known={[...shown.regular, ...shown.recursado, ...shown.pending]} />
+              )}
+            </>
           )}
         </div>
         <aside className="rm-side" aria-label={t('sum.aside')}>

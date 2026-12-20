@@ -104,7 +104,8 @@ for (const size of [{ width: 390, height: 844 }, { width: 320, height: 640 }]) {
 
     const bar = page.getByRole('navigation', { name: 'Navegación' })
     await expect(bar).toBeVisible()
-    await expect(bar.getByRole('link')).toHaveText(['Inicio', 'Horario', 'Rematrícula', 'Historial', 'Cursos', 'Exámenes'])
+    // ux-wave2 M-1: Exámenes moved to the account menu so the five tabs are wide enough not to touch
+    await expect(bar.getByRole('link')).toHaveText(['Inicio', 'Horario', 'Rematrícula', 'Historial', 'Cursos'])
     await expect(bar.getByRole('link', { name: 'Inicio' })).toHaveAttribute('aria-current', 'page')
     await expect(page.getByRole('navigation', { name: 'Principal' })).toBeHidden()
     expect(await noHorizontalOverflow(page)).toBe(true)
@@ -129,9 +130,9 @@ for (const size of [{ width: 390, height: 844 }, { width: 320, height: 640 }]) {
     await expect(page).toHaveURL('/estudiante/historial')
     await expect(bar.getByRole('link', { name: 'Historial' })).toHaveAttribute('aria-current', 'page')
 
-    await bar.getByRole('link', { name: 'Exámenes' }).click()
+    await page.getByRole('button', { name: 'Cuenta de Valeria Mamani' }).click()
+    await page.getByRole('menuitem', { name: 'Exámenes' }).click()
     await expect(page).toHaveURL('/estudiante/examenes')
-    await expect(bar.getByRole('link', { name: 'Exámenes' })).toHaveAttribute('aria-current', 'page')
     expect(await noHorizontalOverflow(page)).toBe(true)
 
     // Salir is two taps away: the avatar, then the menu item.
@@ -378,14 +379,10 @@ test('S6 while Registro reviews the request the group and the subjects are read-
   await expect(notice).toContainText(es['lock.title'])
   await expect(notice).toContainText(es['lock.body'])
   await expect(notice).toContainText(es['lock.how'])
-  // The group and the subjects of the request cannot be touched; the sticky send bar is gone.
-  await expect(page.getByRole('main').getByRole('radio', { name: /M-01/ })).toBeDisabled()
-  const boxes = page.getByRole('main').getByRole('checkbox')
-  await expect(boxes).toHaveCount(2)
-  for (const box of await boxes.all()) {
-    await expect(box).toBeDisabled()
-    await expect(box).toBeChecked()
-  }
+  // ux-wave2 M-2: nothing can be touched, so the page shows what was sent instead of a disabled form; the sticky send bar is gone.
+  await expect(page.getByRole('main').getByRole('radio')).toHaveCount(0)
+  await expect(page.getByRole('main').getByRole('checkbox')).toHaveCount(0)
+  await expect(page.getByRole('region', { name: es['rm.review.title'], exact: true })).toContainText('M-01')
   await expect(page.getByRole('button', { name: 'Enviar solicitud' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Guardar cambios' })).toHaveCount(0)
   // Cancelling stays: it is the way to change the request.

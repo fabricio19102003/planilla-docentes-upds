@@ -143,6 +143,7 @@ export interface NoticeRequest {
   status: RequestStatusValue
   handled_at: string | null
   term_code: string
+  observation_reason?: string | null
   observation_label: string | null
   observation_message: string | null
 }
@@ -168,7 +169,9 @@ export function requestNotice(request: NoticeRequest | null | undefined, dismiss
   if (request.status === 'observada') {
     return {
       key, tone: 'error',
-      title: t('notice.observedTitle', { label: request.observation_label ?? '' }),
+      title: request.observation_reason === 'otro'
+        ? t('notice.observedTitleOther')
+        : t('notice.observedTitle', { label: request.observation_label ?? '' }),
       message: t('notice.observedMessage', { message: request.observation_message ?? '' }).trim(),
       link: { to: '/estudiante/rematricula', label: t('notice.goReenroll') },
     }

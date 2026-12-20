@@ -390,6 +390,7 @@ export const ptBR = {
 
   // notice
   "notice.observedTitle": "Sua solicitação de rematrícula tem uma observação: {label}",
+  "notice.observedTitleOther": "O Registro tem uma observação para você",
   "notice.observedMessage": "{message} Corrija-a em Rematrícula ou procure o Registro.",
   "notice.goReenroll": "Ir para Rematrícula",
   "notice.doneTitle": "Sua rematrícula {term} foi concluída",
@@ -510,6 +511,9 @@ export const ptBR = {
   "next.observed.fallback": "Revise a observação",
   "next.observed.open": "{message}Corrija o indicado. Se precisar mudar a turma ou as disciplinas, cancele sua solicitação e envie uma nova.",
   "next.observed.closed": "{message}A rematrícula não está mais aberta: procure o Registro para resolver.",
+  "next.observed.titleOther": "O Registro tem uma observação para você.",
+  "next.observed.openLead": "Corrija o indicado. Se precisar mudar a turma ou as disciplinas, cancele sua solicitação e envie uma nova.",
+  "next.observed.closedLead": "A rematrícula não está mais aberta: procure o Registro para resolver.",
   "next.review.title": "O Registro está analisando sua solicitação.",
   "next.review.unpaid": "Para que possa concluí-la, você precisa regularizar suas parcelas em pagos.upds.edu.bo. Confira esta página: aqui você verá o resultado.",
   "next.review.paid": "Seus pagamentos estão em dia. Você não precisa fazer mais nada. Confira esta página: aqui você verá o resultado.",
@@ -677,11 +681,13 @@ export const ptBR = {
   "tracker.showDetail": "Ver detalhes",
   "tracker.hideDetail": "Ocultar detalhes",
   "groupCard.extraName": "Turma especial",
-  "groupCard.extra": "Turma especial; pergunte no Registro se ela é para você.",
+  "groupCard.extra": "Somente se o Registro indicou.",
   "sbar.total": "Custo estimado",
   "done.subjects": "Suas disciplinas",
   "done.unassigned": "Turma a definir",
   "done.schedule": "Ver meu horário",
+  "rm.review.title": "Sua solicitação",
+  "rm.review.group": "Turma principal: {group}",
 
   // mig
   "mig.file.pick": "Escolha um arquivo para enviar.",
