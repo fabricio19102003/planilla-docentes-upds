@@ -61,7 +61,8 @@ export function useStudents(filters: StudentFilters) {
 export function useStudent(studentId: number) {
   return useQuery({
     queryKey: [...key, 'students', 'detail', studentId],
-    queryFn: async () => (await api.get<StudentDetail>(`${root}/students/${studentId}`)).data,
+    // `overview` adds the request of the current re-enrollment window, which the summary strip links to.
+    queryFn: async () => (await api.get<StudentDetail>(`${root}/students/${studentId}`, { params: { overview: true } })).data,
     enabled: Number.isInteger(studentId) && studentId > 0,
   })
 }

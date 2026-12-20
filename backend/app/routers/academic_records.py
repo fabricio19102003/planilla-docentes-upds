@@ -332,11 +332,15 @@ def list_students(
 
 
 @router.get("/students/{student_id}")
-def get_student(student_id: int, db: Session = Depends(get_db), _admin: User = Depends(require_admin)):
+def get_student(student_id: int, overview: bool = False, db: Session = Depends(get_db),
+                _admin: User = Depends(require_admin)):
+    """The student's file. With ``overview`` it also links the request of the current re-enrollment window (``null`` when none)."""
     student = _student_or_404(db, student_id)
     detail = records_queries.student_detail(db, student)
-    return {**detail, "account": student_accounts.account_summary(student_accounts.get_account(db, student)),
-            "reenrollment": student_overview.reenrollment_detail(db, student.id)}
+    body = {**detail, "account": student_accounts.account_summary(student_accounts.get_account(db, student))}
+    if overview:
+        body["reenrollment"] = student_overview.reenrollment_detail(db, student.id)
+    return body
 
 
 def _student_or_404(db: Session, student_id: int) -> Student:

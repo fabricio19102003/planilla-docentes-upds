@@ -293,10 +293,16 @@ def test_the_student_list_shows_the_request_status_of_the_current_window(client,
 
 # ── M-8: student detail ──────────────────────────────────────────────────────
 
-def test_the_student_detail_links_the_request_of_the_current_window(client, db_session, world):
+def test_the_student_detail_keeps_its_answer_unless_the_overview_is_asked_for(client, db_session, world):
+    _send(client, world, "good")
+    detail = client.get(f"{RECORDS}/students/{world['good'].id}").json()
+    assert set(detail) == {"student", "history", "account"}
+
+
+def test_the_student_detail_overview_links_the_request_of_the_current_window(client, db_session, world):
     sent, _ = _send(client, world, "good")
     good = world["good"]
-    detail = client.get(f"{RECORDS}/students/{good.id}").json()
+    detail = client.get(f"{RECORDS}/students/{good.id}", params={"overview": "true"}).json()
     assert detail["reenrollment"] == {
         "request_id": sent, "status": "pendiente", "term_code": "I/2027", "target_semester": 3,
         "window_id": detail["reenrollment"]["window_id"],
@@ -305,6 +311,6 @@ def test_the_student_detail_links_the_request_of_the_current_window(client, db_s
 
 
 def test_the_student_detail_without_a_request_has_no_reenrollment(client, world):
-    detail = client.get(f"{RECORDS}/students/{world['other'].id}").json()
+    detail = client.get(f"{RECORDS}/students/{world['other'].id}", params={"overview": "true"}).json()
     assert detail["reenrollment"] is None
     assert {"student", "history", "account"} <= set(detail)
