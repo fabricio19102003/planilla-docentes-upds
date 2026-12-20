@@ -354,6 +354,13 @@ export function observationReady(reason: ObservationReason | '', message: string
   return reason !== '' && message.trim().length >= 5
 }
 
+/** Why «Enviar observación» is off, or null when it is allowed (same rule as `observationReady`). */
+export function observationBlockReason(reason: ObservationReason | '', message: string): string | null {
+  if (reason === '') return 'Elige el motivo para enviar la observación.'
+  if (message.trim().length < 5) return 'Escribe el mensaje para el estudiante (al menos 5 caracteres).'
+  return null
+}
+
 const REQUEST_STATUSES: Record<RequestStatusValue, { label: string; variant: BadgeVariant }> = {
   pendiente: { label: 'Pendiente', variant: 'warning' },
   realizada: { label: 'Realizada', variant: 'success' },

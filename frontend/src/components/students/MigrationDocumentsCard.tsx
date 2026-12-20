@@ -5,6 +5,7 @@ import {
   useSaveStudentDocument,
   useStudentMigrationDocuments,
 } from '@/api/hooks/useMigrationDocuments'
+import { SubmissionReview } from '@/components/migration-documents/SubmissionReview'
 import { Alert, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -14,6 +15,7 @@ import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import {
   MAX_NOTES_LENGTH,
+  NO_REQUIRED_DOCUMENTS_TEXT,
   documentBadge,
   documentFormProblem,
   documentPayload,
@@ -102,11 +104,17 @@ export function MigrationDocumentsCard({ studentId }: { studentId: number }) {
       <CardContent>
         {query.isError && <Alert variant="error" role="alert"><AlertTitle>{apiErrorMessage(query.error, 'No se pudieron cargar los documentos.')}</AlertTitle></Alert>}
         {!data && !query.isError && <p role="status" className="text-sm text-muted-foreground">Cargando documentos…</p>}
-        {data && data.documents.length === 0 && <p className="text-sm text-muted-foreground">No hay documentos requeridos activos. Se definen en Documentos migratorios.</p>}
+        {data && data.documents.length === 0 && <p className="text-sm text-muted-foreground">{NO_REQUIRED_DOCUMENTS_TEXT}</p>}
         {data && data.documents.length > 0 && (
           <ul className="divide-y rounded-lg border">
             {data.documents.map((row) => <DocumentItem key={row.type_id} studentId={studentId} row={row} />)}
           </ul>
+        )}
+        {data && (
+          <section aria-labelledby="student-submissions-title" className="mt-4 space-y-2">
+            <h3 id="student-submissions-title" className="text-sm font-semibold">Documentos subidos por el estudiante</h3>
+            <SubmissionReview studentId={studentId} />
+          </section>
         )}
       </CardContent>
     </Card>

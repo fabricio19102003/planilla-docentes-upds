@@ -4,6 +4,7 @@ import { FileUp, GraduationCap, KeyRound } from 'lucide-react'
 
 import { useStudents } from '@/api/hooks/useAcademicRecords'
 import { useIssueTemporaryPasswords } from '@/api/hooks/useReenrollment'
+import { DisabledReason } from '@/components/shared/DisabledReason'
 import { EmptyState } from '@/components/shared/EmptyState'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { TableCard } from '@/components/shared/TableCard'
@@ -19,6 +20,7 @@ import { TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/compon
 import {
   LEGACY_ENROLLMENT_STATUSES,
   STUDENT_PAGE_SIZE,
+  keyGenerationBlockReason,
   type NationalityFilter,
   type StudentFilters,
 } from '@/lib/academicRecordsState'
@@ -60,12 +62,14 @@ export function StudentsPage() {
           <>
             <Button
               disabled={selected.size === 0 || selected.size > 100 || issue.isPending}
+              aria-describedby={keyGenerationBlockReason(selected.size) ? 'keys-block-reason' : undefined}
               onClick={() => issue.mutate([...selected], { onSuccess: (issued) => { setCredentials(issued); setSelected(new Set()) } })}
             >
               <KeyRound aria-hidden="true" />
               {selected.size === 0 ? 'Generar claves temporales' : `Generar claves temporales (${selected.size})`}
             </Button>
             <Button variant="outline" render={<Link to="/academic-history-import" />}><FileUp aria-hidden="true" />Importar historial</Button>
+            <DisabledReason id="keys-block-reason" className="basis-full sm:justify-end">{keyGenerationBlockReason(selected.size)}</DisabledReason>
           </>
         )}
       />

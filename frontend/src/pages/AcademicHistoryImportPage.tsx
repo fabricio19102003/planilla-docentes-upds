@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { CheckCircle2, CircleHelp, FileUp } from 'lucide-react'
 
 import { useApplyImport, useImportReceipts, usePreviewImport } from '@/api/hooks/useAcademicRecords'
+import { DisabledReason } from '@/components/shared/DisabledReason'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { TableCard } from '@/components/shared/TableCard'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
@@ -11,7 +12,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { importCountRows, splitIssues, type ImportPreview, type ImportResult } from '@/lib/academicRecordsState'
+import { importBlockReason, importCountRows, splitIssues, type ImportPreview, type ImportResult } from '@/lib/academicRecordsState'
 import { apiErrorMessage } from '@/lib/userCredentials'
 
 function Summary({ result }: { result: ImportPreview }) {
@@ -122,9 +123,13 @@ export function AcademicHistoryImportPage() {
           </CardHeader>
           <CardContent className="space-y-4">
             <Summary result={preview} />
-            <Button onClick={runApply} disabled={busy || preview.counts.valid_rows === 0}>
-              {applyImport.isPending ? 'Importando…' : `Importar ${preview.counts.valid_rows.toLocaleString('es-BO')} fila(s)`}
-            </Button>
+            <div className="space-y-2">
+              <Button onClick={runApply} disabled={busy || preview.counts.valid_rows === 0}
+                aria-describedby={importBlockReason(preview.counts) ? 'import-block-reason' : undefined}>
+                {applyImport.isPending ? 'Importando…' : `Importar ${preview.counts.valid_rows.toLocaleString('es-BO')} fila(s)`}
+              </Button>
+              <DisabledReason id="import-block-reason">{importBlockReason(preview.counts)}</DisabledReason>
+            </div>
           </CardContent>
         </Card>
       )}

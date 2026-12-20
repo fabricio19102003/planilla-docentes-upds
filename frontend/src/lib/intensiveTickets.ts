@@ -78,6 +78,13 @@ export function observationReady(reason: TicketObservationReason | '', message: 
   return reason !== '' && message.trim().length >= 5
 }
 
+/** Why «Enviar observación» is off, or null when it is allowed (same rule as `observationReady`). */
+export function observationBlockReason(reason: TicketObservationReason | '', message: string): string | null {
+  if (reason === '') return 'Elige el motivo para enviar la observación.'
+  if (message.trim().length < 5) return 'Escribe el mensaje para el estudiante (al menos 5 caracteres).'
+  return null
+}
+
 /**
  * Why «Marcar como realizada» is off, or null when it is allowed. The course status comes from the course query
  * and is left out while it loads; the server still answers 409 with its own message.
