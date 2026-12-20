@@ -318,6 +318,11 @@ export function closeReady(course: Pick<StaffCourse, 'below_minimum'>, decision:
   return !closeNeedsDecision(course) || decision !== ''
 }
 
+/** Why «Cerrar inscripción» is off, or null when it is allowed (same rule as `closeReady`). */
+export function closeBlockReason(course: Pick<StaffCourse, 'below_minimum'>, decision: CloseDecision | ''): string | null {
+  return closeReady(course, decision) ? null : 'Elige una opción para continuar'
+}
+
 /** Body of the close request: the decision only travels when the course is below its minimum. */
 export function closeBody(course: Pick<StaffCourse, 'below_minimum'>, decision: CloseDecision | ''): { decision?: CloseDecision } {
   return closeNeedsDecision(course) && decision !== '' ? { decision } : {}

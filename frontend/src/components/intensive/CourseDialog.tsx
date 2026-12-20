@@ -5,6 +5,7 @@ import { useCurricula, useCurriculum } from '@/api/hooks/useAcademicRecords'
 import { useSaveIntensiveCourse } from '@/api/hooks/useIntensiveCourses'
 import { useTeachers } from '@/api/hooks/useTeachers'
 import { CLASSIFY_HINT, pickerSubject, unclassifiedProblem } from '@/components/academic/subjectCategory'
+import { DisabledReason } from '@/components/shared/DisabledReason'
 import { CourseBlocksEditor } from '@/components/intensive/CourseBlocksEditor'
 import { Alert, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -151,12 +152,12 @@ function CourseFormBody({ target, onClose }: { target: CourseDialogTarget; onClo
           {hours('course-practice', 'Horas de práctica', 'practice_hours', slot?.practice_hours)}
         </div>
         {!editing && <p className="text-xs text-muted-foreground">Dejá las horas vacías para usar las de la malla curricular (HT y HP de la materia). Con ellas se calcula el pago docente y el precio.</p>}
-        {problem && <p className="text-sm text-muted-foreground">{problem}</p>}
         {save.isError && <Alert variant="error" role="alert"><AlertTitle>{apiErrorMessage(save.error, 'No se pudo guardar el curso.')}</AlertTitle></Alert>}
       </DialogPanel>
       <DialogFooter>
+        <DisabledReason id="course-block-reason">{problem}</DisabledReason>
         <Button type="button" variant="outline" disabled={save.isPending} onClick={onClose}>Cancelar</Button>
-        <Button type="submit" loading={save.isPending} disabled={problem !== null}>{editing ? 'Guardar cambios' : 'Abrir curso'}</Button>
+        <Button type="submit" loading={save.isPending} disabled={problem !== null} aria-describedby={problem ? 'course-block-reason' : undefined}>{editing ? 'Guardar cambios' : 'Abrir curso'}</Button>
       </DialogFooter>
     </form>
   )

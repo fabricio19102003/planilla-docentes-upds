@@ -2,10 +2,11 @@ import { CheckCircle2, XCircle } from 'lucide-react'
 import { useState } from 'react'
 
 import { ConfirmAlertDialog } from '@/components/shared/ConfirmAlertDialog'
+import { DisabledReason } from '@/components/shared/DisabledReason'
 import { Alert, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogDescription, DialogFooter, DialogHeader, DialogPanel, DialogPopup, DialogTitle } from '@/components/ui/dialog'
-import { closeNeedsDecision, closeReady, minEnrollmentLabel, type CloseDecision, type StaffCourse } from '@/lib/intensiveCourses'
+import { closeBlockReason, closeNeedsDecision, closeReady, minEnrollmentLabel, type CloseDecision, type StaffCourse } from '@/lib/intensiveCourses'
 import { formatBs } from '@/lib/reenrollmentState'
 import { cn } from '@/lib/utils'
 
@@ -29,6 +30,7 @@ function DecisionBody({ course, pending, error, onConfirm, onCancel }: {
 }) {
   const [decision, setDecision] = useState<CloseDecision | ''>('')
   const options = consequences(course)
+  const blockReason = closeBlockReason(course, decision)
   return (
     <>
       <DialogHeader>
@@ -51,6 +53,12 @@ function DecisionBody({ course, pending, error, onConfirm, onCancel }: {
                   selected ? (value === 'cancel' ? 'border-destructive/50 bg-destructive/8' : 'border-success/50 bg-success/8') : 'hover:bg-muted/50',
                 )}
               >
+                <span
+                  aria-hidden data-testid="close-radio-indicator" data-checked={selected ? '' : undefined}
+                  className="mt-0.5 flex size-4.5 shrink-0 items-center justify-center rounded-full border border-input bg-background data-checked:border-primary data-checked:bg-primary"
+                >
+                  {selected && <span className="size-1.5 rounded-full bg-primary-foreground" />}
+                </span>
                 <Icon aria-hidden className={cn('mt-0.5 size-5 shrink-0', value === 'cancel' ? 'text-destructive-foreground' : 'text-success-foreground')} />
                 <span className="space-y-1">
                   <span className="block text-sm font-semibold text-foreground">{option.label}</span>
@@ -64,9 +72,10 @@ function DecisionBody({ course, pending, error, onConfirm, onCancel }: {
         {error && <Alert variant="error" role="alert"><AlertTitle>{error}</AlertTitle></Alert>}
       </DialogPanel>
       <DialogFooter>
+        <DisabledReason id="close-block-reason" className="sm:mr-auto">{blockReason}</DisabledReason>
         <Button type="button" variant="outline" disabled={pending} onClick={onCancel}>Volver</Button>
         <Button type="button" variant={decision === 'cancel' ? 'destructive' : 'default'} loading={pending} disabled={!closeReady(course, decision)}
-          onClick={() => onConfirm(decision)}>
+          aria-describedby={blockReason ? 'close-block-reason' : undefined} onClick={() => onConfirm(decision)}>
           Cerrar inscripción
         </Button>
       </DialogFooter>

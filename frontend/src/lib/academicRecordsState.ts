@@ -218,6 +218,19 @@ export function importCountRows(counts: ImportCounts) {
   return COUNT_LABELS.map(([key, label]) => ({ label, value: counts[key] }))
 }
 
+/** Why «Importar» is off for a previewed file, or null when it has rows to import. */
+export function importBlockReason(counts: Pick<ImportCounts, 'valid_rows' | 'error_rows'>): string | null {
+  if (counts.valid_rows > 0) return null
+  return counts.error_rows > 0
+    ? `No hay filas válidas para importar. Corrige las ${counts.error_rows} fila(s) con error y vuelve a cargar el archivo.`
+    : 'El archivo no tiene filas para importar.'
+}
+
+/** Why «Generar claves temporales» is off with nothing selected; over the limit the page already warns. */
+export function keyGenerationBlockReason(selected: number): string | null {
+  return selected === 0 ? 'Marca al menos un estudiante en la tabla para generar sus claves temporales.' : null
+}
+
 /** Gzip the export in the browser: the proxy only accepts uploads up to 25 MB. */
 export async function gzipCsv(file: File): Promise<File> {
   const stream = file.stream().pipeThrough(new CompressionStream('gzip'))
