@@ -23,10 +23,12 @@ export interface CourseBlock {
   classroom: { id: number; code: string; name: string } | null
 }
 
+export type SubjectCategory = 'troncal' | 'complementaria'
+
 export interface StudentCourse {
   id: number
   term_code: string
-  subject: { id: number; code: string; name: string }
+  subject: { id: number; code: string; name: string; category?: SubjectCategory | null }
   capacity: number
   enrolled: number
   free: number
@@ -46,6 +48,9 @@ export interface StudentCourse {
   min_enrolled?: number
   below_minimum?: boolean
   cancel_reason?: string | null
+  /** Only on offered courses: the troncal/complementaria limit of the term blocks this enrollment, and the server's reason. */
+  limit_blocked?: boolean
+  limit_reason?: string | null
 }
 
 export interface EnrollmentObservation {
@@ -73,7 +78,13 @@ export interface StudentEnrollment extends StudentCourse {
   }
 }
 
-export interface StudentIntensiveView { courses: StudentCourse[]; enrollments: StudentEnrollment[] }
+/** What the student holds (every enrollment but the annulled ones) in one term. */
+export interface TermHolding {
+  term_code: string
+  subjects: { code: string; name: string; category: SubjectCategory | null }[]
+}
+
+export interface StudentIntensiveView { courses: StudentCourse[]; enrollments: StudentEnrollment[]; holdings?: TermHolding[] }
 
 // ── Class dates and weekly schedule (S1) ─────────────────────────────────────────────────────────────────────
 
@@ -201,6 +212,26 @@ export function minimumView(
     label: t('ci.min.label', { n: course.enrolled, min: course.min_enrolled }),
     notice: below ? t('ci.min.notice') : null,
   }
+}
+
+// ── Troncal / complementaria limit (intensive-subject-limits S1) ─────────────────────────────────────────────
+
+export interface LimitSummary {
+  /** «En cada curso de verano o invierno: 1 troncal o hasta 2 complementarias». */
+  rule: string
+  /** «Llevas: Anatomía Humana I (troncal)», one entry per term, or «Llevas: ninguna materia». */
+  held: string
+}
+
+/** The rule and what the student already holds, shown above the courses; null when there is nothing to choose or hold. */
+export function limitSummary(view: Pick<StudentIntensiveView, 'courses' | 'holdings'>, t: Translate = tEs): LimitSummary | null {
+  const holdings = (view.holdings ?? []).filter((holding) => holding.subjects.length > 0)
+  if (view.courses.length === 0 && holdings.length === 0) return null
+  const subject = (item: TermHolding['subjects'][number]) => item.category ? `${item.name} (${t(`ci.cat.${item.category}`)})` : item.name
+  const held = holdings.length === 0
+    ? t('ci.limit.none')
+    : holdings.map((holding) => t('ci.limit.term', { term: termName(holding.term_code, t), subjects: holding.subjects.map(subject).join(', ') })).join('; ')
+  return { rule: t('ci.limit.rule'), held: t('ci.limit.held', { held }) }
 }
 
 // ── Enrolling and cancelling (qa-feedback S3, S4) ────────────────────────────────────────────────────────────

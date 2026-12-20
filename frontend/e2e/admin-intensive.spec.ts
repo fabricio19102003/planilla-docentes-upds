@@ -590,3 +590,96 @@ test('the course sheet fits a phone without horizontal scroll', async ({ page },
   expect(await sheet.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
   await shot(page, 'course-sheet-phone-schedule')
 })
+
+// intensive-subject-limits S3/S4: the subject category in Gestión académica and in the «Abrir curso» picker.
+const subjectRow = (id: number, code: string, name: string, category: string | null) => ({
+  id, code, name, description: null, category, active: true, created_at: '2026-01-01T00:00:00', updated_at: '2026-01-01T00:00:00',
+})
+
+test('the course picker shows each subject category and does not let an unclassified one be chosen', async ({ page }) => {
+  await mockAdmin(page)
+  await page.route('**/api/admin/academic-records/curricula/1', (route) => route.fulfill({
+    status: 200, contentType: 'application/json',
+    body: JSON.stringify({ id: 1, code: 'P1', name: 'Plan', program_code: 'P', total_semesters: 1, semesters: [{ semester: 1, subjects: [
+      { id: 1, subject_id: 1, code: 'MRF 0100', name: 'Anatomía Humana I', theory_hours: 48, practice_hours: 16, credits: 4, is_elective: false },
+      { id: 2, subject_id: 2, code: 'LIN 0130', name: 'Inglés Técnico I', theory_hours: 34, practice_hours: 34, credits: 3, is_elective: false },
+      { id: 3, subject_id: 3, code: 'EXT 0300', name: 'Fuera de lista', theory_hours: 10, practice_hours: 0, credits: 1, is_elective: false },
+    ] }] }),
+  }))
+  await page.route('**/api/admin/academic-management/subjects', (route) => route.fulfill({
+    status: 200, contentType: 'application/json',
+    body: JSON.stringify([subjectRow(1, 'MRF 0100', 'Anatomía Humana I', 'troncal'), subjectRow(2, 'LIN 0130', 'Inglés Técnico I', 'complementaria'), subjectRow(3, 'EXT 0300', 'Fuera de lista', null)]),
+  }))
+  await page.goto('/intensive-courses')
+  await page.getByRole('button', { name: 'Abrir curso' }).first().click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('combobox', { name: 'Materia' }).click()
+
+  await expect(page.getByRole('option', { name: 'MRF 0100 · Anatomía Humana I — Troncal' })).toBeEnabled()
+  await expect(page.getByRole('option', { name: 'LIN 0130 · Inglés Técnico I — Complementaria' })).toBeEnabled()
+  const unclassified = page.getByRole('option', { name: /EXT 0300 · Fuera de lista — Sin clasificar \(no se puede abrir\)/ })
+  await expect(unclassified).toHaveAttribute('aria-disabled', 'true')
+  await unclassified.click({ force: true })
+  await expect(dialog.getByRole('combobox', { name: 'Materia' })).not.toContainText('EXT 0300')
+  await expect(dialog.getByText('Las materias sin clasificar no se pueden abrir como curso intensivo')).toBeVisible()
+  await shot(page, 'dialog-picker-categories')
+
+  await page.keyboard.press('Escape')
+})
+
+test('an administrator classifies a subject from Gestión académica and the badge shows the category', async ({ page }) => {
+  const calls = await mockAdmin(page)
+  const subjects = [subjectRow(1, 'MRF 0100', 'Anatomía Humana I', 'troncal'), subjectRow(2, 'EXT 0300', 'Fuera de lista', null)]
+  await page.route('**/api/admin/academic-management/subjects', (route) => route.fulfill({
+    status: 200, contentType: 'application/json', body: JSON.stringify(subjects),
+  }))
+  await page.route('**/api/admin/academic-management/subjects/2', async (route) => {
+    const body = route.request().postDataJSON() as Record<string, unknown>
+    calls.push({ method: 'PUT', path: '/subjects/2', search: new URLSearchParams(), body })
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ...subjects[1], ...body }) })
+  })
+  await page.goto('/academic-management')
+  await page.getByRole('tab', { name: 'Asignaturas' }).click()
+
+  const table = page.getByRole('table').first()
+  await expect(table.getByRole('columnheader', { name: 'Categoría' })).toBeVisible()
+  await expect(table.getByRole('row', { name: /MRF 0100/ })).toContainText('Troncal')
+  await expect(table.getByRole('row', { name: /EXT 0300/ })).toContainText('Sin clasificar')
+
+  await table.getByRole('row', { name: /EXT 0300/ }).getByRole('button', { name: 'Editar' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByRole('combobox', { name: /Categoría/ })).toContainText('Sin clasificar')
+  await dialog.getByRole('combobox', { name: /Categoría/ }).click()
+  await expect(page.getByRole('option')).toHaveText(['Sin clasificar', 'Troncal', 'Complementaria'])
+  await page.getByRole('option', { name: 'Complementaria' }).click()
+  await dialog.getByRole('button', { name: 'Guardar' }).click()
+
+  await expect.poll(() => calls.find((call) => call.method === 'PUT' && call.path === '/subjects/2')?.body).toEqual({
+    code: 'EXT 0300', name: 'Fuera de lista', description: null, category: 'complementaria',
+  })
+})
+
+test('the subject dialog shows why a category cannot change while students hold the subject', async ({ page }) => {
+  const calls = await mockAdmin(page)
+  const subjects = [subjectRow(2, 'LIN 0130', 'Inglés Técnico I', 'complementaria')]
+  const detail = 'No se puede cambiar la categoría de LIN 0130: tiene 2 inscripciones activas en VER/2027. Cámbiala cuando esas inscripciones se anulen o el curso cierre.'
+  await page.route('**/api/admin/academic-management/subjects', (route) => route.fulfill({
+    status: 200, contentType: 'application/json', body: JSON.stringify(subjects),
+  }))
+  await page.route('**/api/admin/academic-management/subjects/2', async (route) => {
+    calls.push({ method: 'PUT', path: '/subjects/2', search: new URLSearchParams(), body: route.request().postDataJSON() })
+    await route.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify({ detail }) })
+  })
+  await page.goto('/academic-management')
+  await page.getByRole('tab', { name: 'Asignaturas' }).click()
+  await page.getByRole('table').first().getByRole('row', { name: /LIN 0130/ }).getByRole('button', { name: 'Editar' }).click()
+
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('combobox', { name: /Categoría/ }).click()
+  await page.getByRole('option', { name: 'Troncal' }).click()
+  await dialog.getByRole('button', { name: 'Guardar' }).click()
+
+  await expect(dialog.getByRole('alert')).toContainText(detail)
+  await expect(dialog).toBeVisible()
+  expect(calls.filter((call) => call.method === 'PUT')).toHaveLength(1)
+})

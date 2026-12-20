@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 import re
 from datetime import date
-from typing import Any, Literal
+from typing import Any, Callable, Literal
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, Response, UploadFile
 from fastapi.exceptions import RequestValidationError
@@ -73,6 +73,7 @@ from app.schemas.academic_management import (
     SubjectUpdate,
 )
 from app.services import academic_management_service as service
+from app.services import subject_categories
 from app.services import schedule_planner_bulk_service as bulk_service
 from app.services import academic_schedule_publication_service as publication_service
 from app.services.academic_schedule_export import export_filename, schedule_workbook
@@ -304,7 +305,8 @@ async def apply_designation_bootstrap_endpoint(
 
 
 def _audit(
-    db: Session, request: Request, user: User, action: str, entity_type: str
+    db: Session, request: Request, user: User, action: str, entity_type: str,
+    extra_details: Callable[[Any], dict[str, Any]] | None = None,
 ):
     action_labels = {
         "create": "creado", "update": "actualizado", "deactivate": "desactivado",
@@ -331,7 +333,7 @@ def _audit(
             category="academic_management",
             description=f"{entity_labels[entity_type]} {action_labels[action]}",
             user=user,
-            details={"entity_id": entity.id},
+            details={"entity_id": entity.id, **(extra_details(entity) if extra_details else {})},
             request=request,
         )
     return record
@@ -401,12 +403,29 @@ def list_subjects(search: str | None = None, db: Session = Depends(get_db)):
 
 @router.post("/subjects", response_model=SubjectResponse, status_code=201)
 def create_subject(payload: SubjectCreate, request: Request, user: User = Depends(require_admin), db: Session = Depends(get_db)):
-    return service.create_entity(db, AcademicSubject, payload.model_dump(), _audit(db, request, user, "create", "academic_subject"))
+    def category_details(entity: AcademicSubject) -> dict[str, Any]:
+        return {} if entity.category is None else {"category_before": None, "category_after": entity.category}
+
+    return service.create_entity(
+        db, AcademicSubject, payload.model_dump(), _audit(db, request, user, "create", "academic_subject", category_details)
+    )
 
 
 @router.put("/subjects/{entity_id}", response_model=SubjectResponse)
 def update_subject(entity_id: int, payload: SubjectUpdate, request: Request, user: User = Depends(require_admin), db: Session = Depends(get_db)):
-    return service.update_entity(db, service.get_or_404(db, AcademicSubject, entity_id), payload.model_dump(), _audit(db, request, user, "update", "academic_subject"))
+    subject = service.get_or_404(db, AcademicSubject, entity_id)
+    before = subject.category
+    values = payload.model_dump()
+    if "category" not in payload.model_fields_set:
+        del values["category"]  # a client that does not know the field must not clear the classification
+    elif values["category"] != before:
+        subject_categories.refuse_change_while_held(db, subject)
+
+    def category_details(entity: AcademicSubject) -> dict[str, Any]:
+        changed = "category" in values and entity.category != before
+        return {"category_before": before, "category_after": entity.category} if changed else {}
+
+    return service.update_entity(db, subject, values, _audit(db, request, user, "update", "academic_subject", category_details))
 
 
 @router.post("/subjects/{entity_id}/deactivate", response_model=SubjectResponse)

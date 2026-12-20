@@ -60,12 +60,19 @@ class AcademicProgram(TimestampedCatalog, Base):
 
 class AcademicSubject(TimestampedCatalog, Base):
     __tablename__ = "academic_subjects"
-    __table_args__ = (UniqueConstraint("code", name="uq_academic_subject_code"),)
+    __table_args__ = (
+        UniqueConstraint("code", name="uq_academic_subject_code"),
+        CheckConstraint(
+            "category IS NULL OR category IN ('troncal', 'complementaria')", name="ck_academic_subject_category"
+        ),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     code: Mapped[str] = mapped_column(String(30), nullable=False)
     name: Mapped[str] = mapped_column(String(200), nullable=False)
     description: Mapped[Optional[str]] = mapped_column(Text)
+    # troncal | complementaria; none until classified (intensive courses need it).
+    category: Mapped[Optional[str]] = mapped_column(String(20))
     active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False, index=True)
 
     offerings: Mapped[list["SubjectOffering"]] = relationship(back_populates="subject")

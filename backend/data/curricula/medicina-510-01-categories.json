@@ -1,0 +1,467 @@
+{
+  "source": "Troncales y Complementarias - MEC (Competencia)-1, Medicina, Plan 510-01 (pages 20-22)",
+  "plan_code": "510-01",
+  "categories": [
+    "troncal",
+    "complementaria"
+  ],
+  "note": "code is the system subject code; pdf_code/pdf_name are the entry as printed in the PDF",
+  "subjects": [
+    {
+      "code": "MRF 0100",
+      "category": "troncal",
+      "pdf_code": "MRF-0100",
+      "pdf_name": "Anatomía Humana I"
+    },
+    {
+      "code": "MRF 0110",
+      "category": "troncal",
+      "pdf_code": "MRF-0110",
+      "pdf_name": "Embriología Humana I"
+    },
+    {
+      "code": "MRF 0120",
+      "category": "troncal",
+      "pdf_code": "MRF-0120",
+      "pdf_name": "Histología y Biología Celular I"
+    },
+    {
+      "code": "FUN 0100",
+      "category": "troncal",
+      "pdf_code": "FUN-0100",
+      "pdf_name": "Bioquímica Biología Molecular I"
+    },
+    {
+      "code": "SCP 0100",
+      "category": "troncal",
+      "pdf_code": "SPC-0100",
+      "pdf_name": "Salud Pública Comunidad I"
+    },
+    {
+      "code": "CBC 0100",
+      "category": "troncal",
+      "pdf_code": "CBC-0100",
+      "pdf_name": "Caso básico clínico I"
+    },
+    {
+      "code": "MRF 0200",
+      "category": "troncal",
+      "pdf_code": "MRF-0200",
+      "pdf_name": "Anatomía Humana II"
+    },
+    {
+      "code": "MRF 0210",
+      "category": "troncal",
+      "pdf_code": "MRF-0210",
+      "pdf_name": "Embriología Humana II"
+    },
+    {
+      "code": "MRF 0220",
+      "category": "troncal",
+      "pdf_code": "MRF-0220",
+      "pdf_name": "Histología y Biología Celular II"
+    },
+    {
+      "code": "FUN 0200",
+      "category": "troncal",
+      "pdf_code": "FUN-0200",
+      "pdf_name": "Bioquímica Biología Molecular II"
+    },
+    {
+      "code": "SCP 0200",
+      "category": "troncal",
+      "pdf_code": "SCP-0200",
+      "pdf_name": "Salud Pública Comunidad II"
+    },
+    {
+      "code": "CBC 0200",
+      "category": "troncal",
+      "pdf_code": "CBC-0200",
+      "pdf_name": "Caso Básico Clínico II"
+    },
+    {
+      "code": "FUN 0300",
+      "category": "troncal",
+      "pdf_code": "FUN-0300",
+      "pdf_name": "Farmacología I"
+    },
+    {
+      "code": "FUN 0310",
+      "category": "troncal",
+      "pdf_code": "FUN-0310",
+      "pdf_name": "Fisiología I"
+    },
+    {
+      "code": "CBC 0300",
+      "category": "troncal",
+      "pdf_code": "CBC-0300",
+      "pdf_name": "Caso Básico Clínico III"
+    },
+    {
+      "code": "CIR 0300",
+      "category": "troncal",
+      "pdf_code": "CIR-0300",
+      "pdf_name": "Introducción a la Cirugía I"
+    },
+    {
+      "code": "SCP 0300",
+      "category": "troncal",
+      "pdf_code": "SCP-0300",
+      "pdf_name": "Promoción de la Salud en el Ciclo de Vida I"
+    },
+    {
+      "code": "FUN 0400",
+      "category": "troncal",
+      "pdf_code": "FUN-0400",
+      "pdf_name": "Farmacología II"
+    },
+    {
+      "code": "FUN 0410",
+      "category": "troncal",
+      "pdf_code": "FUN-0410",
+      "pdf_name": "Fisiología II"
+    },
+    {
+      "code": "FUN 0420",
+      "category": "troncal",
+      "pdf_code": "FUN-0420",
+      "pdf_name": "Microbiología y Parasitología"
+    },
+    {
+      "code": "CBC 0400",
+      "category": "troncal",
+      "pdf_code": "CBC-0400",
+      "pdf_name": "Caso Básico Clínico IV"
+    },
+    {
+      "code": "CIR 0400",
+      "category": "troncal",
+      "pdf_code": "CIR-0400",
+      "pdf_name": "Introducción a la Cirugía II"
+    },
+    {
+      "code": "SCP 0400",
+      "category": "troncal",
+      "pdf_code": "SCP-0400",
+      "pdf_name": "Promoción de la Salud en el Ciclo de Vida II"
+    },
+    {
+      "code": "MED 0500",
+      "category": "troncal",
+      "pdf_code": "MED-0500",
+      "pdf_name": "Propedéutica Médica y Fisiopatología"
+    },
+    {
+      "code": "SCP 0500",
+      "category": "troncal",
+      "pdf_code": "SCP-0500",
+      "pdf_name": "Epidemiologia Clínica y Medicina Basada en Evidencia"
+    },
+    {
+      "code": "ANP 0600",
+      "category": "troncal",
+      "pdf_code": "ANP-0600",
+      "pdf_name": "Anatomía Patológica I"
+    },
+    {
+      "code": "MED 0600",
+      "category": "troncal",
+      "pdf_code": "MED-0600",
+      "pdf_name": "Cardiología"
+    },
+    {
+      "code": "MED 0610",
+      "category": "troncal",
+      "pdf_code": "MED-0610",
+      "pdf_name": "Neumología"
+    },
+    {
+      "code": "MED 0620",
+      "category": "troncal",
+      "pdf_code": "MED-0620",
+      "pdf_name": "Otorrinolaringología"
+    },
+    {
+      "code": "MED 0630",
+      "category": "troncal",
+      "pdf_code": "MED-0630",
+      "pdf_name": "Urología"
+    },
+    {
+      "code": "MED 0640",
+      "category": "troncal",
+      "pdf_code": "MED-0640",
+      "pdf_name": "Psiquiatría"
+    },
+    {
+      "code": "MED 0650",
+      "category": "troncal",
+      "pdf_code": "MED-0650",
+      "pdf_name": "Nefrología"
+    },
+    {
+      "code": "MED 0660",
+      "category": "troncal",
+      "pdf_code": "MED-0660",
+      "pdf_name": "Hematología"
+    },
+    {
+      "code": "ANP 0700",
+      "category": "troncal",
+      "pdf_code": "ANP-0700",
+      "pdf_name": "Anatomía Patológica II"
+    },
+    {
+      "code": "MED 0710",
+      "category": "troncal",
+      "pdf_code": "MED-0710",
+      "pdf_name": "Gastroenterología"
+    },
+    {
+      "code": "MED 0720",
+      "category": "troncal",
+      "pdf_code": "MED-0720",
+      "pdf_name": "Endocrinología"
+    },
+    {
+      "code": "MED 0730",
+      "category": "troncal",
+      "pdf_code": "MED-0730",
+      "pdf_name": "Dermatología"
+    },
+    {
+      "code": "MED 0740",
+      "category": "troncal",
+      "pdf_code": "MED-0740",
+      "pdf_name": "Neurología"
+    },
+    {
+      "code": "MED 0750",
+      "category": "troncal",
+      "pdf_code": "MED-0750",
+      "pdf_name": "Oftalmología"
+    },
+    {
+      "code": "MED 0800",
+      "category": "troncal",
+      "pdf_code": "MED-0800",
+      "pdf_name": "Ginecología y Obstetricia"
+    },
+    {
+      "code": "MED 0810",
+      "category": "troncal",
+      "pdf_code": "MED-0810",
+      "pdf_name": "Pediatría"
+    },
+    {
+      "code": "SCP 0800",
+      "category": "troncal",
+      "pdf_code": "SCP-0800",
+      "pdf_name": "Medicina del Trabajo"
+    },
+    {
+      "code": "MED 0950",
+      "category": "troncal",
+      "pdf_code": "MED-0950",
+      "pdf_name": "Medicina Legal"
+    },
+    {
+      "code": "MED 0920",
+      "category": "troncal",
+      "pdf_code": "MED-0920",
+      "pdf_name": "Geriatría"
+    },
+    {
+      "code": "CIR 0900",
+      "category": "troncal",
+      "pdf_code": "CIR-0900",
+      "pdf_name": "Cirugía y Urgencias Médicas"
+    },
+    {
+      "code": "MED 0910",
+      "category": "troncal",
+      "pdf_code": "MED-0910",
+      "pdf_name": "Ortopedia y Traumatología"
+    },
+    {
+      "code": "MED 0930",
+      "category": "troncal",
+      "pdf_code": "MED-0930",
+      "pdf_name": "Infectología"
+    },
+    {
+      "code": "MED 0960",
+      "category": "troncal",
+      "pdf_code": "MED-0960",
+      "pdf_name": "Reumatología"
+    },
+    {
+      "code": "MED 0970",
+      "category": "troncal",
+      "pdf_code": "MED-0970",
+      "pdf_name": "Inmunología"
+    },
+    {
+      "code": "CIR 0905",
+      "category": "troncal",
+      "pdf_code": "CIR-0905",
+      "pdf_name": "Urgencias Médico Quirúrgicas"
+    },
+    {
+      "code": "SCP 1000",
+      "category": "troncal",
+      "pdf_code": "SCP-0900",
+      "pdf_name": "Medicina Familiar y Comunitaria"
+    },
+    {
+      "code": "PSI 0135",
+      "category": "complementaria",
+      "pdf_code": "PSI-0135",
+      "pdf_name": "Introducción a la Salud Mental I"
+    },
+    {
+      "code": "LIN 0130",
+      "category": "complementaria",
+      "pdf_code": "LIN-0130",
+      "pdf_name": "Inglés Técnico I"
+    },
+    {
+      "code": "PSI 0200",
+      "category": "complementaria",
+      "pdf_code": "PSI-0200",
+      "pdf_name": "Introducción a la Salud Mental II"
+    },
+    {
+      "code": "LIN 0230",
+      "category": "complementaria",
+      "pdf_code": "LIN-0230",
+      "pdf_name": "Inglés Técnico II"
+    },
+    {
+      "code": "INF 0310",
+      "category": "complementaria",
+      "pdf_code": "INF-0310",
+      "pdf_name": "Informática Biomédica I"
+    },
+    {
+      "code": "LIN 0330",
+      "category": "complementaria",
+      "pdf_code": "LIN-0330",
+      "pdf_name": "Inglés Técnico III"
+    },
+    {
+      "code": "INF 0410",
+      "category": "complementaria",
+      "pdf_code": "INF-0410",
+      "pdf_name": "Informática Biomédica II"
+    },
+    {
+      "code": "LIN 0430",
+      "category": "complementaria",
+      "pdf_code": "LIN-0430",
+      "pdf_name": "Inglés Técnico IV"
+    },
+    {
+      "code": "MED 0520",
+      "category": "complementaria",
+      "pdf_code": "MED-0520",
+      "pdf_name": "Imagenología"
+    },
+    {
+      "code": "MED 0510",
+      "category": "complementaria",
+      "pdf_code": "MED-0510",
+      "pdf_name": "Laboratorio Clínico"
+    },
+    {
+      "code": "PSI 0500",
+      "category": "complementaria",
+      "pdf_code": "PSI-0500",
+      "pdf_name": "Medicina Psicológica y Comunicación"
+    },
+    {
+      "code": "SVB 0500",
+      "category": "complementaria",
+      "pdf_code": "SVB-0500",
+      "pdf_name": "Soporte Vital Básico"
+    },
+    {
+      "code": "MED 0670",
+      "category": "complementaria",
+      "pdf_code": "MED-0670",
+      "pdf_name": "Farmacología Terapéutica"
+    },
+    {
+      "code": "MED 0760",
+      "category": "complementaria",
+      "pdf_code": "MED-0760",
+      "pdf_name": "Nutrición Humana"
+    },
+    {
+      "code": "MED 0770",
+      "category": "complementaria",
+      "pdf_code": "MED-0770",
+      "pdf_name": "Genética Clínica"
+    },
+    {
+      "code": "SCP 0700",
+      "category": "complementaria",
+      "pdf_code": "SCP-0700",
+      "pdf_name": "Antropología Médica e Interculturalidad"
+    },
+    {
+      "code": "MED 0820",
+      "category": "complementaria",
+      "pdf_code": "MED-0820",
+      "pdf_name": "Rehabilitación"
+    },
+    {
+      "code": "MED 0850",
+      "category": "complementaria",
+      "pdf_code": "MED-0850",
+      "pdf_name": "Bioética Médica y Profesionalismo"
+    },
+    {
+      "code": "CVB 0800",
+      "category": "complementaria",
+      "pdf_code": "SVB-0800",
+      "pdf_name": "Soporte Vital Avanzado"
+    },
+    {
+      "code": "GUA 0800",
+      "category": "complementaria",
+      "pdf_code": "GUA-0800",
+      "pdf_name": "Guaraní I"
+    },
+    {
+      "code": "MED 0940",
+      "category": "complementaria",
+      "pdf_code": "MED-0940",
+      "pdf_name": "Medicina del Dolor"
+    },
+    {
+      "code": "GUA 0900",
+      "category": "complementaria",
+      "pdf_code": "GUA-0900",
+      "pdf_name": "Guaraní II"
+    },
+    {
+      "code": "MED 0935",
+      "category": "complementaria",
+      "pdf_code": "MED-0935",
+      "pdf_name": "Medicina Tropical"
+    },
+    {
+      "code": "SCP 0915",
+      "category": "complementaria",
+      "pdf_code": "SCP-0915",
+      "pdf_name": "Gerencia Hospitalaria"
+    },
+    {
+      "code": "SVB 0900",
+      "category": "complementaria",
+      "pdf_code": "SVB-0900",
+      "pdf_name": "ATLS"
+    }
+  ]
+}

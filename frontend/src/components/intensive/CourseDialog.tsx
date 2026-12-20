@@ -1,8 +1,10 @@
 import { useState } from 'react'
 
+import { useAcademicCollection } from '@/api/hooks/useAcademicManagement'
 import { useCurricula, useCurriculum } from '@/api/hooks/useAcademicRecords'
 import { useSaveIntensiveCourse } from '@/api/hooks/useIntensiveCourses'
 import { useTeachers } from '@/api/hooks/useTeachers'
+import { CLASSIFY_HINT, pickerSubject, unclassifiedProblem } from '@/components/academic/subjectCategory'
 import { CourseBlocksEditor } from '@/components/intensive/CourseBlocksEditor'
 import { Alert, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -32,15 +34,23 @@ function CourseFormBody({ target, onClose }: { target: CourseDialogTarget; onClo
   const plans = useCurricula()
   const plan = useCurriculum(plans.data?.[0]?.id)
   const set = (patch: Partial<StaffCourseForm>) => { save.reset(); setForm((current) => ({ ...current, ...patch })) }
+  const subjects = useAcademicCollection('subjects')
+  // Until the catalog loads (or when it fails) no subject is blocked here: the server still refuses an unclassified one.
+  const categories = new Map((subjects.data ?? []).map((subject) => [subject.code, subject.category] as const))
   const slots = (plan.data?.semesters ?? []).flatMap((semester) => semester.subjects.filter((slot) => slot.code))
   const slot = slots.find((candidate) => candidate.code === form.subject_code)
   const subjectItems = [
     // The subject of an existing course is fixed, so it is listed as the first and only needed choice.
-    ...(editing ? [{ value: form.subject_code, label: form.subject_code }] : []),
-    ...slots.filter((candidate) => !editing || candidate.code !== form.subject_code).map((candidate) => ({ value: candidate.code ?? '', label: `${candidate.code} · ${candidate.name}` })),
+    ...(editing ? [{ value: form.subject_code, label: form.subject_code, disabled: false }] : []),
+    ...slots.filter((candidate) => !editing || candidate.code !== form.subject_code).map((candidate) => {
+      const code = candidate.code ?? ''
+      return categories.has(code)
+        ? pickerSubject(code, candidate.name, categories.get(code))
+        : { value: code, label: `${candidate.code} · ${candidate.name}`, disabled: false }
+    }),
   ]
   const teacherItems = (teachers.data?.items ?? []).map((teacher) => ({ value: teacher.ci, label: `${teacher.full_name} (${teacher.ci})` }))
-  const problem = staffCourseFormProblem(form, editing ? 'edit' : 'create')
+  const problem = staffCourseFormProblem(form, editing ? 'edit' : 'create') ?? (editing ? null : unclassifiedProblem(form.subject_code, categories))
 
   const submit = () => {
     if (problem) return
@@ -82,9 +92,10 @@ function CourseFormBody({ target, onClose }: { target: CourseDialogTarget; onClo
                 <SelectValue placeholder={plan.isLoading ? 'Cargando materias…' : 'Elegí la materia'} />
               </SelectTrigger>
               <SelectPopup>
-                {subjectItems.map((item) => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}
+                {subjectItems.map((item) => <SelectItem key={item.value} value={item.value} disabled={item.disabled}>{item.label}</SelectItem>)}
               </SelectPopup>
             </Select>
+            {!editing && subjectItems.some((item) => item.disabled) && <p className="mt-1 text-xs text-muted-foreground">{CLASSIFY_HINT}</p>}
           </div>
         </div>
         <div>
