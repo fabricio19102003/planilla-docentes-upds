@@ -35,12 +35,17 @@ from app.services.practice_planilla_generator import (
 )
 from app.services.planilla_generator import PayrollDataError
 from app.services.activity_logger import log_activity
+from app.services.payment_overrides import (
+    PaymentOverrideError,
+    audit_override_details,
+    normalize_payment_overrides,
+    require_override_reasons,
+)
 from app.services.monetary_snapshot import (
     SnapshotReconciliationError,
     calculation_snapshot_rows,
     require_reconciled_snapshot,
 )
-from app.services.payment_overrides import PaymentOverrideError
 from app.services.teacher_workload_service import active_period_effective_date, effective_workloads
 from app.utils.auth import require_admin
 
@@ -77,6 +82,8 @@ def generate_practice_planilla(
         logger.info(
             "Generating practice planilla for %02d/%d", payload.month, payload.year
         )
+        adjustments = normalize_payment_overrides(payload.payment_overrides)
+        reasons = require_override_reasons(adjustments, payload.payment_override_reasons)
         generator = PracticePlanillaGenerator(output_dir=str(_output_dir()))
         result = generator.generate(
             db=db,
@@ -102,6 +109,7 @@ def generate_practice_planilla(
                 "total_hours": result.total_hours,
                 "total_payment": float(result.total_payment),
                 "discount_mode": payload.discount_mode,
+                **({"payment_overrides": audit_override_details(adjustments, reasons)} if adjustments else {}),
             },
             request=request,
         )

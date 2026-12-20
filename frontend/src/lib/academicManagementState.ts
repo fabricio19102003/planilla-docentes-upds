@@ -19,13 +19,14 @@ export function teacherAvailabilityRequest(teacherCi: string, academicPeriod: st
   }
 }
 
-export function teacherSearchRequest(search: string, page: number) {
+export function teacherSearchRequest(search: string, page: number, status?: 'active' | 'inactive' | 'all') {
   return {
-    queryKey: ['teachers', { search: search || undefined, page, perPage: TEACHER_SEARCH_PAGE_SIZE }] as const,
+    queryKey: ['teachers', { search: search || undefined, page, perPage: TEACHER_SEARCH_PAGE_SIZE, ...(status ? { status } : {}) }] as const,
     params: {
       search: search || undefined,
       page,
       per_page: TEACHER_SEARCH_PAGE_SIZE,
+      ...(status ? { status } : {}),
     },
   }
 }

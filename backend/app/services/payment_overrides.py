@@ -6,6 +6,7 @@ from typing import Any
 
 MONEY_QUANTUM = Decimal("0.01")
 MAX_OVERRIDE = Decimal("9999999999.99")
+MAX_REASON_LENGTH = 200
 
 
 class PaymentOverrideError(ValueError):
@@ -44,13 +45,13 @@ def _amount(key: str, value: Any) -> Decimal:
     try:
         amount = Decimal(str(value))
     except (InvalidOperation, ValueError, TypeError) as exc:
-        raise PaymentOverrideError("payment_override_not_finite", "Override amount must be finite", [key]) from exc
+        raise PaymentOverrideError("payment_override_not_finite", "El ajuste debe ser un número válido.", [key]) from exc
     if not amount.is_finite():
-        raise PaymentOverrideError("payment_override_not_finite", "Override amount must be finite", [key])
+        raise PaymentOverrideError("payment_override_not_finite", "El ajuste debe ser un número válido.", [key])
     if amount < 0 or amount > MAX_OVERRIDE:
-        raise PaymentOverrideError("payment_override_out_of_range", "Override amount must fit Numeric(12,2) and be non-negative", [key])
+        raise PaymentOverrideError("payment_override_out_of_range", "El ajuste debe ser un monto de cero o más, con un máximo de 9.999.999.999,99.", [key])
     if amount.as_tuple().exponent < -2:
-        raise PaymentOverrideError("payment_override_precision", "Override amount cannot have more than two decimal places", [key])
+        raise PaymentOverrideError("payment_override_precision", "El ajuste no puede tener más de dos decimales.", [key])
     return amount.quantize(MONEY_QUANTUM, rounding=ROUND_HALF_UP)
 
 
@@ -60,6 +61,28 @@ def normalize_payment_overrides(overrides: dict[str, Any] | None) -> dict[str, D
         _key_parts(key)
         normalized[key] = _amount(key, overrides[key])
     return normalized
+
+
+def require_override_reasons(overrides: dict[str, Decimal], reasons: dict[str, str] | None) -> dict[str, str]:
+    """The trimmed reason of every adjustment. A reason without adjustment is ignored; an adjustment without one is refused."""
+    trimmed: dict[str, str] = {}
+    for key in overrides:
+        reason = ((reasons or {}).get(key) or "").strip()
+        if not reason:
+            raise PaymentOverrideError("payment_override_reason_missing", "Cada ajuste manual necesita un motivo.", [key])
+        if len(reason) > MAX_REASON_LENGTH:
+            raise PaymentOverrideError(
+                "payment_override_reason_too_long",
+                f"El motivo de un ajuste no puede superar {MAX_REASON_LENGTH} caracteres.",
+                [key],
+            )
+        trimmed[key] = reason
+    return trimmed
+
+
+def audit_override_details(overrides: dict[str, Decimal], reasons: dict[str, str]) -> list[dict[str, object]]:
+    """The adjustments as the audit trail keeps them: key, amount and reason."""
+    return [{"key": key, "amount": float(amount), "reason": reasons[key]} for key, amount in overrides.items()]
 
 
 def validate_payment_override_targets(rows: list[Any], overrides: dict[str, Decimal]) -> None:

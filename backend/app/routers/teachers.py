@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
+from typing import Literal
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, Response, UploadFile, status
 from fastapi.responses import FileResponse
@@ -33,6 +34,7 @@ from app.schemas.teacher import (
 )
 from app.services import app_settings_service
 from app.services.activity_logger import log_activity
+from app.services import teacher_lifecycle_service
 from app.services.schedule_pdf import generate_schedule_pdf, schedule_download_filename
 from app.services.teacher_workload_service import active_period_effective_date, effective_workloads
 from app.services.teacher_profile_import_service import (
@@ -65,11 +67,14 @@ def list_teachers(
     search: str | None = Query(default=None),
     page: int = Query(default=1, ge=1),
     per_page: int = Query(default=50, ge=1, le=500),
+    status_filter: Literal["active", "inactive", "all"] = Query(default="all", alias="status"),
     _: User = Depends(require_admin),
     db: Session = Depends(get_db),
 ) -> PaginatedTeachersResponse:
     try:
         query = db.query(Teacher)
+        if status_filter != "all":
+            query = query.filter(Teacher.is_active.is_(status_filter == "active"))
         if search:
             term = f"%{search.strip()}%"
             query = query.filter(or_(Teacher.full_name.ilike(term), Teacher.ci.ilike(term)))
@@ -659,6 +664,62 @@ class BulkDeleteRequest(PydanticBaseModel):
     teacher_cis: list[str]
 
 
+class BulkStatusRequest(PydanticBaseModel):
+    teacher_cis: list[str]
+    is_active: bool
+
+
+def _identity(teacher: Teacher) -> dict[str, str]:
+    return {"ci": teacher.ci, "full_name": teacher.full_name}
+
+
+@router.post("/bulk-status", status_code=status.HTTP_200_OK)
+def bulk_set_teacher_status(
+    request: Request,
+    payload: BulkStatusRequest,
+    current_user: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    """Give teachers de baja or reactivate them. Reversible; designations, payroll and history are untouched."""
+    if not payload.teacher_cis:
+        raise HTTPException(400, detail="No se seleccionaron docentes")
+
+    changed: list[Teacher] = []
+    unchanged = 0
+    errors: list[str] = []
+    for ci in dict.fromkeys(payload.teacher_cis):
+        teacher = db.query(Teacher).filter(Teacher.ci == ci).first()
+        if teacher is None:
+            errors.append(f"CI {ci}: no encontrado")
+        elif teacher.is_active == payload.is_active:
+            unchanged += 1
+        else:
+            teacher.is_active = payload.is_active
+            changed.append(teacher)
+
+    if changed:
+        verb, past = ("reactivate_teachers", "reactivado(s)") if payload.is_active else ("deactivate_teachers", "dado(s) de baja")
+        log_activity(
+            db,
+            verb,
+            "teachers",
+            f"{len(changed)} docente(s) {past}",
+            user=current_user,
+            details={"teachers": [_identity(teacher) for teacher in changed]},
+            request=request,
+        )
+    db.commit()
+
+    return {"updated": len(changed), "unchanged": unchanged, "errors": errors}
+
+
+def _deletion_refusal(teacher: Teacher, reasons: list[str]) -> str:
+    return (
+        f"No se puede eliminar a {teacher.full_name}: tiene {', '.join(reasons)}. "
+        "Dalo de baja para conservar su historial."
+    )
+
+
 @router.post("/bulk-delete", status_code=status.HTTP_200_OK)
 def bulk_delete_teachers(
     request: Request,
@@ -666,26 +727,32 @@ def bulk_delete_teachers(
     current_user: User = Depends(require_admin),
     db: Session = Depends(get_db),
 ):
-    """Delete multiple teachers and their associated data."""
+    """Delete teachers for good. Only those without designations, contracts, attendance or payments are removed."""
     if not payload.teacher_cis:
         raise HTTPException(400, detail="No se seleccionaron docentes")
 
-    deleted = 0
+    deleted: list[Teacher] = []
+    blocked: list[dict] = []
     errors = []
 
-    for ci in payload.teacher_cis:
+    for ci in dict.fromkeys(payload.teacher_cis):
         teacher = db.query(Teacher).filter(Teacher.ci == ci).first()
         if teacher:
             name = teacher.full_name
+            reasons = teacher_lifecycle_service.deletion_blockers(db, ci)
+            if reasons:
+                blocked.append({**_identity(teacher), "reasons": reasons})
+                continue
             try:
                 # Delete associated user accounts: match by teacher_ci link OR by ci (same identity)
                 db.execute(
                     text("DELETE FROM users WHERE (teacher_ci = :ci OR ci = :ci) AND role = 'docente'"),
                     {"ci": ci},
                 )
+                identity = _identity(teacher)
                 db.delete(teacher)
                 db.flush()
-                deleted += 1
+                deleted.append(identity)
             except Exception as e:
                 errors.append(f"{name}: {str(e)}")
         else:
@@ -695,17 +762,24 @@ def bulk_delete_teachers(
         db,
         "bulk_delete_teachers",
         "teachers",
-        f"{deleted} docente(s) eliminado(s)",
+        f"{len(deleted)} docente(s) eliminado(s)",
         user=current_user,
-        details={"deleted": deleted, "requested": len(payload.teacher_cis), "errors": errors},
+        details={
+            "deleted": len(deleted),
+            "requested": len(payload.teacher_cis),
+            "errors": errors,
+            "deleted_teachers": deleted,
+            "blocked_teachers": [{"ci": item["ci"], "full_name": item["full_name"]} for item in blocked],
+        },
         request=request,
     )
 
     db.commit()
 
     return {
-        "deleted": deleted,
+        "deleted": len(deleted),
         "errors": errors,
+        "blocked": blocked,
     }
 
 
@@ -716,11 +790,15 @@ def delete_teacher(
     current_user: User = Depends(require_admin),
     db: Session = Depends(get_db),
 ):
-    """Delete a teacher. This also cascades to their designations."""
+    """Delete a teacher for good; refused while the teacher has designations, contracts, attendance or payments."""
     try:
         teacher = db.query(Teacher).filter(Teacher.ci == ci).first()
         if teacher is None:
             raise HTTPException(status_code=404, detail="Docente no encontrado")
+
+        reasons = teacher_lifecycle_service.deletion_blockers(db, ci)
+        if reasons:
+            raise HTTPException(status_code=409, detail=_deletion_refusal(teacher, reasons))
 
         name = teacher.full_name
         log_activity(

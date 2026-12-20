@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import { Check } from 'lucide-react'
+import { AlertTriangle, Check } from 'lucide-react'
 
 import { TONE_CHIP, TONE_SOLID, TONE_TEXT, type Tone } from '@/components/shared/tones'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -10,12 +10,14 @@ const STATE_TONE: Record<MonthlyCloseState, Tone> = {
   done: 'success',
   current: 'warning',
   pending: 'neutral',
+  nodata: 'warning',
 }
 
 const STATE_LABEL: Record<MonthlyCloseState, string> = {
   done: 'Completado',
   current: 'Requiere acción',
   pending: 'Pendiente',
+  nodata: 'Sin datos',
 }
 
 export interface MonthlyCloseStepperProps {
@@ -61,11 +63,11 @@ export function MonthlyCloseStepper({ steps, periodLabel, className }: MonthlyCl
                       step.state === 'pending' ? TONE_CHIP.neutral : TONE_SOLID[tone],
                     )}
                   >
-                    {step.state === 'done' ? <Check className="size-4" /> : index + 1}
+                    {step.state === 'done' ? <Check className="size-4" /> : step.state === 'nodata' ? <AlertTriangle className="size-4" /> : index + 1}
                   </span>
                   <span className="min-w-0 space-y-0.5 pr-2">
                     <span className="block text-sm font-semibold text-foreground group-hover:underline">{step.label}</span>
-                    <span className={cn('block text-xs', step.state === 'current' ? TONE_TEXT.warning : 'text-muted-foreground')}>
+                    <span className={cn('block text-xs', step.state === 'current' || step.state === 'nodata' ? TONE_TEXT.warning : 'text-muted-foreground')}>
                       <span className="sr-only">{STATE_LABEL[step.state]}: </span>
                       {step.detail}
                     </span>

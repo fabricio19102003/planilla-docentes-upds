@@ -1,12 +1,14 @@
-import { AlertCircle, AlertTriangle, FileSpreadsheet } from 'lucide-react'
+import { AlertCircle, FileSpreadsheet } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { TONE_TEXT } from '@/components/shared/tones'
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Card, CardDescription, CardHeader, CardPanel, CardTitle } from '@/components/ui/card'
+import { describeApiError } from '@/lib/apiError'
 import { type DiscountMode, type PlanillaConfirmAction, formatGenerationSummary, getGenerationGuard } from '@/lib/planillaGenerationGuard'
 import { cn } from '@/lib/utils'
 
+import { PendingAdjustmentsAlert, type PendingAdjustment } from './PendingAdjustmentsAlert'
 import type { GeneratePlanillaMutation } from './planilla-types'
 
 interface GeneratorCardProps {
@@ -17,13 +19,16 @@ interface GeneratorCardProps {
   effectiveDiscountMode: DiscountMode | null
   generationGuard: ReturnType<typeof getGenerationGuard>
   generatePlanilla: GeneratePlanillaMutation
-  paymentOverrides: Record<string, number>
+  /** The manual adjustments waiting for the generation, with their reasons. */
+  adjustments: PendingAdjustment[]
+  /** Text of an exclusion that cannot be applied; shown here instead of a browser alert. */
+  exclusionError: string | null
   requestConfirm: (action: PlanillaConfirmAction) => void
   /** The form sections: cut-off period, calculation mode and excluded days. */
   children: ReactNode
 }
 
-export function GeneratorCard({ month, year, startDate, endDate, effectiveDiscountMode, generationGuard, generatePlanilla, paymentOverrides, requestConfirm, children }: GeneratorCardProps) {
+export function GeneratorCard({ month, year, startDate, endDate, effectiveDiscountMode, generationGuard, generatePlanilla, adjustments, exclusionError, requestConfirm, children }: GeneratorCardProps) {
   return (
     <Card>
       <CardHeader>
@@ -54,11 +59,12 @@ export function GeneratorCard({ month, year, startDate, endDate, effectiveDiscou
           </div>
         </div>
 
-        {Object.keys(paymentOverrides).length > 0 && (
-          <Alert variant="warning">
-            <AlertTriangle />
-            <AlertTitle>{Object.keys(paymentOverrides).length} ajuste(s) de monto pendiente(s)</AlertTitle>
-            <AlertDescription>Estos ajustes se aplicarán al generar la planilla</AlertDescription>
+        <PendingAdjustmentsAlert adjustments={adjustments} />
+
+        {exclusionError && (
+          <Alert variant="error" role="alert">
+            <AlertCircle />
+            <AlertDescription>{exclusionError}</AlertDescription>
           </Alert>
         )}
 
@@ -68,7 +74,10 @@ export function GeneratorCard({ month, year, startDate, endDate, effectiveDiscou
           <Alert variant="error">
             <AlertCircle />
             <AlertDescription>
-              Error al generar la planilla. Verificá que la asistencia esté procesada para el período seleccionado.
+              {describeApiError(
+                generatePlanilla.error,
+                'Error al generar la planilla. Verificá que la asistencia esté procesada para el período seleccionado.',
+              )}
             </AlertDescription>
           </Alert>
         )}

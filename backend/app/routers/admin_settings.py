@@ -26,10 +26,13 @@ from app.database import get_db
 from app.models.user import User
 from app.services import app_settings_service
 from app.services.activity_logger import log_activity
+from app.services.designation_import_service import PERIOD_RE
 from app.services.whatsapp_delivery_control import current_delivery_status
 from app.utils.auth import require_admin
 
 logger = logging.getLogger(__name__)
+
+PERIOD_FORMAT_MESSAGE = "El período debe tener el formato I/AAAA o II/AAAA, por ejemplo II/2026."
 
 ContractText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
 
@@ -123,6 +126,9 @@ def update_settings(
     db: Session = Depends(get_db),
 ) -> SettingsResponse:
     """Update any subset of the business settings.  Only non-null fields are applied."""
+    if payload.active_academic_period is not None and not PERIOD_RE.fullmatch(payload.active_academic_period.strip()):
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=PERIOD_FORMAT_MESSAGE)
+
     try:
         changes: dict[str, object] = {}
         whatsapp_before = current_delivery_status(db)

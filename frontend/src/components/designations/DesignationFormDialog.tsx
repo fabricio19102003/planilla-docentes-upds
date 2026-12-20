@@ -21,7 +21,7 @@ import {
   detectDesignationType,
   emptySlot,
   errorDetails,
-  formErrors,
+  formFieldIssues,
   formToPayload,
   hasOnlyClassroomChange,
   suggestedMonthlyHours,
@@ -32,11 +32,22 @@ import {
   type SlotForm,
 } from '@/lib/designationAdminState'
 import type { DesignationRoomItem } from '@/lib/designationRoomImport'
+import { firstIssue, focusIssue, issueFor, issuesSummary, type FieldIssue } from '@/lib/formValidation'
 
 const DAY_ITEMS = DAY_OPTIONS.map((day) => ({ value: day.value, label: day.label }))
 const TYPE_ITEMS = [{ value: 'regular', label: 'Teoría' }, { value: 'practice', label: 'Práctica' }]
 const semesterLabel = (value: string) => value.charAt(0) + value.slice(1).toLowerCase()
 const GROUP_SUGGESTIONS = ['M-1', 'M-2', 'M-3', 'M-4', 'T-1', 'T-2', 'T-3', 'N-1', 'N-2', 'N-3', 'G.E.', 'EXTRA']
+
+/** Message of an invalid field, tied to its control through `aria-describedby`. */
+function FieldIssueText({ issues, id }: { issues: FieldIssue[]; id: string }) {
+  const issue = issueFor(issues, id)
+  if (!issue) return null
+  return <p id={`${id}-error`} className="mt-1 text-xs text-destructive-foreground">{issue.message}</p>
+}
+
+const invalidProps = (issues: FieldIssue[], id: string) =>
+  issueFor(issues, id) ? { 'aria-invalid': true as const, 'aria-describedby': `${id}-error` } : {}
 
 function Section({ title, description, children }: { title: string; description?: string; children: React.ReactNode }) {
   return (
@@ -48,9 +59,10 @@ function Section({ title, description, children }: { title: string; description?
   )
 }
 
-function SlotRow({ index, slot, canRemove, onChange, onRemove }: {
+function SlotRow({ index, slot, issues, canRemove, onChange, onRemove }: {
   index: number
   slot: SlotForm
+  issues: FieldIssue[]
   canRemove: boolean
   onChange: (slot: SlotForm) => void
   onRemove: () => void
@@ -62,19 +74,22 @@ function SlotRow({ index, slot, canRemove, onChange, onRemove }: {
       <div className="col-span-2 sm:col-span-1">
         <Label htmlFor={`slot-${index}-day`} className="text-xs">{label}: día</Label>
         <Select value={slot.dia || null} items={DAY_ITEMS} onValueChange={(value) => onChange({ ...slot, dia: value ?? '' })}>
-          <SelectTrigger id={`slot-${index}-day`}><SelectValue placeholder="Elegí un día" /></SelectTrigger>
+          <SelectTrigger id={`slot-${index}-day`} {...invalidProps(issues, `slot-${index}-day`)}><SelectValue placeholder="Elegí un día" /></SelectTrigger>
           <SelectPopup>
             {DAY_ITEMS.map((day) => <SelectItem key={day.value} value={day.value}>{day.label}</SelectItem>)}
           </SelectPopup>
         </Select>
+        <FieldIssueText issues={issues} id={`slot-${index}-day`} />
       </div>
       <div>
         <Label htmlFor={`slot-${index}-start`} className="text-xs">Desde</Label>
-        <Input id={`slot-${index}-start`} type="time" value={slot.hora_inicio} onChange={(event) => onChange({ ...slot, hora_inicio: event.target.value })} />
+        <Input id={`slot-${index}-start`} type="time" value={slot.hora_inicio} onChange={(event) => onChange({ ...slot, hora_inicio: event.target.value })} {...invalidProps(issues, `slot-${index}-start`)} />
+        <FieldIssueText issues={issues} id={`slot-${index}-start`} />
       </div>
       <div>
         <Label htmlFor={`slot-${index}-end`} className="text-xs">Hasta</Label>
-        <Input id={`slot-${index}-end`} type="time" value={slot.hora_fin} onChange={(event) => onChange({ ...slot, hora_fin: event.target.value })} />
+        <Input id={`slot-${index}-end`} type="time" value={slot.hora_fin} onChange={(event) => onChange({ ...slot, hora_fin: event.target.value })} {...invalidProps(issues, `slot-${index}-end`)} />
+        <FieldIssueText issues={issues} id={`slot-${index}-end`} />
       </div>
       <p className="pb-2 text-sm tabular-nums text-muted-foreground" aria-live="polite">= {hours} h</p>
       <Button type="button" size="icon" variant="ghost" aria-label={`Quitar ${label.toLowerCase()}`} disabled={!canRemove} onClick={onRemove}>
@@ -99,9 +114,11 @@ export function DesignationFormDialog({ open, onOpenChange, item, initialForm, s
   const [form, setForm] = useState<DesignationForm>(initialForm)
   const [typeTouched, setTypeTouched] = useState(Boolean(item))
   const [problems, setProblems] = useState<ProblemDetails | null>(null)
+  // After the first failed save the issues follow the form, so each mark disappears as soon as its field is fixed.
+  const [checked, setChecked] = useState(false)
   const [teacherSearch, setTeacherSearch] = useState('')
   const [teacherPage, setTeacherPage] = useState(1)
-  const teachers = useAcademicTeacherSearch(teacherSearch, teacherPage)
+  const teachers = useAcademicTeacherSearch(teacherSearch, teacherPage, 'active')
   const create = useCreateDesignation()
   const update = useUpdateDesignation()
   const setClassroom = useSetDesignationClassroom()
@@ -112,6 +129,11 @@ export function DesignationFormDialog({ open, onOpenChange, item, initialForm, s
   const weekly = weeklyHours(form.slots)
   const monthlySuggestion = suggestedMonthlyHours(weekly)
   const semesterSuggestion = suggestedSemesterHours(Number(form.monthlyHours) || monthlySuggestion)
+  const issues = checked ? formFieldIssues(form) : []
+  // The reason of each issue is under its field; the summary next to the buttons only counts them.
+  const summaryProblems: ProblemDetails | null = problems ?? (issues.length
+    ? { title: `${issuesSummary(issues)} Revisá los campos marcados.`, items: [] }
+    : null)
   const semesterItems = [...new Set([...SEMESTER_OPTIONS, ...(form.semester ? [form.semester] : [])])].map((value) => ({ value, label: semesterLabel(value) }))
 
   const set = <K extends keyof DesignationForm>(key: K, value: DesignationForm[K]) => {
@@ -139,9 +161,11 @@ export function DesignationFormDialog({ open, onOpenChange, item, initialForm, s
       return
     }
     if (editBlocked) return
-    const errors = formErrors(form)
-    if (errors.length) {
-      setProblems({ title: 'Faltan datos o hay datos para corregir.', items: errors })
+    const found = formFieldIssues(form)
+    setChecked(true)
+    if (found.length) {
+      setProblems(null)
+      focusIssue(firstIssue(found))
       return
     }
     const body = formToPayload(form)
@@ -204,27 +228,33 @@ export function DesignationFormDialog({ open, onOpenChange, item, initialForm, s
                     page={teacherPage}
                     pageCount={Math.max(1, Math.ceil((teachers.data?.total ?? 0) / TEACHER_SEARCH_PAGE_SIZE))}
                     onPageChange={setTeacherPage}
+                    invalid={Boolean(issueFor(issues, 'designation-teacher'))}
+                    describedBy={issueFor(issues, 'designation-teacher') ? 'designation-teacher-error' : undefined}
                   />
                 )}
+                <FieldIssueText issues={issues} id="designation-teacher" />
               </div>
               <div>
                 <Label htmlFor="designation-subject">Materia</Label>
-                <Input id="designation-subject" list="designation-subjects" value={form.subject} onChange={(event) => setSubject(event.target.value)} placeholder="Ej: ANATOMÍA HUMANA I" />
+                <Input id="designation-subject" list="designation-subjects" value={form.subject} onChange={(event) => setSubject(event.target.value)} placeholder="Ej: ANATOMÍA HUMANA I" {...invalidProps(issues, 'designation-subject')} />
+                <FieldIssueText issues={issues} id="designation-subject" />
                 <datalist id="designation-subjects">{subjects.map((subject) => <option key={subject} value={subject} />)}</datalist>
               </div>
               <div className="grid gap-3 sm:grid-cols-3">
                 <div>
                   <Label htmlFor="designation-semester">Semestre</Label>
                   <Select value={form.semester || null} items={semesterItems} onValueChange={(value) => set('semester', value ?? '')}>
-                    <SelectTrigger id="designation-semester"><SelectValue placeholder="Elegí" /></SelectTrigger>
+                    <SelectTrigger id="designation-semester" {...invalidProps(issues, 'designation-semester')}><SelectValue placeholder="Elegí" /></SelectTrigger>
                     <SelectPopup>
                       {semesterItems.map((item) => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}
                     </SelectPopup>
                   </Select>
+                  <FieldIssueText issues={issues} id="designation-semester" />
                 </div>
                 <div>
                   <Label htmlFor="designation-group">Grupo</Label>
-                  <Input id="designation-group" list="designation-groups" value={form.groupCode} onChange={(event) => set('groupCode', event.target.value)} placeholder="Ej: M-1" />
+                  <Input id="designation-group" list="designation-groups" value={form.groupCode} onChange={(event) => set('groupCode', event.target.value)} placeholder="Ej: M-1" {...invalidProps(issues, 'designation-group')} />
+                  <FieldIssueText issues={issues} id="designation-group" />
                   <datalist id="designation-groups">{GROUP_SUGGESTIONS.map((group) => <option key={group} value={group} />)}</datalist>
                 </div>
                 <div>
@@ -245,13 +275,14 @@ export function DesignationFormDialog({ open, onOpenChange, item, initialForm, s
                   key={index}
                   index={index}
                   slot={slot}
+                  issues={issues}
                   canRemove={form.slots.length > 1}
                   onChange={(next) => setSlot(index, next)}
                   onRemove={() => set('slots', form.slots.filter((_slot, position) => position !== index))}
                 />
               ))}
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <Button type="button" size="sm" variant="outline" onClick={() => set('slots', [...form.slots, emptySlot()])}>
+                <Button id="designation-add-slot" type="button" size="sm" variant="outline" onClick={() => set('slots', [...form.slots, emptySlot()])}>
                   <Plus aria-hidden="true" />Agregar bloque
                 </Button>
                 <p className="text-sm font-medium">Total: {weekly} horas académicas por semana</p>
@@ -262,7 +293,8 @@ export function DesignationFormDialog({ open, onOpenChange, item, initialForm, s
               <div className="grid gap-3 sm:grid-cols-2">
                 <div>
                   <Label htmlFor="designation-monthly">Horas mensuales</Label>
-                  <Input id="designation-monthly" type="number" min={0} inputMode="numeric" value={form.monthlyHours} onChange={(event) => set('monthlyHours', event.target.value)} />
+                  <Input id="designation-monthly" type="number" min={0} inputMode="numeric" value={form.monthlyHours} onChange={(event) => set('monthlyHours', event.target.value)} {...invalidProps(issues, 'designation-monthly')} />
+                  <FieldIssueText issues={issues} id="designation-monthly" />
                   {weekly > 0 && String(monthlySuggestion) !== form.monthlyHours && (
                     <Button type="button" size="xs" variant="link" className="px-0" onClick={() => set('monthlyHours', String(monthlySuggestion))}>
                       Usar sugerido: {monthlySuggestion} (semanales × 4)
@@ -271,7 +303,8 @@ export function DesignationFormDialog({ open, onOpenChange, item, initialForm, s
                 </div>
                 <div>
                   <Label htmlFor="designation-semester-hours">Horas del semestre (opcional)</Label>
-                  <Input id="designation-semester-hours" type="number" min={0} inputMode="numeric" value={form.semesterHours} onChange={(event) => set('semesterHours', event.target.value)} />
+                  <Input id="designation-semester-hours" type="number" min={0} inputMode="numeric" value={form.semesterHours} onChange={(event) => set('semesterHours', event.target.value)} {...invalidProps(issues, 'designation-semester-hours')} />
+                  <FieldIssueText issues={issues} id="designation-semester-hours" />
                   {semesterSuggestion > 0 && String(semesterSuggestion) !== form.semesterHours && (
                     <Button type="button" size="xs" variant="link" className="px-0" onClick={() => set('semesterHours', String(semesterSuggestion))}>
                       Usar sugerido: {semesterSuggestion} (mensuales × 5)
@@ -292,7 +325,8 @@ export function DesignationFormDialog({ open, onOpenChange, item, initialForm, s
                 </div>
                 <div>
                   <Label htmlFor="designation-end">Fecha de fin</Label>
-                  <Input id="designation-end" type="date" disabled={datesLocked} value={form.contractEndDate} onChange={(event) => set('contractEndDate', event.target.value)} />
+                  <Input id="designation-end" type="date" disabled={datesLocked} value={form.contractEndDate} onChange={(event) => set('contractEndDate', event.target.value)} {...invalidProps(issues, 'designation-end')} />
+                  <FieldIssueText issues={issues} id="designation-end" />
                 </div>
               </div>
             </Section>
@@ -306,9 +340,12 @@ export function DesignationFormDialog({ open, onOpenChange, item, initialForm, s
               </div>
             </Section>
           </fieldset>
-
-          <DesignationProblems problems={problems} />
         </DialogPanel>
+        {summaryProblems && (
+          <div className="max-h-40 overflow-y-auto px-6 pb-3">
+            <DesignationProblems problems={summaryProblems} />
+          </div>
+        )}
         <DialogFooter>
           <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Cancelar</Button>
           <Button type="button" onClick={save} disabled={saving || (editBlocked && !hasOnlyClassroomChange(form, item))}>

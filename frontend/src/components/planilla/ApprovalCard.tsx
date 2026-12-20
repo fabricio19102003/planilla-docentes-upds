@@ -5,12 +5,15 @@ import { Button } from '@/components/ui/button'
 import { Card, CardAction, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import type { PlanillaConfirmAction } from '@/lib/planillaGenerationGuard'
 
+import { PlanillaStatusPath } from './PlanillaStatusPath'
 import { HEADER_ACTION } from './planilla-constants'
 import type { ApprovePlanillaMutation, HistoricalPaymentState, PlanillaStatus, RejectPlanillaMutation } from './planilla-types'
 
 interface ApprovalCardProps {
   selectedHistoryState: HistoricalPaymentState | null
   planillaStatus: PlanillaStatus | null | undefined
+  /** The billing of the same period is published for the teachers. */
+  published: boolean
   canUseSelectedSnapshot: boolean
   detailError: boolean
   approvePlanilla: ApprovePlanillaMutation
@@ -18,7 +21,7 @@ interface ApprovalCardProps {
   requestConfirm: (action: PlanillaConfirmAction) => void
 }
 
-export function ApprovalCard({ selectedHistoryState, planillaStatus, canUseSelectedSnapshot, detailError, approvePlanilla, rejectPlanilla, requestConfirm }: ApprovalCardProps) {
+export function ApprovalCard({ selectedHistoryState, planillaStatus, published, canUseSelectedSnapshot, detailError, approvePlanilla, rejectPlanilla, requestConfirm }: ApprovalCardProps) {
   return (
     <>
       {/* Approval Status — show when there is a planilla for this period */}
@@ -36,11 +39,7 @@ export function ApprovalCard({ selectedHistoryState, planillaStatus, canUseSelec
           <CardHeader>
             <CardTitle className="col-start-1 text-base">Estado de la Planilla</CardTitle>
             <CardDescription className="col-start-1">
-              {planillaStatus.status === 'approved'
-                ? 'Aprobada — lista para publicar'
-                : planillaStatus.status === 'rejected'
-                  ? 'Rechazada — requiere regeneración'
-                  : 'Pendiente de aprobación'}
+              <PlanillaStatusPath planillaStatus={planillaStatus.status} published={published} />
             </CardDescription>
             <CardAction className={HEADER_ACTION}>
               {planillaStatus.status === 'generated' && (
@@ -63,7 +62,7 @@ export function ApprovalCard({ selectedHistoryState, planillaStatus, canUseSelec
                   </Button>
                 </>
               )}
-              {planillaStatus.status === 'approved' && <StatusBadge tone="success">Lista para publicar</StatusBadge>}
+              {planillaStatus.status === 'approved' && !published && <StatusBadge tone="success">Lista para publicar</StatusBadge>}
               {planillaStatus.status === 'rejected' && <StatusBadge tone="destructive">Regenerá la planilla</StatusBadge>}
             </CardAction>
           </CardHeader>

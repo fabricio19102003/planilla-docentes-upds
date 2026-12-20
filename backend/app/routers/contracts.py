@@ -24,8 +24,10 @@ from app.services.contract_ledger_service import (
     build_contract_snapshot,
     default_contract_dates,
     issue_contract,
+    plan_contract_issuance,
     stored_contract_terms,
 )
+from app.services.teacher_lifecycle_service import INACTIVE_TEACHER_NEW_CONTRACT
 from app.services.payroll_schedule_source_service import PayrollScheduleSource
 from app.utils.auth import require_admin
 
@@ -139,6 +141,26 @@ class BatchContractResponse(BaseModel):
     contracts: list[ContractFileInfo]
     zip_filename: str
     errors: list[str] = Field(default_factory=list)
+    # The three figures of the preview, repeated after the issuance: total_generated = issued_new + recovered.
+    issued_new: int = 0
+    recovered: int = 0
+    skipped: int = 0
+
+
+class BatchContractSkip(BaseModel):
+    teacher_ci: str
+    teacher_name: str
+    reason: str
+
+
+class BatchContractPreviewResponse(BaseModel):
+    academic_period: str
+    department: str
+    total_teachers: int
+    to_issue: int
+    to_recover: int
+    skipped: int
+    skipped_items: list[BatchContractSkip] = Field(default_factory=list)
 
 
 def _contracts_dir() -> Path:
@@ -219,6 +241,7 @@ def _issue(
     _validate_department(payload.department)
     academic_period = payload.academic_period or app_settings_service.get_active_academic_period(db)
     try:
+        _refuse_new_contract_for_inactive(db, teacher_ci, academic_period, payload.department, schedule_sources_cache)
         return issue_contract(
             db,
             teacher_ci=teacher_ci,
@@ -229,6 +252,25 @@ def _issue(
         )
     except ContractIssuanceError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+def _refuse_new_contract_for_inactive(
+    db: Session,
+    teacher_ci: str,
+    academic_period: str,
+    department: str,
+    schedule_sources_cache: Optional[dict[str, list[PayrollScheduleSource]]],
+) -> None:
+    """A teacher de baja keeps the contracts already issued, but gets no new document."""
+    teacher = db.get(Teacher, teacher_ci)
+    if teacher is None or teacher.is_active:
+        return
+    outcome = plan_contract_issuance(
+        db, teacher_ci=teacher_ci, academic_period=academic_period, department=department,
+        schedule_sources_cache=schedule_sources_cache,
+    )
+    if outcome == "new":
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=INACTIVE_TEACHER_NEW_CONTRACT)
 
 
 @router.get("/terms/{teacher_ci}", response_model=ContractTermsResponse)
@@ -324,13 +366,7 @@ def generate_single_contract_compatibility(
     )
 
 
-@router.post("/generate-batch", response_model=BatchContractResponse)
-def generate_batch_contracts(
-    payload: BatchContractRequest,
-    request: Request,
-    current_user: User = Depends(require_admin),
-    db: Session = Depends(get_db),
-) -> BatchContractResponse:
+def _batch_teachers(db: Session, payload: BatchContractRequest) -> list[Teacher]:
     _validate_department(payload.department)
     query = db.query(Teacher).filter(~Teacher.ci.startswith("TEMP-"))
     if payload.teacher_cis:
@@ -338,13 +374,70 @@ def generate_batch_contracts(
     teachers = query.order_by(Teacher.full_name).all()
     if not teachers:
         raise HTTPException(status_code=404, detail="No se encontraron docentes para emitir contratos")
+    return teachers
+
+
+@router.post("/generate-batch/preview", response_model=BatchContractPreviewResponse)
+def preview_batch_contracts(
+    payload: BatchContractRequest,
+    _: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+) -> BatchContractPreviewResponse:
+    """What the batch would do, teacher by teacher, before anything is issued. Writes nothing."""
+    teachers = _batch_teachers(db, payload)
+    academic_period = payload.academic_period or app_settings_service.get_active_academic_period(db)
+    schedule_sources_cache: dict[str, list[PayrollScheduleSource]] = {}
+    to_issue = to_recover = 0
+    skipped: list[BatchContractSkip] = []
+    for teacher in teachers:
+        try:
+            outcome = plan_contract_issuance(
+                db, teacher_ci=teacher.ci, academic_period=academic_period, department=payload.department,
+                schedule_sources_cache=schedule_sources_cache,
+            )
+        except ContractIssuanceError as exc:
+            skipped.append(BatchContractSkip(teacher_ci=teacher.ci, teacher_name=teacher.full_name, reason=str(exc)))
+            continue
+        if outcome == "new" and not teacher.is_active:
+            skipped.append(BatchContractSkip(
+                teacher_ci=teacher.ci, teacher_name=teacher.full_name, reason=INACTIVE_TEACHER_NEW_CONTRACT,
+            ))
+        elif outcome == "new":
+            to_issue += 1
+        else:
+            to_recover += 1
+    return BatchContractPreviewResponse(
+        academic_period=academic_period,
+        department=payload.department,
+        total_teachers=len(teachers),
+        to_issue=to_issue,
+        to_recover=to_recover,
+        skipped=len(skipped),
+        skipped_items=skipped,
+    )
+
+
+@router.post("/generate-batch", response_model=BatchContractResponse)
+def generate_batch_contracts(
+    payload: BatchContractRequest,
+    request: Request,
+    current_user: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+) -> BatchContractResponse:
+    teachers = _batch_teachers(db, payload)
+    academic_period = payload.academic_period or app_settings_service.get_active_academic_period(db)
+    existing_ids = {
+        row[0] for row in db.query(ContractDocument.id).filter(ContractDocument.academic_period == academic_period)
+    }
     contracts: list[ContractFileInfo] = []
     errors: list[str] = []
+    issued_new = 0
     # The effective load covers every teacher; resolve it once for the batch.
     schedule_sources_cache: dict[str, list[PayrollScheduleSource]] = {}
     for teacher in teachers:
         try:
             document = _issue(db, teacher.ci, payload, schedule_sources_cache=schedule_sources_cache)
+            issued_new += document.id not in existing_ids
             contracts.append(ContractFileInfo(
                 teacher_ci=teacher.ci,
                 teacher_name=document.teacher_name,
@@ -365,7 +458,13 @@ def generate_batch_contracts(
         "contracts",
         f"Contratos emitidos o recuperados: {len(contracts)}",
         user=current_user,
-        details={"public_ids": [item.public_id for item in contracts], "errors": errors},
+        details={
+            "public_ids": [item.public_id for item in contracts],
+            "errors": errors,
+            "issued_new": issued_new,
+            "recovered": len(contracts) - issued_new,
+            "skipped": len(errors),
+        },
         request=request,
     )
     db.commit()
@@ -374,6 +473,9 @@ def generate_batch_contracts(
         contracts=contracts,
         zip_filename=f"Contratos_{datetime.now().strftime('%Y%m%d_%H%M%S')}.zip",
         errors=errors,
+        issued_new=issued_new,
+        recovered=len(contracts) - issued_new,
+        skipped=len(errors),
     )
 
 

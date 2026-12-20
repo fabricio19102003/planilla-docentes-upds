@@ -11,6 +11,7 @@ import { TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/compon
 import { formatDateInBolivia as formatDate, formatShortDateInBolivia as formatShortDate } from '@/lib/boliviaDates'
 import { formatHours } from '@/lib/displayFormat'
 import { getHistoricalPaymentState } from '@/lib/planillaHistory'
+import { runDownload } from '@/lib/runDownload'
 
 import { MONTH_NAMES } from './planilla-constants'
 import type { PlanillaHistoryItem } from './planilla-types'
@@ -104,9 +105,17 @@ export function PlanillaHistoryCard({ history, historyLoading, restoreFromHistor
                         <Button
                           variant="outline"
                           size="sm"
-                          onClick={(e) => {
+                          loading={salaryReportLoading[`excel-${item.id}`]}
+                          disabled={salaryReportLoading[`excel-${item.id}`]}
+                          onClick={async (e) => {
                             e.stopPropagation()
-                            void downloadPlanilla(item.id, `planilla_${MONTH_NAMES[item.month]}_${item.year}.xlsx`)
+                            const key = `excel-${item.id}`
+                            setSalaryReportLoading((prev) => ({ ...prev, [key]: true }))
+                            try {
+                              await runDownload(() => downloadPlanilla(item.id, `planilla_${MONTH_NAMES[item.month]}_${item.year}.xlsx`))
+                            } finally {
+                              setSalaryReportLoading((prev) => ({ ...prev, [key]: false }))
+                            }
                           }}
                         >
                           <Download />
@@ -122,11 +131,11 @@ export function PlanillaHistoryCard({ history, historyLoading, restoreFromHistor
                             const key = `row-${item.id}`
                             setSalaryReportLoading((prev) => ({ ...prev, [key]: true }))
                             try {
-                              await downloadSalaryReport({
+                              await runDownload(() => downloadSalaryReport({
                                 month: item.month,
                                 year: item.year,
                                 discount_mode: item.discount_mode,
-                              })
+                              }))
                             } finally {
                               setSalaryReportLoading((prev) => ({ ...prev, [key]: false }))
                             }

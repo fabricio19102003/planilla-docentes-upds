@@ -237,7 +237,7 @@ export function DashboardPage() {
         />
         <StatCard
           icon={DollarSign}
-          title="Total a pagar (teoría + asistencial)"
+          title="Total neto a pagar (teoría + asistencial, después de retención)"
           value={<CountUp value={totalPayment > 0 ? totalPayment : 'Sin datos'} format={formatCurrency} />}
           hint={
             paymentBreakdown ? (

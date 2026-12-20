@@ -102,7 +102,7 @@ test('every WhatsApp readiness reason code maps to a Spanish phrase', () => {
 
 test('dashboard states that the total is theory plus practice and shows the breakdown', () => {
   const page = source('src/pages/DashboardPage.tsx')
-  assert.match(page, /title="Total a pagar \(teoría \+ asistencial\)"/)
+  assert.match(page, /title="Total neto a pagar \(teoría \+ asistencial, después de retención\)"/)
   assert.doesNotMatch(page, /Total Facturación/)
   assert.match(page, /total_regular_payment/)
   assert.match(page, /total_practice_payment/)

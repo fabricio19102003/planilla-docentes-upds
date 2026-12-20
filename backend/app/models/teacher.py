@@ -1,4 +1,4 @@
-from sqlalchemy import String, Text, DateTime, func
+from sqlalchemy import Boolean, String, Text, DateTime, func, true
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from datetime import datetime
 from typing import Optional, List
@@ -25,6 +25,9 @@ class Teacher(Base):
     nit: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
     sap_code: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
     invoice_retention: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
+    # «Dado de baja» is reversible and only hides the teacher from the default list and from NEW designations and
+    # contracts; designations, attendance, payroll, billing and the docente login never read it.
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default=true())
     photo_filename: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     photo_content_type: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
     photo_updated_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
