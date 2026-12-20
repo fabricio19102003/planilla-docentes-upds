@@ -62,6 +62,14 @@ class AssigneeChange(BaseModel):
     user_id: Optional[int] = None  # none frees the request
 
 
+BULK_ASSIGNEE_MAX = 100
+
+
+class BulkAssigneeChange(BaseModel):
+    request_ids: list[int] = Field(..., min_length=1, max_length=BULK_ASSIGNEE_MAX)
+    user_id: Optional[int] = None  # none frees the requests
+
+
 class ItemGroupChange(BaseModel):
     group_id: Optional[int] = None  # none removes the group
 
@@ -226,14 +234,17 @@ def list_requests(
     foreign: Optional[bool] = None,
     search: Optional[str] = Query(None, max_length=120),
     assignee: Optional[str] = Query(None, max_length=10),
+    sort: Optional[Literal["submitted", "semester", "student", "payment"]] = None,
+    dir: Literal["asc", "desc"] = "asc",
     page: int = Query(1, ge=1),
     page_size: int = Query(25, ge=1, le=100),
     db: Session = Depends(get_db),
     admin: User = Depends(require_admin),
 ):
+    """The requests of a window, oldest first unless ``sort`` (and ``dir``) ask for another order."""
     return reenrollment.inbox(db, window_id=window_id, status=status, semester=semester, group_id=group_id,
                               foreign=foreign, search=search, page=page, page_size=page_size,
-                              assignee=_assignee_filter(assignee, admin))
+                              assignee=_assignee_filter(assignee, admin), sort=sort, descending=dir == "desc")
 
 
 @router.get("/requests/export.xlsx")
@@ -321,6 +332,23 @@ def change_assignee(request_id: int, payload: AssigneeChange, request: Request, 
              {"request_id": found.id, "student_id": found.student_id, "assignee_id": target.id})
     db.commit()
     return {"id": found.id, "assignee": reenrollment_tickets.assignee_payload(found)}
+
+
+@router.post("/requests/bulk-assignee")
+def change_assignee_in_bulk(payload: BulkAssigneeChange, request: Request, db: Session = Depends(get_db),
+                            admin: User = Depends(require_admin)):
+    """Take or hand over several requests at once: one transaction, one result per request (unknown ones are reported)."""
+    target, results = reenrollment_tickets.set_assignee_in_bulk(db, admin, payload.request_ids, payload.user_id)
+    counts = {status: sum(1 for r in results if r["status"] == status) for status in ("assigned", "unchanged")}
+    failed = len(results) - sum(counts.values())
+    who = f"a {target.full_name}" if target else "a nadie (sin responsable)"
+    _log(db, request, admin, "bulk_assign_reenrollment_requests",
+         f"Asignó {counts['assigned']} solicitud(es) de rematrícula {who}",
+         {"request_ids": [r["id"] for r in results], "assignee_id": target.id if target else None, **counts,
+          "failed": failed})
+    db.commit()
+    return {"assignee": reenrollment_tickets.user_payload(target), "assigned": counts["assigned"],
+            "unchanged": counts["unchanged"], "failed": failed, "results": results}
 
 
 @router.get("/requests/{request_id}/groups")
