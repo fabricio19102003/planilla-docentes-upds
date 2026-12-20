@@ -9,16 +9,20 @@ import {
   CreditCard,
   Trash2,
   AlertCircle,
+  UserMinus,
+  UserCheck,
+  CheckCircle,
 } from 'lucide-react'
-import { useTeachers, useCreateTeacher, useBulkDeleteTeachers } from '@/api/hooks/useTeachers'
+import { useTeachers, useCreateTeacher, useBulkDeleteTeachers, useSetTeachersStatus } from '@/api/hooks/useTeachers'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { TableCard } from '@/components/shared/TableCard'
 import { EmptyState } from '@/components/shared/EmptyState'
-import { ConfirmAlertDialog } from '@/components/shared/ConfirmAlertDialog'
+import { ConfirmAlertDialog, type ConfirmAlertSummary } from '@/components/shared/ConfirmAlertDialog'
 import { Alert, AlertAction, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Field, FieldLabel } from '@/components/ui/field'
+import { StatusBadge } from '@/components/shared/StatusBadge'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
@@ -32,7 +36,16 @@ import {
 } from '@/components/ui/select'
 
 import type { Teacher } from '@/api/types'
-import { apiErrorMessage } from '@/lib/userCredentials'
+import { describeApiError } from '@/lib/apiError'
+import { focusIssue, firstIssue, issueFor, issuesSummary, teacherFormIssues, type FieldIssue } from '@/lib/formValidation'
+import {
+  TEACHER_STATUS_OPTIONS,
+  buildBajaSummary,
+  buildDeleteSummary,
+  describeBlockedDeletions,
+  type TeacherActionSummary,
+  type TeacherStatusFilter,
+} from '@/lib/teacherLifecycle'
 import { TEACHER_TYPE_OPTIONS, teacherTypeLabel } from '@/domain/teacherTypes'
 import { PersonAvatar } from '@/components/shared/PersonAvatar'
 import { TeacherTypeBadge } from '@/components/shared/TeacherTypeBadge'
@@ -62,11 +75,18 @@ function CreateTeacherDialog({ open, onClose }: { open: boolean; onClose: () => 
     invoice_retention: '',
   })
   const [error, setError] = useState<string | null>(null)
+  const [issues, setIssues] = useState<FieldIssue[]>([])
+
+  const clearIssue = (id: string) => setIssues((current) => current.filter((issue) => issue.id !== id))
+  const issueMessage = (id: string) => issueFor(issues, id)?.message
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!form.ci || !form.full_name) {
-      setError('CI y nombre completo son obligatorios.')
+    const found = teacherFormIssues(form)
+    setIssues(found)
+    if (found.length > 0) {
+      setError(null)
+      focusIssue(firstIssue(found))
       return
     }
     setError(null)
@@ -103,8 +123,7 @@ function CreateTeacherDialog({ open, onClose }: { open: boolean; onClose: () => 
       })
       onClose()
     } catch (err: unknown) {
-      const axiosErr = err as { response?: { data?: { detail?: string } } }
-      setError(axiosErr?.response?.data?.detail ?? 'No se pudo crear el docente.')
+      setError(describeApiError(err, 'No se pudo crear el docente.'))
     }
   }
 
@@ -137,18 +156,30 @@ function CreateTeacherDialog({ open, onClose }: { open: boolean; onClose: () => 
                 <Field>
                   <FieldLabel>CI *</FieldLabel>
                   <Input
+                    id="teacher-ci"
                     value={form.ci}
-                    onChange={(e) => setForm((f) => ({ ...f, ci: e.target.value }))}
+                    onChange={(e) => { setForm((f) => ({ ...f, ci: e.target.value })); clearIssue('teacher-ci') }}
                     placeholder="12345678"
+                    aria-invalid={issueMessage('teacher-ci') ? true : undefined}
+                    aria-describedby={issueMessage('teacher-ci') ? 'teacher-ci-error' : undefined}
                   />
+                  {issueMessage('teacher-ci') && (
+                    <p id="teacher-ci-error" className="text-xs text-destructive-foreground">{issueMessage('teacher-ci')}</p>
+                  )}
                 </Field>
                 <Field>
                   <FieldLabel>Nombre Completo *</FieldLabel>
                   <Input
+                    id="teacher-full-name"
                     value={form.full_name}
-                    onChange={(e) => setForm((f) => ({ ...f, full_name: e.target.value }))}
+                    onChange={(e) => { setForm((f) => ({ ...f, full_name: e.target.value })); clearIssue('teacher-full-name') }}
                     placeholder="Juan Pérez García"
+                    aria-invalid={issueMessage('teacher-full-name') ? true : undefined}
+                    aria-describedby={issueMessage('teacher-full-name') ? 'teacher-full-name-error' : undefined}
                   />
+                  {issueMessage('teacher-full-name') && (
+                    <p id="teacher-full-name-error" className="text-xs text-destructive-foreground">{issueMessage('teacher-full-name')}</p>
+                  )}
                 </Field>
               </div>
             </div>
@@ -305,14 +336,16 @@ function CreateTeacherDialog({ open, onClose }: { open: boolean; onClose: () => 
               </div>
             </div>
 
-            {error && (
-              <Alert variant="error">
-                <AlertCircle aria-hidden="true" />
-                <AlertDescription>{error}</AlertDescription>
-              </Alert>
-            )}
-
           </DialogPanel>
+
+          {(issues.length > 0 || error) && (
+            <div className="px-6 pb-3">
+              <Alert variant="error" role="alert">
+                <AlertCircle aria-hidden="true" />
+                <AlertDescription>{error ?? issuesSummary(issues)}</AlertDescription>
+              </Alert>
+            </div>
+          )}
 
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose}>
@@ -339,22 +372,49 @@ function CreateTeacherDialog({ open, onClose }: { open: boolean; onClose: () => 
 const TABLE_HEADERS = ['Nombre Completo', 'C.I.', 'Correo', 'Profesión', 'Tipo', 'Detalle']
 const SKELETON_ROWS = 6
 
+type TeacherAction = 'baja' | 'reactivar' | 'eliminar'
+type SelectedTeacher = { full_name: string; active: boolean }
+interface ResultNotice {
+  tone: 'success' | 'warning'
+  title: string
+  lines: string[]
+}
+
+function toDialogSummary(summary: TeacherActionSummary, typedCount?: number): ConfirmAlertSummary {
+  return {
+    title: summary.title,
+    confirmLabel: summary.confirmLabel,
+    tone: summary.tone,
+    rows: summary.rows,
+    items: summary.names,
+    warning: summary.warning,
+    consequence: summary.consequence,
+    typedConfirmation: typedCount === undefined
+      ? undefined
+      : { label: `Escribí ${typedCount} para confirmar`, expected: String(typedCount) },
+  }
+}
+
 export function TeachersPage() {
   const navigate = useNavigate()
   const [search, setSearch] = useState('')
   const [debouncedSearch, setDebouncedSearch] = useState('')
+  const [statusFilter, setStatusFilter] = useState<TeacherStatusFilter>('active')
   const [page, setPage] = useState(1)
   const [createOpen, setCreateOpen] = useState(false)
-  const [selectedCIs, setSelectedCIs] = useState<Set<string>>(new Set())
-  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false)
-  const [deleteError, setDeleteError] = useState<string | null>(null)
+  const [selected, setSelected] = useState<Map<string, SelectedTeacher>>(new Map())
+  const [pendingAction, setPendingAction] = useState<TeacherAction | null>(null)
+  const [actionError, setActionError] = useState<string | null>(null)
+  const [notice, setNotice] = useState<ResultNotice | null>(null)
   const searchTimeout = useRef<ReturnType<typeof setTimeout> | null>(null)
   const bulkDelete = useBulkDeleteTeachers()
+  const setStatus = useSetTeachersStatus()
 
   const { data, isLoading, error, refetch } = useTeachers({
     search: debouncedSearch || undefined,
     page,
     perPage: 15,
+    status: statusFilter,
   })
 
   const totalPages = data ? Math.ceil(data.total / 15) : 1
@@ -370,20 +430,66 @@ export function TeachersPage() {
 
   const allOnPageSelected =
     (data?.items?.length ?? 0) > 0 &&
-    (data?.items ?? []).every((t) => selectedCIs.has(t.ci))
+    (data?.items ?? []).every((t) => selected.has(t.ci))
 
-  const selectedLabel = `${selectedCIs.size} docente${selectedCIs.size !== 1 ? 's' : ''}`
+  const selectedList = [...selected].map(([ci, teacher]) => ({ ci, full_name: teacher.full_name, active: teacher.active }))
+  const activeSelected = selectedList.filter((teacher) => teacher.active)
+  const inactiveSelected = selectedList.filter((teacher) => !teacher.active)
+  const selectedLabel = `${selected.size} docente${selected.size !== 1 ? 's' : ''}`
 
-  const confirmBulkDelete = async () => {
-    setDeleteError(null)
+  const toggleTeacher = (teacher: Teacher, checked: boolean) => {
+    const next = new Map(selected)
+    if (checked) next.set(teacher.ci, { full_name: teacher.full_name, active: teacher.is_active !== false })
+    else next.delete(teacher.ci)
+    setSelected(next)
+  }
+
+  const closeDialog = () => {
+    setPendingAction(null)
+    setActionError(null)
+  }
+
+  const confirmAction = async () => {
+    if (!pendingAction) return
+    setActionError(null)
     try {
-      await bulkDelete.mutateAsync([...selectedCIs])
-      setSelectedCIs(new Set())
-      setShowDeleteConfirm(false)
+      if (pendingAction === 'eliminar') {
+        const result = await bulkDelete.mutateAsync([...selected.keys()])
+        const kept = describeBlockedDeletions(result.blocked ?? [])
+        setNotice({
+          tone: kept.length || result.errors.length ? 'warning' : 'success',
+          title: `${result.deleted} docente(s) eliminado(s).`,
+          lines: [
+            ...(kept.length ? ['No se eliminaron porque tienen historial; podés darlos de baja:', ...kept] : []),
+            ...result.errors,
+          ],
+        })
+      } else {
+        const deactivate = pendingAction === 'baja'
+        const targets = deactivate ? activeSelected : inactiveSelected
+        const result = await setStatus.mutateAsync({ teacherCis: targets.map((teacher) => teacher.ci), isActive: !deactivate })
+        setNotice({
+          tone: result.errors.length ? 'warning' : 'success',
+          title: `${result.updated} docente(s) ${deactivate ? 'dados de baja' : 'reactivados'}`,
+          lines: [
+            ...(deactivate ? ['Su historial no cambió; podés reactivarlos desde el filtro «De baja».'] : []),
+            ...result.errors,
+          ],
+        })
+      }
+      setSelected(new Map())
+      closeDialog()
     } catch (err) {
-      setDeleteError(apiErrorMessage(err, 'No se pudo eliminar a los docentes seleccionados.'))
+      setActionError(describeApiError(err, 'No se pudo completar la acción sobre los docentes seleccionados.'))
     }
   }
+
+  const dialogSummary: ConfirmAlertSummary | null = (() => {
+    if (pendingAction === 'baja') return toDialogSummary(buildBajaSummary(activeSelected, true))
+    if (pendingAction === 'reactivar') return toDialogSummary(buildBajaSummary(inactiveSelected, false))
+    if (pendingAction === 'eliminar') return toDialogSummary(buildDeleteSummary(selectedList), selectedList.length)
+    return null
+  })()
 
   return (
     <div className="space-y-6">
@@ -411,16 +517,54 @@ export function TeachersPage() {
         </Alert>
       )}
 
-      <div className="relative w-full sm:max-w-sm">
-        <Search size={16} aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 z-10 -translate-y-1/2 text-muted-foreground" />
-        <Input
-          type="search"
-          aria-label="Buscar docentes"
-          placeholder="Buscar por nombre o C.I."
-          value={search}
-          onChange={(e) => handleSearchChange(e.target.value)}
-          inputClassName="pl-9"
-        />
+      {notice && (
+        <Alert variant={notice.tone} role="status">
+          {notice.tone === 'success' ? <CheckCircle aria-hidden="true" /> : <AlertCircle aria-hidden="true" />}
+          <AlertTitle>{notice.title}</AlertTitle>
+          {notice.lines.length > 0 && (
+            <AlertDescription>
+              <ul className="list-disc pl-4">
+                {notice.lines.map((line) => <li key={line}>{line}</li>)}
+              </ul>
+            </AlertDescription>
+          )}
+          <AlertAction>
+            <Button variant="outline" size="sm" onClick={() => setNotice(null)}>Cerrar</Button>
+          </AlertAction>
+        </Alert>
+      )}
+
+      <div className="flex flex-wrap items-end gap-3">
+        <div className="relative w-full sm:max-w-sm">
+          <Search size={16} aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 z-10 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            type="search"
+            aria-label="Buscar docentes"
+            placeholder="Buscar por nombre o C.I."
+            value={search}
+            onChange={(e) => handleSearchChange(e.target.value)}
+            inputClassName="pl-9"
+          />
+        </div>
+        <Field className="w-44">
+          <FieldLabel htmlFor="teacher-status-filter">Estado</FieldLabel>
+          <Select
+            value={statusFilter}
+            items={TEACHER_STATUS_OPTIONS}
+            onValueChange={(value) => {
+              setStatusFilter((value ?? 'active') as TeacherStatusFilter)
+              setPage(1)
+              setSelected(new Map())
+            }}
+          >
+            <SelectTrigger id="teacher-status-filter"><SelectValue /></SelectTrigger>
+            <SelectPopup>
+              {TEACHER_STATUS_OPTIONS.map((option) => (
+                <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>
+              ))}
+            </SelectPopup>
+          </Select>
+        </Field>
       </div>
 
       <TableCard
@@ -445,20 +589,32 @@ export function TeachersPage() {
         }
       >
         <TableHeader>
-          {selectedCIs.size > 0 && (
-            <TableRow className="bg-destructive/4 hover:bg-destructive/4">
+          {selected.size > 0 && (
+            <TableRow className="bg-primary/5 hover:bg-primary/5">
               <TableCell colSpan={TABLE_HEADERS.length + 1} className="px-4 py-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-sm font-medium text-destructive-foreground">
-                    {selectedCIs.size} docente{selectedCIs.size !== 1 ? 's' : ''} seleccionado{selectedCIs.size !== 1 ? 's' : ''}
+                  <span className="text-sm font-medium text-foreground">
+                    {selected.size} docente{selected.size !== 1 ? 's' : ''} seleccionado{selected.size !== 1 ? 's' : ''}
                   </span>
-                  <div className="flex items-center gap-2">
-                    <Button variant="outline" size="sm" onClick={() => setSelectedCIs(new Set())}>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button variant="outline" size="sm" onClick={() => setSelected(new Map())}>
                       Deseleccionar
                     </Button>
-                    <Button variant="destructive" size="sm" onClick={() => setShowDeleteConfirm(true)}>
+                    {activeSelected.length > 0 && (
+                      <Button size="sm" onClick={() => setPendingAction('baja')}>
+                        <UserMinus aria-hidden="true" />
+                        Dar de baja
+                      </Button>
+                    )}
+                    {inactiveSelected.length > 0 && (
+                      <Button size="sm" onClick={() => setPendingAction('reactivar')}>
+                        <UserCheck aria-hidden="true" />
+                        Reactivar
+                      </Button>
+                    )}
+                    <Button variant="destructive-outline" size="sm" onClick={() => setPendingAction('eliminar')}>
                       <Trash2 aria-hidden="true" />
-                      Eliminar seleccionados
+                      Eliminar definitivamente
                     </Button>
                   </div>
                 </div>
@@ -471,7 +627,9 @@ export function TeachersPage() {
                 aria-label="Seleccionar todos los docentes de la página"
                 checked={allOnPageSelected}
                 onCheckedChange={(checked) => {
-                  setSelectedCIs(checked ? new Set(data?.items?.map((t) => t.ci) ?? []) : new Set())
+                  setSelected(new Map(checked
+                    ? (data?.items ?? []).map((t) => [t.ci, { full_name: t.full_name, active: t.is_active !== false }] as const)
+                    : []))
                 }}
               />
             </TableHead>
@@ -501,31 +659,29 @@ export function TeachersPage() {
                   title={
                     debouncedSearch
                       ? `No se encontraron docentes para "${debouncedSearch}"`
-                      : 'No hay docentes registrados aún'
+                      : statusFilter === 'inactive'
+                        ? 'No hay docentes de baja'
+                        : 'No hay docentes registrados aún'
                   }
-                  description={debouncedSearch ? 'Probá con otro nombre o C.I.' : 'Creá el primer docente con el botón Nuevo Docente.'}
+                  description={debouncedSearch ? 'Probá con otro nombre o C.I.' : statusFilter === 'inactive' ? 'Los docentes que des de baja aparecen acá.' : 'Creá el primer docente con el botón Nuevo Docente.'}
                 />
               </TableCell>
             </TableRow>
           ) : (
             data.items.map((teacher: Teacher) => (
-              <TableRow key={teacher.ci} data-state={selectedCIs.has(teacher.ci) ? 'selected' : undefined}>
+              <TableRow key={teacher.ci} data-state={selected.has(teacher.ci) ? 'selected' : undefined}>
                 <TableCell className="w-10 px-4 py-3">
                   <Checkbox
                     aria-label={`Seleccionar a ${teacher.full_name}`}
-                    checked={selectedCIs.has(teacher.ci)}
-                    onCheckedChange={(checked) => {
-                      const next = new Set(selectedCIs)
-                      if (checked) next.add(teacher.ci)
-                      else next.delete(teacher.ci)
-                      setSelectedCIs(next)
-                    }}
+                    checked={selected.has(teacher.ci)}
+                    onCheckedChange={(checked) => toggleTeacher(teacher, Boolean(checked))}
                   />
                 </TableCell>
                 <TableCell className="px-4 py-3 font-medium text-foreground">
                   <span className="flex items-center gap-3">
                     <PersonAvatar name={teacher.full_name} colorKey={teacher.ci} size="sm" />
                     <span>{teacher.full_name}</span>
+                    {teacher.is_active === false && <StatusBadge tone="warning">De baja</StatusBadge>}
                   </span>
                 </TableCell>
                 <TableCell className="px-4 py-3 text-muted-foreground tabular-nums">{teacher.ci}</TableCell>
@@ -546,25 +702,11 @@ export function TeachersPage() {
       <CreateTeacherDialog open={createOpen} onClose={() => setCreateOpen(false)} />
 
       <ConfirmAlertDialog
-        summary={
-          showDeleteConfirm
-            ? {
-                title: `Eliminar ${selectedLabel}`,
-                confirmLabel: 'Confirmar eliminación',
-                tone: 'destructive',
-                rows: [{ label: 'Docentes seleccionados', value: String(selectedCIs.size) }],
-                warning: 'Esta acción eliminará también sus designaciones, asistencia y cuentas de usuario.',
-                consequence: 'No se puede deshacer.',
-              }
-            : null
-        }
-        pending={bulkDelete.isPending}
-        description={deleteError ?? undefined}
-        onConfirm={() => void confirmBulkDelete()}
-        onCancel={() => {
-          setShowDeleteConfirm(false)
-          setDeleteError(null)
-        }}
+        summary={dialogSummary}
+        pending={bulkDelete.isPending || setStatus.isPending}
+        description={actionError ?? (pendingAction === 'eliminar' ? `Vas a eliminar ${selectedLabel} de forma permanente.` : undefined)}
+        onConfirm={() => void confirmAction()}
+        onCancel={closeDialog}
       />
     </div>
   )

@@ -20,7 +20,7 @@ interface TeacherPaymentGroupProps {
 }
 
 export function TeacherPaymentGroup({ teacher, detail, isBillingPublished, selectedTeachers, toggleTeacherSelection, overrides }: TeacherPaymentGroupProps) {
-  const { paymentOverrides, setPaymentOverrides, editingOverride, setEditingOverride, overrideValue, setOverrideValue } = overrides
+  const { paymentOverrides, setPaymentOverrides, paymentOverrideReasons, setPaymentOverrideReasons, editingOverride, setEditingOverride } = overrides
 
   return (
     <TableBody>
@@ -51,10 +51,10 @@ export function TeacherPaymentGroup({ teacher, detail, isBillingPublished, selec
           teacher={teacher}
           paymentOverrides={paymentOverrides}
           setPaymentOverrides={setPaymentOverrides}
+          paymentOverrideReasons={paymentOverrideReasons}
+          setPaymentOverrideReasons={setPaymentOverrideReasons}
           editingOverride={editingOverride}
           setEditingOverride={setEditingOverride}
-          overrideValue={overrideValue}
-          setOverrideValue={setOverrideValue}
         />
       </TableRow>
 

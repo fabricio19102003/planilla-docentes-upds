@@ -162,7 +162,7 @@ test('a classroom-only change goes through the dedicated endpoint, every other e
   const save = form.slice(form.indexOf('const save = () => {'), form.indexOf('return (\n    <Dialog'))
   const dedicated = save.indexOf('setClassroom.mutate({ id: item.id, classroomId: form.classroomId }')
   const guard = save.indexOf('if (editing && hasOnlyClassroomChange(form, item))')
-  const validation = save.indexOf('formErrors(form)')
+  const validation = save.indexOf('formFieldIssues(form)')
   const generic = save.indexOf('update.mutate({ id: item.id, body }')
   assert.ok(guard >= 0 && dedicated > guard, 'classroom-only change must call the dedicated hook')
   assert.ok(validation > dedicated, 'the dedicated save happens before the full-form validation')

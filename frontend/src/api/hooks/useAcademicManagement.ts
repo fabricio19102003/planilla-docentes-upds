@@ -49,8 +49,9 @@ export function useTeacherAvailability(teacherCi: string, academicPeriod: string
   })
 }
 
-export function useAcademicTeacherSearch(search: string, page: number) {
-  const request = teacherSearchRequest(search, page)
+/** `status: 'active'` leaves out the teachers de baja, for the pickers that create NEW designations. */
+export function useAcademicTeacherSearch(search: string, page: number, status?: 'active' | 'inactive' | 'all') {
+  const request = teacherSearchRequest(search, page, status)
   return useQuery({
     queryKey: request.queryKey,
     queryFn: async () => (await api.get<PaginatedResponse<Teacher>>('/teachers', {

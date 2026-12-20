@@ -840,24 +840,16 @@ def _validate_history(history: list[ContractDocument]) -> None:
             raise ContractIssuanceError("El historial contractual tiene una cadena de versiones inválida.")
 
 
-def issue_contract(
+def _prepare_issuance(
     db: Session,
     *,
     teacher_ci: str,
     academic_period: str,
     department: str,
-    terms: dict[str, date] | None = None,
-    schedule_sources_cache: dict[str, list[PayrollScheduleSource]] | None = None,
-) -> ContractDocument:
-    """Issue the complete contract once per change; unchanged snapshots are idempotent.
-
-    ``terms`` sets custom contract ``start``, ``end`` and ``signature`` dates;
-    ``None`` keeps the ones recorded in the latest document, ``{}`` clears them.
-    ``schedule_sources_cache`` is shared by a batch; see ``build_contract_snapshot``.
-    """
-    from app.services.contract_pdf import render_contract_document_pdf
-
-    db.query(Teacher).filter(Teacher.ci == teacher_ci).with_for_update().first()
+    terms: dict[str, date] | None,
+    schedule_sources_cache: dict[str, list[PayrollScheduleSource]] | None,
+) -> tuple[list[ContractDocument], ContractDocument | None, ContractSnapshot]:
+    """History, latest document and snapshot of an issuance; shared by the issuer and its read-only preview."""
     history = _load_history(db, teacher_ci, academic_period)
     _validate_history(history)
     predecessor = history[-1] if history else None
@@ -878,13 +870,61 @@ def issue_contract(
         ),
         schedule_sources_cache=schedule_sources_cache,
     )
+    return history, predecessor, snapshot
+
+
+def _is_unchanged(predecessor: ContractDocument | None, snapshot: ContractSnapshot) -> bool:
     # UPDS Cobija uses no amendments: every new version states the complete
     # contract, and an unchanged snapshot returns the latest complete contract.
-    if (
+    return (
         predecessor is not None
         and _is_complete(predecessor)
         and _matches_snapshot(predecessor, snapshot.digest)
-    ):
+    )
+
+
+def plan_contract_issuance(
+    db: Session,
+    *,
+    teacher_ci: str,
+    academic_period: str,
+    department: str,
+    schedule_sources_cache: dict[str, list[PayrollScheduleSource]] | None = None,
+) -> str:
+    """What ``issue_contract`` would do, without writing: ``"new"`` or ``"recover"`` the latest document.
+
+    Raises ``ContractIssuanceError`` for the teachers it would refuse (for example, without load).
+    """
+    _history, predecessor, snapshot = _prepare_issuance(
+        db, teacher_ci=teacher_ci, academic_period=academic_period, department=department,
+        terms=None, schedule_sources_cache=schedule_sources_cache,
+    )
+    return "recover" if _is_unchanged(predecessor, snapshot) else "new"
+
+
+def issue_contract(
+    db: Session,
+    *,
+    teacher_ci: str,
+    academic_period: str,
+    department: str,
+    terms: dict[str, date] | None = None,
+    schedule_sources_cache: dict[str, list[PayrollScheduleSource]] | None = None,
+) -> ContractDocument:
+    """Issue the complete contract once per change; unchanged snapshots are idempotent.
+
+    ``terms`` sets custom contract ``start``, ``end`` and ``signature`` dates;
+    ``None`` keeps the ones recorded in the latest document, ``{}`` clears them.
+    ``schedule_sources_cache`` is shared by a batch; see ``build_contract_snapshot``.
+    """
+    from app.services.contract_pdf import render_contract_document_pdf
+
+    db.query(Teacher).filter(Teacher.ci == teacher_ci).with_for_update().first()
+    history, predecessor, snapshot = _prepare_issuance(
+        db, teacher_ci=teacher_ci, academic_period=academic_period, department=department,
+        terms=terms, schedule_sources_cache=schedule_sources_cache,
+    )
+    if _is_unchanged(predecessor, snapshot):
         return predecessor
 
     issued_at = datetime.now(timezone.utc).replace(tzinfo=None, microsecond=0)
