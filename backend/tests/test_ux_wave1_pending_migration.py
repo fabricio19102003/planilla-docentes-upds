@@ -9,6 +9,7 @@ absent. Runs on SQLite (portable SQL branch) and on the repo-style throwaway Pos
 from __future__ import annotations
 
 import os
+import time as time_module
 from datetime import date, datetime, time, timedelta
 from pathlib import Path
 
@@ -31,6 +32,7 @@ from app.services.practice_planilla_generator import PracticePlanillaGenerator
 REVISION = "e6b8d0f2a4c6"
 PREDECESSOR = "d4f6a8c0e2b4"
 POSTGRES_URL_VARIABLE = "UX_WAVE1_PENDING_TEST_POSTGRES_URL"
+POSTGRES_LOCK_KEY = 7461002  # the PostgreSQL variants reset the shared test database: one at a time under xdist
 
 GENERATED_AT = datetime(2026, 11, 2, 9, 0, 0, 123456)
 CONVERTED_IDS = {1, 2, 14}
@@ -68,6 +70,7 @@ SELECT id FROM absent WHERE from_generate_run AND NOT audited_edit AND NOT row_e
 @pytest.fixture(params=["sqlite", "postgres"])
 def database(request, tmp_path, monkeypatch):
     backend = Path(__file__).parents[1]
+    lock = None
     if request.param == "sqlite":
         url = f"sqlite:///{tmp_path / 'pending.sqlite3'}"
         engine = sa.create_engine(url)
@@ -79,16 +82,25 @@ def database(request, tmp_path, monkeypatch):
         if parsed.get_backend_name() != "postgresql" or "test" not in (parsed.database or ""):
             pytest.fail(f"{POSTGRES_URL_VARIABLE} must target a dedicated PostgreSQL test database")
         engine = sa.create_engine(url)
-        with engine.begin() as connection:
-            connection.execute(sa.text("DROP SCHEMA public CASCADE"))
-            connection.execute(sa.text("CREATE SCHEMA public"))
-    config = Config(str(backend / "alembic.ini"))
-    config.set_main_option("script_location", str(backend / "alembic"))
-    config.set_main_option("sqlalchemy.url", url)
-    monkeypatch.setattr(settings, "DATABASE_URL", url)
-    command.upgrade(config, PREDECESSOR)
-    yield engine, config, request.param
-    engine.dispose()
+    try:
+        if request.param == "postgres":
+            lock = engine.connect().execution_options(isolation_level="AUTOCOMMIT")
+            # Poll instead of blocking: a waiting statement would hold back the migrations' CREATE INDEX CONCURRENTLY.
+            while not lock.execute(sa.text("SELECT pg_try_advisory_lock(:key)"), {"key": POSTGRES_LOCK_KEY}).scalar():
+                time_module.sleep(0.2)
+            with engine.begin() as connection:
+                connection.execute(sa.text("DROP SCHEMA public CASCADE"))
+                connection.execute(sa.text("CREATE SCHEMA public"))
+        config = Config(str(backend / "alembic.ini"))
+        config.set_main_option("script_location", str(backend / "alembic"))
+        config.set_main_option("sqlalchemy.url", url)
+        monkeypatch.setattr(settings, "DATABASE_URL", url)
+        command.upgrade(config, PREDECESSOR)
+        yield engine, config, request.param
+    finally:
+        if lock is not None:
+            lock.close()
+        engine.dispose()
 
 
 def _log(log_id, day, status="absent", *, created_at=GENERATED_AT, registered_by="ADM-A", **overrides):
