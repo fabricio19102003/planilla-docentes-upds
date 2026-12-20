@@ -290,6 +290,8 @@ export interface Teacher {
   created_at: string
   updated_at: string | null
   avatar_url: string | null
+  /** False while the teacher is «de baja»: hidden from the default list, no new designations or contracts. */
+  is_active?: boolean
 }
 
 export interface TeacherPhotoPayload {
@@ -1084,6 +1086,8 @@ export interface GeneratePlanillaPayload {
   month: number
   year: number
   payment_overrides: Record<string, number>
+  /** Why each manual adjustment was made, by the same key; the server refuses an adjustment without one. */
+  payment_override_reasons?: Record<string, string>
   start_date?: string   // ISO date format "YYYY-MM-DD"
   end_date?: string     // ISO date format "YYYY-MM-DD"
   discount_mode?: 'attendance' | 'full'  // default: "attendance"

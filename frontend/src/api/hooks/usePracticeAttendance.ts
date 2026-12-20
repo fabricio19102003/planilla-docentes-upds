@@ -21,7 +21,7 @@ export interface PracticeAttendanceEntry {
   actual_start: string | null
   actual_end: string | null
   academic_hours: number
-  status: 'attended' | 'absent' | 'late' | 'justified'
+  status: 'attended' | 'absent' | 'late' | 'justified' | 'pending'
   observation: string | null
   registered_by: string | null
 }
@@ -34,6 +34,8 @@ export interface PracticeAttendanceSummary {
   total_absent: number
   total_late: number
   total_justified: number
+  /** Generated but not taken yet; absent from older servers. */
+  total_pending?: number
   total_hours_scheduled: number
   total_hours_attended: number
   attendance_rate: number

@@ -1,18 +1,23 @@
-import { AlertCircle, CheckCircle, Info, Mail, MessageCircle, X } from 'lucide-react'
+import { AlertCircle, CheckCircle, Info, Mail, MessageCircle } from 'lucide-react'
+import { ConfirmActionDialog } from '@/components/shared/ConfirmActionDialog'
 import { StatusBadge } from '@/components/shared/StatusBadge'
 import { TONE_TEXT } from '@/components/shared/tones'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
+import { buildEmailConfirmSummary } from '@/lib/billingDelivery'
 import { cn } from '@/lib/utils'
 
+import { EmailSendResult } from './EmailSendResult'
 import type { BillingDelivery } from './useBillingDelivery'
 
 interface BillingDeliveryPanelProps {
   billing: BillingDelivery
   isBillingPublished: boolean
+  month: number
+  year: number
 }
 
-export function BillingDeliveryPanel({ billing, isBillingPublished }: BillingDeliveryPanelProps) {
+export function BillingDeliveryPanel({ billing, isBillingPublished, month, year }: BillingDeliveryPanelProps) {
   const {
     selectedTeachers,
     setSelectedTeachers,
@@ -20,6 +25,9 @@ export function BillingDeliveryPanel({ billing, isBillingPublished }: BillingDel
     setEmailSendResult,
     emailSendError,
     setEmailSendError,
+    emailConfirmOpen,
+    setEmailConfirmOpen,
+    confirmSendBillingEmails,
     whatsAppPreview,
     setWhatsAppPreview,
     whatsAppError,
@@ -42,7 +50,7 @@ export function BillingDeliveryPanel({ billing, isBillingPublished }: BillingDel
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <AlertTitle className="tabular-nums">{selectedTeachers.size} docente(s) seleccionado(s)</AlertTitle>
-              <AlertDescription>Seleccioná los docentes a quienes enviar el correo</AlertDescription>
+              <AlertDescription>Elegí cómo enviar la facturación a la selección</AlertDescription>
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <Button
@@ -149,39 +157,19 @@ export function BillingDeliveryPanel({ billing, isBillingPublished }: BillingDel
         </Alert>
       )}
 
-      {/* Email send result banner */}
-      {emailSendResult && (
-        <Alert variant="success">
-          <CheckCircle />
-          <div className="flex items-start justify-between gap-3">
-            <div className="flex flex-col gap-1.5">
-              <AlertTitle>Correos procesados exitosamente</AlertTitle>
-              <div className="flex flex-wrap gap-2">
-                {emailSendResult.sent > 0 && <StatusBadge tone="success" className="tabular-nums">{emailSendResult.sent} enviado(s)</StatusBadge>}
-                {emailSendResult.failed > 0 && <StatusBadge tone="destructive" className="tabular-nums">{emailSendResult.failed} fallido(s)</StatusBadge>}
-                {emailSendResult.skipped > 0 && <StatusBadge tone="neutral" className="tabular-nums">{emailSendResult.skipped} omitido(s)</StatusBadge>}
-              </div>
-            </div>
-            <Button variant="ghost" size="icon-xs" aria-label="Cerrar resultado de correos" onClick={() => setEmailSendResult(null)}>
-              <X />
-            </Button>
-          </div>
-        </Alert>
-      )}
-      {emailSendError && (
-        <Alert variant="error">
-          <AlertCircle />
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <AlertTitle>No se pudieron enviar los correos</AlertTitle>
-              <AlertDescription>Verificá la configuración de email e intentá nuevamente.</AlertDescription>
-            </div>
-            <Button variant="ghost" size="icon-xs" aria-label="Cerrar error de correos" onClick={() => setEmailSendError(false)}>
-              <X />
-            </Button>
-          </div>
-        </Alert>
-      )}
+      <EmailSendResult
+        result={emailSendResult}
+        error={emailSendError}
+        onCloseResult={() => setEmailSendResult(null)}
+        onCloseError={() => setEmailSendError(null)}
+      />
+
+      <ConfirmActionDialog
+        summary={emailConfirmOpen ? { ...buildEmailConfirmSummary({ count: selectedTeachers.size, month, year }), tone: 'default' } : null}
+        pending={sendBillingEmails.isPending}
+        onConfirm={confirmSendBillingEmails}
+        onCancel={() => setEmailConfirmOpen(false)}
+      />
     </>
   )
 }

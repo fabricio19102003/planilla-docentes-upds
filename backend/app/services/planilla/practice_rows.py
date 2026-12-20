@@ -39,7 +39,7 @@ def tally_attendance_logs(logs: list[PracticeAttendanceLog]) -> AttendanceTally:
         hours = log.academic_hours
         status = log.status.lower()
 
-        if status == "absent":
+        if status in ("absent", "pending"):  # an untaken class pays as an absence, as it always did
             tally.daily_hours[day] = tally.daily_hours.get(day, 0)  # 0 hours for absent
             tally.daily_status[day] = "ABSENT"
             tally.absent_count += 1

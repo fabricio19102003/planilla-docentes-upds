@@ -4,12 +4,14 @@ import { Alert, AlertDescription } from '@/components/ui/alert'
 
 export interface ConfirmDetails {
   rows?: Array<{ label: string; value: string }>
+  /** Names (teachers, records…) the action touches, listed in a scrollable block under the rows. */
+  items?: string[]
   consequence?: string | null
   warning?: string | null
 }
 
 /** Body shared by ConfirmActionDialog and ConfirmAlertDialog: summary rows, warning and consequence. */
-export function ConfirmSummaryDetails({ rows = [], consequence, warning }: ConfirmDetails) {
+export function ConfirmSummaryDetails({ rows = [], items = [], consequence, warning }: ConfirmDetails) {
   return (
     <div className="space-y-4">
       {rows.length > 0 && (
@@ -21,6 +23,17 @@ export function ConfirmSummaryDetails({ rows = [], consequence, warning }: Confi
             </div>
           ))}
         </dl>
+      )}
+
+      {items.length > 0 && (
+        <ul
+          aria-label="Afectados"
+          className="max-h-40 divide-y overflow-y-auto rounded-lg border bg-background px-3 text-sm"
+        >
+          {items.map((item, index) => (
+            <li key={`${item}-${index}`} className="py-1.5">{item}</li>
+          ))}
+        </ul>
       )}
 
       {warning && (

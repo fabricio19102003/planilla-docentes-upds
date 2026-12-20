@@ -105,6 +105,8 @@ export function useGeneratePracticePlanilla() {
       month: number
       year: number
       payment_overrides?: Record<string, number>
+      /** Why each manual adjustment was made; the server refuses an adjustment without one. */
+      payment_override_reasons?: Record<string, string>
       start_date?: string
       end_date?: string
       discount_mode?: string

@@ -86,6 +86,8 @@ def generate_practice_attendance(
 ):
     """Generate attendance skeleton from practice designations' schedule.
 
+    New entries start as ``pending`` (not taken yet), which payroll prices like ``absent``.
+
     Creates one PracticeAttendanceLog entry per scheduled slot per day in the
     period.  Existing entries (same teacher_ci + designation_id + date +
     scheduled_start) are skipped so the operation is idempotent.
@@ -144,7 +146,7 @@ def generate_practice_attendance(
                 scheduled_start=slot.scheduled_start,
                 scheduled_end=slot.scheduled_end,
                 academic_hours=slot.academic_hours,
-                status="absent",
+                status="pending",
                 registered_by=current_user.ci,
             ))
             existing.add(key)
@@ -268,6 +270,7 @@ def get_practice_attendance_summary(
                 "total_absent": 0,
                 "total_late": 0,
                 "total_justified": 0,
+                "total_pending": 0,
                 "total_hours_scheduled": 0,
                 "total_hours_attended": 0,
             }
@@ -286,10 +289,12 @@ def get_practice_attendance_summary(
         elif log.status == "justified":
             data["total_justified"] += 1
             data["total_hours_attended"] += log.academic_hours  # Justified = paid hours
+        elif log.status == "pending":
+            data["total_pending"] += 1
 
     result = []
     for ci, data in sorted(teacher_data.items(), key=lambda x: x[1]["teacher_name"]):
-        total = data["total_scheduled"]
+        total = data["total_scheduled"] - data["total_pending"]  # the rate only counts what was recorded
         present = data["total_attended"] + data["total_late"] + data["total_justified"]
         rate = round(present / total * 100, 1) if total > 0 else 0.0
         result.append(

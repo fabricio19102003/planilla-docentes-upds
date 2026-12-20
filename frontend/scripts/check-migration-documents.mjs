@@ -4,6 +4,7 @@ import test from 'node:test'
 import {
   MAX_NAME_LENGTH,
   MAX_NOTES_LENGTH,
+  NO_REQUIRED_DOCUMENTS_TEXT,
   completeBlockReason,
   documentBadge,
   documentFormProblem,
@@ -90,4 +91,24 @@ test('moving a type up or down gives its new position or nothing at the ends', (
   assert.equal(movePosition(types, 7, 'up'), null)
   assert.equal(movePosition(types, 9, 'down'), null)
   assert.equal(movePosition(types, 99, 'up'), null)
+})
+
+// ux-wave1-safety S9 (EST M-7): the student card shows the uploaded evidence and an empty list no longer contradicts «Regularizado».
+test('S9 M-7 the empty required-documents text points to the portal upload instead of contradicting «Regularizado»', () => {
+  assert.equal(
+    NO_REQUIRED_DOCUMENTS_TEXT,
+    'No hay documentos requeridos registrados por Registro. El estudiante puede subir una constancia desde su portal (ver abajo).',
+  )
+  assert.doesNotMatch(NO_REQUIRED_DOCUMENTS_TEXT, /activos/)
+})
+
+test('S9 M-7 the student card mounts the submission review under the required documents', async () => {
+  const { readFileSync } = await import('node:fs')
+  const { resolve } = await import('node:path')
+  const card = readFileSync(resolve(import.meta.dirname, '../src/components/students/MigrationDocumentsCard.tsx'), 'utf8')
+  assert.match(card, /import \{ SubmissionReview \} from '@\/components\/migration-documents\/SubmissionReview'/)
+  assert.match(card, /<SubmissionReview studentId=\{studentId\} \/>/)
+  assert.match(card, /\{NO_REQUIRED_DOCUMENTS_TEXT\}/)
+  // the previous behaviour stays: the required documents list and its editing actions
+  assert.match(card, /<DocumentItem key=\{row\.type_id\}/)
 })

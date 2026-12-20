@@ -41,7 +41,12 @@ from app.services.monetary_snapshot import (
     calculation_snapshot_rows,
     require_reconciled_snapshot,
 )
-from app.services.payment_overrides import PaymentOverrideError, normalize_payment_overrides
+from app.services.payment_overrides import (
+    PaymentOverrideError,
+    audit_override_details,
+    normalize_payment_overrides,
+    require_override_reasons,
+)
 from app.utils.auth import require_admin
 
 MONTH_NAMES = {
@@ -79,6 +84,8 @@ def generate_planilla(
 ) -> PlanillaGenerateResponse:
     try:
         logger.info("Generating planilla for %02d/%d", payload.month, payload.year)
+        adjustments = normalize_payment_overrides(payload.payment_overrides)
+        reasons = require_override_reasons(adjustments, payload.payment_override_reasons)
         generator = PlanillaGenerator(output_dir=str(_output_dir()))
         result = generator.generate(
             db=db,
@@ -103,6 +110,7 @@ def generate_planilla(
                 "total_hours": result.total_hours,
                 "total_payment": float(result.total_payment),
                 "discount_mode": payload.discount_mode,
+                **({"payment_overrides": audit_override_details(adjustments, reasons)} if adjustments else {}),
             },
             request=request,
         )

@@ -24,6 +24,7 @@ import {
   useTeacherDetail,
   useUpdateTeacher,
   useDeleteTeacher,
+  useSetTeachersStatus,
   useUploadTeacherPhoto,
   useDeleteTeacherPhoto,
   downloadTeacherPhoto,
@@ -55,6 +56,8 @@ import {
 import type { ScheduleSlot, TeacherDetail, TeacherWorkload } from '@/api/types'
 import type { Column } from '@/components/shared/DataTable'
 import { apiErrorMessage } from '@/lib/userCredentials'
+import { describeApiError } from '@/lib/apiError'
+import { buildBajaSummary } from '@/lib/teacherLifecycle'
 
 const GENDER_ITEMS = [
   { value: 'M', label: 'Masculino' },
@@ -312,12 +315,15 @@ export function TeacherDetailPage() {
   const { data: teacher, isLoading, error } = useTeacherDetail(ci)
   const updateTeacher = useUpdateTeacher()
   const deleteTeacher = useDeleteTeacher()
+  const setStatus = useSetTeachersStatus()
 
   const [editMode, setEditMode] = useState(false)
   const [editFormOverride, setEditFormOverride] = useState<Record<string, string> | null>(null)
   const [editError, setEditError] = useState<string | null>(null)
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [deleteError, setDeleteError] = useState<string | null>(null)
+  const [statusOpen, setStatusOpen] = useState(false)
+  const [statusError, setStatusError] = useState<string | null>(null)
   const [scheduleDownloading, setScheduleDownloading] = useState(false)
   const [scheduleDownloadError, setScheduleDownloadError] = useState<string | null>(null)
   const editForm = teacher ? (editFormOverride ?? toEditForm(teacher)) : {}
@@ -353,8 +359,19 @@ export function TeacherDetailPage() {
     try {
       await deleteTeacher.mutateAsync(teacher.ci)
       navigate('/teachers')
-    } catch {
-      setDeleteError('No se pudo eliminar el docente. Intentá nuevamente.')
+    } catch (err) {
+      setDeleteError(describeApiError(err, 'No se pudo eliminar el docente. Intentá nuevamente.'))
+    }
+  }
+
+  const handleChangeStatus = async () => {
+    if (!teacher) return
+    setStatusError(null)
+    try {
+      await setStatus.mutateAsync({ teacherCis: [teacher.ci], isActive: teacher.is_active === false })
+      setStatusOpen(false)
+    } catch (err) {
+      setStatusError(describeApiError(err, 'No se pudo cambiar el estado del docente. Intentá nuevamente.'))
     }
   }
 
@@ -423,6 +440,7 @@ export function TeacherDetailPage() {
               <TeacherTypeBadge type={teacher.external_permanent} label={teacherTypeLabel(teacher.external_permanent)} />
             )}
             {!editMode && teacher.gender && <StatusBadge>{teacher.gender}</StatusBadge>}
+            {teacher.is_active === false && <StatusBadge tone="warning">De baja</StatusBadge>}
           </span>
         }
         actions={
@@ -453,9 +471,12 @@ export function TeacherDetailPage() {
                 <Pencil aria-hidden="true" />
                 Editar
               </Button>
+              <Button variant="outline" onClick={() => setStatusOpen(true)}>
+                {teacher.is_active === false ? 'Reactivar' : 'Dar de baja'}
+              </Button>
               <Button variant="destructive-outline" onClick={() => setDeleteOpen(true)}>
                 <Trash2 aria-hidden="true" />
-                Eliminar
+                Eliminar definitivamente
               </Button>
             </>
           )
@@ -726,14 +747,14 @@ export function TeacherDetailPage() {
           deleteOpen
             ? {
                 title: 'Eliminar Docente',
-                confirmLabel: 'Eliminar',
+                confirmLabel: 'Eliminar definitivamente',
                 tone: 'destructive',
                 rows: [
                   { label: 'Docente', value: teacher.full_name },
                   { label: 'C.I.', value: teacher.ci },
                   { label: 'Designaciones', value: String(teacher.designations.length) },
                 ],
-                warning: 'Esta acción eliminará también todas sus designaciones y registros de asistencia.',
+                warning: 'Solo se puede eliminar a un docente sin designaciones, contratos, asistencia ni pagos. Si tiene historial, dalo de baja.',
                 consequence: 'No se puede deshacer.',
               }
             : null
@@ -746,6 +767,25 @@ export function TeacherDetailPage() {
           setDeleteError(null)
         }}
       />
+
+      <ConfirmAlertDialog
+        summary={statusOpen ? buildStatusSummary(teacher) : null}
+        pending={setStatus.isPending}
+        description={statusError ?? undefined}
+        onConfirm={() => void handleChangeStatus()}
+        onCancel={() => {
+          setStatusOpen(false)
+          setStatusError(null)
+        }}
+      />
     </div>
   )
+}
+
+function buildStatusSummary(teacher: TeacherDetail) {
+  const { title, confirmLabel, tone, rows, warning, consequence } = buildBajaSummary(
+    [{ ci: teacher.ci, full_name: teacher.full_name }],
+    teacher.is_active !== false,
+  )
+  return { title, confirmLabel, tone, rows, warning, consequence }
 }

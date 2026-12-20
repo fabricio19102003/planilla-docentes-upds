@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { useIntensiveCourse } from '@/api/hooks/useIntensiveCourses'
 import { useAddTicketNote, useAssignTicket, useHandleTicket, useIntensiveStaff, useIntensiveTicket } from '@/api/hooks/useIntensiveTickets'
 import { TicketPaymentCell } from '@/components/intensive/TicketRow'
+import { DisabledReason } from '@/components/shared/DisabledReason'
 import { AssigneeAvatar, EVENT_ICONS, STATUS_BAND, SectionCard, SectionHeader, StatChip } from '@/components/reenrollment/TicketParts'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -13,7 +14,7 @@ import { Sheet, SheetDescription, SheetFooter, SheetHeader, SheetPanel, SheetPop
 import { Textarea } from '@/components/ui/textarea'
 import { useAuth } from '@/context/AuthContext'
 import {
-  TICKET_OBSERVATION_REASONS, completeBlockReason, observationReady, reopenBlockReason, ticketPaymentBadge, ticketPaymentNote, ticketPaymentTone,
+  TICKET_OBSERVATION_REASONS, completeBlockReason, observationBlockReason, observationReady, reopenBlockReason, ticketPaymentBadge, ticketPaymentNote, ticketPaymentTone,
   type TicketObservationReason,
 } from '@/lib/intensiveTickets'
 import { assigneeLabel, canTake, eventTitle } from '@/lib/reenrollmentBoard'
@@ -122,6 +123,7 @@ export function TicketSheet({ ticketId, onClose }: { ticketId: number | null; on
   const completeReason = data ? completeBlockReason(data, course?.status) : null
   const reopenReason = data ? reopenBlockReason(data, course?.status) : null
   const footerReason = data && !observing ? (data.status === 'pendiente' ? completeReason : reopenReason) : null
+  const observeReason = observing ? observationBlockReason(reason, message) : null
   const payment = data?.payment
   const paymentNote = payment ? ticketPaymentNote(payment) : null
 
@@ -214,10 +216,11 @@ export function TicketSheet({ ticketId, onClose }: { ticketId: number | null; on
                 <Info aria-hidden className="mt-0.5 size-4 shrink-0" />{footerReason}
               </p>
             )}
+            <DisabledReason id="observe-block-reason" className="sm:mr-auto sm:max-w-md">{observeReason}</DisabledReason>
             {observing ? (
               <>
                 <Button variant="outline" onClick={() => setObserving(false)}>Cancelar</Button>
-                <Button disabled={handle.isPending || !observationReady(reason, message)} onClick={() => act('observe')}>Enviar observación</Button>
+                <Button disabled={handle.isPending || !observationReady(reason, message)} aria-describedby={observeReason ? 'observe-block-reason' : undefined} onClick={() => act('observe')}>Enviar observación</Button>
               </>
             ) : data.status === 'pendiente' ? (
               <>
@@ -225,14 +228,13 @@ export function TicketSheet({ ticketId, onClose }: { ticketId: number | null; on
                 <Button
                   disabled={handle.isPending || completeReason !== null}
                   aria-describedby={footerReason ? 'ticket-block-reason' : undefined}
-                  title={completeReason ?? undefined}
                   onClick={() => act('complete')}
                 >
                   Marcar como realizada
                 </Button>
               </>
             ) : (
-              <Button variant="outline" disabled={handle.isPending || reopenReason !== null} title={reopenReason ?? undefined} onClick={() => act('reopen')}>Reabrir como pendiente</Button>
+              <Button variant="outline" disabled={handle.isPending || reopenReason !== null} aria-describedby={footerReason ? 'ticket-block-reason' : undefined} onClick={() => act('reopen')}>Reabrir como pendiente</Button>
             )}
           </SheetFooter>
         )}

@@ -7,6 +7,8 @@ import test from 'node:test'
 import {
   capacityView,
   groupFilterItems,
+  observationBlockReason,
+  observationReady,
   inboxQueryParams,
   orderRequestGroups,
   paymentTone,
@@ -190,4 +192,25 @@ test('S7 every option of the item group pickers and the selected row show capaci
   // the trigger text and the disabled rule are unchanged
   assert.match(scheduling, /candidateDisabled\(group\)/)
   assert.match(scheduling, /aria-label=\{`Grupo de \$\{item\.subject_name\}`\}/)
+})
+
+// ux-wave1-safety S9 (EST M-10): the reason a footer button is off is visible text, never only a `title`.
+test('S9 M-10 observing a request says what is missing, with the same rule as the button', () => {
+  assert.equal(observationBlockReason('', ''), 'Elige el motivo para enviar la observación.')
+  assert.equal(observationBlockReason('', 'Falta el carnet vigente'), 'Elige el motivo para enviar la observación.')
+  assert.equal(observationBlockReason('documentos', ' ab '), 'Escribe el mensaje para el estudiante (al menos 5 caracteres).')
+  assert.equal(observationBlockReason('documentos', 'Falta el carnet vigente'), null)
+  for (const reason of ['', 'documentos']) for (const message of ['', 'abcd', 'abcde']) {
+    assert.equal(observationBlockReason(reason, message) === null, observationReady(reason, message))
+  }
+})
+
+test('S9 M-10 the request sheet footer shows the observe reason and no longer hides the block reason in `title`', () => {
+  assert.match(sheet, /observationBlockReason\(reason, message\)/)
+  assert.match(sheet, /<DisabledReason id="observe-block-reason"/)
+  assert.match(sheet, /aria-describedby=\{observing \? 'observe-block-reason'/)
+  assert.doesNotMatch(sheet, /title=\{blockReason \?\? paymentReason/)
+  // the complete rule and its visible footer reason are unchanged
+  assert.match(sheet, /disabled=\{handle\.isPending \|\| blockReason !== null \|\| paymentReason !== null \|\| scheduleReason !== null\}/)
+  assert.match(sheet, /id="complete-block-reason" role="status"/)
 })

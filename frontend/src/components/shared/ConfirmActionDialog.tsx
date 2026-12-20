@@ -33,7 +33,7 @@ export function ConfirmActionDialog({ summary, pending = false, onConfirm, onCan
             </DialogHeader>
 
             <DialogPanel>
-              <ConfirmSummaryDetails rows={summary.rows} warning={summary.warning} consequence={summary.consequence} />
+              <ConfirmSummaryDetails rows={summary.rows} items={summary.items} warning={summary.warning} consequence={summary.consequence} />
             </DialogPanel>
 
             <DialogFooter>

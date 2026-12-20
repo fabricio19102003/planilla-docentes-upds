@@ -88,10 +88,15 @@ class AttendanceReportDataset:
         return self.regular["no_exit"] + self.practice["no_exit"]
 
     @property
+    def pending(self) -> int:
+        return self.practice["pending"]
+
+    @property
     def attendance_rate(self) -> float:
-        if not self.total_records:
+        recorded = self.total_records - self.pending  # practice classes not taken yet are neither present nor absent
+        if not recorded:
             return 0
-        return round((self.attended + self.late + self.no_exit) / self.total_records * 100, 1)
+        return round((self.attended + self.late + self.no_exit) / recorded * 100, 1)
 
     def as_preview(self) -> dict[str, Any]:
         sample = [
@@ -105,6 +110,7 @@ class AttendanceReportDataset:
             "late": self.late,
             "absent": self.absent,
             "no_exit": self.no_exit,
+            "pending": self.pending,
             "attendance_rate": self.attendance_rate,
             "regular": self.regular,
             "practice": self.practice,
@@ -175,6 +181,7 @@ def _serialize_practice_attendance(records: list[PracticeAttendanceLog]) -> list
         "justified": "JUSTIFIED",
         "late": "LATE",
         "absent": "ABSENT",
+        "pending": "PENDING",
     }
     for record in records:
         source = practice_attendance_source_details(record)
@@ -708,9 +715,11 @@ class ReportGenerator:
             "late": sum(1 for record in practice_records if record.status.lower() == "late"),
             "absent": sum(1 for record in practice_records if record.status.lower() == "absent"),
             "no_exit": 0,
+            "pending": sum(1 for record in practice_records if record.status.lower() == "pending"),
         }
+        regular["pending"] = 0
         for summary in (regular, practice):
-            total = summary["total_records"]
+            total = summary["total_records"] - summary["pending"]  # only recorded classes count for the rate
             summary["attendance_rate"] = round(
                 (summary["attended"] + summary["late"] + summary["no_exit"]) / total * 100,
                 1,
@@ -784,11 +793,18 @@ class ReportGenerator:
         total = dataset.total_records
         rate = dataset.attendance_rate
 
+        summary_headers = ["Total Registros", "Asistidos", "Tardanzas", "Sin Salida", "Ausencias", "Tasa Asistencia"]
+        summary_values = [str(total), str(attended), str(late), str(no_exit), str(absent), f"{rate:.1f}%"]
+        summary_widths = [80, 70, 70, 70, 70, 80]
+        if dataset.pending:
+            summary_headers.insert(5, "Pendientes")
+            summary_values.insert(5, str(dataset.pending))
+            summary_widths.insert(5, 70)
         summary_data = [
-            [_cell(h, cs["header"]) for h in ["Total Registros", "Asistidos", "Tardanzas", "Sin Salida", "Ausencias", "Tasa Asistencia"]],
-            [_cell(v, cs["cell_center"]) for v in [str(total), str(attended), str(late), str(no_exit), str(absent), f"{rate:.1f}%"]],
+            [_cell(h, cs["header"]) for h in summary_headers],
+            [_cell(v, cs["cell_center"]) for v in summary_values],
         ]
-        summary_table = Table(summary_data, colWidths=[80, 70, 70, 70, 70, 80])
+        summary_table = Table(summary_data, colWidths=summary_widths)
         summary_table.setStyle(TableStyle([
             ("BACKGROUND", (0, 0), (-1, 0), NAVY),
             ("BACKGROUND", (0, 1), (-1, 1), LIGHT_BLUE),
@@ -861,7 +877,7 @@ class ReportGenerator:
 
         practice_header = [_cell(h, cs["header"]) for h in ["Fecha", "Docente", "Materia", "Grupo", "Estado", "Entrada", "Salida", "Hrs"]]
         practice_data: list = [practice_header]
-        practice_status_labels = {"attended": "Asistido", "present": "Asistido", "justified": "Justificado", "late": "Tardanza", "absent": "Ausente"}
+        practice_status_labels = {"attended": "Asistido", "present": "Asistido", "justified": "Justificado", "late": "Tardanza", "absent": "Ausente", "pending": "Pendiente"}
         for r in practice_records:
             source = practice_attendance_source_details(r)
             teacher = teachers.get(r.teacher_ci)
@@ -1324,7 +1340,10 @@ class ReportGenerator:
                 })
                 return
 
+            pending = 0
             if practice:
+                pending = sum(1 for record in records if record.status.lower() == "pending")
+                records = [record for record in records if record.status.lower() != "pending"]
                 absences = sum(1 for record in records if record.status.lower() == "absent")
                 attended_hours = sum(
                     record.academic_hours for record in records
@@ -1336,6 +1355,20 @@ class ReportGenerator:
                     record.academic_hours for record in records
                     if record.status in ("ATTENDED", "LATE")
                 )
+            if pending:
+                discrepancies.append({
+                    "teacher_ci": teacher_ci,
+                    "teacher_name": teacher_name,
+                    "source": source_label,
+                    "type": "Asistencia pendiente",
+                    "description": f"{pending} clases de prácticas todavía sin registrar su asistencia",
+                    "expected_hours": expected_hours,
+                    "actual_hours": attended_hours,
+                    "source_keys": source_keys,
+                    "severity": "medium",
+                })
+            if not records:
+                return  # nothing recorded yet: absence and hours checks have no data to judge
             absence_rate = absences / len(records)
             if absence_rate > 0.3:
                 discrepancies.append({

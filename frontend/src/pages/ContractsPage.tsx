@@ -22,9 +22,11 @@ import { Input } from '@/components/ui/input'
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Sheet, SheetDescription, SheetHeader, SheetPanel, SheetPopup, SheetTitle } from '@/components/ui/sheet'
 import { Skeleton } from '@/components/ui/skeleton'
+import { Spinner } from '@/components/ui/spinner'
 import { ContractHistoryToolbar } from '@/components/contracts/ContractHistoryToolbar'
 import { ContractLinesTable } from '@/components/contracts/ContractLinesTable'
 import { IndividualContractCard } from '@/components/contracts/IndividualContractCard'
+import { ConfirmActionDialog } from '@/components/shared/ConfirmActionDialog'
 import { CountUp } from '@/components/shared/CountUp'
 import { EmptyState } from '@/components/shared/EmptyState'
 import { PageHeader } from '@/components/shared/PageHeader'
@@ -43,10 +45,14 @@ import {
   kindCounts,
   type KindFilter,
 } from '@/lib/contractHistoryView'
+import { describeApiError } from '@/lib/apiError'
+import { batchAllScopeText, batchResultFigures, buildBatchPreviewSummary, canConfirmBatch, type BatchPreview } from '@/lib/contractBatch'
+import { runDownload } from '@/lib/runDownload'
 import { cn } from '@/lib/utils'
 import { useTeachers } from '@/api/hooks/useTeachers'
 import { useAppSettings } from '@/api/hooks/useAppSettings'
 import {
+  useBatchContractPreview,
   useGenerateBatchContracts,
   useContractHistory,
   downloadContractFile,
@@ -55,6 +61,7 @@ import {
   type ContractDocument,
   type ContractFileInfo,
   type BatchContractRequest,
+  type BatchContractResponse,
 } from '@/api/hooks/useContracts'
 
 // ─── Constants ────────────────────────────────────────────────────────────────
@@ -71,8 +78,7 @@ function formatBytes(bytes: number): string {
 }
 
 function getContractErrorMessage(error: unknown): string {
-  const axiosError = error as { response?: { data?: { detail?: string } } }
-  return axiosError.response?.data?.detail ?? 'No se pudo emitir el contrato desde la carga académica efectiva.'
+  return describeApiError(error, 'No se pudo emitir el contrato desde la carga académica efectiva.')
 }
 
 const hoursFormatter = new Intl.NumberFormat('es-BO', { maximumFractionDigits: 1 })
@@ -102,17 +108,25 @@ export function ContractsPage() {
   // Results
   const [generatedContracts, setGeneratedContracts] = useState<ContractFileInfo[]>([])
   const [generationErrors, setGenerationErrors] = useState<string[]>([])
+  const [batchResult, setBatchResult] = useState<Pick<BatchContractResponse, 'issued_new' | 'recovered' | 'skipped'> | null>(null)
+  // What the batch would do, asked to the server before anything is issued.
+  const [batchPreview, setBatchPreview] = useState<BatchPreview | null>(null)
+  const [nothingToDo, setNothingToDo] = useState<BatchPreview | null>(null)
   const [downloadingZip, setDownloadingZip] = useState(false)
   const [downloadingFile, setDownloadingFile] = useState<string | null>(null)
 
-  const { data: teachersData } = useTeachers({ page: 1, perPage: 500 })
+  // Teachers de baja keep their contracts but are not offered for new ones: the picker reads the active teachers,
+  // while the history keeps the data (type badge) of every teacher, de baja included.
+  const { data: teachersData } = useTeachers({ page: 1, perPage: 500, status: 'active' })
+  const { data: allTeachersData } = useTeachers({ page: 1, perPage: 500 })
   const { data: settings } = useAppSettings()
   // Exclude placeholder TEMP teachers — they have no real CI and should not get contracts
   const teachers = (teachersData?.items ?? []).filter((t) => !t.ci.startsWith('TEMP-'))
   const generateBatch = useGenerateBatchContracts()
+  const previewBatch = useBatchContractPreview()
   const contractHistory = useContractHistory()
 
-  const teacherTypes = new Map((teachersData?.items ?? []).map((t) => [t.ci, t.external_permanent]))
+  const teacherTypes = new Map((allTeachersData?.items ?? []).map((t) => [t.ci, t.external_permanent]))
   const history = contractHistory.data ?? []
   const kpis = historyKpis(history)
   const periods = historyPeriods(history)
@@ -150,17 +164,32 @@ export function ContractsPage() {
     isConfigValid &&
     (selectMode === 'all' || selectedCis.size > 0)
 
+  const batchPayload = (): BatchContractRequest => ({
+    department,
+    teacher_cis: selectMode === 'select' ? [...selectedCis] : null,
+  })
+
+  // «Emitir» first asks the server what the batch would do; the administrator confirms that, not a guess.
+  const handlePreview = () => {
+    setNothingToDo(null)
+    previewBatch.mutate(batchPayload(), {
+      onSuccess: (preview) => {
+        if (canConfirmBatch(preview)) setBatchPreview(preview)
+        else setNothingToDo(preview)
+      },
+    })
+  }
+
   const handleGenerate = () => {
+    setBatchPreview(null)
     setGeneratedContracts([])
     setGenerationErrors([])
-    const payload: BatchContractRequest = {
-      department,
-      teacher_cis: selectMode === 'select' ? [...selectedCis] : null,
-    }
-    generateBatch.mutate(payload, {
+    setBatchResult(null)
+    generateBatch.mutate(batchPayload(), {
       onSuccess: (data) => {
         setGeneratedContracts(data.contracts)
         setGenerationErrors(data.errors ?? [])
+        setBatchResult({ issued_new: data.issued_new, recovered: data.recovered, skipped: data.skipped })
       },
     })
   }
@@ -169,7 +198,7 @@ export function ContractsPage() {
     if (generatedContracts.length === 0) return
     setDownloadingZip(true)
     try {
-      await downloadContractsZip(generatedContracts.map((c) => c.filename))
+      await runDownload(() => downloadContractsZip(generatedContracts.map((c) => c.filename)))
     } finally {
       setDownloadingZip(false)
     }
@@ -178,7 +207,7 @@ export function ContractsPage() {
   const handleDownloadOne = async (contract: ContractFileInfo) => {
     setDownloadingFile(contract.public_id ?? contract.filename)
     try {
-      await downloadContractFile(contract)
+      await runDownload(() => downloadContractFile(contract))
     } finally {
       setDownloadingFile(null)
     }
@@ -187,7 +216,7 @@ export function ContractsPage() {
   const handleHistoryDownload = async (document: ContractDocument) => {
     setDownloadingFile(document.public_id)
     try {
-      await downloadContractDocument(document)
+      await runDownload(() => downloadContractDocument(document))
     } finally {
       setDownloadingFile(null)
     }
@@ -196,6 +225,7 @@ export function ContractsPage() {
   const dismissResults = () => {
     setGeneratedContracts([])
     setGenerationErrors([])
+    setBatchResult(null)
     generateBatch.reset()
   }
 
@@ -204,6 +234,28 @@ export function ContractsPage() {
   const renderEmissionResults = (onDismiss?: () => void) => (
     <>
       {/* Error state */}
+      {previewBatch.isError && (
+        <Alert variant="error" role="alert">
+          <AlertCircle aria-hidden="true" />
+          <AlertDescription>{getContractErrorMessage(previewBatch.error)}</AlertDescription>
+        </Alert>
+      )}
+
+      {nothingToDo && (
+        <Alert variant="warning" role="status">
+          <AlertCircle aria-hidden="true" />
+          <AlertTitle>No hay contratos para emitir ni recuperar</AlertTitle>
+          <AlertDescription>
+            <p>Los {nothingToDo.total_teachers} docentes considerados quedaron omitidos.</p>
+            <ul className="mt-1 list-disc space-y-1 pl-5 text-xs">
+              {nothingToDo.skipped_items.map((item) => (
+                <li key={item.teacher_ci}>{item.teacher_name}: {item.reason}</li>
+              ))}
+            </ul>
+          </AlertDescription>
+        </Alert>
+      )}
+
       {generateBatch.isError && (
         <Alert variant="error" role="alert">
           <AlertCircle aria-hidden="true" />
@@ -236,6 +288,13 @@ export function ContractsPage() {
                   <CardTitle className="text-base text-success-foreground">
                     {generatedContracts.length} contrato{generatedContracts.length !== 1 ? 's' : ''} emitido{generatedContracts.length !== 1 ? 's' : ''} o recuperado{generatedContracts.length !== 1 ? 's' : ''}
                   </CardTitle>
+                  {batchResult && (
+                    <div className="mt-1 flex flex-wrap gap-2">
+                      {batchResultFigures(batchResult).map((figure) => (
+                        <StatusBadge key={figure.label} tone={figure.tone} className="tabular-nums">{figure.label}</StatusBadge>
+                      ))}
+                    </div>
+                  )}
                   <CardDescription>Listos para descargar</CardDescription>
                 </div>
               </div>
@@ -448,18 +507,24 @@ export function ContractsPage() {
                 )}
 
                 {selectMode === 'all' && (
-                  <p className="text-sm text-muted-foreground">
-                    Se generarán contratos para <span className="font-medium text-foreground">{teachers.length}</span> docentes con designaciones.
-                  </p>
+                  <p className="text-sm text-muted-foreground" data-testid="batch-all-scope">{batchAllScopeText()}</p>
                 )}
               </CardPanel>
             </Card>
 
             {/* Generate button */}
             <div className="flex flex-wrap items-center gap-4">
-              <Button onClick={handleGenerate} disabled={!canGenerate} loading={generateBatch.isPending}>
+              <Button onClick={handlePreview} disabled={!canGenerate || generateBatch.isPending || previewBatch.isPending}>
                 {generateBatch.isPending ? (
-                  'Emitiendo contratos...'
+                  <>
+                    <Spinner aria-hidden="true" />
+                    Emitiendo contratos…
+                  </>
+                ) : previewBatch.isPending ? (
+                  <>
+                    <Spinner aria-hidden="true" />
+                    Calculando qué se emitirá…
+                  </>
                 ) : (
                   <>
                     <FileSignature aria-hidden="true" />
@@ -480,6 +545,13 @@ export function ContractsPage() {
           </SheetPanel>
         </SheetPopup>
       </Sheet>
+
+      <ConfirmActionDialog
+        summary={batchPreview ? buildBatchPreviewSummary(batchPreview) : null}
+        pending={generateBatch.isPending}
+        onConfirm={handleGenerate}
+        onCancel={() => setBatchPreview(null)}
+      />
 
       {/* Outcome of the last batch, kept on the page once the panel is closed */}
       {!sheetOpen && <div className="space-y-4">{renderEmissionResults(dismissResults)}</div>}

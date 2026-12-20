@@ -9,6 +9,7 @@ import {
   blockLabel,
   blockProblems,
   classesLabel,
+  closeBlockReason,
   closeBody,
   closeNeedsDecision,
   closeReady,
@@ -27,6 +28,7 @@ import {
 } from '../src/lib/intensiveCourses.ts'
 import {
   completeBlockReason,
+  observationBlockReason,
   observationReady,
   reopenBlockReason,
   ticketPagination,
@@ -362,4 +364,60 @@ test('the staff UI keeps off the files owned by other tasks', () => {
   for (const path of ['src/components/intensive/TicketSheet.tsx', 'src/components/intensive/TicketsPanel.tsx', 'src/lib/intensiveTickets.ts']) {
     assert.doesNotMatch(read(path), /student-portal|StudentIntensive/)
   }
+})
+
+// ux-wave1-safety S9 (EST M-10, M-13): disabled actions say why next to the button; the close options look like options.
+test('S9 M-13 closing below the minimum asks for a choice with a visible reason; at the minimum nothing is asked', () => {
+  const below = { below_minimum: true }
+  const ok = { below_minimum: false }
+  assert.equal(closeBlockReason(below, ''), 'Elige una opción para continuar')
+  assert.equal(closeBlockReason(below, 'confirm'), null)
+  assert.equal(closeBlockReason(below, 'cancel'), null)
+  assert.equal(closeBlockReason(ok, ''), null)
+  // the reason and the disabled rule always agree
+  for (const course of [below, ok]) for (const decision of ['', 'confirm', 'cancel']) {
+    assert.equal(closeBlockReason(course, decision) === null, closeReady(course, decision))
+  }
+})
+
+test('S9 M-13 the decision cards draw a radio indicator and the footer says why the button is off', () => {
+  const close = read('src/components/intensive/CloseCourseDialog.tsx')
+  assert.match(close, /data-testid="close-radio-indicator"/)
+  assert.match(close, /closeBlockReason\(course, decision\)/)
+  assert.match(close, /<DisabledReason id="close-block-reason"/)
+  assert.match(close, /aria-describedby=\{blockReason \? 'close-block-reason' : undefined\}/)
+  // previous behaviour: radiogroup semantics and both consequences stay
+  assert.match(close, /role="radiogroup"/)
+  assert.match(close, /aria-checked=\{selected\}/)
+})
+
+test('S9 M-10 observing a ticket tells what is missing before «Enviar observación» turns on', () => {
+  assert.equal(observationBlockReason('', ''), 'Elige el motivo para enviar la observación.')
+  assert.equal(observationBlockReason('', 'Falta el comprobante'), 'Elige el motivo para enviar la observación.')
+  assert.equal(observationBlockReason('pago_pendiente', ''), 'Escribe el mensaje para el estudiante (al menos 5 caracteres).')
+  assert.equal(observationBlockReason('pago_pendiente', '  ab '), 'Escribe el mensaje para el estudiante (al menos 5 caracteres).')
+  assert.equal(observationBlockReason('pago_pendiente', 'Falta el comprobante'), null)
+  for (const reason of ['', 'pago_pendiente']) for (const message of ['', 'abcd', 'abcde']) {
+    assert.equal(observationBlockReason(reason, message) === null, observationReady(reason, message))
+  }
+  const sheet = read('src/components/intensive/TicketSheet.tsx')
+  assert.match(sheet, /observationBlockReason\(reason, message\)/)
+  assert.match(sheet, /<DisabledReason id="observe-block-reason"/)
+  assert.match(sheet, /disabled=\{handle\.isPending \|\| !observationReady\(reason, message\)\}/)
+})
+
+test('S9 M-10 «Abrir curso» shows its blocking problem next to the button, not in the scrolling panel', () => {
+  const dialog = read('src/components/intensive/CourseDialog.tsx')
+  assert.match(dialog, /<DisabledReason id="course-block-reason">\{problem\}<\/DisabledReason>/)
+  assert.match(dialog, /aria-describedby=\{problem \? 'course-block-reason' : undefined\}/)
+  assert.doesNotMatch(dialog, /\{problem && <p className="text-sm text-muted-foreground">/)
+  // the disabled rule is unchanged
+  assert.match(dialog, /disabled=\{problem !== null\}/)
+})
+
+test('S9 M-10 the shared DisabledReason is a status line with an icon', () => {
+  const part = read('src/components/shared/DisabledReason.tsx')
+  assert.match(part, /export function DisabledReason\b/)
+  assert.match(part, /role="status"/)
+  assert.match(part, /aria-hidden/)
 })

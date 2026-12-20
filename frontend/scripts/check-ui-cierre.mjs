@@ -98,7 +98,7 @@ test('data-changing actions confirm through ConfirmAlertDialog', () => {
 
 test('behavior contracts the other checks and e2e rely on are kept', () => {
   const dashboard = read('pages/DashboardPage.tsx')
-  assert.match(dashboard, /title="Total a pagar \(teoría \+ asistencial\)"/)
+  assert.match(dashboard, /title="Total neto a pagar \(teoría \+ asistencial, después de retención\)"/)
   assert.match(dashboard, /formatPaymentBreakdown/)
 
   const upload = read('pages/UploadPage.tsx')

@@ -26,6 +26,8 @@ import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from '@/c
 import { Tabs, TabsList, TabsTab } from '@/components/ui/tabs'
 import { type DiscountMode, type PlanillaConfirmAction, buildConfirmSummary, getGenerationGuard, optionalDate, resolveDiscountMode } from '@/lib/planillaGenerationGuard'
 import { getHistoricalPaymentState, getVisiblePlanillaDetail } from '@/lib/planillaHistory'
+import { adjustmentsWithoutReason, summarizeAdjustments, type AdjustmentRow } from '@/lib/planillaAdjustments'
+import { exclusionProblem } from '@/lib/exclusionProblem'
 
 import { PracticaPlanillaContent } from './PracticaPlanillaContent'
 
@@ -56,7 +58,8 @@ export function PlanillaPage() {
   const [pendingConfirm, setPendingConfirm] = useState<PlanillaConfirmAction | null>(null)
 
   const overrides = usePaymentOverrides()
-  const { paymentOverrides } = overrides
+  const { paymentOverrides, paymentOverrideReasons } = overrides
+  const [exclusionError, setExclusionError] = useState<string | null>(null)
   const exclusions = useExclusionRows()
   const { excludedDays, setExcludedDays, exclusionsEdited, setExclusionsEdited } = exclusions
   const restoringHistoryRef = useRef(false)
@@ -158,27 +161,31 @@ export function PlanillaPage() {
     .sort((a, b) => b.total_payment - a.total_payment) ?? []
   const allVisibleTeachersSelected = visibleTeacherTotals.length > 0 && visibleTeacherTotals.every(t => billing.selectedTeachers.has(t.teacher_ci))
 
+  // Each manual adjustment against the amount the planilla calculated for that teacher.
+  const adjustmentRows: AdjustmentRow[] = Object.entries(paymentOverrides).map(([id, amount]) => {
+    const teacher = detail?.teacher_totals.find((item) => item.teacher_ci === id)
+    return {
+      id,
+      name: teacher?.teacher_name ?? id,
+      original: teacher ? (teacher.final_payment ?? teacher.total_payment) : amount,
+      amount,
+      reason: paymentOverrideReasons[id] ?? '',
+    }
+  })
+
   const generationGuard = getGenerationGuard({
     startDate,
     endDate,
     mode: effectiveDiscountMode,
     statusLoading: planillaStatusLoading,
     previewPending,
+    adjustmentsWithoutReason: adjustmentsWithoutReason(paymentOverrides, paymentOverrideReasons).length,
   })
 
   const validateExclusions = () => {
-    for (let i = 0; i < excludedDays.length; i++) {
-      const row = excludedDays[i]
-      if (row.scope === 'semester' && (!row.selectedSemesters || row.selectedSemesters.length === 0)) {
-        alert(`Exclusión #${i + 1}: seleccioná al menos un semestre o cambiá el alcance.`)
-        return false
-      }
-      if (row.scope === 'subject' && (!row.subjectSelections || row.subjectSelections.length === 0)) {
-        alert(`Exclusión #${i + 1}: seleccioná al menos una materia/grupo o cambiá el alcance.`)
-        return false
-      }
-    }
-    return true
+    const problem = exclusionProblem(excludedDays)
+    setExclusionError(problem)
+    return problem === null
   }
 
   const runGenerate = () => {
@@ -192,6 +199,7 @@ export function PlanillaPage() {
         month,
         year,
         payment_overrides: paymentOverrides,
+        payment_override_reasons: paymentOverrideReasons,
         start_date: startDate,
         end_date: endDate,
         discount_mode: effectiveDiscountMode,
@@ -225,6 +233,7 @@ export function PlanillaPage() {
       totalPayment: live ? live.total_payment : stored ? storedState?.amount : detail?.total_payment,
       totalsAreEstimate: pendingConfirm === 'generate',
       hasStoredPlanilla: Boolean(planillaStatus),
+      adjustments: pendingConfirm === 'generate' ? summarizeAdjustments(adjustmentRows) : undefined,
     })
     // Generating over an approved planilla replaces it and sends it back to approval: confirm in the destructive tone.
     if (pendingConfirm === 'generate' && planillaStatus?.status === 'approved') {
@@ -322,7 +331,8 @@ export function PlanillaPage() {
         effectiveDiscountMode={effectiveDiscountMode}
         generationGuard={generationGuard}
         generatePlanilla={generatePlanilla}
-        paymentOverrides={paymentOverrides}
+        adjustments={adjustmentRows}
+        exclusionError={exclusionError}
         requestConfirm={requestConfirm}
       >
         <CutoffPeriodSection
@@ -362,6 +372,7 @@ export function PlanillaPage() {
       <ApprovalCard
         selectedHistoryState={selectedHistoryState}
         planillaStatus={planillaStatus}
+        published={isBillingPublished}
         canUseSelectedSnapshot={canUseSelectedSnapshot}
         detailError={detailError}
         approvePlanilla={approvePlanilla}

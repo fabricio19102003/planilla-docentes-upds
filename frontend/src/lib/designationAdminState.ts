@@ -4,6 +4,7 @@ import type {
   ScheduleSlot,
 } from '@/api/types'
 import type { DesignationRoomItem } from './designationRoomImport.ts'
+import type { FieldIssue } from './formValidation.ts'
 
 export const SEMESTER_OPTIONS = [
   'PRIMERO', 'SEGUNDO', 'TERCERO', 'CUARTO', 'QUINTO', 'SEXTO', 'SEPTIMO', 'OCTAVO', 'NOVENO', 'DECIMO',
@@ -140,29 +141,36 @@ export function itemToForm(item: DesignationRoomItem): DesignationForm {
   }
 }
 
-/** Every problem the admin has to fix before saving, in the order the form shows the fields. */
-export function formErrors(form: DesignationForm) {
-  const errors: string[] = []
-  if (!form.teacherCi) errors.push('Elegí un docente.')
-  if (!form.subject.trim()) errors.push('Escribí la materia.')
-  if (!form.semester.trim()) errors.push('Elegí el semestre.')
-  if (!form.groupCode.trim()) errors.push('Escribí el grupo.')
-  if (!form.slots.length) errors.push('Agregá al menos un bloque de horario.')
+/** Every problem the admin has to fix before saving, in the order the form shows the fields, with the control it belongs to. */
+export function formFieldIssues(form: DesignationForm): FieldIssue[] {
+  const issues: FieldIssue[] = []
+  const required = (id: string, message: string) => issues.push({ id, message, kind: 'required' })
+  const invalid = (id: string, message: string) => issues.push({ id, message, kind: 'invalid' })
+  if (!form.teacherCi) required('designation-teacher', 'Elegí un docente.')
+  if (!form.subject.trim()) required('designation-subject', 'Escribí la materia.')
+  if (!form.semester.trim()) required('designation-semester', 'Elegí el semestre.')
+  if (!form.groupCode.trim()) required('designation-group', 'Escribí el grupo.')
+  if (!form.slots.length) required('designation-add-slot', 'Agregá al menos un bloque de horario.')
   form.slots.forEach((slot, index) => {
     const label = `Bloque ${index + 1}`
-    if (!slot.dia) errors.push(`${label}: elegí el día.`)
+    if (!slot.dia) required(`slot-${index}-day`, `${label}: elegí el día.`)
     const start = minutes(slot.hora_inicio)
     const end = minutes(slot.hora_fin)
-    if (start === null || end === null) errors.push(`${label}: completá la hora de inicio y de fin.`)
-    else if (end <= start) errors.push(`${label}: la hora de fin tiene que ser posterior a la de inicio.`)
-    else if (academicHours(slot.hora_inicio, slot.hora_fin) === 0) errors.push(`${label}: el bloque es demasiado corto.`)
+    if (start === null || end === null) required(`slot-${index}-${start === null ? 'start' : 'end'}`, `${label}: completá la hora de inicio y de fin.`)
+    else if (end <= start) invalid(`slot-${index}-end`, `${label}: la hora de fin tiene que ser posterior a la de inicio.`)
+    else if (academicHours(slot.hora_inicio, slot.hora_fin) === 0) invalid(`slot-${index}-end`, `${label}: el bloque es demasiado corto.`)
   })
-  if (form.monthlyHours.trim() === '' || !(Number(form.monthlyHours) >= 0)) errors.push('Indicá las horas mensuales.')
-  if (form.semesterHours.trim() !== '' && !(Number(form.semesterHours) >= 0)) errors.push('Las horas del semestre no son válidas.')
+  if (form.monthlyHours.trim() === '' || !(Number(form.monthlyHours) >= 0)) required('designation-monthly', 'Indicá las horas mensuales.')
+  if (form.semesterHours.trim() !== '' && !(Number(form.semesterHours) >= 0)) invalid('designation-semester-hours', 'Las horas del semestre no son válidas.')
   if (form.contractStartDate && form.contractEndDate && form.contractEndDate < form.contractStartDate) {
-    errors.push('La fecha de fin no puede ser anterior a la fecha de inicio.')
+    invalid('designation-end', 'La fecha de fin no puede ser anterior a la fecha de inicio.')
   }
-  return errors
+  return issues
+}
+
+/** The messages of `formFieldIssues`, for callers that only list them. */
+export function formErrors(form: DesignationForm) {
+  return formFieldIssues(form).map((issue) => issue.message)
 }
 
 export function formToPayload(form: DesignationForm): DesignationSavePayload {
