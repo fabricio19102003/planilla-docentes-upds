@@ -105,7 +105,7 @@ test('surfaces overlap failures and preserves availability contract fields', () 
   }
   assert.match(page, /setError\(errorMessage\(caught\)\)/)
   assert.match(page, /availability-error/)
-  assert.match(page, /Buscar docente/)
+  assert.match(page, /<TeacherCombobox/) // one searchable, paginated teacher control (its search box is labelled «Buscar docente»)
   assert.match(page, /teacherPage/)
 })
 
@@ -124,7 +124,7 @@ test('category: the subject catalog edits it and the payload keeps a clear choic
   assert.match(page, /name: 'category', label: 'Categoría', type: 'select'/)
   assert.match(page, /category: categoryFromForm\(form\.category\)/)
   assert.match(page, /category: categoryToForm\(item\.category\)/)
-  assert.match(page, /headers: \['Código', 'Nombre', 'Categoría', 'HT', 'HP'\]/)
+  assert.match(page, /headers: \['Código', 'Nombre', 'Categoría', 'Horas teóricas', 'Horas prácticas'\]/)
   assert.match(page, /<CategoryBadge key="category" category=\{item\.category\} \/>/)
   assert.match(types, /category: SubjectCategory \| null/)
 })

@@ -10,6 +10,16 @@ import {
 import { nextBookableDate } from '../src/lib/classroomReservationDay.ts'
 import { academicHoursLabel, roomLabel, semesterLabel } from '../src/lib/portalSchedule.ts'
 import {
+  availabilityPayloads,
+  categoryFilterOptions,
+  classroomTypeLabel,
+  comparePeriods,
+  filterSubjectsByCategory,
+  groupOfferingsByPeriod,
+  toggleWeekday,
+  unclassifiedCount,
+} from '../src/lib/academicManagementState.ts'
+import {
   availabilityLabel,
   blockDurationPresets,
   defaultBlockMinutes,
@@ -252,4 +262,60 @@ test('the room is its readable name, else its code, else nothing', () => {
   assert.equal(roomLabel('COB-ANTIGUO-P1-A1', null), 'COB-ANTIGUO-P1-A1')
   assert.equal(roomLabel(null, null), null)
   assert.equal(roomLabel(undefined, '  '), null)
+})
+
+// ── M2: catalogs as tables ───────────────────────────────────────────────────
+
+test('periods are ordered newest first, the second term before the first of the same year', () => {
+  assert.deepEqual(['I/2026', 'II/2025', 'II/2026', 'I/2025'].sort(comparePeriods), ['II/2026', 'I/2026', 'II/2025', 'I/2025'])
+  assert.deepEqual(['X', 'II/2026'].sort(comparePeriods), ['II/2026', 'X'])
+})
+
+test('offerings are separated by period and listed by semester then subject code', () => {
+  const offering = (id, academic_period, semester, code) => ({ id, academic_period, semester, subject: { code } })
+  const sections = groupOfferingsByPeriod([
+    offering(1, 'I/2026', 1, 'B'), offering(2, 'II/2026', 3, 'A'), offering(3, 'II/2026', 1, 'C'), offering(4, 'II/2026', 1, 'A'),
+  ])
+  assert.deepEqual(sections.map((section) => [section.key, section.title, section.items.map((item) => item.id)]), [
+    ['II/2026', 'Período II/2026', [4, 3, 2]], ['I/2026', 'Período I/2026', [1]],
+  ])
+  assert.deepEqual(groupOfferingsByPeriod([]), [])
+})
+
+test('classroom types have a Spanish label and unknown ones are shown as they are', () => {
+  assert.equal(classroomTypeLabel('classroom'), 'Aula')
+  assert.equal(classroomTypeLabel('laboratory'), 'Laboratorio')
+  assert.equal(classroomTypeLabel('virtual'), 'Virtual')
+  assert.equal(classroomTypeLabel('other'), 'Otro')
+  assert.equal(classroomTypeLabel('x'), 'x')
+})
+
+// ── B1: subject category filter ──────────────────────────────────────────────
+
+test('subjects are filtered by category and the unclassified ones are counted', () => {
+  const subjects = [{ id: 1, category: 'troncal' }, { id: 2, category: null }, { id: 3, category: 'complementaria' }, { id: 4, category: null }]
+  assert.deepEqual(filterSubjectsByCategory(subjects, 'all').map((item) => item.id), [1, 2, 3, 4])
+  assert.deepEqual(filterSubjectsByCategory(subjects, 'troncal').map((item) => item.id), [1])
+  assert.deepEqual(filterSubjectsByCategory(subjects, 'complementaria').map((item) => item.id), [3])
+  assert.deepEqual(filterSubjectsByCategory(subjects, 'unclassified').map((item) => item.id), [2, 4])
+  assert.equal(unclassifiedCount(subjects), 2)
+  assert.equal(unclassifiedCount([]), 0)
+  assert.deepEqual(categoryFilterOptions.map((item) => item.label), ['Todas', 'Troncal', 'Complementaria', 'Sin clasificar'])
+})
+
+// ── M9: availability for several days at once ────────────────────────────────
+
+test('weekdays toggle when creating and replace each other when editing a single block', () => {
+  assert.deepEqual(toggleWeekday(['monday'], 'wednesday', true), ['monday', 'wednesday'])
+  assert.deepEqual(toggleWeekday(['monday', 'wednesday'], 'monday', true), ['wednesday'])
+  assert.deepEqual(toggleWeekday(['monday'], 'wednesday', false), ['wednesday'])
+  assert.deepEqual(toggleWeekday(['monday', 'wednesday'], 'friday', true), ['monday', 'wednesday', 'friday'])
+})
+
+test('one availability block is built per chosen day, in week order, with the same times', () => {
+  assert.deepEqual(availabilityPayloads('123', 'II/2026', ['wednesday', 'monday'], { start_time: '08:00', end_time: '10:00' }), [
+    { teacher_ci: '123', academic_period: 'II/2026', weekday: 'monday', start_time: '08:00', end_time: '10:00' },
+    { teacher_ci: '123', academic_period: 'II/2026', weekday: 'wednesday', start_time: '08:00', end_time: '10:00' },
+  ])
+  assert.deepEqual(availabilityPayloads('123', 'II/2026', [], { start_time: '08:00', end_time: '10:00' }), [])
 })

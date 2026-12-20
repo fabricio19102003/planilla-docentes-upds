@@ -197,3 +197,74 @@ export function groupGroupsBySemester<G extends { academic_period: string; semes
     }),
   }))
 }
+
+// ── Catalog tables ───────────────────────────────────────────────────────────
+
+const PERIOD = /^(I{1,2})\/(\d{4})$/
+
+/** Newest period first (II/2026 before I/2026 before II/2025); anything that is not a period goes last. */
+export function comparePeriods(a: string, b: string): number {
+  const rank = (period: string) => {
+    const match = PERIOD.exec(period.trim())
+    return match ? Number(match[2]) * 10 + match[1].length : -1
+  }
+  return rank(b) - rank(a) || a.localeCompare(b)
+}
+
+/** Offerings in one section per period, newest period first, each by semester and subject code. */
+export function groupOfferingsByPeriod<O extends { academic_period: string; semester: number; subject: { code: string } }>(
+  offerings: O[],
+): Array<{ key: string; title: string; items: O[] }> {
+  const periods = [...new Set(offerings.map((item) => item.academic_period))].sort(comparePeriods)
+  return periods.map((period) => ({
+    key: period,
+    title: `Período ${period}`,
+    items: offerings.filter((item) => item.academic_period === period)
+      .sort((a, b) => a.semester - b.semester || a.subject.code.localeCompare(b.subject.code)),
+  }))
+}
+
+const CLASSROOM_TYPES: Record<string, string> = { classroom: 'Aula', laboratory: 'Laboratorio', virtual: 'Virtual', other: 'Otro' }
+
+export function classroomTypeLabel(type: string): string {
+  return CLASSROOM_TYPES[type] ?? type
+}
+
+export type CategoryFilter = 'all' | 'troncal' | 'complementaria' | 'unclassified'
+
+export const categoryFilterOptions: Array<{ value: CategoryFilter; label: string }> = [
+  { value: 'all', label: 'Todas' },
+  { value: 'troncal', label: 'Troncal' },
+  { value: 'complementaria', label: 'Complementaria' },
+  { value: 'unclassified', label: 'Sin clasificar' },
+]
+
+export function filterSubjectsByCategory<S extends { category: string | null }>(subjects: S[], filter: CategoryFilter): S[] {
+  if (filter === 'all') return subjects
+  return subjects.filter((subject) => (filter === 'unclassified' ? subject.category === null : subject.category === filter))
+}
+
+export function unclassifiedCount(subjects: Array<{ category: string | null }>): number {
+  return subjects.filter((subject) => subject.category === null).length
+}
+
+// ── Availability for several days ────────────────────────────────────────────
+
+const WEEK_ORDER = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday']
+
+/** A new block may cover several days; editing one block moves it to a single day. */
+export function toggleWeekday(days: string[], day: string, multiple: boolean): string[] {
+  if (!multiple) return [day]
+  return days.includes(day) ? days.filter((item) => item !== day) : [...days, day]
+}
+
+/** One availability payload per chosen day, in week order. */
+export function availabilityPayloads(
+  teacherCi: string,
+  academicPeriod: string,
+  days: string[],
+  times: { start_time: string; end_time: string },
+) {
+  return [...days].sort((a, b) => WEEK_ORDER.indexOf(a) - WEEK_ORDER.indexOf(b))
+    .map((weekday) => availabilityPayload(teacherCi, academicPeriod, { weekday, ...times }))
+}
