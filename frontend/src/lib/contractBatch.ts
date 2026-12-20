@@ -13,6 +13,11 @@ export interface BatchPreview {
 
 const plural = (count: number, one: string, many: string) => (count === 1 ? one : many)
 
+/** Shown under «Todos los docentes». No count: only the server preview knows how many it will consider. */
+export function batchAllScopeText(): string {
+  return 'Se consideran todos los docentes, también los dados de baja (a ellos solo se les recuperan contratos ya emitidos). Antes de emitir verás cuántos reciben un contrato nuevo, cuántos se recuperan y cuántos se omiten por no tener carga o estar de baja.'
+}
+
 export function canConfirmBatch(preview: BatchPreview): boolean {
   return preview.to_issue + preview.to_recover > 0
 }

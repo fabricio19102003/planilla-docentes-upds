@@ -727,7 +727,7 @@ def bulk_delete_teachers(
     current_user: User = Depends(require_admin),
     db: Session = Depends(get_db),
 ):
-    """Delete teachers for good. Only those without designations, contracts, attendance or payments are removed."""
+    """Delete teachers for good. Only those no stored history refers to are removed; the rest come back as blocked."""
     if not payload.teacher_cis:
         raise HTTPException(400, detail="No se seleccionaron docentes")
 
@@ -735,11 +735,12 @@ def bulk_delete_teachers(
     blocked: list[dict] = []
     errors = []
 
+    stored_history = teacher_lifecycle_service.StoredHistory(db)
     for ci in dict.fromkeys(payload.teacher_cis):
         teacher = db.query(Teacher).filter(Teacher.ci == ci).first()
         if teacher:
             name = teacher.full_name
-            reasons = teacher_lifecycle_service.deletion_blockers(db, ci)
+            reasons = teacher_lifecycle_service.deletion_blockers(db, ci, stored_history)
             if reasons:
                 blocked.append({**_identity(teacher), "reasons": reasons})
                 continue
@@ -790,7 +791,7 @@ def delete_teacher(
     current_user: User = Depends(require_admin),
     db: Session = Depends(get_db),
 ):
-    """Delete a teacher for good; refused while the teacher has designations, contracts, attendance or payments."""
+    """Delete a teacher for good; refused while any stored history (see teacher_lifecycle_service) refers to them."""
     try:
         teacher = db.query(Teacher).filter(Teacher.ci == ci).first()
         if teacher is None:

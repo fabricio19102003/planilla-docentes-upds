@@ -335,7 +335,7 @@ test('the e-mail result is a success only when everything selected was sent', ()
 })
 
 // ── S4 (H7): the contract batch is confirmed with new / recovered / skipped and reports the same three ──
-import { batchResultFigures, buildBatchPreviewSummary, canConfirmBatch } from '../src/lib/contractBatch.ts'
+import { batchAllScopeText, batchResultFigures, buildBatchPreviewSummary, canConfirmBatch } from '../src/lib/contractBatch.ts'
 
 const preview = {
   academic_period: 'II/2026',
@@ -395,6 +395,19 @@ test('the batch result repeats the three figures, also when they are 0', () => {
     { label: '0 recuperados', tone: 'neutral' },
     { label: '0 omitidos', tone: 'neutral' },
   ])
+})
+
+test('the «todos los docentes» text states no count, because the server preview decides how many are considered', () => {
+  const text = batchAllScopeText()
+  assert.doesNotMatch(text, /\d/)
+  assert.match(text, /de baja/)
+  assert.match(text, /nuevo/)
+  assert.match(text, /recuper/)
+  assert.match(text, /omit/)
+  const page = readFileSync(resolve(import.meta.dirname, '../src/pages/ContractsPage.tsx'), 'utf8')
+  assert.match(page, /batchAllScopeText\(\)/)
+  assert.doesNotMatch(page, /\{teachers\.length\}/)
+  assert.doesNotMatch(page, /docentes activos/)
 })
 
 // ── S3: no native browser dialog and no silent download in the finance screens ──────────────────

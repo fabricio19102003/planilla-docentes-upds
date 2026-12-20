@@ -17,8 +17,9 @@ class TeacherChange(Base):
     ``ended_designations`` is ``[{"id", "contract_end_date"}]`` (the end date before the change, ISO or null);
     ``ended_assignments`` is ``[{"id", "effective_to"}]`` for published assignments that were cut. The created
     rows are plain id lists. Ids are not foreign keys: an undo deletes the created rows. The teacher CIs are
-    plain values too (not foreign keys to ``teachers``): the history is a record, so it must not block a teacher
-    CI change or deletion, which only repoint the live schedule tables.
+    plain values too (not foreign keys to ``teachers``): the history is a record, so it does not block a teacher CI
+    change, which only repoints the live schedule tables. A permanent deletion is refused while a change names the
+    teacher (teacher_lifecycle_service); a dado de baja keeps every record.
     """
 
     __tablename__ = "teacher_changes"
