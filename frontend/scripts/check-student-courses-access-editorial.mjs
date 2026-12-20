@@ -56,6 +56,31 @@ test('S1: a blocked enroll button always has a reason', () => {
   assert.equal(enrollBlockReason(course({ status: 'closed', is_enrollment_open: false }), '2027-01-15'), 'closed')
 })
 
+test('limit: the troncal/complementaria block comes last and never overrides an existing reason', () => {
+  const limited = { limit_blocked: true, limit_reason: 'Ya tienes inscrita la troncal X' }
+  assert.equal(enrollBlockReason(course(limited), '2027-01-15'), 'limit')
+  assert.equal(enrollBlockReason(course({ ...limited, is_full: true, free: 0 }), '2027-01-15'), 'full')
+  assert.equal(enrollBlockReason(course({ ...limited, is_enrollment_open: false }), '2027-01-05'), 'scheduled')
+  assert.equal(enrollBlockReason(course({ ...limited, is_enrollment_open: false }), '2027-01-25'), 'expired')
+  assert.equal(enrollBlockReason(course({ ...limited, status: 'closed', is_enrollment_open: false }), '2027-01-15'), 'closed')
+  assert.equal(enrollBlockReason(course({ ...limited, status: 'cancelled' }), '2027-01-15'), 'closed')
+  assert.equal(enrollBlockReason(course({ limit_blocked: false }), '2027-01-15'), null)
+  assert.equal(enrollBlockReason(course(), '2027-01-15'), null, 'an older API without the flag blocks nothing')
+})
+
+test('limit: a course the student already holds never shows as limit-blocked', () => {
+  const held = { limit_blocked: true, enrollment: { id: 70, status: 'pendiente' } }
+  assert.equal(enrollBlockReason(course(held), '2027-01-15'), null)
+})
+
+test('limit: the card disables the enroll button with the server reason (or a translated fallback)', () => {
+  const card = read('src/components/student/courses/CourseCard.tsx')
+  // The i18n source expansion turns t('cc.limit') into its Spanish text.
+  assert.match(card, /limit: \(course, t\) => course\.limit_reason \|\| ["']Este curso no se puede sumar a las materias que ya llevas/)
+  assert.match(card, /disabled=\{reason !== null\}/)
+  assert.match(card, /BLOCK_TEXT\[reason\]/)
+})
+
 test('S3: the password rules and labels are the ones the portal always had', () => {
   assert.deepEqual(passwordRules('', '').map((rule) => rule.label), [
     'Al menos 8 caracteres', 'Una mayúscula', 'Una minúscula', 'Un número', 'Las dos contraseñas coinciden',

@@ -27,6 +27,8 @@ const BLOCK_TEXT: Record<BlockReason, (course: StudentCourse, t: Translate, toda
   scheduled: (course, t, today) => enrollmentNote(course, today, t) ?? '',
   expired: (course, t) => t('cc.expired', { date: formatDateInBolivia(course.enrollment_ends_on) }),
   closed: (_course, t) => t('cc.closed'),
+  // The server writes the reason in the student's language, naming what they already hold.
+  limit: (course, t) => course.limit_reason || t('cc.limit'),
 }
 
 interface CourseCardProps {

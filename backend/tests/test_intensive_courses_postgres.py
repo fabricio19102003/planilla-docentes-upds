@@ -23,7 +23,7 @@ from app.models.student_portal import StudentAccount
 from app.models.teacher import Teacher
 from app.models.user import User
 from app.services import academic_history_import as importer
-from app.services import intensive_courses
+from app.services import intensive_courses, subject_categories
 from tests.test_academic_history_import import _csv, _row
 
 URL_VARIABLE = "REENROLLMENT_TEST_POSTGRES_URL"
@@ -63,6 +63,7 @@ def _seed(Session, capacity=1, students=2):
             rows.append(_row(student, 70_000 + n, "Inglés Técnico I LIN-0130", "Reprobado", 30, **term))
         content = _csv(rows)
         importer.apply(db, content, "race.csv", hashlib.sha256(content).hexdigest(), None)
+        subject_categories.fill_missing(db.connection())  # the imported subjects start unclassified
         subject = db.query(AcademicSubject).filter_by(code="LIN 0130").one()
         db.add(Teacher(ci="RACE-T", full_name="Docente"))
         students_ = db.query(Student).order_by(Student.document_number).all()

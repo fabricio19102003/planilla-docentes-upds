@@ -2,12 +2,13 @@
 enrollment and closing (phase 3 S1, S2; intensive-tickets S1-S3)."""
 from __future__ import annotations
 
+import hashlib
 from datetime import date, datetime, time
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any, Optional
 
 from fastapi import HTTPException
-from sqlalchemy import func
+from sqlalchemy import func, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload, selectinload
 
@@ -20,6 +21,7 @@ from app.models.teacher import Teacher
 from app.models.user import User
 from app.services import academic_records_service
 from app.services import intensive_payments, intensive_tickets, notification_copy, push_notifications
+from app.services import subject_categories
 from app.services import reenrollment_eligibility as eligibility
 from app.services.reenrollment import bolivia_today
 
@@ -32,6 +34,19 @@ BAD_DATES = "La fecha de fin debe ser igual o posterior a la de inicio"
 NOT_ELIGIBLE = "{code} no está entre tus materias a recursar o pendientes"
 ALREADY_ENROLLED = "Ya enviaste una solicitud para este curso."
 NO_SEATS = "El curso intensivo ya no tiene cupos"
+UNCLASSIFIED_COURSE = ("Falta clasificar la materia {code} como troncal o complementaria en Gestión académica "
+                       "antes de abrir su curso intensivo")
+UNCLASSIFIED_ENROLL = ("La materia {code} aún no está clasificada como troncal o complementaria; podrás "
+                       "inscribirte cuando Registro la clasifique")
+LIMIT_RULE = "En un curso de invierno o verano puedes llevar una materia troncal o hasta dos complementarias."
+LIMIT_TRONCAL_HELD = LIMIT_RULE + " Ya tienes inscrita la troncal {held} en {term}: no puedes sumar otra materia."
+LIMIT_COMPLEMENTARIA_HELD = (
+    LIMIT_RULE + " Ya tienes inscrita la complementaria {held} en {term}: una troncal no se combina con complementarias.")
+LIMIT_COMPLEMENTARIAS_HELD = (
+    LIMIT_RULE + " Ya tienes inscritas las complementarias {held} en {term}: una troncal no se combina con "
+                 "complementarias.")
+LIMIT_COMPLEMENTARIAS_FULL = (
+    LIMIT_RULE + " Ya tienes inscritas las complementarias {held} en {term}: el máximo es dos.")
 NOT_ENROLLED = "No estás inscrito en este curso intensivo"
 CANCELLED = "El curso intensivo fue cancelado"
 CANCEL_REASON = "Curso cancelado por no alcanzar el mínimo"
@@ -153,7 +168,8 @@ def blocks_payload(course: IntensiveCourse) -> list[dict[str, Any]]:
 def _base_payload(course: IntensiveCourse, settings: IntensiveCourseSettings, enrolled: int) -> dict[str, Any]:
     return {
         "id": course.id, "term_code": course.term_code,
-        "subject": {"id": course.subject.id, "code": course.subject.code, "name": course.subject.name},
+        "subject": {"id": course.subject.id, "code": course.subject.code, "name": course.subject.name,
+                    "category": course.subject.category},
         "capacity": course.capacity, "enrolled": enrolled, "free": max(course.capacity - enrolled, 0),
         "is_full": enrolled >= course.capacity,
         "enrollment_starts_on": course.enrollment_starts_on, "enrollment_ends_on": course.enrollment_ends_on,
@@ -215,6 +231,52 @@ def _enrolled(db: Session, course_id: int) -> int:
         db.query(func.count(IntensiveEnrollment.id))
         .filter(IntensiveEnrollment.course_id == course_id, IntensiveEnrollment.status != "anulada").scalar()
     )
+
+
+# ── Category limit per student and term ──────────────────────────────────────
+
+def _describe(subject: AcademicSubject) -> str:
+    return f"{subject.code} {subject.name}"
+
+
+def _held_subjects(db: Session, student_id: int, term_code: str) -> list[AcademicSubject]:
+    """The subjects the student holds in the term: every enrollment but the annulled ones (paid or not)."""
+    return (
+        db.query(AcademicSubject)
+        .join(IntensiveCourse, IntensiveCourse.subject_id == AcademicSubject.id)
+        .join(IntensiveEnrollment, IntensiveEnrollment.course_id == IntensiveCourse.id)
+        .filter(IntensiveEnrollment.student_id == student_id, IntensiveEnrollment.status != "anulada",
+                IntensiveCourse.term_code == term_code)
+        .order_by(IntensiveEnrollment.id).all()
+    )
+
+
+def limit_message(held: list[AcademicSubject], subject: AcademicSubject, term_code: str) -> Optional[str]:
+    """Why the student cannot take ``subject`` in the term given what they hold; none when they can."""
+    if subject.category is None:
+        return UNCLASSIFIED_ENROLL.format(code=subject.code)
+    if subject_categories.combination_allowed([s.category for s in held] + [subject.category]):
+        return None
+    troncales = [s for s in held if s.category == subject_categories.TRONCAL]
+    if troncales:
+        return LIMIT_TRONCAL_HELD.format(held=", ".join(_describe(s) for s in troncales), term=term_code)
+    complementarias = [s for s in held if s.category == subject_categories.COMPLEMENTARIA]
+    template = (LIMIT_COMPLEMENTARIAS_FULL if subject.category == subject_categories.COMPLEMENTARIA
+                else LIMIT_COMPLEMENTARIA_HELD if len(complementarias) == 1 else LIMIT_COMPLEMENTARIAS_HELD)
+    return template.format(held=", ".join(_describe(s) for s in complementarias), term=term_code)
+
+
+def _lock_student_term(db: Session, student_id: int, term_code: str) -> None:
+    """Serialize the enrollments of one student in one term (a no-op on SQLite, which serializes writers anyway).
+
+    The course row lock only orders enrollments of the same course; the limit spans courses, so two requests of one
+    student for different courses of the term must queue here before counting what the student holds.
+    """
+    if db.bind is not None and db.bind.dialect.name == "postgresql":
+        key = int(hashlib.sha256(f"intensive-limit:{student_id}:{term_code}".encode()).hexdigest()[:16], 16)
+        if key >= 2**63:
+            key -= 2**64
+        db.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": key})
 
 
 # ── Class dates and weekly blocks ────────────────────────────────────────────
@@ -318,6 +380,8 @@ def create_course(db: Session, data: dict[str, Any], actor: User) -> IntensiveCo
     subject = db.query(AcademicSubject).filter(AcademicSubject.code == data["subject_code"]).one_or_none()
     if subject is None:
         raise HTTPException(status_code=422, detail=f"La materia {data['subject_code']} no existe en el catálogo")
+    if subject.category is None:
+        raise HTTPException(status_code=409, detail=UNCLASSIFIED_COURSE.format(code=subject.code))
     teacher = _teacher(db, data["teacher_ci"])
     theory, practice = data.get("theory_hours"), data.get("practice_hours")
     if theory is None or practice is None:
@@ -492,8 +556,22 @@ def student_view(db: Session, account: StudentAccount) -> dict[str, Any]:
                and _still_running(courses[e.course_id], today)]
     counts = _enrolled_counts(db, [c.id for c in offered] + [e.course_id for e in visible])
     tickets = _ticket_view(db, visible) if visible else {}
+    holdings: dict[str, list[AcademicSubject]] = {}
+    for e in sorted(mine, key=lambda e: e.id):
+        if e.status != "anulada":
+            holdings.setdefault(courses[e.course_id].term_code, []).append(courses[e.course_id].subject)
+
+    def offered_payload(course: IntensiveCourse) -> dict[str, Any]:
+        reason = limit_message(holdings.get(course.term_code, []), course.subject, course.term_code)
+        return {**student_payload(course, settings, counts.get(course.id, 0)),
+                "limit_blocked": reason is not None, "limit_reason": reason}
+
     return {
-        "courses": [student_payload(c, settings, counts.get(c.id, 0)) for c in offered],
+        "courses": [offered_payload(c) for c in offered],
+        "holdings": [
+            {"term_code": term, "subjects": [{"code": s.code, "name": s.name, "category": s.category} for s in subjects]}
+            for term, subjects in sorted(holdings.items())
+        ],
         "enrollments": [
             {**student_payload(e.course, settings, counts.get(e.course_id, 0)), "enrolled_at": e.enrolled_at,
              "enrollment": tickets[e.id]}
@@ -529,6 +607,11 @@ def enroll(db: Session, account: StudentAccount, course_id: int) -> dict[str, An
     existing = db.query(IntensiveEnrollment).filter_by(course_id=course.id, student_id=account.student_id).first()
     if existing is not None and existing.status != "anulada":
         raise HTTPException(status_code=409, detail=already)
+    if course.subject.category is not None:
+        _lock_student_term(db, account.student_id, course.term_code)  # before counting what the student holds
+    reason = limit_message(_held_subjects(db, account.student_id, course.term_code), course.subject, course.term_code)
+    if reason is not None:
+        raise HTTPException(status_code=409, detail=reason)
     enrolled = _enrolled(db, course.id)
     if enrolled + 1 > course.capacity:
         raise HTTPException(status_code=409, detail=NO_SEATS)

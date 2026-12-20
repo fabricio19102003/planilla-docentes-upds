@@ -10,6 +10,7 @@ import { useStudentT } from '@/i18n/student/useStudentLanguage'
 import { CourseCard, type CourseAction } from '@/components/student/courses/CourseCard'
 import { EnrollmentTicket } from '@/components/student/courses/EnrollmentTicket'
 import { seasonTone } from '@/components/student/courses/course-season'
+import { LimitSummary } from '@/components/student/intensive/LimitSummary'
 import { Eyebrow } from '@/components/student/Eyebrow'
 import { Sheet } from '@/components/student/Sheet'
 import { StudentConfirmDialog } from '@/components/student/StudentConfirmDialog'
@@ -112,6 +113,8 @@ export function StudentIntensivePage() {
           {feedback.tone === 'info' ? <Info aria-hidden="true" /> : <CheckCircle2 aria-hidden="true" />}<AlertTitle>{feedback.text}</AlertTitle>
         </Alert>
       )}
+
+      <LimitSummary view={view.data} />
 
       <section className="cc-section" aria-labelledby="cc-enrolled-title">
         <div className="cc-section-head">

@@ -26,6 +26,7 @@ _WEEKDAYS_PT = {
     "monday": "na segunda-feira", "tuesday": "na terça-feira", "wednesday": "na quarta-feira",
     "thursday": "na quinta-feira", "friday": "na sexta-feira", "saturday": "no sábado", "sunday": "no domingo",
 }
+_LIMIT_RULE_PT = "Em um curso de inverno ou verão você pode cursar uma disciplina troncal ou até duas complementares."
 _CLASH_ES = "Choque de horario: {a} ({ga}) y {b} ({gb}) el {day} de {start} a {end}"
 _CLASH_PT = "Conflito de horário: {a} ({ga}) e {b} ({gb}) {day} das {start} às {end}"
 
@@ -102,6 +103,19 @@ _PAIRS: list[tuple[str, str]] = [
     (intensive_courses.NOT_ELIGIBLE, "{code} não está entre as suas disciplinas a refazer ou pendentes"),
     (intensive_courses.ALREADY_ENROLLED, "Você já enviou uma solicitação para este curso."),
     (intensive_courses.NO_SEATS, "O curso intensivo não tem mais vagas"),
+    (intensive_courses.UNCLASSIFIED_ENROLL,
+     "A disciplina {code} ainda não está classificada como troncal ou complementar; você poderá se inscrever "
+     "quando o Registro a classificar"),
+    (intensive_courses.LIMIT_TRONCAL_HELD,
+     _LIMIT_RULE_PT + " Você já está inscrito na troncal {held} em {term}: não pode adicionar outra disciplina."),
+    (intensive_courses.LIMIT_COMPLEMENTARIA_HELD,
+     _LIMIT_RULE_PT + " Você já está inscrito na complementar {held} em {term}: uma troncal não se combina com "
+                      "complementares."),
+    (intensive_courses.LIMIT_COMPLEMENTARIAS_HELD,
+     _LIMIT_RULE_PT + " Você já está inscrito nas complementares {held} em {term}: uma troncal não se combina com "
+                      "complementares."),
+    (intensive_courses.LIMIT_COMPLEMENTARIAS_FULL,
+     _LIMIT_RULE_PT + " Você já está inscrito nas complementares {held} em {term}: o máximo é duas."),
     (intensive_courses.NOT_ENROLLED, "Você não está inscrito neste curso intensivo"),
     (intensive_courses.CANCELLED, "O curso intensivo foi cancelado"),
     (intensive_courses.CANCEL_REASON, "Curso cancelado por não atingir o mínimo"),
@@ -164,6 +178,7 @@ def translate(message: str, language: str) -> str:
 # Prose fields of the student payloads; every other value is stored data and is never touched.
 _PROSE_KEYS = frozenset({
     "reasons", "observation_label", "alternative_label", "label", "status_message", "review_reason", "cancel_reason",
+    "limit_reason",
 })
 
 

@@ -52,6 +52,8 @@ class ProgramResponse(ProgramCreate, CatalogResponse):
 
 class SubjectCreate(ProgramCreate):
     description: str | None = Field(default=None, max_length=2000)
+    # Intensive courses limit what a student takes by this category; none means not classified yet.
+    category: Literal["troncal", "complementaria"] | None = None
 
     @field_validator("description")
     @classmethod

@@ -16,6 +16,7 @@ import type {
   AcademicGroup,
   AcademicProgram,
   AcademicSubject,
+  SubjectCategory,
   Classroom,
   SubjectOffering,
   TeacherAvailability,
@@ -37,6 +38,9 @@ import { SchedulesSection } from '@/components/academic-management/SchedulesSect
 import { TeacherChangeSection } from '@/components/academic-management/TeacherChangeSection'
 import { ScheduleConflictsSection } from '@/components/academic-management/ScheduleConflictsSection'
 import { DesignationLoadSection } from '@/components/academic-management/DesignationLoadSection'
+import {
+  CATEGORY_OPTIONS, UNCLASSIFIED, categoryFromForm, categoryLabel, categoryToForm,
+} from '@/components/academic/subjectCategory'
 import {
   availabilityPayload,
   groupGroupsBySemester,
@@ -64,6 +68,10 @@ const errorMessage = (error: unknown) => {
   if (typeof detail === 'string') return detail
   if (Array.isArray(detail)) return detail.map((item) => item.msg).join(' ')
   return 'No se pudo completar la operación. Revise los datos e intente nuevamente.'
+}
+
+function CategoryBadge({ category }: { category: SubjectCategory | null }) {
+  return <StatusBadge tone={category === 'troncal' ? 'primary' : category === 'complementaria' ? 'info' : 'neutral'}>{categoryLabel(category)}</StatusBadge>
 }
 
 function ActiveBadge({ active }: { active: boolean }) {
@@ -473,7 +481,7 @@ export function AcademicManagementPage() {
         <TabsContent value="programs"><CatalogSection<AcademicProgram> resource="programs" title="Programas" description="Carreras o programas académicos reutilizables." query={programs} fields={commonFields} emptyForm={{ code: '', name: '' }} toForm={(item) => ({ code: item.code, name: item.name })} toPayload={(form) => form} summary={(item) => `${item.code} — ${item.name}`} /></TabsContent>
         <TabsContent value="subjects" className="flex flex-col gap-4">
           <CatalogPeriodField value={catalogPeriod} onChange={setCatalogPeriod} />
-          <CatalogSection<AcademicSubject> resource="subjects" title="Asignaturas" description="Malla curricular: materias agrupadas por el semestre de su oferta en el período." query={subjects} fields={[...commonFields, { name: 'description', label: 'Descripción' }]} emptyForm={{ code: '', name: '', description: '' }} toForm={(item) => ({ code: item.code, name: item.name, description: item.description ?? '' })} toPayload={(form) => ({ ...form, description: form.description || null })} summary={(item) => `${item.code} — ${item.name}`} searchable sections={subjectSections} columns={{ headers: ['Código', 'Nombre', 'HT', 'HP'], cells: (item) => [item.code, item.name, offeringOf(item.id)?.theory_hours ?? '—', offeringOf(item.id)?.practice_hours ?? '—'] }} />
+          <CatalogSection<AcademicSubject> resource="subjects" title="Asignaturas" description="Malla curricular: materias agrupadas por el semestre de su oferta en el período. La categoría (troncal o complementaria) define cuántas materias puede llevar un estudiante en un curso de invierno o verano." query={subjects} fields={[...commonFields, { name: 'description', label: 'Descripción' }, { name: 'category', label: 'Categoría', type: 'select', options: [...CATEGORY_OPTIONS] }]} emptyForm={{ code: '', name: '', description: '', category: UNCLASSIFIED }} toForm={(item) => ({ code: item.code, name: item.name, description: item.description ?? '', category: categoryToForm(item.category) })} toPayload={(form) => ({ code: form.code, name: form.name, description: form.description || null, category: categoryFromForm(form.category) })} summary={(item) => `${item.code} — ${item.name}`} searchable sections={subjectSections} columns={{ headers: ['Código', 'Nombre', 'Categoría', 'HT', 'HP'], cells: (item) => [item.code, item.name, <CategoryBadge key="category" category={item.category} />, offeringOf(item.id)?.theory_hours ?? '—', offeringOf(item.id)?.practice_hours ?? '—'] }} />
         </TabsContent>
         <TabsContent value="offerings"><CatalogSection<SubjectOffering> resource="offerings" title="Ofertas académicas" description="Carga teórica y práctica por programa, período y semestre." query={offerings} fields={[{ name: 'subject_id', label: 'Asignatura', type: 'select', required: true, options: subjectOptions }, { name: 'program_id', label: 'Programa', type: 'select', required: true, options: programOptions }, { name: 'academic_period', label: 'Período académico', required: true, placeholder: 'II/2026' }, { name: 'semester', label: 'Semestre', type: 'number', min: 1, required: true }, { name: 'theory_hours', label: 'Horas de teoría', type: 'number', min: 0, required: true }, { name: 'practice_hours', label: 'Horas de práctica', type: 'number', min: 0, required: true }]} emptyForm={{ subject_id: '', program_id: '', academic_period: '', semester: '1', theory_hours: '0', practice_hours: '0' }} toForm={(item) => ({ subject_id: String(item.subject_id), program_id: String(item.program_id), academic_period: item.academic_period, semester: String(item.semester), theory_hours: String(item.theory_hours), practice_hours: String(item.practice_hours) })} toPayload={(form) => ({ ...form, subject_id: Number(form.subject_id), program_id: Number(form.program_id), semester: Number(form.semester), theory_hours: Number(form.theory_hours), practice_hours: Number(form.practice_hours) })} summary={(item) => `${item.subject.code} · ${item.program.code} · ${item.academic_period} · Sem. ${item.semester} · T${item.theory_hours}/P${item.practice_hours}`} /></TabsContent>
         <TabsContent value="groups" className="flex flex-col gap-4">

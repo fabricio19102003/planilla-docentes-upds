@@ -19,7 +19,7 @@ const raw = (path) => readFileSync(resolve(root, path), 'utf8')
 
 const {
   canCancelEnrollment, classDatesLabel, courseState, enrollmentNote, formatAmount, homePaymentAction, intensiveTag,
-  isIntensiveEntry, minimumView, normalizeSchedule, paymentDue, paymentView, ticketView, weeklySchedule,
+  isIntensiveEntry, limitSummary, minimumView, normalizeSchedule, paymentDue, paymentView, ticketView, weeklySchedule,
 } = await import('../src/lib/studentIntensive.ts')
 
 const pt = makeTranslator('pt-BR')
@@ -366,4 +366,44 @@ test('the ticket and schedule styles are tokens with light and dark values and r
   assert.match(css, /\.ci-tag--winter/)
   assert.match(css, /\.dark \.ci-tag/)
   assert.match(css, /prefers-reduced-motion: reduce/)
+})
+
+// intensive-subject-limits S1: the rule and what the student already holds, above the courses.
+
+test('limit: the summary states the rule and lists what is held per term, with categories', () => {
+  const holdings = [
+    { term_code: 'INV/2027', subjects: [{ code: 'LIN 0130', name: 'Inglés Técnico I', category: 'complementaria' }, { code: 'PSI 0135', name: 'Salud Mental I', category: 'complementaria' }] },
+    { term_code: 'VER/2027', subjects: [{ code: 'MRF 0100', name: 'Anatomía Humana I', category: 'troncal' }] },
+  ]
+  assert.deepEqual(limitSummary({ courses: [course()], holdings }), {
+    rule: 'En cada curso de verano o invierno puedes llevar 1 materia troncal o hasta 2 complementarias.',
+    held: 'Llevas: Invierno 2027: Inglés Técnico I (complementaria), Salud Mental I (complementaria); Verano 2027: Anatomía Humana I (troncal).',
+  })
+  assert.deepEqual(limitSummary({ courses: [course()], holdings: [] }), {
+    rule: 'En cada curso de verano o invierno puedes llevar 1 materia troncal o hasta 2 complementarias.',
+    held: 'Llevas: ninguna materia.',
+  })
+  assert.deepEqual(limitSummary({ courses: [course()] }), limitSummary({ courses: [course()], holdings: [] }), 'an older API has no holdings')
+})
+
+test('limit: nothing is shown when there are no courses to choose and nothing is held', () => {
+  assert.equal(limitSummary({ courses: [], holdings: [] }), null)
+  assert.equal(limitSummary({ courses: [] }), null)
+  assert.notEqual(limitSummary({ courses: [], holdings: [{ term_code: 'VER/2027', subjects: [{ code: 'A', name: 'A', category: null }] }] }), null)
+})
+
+test('limit: a subject without category is listed without one, and the summary is translated', () => {
+  const view = { courses: [], holdings: [{ term_code: 'VER/2027', subjects: [{ code: 'EXT 1', name: 'Fuera del plan', category: null }] }] }
+  assert.equal(limitSummary(view)?.held, 'Llevas: Verano 2027: Fuera del plan.')
+  const translated = limitSummary({ courses: [course()], holdings: [{ term_code: 'VER/2027', subjects: [{ code: 'M', name: 'Anatomia', category: 'complementaria' }] }] }, pt)
+  assert.equal(translated?.rule, 'Em cada curso de verão ou inverno você pode cursar 1 disciplina troncal ou até 2 complementares.')
+  assert.equal(translated?.held, 'Você está cursando: Verão 2027: Anatomia (complementar).')
+})
+
+test('limit: the page shows the summary above the courses', () => {
+  const page = read('src/pages/student/StudentIntensivePage.tsx')
+  assert.match(page, /<LimitSummary view=\{view\.data\} \/>/)
+  const component = read('src/components/student/intensive/LimitSummary.tsx')
+  assert.match(component, /limitSummary\(view, t\)/)
+  assert.match(component, /data-testid="limit-summary"/)
 })
