@@ -103,7 +103,8 @@
     "test:classroom-reservations": "node --experimental-strip-types --test scripts/check-classroom-reservations.mjs",
     "test:classroom-reservations-admin": "node --experimental-strip-types --test scripts/check-classroom-reservations-admin.mjs",
     "test:ux-wave1-fin": "node --experimental-strip-types --test scripts/check-ux-wave1-fin.mjs",
-    "test:practice-attendance": "node --experimental-strip-types --test scripts/check-practice-attendance.mjs"
+    "test:practice-attendance": "node --experimental-strip-types --test scripts/check-practice-attendance.mjs",
+    "test:ux-wave2-aca": "node --experimental-strip-types --test scripts/check-ux-wave2-aca.mjs"
   },
   "dependencies": {
     "@base-ui/react": "1.8.0",
