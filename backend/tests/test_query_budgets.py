@@ -17,7 +17,7 @@ from sqlalchemy import event
 from app.models.academic_records import CurriculumSubject
 from app.models.teacher import Teacher
 from app.models.student_portal import ReenrollmentRequest
-from app.services import academic_records_service, intensive_courses, reenrollment
+from app.services import academic_records_service, intensive_courses, reenrollment, subject_categories
 from tests.test_intensive_courses_api import _create as _create_course
 from tests.test_intensive_courses_api import _settings as _course_settings
 from tests.test_reenrollment_api import ADMIN, PORTAL, _group, _ready, _student_token, _window
@@ -58,6 +58,7 @@ def build_world(client, db_session) -> dict:
     academic_records_service.load_default_curriculum(db_session)
     db_session.add(Teacher(ci="T-100", full_name="Docente Cien"))
     db_session.flush()
+    subject_categories.fill_missing(db_session.connection())  # the intensive course needs a classified subject
     assert _course_settings(client).status_code == 200
     _create_course(client)
 

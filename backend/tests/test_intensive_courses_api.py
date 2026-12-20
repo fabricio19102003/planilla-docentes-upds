@@ -9,7 +9,7 @@ import pytest
 from app.models.activity_log import ActivityLog
 from app.models.intensive_courses import IntensiveCourse, IntensiveEnrollment
 from app.models.teacher import Teacher
-from app.services import academic_records_service, intensive_courses
+from app.services import academic_records_service, intensive_courses, subject_categories
 from tests.test_reenrollment_api import _student_token
 from tests.test_reenrollment_eligibility import I_2025, I_2026, _load
 from tests.test_student_accounts import _as
@@ -32,6 +32,8 @@ def catalog(db_session):
     db_session.add(Teacher(ci="T-100", full_name="Docente Cien"))
     db_session.add(Teacher(ci="T-200", full_name="Docente Doscientos"))
     db_session.flush()
+    subject_categories.fill_missing(db_session.connection())  # courses can only be opened for classified subjects
+    db_session.expire_all()
 
 
 def _settings(client, theory=100, practice=60, factor=1.10, minimum=1200, maximum=1600):
@@ -250,7 +252,7 @@ def test_a_subject_has_one_course_per_term(client, db_session, configured):
 def test_a_subject_outside_the_plan_needs_explicit_hours(client, db_session, configured):
     from app.models.academic_management import AcademicSubject
 
-    db_session.add(AcademicSubject(code="EXT 0001", name="Fuera del plan"))
+    db_session.add(AcademicSubject(code="EXT 0001", name="Fuera del plan", category="complementaria"))
     db_session.flush()
 
     missing = client.post(ADMIN, json=_payload(subject_code="EXT 0001"))

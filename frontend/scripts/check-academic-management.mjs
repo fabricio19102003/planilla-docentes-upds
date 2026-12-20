@@ -12,6 +12,10 @@ import {
   teacherSearchRequest,
 } from '../src/lib/academicManagementState.ts'
 
+import {
+  CATEGORY_OPTIONS, UNCLASSIFIED, categoryFromForm, categoryLabel, categoryToForm, pickerSubject, unclassifiedProblem,
+} from '../src/components/academic/subjectCategory.ts'
+
 const root = resolve(import.meta.dirname, '..')
 const read = (path) => readFileSync(resolve(root, path), 'utf8')
 const app = read('src/App.tsx')
@@ -100,4 +104,43 @@ test('surfaces overlap failures and preserves availability contract fields', () 
   assert.match(page, /availability-error/)
   assert.match(page, /Buscar docente/)
   assert.match(page, /teacherPage/)
+})
+
+// intensive-subject-limits S3/S4: the subject category and the picker of the «open course» dialog.
+
+test('category: the select offers Sin clasificar, Troncal and Complementaria and maps to the API value', () => {
+  assert.deepEqual(CATEGORY_OPTIONS.map((option) => option.label), ['Sin clasificar', 'Troncal', 'Complementaria'])
+  assert.equal(CATEGORY_OPTIONS[0].value, UNCLASSIFIED)
+  assert.deepEqual(['troncal', 'complementaria', UNCLASSIFIED, '', undefined, 'otra'].map(categoryFromForm),
+    ['troncal', 'complementaria', null, null, null, null])
+  assert.deepEqual(['troncal', 'complementaria', null, undefined].map(categoryToForm), ['troncal', 'complementaria', UNCLASSIFIED, UNCLASSIFIED])
+  assert.deepEqual(['troncal', 'complementaria', null].map(categoryLabel), ['Troncal', 'Complementaria', 'Sin clasificar'])
+})
+
+test('category: the subject catalog edits it and the payload keeps a clear choice as null', () => {
+  assert.match(page, /name: 'category', label: 'Categoría', type: 'select'/)
+  assert.match(page, /category: categoryFromForm\(form\.category\)/)
+  assert.match(page, /category: categoryToForm\(item\.category\)/)
+  assert.match(page, /headers: \['Código', 'Nombre', 'Categoría', 'HT', 'HP'\]/)
+  assert.match(page, /<CategoryBadge key="category" category=\{item\.category\} \/>/)
+  assert.match(types, /category: SubjectCategory \| null/)
+})
+
+test('category: the course picker shows each category and blocks unclassified subjects with a hint', () => {
+  assert.deepEqual(pickerSubject('LIN 0130', 'Inglés Técnico I', 'complementaria'),
+    { value: 'LIN 0130', label: 'LIN 0130 · Inglés Técnico I — Complementaria', disabled: false })
+  assert.deepEqual(pickerSubject('MRF 0100', 'Anatomía Humana I', 'troncal'),
+    { value: 'MRF 0100', label: 'MRF 0100 · Anatomía Humana I — Troncal', disabled: false })
+  assert.deepEqual(pickerSubject('EXT 1', 'Fuera', null),
+    { value: 'EXT 1', label: 'EXT 1 · Fuera — Sin clasificar (no se puede abrir)', disabled: true })
+  const categories = new Map([['LIN 0130', 'complementaria'], ['EXT 1', null]])
+  assert.equal(unclassifiedProblem('LIN 0130', categories), null)
+  assert.equal(unclassifiedProblem('', categories), null)
+  assert.equal(unclassifiedProblem('NUEVA 1', categories), null, 'a subject the catalog does not list is left to the server')
+  assert.match(unclassifiedProblem('EXT 1', categories) ?? '', /EXT 1 no tiene categoría.*Gestión académica/)
+  const dialog = read('src/components/intensive/CourseDialog.tsx')
+  assert.match(dialog, /useAcademicCollection\('subjects'\)/)
+  assert.match(dialog, /disabled=\{item\.disabled\}/)
+  assert.match(dialog, /CLASSIFY_HINT/)
+  assert.match(dialog, /unclassifiedProblem\(form\.subject_code, categories\)/)
 })

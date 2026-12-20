@@ -310,10 +310,14 @@ export interface AcademicProgram extends AcademicCatalogBase {
   name: string
 }
 
+export type SubjectCategory = 'troncal' | 'complementaria'
+
 export interface AcademicSubject extends AcademicCatalogBase {
   code: string
   name: string
   description: string | null
+  /** Intensive courses limit what a student takes by this category; null until an administrator classifies it. */
+  category: SubjectCategory | null
 }
 
 export interface SubjectOffering extends AcademicCatalogBase {

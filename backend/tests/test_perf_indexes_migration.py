@@ -69,7 +69,9 @@ def test_the_revision_follows_the_previous_head_and_is_the_only_head():
     scripts = ScriptDirectory.from_config(config)
 
     assert scripts.get_revision(REVISION).down_revision == PREDECESSOR
-    assert scripts.get_heads() == [REVISION]
+    heads = scripts.get_heads()
+    assert len(heads) == 1  # later revisions build on this one: it is in the history of the single head
+    assert REVISION in {item.revision for item in scripts.walk_revisions(base="base", head=heads[0])}
 
 
 def test_the_revision_drops_and_creates_exactly_the_indexes_listed_here():
