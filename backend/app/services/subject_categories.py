@@ -64,7 +64,12 @@ def refuse_change_while_held(db: Session, subject: Any) -> None:
 
     Their combination was checked against the current category, so changing it (to the other one or to none) would
     leave enrollments that break the rule. Annulled enrollments and closed or cancelled courses do not hold it.
+    The open courses of the subject are locked first: an enrollment in flight holds its course row until it commits,
+    so the change waits for it and then counts it.
     """
+    (db.query(IntensiveCourse.id)
+       .filter(IntensiveCourse.subject_id == subject.id, IntensiveCourse.status == "open")
+       .order_by(IntensiveCourse.id).with_for_update().all())
     rows = (
         db.query(IntensiveCourse.term_code, func.count(IntensiveEnrollment.id))
         .join(IntensiveEnrollment, IntensiveEnrollment.course_id == IntensiveCourse.id)

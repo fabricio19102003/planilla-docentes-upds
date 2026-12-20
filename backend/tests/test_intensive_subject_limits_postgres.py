@@ -198,3 +198,33 @@ def test_the_category_migration_classifies_on_upgrade_and_drops_the_column_on_do
     with engine.begin() as connection:
         assert "category" not in {c["name"] for c in sa.inspect(connection).get_columns("academic_subjects")}
         assert connection.scalar(sa.text("SELECT count(*) FROM academic_subjects")) == len(codes) + 1
+
+
+def test_a_category_change_waits_for_an_enrollment_in_flight(monkeypatch):
+    """The enrollment holds the course row; the admin check must wait for it and then see the new holder."""
+    engine = _engine(monkeypatch)
+    Session = sessionmaker(engine)
+    account_id, _, courses = _seed(Session, {"LIN 0130": "Inglés Técnico I", "INF 0310": "Informática Biomédica I"})
+    assert _try(Session, account_id, courses["LIN 0130"]) == "ok"
+    in_flight = Session()
+    intensive_courses.enroll(in_flight, in_flight.get(StudentAccount, account_id), courses["INF 0310"])
+    outcome = {}
+
+    def admin():
+        with Session() as db:
+            subject = db.query(AcademicSubject).filter_by(code="INF 0310").one()
+            try:
+                subject_categories.refuse_change_while_held(db, subject)
+                subject.category = "troncal"
+                db.commit()
+                outcome["admin"] = "changed"
+            except HTTPException as exc:
+                outcome["admin"] = exc.status_code
+
+    thread = threading.Thread(target=admin)
+    thread.start()
+    time.sleep(0.5)
+    in_flight.commit()
+    in_flight.close()
+    thread.join(10)
+    assert outcome["admin"] == 409
