@@ -46,7 +46,7 @@ import {
   type KindFilter,
 } from '@/lib/contractHistoryView'
 import { describeApiError } from '@/lib/apiError'
-import { batchResultFigures, buildBatchPreviewSummary, canConfirmBatch, type BatchPreview } from '@/lib/contractBatch'
+import { batchAllScopeText, batchResultFigures, buildBatchPreviewSummary, canConfirmBatch, type BatchPreview } from '@/lib/contractBatch'
 import { runDownload } from '@/lib/runDownload'
 import { cn } from '@/lib/utils'
 import { useTeachers } from '@/api/hooks/useTeachers'
@@ -507,9 +507,7 @@ export function ContractsPage() {
                 )}
 
                 {selectMode === 'all' && (
-                  <p className="text-sm text-muted-foreground">
-                    Se consideran <span className="font-medium text-foreground">{teachers.length}</span> docentes activos. Antes de emitir verás cuántos reciben un contrato nuevo, cuántos se recuperan y cuántos se omiten por no tener carga.
-                  </p>
+                  <p className="text-sm text-muted-foreground" data-testid="batch-all-scope">{batchAllScopeText()}</p>
                 )}
               </CardPanel>
             </Card>

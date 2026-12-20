@@ -129,3 +129,20 @@ test('a teacher de baja is not offered in the picker for new contracts', async (
   await expect(panel.getByText('ANA PEREZ')).toBeVisible()
   await expect(panel.getByText('DIEGO VARGAS')).toHaveCount(0)
 })
+
+test('the «todos los docentes» text claims no count that the server preview could contradict', async ({ page }) => {
+  await mockContracts(page)
+  await page.goto('/contracts')
+  await page.getByRole('button', { name: 'Emitir contratos' }).click()
+  const panel = page.getByRole('dialog', { name: 'Emitir contratos' })
+
+  const scope = panel.getByTestId('batch-all-scope')
+  await expect(scope).toBeVisible()
+  await expect(scope).not.toContainText(/\d/)
+  await expect(scope).toContainText('de baja')
+
+  await panel.getByRole('button', { name: 'Emitir o Recuperar Contratos' }).click()
+  const confirm = page.getByRole('dialog', { name: 'Emitir contratos del período II/2026' })
+  await expect(confirm.getByText('Docentes considerados')).toBeVisible()
+  await expect(confirm.getByText('3', { exact: true }).first()).toBeVisible()
+})
