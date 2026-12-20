@@ -7,7 +7,8 @@ import { designationAliasSelectionState } from '../src/lib/designationBootstrapS
 
 const root = resolve(import.meta.dirname, '..')
 const read = (path) => readFileSync(resolve(root, path), 'utf8')
-const page = read('src/pages/SchedulePlannerPage.tsx')
+// The planner header moved the dialog under «Más acciones» (PlannerHeaderActions); the page only composes it.
+const page = `${read('src/pages/SchedulePlannerPage.tsx')}\n${read('src/components/schedule-planner/PlannerHeaderActions.tsx')}`
 const dialog = read('src/components/academic-management/DesignationBootstrapDialog.tsx')
 const fields = read('src/components/academic-management/DesignationBootstrapFields.tsx')
 const preview = read('src/components/academic-management/DesignationBootstrapPreview.tsx')

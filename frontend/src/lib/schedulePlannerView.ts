@@ -68,3 +68,78 @@ export function draftStatusTone(status: 'draft' | 'published' | 'archived'): Ton
   if (status === 'draft') return 'info'
   return status === 'published' ? 'success' : 'neutral'
 }
+
+const fold = (value: string) => value.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase().trim()
+
+export interface ClassroomChoice {
+  value: string
+  label: string
+  /** False when the room is smaller than the group; it stays listed, after the ones that fit. */
+  fits: boolean
+}
+
+/** Rooms by readable name and capacity («Nuevo / Piso 4 / Aula 29 · 45 personas»); the ones that fit `expectedSize` first. */
+export function classroomChoices(
+  classrooms: { id: number; code: string; name: string; capacity: number | null }[],
+  expectedSize: number | null,
+): ClassroomChoice[] {
+  const choices = classrooms.map((room) => {
+    const name = room.name.trim() || room.code
+    const fits = expectedSize === null || room.capacity === null || room.capacity >= expectedSize
+    const capacity = room.capacity === null ? 'sin capacidad registrada' : `${room.capacity} personas`
+    return { value: String(room.id), label: `${name} · ${capacity}${fits ? '' : ` · no alcanza para ${expectedSize}`}`, fits }
+  })
+  return [...choices.filter((choice) => choice.fits), ...choices.filter((choice) => !choice.fits)]
+}
+
+const DRAFT_STATUS_LABELS = { draft: 'Borrador', published: 'Publicado e inmutable', archived: 'Archivado' } as const
+const DRAFT_STATUS_ORDER = { draft: 0, published: 1, archived: 2 } as const
+type DraftLike = { id: number; status: keyof typeof DRAFT_STATUS_LABELS; name: string; academic_period: string; program: { code: string } }
+
+export interface DraftChoice {
+  value: string
+  label: string
+  status: DraftLike['status']
+  statusLabel: string
+}
+
+/** Editable drafts first, then published, then archived; newest first inside each. */
+export function draftChoices(drafts: DraftLike[]): DraftChoice[] {
+  return [...drafts]
+    .sort((a, b) => DRAFT_STATUS_ORDER[a.status] - DRAFT_STATUS_ORDER[b.status] || b.id - a.id)
+    .map((draft) => ({
+      value: String(draft.id),
+      label: `${draft.name} · ${draft.academic_period} · ${draft.program.code}`,
+      status: draft.status,
+      statusLabel: DRAFT_STATUS_LABELS[draft.status],
+    }))
+}
+
+/** What the planner opens on: the newest editable draft, so the first screen is not a read-only one. */
+export function defaultDraftId(drafts: DraftLike[]): number | null {
+  const first = draftChoices(drafts)[0]
+  return first ? Number(first.value) : null
+}
+
+type OfferingLike = { id: number; semester: number; subject: { code: string; name: string } }
+
+/** Activities of one semester (`'all'` keeps every semester) whose subject code or name contains the search. */
+export function filterOfferings<T extends OfferingLike>(offerings: T[], filter: { search: string; semester: string }): T[] {
+  const wanted = fold(filter.search)
+  return offerings.filter((item) => (filter.semester === 'all' || String(item.semester) === filter.semester)
+    && (!wanted || fold(`${item.subject.code} ${item.subject.name}`).includes(wanted)))
+}
+
+export interface OfferingSection<T> {
+  semester: number
+  offerings: T[]
+  /** Only the first semester starts open: 124 cards in one column are a page nobody can scroll. */
+  defaultOpen: boolean
+}
+
+export function offeringSections<T extends OfferingLike>(offerings: T[]): OfferingSection<T>[] {
+  const semesters = [...new Set(offerings.map((item) => item.semester))].sort((a, b) => a - b)
+  return semesters.map((semester, index) => ({
+    semester, offerings: offerings.filter((item) => item.semester === semester), defaultOpen: index === 0,
+  }))
+}

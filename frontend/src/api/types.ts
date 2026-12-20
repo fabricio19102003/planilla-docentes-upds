@@ -485,6 +485,15 @@ export interface BatchBlocksResult {
 export interface CompatibleScheduleTeacher {
   ci: string
   full_name: string
+  /** Only when the list also offers teachers without availability: covers this block, has some elsewhere, or none loaded. */
+  availability?: 'covers' | 'outside' | 'none'
+}
+
+/** Why active teachers are not compatible with the block (only when asked with `explain`). */
+export interface CompatibleTeacherDiagnostics {
+  without_availability: number
+  outside_availability: number
+  with_conflicts: number
 }
 
 export interface CompatibleScheduleTeachersPage {
@@ -492,6 +501,7 @@ export interface CompatibleScheduleTeachersPage {
   total: number
   page: number
   per_page: number
+  diagnostics?: CompatibleTeacherDiagnostics
 }
 
 export interface ScheduleWorkloadItem {

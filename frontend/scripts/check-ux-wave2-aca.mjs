@@ -9,6 +9,20 @@ import {
 } from '../src/lib/classroomReservationsGrid.ts'
 import { nextBookableDate } from '../src/lib/classroomReservationDay.ts'
 import {
+  availabilityLabel,
+  blockDurationPresets,
+  defaultBlockMinutes,
+  emptyListReason,
+  lastClassroomForGroup,
+} from '../src/lib/schedulePlannerState.ts'
+import {
+  classroomChoices,
+  defaultDraftId,
+  draftChoices,
+  filterOfferings,
+  offeringSections,
+} from '../src/lib/schedulePlannerView.ts'
+import {
   blocksOf,
   filterTeacherOptions,
   roomOptions,
@@ -111,4 +125,106 @@ test('group grids are folded into semesters, the first one open', () => {
   ])
   assert.deepEqual(semesterSections(groupBlocksBySchedule([block('a')])).map((section) => section.defaultOpen), [true])
   assert.deepEqual(semesterSections([]), [])
+})
+
+// ── M5: «Agregar bloque» defaults ────────────────────────────────────────────
+
+test('duration buttons are whole academic hours and the default duration is one of them', () => {
+  assert.deepEqual(blockDurationPresets(45), [45, 90, 135])
+  assert.deepEqual(blockDurationPresets(50), [50, 100, 150])
+  for (const minutes of [45, 50, 60]) assert.ok(blockDurationPresets(minutes).includes(defaultBlockMinutes(minutes)))
+})
+
+test('the room of the last class of the same group is the one offered, nothing otherwise', () => {
+  const blocks = [
+    { id: 4, group_id: 7, classroom_id: 11 }, { id: 9, group_id: 7, classroom_id: 12 }, { id: 6, group_id: 8, classroom_id: 13 },
+  ]
+  assert.equal(lastClassroomForGroup(blocks, 7), '12')
+  assert.equal(lastClassroomForGroup(blocks, 8), '13')
+  assert.equal(lastClassroomForGroup(blocks, 99), '')
+  assert.equal(lastClassroomForGroup(blocks, null), '')
+})
+
+const classroom = (id, code, name, capacity) => ({ id, code, name, capacity })
+
+test('rooms are offered by readable name with their capacity, the ones that fit the group first', () => {
+  const rooms = [
+    classroom(1, 'COB-NUEVO-P4-A29', 'Nuevo / Piso 4 / Aula 29', 30),
+    classroom(2, 'COB-ANTIGUO-P1-A5', 'Antiguo / Piso 1 / Aula 5', 60),
+    classroom(3, 'VIRT', 'Aula virtual', null),
+  ]
+  assert.deepEqual(classroomChoices(rooms, 45), [
+    { value: '2', label: 'Antiguo / Piso 1 / Aula 5 · 60 personas', fits: true },
+    { value: '3', label: 'Aula virtual · sin capacidad registrada', fits: true },
+    { value: '1', label: 'Nuevo / Piso 4 / Aula 29 · 30 personas · no alcanza para 45', fits: false },
+  ])
+  assert.deepEqual(classroomChoices(rooms, null).map((choice) => choice.value), ['1', '2', '3'])
+  assert.equal(classroomChoices(rooms, null)[0].label, 'Nuevo / Piso 4 / Aula 29 · 30 personas')
+})
+
+// ── M6: draft selector ───────────────────────────────────────────────────────
+
+const draft = (id, status, name = `Borrador ${id}`, code = 'MED') => ({
+  id, status, name, academic_period: 'II/2026', program: { code }, updated_at: '',
+})
+
+test('drafts list the editable ones first, newest first, each with its state and program', () => {
+  const drafts = [draft(1, 'published'), draft(2, 'draft'), draft(3, 'archived'), draft(4, 'draft'), draft(5, 'published')]
+  assert.deepEqual(draftChoices(drafts).map((choice) => choice.value), ['4', '2', '5', '1', '3'])
+  assert.deepEqual(draftChoices([draft(2, 'draft', 'Principal')])[0], {
+    value: '2', label: 'Principal · II/2026 · MED', status: 'draft', statusLabel: 'Borrador',
+  })
+  assert.deepEqual(draftChoices([draft(1, 'published')])[0].statusLabel, 'Publicado e inmutable')
+  assert.equal(draftChoices([draft(3, 'archived')])[0].statusLabel, 'Archivado')
+})
+
+test('the planner opens on the newest editable draft, else the newest published one', () => {
+  assert.equal(defaultDraftId([draft(1, 'published'), draft(2, 'draft'), draft(4, 'draft')]), 4)
+  assert.equal(defaultDraftId([draft(1, 'published'), draft(5, 'published'), draft(3, 'archived')]), 5)
+  assert.equal(defaultDraftId([]), null)
+})
+
+// ── M1: side panel of activities ─────────────────────────────────────────────
+
+const offering = (id, semester, code, name, theory = 2, practice = 0) => ({
+  id, semester, theory_hours: theory, practice_hours: practice, subject: { code, name },
+})
+
+test('activities are filtered by semester and by a search on code or name, ignoring accents', () => {
+  const offerings = [offering(1, 1, 'ANA 101', 'Anatomía I'), offering(2, 2, 'FIS 201', 'Fisiología II'), offering(3, 2, 'BIO 202', 'Bioquímica')]
+  assert.deepEqual(filterOfferings(offerings, { search: 'anatomia', semester: 'all' }).map((item) => item.id), [1])
+  assert.deepEqual(filterOfferings(offerings, { search: 'fis 2', semester: 'all' }).map((item) => item.id), [2])
+  assert.deepEqual(filterOfferings(offerings, { search: '', semester: '2' }).map((item) => item.id), [2, 3])
+  assert.deepEqual(filterOfferings(offerings, { search: 'bio', semester: '1' }), [])
+  assert.deepEqual(filterOfferings(offerings, { search: ' ', semester: 'all' }), offerings)
+})
+
+test('activities are folded by semester in order, the first folds open', () => {
+  const sections = offeringSections([offering(3, 2, 'B', 'B'), offering(1, 1, 'A', 'A'), offering(2, 1, 'C', 'C')])
+  assert.deepEqual(sections.map((section) => [section.semester, section.offerings.map((item) => item.id), section.defaultOpen]), [
+    [1, [1, 2], true], [2, [3], false],
+  ])
+  assert.deepEqual(offeringSections([]), [])
+})
+
+// ── H5: why nobody can be assigned ───────────────────────────────────────────
+
+test('an empty list says how many teachers lack availability, do not cover the slot or cross another block', () => {
+  assert.equal(emptyListReason({ without_availability: 7, outside_availability: 3, with_conflicts: 2 }),
+    '7 docentes no tienen disponibilidad cargada para este período; 3 no la tienen en este horario; 2 tienen cruces.')
+  assert.equal(emptyListReason({ without_availability: 1, outside_availability: 0, with_conflicts: 1 }),
+    '1 docente no tiene disponibilidad cargada para este período; 1 tiene cruces.')
+  assert.equal(emptyListReason({ without_availability: 0, outside_availability: 4, with_conflicts: 0 }),
+    '4 docentes no tienen disponibilidad que cubra este horario.')
+  assert.equal(emptyListReason({ without_availability: 0, outside_availability: 0, with_conflicts: 3 }),
+    '3 docentes tienen cruces con otros bloques.')
+  assert.equal(emptyListReason({ without_availability: 0, outside_availability: 0, with_conflicts: 0 }), null)
+  assert.equal(emptyListReason(undefined), null)
+})
+
+test('teachers listed without a covering availability carry a warning label', () => {
+  assert.equal(availabilityLabel('none'), 'Sin disponibilidad cargada')
+  assert.equal(availabilityLabel('outside'), 'Fuera de su disponibilidad')
+  assert.equal(availabilityLabel('covers'), null)
+  assert.equal(availabilityLabel(undefined), null)
 })

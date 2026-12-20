@@ -166,7 +166,7 @@ test('keeps schedule editing on draft and block APIs while bootstrap stays isola
 test('the block form offers free times, duration presets and editable academic hours', () => {
   assert.match(page, /type="time"/)
   assert.match(page, /step=\{300\}/)
-  assert.match(page, /BLOCK_DURATION_PRESETS/)
+  assert.match(page, /blockDurationPresets/)
   assert.match(page, /Horas académicas/)
   assert.match(page, /cellForStart/)
   assert.match(page, /paid_hours/)
