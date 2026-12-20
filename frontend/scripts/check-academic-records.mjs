@@ -1,10 +1,14 @@
 import assert from 'node:assert/strict'
 import { gunzipSync } from 'node:zlib'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import test from 'node:test'
 
 import {
   formatGrade,
   gzipCsv,
+  importBlockReason,
+  keyGenerationBlockReason,
   importCountRows,
   recordStatus,
   splitIssues,
@@ -82,4 +86,33 @@ test('the CSV is gzipped losslessly and keeps a .gz name', async () => {
   assert.equal(compressed.name, 'gestion-2026.csv.gz')
   assert.equal(compressed.type, 'application/gzip')
   assert.equal(gunzipSync(Buffer.from(await compressed.arrayBuffer())).toString('utf8'), text)
+})
+
+// ux-wave1-safety S9 (EST M-10): disabled import and key buttons say why.
+const readSource = (path) => readFileSync(resolve(import.meta.dirname, '..', path), 'utf8')
+const counts = (over = {}) => ({ rows: 10, valid_rows: 7, error_rows: 3, students_new: 0, students_updated: 0, students_unchanged: 0, records_new: 0, records_updated: 0, records_unchanged: 0, terms_new: 0, subjects_new: 0, teachers_linked: 0, warnings: 0, ...over })
+
+test('S9 M-10 the import button explains why there is nothing to import', () => {
+  assert.equal(importBlockReason(counts()), null)
+  assert.equal(importBlockReason(counts({ valid_rows: 0, error_rows: 10 })), 'No hay filas válidas para importar. Corrige las 10 fila(s) con error y vuelve a cargar el archivo.')
+  assert.equal(importBlockReason(counts({ valid_rows: 0, error_rows: 0, rows: 0 })), 'El archivo no tiene filas para importar.')
+})
+
+test('S9 M-10 generating keys asks to mark students first; over the limit the existing warning explains', () => {
+  assert.equal(keyGenerationBlockReason(0), 'Marca al menos un estudiante en la tabla para generar sus claves temporales.')
+  assert.equal(keyGenerationBlockReason(1), null)
+  assert.equal(keyGenerationBlockReason(100), null)
+  assert.equal(keyGenerationBlockReason(101), null)
+})
+
+test('S9 M-10 both screens render the reason next to the disabled button and keep their disabled rules', () => {
+  const importPage = readSource('src/pages/AcademicHistoryImportPage.tsx')
+  assert.match(importPage, /importBlockReason\(preview\.counts\)/)
+  assert.match(importPage, /<DisabledReason id="import-block-reason">/)
+  assert.match(importPage, /disabled=\{busy \|\| preview\.counts\.valid_rows === 0\}/)
+  const students = readSource('src/pages/StudentsPage.tsx')
+  assert.match(students, /keyGenerationBlockReason\(selected\.size\)/)
+  assert.match(students, /<DisabledReason id="keys-block-reason"/)
+  assert.match(students, /disabled=\{selected\.size === 0 \|\| selected\.size > 100 \|\| issue\.isPending\}/)
+  assert.match(students, /Podés generar hasta 100 claves por vez/)
 })

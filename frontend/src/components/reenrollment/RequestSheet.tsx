@@ -17,12 +17,13 @@ import { Sheet, SheetDescription, SheetFooter, SheetHeader, SheetPanel, SheetPop
 import { Textarea } from '@/components/ui/textarea'
 import { completeBlockReason, documentBadge, formatExpiry, regularizadoBadge } from '@/lib/migrationDocumentsState'
 import {
-  OBSERVATION_REASONS, formatBs, observationReady, formatImportTime, groupCodeShift, lastImportLabel, mainGroupChangeOf, manualReviewText, paymentBadge, paymentBlockReason, paymentTone, planReviewNotice, requestStatus,
+  OBSERVATION_REASONS, formatBs, observationBlockReason, observationReady, formatImportTime, groupCodeShift, lastImportLabel, mainGroupChangeOf, manualReviewText, paymentBadge, paymentBlockReason, paymentTone, planReviewNotice, requestStatus,
   type Assignee, type ObservationReason, type SheetTone,
 } from '@/lib/reenrollmentState'
 import { apiErrorMessage } from '@/lib/userCredentials'
 import { cn } from '@/lib/utils'
 
+import { DisabledReason } from '@/components/shared/DisabledReason'
 import { SubmissionReview } from '@/components/migration-documents/SubmissionReview'
 import { RecursadoScheduling } from './RecursadoScheduling'
 import { SemesterGroups } from './RequestGroups'
@@ -162,6 +163,7 @@ export function RequestSheet({ requestId, onClose, startObserving = false }: {
   }
 
   const footerReason = data && data.status === 'pendiente' && !observing ? (blockReason ?? paymentReason ?? scheduleReason) : null
+  const observeReason = observing ? observationBlockReason(reason, message) : null
 
   return (
     <Sheet open={requestId !== null} onOpenChange={(open) => { if (!open) { setObserving(false); onClose() } }}>
@@ -317,10 +319,11 @@ export function RequestSheet({ requestId, onClose, startObserving = false }: {
                 <Info aria-hidden className="mt-0.5 size-4 shrink-0" />{footerReason}
               </p>
             )}
+            <DisabledReason id="observe-block-reason" className="sm:mr-auto sm:max-w-md">{observeReason}</DisabledReason>
             {observing ? (
               <>
                 <Button variant="outline" onClick={() => setObserving(false)}>Cancelar</Button>
-                <Button disabled={handle.isPending || !observationReady(reason, message)} onClick={() => act('observe')}>Enviar observación</Button>
+                <Button disabled={handle.isPending || !observationReady(reason, message)} aria-describedby={observing ? 'observe-block-reason' : undefined} onClick={() => act('observe')}>Enviar observación</Button>
               </>
             ) : data.status === 'pendiente' ? (
               <>
@@ -328,7 +331,6 @@ export function RequestSheet({ requestId, onClose, startObserving = false }: {
                 <Button
                   disabled={handle.isPending || blockReason !== null || paymentReason !== null || scheduleReason !== null}
                   aria-describedby={footerReason ? 'complete-block-reason' : undefined}
-                  title={blockReason ?? paymentReason ?? scheduleReason ?? undefined}
                   onClick={() => act('complete')}
                 >
                   Marcar como realizada

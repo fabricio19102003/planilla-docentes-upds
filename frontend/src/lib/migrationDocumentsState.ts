@@ -36,6 +36,8 @@ export interface MigrationStatus extends PendingDocuments {
 }
 
 export const MAX_NAME_LENGTH = 120
+/** Shown when Registro defined no required document: the student can still be regularized by an uploaded constancia. */
+export const NO_REQUIRED_DOCUMENTS_TEXT = 'No hay documentos requeridos registrados por Registro. El estudiante puede subir una constancia desde su portal (ver abajo).'
 export const MAX_NOTES_LENGTH = 1000
 
 const DOCUMENT_BADGES: Record<DocumentState, { label: string; variant: BadgeVariant }> = {
