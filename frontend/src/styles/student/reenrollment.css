@@ -909,22 +909,22 @@ html:has(.rm-sbar) { scroll-padding-bottom: calc(11rem + env(safe-area-inset-bot
   .rm-group {
     grid-template-columns: auto minmax(0, 1fr) auto;
     align-items: center;
-    column-gap: 0.75rem;
+    column-gap: 0.625rem;
     row-gap: 0.125rem;
-    padding: 0.625rem 0.875rem;
+    padding: 0.625rem 0.75rem;
     border-radius: 1rem;
   }
   .rm-group[data-selected] { box-shadow: 0 0 0 3px var(--sp-tint-2), var(--sp-sh2); }
   .rm-group-top { grid-column: 1; grid-row: 1; gap: 0.625rem; }
-  .rm-group-tile { width: 2.25rem; height: 2.25rem; border-radius: 0.75rem; }
-  .rm-group-tile svg { width: 1.125rem; height: 1.125rem; }
-  .rm-group-code { font-size: 1.375rem; }
+  .rm-group-tile { width: 2rem; height: 2rem; border-radius: 0.625rem; }
+  .rm-group-tile svg { width: 1rem; height: 1rem; }
+  .rm-group-code { font-size: 1.25rem; }
   .rm-group-check { width: 1.375rem; height: 1.375rem; margin-left: 0; }
   .rm-group-check svg { width: 0.875rem; height: 0.875rem; }
-  .rm-group-name { grid-column: 2; grid-row: 1; margin-top: 0; font-size: 0.9375rem; }
+  .rm-group-name { grid-column: 2; grid-row: 1; margin-top: 0; font-size: 0.875rem; white-space: nowrap; }
   .rm-group-seats { grid-column: 3; grid-row: 1; margin-top: 0; gap: 0; justify-items: end; text-align: right; }
-  .rm-group-seats-text { justify-content: flex-end; font-size: 0.8125rem; }
-  .rm-group-seats-text b { font-size: 1rem; }
+  .rm-group-seats-text { justify-content: flex-end; flex-wrap: nowrap; font-size: 0.75rem; white-space: nowrap; }
+  .rm-group-seats-text b { font-size: 0.9375rem; }
   .rm-group-flag { margin-left: 0.25rem; }
   /* The meter repeats the text next to it: it stays for assistive technology but takes no room. */
   .rm-group-seats .sp-seats { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

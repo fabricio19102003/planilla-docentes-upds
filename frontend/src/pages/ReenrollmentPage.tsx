@@ -1,5 +1,6 @@
-import { ArrowDown, ArrowUp, CalendarPlus, ChevronDown, ChevronsUpDown, Download, Inbox as InboxIcon, LayoutGrid, Table as TableIcon } from 'lucide-react'
+import { CalendarPlus, ChevronDown, Download, Inbox as InboxIcon, LayoutGrid, Table as TableIcon } from 'lucide-react'
 import { useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 
 import { useExportRequests, useInbox, useReenrollmentWindows, useSaveWindow, useStaff, useWindowGroups, useWindowReadiness } from '@/api/hooks/useReenrollment'
 import { BulkAssignBar } from '@/components/reenrollment/BulkAssignBar'
@@ -10,6 +11,7 @@ import { RequestBoard } from '@/components/reenrollment/RequestBoard'
 import { RequestSheet } from '@/components/reenrollment/RequestSheet'
 import { STICKY_HEAD, TicketsTable, TicketsViewport, VIEWPORT_PAGE, VIEWPORT_TAB } from '@/components/reenrollment/TicketsViewport'
 import { EmptyState } from '@/components/shared/EmptyState'
+import { SortButton } from '@/components/shared/SortButton'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { Alert, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
@@ -206,25 +208,6 @@ function ReadinessCard({ windowId }: { windowId: number }) {
   )
 }
 
-/** From `xl` the filters drop their label row: the name sits inside the control («Estado: Pendientes»), which keeps its real label for assistive technology. */
-function FilterPrefix({ children }: { children: string }) {
-  return <span aria-hidden="true" className="hidden shrink-0 text-muted-foreground xl:inline">{children}:&nbsp;</span>
-}
-
-/** A table heading that sorts the list on the server; the arrow shows the direction of the column in force. */
-function SortButton({ label, column, filters, onSort }: {
-  label: string; column: InboxSort; filters: InboxFilters; onSort: (column: InboxSort) => void
-}) {
-  const current = effectiveSort(filters)
-  const Arrow = current.sort !== column ? ChevronsUpDown : current.dir === 'asc' ? ArrowUp : ArrowDown
-  return (
-    <button type="button" onClick={() => onSort(column)}
-      className="-mx-1 inline-flex items-center gap-1 rounded px-1 py-0.5 uppercase tracking-wide outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-info/40">
-      {label}<Arrow aria-hidden className={cn('size-3.5', current.sort !== column && 'opacity-50')} />
-    </button>
-  )
-}
-
 function readStoredView(): InboxView {
   try { return parseView(window.localStorage.getItem(VIEW_STORAGE_KEY)) } catch { return 'board' }
 }
@@ -241,7 +224,12 @@ export function ReenrollmentPage() {
   const [windowId, setWindowId] = useState<number | undefined>()
   const [filters, setFilters] = useState<InboxFilters>({ status: 'pendiente', semester: '', search: '', foreign: 'all', page: 1, assignee: '', group: '' })
   const [tab, setTab] = useState<'requests' | 'setup'>('requests')
-  const [openRequest, setOpenRequest] = useState<{ id: number; observe: boolean } | null>(null)
+  // «Ver solicitud» of the student file arrives as `?solicitud=<id>`: that request opens right away.
+  const [params, setParams] = useSearchParams()
+  const [openRequest, setOpenRequest] = useState<{ id: number; observe: boolean } | null>(() => {
+    const id = Number(params.get('solicitud'))
+    return Number.isInteger(id) && id > 0 ? { id, observe: false } : null
+  })
   // Rows marked for «Tomar selección» / «Asignar a…»; a new window or filter starts a new selection (a sort or a page keeps it).
   const [selected, setSelected] = useState<Set<number>>(() => new Set())
   const list = windows.data ?? []
@@ -264,6 +252,7 @@ export function ReenrollmentPage() {
   }
   // A heading sorts the list on the server; the first page of the new order is shown.
   const sortBy = (column: InboxSort) => setFilters((current) => ({ ...current, ...nextSort(current, column), page: 1 }))
+  const sortDir = (column: InboxSort) => (effectiveSort(filters).sort === column ? effectiveSort(filters).dir : null)
   const pageIds = inbox.data?.items.map((row) => row.id) ?? []
   const pageSelected = pageIds.length > 0 && pageIds.every((id) => selected.has(id))
   const assigneeItems = [
@@ -278,13 +267,13 @@ export function ReenrollmentPage() {
   // The tickets list scrolls inside its own container while the rest of the page stays in place.
   const fixedList = activeId !== undefined && tab === 'requests'
   return (
-    <div className={cn('space-y-5', fixedList && [VIEWPORT_PAGE, 'lg:gap-2 short:gap-2'])}>
+    <div className={cn('space-y-5', fixedList && [VIEWPORT_PAGE, 'lg:gap-1 short:gap-1'])}>
       <PageHeader className="lg:sr-only" title="Rematrícula" description="Solicitudes enviadas desde el portal del estudiante. Registralas en el sistema académico y marcalas como realizadas, u observalas con un mensaje para el estudiante." />
       {windows.isError && <Alert variant="error" role="alert"><AlertTitle>No se pudieron cargar las ventanas de rematrícula.</AlertTitle></Alert>}
       {windows.data && <WindowsCard windows={list} selectedId={activeId} onSelect={selectWindow} />}
 
       {activeId !== undefined && (
-        <Tabs value={tab} onValueChange={(value) => setTab(value as 'requests' | 'setup')} className={cn(fixedList && 'lg:min-h-0 lg:flex-1', 'lg:gap-2')}>
+        <Tabs value={tab} onValueChange={(value) => setTab(value as 'requests' | 'setup')} className={cn(fixedList && 'lg:min-h-0 lg:flex-1', 'lg:gap-1')}>
           {/* The daily work (tickets) comes first; the period setup lives in its own tab. The list actions share the tabs' row. */}
           <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
             <TabsList>
@@ -311,63 +300,63 @@ export function ReenrollmentPage() {
             <ElectivesCard windowId={activeId} />
             {activeWindow && <PaymentCard window={activeWindow} />}
           </TabsContent>
-          <TabsContent value="requests" className={cn('space-y-3 pt-3', VIEWPORT_TAB, 'lg:gap-2 lg:pt-0')}>
+          <TabsContent value="requests" className={cn('space-y-3 pt-3', VIEWPORT_TAB, 'lg:gap-1 lg:pt-0')}>
           <div className="space-y-3 lg:space-y-0">
           <MetricsPanel windowId={activeId} className="lg:rounded-b-none lg:border-b-0 lg:before:hidden" />
-          <div className="grid grid-cols-1 gap-3 rounded-lg border p-3 sm:grid-cols-2 lg:grid-cols-3 lg:rounded-t-none xl:grid-cols-6 xl:gap-2 xl:p-2 xl:pt-1" role="search">
+          <div className="grid grid-cols-1 gap-3 rounded-lg border p-3 sm:grid-cols-2 lg:grid-cols-3 lg:rounded-t-none xl:grid-cols-6 xl:gap-x-2 xl:gap-y-1 xl:px-2 xl:pb-1 xl:pt-1 xl:[&_label]:mb-0.5 xl:[&_label]:text-[0.6875rem] xl:[&_label]:leading-3" role="search">
             {view === 'table' && <div>
-              <Label htmlFor="inbox-status" className="xl:sr-only">Estado</Label>
+              <Label htmlFor="inbox-status">Estado</Label>
               <Select value={filters.status || ALL} items={STATUS_ITEMS}
                 onValueChange={(value) => update({ status: !value || value === ALL ? '' : (value as RequestStatusValue) })}>
-                <SelectTrigger id="inbox-status"><FilterPrefix>Estado</FilterPrefix><SelectValue /></SelectTrigger>
+                <SelectTrigger id="inbox-status"><SelectValue /></SelectTrigger>
                 <SelectPopup>
                   {STATUS_ITEMS.map((item) => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}
                 </SelectPopup>
               </Select>
             </div>}
             <div>
-              <Label htmlFor="inbox-semester" className="xl:sr-only">Semestre</Label>
+              <Label htmlFor="inbox-semester">Semestre</Label>
               <Select value={filters.semester || ALL} items={SEMESTER_ITEMS}
                 onValueChange={(value) => update({ semester: !value || value === ALL ? '' : value })}>
-                <SelectTrigger id="inbox-semester"><FilterPrefix>Semestre</FilterPrefix><SelectValue /></SelectTrigger>
+                <SelectTrigger id="inbox-semester"><SelectValue /></SelectTrigger>
                 <SelectPopup>
                   {SEMESTER_ITEMS.map((item) => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}
                 </SelectPopup>
               </Select>
             </div>
             <div>
-              <Label htmlFor="inbox-group" className="xl:sr-only">Grupo</Label>
+              <Label htmlFor="inbox-group">Grupo</Label>
               <Select value={filters.group || ALL} items={groupItems}
                 onValueChange={(value) => update({ group: !value || value === ALL ? '' : value })}>
-                <SelectTrigger id="inbox-group"><FilterPrefix>Grupo</FilterPrefix><SelectValue /></SelectTrigger>
+                <SelectTrigger id="inbox-group"><SelectValue /></SelectTrigger>
                 <SelectPopup>
                   {groupItems.map((item) => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}
                 </SelectPopup>
               </Select>
             </div>
             <div>
-              <Label htmlFor="inbox-foreign" className="xl:sr-only">Nacionalidad</Label>
+              <Label htmlFor="inbox-foreign">Nacionalidad</Label>
               <Select value={filters.foreign} items={FOREIGN_ITEMS}
                 onValueChange={(value) => update({ foreign: (value ?? 'all') as InboxFilters['foreign'] })}>
-                <SelectTrigger id="inbox-foreign"><FilterPrefix>Nacionalidad</FilterPrefix><SelectValue /></SelectTrigger>
+                <SelectTrigger id="inbox-foreign"><SelectValue /></SelectTrigger>
                 <SelectPopup>
                   {FOREIGN_ITEMS.map((item) => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}
                 </SelectPopup>
               </Select>
             </div>
             <div>
-              <Label htmlFor="inbox-assignee" className="xl:sr-only">Responsable</Label>
+              <Label htmlFor="inbox-assignee">Responsable</Label>
               <Select value={filters.assignee || ALL} items={assigneeItems}
                 onValueChange={(value) => update({ assignee: !value || value === ALL ? '' : value })}>
-                <SelectTrigger id="inbox-assignee"><FilterPrefix>Responsable</FilterPrefix><SelectValue /></SelectTrigger>
+                <SelectTrigger id="inbox-assignee"><SelectValue /></SelectTrigger>
                 <SelectPopup>
                   {assigneeItems.map((item) => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}
                 </SelectPopup>
               </Select>
             </div>
             <div>
-              <Label htmlFor="inbox-search" className="xl:sr-only">Buscar</Label>
-              <Input id="inbox-search" type="search" value={filters.search} placeholder="Buscar nombre o documento" onChange={(event) => update({ search: event.target.value })} />
+              <Label htmlFor="inbox-search">Buscar</Label>
+              <Input id="inbox-search" type="search" value={filters.search} placeholder="Nombre o documento" onChange={(event) => update({ search: event.target.value })} />
             </div>
           </div>
           </div>
@@ -399,7 +388,7 @@ export function ReenrollmentPage() {
                     </TableHead>
                     {TABLE_HEADINGS.map((heading) => (
                       <TableHead key={heading.label} aria-sort={heading.sort ? ariaSort(filters, heading.sort) : undefined} className={cn('px-4', STICKY_HEAD)}>
-                        {heading.sort ? <SortButton label={heading.label} column={heading.sort} filters={filters} onSort={sortBy} /> : heading.label}
+                        {heading.sort ? <SortButton label={heading.label} dir={sortDir(heading.sort)} onClick={() => sortBy(heading.sort!)} /> : heading.label}
                       </TableHead>
                     ))}
                   </TableRow>
@@ -445,7 +434,11 @@ export function ReenrollmentPage() {
         </Tabs>
       )}
       <RequestSheet key={`${openRequest?.id ?? 'none'}-${openRequest?.observe ? 'observe' : 'view'}`} requestId={openRequest?.id ?? null}
-        startObserving={openRequest?.observe ?? false} onClose={() => setOpenRequest(null)} />
+        startObserving={openRequest?.observe ?? false}
+        onClose={() => {
+          setOpenRequest(null)
+          if (params.has('solicitud')) setParams((current) => { current.delete('solicitud'); return current }, { replace: true })
+        }} />
     </div>
   )
 }

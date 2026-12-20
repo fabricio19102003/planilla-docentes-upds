@@ -1,30 +1,19 @@
 // Pure helpers of the Registro inbox table: column sort and the bulk «Tomar selección» / «Asignar a…» bar.
 
 import type { Assignee } from './reenrollmentState.ts'
+import { ariaSortOf, effectiveSortOf, nextSortOf, type SortDirection, type SortState as TableSortState } from './tableSort.ts'
 
 export type InboxSort = 'submitted' | 'semester' | 'student' | 'payment'
-export type SortDirection = 'asc' | 'desc'
-export interface SortState { sort?: InboxSort | ''; dir?: SortDirection }
+export type { SortDirection } from './tableSort.ts'
+export type SortState = TableSortState<InboxSort>
 
 /** Without a sort the server lists the oldest submission first, which is «Enviada» ascending. */
 export const DEFAULT_SORT: { sort: InboxSort; dir: SortDirection } = { sort: 'submitted', dir: 'asc' }
 
 /** The sort in force, with the server default filled in. */
-export function effectiveSort(state: SortState): { sort: InboxSort; dir: SortDirection } {
-  return { sort: state.sort || DEFAULT_SORT.sort, dir: state.sort ? (state.dir ?? 'asc') : DEFAULT_SORT.dir }
-}
-
-/** Clicking a heading sorts by it ascending; clicking the one in force flips the direction. */
-export function nextSort(state: SortState, column: InboxSort): { sort: InboxSort; dir: SortDirection } {
-  const current = effectiveSort(state)
-  return { sort: column, dir: current.sort === column && current.dir === 'asc' ? 'desc' : 'asc' }
-}
-
-export function ariaSort(state: SortState, column: InboxSort): 'ascending' | 'descending' | 'none' {
-  const current = effectiveSort(state)
-  if (current.sort !== column) return 'none'
-  return current.dir === 'asc' ? 'ascending' : 'descending'
-}
+export const effectiveSort = (state: SortState) => effectiveSortOf(state, DEFAULT_SORT)
+export const nextSort = (state: SortState, column: InboxSort) => nextSortOf(state, column, DEFAULT_SORT)
+export const ariaSort = (state: SortState, column: InboxSort) => ariaSortOf(state, column, DEFAULT_SORT)
 
 /** The server takes at most this many requests per bulk call (the size of a page of the inbox is smaller). */
 export const BULK_MAX = 100

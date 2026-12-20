@@ -14,6 +14,16 @@ export interface IntensiveSettings {
   is_configured: boolean
 }
 
+/** The amounts in one line, for the folded card: «Teoría 80 Bs · práctica 60 Bs · margen 1,1 · precio 1.200–1.600 Bs». */
+export function settingsSummary(settings: IntensiveSettings): string {
+  if (settings.theory_hourly_rate === null || settings.practice_hourly_rate === null) {
+    return 'Sin configurar: define las tarifas por hora para poder abrir cursos.'
+  }
+  const bare = (amount: number) => formatBs(amount).replace(/ Bs$/, '')
+  const margin = String(settings.margin_factor).replace('.', ',')
+  return `Montos: ${bare(settings.theory_hourly_rate)}/${bare(settings.practice_hourly_rate)} Bs por hora · margen ${margin} · precio ${bare(settings.min_price)}–${bare(settings.max_price)} Bs`
+}
+
 export interface CoursePrice { amount: number; is_final: boolean }
 
 export interface IntensiveCourse {

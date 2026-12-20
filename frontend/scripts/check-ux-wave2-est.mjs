@@ -113,3 +113,51 @@ test('M-4 the home notice, the hero lead and the tracker do not repeat the word 
   assert.equal(step(observedRequest()), 'Falta tu firma.')
   assert.equal(step(observedRequest({ observation_reason: 'pago_pendiente', observation_label: 'Pago pendiente' })), 'Pago pendiente: Falta tu firma.')
 })
+
+// ── EST M-5, M-8, M-11 ────────────────────────────────────────────────────────────────────────
+
+import { DEFAULT_STUDENT_SORT, lastPeriodAverage, requestLinkPath, splitHistory, studentQueryParams } from '../src/lib/academicRecordsState.ts'
+import { settingsSummary } from '../src/lib/intensiveCoursesState.ts'
+import { ariaSortOf, effectiveSortOf, nextSortOf } from '../src/lib/tableSort.ts'
+
+test('M-5 the student list sends a sort only when a heading was clicked, and the old params are unchanged', () => {
+  const base = { search: ' paiva ', status: '', nationality: 'all', page: 2 }
+  assert.deepEqual(studentQueryParams(base), { page: 2, page_size: 25, search: 'paiva' })
+  assert.deepEqual(studentQueryParams({ ...base, sort: 'records', dir: 'desc' }), { page: 2, page_size: 25, search: 'paiva', sort: 'records', dir: 'desc' })
+  assert.equal(studentQueryParams({ ...base, sort: 'name' }).dir, 'asc')
+  assert.equal('sort' in studentQueryParams({ ...base, sort: '' }), false)
+})
+
+test('M-5 the generic column sort starts from the default of each list', () => {
+  assert.deepEqual(effectiveSortOf({}, DEFAULT_STUDENT_SORT), { sort: 'name', dir: 'asc' })
+  assert.deepEqual(nextSortOf({}, 'name', DEFAULT_STUDENT_SORT), { sort: 'name', dir: 'desc' })
+  assert.deepEqual(nextSortOf({}, 'records', DEFAULT_STUDENT_SORT), { sort: 'records', dir: 'asc' })
+  assert.deepEqual(nextSortOf({ sort: 'records', dir: 'asc' }, 'records', DEFAULT_STUDENT_SORT), { sort: 'records', dir: 'desc' })
+  assert.equal(ariaSortOf({}, 'name', DEFAULT_STUDENT_SORT), 'ascending')
+  assert.equal(ariaSortOf({ sort: 'records', dir: 'desc' }, 'records', DEFAULT_STUDENT_SORT), 'descending')
+  assert.equal(ariaSortOf({ sort: 'records', dir: 'desc' }, 'name', DEFAULT_STUDENT_SORT), 'none')
+})
+
+const periodOf = (code, intensive, grades) => ({
+  term: { code, name: code, year: 2026, kind: 'I', is_intensive: intensive },
+  records: grades.map((grade, index) => ({ legacy_registration_id: index, status: grade === null ? 'pendiente' : 'aprobado', grade })),
+})
+
+test('M-8 the last average is that of the newest regular period with grades; the history splits into the newest and the rest', () => {
+  const history = [periodOf('VER/2027', true, [90]), periodOf('II/2026', false, [null]), periodOf('I/2026', false, [80, 71]), periodOf('II/2025', false, [60])]
+  assert.deepEqual(lastPeriodAverage(history), { term: 'I/2026', average: 75.5 })
+  assert.equal(lastPeriodAverage([periodOf('I/2026', false, [null])]), null)
+  assert.equal(lastPeriodAverage([]), null)
+  const split = splitHistory(history)
+  assert.equal(split.latest.length, 1)
+  assert.equal(split.older.length, 3)
+  assert.deepEqual(splitHistory([]), { latest: [], older: [] })
+  assert.deepEqual(splitHistory([history[0]]).older, [])
+  assert.equal(requestLinkPath({ request_id: 41 }), '/reenrollment?solicitud=41')
+})
+
+test('M-11 the amounts fit one line, and an unconfigured card says what is missing', () => {
+  const settings = { theory_hourly_rate: 80, practice_hourly_rate: 60, margin_factor: 1.1, min_price: 1200, max_price: 1600, is_configured: true }
+  assert.equal(settingsSummary(settings), 'Montos: 80/60 Bs por hora · margen 1,1 · precio 1.200–1.600 Bs')
+  assert.match(settingsSummary({ ...settings, theory_hourly_rate: null, is_configured: false }), /^Sin configurar/)
+})

@@ -52,7 +52,8 @@ export function useAcademicTerms() {
 export function useStudents(filters: StudentFilters) {
   return useQuery({
     queryKey: [...key, 'students', filters],
-    queryFn: async () => (await api.get<StudentList>(`${root}/students`, { params: studentQueryParams(filters) })).data,
+    // `overview` adds each student's portal account and re-enrollment request to the rows (the list shows them).
+    queryFn: async () => (await api.get<StudentList>(`${root}/students`, { params: { ...studentQueryParams(filters), overview: true } })).data,
     placeholderData: (previous) => previous,
   })
 }
