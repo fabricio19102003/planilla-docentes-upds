@@ -1,0 +1,254 @@
+import { expect, test, type Page } from '@playwright/test'
+
+import { mockInbox, staff } from './support/reenrollment-inbox'
+
+// UX wave 2 (S3, S5) · EST A-1 the list gets the screen, A-2 sort and bulk assignment, A-3 slim sheet header,
+// A-4 the block reason and the observe form are one click away.
+
+test.describe.configure({ timeout: 60_000 })
+
+// A render crash leaves a blank page; say why in the report instead of timing out on the first locator.
+test.beforeEach(({ page }) => { page.on('pageerror', (error) => console.log(`PAGEERROR ${error.message}`)) })
+
+const desktopOnly = (name: string) => name !== 'desktop-chromium'
+
+async function openTable(page: Page) {
+  await page.goto('/reenrollment')
+  await page.getByRole('button', { name: 'Tabla' }).click()
+  await expect(page.getByRole('button', { name: /^Estudiante 01 Mamani$/ })).toBeVisible()
+}
+
+// ── A-1 · the list is most of the screen ─────────────────────────────────────────────────────────
+
+for (const size of [{ width: 1440, height: 900 }, { width: 1280, height: 720 }]) {
+  for (const view of ['Tabla', 'Tablero']) {
+    test(`A-1 the ${view.toLowerCase()} takes at least 60 % of the screen height at ${size.width}x${size.height}`, async ({ page }, testInfo) => {
+      test.skip(desktopOnly(testInfo.project.name), 'Desktop layout')
+      await page.setViewportSize(size)
+      await mockInbox(page)
+      await page.goto('/reenrollment')
+      await page.getByRole('button', { name: view }).click()
+      const list = view === 'Tabla' ? page.getByRole('region', { name: 'Solicitudes de rematrícula' }) : page.getByRole('group', { name: 'Tablero de solicitudes' })
+      await expect(list).toBeVisible()
+      await expect(page.getByText('Estudiante 01 Mamani').first()).toBeVisible()
+      // The table is measured with its pagination footer (the whole list card); the board has no footer.
+      const box = (await (view === 'Tabla' ? list.locator('xpath=..') : list).boundingBox())!
+      expect(box.height / size.height).toBeGreaterThanOrEqual(0.6)
+      // The page itself does not scroll: the list scrolls inside its own container.
+      expect(await page.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight + 1)).toBe(true)
+    })
+  }
+}
+
+test('A-1 previous behaviour: the six indicators, the five filters and the charts toggle are still there', async ({ page }, testInfo) => {
+  test.skip(desktopOnly(testInfo.project.name), 'Desktop layout')
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await mockInbox(page)
+  await page.goto('/reenrollment')
+  await page.getByRole('button', { name: 'Tabla' }).click()
+  for (const label of ['Pendientes', 'Observadas', 'Realizadas', 'Anuladas', 'Pendientes sin asignar', 'Mediana de atención']) {
+    await expect(page.getByText(label, { exact: true }).first()).toBeVisible()
+  }
+  for (const label of ['Estado', 'Semestre', 'Grupo', 'Nacionalidad', 'Responsable', 'Buscar']) {
+    await expect(page.getByLabel(label, { exact: true }).first()).toBeVisible()
+  }
+  await expect(page.getByRole('button', { name: /Ver gráficos y carga por responsable/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Exportar Excel' })).toBeVisible()
+})
+
+// ── A-2 · sort ───────────────────────────────────────────────────────────────────────────────────
+
+test('A-2 previous behaviour: the first request of the table carries no sort', async ({ page }) => {
+  const mock = await mockInbox(page)
+  await openTable(page)
+  const listed = mock.urls.filter((url) => url.pathname.endsWith('/requests') && url.searchParams.get('page_size') === '25')
+  expect(listed.length).toBeGreaterThan(0)
+  expect(listed.every((url) => !url.searchParams.has('sort') && !url.searchParams.has('dir'))).toBe(true)
+})
+
+test('A-2 the headings Enviada, Semestre, Pago and Estudiante sort on the server and say which one is in force', async ({ page }) => {
+  const mock = await mockInbox(page)
+  await openTable(page)
+  const last = () => mock.urls.filter((url) => url.pathname.endsWith('/requests') && url.searchParams.get('page_size') === '25').at(-1)!
+  // Without a choice the server lists the oldest first, which reads as «Enviada» ascending.
+  await expect(page.getByRole('columnheader', { name: 'Enviada' })).toHaveAttribute('aria-sort', 'ascending')
+
+  await page.getByRole('button', { name: 'Enviada' }).click()
+  await expect.poll(() => [last().searchParams.get('sort'), last().searchParams.get('dir')]).toEqual(['submitted', 'desc'])
+  await expect(page.getByRole('columnheader', { name: 'Enviada' })).toHaveAttribute('aria-sort', 'descending')
+
+  await page.getByRole('button', { name: 'Semestre', exact: true }).click()
+  await expect.poll(() => [last().searchParams.get('sort'), last().searchParams.get('dir')]).toEqual(['semester', 'asc'])
+  await expect(page.getByRole('columnheader', { name: 'Semestre' })).toHaveAttribute('aria-sort', 'ascending')
+  await expect(page.getByRole('columnheader', { name: 'Enviada' })).toHaveAttribute('aria-sort', 'none')
+
+  await page.getByRole('button', { name: 'Semestre', exact: true }).click()
+  await expect.poll(() => last().searchParams.get('dir')).toBe('desc')
+
+  await page.getByRole('button', { name: 'Pago' }).click()
+  await expect.poll(() => [last().searchParams.get('sort'), last().searchParams.get('dir')]).toEqual(['payment', 'asc'])
+  await page.getByRole('button', { name: 'Estudiante', exact: true }).click()
+  await expect.poll(() => last().searchParams.get('sort')).toBe('student')
+  expect(last().searchParams.get('page')).toBe('1')
+})
+
+// ── A-2 · bulk selection ─────────────────────────────────────────────────────────────────────────
+
+test('A-2 marking rows shows the bar, «Tomar selección» takes them in one call and says what happened', async ({ page }) => {
+  const mock = await mockInbox(page)
+  await openTable(page)
+  await expect(page.getByRole('region', { name: 'Selección de solicitudes' })).toHaveCount(0)
+
+  await page.getByRole('checkbox', { name: 'Seleccionar a Estudiante 01 Mamani' }).check()
+  await page.getByRole('checkbox', { name: 'Seleccionar a Estudiante 03 Mamani' }).check()
+  const bar = page.getByRole('region', { name: 'Selección de solicitudes' })
+  await expect(bar).toContainText('2 solicitudes seleccionadas')
+
+  await bar.getByRole('button', { name: 'Tomar selección' }).click()
+  await expect.poll(() => mock.bulk).toEqual([{ request_ids: [41, 43], user_id: 1 }])
+  await expect(page.getByRole('status').filter({ hasText: 'Tomaste 2 solicitudes.' })).toBeVisible()
+  await expect(bar).toHaveCount(0)
+  await expect(page.getByRole('checkbox', { name: 'Seleccionar a Estudiante 01 Mamani' })).not.toBeChecked()
+})
+
+test('A-2 «Asignar a…» hands the selection to a colleague', async ({ page }) => {
+  const mock = await mockInbox(page)
+  await openTable(page)
+  await page.getByRole('checkbox', { name: 'Seleccionar la página' }).check()
+  const bar = page.getByRole('region', { name: 'Selección de solicitudes' })
+  await expect(bar).toContainText('25 solicitudes seleccionadas')
+
+  await bar.getByRole('combobox', { name: 'Asignar a…' }).click()
+  await page.getByRole('option', { name: staff[1].full_name }).click()
+  await expect.poll(() => mock.bulk.length).toBe(1)
+  expect(mock.bulk[0].user_id).toBe(2)
+  expect(mock.bulk[0].request_ids).toHaveLength(25)
+  await expect(page.getByRole('status').filter({ hasText: 'Asignaste 25 solicitudes a Colega Registro.' })).toBeVisible()
+})
+
+test('A-2 a row the server could not assign says so and stays selected to retry', async ({ page }) => {
+  await mockInbox(page, { bulkFails: [42] })
+  await openTable(page)
+  await page.getByRole('checkbox', { name: 'Seleccionar a Estudiante 01 Mamani' }).check()
+  await page.getByRole('checkbox', { name: 'Seleccionar a Estudiante 02 Mamani' }).check()
+  await page.getByRole('button', { name: 'Tomar selección' }).click()
+
+  await expect(page.getByRole('status').filter({ hasText: 'Tomaste 1 solicitud. No se pudo: #42 (Solicitud de rematrícula no encontrada).' })).toBeVisible()
+  await expect(page.getByRole('checkbox', { name: 'Seleccionar a Estudiante 02 Mamani' })).toBeChecked()
+  await expect(page.getByRole('checkbox', { name: 'Seleccionar a Estudiante 01 Mamani' })).not.toBeChecked()
+  await expect(page.getByRole('region', { name: 'Selección de solicitudes' })).toContainText('1 solicitud seleccionada')
+})
+
+test('A-2 «Limpiar» and a change of filter drop the selection', async ({ page }) => {
+  await mockInbox(page)
+  await openTable(page)
+  await page.getByRole('checkbox', { name: 'Seleccionar a Estudiante 01 Mamani' }).check()
+  await page.getByRole('button', { name: 'Limpiar' }).click()
+  await expect(page.getByRole('region', { name: 'Selección de solicitudes' })).toHaveCount(0)
+
+  await page.getByRole('checkbox', { name: 'Seleccionar a Estudiante 01 Mamani' }).check()
+  await page.getByRole('combobox', { name: 'Semestre', exact: true }).click()
+  await page.getByRole('option', { name: 'Semestre 3' }).click()
+  await expect(page.getByRole('region', { name: 'Selección de solicitudes' })).toHaveCount(0)
+})
+
+test('A-2 the bar fits the screen and the page does not scroll sideways', async ({ page }) => {
+  await mockInbox(page)
+  await openTable(page)
+  await page.getByRole('checkbox', { name: 'Seleccionar la página' }).check()
+  const bar = page.getByRole('region', { name: 'Selección de solicitudes' })
+  await expect(bar.getByRole('button', { name: 'Tomar selección' })).toBeVisible()
+  const box = (await bar.boundingBox())!
+  expect(box.x).toBeGreaterThanOrEqual(0)
+  expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize()!.width + 1)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true)
+})
+
+test('A-2 a card of the board has its own «Tomar» and the single endpoint still takes it', async ({ page }) => {
+  const mock = await mockInbox(page, { rows: 3 })
+  await page.goto('/reenrollment')
+  const card = page.getByRole('article', { name: /Solicitud 41 de Estudiante 01/ })
+  await card.getByRole('button', { name: 'Tomar' }).click()
+  await expect.poll(() => mock.singles).toEqual([{ id: 41, user_id: 1 }])
+})
+
+test('A-2 previous behaviour: the sheet still takes a request with «Tomar» through the single endpoint', async ({ page }) => {
+  const mock = await mockInbox(page, { rows: 3 })
+  await page.goto('/reenrollment')
+  await page.getByRole('button', { name: /^#41 / }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Tomar' }).click()
+  await expect.poll(() => mock.singles).toEqual([{ id: 41, user_id: 1 }])
+})
+
+// ── A-3 · the sheet header ───────────────────────────────────────────────────────────────────────
+
+test('A-3 the sheet header no longer repeats Pago and Migración and leaves room for the content', async ({ page }, testInfo) => {
+  await page.setViewportSize(testInfo.project.name === 'desktop-chromium' ? { width: 1280, height: 720 } : { width: 393, height: 851 })
+  await mockInbox(page, { rows: 3 })
+  await page.goto('/reenrollment')
+  await page.getByRole('button', { name: /^#41 / }).click()
+  const dialog = page.getByRole('dialog')
+  const header = dialog.locator('[data-slot="sheet-header"]')
+  await expect(header.getByRole('heading', { name: 'Valeria Mamani Quispe' })).toBeVisible()
+
+  const facts = header.getByRole('list', { name: 'Datos clave' })
+  await expect(facts).toContainText('Semestre')
+  await expect(facts).toContainText('T-02 · Tarde')
+  await expect(facts).toContainText('Sin beca')
+  await expect(facts).not.toContainText('Pago')
+  await expect(facts).not.toContainText('Migración')
+  // The state of both is still in the header, once each, as a coloured badge.
+  await expect(header.getByText('Con pagos pendientes')).toHaveCount(1)
+  await expect(header.getByText('No regularizado')).toHaveCount(1)
+
+  const height = (await header.boundingBox())!.height
+  const viewport = page.viewportSize()!.height
+  expect(height / viewport).toBeLessThanOrEqual(testInfo.project.name === 'desktop-chromium' ? 0.34 : 0.4)
+  // Responsable, with its two controls, is a single row on a wide screen.
+  const responsible = header.getByRole('group', { name: 'Responsable' })
+  await expect(responsible.getByRole('combobox', { name: 'Asignar a' })).toBeVisible()
+  if (testInfo.project.name === 'desktop-chromium') expect((await responsible.boundingBox())!.height).toBeLessThanOrEqual(60)
+})
+
+// ── A-4 · from the block reason to where it is solved ────────────────────────────────────────────
+
+test('A-4 the missing-groups reason of the footer is a button that takes you to «Materias y grupos»', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await mockInbox(page, { rows: 3, detail: { unscheduled: true, regularizado: true, payment: { status: 'al_dia', reasons: [], manual_review: [], last_import_at: null } } })
+  await page.goto('/reenrollment')
+  await page.getByRole('button', { name: /^#41 / }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByRole('status').filter({ hasText: 'Asigná grupo a las 1 materia(s)' })).toBeVisible()
+  const section = dialog.getByRole('region', { name: 'Materias y grupos' })
+  await expect(section).not.toBeInViewport({ ratio: 0.5 })
+
+  await dialog.getByRole('button', { name: 'Ir a asignar grupos' }).click()
+  await expect(section).toBeInViewport({ ratio: 0.3 })
+  await expect(dialog.getByRole('button', { name: 'Marcar como realizada' })).toBeDisabled()
+})
+
+test('A-4 «Observar» takes you to the form and the footer says why «Enviar observación» is off', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await mockInbox(page, { rows: 3 })
+  await page.goto('/reenrollment')
+  await page.getByRole('button', { name: /^#41 / }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('button', { name: 'Observar' }).click()
+
+  const form = dialog.getByRole('region', { name: 'Observar solicitud' })
+  await expect(form).toBeInViewport({ ratio: 0.6 })
+  await expect(dialog.getByRole('button', { name: 'Enviar observación' })).toBeDisabled()
+  await expect(dialog.getByText('Elige el motivo para enviar la observación.')).toBeVisible()
+})
+
+test('A-4 previous behaviour: cancelling the observation hides the form and brings back «Marcar como realizada»', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await mockInbox(page, { rows: 3 })
+  await page.goto('/reenrollment')
+  await page.getByRole('button', { name: /^#41 / }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('button', { name: 'Observar' }).click()
+  await dialog.getByRole('button', { name: 'Cancelar' }).click()
+  await expect(dialog.getByRole('region', { name: 'Observar solicitud' })).toHaveCount(0)
+  await expect(dialog.getByRole('button', { name: 'Marcar como realizada' })).toBeVisible()
+})

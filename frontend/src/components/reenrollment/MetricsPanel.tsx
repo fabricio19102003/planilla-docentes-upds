@@ -4,7 +4,7 @@ import { useWindowMetrics } from '@/api/hooks/useReenrollment'
 import { Alert, AlertTitle } from '@/components/ui/alert'
 import { ChevronDown } from 'lucide-react'
 
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Card } from '@/components/ui/card'
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
@@ -32,37 +32,33 @@ function ChartBox({ title, empty, children }: { title: string; empty: boolean; c
 }
 
 /** Totals, payment, load and timing of the selected window's requests. */
-export function MetricsPanel({ windowId }: { windowId: number }) {
+export function MetricsPanel({ windowId, className }: { windowId: number; className?: string }) {
   const query = useWindowMetrics(windowId)
   if (query.isError) return <Alert variant="error" role="alert"><AlertTitle>{apiErrorMessage(query.error, 'No se pudieron cargar las métricas.')}</AlertTitle></Alert>
   const metrics = query.data
-  if (!metrics) return <Skeleton className="h-40 w-full rounded-lg" aria-label="Cargando métricas" />
+  if (!metrics) return <Skeleton className="h-11 w-full rounded-lg" aria-label="Cargando métricas" />
 
   const completed = completedChartData(metrics)
   const payment = paymentChartData(metrics)
   return (
-    <Card>
+    <Card className={className}>
       <Collapsible>
-        <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-x-4 gap-y-1 p-4 pb-2">
-          <div className="min-w-0">
-            <CardTitle className="text-base">Cómo va la rematrícula de {metrics.term_code}</CardTitle>
-            <CardDescription className="short:hidden">{metrics.total} solicitud(es) en el período. Los pagos se miden solo sobre las pendientes.</CardDescription>
-          </div>
-          <CollapsibleTrigger className="group/metrics inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-sm font-medium text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-info/40">
-            <ChevronDown aria-hidden className="size-4 transition-transform duration-200 motion-reduce:transition-none group-data-[panel-open]/metrics:rotate-180" />
-            Ver gráficos y carga por responsable
-          </CollapsibleTrigger>
-        </CardHeader>
-        <CardContent className="space-y-3 p-4 pt-0">
-          <dl className="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-6">
+        {/* One line of chips: the six indicators stay visible without taking the height of the list. */}
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 px-3 py-2 lg:py-0.5">
+          <h3 className="sr-only">Cómo va la rematrícula de {metrics.term_code}</h3>
+          <dl className="flex min-w-0 flex-wrap items-center gap-1.5" aria-label={`Indicadores de ${metrics.term_code}: ${metrics.total} solicitud(es) en el período`}>
             {metricTiles(metrics).map((tile) => (
-              <div key={tile.key} className="rounded-lg border px-3 py-2 short:py-1" title={tile.hint}>
-                <dt className="truncate text-xs text-muted-foreground">{tile.label}</dt>
-                <dd className="text-xl short:text-lg font-semibold tabular-nums leading-tight text-foreground">{tile.value}</dd>
+              <div key={tile.key} className="inline-flex items-baseline gap-1.5 rounded-md border px-2 py-px" title={tile.hint}>
+                <dt className="text-xs text-muted-foreground">{tile.label}</dt>
+                <dd className="text-sm font-semibold tabular-nums leading-tight text-foreground">{tile.value}</dd>
               </div>
             ))}
           </dl>
-        </CardContent>
+          <CollapsibleTrigger className="group/metrics inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-sm font-medium text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-info/40">
+            <ChevronDown aria-hidden className="size-4 transition-transform duration-200 motion-reduce:transition-none group-data-[panel-open]/metrics:rotate-180" />
+            Ver gráficos y carga<span className="sr-only min-[1400px]:not-sr-only"> por responsable</span>
+          </CollapsibleTrigger>
+        </div>
         <CollapsiblePanel>
           <div className="space-y-4 px-4 pb-4 pt-1">
             <div className="grid gap-3 lg:grid-cols-2">

@@ -405,6 +405,9 @@ export interface InboxFilters {
   assignee?: string
   /** A group id of the window as text: a request matches by its main group or any group of its items; empty for all. */
   group?: string
+  /** Table column the server sorts by (empty: oldest submission first) and its direction. */
+  sort?: 'submitted' | 'semester' | 'student' | 'payment' | ''
+  dir?: 'asc' | 'desc'
 }
 
 export function inboxQueryParams(filters: InboxFilters): Record<string, string | number | boolean> {
@@ -415,6 +418,7 @@ export function inboxQueryParams(filters: InboxFilters): Record<string, string |
   if (filters.foreign !== 'all') params.foreign = filters.foreign === 'foreign'
   if (filters.assignee) params.assignee = filters.assignee
   if (filters.group) params.group_id = Number(filters.group)
+  if (filters.sort) { params.sort = filters.sort; params.dir = filters.dir ?? 'asc' }
   return { ...params, page: filters.page, page_size: INBOX_PAGE_SIZE }
 }
 
@@ -422,7 +426,7 @@ export function inboxQueryParams(filters: InboxFilters): Record<string, string |
 export function exportPath(windowId: number, filters: InboxFilters): string {
   const query = new URLSearchParams({ window_id: String(windowId) })
   for (const [name, value] of Object.entries(inboxQueryParams(filters))) {
-    if (name !== 'page' && name !== 'page_size') query.set(name, String(value))
+    if (!['page', 'page_size', 'sort', 'dir'].includes(name)) query.set(name, String(value))
   }
   return `/admin/reenrollment/requests/export.xlsx?${query}`
 }

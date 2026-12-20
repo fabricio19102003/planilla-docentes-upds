@@ -52,7 +52,7 @@ test('S1 the page has a «Grupo» select fed by the window groups, reset when th
   assert.match(hooks, /export function useWindowGroups\(/)
   assert.match(hooks, /`\$\{root\}\/windows\/\$\{windowId\}\/groups`/)
   assert.match(page, /useWindowGroups\(activeId\)/)
-  assert.match(page, /<Label htmlFor="inbox-group">Grupo<\/Label>/)
+  assert.match(page, /<Label htmlFor="inbox-group"[^>]*>Grupo<\/Label>/)
   assert.match(page, /<SelectTrigger id="inbox-group">/)
   assert.match(page, /groupFilterItems\(/)
   assert.match(page, /update\(\{ group: /)
@@ -129,19 +129,20 @@ test('S6 the header is a coloured band by status with the student name as a bold
   assert.doesNotMatch(parts + sheet, /#[0-9a-fA-F]{6}\b/, 'SIPAD tokens only, no hex colours')
 })
 
-test('S6 key facts are stat chips: semester, main group, plan, payment and migration', () => {
-  assert.match(parts, /export function StatChip\b/)
+test('S6 key facts are one line of text (semester, main group, plan); payment and migration are one badge each (ux-wave2 A-3)', () => {
   assert.match(sheet, /aria-label="Datos clave"/)
-  for (const label of ['Semestre', 'Grupo principal', 'Plan', 'Pago', 'Migración']) assert.ok(sheet.includes(`label="${label}"`), label)
+  for (const label of ['Semestre', 'Grupo principal', 'Plan']) assert.ok(sheet.includes(`>${label} </span>`), label)
+  assert.doesNotMatch(sheet, /<StatChip\b/, 'no chip repeats Pago or Migración')
+  assert.match(sheet, /paymentBadge\(data\.payment\.status\)\.label/)
   assert.match(sheet, /paymentTone\(data\.payment\.status\)/)
 })
 
 test('S6 sections are cards with a tinted header and an icon per topic, in light and dark tokens', () => {
   assert.match(parts, /export const TONES\b/)
   for (const token of ['info', 'success', 'warning', 'destructive', 'tone-violet', 'tone-cyan']) assert.ok(parts.includes(`bg-${token}/`), token)
-  assert.match(sheet, /<Section title="Pago" icon=\{CreditCard\} tone=\{/)
-  assert.match(sheet, /<Section title="Documentos migratorios" icon=\{IdCard\} tone="violet"/)
-  assert.match(sheet, /<Section title="Materias y grupos" icon=\{BookOpen\} tone="info"/)
+  assert.match(sheet, /<Section id="request-payment" title="Pago" icon=\{CreditCard\} tone=\{/)
+  assert.match(sheet, /<Section id="request-migration" title="Documentos migratorios" icon=\{IdCard\} tone="violet"/)
+  assert.match(sheet, /<Section id="request-groups" title="Materias y grupos" icon=\{BookOpen\} tone="info"/)
   assert.match(sheet, /<Section title="Beca y montos \(informativo\)" icon=\{Wallet\}/)
   assert.match(sheet, /<Section title="Contacto" icon=\{Phone\}/)
   assert.match(sheet, /<Section title="Historial y notas internas" icon=\{History\}/)
