@@ -14,6 +14,8 @@ class PracticePlanillaGenerateRequest(BaseModel):
     month: int
     year: int
     payment_overrides: dict[str, Decimal | float] = Field(default_factory=dict)
+    # Why each manual adjustment was made, by the same key; kept in the audit trail of the generation.
+    payment_override_reasons: dict[str, str] = Field(default_factory=dict)
     start_date: date | None = None
     end_date: date | None = None
     discount_mode: Literal["attendance", "full"] = "attendance"

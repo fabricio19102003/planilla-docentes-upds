@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Card, CardAction, CardDescription, CardHeader, CardPanel, CardTitle } from '@/components/ui/card'
+import { publicationDifference } from '@/lib/planillaStages'
 import type { PlanillaConfirmAction } from '@/lib/planillaGenerationGuard'
 
 import { HEADER_ACTION, MONTH_NAMES } from './planilla-constants'
@@ -24,6 +25,8 @@ interface PublicationCardProps {
 export function PublicationCard({ month, year, publication, planillaStatus, exclusionsEdited, canUseSelectedSnapshot, detailError, publishBilling, unpublishBilling, requestConfirm }: PublicationCardProps) {
   const publicationNotices: Array<{ key: string; variant: 'success' | 'warning'; content: ReactNode }> = []
   if (publication?.status === 'published') {
+    // The published total can differ from the planilla (for example, a regenerated month): say by how much.
+    const difference = publicationDifference(publication.total_payment, planillaStatus?.total_payment)
     publicationNotices.push({
       key: 'published',
       variant: 'success',
@@ -33,6 +36,11 @@ export function PublicationCard({ month, year, publication, planillaStatus, excl
           {publication.total_teachers > 0 && (
             <span className="ml-1 tabular-nums">
               ({publication.total_teachers} docentes · Bs {publication.total_payment.toLocaleString('es-BO', { minimumFractionDigits: 2 })})
+            </span>
+          )}
+          {difference && (
+            <span className="mt-1 block font-medium tabular-nums">
+              Diferencia con la planilla: {difference}. Revisá si la planilla se regeneró después de publicar.
             </span>
           )}
         </>

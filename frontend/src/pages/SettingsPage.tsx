@@ -10,14 +10,19 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { ContractComitenteCard } from '@/components/contracts/ContractComitenteCard'
 import { StatusBadge } from '@/components/shared/StatusBadge'
+import { ConfirmAlertDialog, type ConfirmAlertSummary } from '@/components/shared/ConfirmAlertDialog'
 import { cn } from '@/lib/utils'
 import { useAppSettings, useUpdateAppSettings } from '@/api/hooks/useAppSettings'
 import { describeWhatsappReasons } from '@/lib/displayFormat'
+import { describeApiError } from '@/lib/apiError'
 import {
+  buildSettingsChangeSummary,
   buildSettingsPayload,
   MONEY_INPUT_MIN,
   MONEY_INPUT_STEP,
+  rateChangeWarnings,
   toSettingsFormState,
+  validatePeriod,
   type SettingsFormState,
 } from '@/lib/settingsForm'
 
@@ -82,6 +87,8 @@ export function SettingsPage() {
   const [form, setForm] = useState<SettingsFormState | null>(null)
   const [savedMessage, setSavedMessage] = useState<string | null>(null)
   const [validationError, setValidationError] = useState<string | null>(null)
+  const [periodError, setPeriodError] = useState<string | null>(null)
+  const [reviewing, setReviewing] = useState<ConfirmAlertSummary | null>(null)
 
   // Sync form state when server data arrives (initial load) or after a save.
   useEffect(() => {
@@ -95,6 +102,7 @@ export function SettingsPage() {
     e.preventDefault()
     setSavedMessage(null)
     setValidationError(null)
+    setPeriodError(null)
     if (!form || !settings) return
 
     // Basic client-side validation — server also validates via pydantic.
@@ -130,8 +138,10 @@ export function SettingsPage() {
       return
     }
 
-    if (!form.active_academic_period.trim()) {
-      setValidationError('El período académico no puede estar vacío.')
+    const periodProblem = validatePeriod(form.active_academic_period)
+    if (periodProblem) {
+      setPeriodError(periodProblem)
+      document.getElementById('active_academic_period')?.focus()
       return
     }
     if (!form.company_name.trim()) {
@@ -149,11 +159,27 @@ export function SettingsPage() {
       return
     }
 
-    updateMutation.mutate(payload, {
+    // Nothing is saved before the administrator has seen what changes: before → after, and the big rate jumps.
+    const summary = buildSettingsChangeSummary(payload, settings)
+    const warnings = rateChangeWarnings(form, settings)
+    setReviewing({
+      title: 'Confirmar cambios de configuración',
+      confirmLabel: 'Guardar cambios',
+      rows: summary.rows,
+      warning: warnings.length ? warnings.join(' ') : null,
+      consequence: summary.consequence,
+    })
+  }
+
+  const saveReviewed = () => {
+    if (!form || !settings) return
+    updateMutation.mutate(buildSettingsPayload(form, settings), {
       onSuccess: (data) => {
         setForm(toSettingsFormState(data))
         setSavedMessage('Configuración guardada correctamente.')
+        setReviewing(null)
       },
+      onError: () => setReviewing(null),
     })
   }
 
@@ -223,11 +249,17 @@ export function SettingsPage() {
                   id="active_academic_period"
                   placeholder="I/2026"
                   value={form.active_academic_period}
-                  onChange={(e) =>
+                  onChange={(e) => {
                     setForm({ ...form, active_academic_period: e.target.value })
-                  }
+                    setPeriodError(null)
+                  }}
                   disabled={updateMutation.isPending}
+                  aria-invalid={periodError ? true : undefined}
+                  aria-describedby={periodError ? 'active_academic_period-error' : undefined}
                 />
+                {periodError && (
+                  <p id="active_academic_period-error" className="text-xs text-destructive-foreground">{periodError}</p>
+                )}
                 <FieldDescription>
                   Ej: <span className="font-mono">I/2026</span>,{' '}
                   <span className="font-mono">II/2025</span>. Filtra las designaciones
@@ -395,10 +427,7 @@ export function SettingsPage() {
               <Alert variant="error" role="alert">
                 <AlertCircle aria-hidden="true" />
                 <AlertDescription>
-                  No se pudo guardar la configuración.
-                  {updateMutation.error instanceof Error
-                    ? ` (${updateMutation.error.message})`
-                    : ''}
+                  No se pudo guardar la configuración. {describeApiError(updateMutation.error, '')}
                 </AlertDescription>
               </Alert>
             )}
@@ -428,6 +457,13 @@ export function SettingsPage() {
       </Card>
 
       {settings && <ContractComitenteCard settings={settings} />}
+
+      <ConfirmAlertDialog
+        summary={reviewing}
+        pending={updateMutation.isPending}
+        onConfirm={saveReviewed}
+        onCancel={() => setReviewing(null)}
+      />
     </div>
   )
 }

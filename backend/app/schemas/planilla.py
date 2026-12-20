@@ -77,6 +77,8 @@ class PlanillaGenerateRequest(BaseModel):
     month: int
     year: int
     payment_overrides: dict[str, Decimal | float] = Field(default_factory=dict)
+    # Why each manual adjustment was made, by the same key; kept in the audit trail of the generation.
+    payment_override_reasons: dict[str, str] = Field(default_factory=dict)
     start_date: date | None = None   # Optional: start of attendance period for filtering
     end_date: date | None = None     # Optional: end of attendance period for filtering
     # "attendance" = apply attendance-based discounts (default)

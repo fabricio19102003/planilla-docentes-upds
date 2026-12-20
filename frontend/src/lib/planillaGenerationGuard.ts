@@ -39,7 +39,7 @@ export function formatDisplayDate(iso: string | null | undefined): string {
   return match ? `${match[3]}/${match[2]}/${match[1]}` : '—'
 }
 
-function formatPeriod(month: number, year: number): string {
+export function formatPeriod(month: number, year: number): string {
   return `${MONTH_NAMES[month] ?? month} ${year}`
 }
 
@@ -70,6 +70,8 @@ export function getGenerationGuard(input: {
   statusLoading?: boolean
   /** The preview no longer matches the form (debouncing or fetching): its totals would be stale. */
   previewPending?: boolean
+  /** Manual adjustments with no reason yet: the server refuses them, so the generation waits. */
+  adjustmentsWithoutReason?: number
 }): { canGenerate: boolean; reasons: string[] } {
   const reasons: string[] = []
   if (input.statusLoading) reasons.push(STATUS_LOADING_REASON)
@@ -80,6 +82,9 @@ export function getGenerationGuard(input: {
     reasons.push(DATE_ORDER_REASON)
   }
   if (!input.mode) reasons.push(MODE_REASON)
+  if (input.adjustmentsWithoutReason) {
+    reasons.push(`Falta el motivo de ${input.adjustmentsWithoutReason} ajuste(s) de monto`)
+  }
   return { canGenerate: reasons.length === 0, reasons }
 }
 
@@ -104,6 +109,8 @@ export interface ConfirmSummary {
   confirmLabel: string
   tone: 'default' | 'destructive'
   rows: Array<{ label: string; value: string }>
+  /** One line per manual adjustment; only the generate confirmation carries them. */
+  items?: string[]
   consequence: string | null
   warning: string | null
 }
@@ -125,6 +132,8 @@ export function buildConfirmSummary(input: {
   hasStoredPlanilla?: boolean
   /** Totals come from the preview of the planilla about to be generated, not from a stored one. */
   totalsAreEstimate?: boolean
+  /** Manual amount adjustments sent with the generation: how many, their net difference and one line each. */
+  adjustments?: { count: number; delta: number; items: string[] }
 }): ConfirmSummary {
   const kindLabel = PLANILLA_KIND_LABELS[input.kind]
   const period = formatPeriod(input.month, input.year)
@@ -142,7 +151,19 @@ export function buildConfirmSummary(input: {
     rows.push({ label: input.totalsAreEstimate ? 'Total estimado (Bs)' : 'Total (Bs)', value: formatBs(input.totalPayment) })
   }
 
-  const base = { rows, consequence: null, warning: null, tone: 'default' as const }
+  const adjustments = input.action === 'generate' && input.adjustments && input.adjustments.count > 0 ? input.adjustments : null
+  if (adjustments) {
+    const sign = adjustments.delta < 0 ? '−' : adjustments.delta > 0 ? '+' : ''
+    rows.push({ label: 'Ajustes manuales', value: `${adjustments.count} (Δ ${sign}Bs ${formatBs(Math.abs(adjustments.delta))})` })
+  }
+
+  const base = {
+    rows,
+    ...(adjustments ? { items: adjustments.items } : {}),
+    consequence: null,
+    warning: null,
+    tone: 'default' as const,
+  }
   switch (input.action) {
     case 'generate':
       return {

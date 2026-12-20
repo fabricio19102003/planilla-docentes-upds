@@ -60,6 +60,7 @@ class TeacherUpdate(BaseModel):
 
 class TeacherResponse(TeacherBase):
     avatar_url: Optional[str] = None
+    is_active: bool = True
     created_at: datetime
     updated_at: Optional[datetime] = None
 

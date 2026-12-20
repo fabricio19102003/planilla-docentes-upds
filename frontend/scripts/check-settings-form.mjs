@@ -4,10 +4,14 @@ import { resolve } from 'node:path'
 import test from 'node:test'
 
 import {
+  buildSettingsChangeSummary,
   buildSettingsPayload,
   MONEY_INPUT_MIN,
   MONEY_INPUT_STEP,
+  PERIOD_FORMAT_MESSAGE,
+  rateChangeWarnings,
   toSettingsFormState,
+  validatePeriod,
 } from '../src/lib/settingsForm.ts'
 
 const root = resolve(import.meta.dirname, '..')
@@ -83,4 +87,52 @@ test('edits the academic hour length and only sends it when it changes', () => {
   assert.deepEqual(buildSettingsPayload({ ...form, academic_hour_minutes: '3' }, seededSettings), {})
   assert.match(page, /academic_hour_minutes/)
   assert.match(page, /Duración de la hora académica/)
+})
+
+test('the academic period must be I/AAAA or II/AAAA, the same rule the server applies', () => {
+  assert.equal(PERIOD_FORMAT_MESSAGE, 'El período debe tener el formato I/AAAA o II/AAAA, por ejemplo II/2026.')
+  for (const valid of ['I/2026', 'II/2026', ' II/2027 ']) assert.equal(validatePeriod(valid), null)
+  for (const invalid of ['xx', '', '   ', 'III/2026', 'I/26', 'I-2026', 'i/2026', '1/2026', 'II/20266']) {
+    assert.equal(validatePeriod(invalid), PERIOD_FORMAT_MESSAGE)
+  }
+})
+
+test('a rate that changes by more than 20 % raises a warning with before and after', () => {
+  const base = toSettingsFormState(seededSettings)
+  assert.deepEqual(rateChangeWarnings(base, seededSettings), [])
+  assert.deepEqual(rateChangeWarnings({ ...base, hourly_rate: '84' }, seededSettings), [])
+  assert.deepEqual(rateChangeWarnings({ ...base, hourly_rate: '56' }, seededSettings), [])
+  assert.deepEqual(rateChangeWarnings({ ...base, hourly_rate: '7000' }, seededSettings), [
+    'La tarifa por hora (teoría) pasa de Bs 70,00 a Bs 7.000,00 (+9.900 %). Revisá que no sea un error de tipeo.',
+  ])
+  assert.deepEqual(rateChangeWarnings({ ...base, practice_hourly_rate: '30' }, seededSettings), [
+    'La tarifa por hora (prácticas) pasa de Bs 50,00 a Bs 30,00 (−40 %). Revisá que no sea un error de tipeo.',
+  ])
+  assert.equal(rateChangeWarnings({ ...base, hourly_rate: '84.01', practice_hourly_rate: '70' }, seededSettings).length, 2)
+  assert.deepEqual(rateChangeWarnings({ ...base, hourly_rate: '' }, seededSettings), [])
+})
+
+test('the change summary shows before → after and says when new payrolls and contracts are affected', () => {
+  const base = toSettingsFormState(seededSettings)
+  const form = { ...base, active_academic_period: 'II/2026', hourly_rate: '80', company_name: 'OTRA S.R.L.' }
+  const summary = buildSettingsChangeSummary(buildSettingsPayload(form, seededSettings), seededSettings)
+  assert.deepEqual(summary.rows, [
+    { label: 'Período académico activo', value: 'I/2026 → II/2026' },
+    { label: 'Tarifa por hora — teoría', value: 'Bs 70,00 → Bs 80,00' },
+    { label: 'Nombre de empresa', value: 'UNIPANDO S.R.L. → OTRA S.R.L.' },
+  ])
+  assert.equal(summary.affectsPayroll, true)
+  assert.equal(summary.consequence, 'Afecta a todas las planillas y contratos nuevos. Las planillas ya generadas no cambian.')
+
+  const nameOnly = buildSettingsChangeSummary(buildSettingsPayload({ ...base, company_nit: '1' }, seededSettings), seededSettings)
+  assert.equal(nameOnly.affectsPayroll, false)
+  assert.equal(nameOnly.consequence, null)
+  assert.deepEqual(nameOnly.rows, [{ label: 'NIT de empresa', value: '456850023 → 1' }])
+})
+
+test('the settings page confirms before saving and shows the reason the server gives', () => {
+  assert.match(page, /ConfirmAlertDialog/)
+  assert.match(page, /validatePeriod\(/)
+  assert.match(page, /rateChangeWarnings\(/)
+  assert.match(page, /describeApiError\(/)
 })

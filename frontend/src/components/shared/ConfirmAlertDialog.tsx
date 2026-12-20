@@ -1,4 +1,8 @@
+import { useState } from 'react'
+
 import { Button } from '@/components/ui/button'
+import { Field, FieldLabel } from '@/components/ui/field'
+import { Input } from '@/components/ui/input'
 import {
   AlertDialog,
   AlertDialogDescription,
@@ -16,6 +20,8 @@ export interface ConfirmAlertSummary extends ConfirmDetails {
   confirmLabel: string
   /** `destructive` paints the confirm button in the destructive variant. */
   tone?: 'default' | 'destructive'
+  /** The confirm button stays disabled until the administrator types `expected` (for example, a count). */
+  typedConfirmation?: { label: string; expected: string }
 }
 
 export interface ConfirmAlertDialogProps {
@@ -51,8 +57,6 @@ export function ConfirmAlertDialog({
   onConfirm,
   onCancel,
 }: ConfirmAlertDialogProps) {
-  const destructive = summary?.tone === 'destructive'
-
   return (
     <AlertDialog
       open={summary !== null}
@@ -62,32 +66,79 @@ export function ConfirmAlertDialog({
     >
       <AlertDialogPopup className="max-w-md">
         {summary && (
-          <>
-            <AlertDialogHeader>
-              <AlertDialogTitle>{summary.title}</AlertDialogTitle>
-              <AlertDialogDescription>{description}</AlertDialogDescription>
-            </AlertDialogHeader>
-
-            <div className="px-6 pb-6">
-              <ConfirmSummaryDetails rows={summary.rows} warning={summary.warning} consequence={summary.consequence} />
-            </div>
-
-            <AlertDialogFooter>
-              <Button type="button" variant="outline" onClick={onCancel} disabled={pending}>
-                {cancelLabel}
-              </Button>
-              <Button
-                type="button"
-                variant={destructive ? 'destructive' : 'default'}
-                onClick={onConfirm}
-                loading={pending}
-              >
-                {summary.confirmLabel}
-              </Button>
-            </AlertDialogFooter>
-          </>
+          <ConfirmBody
+            summary={summary}
+            pending={pending}
+            description={description}
+            cancelLabel={cancelLabel}
+            onConfirm={onConfirm}
+            onCancel={onCancel}
+          />
         )}
       </AlertDialogPopup>
     </AlertDialog>
+  )
+}
+
+/** Mounted only while the dialog is open, so the typed confirmation starts empty every time. */
+function ConfirmBody({
+  summary,
+  pending,
+  description,
+  cancelLabel,
+  onConfirm,
+  onCancel,
+}: Required<Pick<ConfirmAlertDialogProps, 'pending' | 'description' | 'cancelLabel' | 'onConfirm' | 'onCancel'>> & {
+  summary: ConfirmAlertSummary
+}) {
+  const [typed, setTyped] = useState('')
+  const destructive = summary.tone === 'destructive'
+  const required = summary.typedConfirmation
+  const confirmed = !required || typed.trim() === required.expected
+
+  return (
+    <>
+      <AlertDialogHeader>
+        <AlertDialogTitle>{summary.title}</AlertDialogTitle>
+        <AlertDialogDescription>{description}</AlertDialogDescription>
+      </AlertDialogHeader>
+
+      <div className="space-y-4 px-6 pb-6">
+        <ConfirmSummaryDetails
+          rows={summary.rows}
+          items={summary.items}
+          warning={summary.warning}
+          consequence={summary.consequence}
+        />
+        {required && (
+          <Field>
+            <FieldLabel htmlFor="confirm-typed-value">{required.label}</FieldLabel>
+            <Input
+              id="confirm-typed-value"
+              inputMode="numeric"
+              autoComplete="off"
+              value={typed}
+              onChange={(event) => setTyped(event.target.value)}
+              disabled={pending}
+            />
+          </Field>
+        )}
+      </div>
+
+      <AlertDialogFooter>
+        <Button type="button" variant="outline" onClick={onCancel} disabled={pending}>
+          {cancelLabel}
+        </Button>
+        <Button
+          type="button"
+          variant={destructive ? 'destructive' : 'default'}
+          onClick={onConfirm}
+          loading={pending}
+          disabled={!confirmed}
+        >
+          {summary.confirmLabel}
+        </Button>
+      </AlertDialogFooter>
+    </>
   )
 }

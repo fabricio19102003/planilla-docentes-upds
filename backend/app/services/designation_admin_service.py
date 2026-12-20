@@ -36,7 +36,7 @@ from app.schemas.designation_admin import (
     DesignationWriteRequest,
 )
 from app.schemas.designation_change import DesignationChangeBlocker, DesignationChangeRegeneration
-from app.services import app_settings_service
+from app.services import app_settings_service, teacher_lifecycle_service
 from app.services.contract_ledger_service import ContractIssuanceError, academic_period_bounds
 from app.services.designation_change_service import PRACTICE_PRESENT, REGULAR_PRESENT
 from app.services.designation_import_service import PERIOD_RE, _canonical_schedule
@@ -452,7 +452,9 @@ def snapshot(item: Designation) -> dict[str, Any]:
 
 
 def create_designation(db: Session, payload: DesignationWriteRequest) -> DesignationAdminMutation:
-    _require_teacher(db, payload.teacher_ci)
+    teacher = _require_teacher(db, payload.teacher_ci)
+    if not teacher.is_active:
+        raise DesignationInvalid([teacher_lifecycle_service.INACTIVE_TEACHER_NEW_DESIGNATION])
     period = (payload.academic_period or app_settings_service.get_active_academic_period(db)).strip()
     if not PERIOD_RE.match(period):
         raise DesignationInvalid(["El período debe usar el formato I/AAAA o II/AAAA."])

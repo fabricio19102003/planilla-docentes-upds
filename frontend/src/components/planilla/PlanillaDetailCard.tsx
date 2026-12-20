@@ -1,4 +1,4 @@
-import { AlertCircle, BookOpen, Calculator, FileSpreadsheet, Search, Users, Wallet } from 'lucide-react'
+import { AlertCircle, BookOpen, Calculator, FileSpreadsheet, Receipt, Search, Users, Wallet } from 'lucide-react'
 import { EmptyState } from '@/components/shared/EmptyState'
 import { StatCard } from '@/components/shared/StatCard'
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsList, TabsTab } from '@/components/ui/tabs'
 import type { DiscountMode } from '@/lib/planillaGenerationGuard'
+import { planillaTotals } from '@/lib/planillaTotals'
 
 import { BillingDeliveryPanel } from './BillingDeliveryPanel'
 import { DesignationsTable } from './DesignationsTable'
@@ -36,7 +37,10 @@ interface PlanillaDetailCardProps {
   overrides: PaymentOverrides
 }
 
+const formatBs = (value: number) => `Bs ${value.toLocaleString('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+
 export function PlanillaDetailCard({ month, year, detail, detailLoading, detailError, detailQuery, effectiveDiscountMode, detailTab, setDetailTab, searchTerm, setSearchTerm, visibleTeacherTotals, allVisibleTeachersSelected, isBillingPublished, billing, overrides }: PlanillaDetailCardProps) {
+  const totals = planillaTotals(detail?.total_payment ?? 0, detail?.teacher_totals ?? [])
   return (
     <Card>
       <CardHeader>
@@ -73,10 +77,12 @@ export function PlanillaDetailCard({ month, year, detail, detailLoading, detailE
         ) : detail ? (
           <div className="space-y-4">
             {/* Summary stats */}
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
               <StatCard icon={Users} title="Docentes" value={detail.total_teachers} />
               <StatCard icon={BookOpen} title="Designaciones" value={detail.total_designations} tone="info" />
-              <StatCard icon={Wallet} title="Total a Pagar" value={`Bs ${detail.total_payment.toLocaleString('es-BO', { minimumFractionDigits: 2 })}`} tone="success" />
+              <StatCard icon={Wallet} title="Total neto a pagar (después de retención)" value={formatBs(totals.net)} tone="success" />
+              <StatCard icon={Receipt} title="Total bruto (antes de retención)" value={formatBs(totals.gross)} tone="neutral" />
+              <StatCard icon={Receipt} title="Retención 13%" value={formatBs(totals.retention)} tone="warning" />
             </div>
 
             {/* Tabs + Search row */}
@@ -104,7 +110,7 @@ export function PlanillaDetailCard({ month, year, detail, detailLoading, detailE
             {/* Tab: Por Docente */}
             {detailTab === 'teachers' && (
               <div className="space-y-3">
-                <BillingDeliveryPanel billing={billing} isBillingPublished={isBillingPublished} />
+                <BillingDeliveryPanel billing={billing} isBillingPublished={isBillingPublished} month={month} year={year} />
 
                 <TeacherTotalsTable
                   detail={detail}

@@ -7,6 +7,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { formatHours } from '@/lib/displayFormat'
 import { type DiscountMode, optionalDate } from '@/lib/planillaGenerationGuard'
+import { runDownload } from '@/lib/runDownload'
 import { cn } from '@/lib/utils'
 
 import { MONTH_NAMES } from './planilla-constants'
@@ -45,7 +46,16 @@ export function GenerationResultAlert({ lastResult, effectiveDiscountMode, start
           <div className="flex flex-wrap items-center gap-2">
             <Button
               variant="outline"
-              onClick={() => void downloadPlanilla(lastResult.planilla_id, `planilla_${MONTH_NAMES[lastResult.month]}_${lastResult.year}.xlsx`)}
+              loading={salaryReportLoading.excel}
+              disabled={salaryReportLoading.excel}
+              onClick={async () => {
+                setSalaryReportLoading((prev) => ({ ...prev, excel: true }))
+                try {
+                  await runDownload(() => downloadPlanilla(lastResult.planilla_id, `planilla_${MONTH_NAMES[lastResult.month]}_${lastResult.year}.xlsx`))
+                } finally {
+                  setSalaryReportLoading((prev) => ({ ...prev, excel: false }))
+                }
+              }}
             >
               <Download />
               Descargar Excel
@@ -57,13 +67,13 @@ export function GenerationResultAlert({ lastResult, effectiveDiscountMode, start
               onClick={async () => {
                 setSalaryReportLoading((prev) => ({ ...prev, current: true }))
                 try {
-                  await downloadSalaryReport({
+                  await runDownload(() => downloadSalaryReport({
                     month: lastResult.month,
                     year: lastResult.year,
                     discount_mode: effectiveDiscountMode ?? lastResult.discount_mode,
                     start_date: optionalDate(startDate),
                     end_date: optionalDate(endDate),
-                  })
+                  }))
                 } finally {
                   setSalaryReportLoading((prev) => ({ ...prev, current: false }))
                 }

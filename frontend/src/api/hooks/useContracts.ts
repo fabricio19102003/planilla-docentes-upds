@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '@/api/client'
+import type { BatchPreview } from '@/lib/contractBatch'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -48,6 +49,10 @@ export interface BatchContractResponse {
   contracts: ContractFileInfo[]
   zip_filename: string
   errors: string[]
+  /** The three figures of the preview, repeated after the issuance. */
+  issued_new?: number
+  recovered?: number
+  skipped?: number
 }
 
 export interface ContractListItem {
@@ -156,6 +161,16 @@ export function useIssueContract() {
     onSuccess: (_document, { teacherCi }) => {
       void queryClient.invalidateQueries({ queryKey: ['contract-history'] })
       void queryClient.invalidateQueries({ queryKey: ['contract-terms', teacherCi] })
+    },
+  })
+}
+
+/** What the batch would do, teacher by teacher; nothing is written. */
+export function useBatchContractPreview() {
+  return useMutation({
+    mutationFn: async (payload: BatchContractRequest): Promise<BatchPreview> => {
+      const response = await api.post<BatchPreview>('/contracts/generate-batch/preview', payload)
+      return response.data
     },
   })
 }

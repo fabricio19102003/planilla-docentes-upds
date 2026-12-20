@@ -12,11 +12,14 @@ import type {
 } from '@/api/types'
 import type { TeacherType } from '@/domain/teacherTypes'
 import { downloadApiBlob, safeDownloadSegment } from '@/lib/download'
+import type { BlockedDeletion, TeacherStatusFilter } from '@/lib/teacherLifecycle'
 
 interface TeachersParams {
   search?: string
   page?: number
   perPage?: number
+  /** Omitted = every teacher, as before the «dar de baja» existed. */
+  status?: TeacherStatusFilter
 }
 
 async function fetchTeachers(params: TeachersParams) {
@@ -25,6 +28,7 @@ async function fetchTeachers(params: TeachersParams) {
       search: params.search || undefined,
       page: params.page ?? 1,
       per_page: params.perPage ?? 10,
+      status: params.status,
     },
   })
 
@@ -194,11 +198,29 @@ export function useBulkDeleteTeachers() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: async (teacherCis: string[]) => {
-      const res = await api.post<{ deleted: number; errors: string[] }>('/teachers/bulk-delete', { teacher_cis: teacherCis })
+      const res = await api.post<{ deleted: number; errors: string[]; blocked: BlockedDeletion[] }>('/teachers/bulk-delete', { teacher_cis: teacherCis })
       return res.data
     },
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['teachers'] })
+    },
+  })
+}
+
+/** «Dar de baja» (`isActive: false`) and «Reactivar» (`true`): reversible, history untouched. */
+export function useSetTeachersStatus() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ teacherCis, isActive }: { teacherCis: string[]; isActive: boolean }) => {
+      const res = await api.post<{ updated: number; unchanged: number; errors: string[] }>('/teachers/bulk-status', {
+        teacher_cis: teacherCis,
+        is_active: isActive,
+      })
+      return res.data
+    },
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['teachers'] })
+      void qc.invalidateQueries({ queryKey: ['teacher-detail'] })
     },
   })
 }

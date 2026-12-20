@@ -91,7 +91,7 @@ function formatDate(dateStr: string): string {
 }
 
 function formatMoney(value: number): string {
-  return value.toLocaleString('es-BO', { minimumFractionDigits: 2 })
+  return value.toLocaleString('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 }
 
 function ReportTypeBadge({ type }: { type: string }) {
@@ -134,9 +134,9 @@ function FinancialPreview({ data }: { data: any }) {
         <StatCard icon={Clock} title="Hrs Asignadas" value={`${data.total_base_hours}h`} tone="info" />
         <StatCard icon={UserX} title="Hrs Ausencia" value={`${data.total_absent_hours}h`} tone="warning" />
         <StatCard icon={Timer} title="Hrs a Pagar" value={`${data.total_payable_hours}h`} tone="info" />
-        <StatCard icon={Receipt} title="Total Bruto (Bs)" value={formatMoney(data.total_gross_payment ?? data.total_payment)} />
+        <StatCard icon={Receipt} title="Total bruto (Bs, antes de retención)" value={formatMoney(data.total_gross_payment ?? data.total_payment)} />
         <StatCard icon={Percent} title="Ret. 13% (Bs)" value={formatMoney(data.total_retention ?? 0)} tone="warning" />
-        <StatCard icon={Calculator} title="Total Neto (Bs)" value={formatMoney(data.total_payment)} tone="success" />
+        <StatCard icon={Calculator} title="Total neto (Bs, después de retención)" value={formatMoney(data.total_payment)} tone="success" />
       </StatGrid>
 
       <TableCard className={PREVIEW_SCROLL}>
@@ -161,14 +161,14 @@ function FinancialPreview({ data }: { data: any }) {
                   : <span className="text-muted-foreground">0h</span>}
               </TableCell>
               <TableCell className={cn(NUM, 'font-semibold text-foreground')}>{row.payable_hours}h</TableCell>
-              <TableCell className={NUM}>{row.calculated_payment?.toFixed(2) ?? '—'}</TableCell>
+              <TableCell className={NUM}>{row.calculated_payment != null ? formatMoney(row.calculated_payment) : '—'}</TableCell>
               <TableCell className={NUM}>
                 {(row.retention_amount ?? 0) > 0
-                  ? <span className={TONE_TEXT.warning}>-{row.retention_amount.toFixed(2)}</span>
+                  ? <span className={TONE_TEXT.warning}>-{formatMoney(row.retention_amount)}</span>
                   : <span className="text-muted-foreground">—</span>}
               </TableCell>
               <TableCell className={cn(NUM, 'font-semibold text-foreground')}>
-                {(row.final_payment ?? row.calculated_payment)?.toFixed(2) ?? '—'}
+                {(row.final_payment ?? row.calculated_payment) != null ? formatMoney(row.final_payment ?? row.calculated_payment) : '—'}
               </TableCell>
             </TableRow>
           ))}

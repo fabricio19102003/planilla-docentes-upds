@@ -8,6 +8,7 @@ import {
   useBillingNotificationReadiness,
   type BillingNotificationPreview,
 } from '@/api/hooks/useBillingPublication'
+import { describeApiError } from '@/lib/apiError'
 
 /**
  * Billing delivery of a published planilla: the teachers picked in the detail table, the e-mail send and the official
@@ -51,8 +52,9 @@ export function useBillingDelivery({ month, year, isBillingPublished }: { month:
     })
   }
 
-  const [emailSendResult, setEmailSendResult] = useState<{ sent: number; failed: number; skipped: number } | null>(null)
-  const [emailSendError, setEmailSendError] = useState(false)
+  const [emailSendResult, setEmailSendResult] = useState<{ sent: number; failed: number; skipped: number; selected: number } | null>(null)
+  const [emailSendError, setEmailSendError] = useState<string | null>(null)
+  const [emailConfirmOpen, setEmailConfirmOpen] = useState(false)
   const [whatsAppPreview, setWhatsAppPreview] = useState<BillingNotificationPreview | null>(null)
   const [whatsAppBatchId, setWhatsAppBatchId] = useState<number | null>(null)
   const [whatsAppError, setWhatsAppError] = useState<string | null>(null)
@@ -104,22 +106,31 @@ export function useBillingDelivery({ month, year, isBillingPublished }: { month:
     )
   }
 
+  // «Enviar correo» only opens the confirmation (count, period, channel); the send runs from the dialog.
   const handleSendSelectedBillingEmails = () => {
     if (selectedTeachers.size === 0) return
+    setEmailConfirmOpen(true)
+  }
+
+  const confirmSendBillingEmails = () => {
+    if (selectedTeachers.size === 0) return
+    const selected = selectedTeachers.size
     setEmailSendResult(null)
-    setEmailSendError(false)
+    setEmailSendError(null)
 
     sendBillingEmails.mutate(
       { month, year, teacher_cis: Array.from(selectedTeachers) },
       {
         onSuccess: (result) => {
-          setEmailSendResult(result)
-          setEmailSendError(false)
+          setEmailSendResult({ ...result, selected })
+          setEmailSendError(null)
           setSelectedTeachers(new Set())
+          setEmailConfirmOpen(false)
         },
-        onError: () => {
-          setEmailSendError(true)
+        onError: (error: unknown) => {
+          setEmailSendError(describeApiError(error, 'Verificá la configuración de email e intentá nuevamente.'))
           setEmailSendResult(null)
+          setEmailConfirmOpen(false)
         },
       },
     )
@@ -134,6 +145,9 @@ export function useBillingDelivery({ month, year, isBillingPublished }: { month:
     setEmailSendResult,
     emailSendError,
     setEmailSendError,
+    emailConfirmOpen,
+    setEmailConfirmOpen,
+    confirmSendBillingEmails,
     whatsAppPreview,
     setWhatsAppPreview,
     whatsAppError,

@@ -56,6 +56,16 @@ import { formatDateInBolivia as formatDate, formatShortDateInBolivia as formatSh
 import { planillaRowNote } from '@/lib/closedDesignation'
 import { getHistoricalPaymentState, getVisiblePlanillaDetail } from '@/lib/planillaHistory'
 import { cn } from '@/lib/utils'
+import { describeApiError } from '@/lib/apiError'
+import { buildEmailConfirmSummary } from '@/lib/billingDelivery'
+import { exclusionProblem } from '@/lib/exclusionProblem'
+import { adjustmentsWithoutReason, formatDifference, summarizeAdjustments, type AdjustmentRow } from '@/lib/planillaAdjustments'
+import { publicationDifference } from '@/lib/planillaStages'
+import { runDownload } from '@/lib/runDownload'
+import { AmountAdjustmentEditor } from '@/components/planilla/AmountAdjustmentEditor'
+import { EmailSendResult } from '@/components/planilla/EmailSendResult'
+import { PendingAdjustmentsAlert } from '@/components/planilla/PendingAdjustmentsAlert'
+import { PlanillaStatusPath } from '@/components/planilla/PlanillaStatusPath'
 import type { ExcludedDay } from '@/api/types'
 import { ConfirmActionDialog } from '@/components/shared/ConfirmActionDialog'
 import { EmptyState } from '@/components/shared/EmptyState'
@@ -235,7 +245,6 @@ export function PracticaPlanillaContent({ month, year, setMonth, setYear }: Prac
   const [paymentOverrides, setPaymentOverrides] = useState<Record<string, number>>({})
   const [paymentOverridesEdited, setPaymentOverridesEdited] = useState(false)
   const [editingOverride, setEditingOverride] = useState<string | null>(null)
-  const [overrideValue, setOverrideValue] = useState('')
 
   // Exclusion days state
   const [excludedDays, setExcludedDays] = useState<ExclusionRow[]>([])
@@ -244,8 +253,11 @@ export function PracticaPlanillaContent({ month, year, setMonth, setYear }: Prac
   const [exclusionPanelOpen, setExclusionPanelOpen] = useState(false)
 
   const [salaryReportLoading, setSalaryReportLoading] = useState<Record<string, boolean>>({})
-  const [emailSendResult, setEmailSendResult] = useState<{ sent: number; failed: number; skipped: number } | null>(null)
-  const [emailSendError, setEmailSendError] = useState(false)
+  const [emailSendResult, setEmailSendResult] = useState<{ sent: number; failed: number; skipped: number; selected: number } | null>(null)
+  const [emailSendError, setEmailSendError] = useState<string | null>(null)
+  const [emailConfirmOpen, setEmailConfirmOpen] = useState(false)
+  const [exclusionError, setExclusionError] = useState<string | null>(null)
+  const [paymentOverrideReasons, setPaymentOverrideReasons] = useState<Record<string, string>>({})
 
   const restoringHistoryRef = useRef(false)
 
@@ -383,25 +395,46 @@ export function PracticaPlanillaContent({ month, year, setMonth, setYear }: Prac
     })
   }
 
+  // «Enviar correo» only opens the confirmation (count, period, channel); the send runs from the dialog.
   const handleSendSelectedBillingEmails = () => {
     if (selectedTeachers.size === 0) return
+    setEmailConfirmOpen(true)
+  }
+
+  const confirmSendBillingEmails = () => {
+    if (selectedTeachers.size === 0) return
+    const selected = selectedTeachers.size
     setEmailSendResult(null)
-    setEmailSendError(false)
+    setEmailSendError(null)
     sendBillingEmails.mutate(
       { month, year, teacher_cis: Array.from(selectedTeachers) },
       {
         onSuccess: (result) => {
-          setEmailSendResult(result)
-          setEmailSendError(false)
+          setEmailSendResult({ ...result, selected })
+          setEmailSendError(null)
           setSelectedTeachers(new Set())
+          setEmailConfirmOpen(false)
         },
-        onError: () => {
-          setEmailSendError(true)
+        onError: (error: unknown) => {
+          setEmailSendError(describeApiError(error, 'Verificá la configuración de email e intentá nuevamente.'))
           setEmailSendResult(null)
+          setEmailConfirmOpen(false)
         },
       },
     )
   }
+
+  // Each manual adjustment against the amount the planilla calculated for that teacher.
+  const adjustmentRows: AdjustmentRow[] = Object.entries(paymentOverrides).map(([id, amount]) => {
+    const rows = detail?.rows.filter((item) => item.teacher_ci === id) ?? []
+    return {
+      id,
+      name: rows[0]?.teacher_name ?? id,
+      original: rows.length ? rows.reduce((sum, item) => sum + item.final_payment, 0) : amount,
+      amount,
+      reason: paymentOverrideReasons[id] ?? '',
+    }
+  })
 
   const generationGuard = getGenerationGuard({
     startDate,
@@ -409,21 +442,13 @@ export function PracticaPlanillaContent({ month, year, setMonth, setYear }: Prac
     mode: effectiveDiscountMode,
     statusLoading: planillaStatusLoading,
     previewPending,
+    adjustmentsWithoutReason: adjustmentsWithoutReason(paymentOverrides, paymentOverrideReasons).length,
   })
 
   const validateExclusions = () => {
-    for (let i = 0; i < excludedDays.length; i++) {
-      const row = excludedDays[i]
-      if (row.scope === 'semester' && (!row.selectedSemesters || row.selectedSemesters.length === 0)) {
-        alert(`Exclusión #${i + 1}: seleccioná al menos un semestre o cambiá el alcance.`)
-        return false
-      }
-      if (row.scope === 'subject' && (!row.subjectSelections || row.subjectSelections.length === 0)) {
-        alert(`Exclusión #${i + 1}: seleccioná al menos una materia/grupo o cambiá el alcance.`)
-        return false
-      }
-    }
-    return true
+    const problem = exclusionProblem(excludedDays)
+    setExclusionError(problem)
+    return problem === null
   }
 
   const runGenerate = () => {
@@ -435,6 +460,7 @@ export function PracticaPlanillaContent({ month, year, setMonth, setYear }: Prac
         month,
         year,
         payment_overrides: paymentOverrides,
+        payment_override_reasons: paymentOverrideReasons,
         start_date: startDate,
         end_date: endDate,
         discount_mode: effectiveDiscountMode,
@@ -466,6 +492,7 @@ export function PracticaPlanillaContent({ month, year, setMonth, setYear }: Prac
       totalPayment: live ? live.total_payment : stored ? storedState?.amount : detail?.total_net,
       totalsAreEstimate: pendingConfirm === 'generate',
       hasStoredPlanilla: Boolean(planillaStatus),
+      adjustments: pendingConfirm === 'generate' ? summarizeAdjustments(adjustmentRows) : undefined,
     })
     // Generating over an approved planilla replaces it and sends it back to approval: confirm in the destructive tone.
     if (pendingConfirm === 'generate' && planillaStatus?.status === 'approved') {
@@ -539,6 +566,7 @@ export function PracticaPlanillaContent({ month, year, setMonth, setYear }: Prac
 
   const publicationNotices: Array<{ key: string; variant: 'success' | 'warning'; content: ReactNode }> = []
   if (publication?.status === 'published') {
+    const publicationGap = publicationDifference(publication.total_payment, planillaStatus?.total_payment)
     publicationNotices.push({
       key: 'published',
       variant: 'success',
@@ -548,6 +576,11 @@ export function PracticaPlanillaContent({ month, year, setMonth, setYear }: Prac
           {publication.total_teachers > 0 && (
             <span className="ml-1 tabular-nums">
               ({publication.total_teachers} docentes · Bs {publication.total_payment.toLocaleString('es-BO', { minimumFractionDigits: 2 })})
+            </span>
+          )}
+          {publicationGap && (
+            <span className="mt-1 block font-medium tabular-nums">
+              Diferencia con la planilla: {publicationGap}. Revisá si la planilla se regeneró después de publicar.
             </span>
           )}
         </>
@@ -606,11 +639,15 @@ export function PracticaPlanillaContent({ month, year, setMonth, setYear }: Prac
             </div>
           </div>
 
-          {Object.keys(paymentOverrides).length > 0 && (
-            <Alert variant="warning">
-              <AlertTriangle />
-              <AlertTitle>{Object.keys(paymentOverrides).length} ajuste(s) de monto pendiente(s)</AlertTitle>
-              <AlertDescription>Estos ajustes se aplicarán al generar la planilla</AlertDescription>
+          <PendingAdjustmentsAlert
+            adjustments={adjustmentRows}
+            onApplyReason={(ids, reason) => setPaymentOverrideReasons(prev => ({ ...prev, ...Object.fromEntries(ids.map((id) => [id, reason])) }))}
+          />
+
+          {exclusionError && (
+            <Alert variant="error" role="alert">
+              <AlertCircle />
+              <AlertDescription>{exclusionError}</AlertDescription>
             </Alert>
           )}
 
@@ -996,7 +1033,16 @@ export function PracticaPlanillaContent({ month, year, setMonth, setYear }: Prac
               <div className="flex flex-wrap items-center gap-2">
                 <Button
                   variant="outline"
-                  onClick={() => void downloadPracticePlanilla(lastResult.planilla_id)}
+                  loading={salaryReportLoading.excel}
+                  disabled={salaryReportLoading.excel}
+                  onClick={async () => {
+                    setSalaryReportLoading(prev => ({ ...prev, excel: true }))
+                    try {
+                      await runDownload(() => downloadPracticePlanilla(lastResult.planilla_id))
+                    } finally {
+                      setSalaryReportLoading(prev => ({ ...prev, excel: false }))
+                    }
+                  }}
                 >
                   <Download />
                   Descargar Excel
@@ -1008,13 +1054,13 @@ export function PracticaPlanillaContent({ month, year, setMonth, setYear }: Prac
                   onClick={async () => {
                     setSalaryReportLoading(prev => ({ ...prev, current: true }))
                     try {
-                      await downloadPracticeSalaryReport({
+                      await runDownload(() => downloadPracticeSalaryReport({
                         month: lastResult.month,
                         year: lastResult.year,
                         discount_mode: effectiveDiscountMode ?? lastResult.discount_mode,
                         start_date: optionalDate(startDate),
                         end_date: optionalDate(endDate),
-                      })
+                      }))
                     } finally {
                       setSalaryReportLoading(prev => ({ ...prev, current: false }))
                     }
@@ -1108,9 +1154,17 @@ export function PracticaPlanillaContent({ month, year, setMonth, setYear }: Prac
                         <Button
                           variant="outline"
                           size="sm"
-                          onClick={(e) => {
+                          loading={salaryReportLoading[`excel-${item.id}`]}
+                          disabled={salaryReportLoading[`excel-${item.id}`]}
+                          onClick={async (e) => {
                             e.stopPropagation()
-                            void downloadPracticePlanilla(item.id)
+                            const key = `excel-${item.id}`
+                            setSalaryReportLoading(prev => ({ ...prev, [key]: true }))
+                            try {
+                              await runDownload(() => downloadPracticePlanilla(item.id))
+                            } finally {
+                              setSalaryReportLoading(prev => ({ ...prev, [key]: false }))
+                            }
                           }}
                         >
                           <Download />
@@ -1126,11 +1180,11 @@ export function PracticaPlanillaContent({ month, year, setMonth, setYear }: Prac
                             const key = `row-${item.id}`
                             setSalaryReportLoading(prev => ({ ...prev, [key]: true }))
                             try {
-                              await downloadPracticeSalaryReport({
+                              await runDownload(() => downloadPracticeSalaryReport({
                                 month: item.month,
                                 year: item.year,
                                 discount_mode: item.discount_mode,
-                              })
+                              }))
                             } finally {
                               setSalaryReportLoading(prev => ({ ...prev, [key]: false }))
                             }
@@ -1166,11 +1220,7 @@ export function PracticaPlanillaContent({ month, year, setMonth, setYear }: Prac
           <CardHeader>
             <CardTitle className="col-start-1 text-base">Estado de la Planilla</CardTitle>
             <CardDescription className="col-start-1">
-              {planillaStatus.status === 'approved'
-                ? 'Aprobada — lista para publicar'
-                : planillaStatus.status === 'rejected'
-                  ? 'Rechazada — requiere regeneración'
-                  : 'Pendiente de aprobación'}
+              <PlanillaStatusPath planillaStatus={planillaStatus.status} published={isBillingPublished} />
             </CardDescription>
             <CardAction className={HEADER_ACTION}>
               {planillaStatus.status === 'generated' && (
@@ -1193,7 +1243,7 @@ export function PracticaPlanillaContent({ month, year, setMonth, setYear }: Prac
                   </Button>
                 </>
               )}
-              {planillaStatus.status === 'approved' && <StatusBadge tone="success">Lista para publicar</StatusBadge>}
+              {planillaStatus.status === 'approved' && !isBillingPublished && <StatusBadge tone="success">Lista para publicar</StatusBadge>}
               {planillaStatus.status === 'rejected' && <StatusBadge tone="destructive">Regenerá la planilla</StatusBadge>}
             </CardAction>
           </CardHeader>
@@ -1284,9 +1334,9 @@ export function PracticaPlanillaContent({ month, year, setMonth, setYear }: Prac
               {/* Summary stats */}
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <StatCard icon={Users} title="Docentes" value={detail.total_teachers} />
-                <StatCard icon={Receipt} title="Total Bruto" value={`Bs ${detail.total_gross.toLocaleString('es-BO', { minimumFractionDigits: 2 })}`} tone="info" />
-                <StatCard icon={Percent} title="Retenciones" value={`Bs ${detail.total_retention.toLocaleString('es-BO', { minimumFractionDigits: 2 })}`} tone="warning" />
-                <StatCard icon={Wallet} title="Total Neto" value={`Bs ${detail.total_net.toLocaleString('es-BO', { minimumFractionDigits: 2 })}`} tone="success" />
+                <StatCard icon={Receipt} title="Total bruto (antes de retención)" value={`Bs ${detail.total_gross.toLocaleString('es-BO', { minimumFractionDigits: 2 })}`} tone="info" />
+                <StatCard icon={Percent} title="Retención 13%" value={`Bs ${detail.total_retention.toLocaleString('es-BO', { minimumFractionDigits: 2 })}`} tone="warning" />
+                <StatCard icon={Wallet} title="Total neto a pagar (después de retención)" value={`Bs ${detail.total_net.toLocaleString('es-BO', { minimumFractionDigits: 2 })}`} tone="success" />
               </div>
 
               {/* Warnings */}
@@ -1321,7 +1371,7 @@ export function PracticaPlanillaContent({ month, year, setMonth, setYear }: Prac
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
                       <AlertTitle className="tabular-nums">{selectedTeachers.size} docente(s) seleccionado(s)</AlertTitle>
-                      <AlertDescription>Seleccioná los docentes a quienes enviar el correo</AlertDescription>
+                      <AlertDescription>Elegí cómo enviar la facturación a la selección</AlertDescription>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
                       <Button
@@ -1346,39 +1396,12 @@ export function PracticaPlanillaContent({ month, year, setMonth, setYear }: Prac
                 </Alert>
               )}
 
-              {/* Email result banners */}
-              {emailSendResult && (
-                <Alert variant="success">
-                  <CheckCircle />
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex flex-col gap-1.5">
-                      <AlertTitle>Correos procesados exitosamente</AlertTitle>
-                      <div className="flex flex-wrap gap-2">
-                        {emailSendResult.sent > 0 && <StatusBadge tone="success" className="tabular-nums">{emailSendResult.sent} enviado(s)</StatusBadge>}
-                        {emailSendResult.failed > 0 && <StatusBadge tone="destructive" className="tabular-nums">{emailSendResult.failed} fallido(s)</StatusBadge>}
-                        {emailSendResult.skipped > 0 && <StatusBadge tone="neutral" className="tabular-nums">{emailSendResult.skipped} omitido(s)</StatusBadge>}
-                      </div>
-                    </div>
-                    <Button variant="ghost" size="icon-xs" aria-label="Cerrar resultado de correos" onClick={() => setEmailSendResult(null)}>
-                      <X />
-                    </Button>
-                  </div>
-                </Alert>
-              )}
-              {emailSendError && (
-                <Alert variant="error">
-                  <AlertCircle />
-                  <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <AlertTitle>No se pudieron enviar los correos</AlertTitle>
-                      <AlertDescription>Verificá la configuración de email e intentá nuevamente.</AlertDescription>
-                    </div>
-                    <Button variant="ghost" size="icon-xs" aria-label="Cerrar error de correos" onClick={() => setEmailSendError(false)}>
-                      <X />
-                    </Button>
-                  </div>
-                </Alert>
-              )}
+              <EmailSendResult
+                result={emailSendResult}
+                error={emailSendError}
+                onCloseResult={() => setEmailSendResult(null)}
+                onCloseError={() => setEmailSendError(null)}
+              />
 
               {/* Teachers with their designations */}
               {visibleTeacherRows.length === 0 ? (
@@ -1443,43 +1466,18 @@ export function PracticaPlanillaContent({ month, year, setMonth, setYear }: Prac
                         </TableCell>
                         <TableCell className="text-right">
                           {editingOverride === teacher.teacher_ci ? (
-                            <div className="flex items-center justify-end gap-1.5">
-                              <span className="text-xs text-muted-foreground">Bs</span>
-                              <Input
-                                type="number"
-                                aria-label={`Ajustar monto de ${teacher.teacher_name}`}
-                                value={overrideValue}
-                                onChange={e => setOverrideValue(e.target.value)}
-                                className="w-28"
-                                inputClassName="text-right tabular-nums"
-                                size="sm"
-                                autoFocus
-                              />
-                              <Button
-                                variant="ghost"
-                                size="icon-xs"
-                                title="Confirmar ajuste"
-                                aria-label="Confirmar ajuste"
-                                onClick={() => {
-                                  if (overrideValue) {
-                                    setPaymentOverrides(prev => ({ ...prev, [teacher.teacher_ci]: Number(overrideValue) }))
-                                    setPaymentOverridesEdited(true)
-                                  }
-                                  setEditingOverride(null); setOverrideValue('')
-                                }}
-                              >
-                                <Check />
-                              </Button>
-                              <Button
-                                variant="ghost"
-                                size="icon-xs"
-                                title="Cancelar"
-                                aria-label="Cancelar ajuste"
-                                onClick={() => { setEditingOverride(null); setOverrideValue('') }}
-                              >
-                                <X />
-                              </Button>
-                            </div>
+                            <AmountAdjustmentEditor
+                              teacherName={teacher.teacher_name}
+                              initialAmount={String(paymentOverrides[teacher.teacher_ci] ?? teacher.total_net)}
+                              initialReason={paymentOverrideReasons[teacher.teacher_ci] ?? ''}
+                              onSave={(amount, reason) => {
+                                setPaymentOverrides(prev => ({ ...prev, [teacher.teacher_ci]: amount }))
+                                setPaymentOverrideReasons(prev => ({ ...prev, [teacher.teacher_ci]: reason }))
+                                setPaymentOverridesEdited(true)
+                                setEditingOverride(null)
+                              }}
+                              onCancel={() => setEditingOverride(null)}
+                            />
                           ) : (
                             <div className="flex flex-col items-end gap-0.5">
                               <p className="text-xs tabular-nums text-muted-foreground">
@@ -1504,10 +1502,7 @@ export function PracticaPlanillaContent({ month, year, setMonth, setYear }: Prac
                                   size="icon-xs"
                                   title="Ajustar monto"
                                   aria-label={`Ajustar monto de ${teacher.teacher_name}`}
-                                  onClick={() => {
-                                    setEditingOverride(teacher.teacher_ci)
-                                    setOverrideValue(String(paymentOverrides[teacher.teacher_ci] ?? teacher.total_net))
-                                  }}
+                                  onClick={() => setEditingOverride(teacher.teacher_ci)}
                                 >
                                   <Pencil />
                                 </Button>
@@ -1519,6 +1514,7 @@ export function PracticaPlanillaContent({ month, year, setMonth, setYear }: Prac
                                     aria-label={`Quitar ajuste de ${teacher.teacher_name}`}
                                     onClick={() => {
                                       setPaymentOverrides(prev => { const next = { ...prev }; delete next[teacher.teacher_ci]; return next })
+                                      setPaymentOverrideReasons(prev => { const next = { ...prev }; delete next[teacher.teacher_ci]; return next })
                                       setPaymentOverridesEdited(true)
                                     }}
                                   >
@@ -1526,6 +1522,18 @@ export function PracticaPlanillaContent({ month, year, setMonth, setYear }: Prac
                                   </Button>
                                 )}
                               </div>
+                              {paymentOverrides[teacher.teacher_ci] != null && (
+                                <>
+                                  <p className="text-xs font-medium tabular-nums text-foreground">
+                                    {formatDifference(teacher.total_net, paymentOverrides[teacher.teacher_ci])} respecto de lo calculado
+                                  </p>
+                                  {paymentOverrideReasons[teacher.teacher_ci] ? (
+                                    <p className="max-w-64 text-xs text-muted-foreground">Motivo: {paymentOverrideReasons[teacher.teacher_ci]}</p>
+                                  ) : (
+                                    <p className="text-xs font-medium text-destructive-foreground">Falta el motivo del ajuste</p>
+                                  )}
+                                </>
+                              )}
                             </div>
                           )}
                         </TableCell>
@@ -1634,6 +1642,13 @@ export function PracticaPlanillaContent({ month, year, setMonth, setYear }: Prac
         summary={confirmSummary}
         onConfirm={runConfirmedAction}
         onCancel={() => setPendingConfirm(null)}
+      />
+
+      <ConfirmActionDialog
+        summary={emailConfirmOpen ? buildEmailConfirmSummary({ count: selectedTeachers.size, month, year }) : null}
+        pending={sendBillingEmails.isPending}
+        onConfirm={confirmSendBillingEmails}
+        onCancel={() => setEmailConfirmOpen(false)}
       />
     </div>
   )
