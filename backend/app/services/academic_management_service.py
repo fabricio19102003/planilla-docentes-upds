@@ -16,6 +16,7 @@ from app.models.academic_management import (
     AcademicScheduleAssignment,
     AcademicScheduleBlock,
     AcademicScheduleDraft,
+    AcademicSchedulePublishedBlock,
     AcademicSubject,
     Classroom,
     SubjectOffering,
@@ -152,6 +153,90 @@ def deactivate_entity(
         ) from exc
     db.refresh(entity)
     return entity
+
+
+def reactivate_entity(
+    db: Session,
+    entity: Any,
+    before_commit: Callable[[Any], None] | None = None,
+) -> Any:
+    """Undo ``deactivate_entity``. A record whose parent is still inactive stays inactive."""
+    if entity.active:
+        return entity
+    if isinstance(entity, AcademicGroup):
+        program = db.get(AcademicProgram, entity.program_id)
+        if program is None or not program.active:
+            raise HTTPException(409, detail="No se puede reactivar el grupo porque su programa está inactivo.")
+    elif isinstance(entity, SubjectOffering):
+        program = db.get(AcademicProgram, entity.program_id)
+        subject = db.get(AcademicSubject, entity.subject_id)
+        if program is None or not program.active or subject is None or not subject.active:
+            raise HTTPException(
+                409, detail="No se puede reactivar la oferta porque su programa o su asignatura están inactivos."
+            )
+    elif isinstance(entity, TeacherAvailability):
+        ensure_availability_no_overlap(
+            db,
+            {
+                "teacher_ci": entity.teacher_ci,
+                "academic_period": entity.academic_period,
+                "weekday": entity.weekday,
+                "start_time": entity.start_time,
+                "end_time": entity.end_time,
+            },
+            exclude_id=entity.id,
+        )
+    try:
+        entity.active = True
+        db.flush()
+        if before_commit:
+            before_commit(entity)
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"No se pudo reactivar el {ENTITY_LABELS[type(entity)]}.",
+        ) from exc
+    db.refresh(entity)
+    return entity
+
+
+def catalog_usage(db: Session, entity: Any) -> dict[str, int]:
+    """How much of the schedule and catalog still leans on a record, for the deactivation prompt."""
+    usage = {"published_blocks": 0, "draft_blocks": 0, "active_offerings": 0, "active_groups": 0}
+    published_column = {
+        AcademicGroup: AcademicSchedulePublishedBlock.source_group_id,
+        Classroom: AcademicSchedulePublishedBlock.source_classroom_id,
+        SubjectOffering: AcademicSchedulePublishedBlock.source_offering_id,
+        AcademicSubject: AcademicSchedulePublishedBlock.source_subject_id,
+    }.get(type(entity))
+    if published_column is not None:
+        # A block republished in a later revision keeps its source id, so count each source block once.
+        usage["published_blocks"] = db.query(AcademicSchedulePublishedBlock.source_block_id).filter(
+            published_column == entity.id
+        ).distinct().count()
+    draft_column = {
+        AcademicGroup: AcademicScheduleBlock.group_id,
+        Classroom: AcademicScheduleBlock.classroom_id,
+        SubjectOffering: AcademicScheduleBlock.offering_id,
+    }.get(type(entity))
+    if draft_column is not None:
+        usage["draft_blocks"] = db.query(AcademicScheduleBlock.id).join(AcademicScheduleDraft).filter(
+            draft_column == entity.id, AcademicScheduleDraft.status == "draft"
+        ).count()
+    if isinstance(entity, AcademicProgram):
+        usage["active_offerings"] = db.query(SubjectOffering.id).filter(
+            SubjectOffering.program_id == entity.id, SubjectOffering.active.is_(True)
+        ).count()
+        usage["active_groups"] = db.query(AcademicGroup.id).filter(
+            AcademicGroup.program_id == entity.id, AcademicGroup.active.is_(True)
+        ).count()
+    elif isinstance(entity, AcademicSubject):
+        usage["active_offerings"] = db.query(SubjectOffering.id).filter(
+            SubjectOffering.subject_id == entity.id, SubjectOffering.active.is_(True)
+        ).count()
+    return usage
 
 
 def ensure_availability_no_overlap(

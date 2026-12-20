@@ -15,7 +15,7 @@ from app.services.planilla.practice_dto import PracticePlanillaCoverageError
 if TYPE_CHECKING:
     from app.schemas.planilla import ExcludedDaySchema
 
-VALID_STATUSES = {"attended", "present", "absent", "late", "justified"}
+VALID_STATUSES = {"attended", "present", "absent", "late", "justified", "pending"}
 
 
 def require_provenance_schema(db: Session) -> None:

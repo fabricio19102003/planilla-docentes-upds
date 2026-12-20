@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { AlertCircle, Pencil, Plus, Power } from 'lucide-react'
+import { AlertCircle, Pencil, Plus, Power, RotateCcw } from 'lucide-react'
 
 import {
   useAcademicCollection,
   useAcademicTeacherSearch,
+  useCatalogUsage,
   useDeactivateAcademicResource,
+  useReactivateAcademicResource,
   useSaveAcademicResource,
   useTeacherAvailability,
 } from '@/api/hooks/useAcademicManagement'
@@ -24,6 +26,7 @@ import type {
 import { Alert, AlertAction, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
+import { ConfirmAlertDialog } from '@/components/shared/ConfirmAlertDialog'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { StatusBadge } from '@/components/shared/StatusBadge'
 import { TableCard } from '@/components/shared/TableCard'
@@ -43,6 +46,7 @@ import {
 } from '@/components/academic/subjectCategory'
 import {
   availabilityPayload,
+  deactivationSummary,
   groupGroupsBySemester,
   groupSubjectsBySemester,
   matchesCatalogSearch,
@@ -88,6 +92,7 @@ function CatalogSection<T extends AcademicCatalogBase>({
   toForm,
   toPayload,
   summary,
+  recordLabel,
   columns,
   sections,
   searchable = false,
@@ -107,6 +112,8 @@ function CatalogSection<T extends AcademicCatalogBase>({
   toForm: (item: T) => FormState
   toPayload: (form: FormState) => Record<string, unknown>
   summary: (item: T) => string
+  /** How the confirmation names a record; defaults to `summary`. */
+  recordLabel?: (item: T) => string
   /** Optional multi-column layout: header labels and the matching cells of each row. */
   columns?: { headers: string[]; cells: (item: T) => ReactNode[] }
   /** Optional grouping of the (filtered) rows into titled sections, e.g. by semester. */
@@ -121,6 +128,9 @@ function CatalogSection<T extends AcademicCatalogBase>({
   const headers = columns?.headers ?? ['Detalle']
   const save = useSaveAcademicResource(resource)
   const deactivate = useDeactivateAcademicResource(resource)
+  const reactivate = useReactivateAcademicResource(resource)
+  const [deactivating, setDeactivating] = useState<T | null>(null)
+  const usage = useCatalogUsage(resource, deactivating?.id ?? null)
   const [editing, setEditing] = useState<T | null>(null)
   const [open, setOpen] = useState(false)
   const [form, setForm] = useState<FormState>(emptyForm)
@@ -156,10 +166,21 @@ function CatalogSection<T extends AcademicCatalogBase>({
       setError(errorMessage(caught))
     }
   }
-  const handleDeactivate = async (item: T) => {
+  const handleDeactivate = async () => {
+    if (!deactivating) return
     setError(null)
     try {
-      await deactivate.mutateAsync(item.id)
+      await deactivate.mutateAsync(deactivating.id)
+    } catch (caught) {
+      setError(errorMessage(caught))
+    } finally {
+      setDeactivating(null)
+    }
+  }
+  const handleReactivate = async (item: T) => {
+    setError(null)
+    try {
+      await reactivate.mutateAsync(item.id)
     } catch (caught) {
       setError(errorMessage(caught))
     }
@@ -227,7 +248,9 @@ function CatalogSection<T extends AcademicCatalogBase>({
                   <TableCell className="px-4 py-3">
                     <div className="flex justify-end gap-2">
                       <Button variant="outline" size="sm" onClick={() => beginEdit(item)}><Pencil aria-hidden="true" />Editar</Button>
-                      {item.active && <Button variant="outline" size="sm" onClick={() => void handleDeactivate(item)}><Power aria-hidden="true" />Desactivar</Button>}
+                      {item.active
+                        ? <Button variant="outline" size="sm" onClick={() => setDeactivating(item)}><Power aria-hidden="true" />Desactivar</Button>
+                        : <Button variant="outline" size="sm" disabled={reactivate.isPending} onClick={() => void handleReactivate(item)}><RotateCcw aria-hidden="true" />Reactivar</Button>}
                     </div>
                   </TableCell>
                 </TableRow>
@@ -237,6 +260,19 @@ function CatalogSection<T extends AcademicCatalogBase>({
           </TableCard>
         </div>
       ))}
+
+      <ConfirmAlertDialog
+        summary={deactivating ? deactivationSummary({
+          resource,
+          label: (recordLabel ?? summary)(deactivating),
+          usage: usage.data,
+          usageState: usage.isError ? 'error' : usage.data ? undefined : 'loading',
+        }) : null}
+        description="Revise el registro y su uso antes de continuar."
+        pending={deactivate.isPending}
+        onConfirm={() => void handleDeactivate()}
+        onCancel={() => setDeactivating(null)}
+      />
 
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogPopup className="sm:max-w-xl">
@@ -310,6 +346,8 @@ function AvailabilitySection() {
   const availability = useTeacherAvailability(teacherCi, academicPeriod)
   const save = useSaveAcademicResource('availability')
   const deactivate = useDeactivateAcademicResource('availability')
+  const reactivate = useReactivateAcademicResource('availability')
+  const [deactivating, setDeactivating] = useState<TeacherAvailability | null>(null)
   const [editing, setEditing] = useState<TeacherAvailability | null>(null)
   const [form, setForm] = useState({ weekday: 'monday', start_time: '', end_time: '' })
   const [error, setError] = useState<string | null>(null)
@@ -409,13 +447,31 @@ function AvailabilitySection() {
       <TableCard tableClassName="min-w-[560px]" className="self-start">
           <TableHeader><TableRow className="bg-muted/40 hover:bg-muted/40"><TableHead className="px-4">Día</TableHead><TableHead className="px-4">Horario</TableHead><TableHead className="px-4">Estado</TableHead><TableHead className="px-4 text-right">Acciones</TableHead></TableRow></TableHeader>
           <TableBody>
-            {availability.data?.map((item) => <TableRow key={item.id}><TableCell className="px-4 py-3">{weekdays.find((day) => day.value === item.weekday)?.label}</TableCell><TableCell className="px-4 py-3">{item.start_time.slice(0, 5)}–{item.end_time.slice(0, 5)}</TableCell><TableCell className="px-4 py-3"><ActiveBadge active={item.active} /></TableCell><TableCell className="px-4 py-3"><div className="flex justify-end gap-2"><Button size="sm" variant="outline" onClick={() => edit(item)}><Pencil aria-hidden="true" />Editar</Button>{item.active && <Button size="sm" variant="outline" onClick={() => void deactivate.mutateAsync(item.id).catch((caught) => setError(errorMessage(caught)))}><Power aria-hidden="true" />Desactivar</Button>}</div></TableCell></TableRow>)}
+            {availability.data?.map((item) => <TableRow key={item.id}><TableCell className="px-4 py-3">{weekdays.find((day) => day.value === item.weekday)?.label}</TableCell><TableCell className="px-4 py-3">{item.start_time.slice(0, 5)}–{item.end_time.slice(0, 5)}</TableCell><TableCell className="px-4 py-3"><ActiveBadge active={item.active} /></TableCell><TableCell className="px-4 py-3"><div className="flex justify-end gap-2"><Button size="sm" variant="outline" onClick={() => edit(item)}><Pencil aria-hidden="true" />Editar</Button>{item.active
+              ? <Button size="sm" variant="outline" onClick={() => setDeactivating(item)}><Power aria-hidden="true" />Desactivar</Button>
+              : <Button size="sm" variant="outline" disabled={reactivate.isPending} onClick={() => { setError(null); void reactivate.mutateAsync(item.id).catch((caught) => setError(errorMessage(caught))) }}><RotateCcw aria-hidden="true" />Reactivar</Button>}</div></TableCell></TableRow>)}
             {!teacherCi || !academicPeriod ? <TableRow><TableCell colSpan={4} className="px-4 py-10 text-center whitespace-normal text-muted-foreground">Seleccione período y docente para consultar sus bloques.</TableCell></TableRow> : null}
             {availability.isLoading && <TableRow><TableCell colSpan={4} role="status" className="px-4 py-10 text-center text-muted-foreground">Cargando disponibilidad…</TableCell></TableRow>}
             {availability.isError && <TableRow><TableCell colSpan={4} className="px-4 py-6"><div role="alert" className="flex items-center justify-between gap-2 rounded-md border border-destructive/32 bg-destructive/4 p-3 text-destructive-foreground"><span>No se pudo cargar la disponibilidad.</span><Button type="button" size="sm" variant="outline" onClick={() => void availability.refetch()}>Reintentar</Button></div></TableCell></TableRow>}
             {teacherCi && academicPeriod && !availability.isLoading && !availability.isError && !availability.data?.length && <TableRow><TableCell colSpan={4} className="px-4 py-10 text-center whitespace-normal text-muted-foreground">El docente no tiene bloques registrados en este período.</TableCell></TableRow>}
           </TableBody>
       </TableCard>
+      <ConfirmAlertDialog
+        summary={deactivating ? deactivationSummary({
+          resource: 'availability',
+          label: `${weekdays.find((day) => day.value === deactivating.weekday)?.label ?? deactivating.weekday} ${deactivating.start_time.slice(0, 5)}–${deactivating.end_time.slice(0, 5)}`,
+        }) : null}
+        description="Revise el registro antes de continuar."
+        pending={deactivate.isPending}
+        onConfirm={() => {
+          if (!deactivating) return
+          setError(null)
+          void deactivate.mutateAsync(deactivating.id)
+            .catch((caught) => setError(errorMessage(caught)))
+            .finally(() => setDeactivating(null))
+        }}
+        onCancel={() => setDeactivating(null)}
+      />
     </section>
   )
 }
@@ -486,7 +542,7 @@ export function AcademicManagementPage() {
         <TabsContent value="offerings"><CatalogSection<SubjectOffering> resource="offerings" title="Ofertas académicas" description="Carga teórica y práctica por programa, período y semestre." query={offerings} fields={[{ name: 'subject_id', label: 'Asignatura', type: 'select', required: true, options: subjectOptions }, { name: 'program_id', label: 'Programa', type: 'select', required: true, options: programOptions }, { name: 'academic_period', label: 'Período académico', required: true, placeholder: 'II/2026' }, { name: 'semester', label: 'Semestre', type: 'number', min: 1, required: true }, { name: 'theory_hours', label: 'Horas de teoría', type: 'number', min: 0, required: true }, { name: 'practice_hours', label: 'Horas de práctica', type: 'number', min: 0, required: true }]} emptyForm={{ subject_id: '', program_id: '', academic_period: '', semester: '1', theory_hours: '0', practice_hours: '0' }} toForm={(item) => ({ subject_id: String(item.subject_id), program_id: String(item.program_id), academic_period: item.academic_period, semester: String(item.semester), theory_hours: String(item.theory_hours), practice_hours: String(item.practice_hours) })} toPayload={(form) => ({ ...form, subject_id: Number(form.subject_id), program_id: Number(form.program_id), semester: Number(form.semester), theory_hours: Number(form.theory_hours), practice_hours: Number(form.practice_hours) })} summary={(item) => `${item.subject.code} · ${item.program.code} · ${item.academic_period} · Sem. ${item.semester} · T${item.theory_hours}/P${item.practice_hours}`} /></TabsContent>
         <TabsContent value="groups" className="flex flex-col gap-4">
           <CatalogPeriodField value={catalogPeriod} onChange={setCatalogPeriod} />
-          <CatalogSection<AcademicGroup> resource="groups" title="Grupos" description="Cada semestre se conforma por sus grupos; consulte su horario en la pestaña Horarios." query={groups} fields={[{ name: 'program_id', label: 'Programa', type: 'select', required: true, options: programOptions }, { name: 'academic_period', label: 'Período académico', required: true }, { name: 'semester', label: 'Semestre', type: 'number', min: 1, required: true }, { name: 'shift', label: 'Turno', required: true }, { name: 'code', label: 'Código', required: true }, { name: 'expected_size', label: 'Cantidad esperada', type: 'number', min: 1 }]} emptyForm={{ program_id: '', academic_period: '', semester: '1', shift: '', code: '', expected_size: '' }} toForm={(item) => ({ program_id: String(item.program_id), academic_period: item.academic_period, semester: String(item.semester), shift: item.shift, code: item.code, expected_size: item.expected_size ? String(item.expected_size) : '' })} toPayload={(form) => ({ ...form, program_id: Number(form.program_id), semester: Number(form.semester), expected_size: optionalPositiveInteger(form.expected_size) })} summary={(item) => `${item.program.code} · ${item.code} · ${item.academic_period} · Sem. ${item.semester} · ${item.shift}`} searchable sections={groupSections} columns={{ headers: ['Código', 'Semestre', 'Turno', 'Tamaño esperado', 'Período'], cells: (item) => [item.code, `${item.semester}.º`, item.shift, item.expected_size ?? '—', item.academic_period] }} />
+          <CatalogSection<AcademicGroup> resource="groups" title="Grupos" description="Cada semestre se conforma por sus grupos; consulte su horario en la pestaña Horarios." query={groups} fields={[{ name: 'program_id', label: 'Programa', type: 'select', required: true, options: programOptions }, { name: 'academic_period', label: 'Período académico', required: true }, { name: 'semester', label: 'Semestre', type: 'number', min: 1, required: true }, { name: 'shift', label: 'Turno', required: true }, { name: 'code', label: 'Código', required: true }, { name: 'expected_size', label: 'Cantidad esperada', type: 'number', min: 1 }]} emptyForm={{ program_id: '', academic_period: '', semester: '1', shift: '', code: '', expected_size: '' }} toForm={(item) => ({ program_id: String(item.program_id), academic_period: item.academic_period, semester: String(item.semester), shift: item.shift, code: item.code, expected_size: item.expected_size ? String(item.expected_size) : '' })} toPayload={(form) => ({ ...form, program_id: Number(form.program_id), semester: Number(form.semester), expected_size: optionalPositiveInteger(form.expected_size) })} summary={(item) => `${item.program.code} · ${item.code} · ${item.academic_period} · Sem. ${item.semester} · ${item.shift}`} recordLabel={(item) => `${item.code} (${item.program.code} · ${item.academic_period})`} searchable sections={groupSections} columns={{ headers: ['Código', 'Semestre', 'Turno', 'Tamaño esperado', 'Período'], cells: (item) => [item.code, `${item.semester}.º`, item.shift, item.expected_size ?? '—', item.academic_period] }} />
         </TabsContent>
         <TabsContent value="classrooms"><CatalogSection<Classroom> resource="classrooms" title="Aulas" description="Ambientes, capacidad y equipamiento disponible." query={classrooms} fields={[...commonFields, { name: 'campus', label: 'Campus', required: true }, { name: 'capacity', label: 'Capacidad', type: 'number', min: 1, required: (form) => form.classroom_type === 'classroom' || form.classroom_type === 'laboratory' }, { name: 'classroom_type', label: 'Tipo', type: 'select', required: true, options: [{ value: 'classroom', label: 'Aula' }, { value: 'laboratory', label: 'Laboratorio' }, { value: 'virtual', label: 'Virtual' }, { value: 'other', label: 'Otro' }] }, { name: 'resources', label: 'Recursos (separados por comas)', placeholder: 'proyector, pizarra' }]} emptyForm={{ code: '', name: '', campus: '', capacity: '', classroom_type: 'classroom', resources: '' }} toForm={(item) => ({ code: item.code, name: item.name, campus: item.campus, capacity: item.capacity === null ? '' : String(item.capacity), classroom_type: item.classroom_type, resources: item.resources.join(', ') })} toPayload={(form) => ({ ...form, capacity: form.capacity ? Number(form.capacity) : null, resources: normalizeClassroomResources(form.resources) })} summary={(item) => `${item.code} — ${item.name} · ${item.campus} · Cap. ${item.capacity ?? 'No aplica'} · ${item.resources.join(', ') || 'Sin recursos'}`} /></TabsContent>
         <TabsContent value="availability"><AvailabilitySection /></TabsContent>

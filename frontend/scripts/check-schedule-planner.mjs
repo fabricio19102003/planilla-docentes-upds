@@ -3,6 +3,8 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import test from 'node:test'
 
+import { draftFormProblem, draftMissingFields } from '../src/lib/scheduleDraftForm.ts'
+
 import {
   addMinutes,
   blockLayout,
@@ -992,4 +994,28 @@ test('replace review names problems that are not clashes as "No se puede" with t
   assert.equal(reviewCounts(rows).blocked, 1)
   assert.match(read('src/components/schedule-planner/BulkReplaceDialog.tsx'), /blocked: \{ tone: 'warning', text: 'No se puede' \}/)
   assert.match(read('src/api/types.ts'), /kind: 'create' \| 'update' \| 'delete' \| 'delete_assignment'/)
+})
+
+test('draft form: every missing field is named once, with whitespace counting as missing', () => {
+  assert.deepEqual(draftMissingFields({ program_id: '', academic_period: '', name: '' }), ['program_id', 'academic_period', 'name'])
+  assert.deepEqual(draftMissingFields({ program_id: '3', academic_period: '  ', name: 'Base' }), ['academic_period'])
+  assert.deepEqual(draftMissingFields({ program_id: '3', academic_period: 'II/2026', name: 'Base' }), [])
+})
+
+test('draft form: one message lists all the missing fields', () => {
+  assert.equal(draftFormProblem({ program_id: '', academic_period: '', name: '' }), 'Completá programa, período académico y nombre antes de guardar.')
+  assert.equal(draftFormProblem({ program_id: '', academic_period: 'II/2026', name: 'Base' }), 'Completá programa antes de guardar.')
+  assert.equal(draftFormProblem({ program_id: '3', academic_period: '', name: '' }), 'Completá período académico y nombre antes de guardar.')
+  assert.equal(draftFormProblem({ program_id: '3', academic_period: 'II/2026', name: 'Base' }), null)
+})
+
+test('draft dialog marks required fields, validates itself and no longer relies on the browser bubble', () => {
+  const dialog = readFileSync(resolve(import.meta.dirname, '../src/components/schedule-planner/DraftDialog.tsx'), 'utf8')
+  assert.match(dialog, /noValidate/)
+  assert.match(dialog, /Programa \*/)
+  assert.match(dialog, /Período académico \*/)
+  assert.match(dialog, /Nombre \*/)
+  assert.match(dialog, /aria-invalid/)
+  assert.match(dialog, /draftFormProblem/)
+  assert.doesNotMatch(dialog, /\brequired\b/)
 })

@@ -15,7 +15,7 @@ class PracticeAttendanceCreate(BaseModel):
     actual_start: time | None = None
     actual_end: time | None = None
     academic_hours: int = Field(ge=0)
-    status: Literal["attended", "absent", "late", "justified"] = "absent"
+    status: Literal["attended", "absent", "late", "justified", "pending"] = "absent"
     observation: str | None = None
 
 
@@ -35,7 +35,7 @@ class PracticeAttendanceBulkCreate(BaseModel):
 class PracticeAttendanceUpdate(BaseModel):
     actual_start: time | None = None
     actual_end: time | None = None
-    status: Literal["attended", "absent", "late", "justified"] | None = None
+    status: Literal["attended", "absent", "late", "justified", "pending"] | None = None
     observation: str | None = None
 
 
@@ -74,6 +74,7 @@ class PracticeAttendanceSummary(BaseModel):
     total_absent: int
     total_late: int
     total_justified: int
+    total_pending: int = 0  # generated but not taken yet; not counted as absent nor in the rate
     total_hours_scheduled: int
     total_hours_attended: int
-    attendance_rate: float  # percentage
+    attendance_rate: float  # percentage of the recorded classes (pending ones excluded)

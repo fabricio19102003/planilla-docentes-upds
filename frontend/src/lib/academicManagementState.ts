@@ -10,6 +10,87 @@ export function academicCollectionRequest(resource: AcademicCollectionResource) 
   }
 }
 
+/** What a catalog record is still used by; mirrors the server's `CatalogUsageResponse`. */
+export interface CatalogUsage {
+  published_blocks: number
+  draft_blocks: number
+  active_offerings: number
+  active_groups: number
+}
+
+export function catalogUsageRequest(resource: AcademicCollectionResource, id: number | null) {
+  return {
+    queryKey: ['academic-management', resource, id, 'usage'] as const,
+    url: `${ACADEMIC_MANAGEMENT_ROOT}/${resource}/${id}/usage`,
+    enabled: id !== null,
+  }
+}
+
+const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`
+
+/** «4 bloques publicados y 2 bloques en borradores»: only what is above zero. */
+export function catalogUsageText(usage: CatalogUsage): string {
+  const parts = [
+    usage.published_blocks > 0 && plural(usage.published_blocks, 'bloque publicado', 'bloques publicados'),
+    usage.draft_blocks > 0 && plural(usage.draft_blocks, 'bloque en borradores', 'bloques en borradores'),
+    usage.active_offerings > 0 && plural(usage.active_offerings, 'oferta activa', 'ofertas activas'),
+    usage.active_groups > 0 && plural(usage.active_groups, 'grupo activo', 'grupos activos'),
+  ].filter((part): part is string => Boolean(part))
+  if (!parts.length) return 'sin uso en horarios ni dependientes activos'
+  return parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(', ')} y ${parts[parts.length - 1]}`
+}
+
+const RESOURCE_NOUN: Record<AcademicCollectionResource | 'availability', { noun: string; row: string }> = {
+  programs: { noun: 'programa', row: 'Programa' },
+  subjects: { noun: 'asignatura', row: 'Asignatura' },
+  offerings: { noun: 'oferta', row: 'Oferta' },
+  groups: { noun: 'grupo', row: 'Grupo' },
+  classrooms: { noun: 'aula', row: 'Aula' },
+  availability: { noun: 'bloque de disponibilidad', row: 'Bloque' },
+}
+
+/** Shape of `ConfirmAlertSummary`, kept local so this module stays free of component imports. */
+export interface DeactivationSummary {
+  title: string
+  confirmLabel: string
+  tone: 'destructive'
+  rows: Array<{ label: string; value: string }>
+  warning: string | null
+  consequence: string
+}
+
+/** Confirmation of «Desactivar»: names the record and what still uses it. Availability blocks have no usage. */
+export function deactivationSummary({ resource, label, usage, usageState }: {
+  resource: AcademicCollectionResource | 'availability'
+  label: string
+  usage?: CatalogUsage
+  usageState?: 'loading' | 'error'
+}): DeactivationSummary {
+  const { noun, row } = RESOURCE_NOUN[resource]
+  const rows = [{ label: row, value: label }]
+  let warning: string | null = null
+  if (resource !== 'availability') {
+    if (usage) {
+      const text = catalogUsageText(usage)
+      rows.push({ label: 'Uso', value: text })
+      if (usage.published_blocks + usage.draft_blocks + usage.active_offerings + usage.active_groups > 0) warning = `${label} tiene ${text}.`
+    } else if (usageState === 'error') {
+      rows.push({ label: 'Uso', value: 'No se pudo consultar el uso' })
+      warning = 'No se pudo consultar si el registro está en uso. Revise antes de continuar.'
+    } else {
+      rows.push({ label: 'Uso', value: 'Consultando uso…' })
+    }
+  }
+  return {
+    title: `Desactivar ${noun}`,
+    confirmLabel: 'Desactivar',
+    tone: 'destructive',
+    rows,
+    warning,
+    consequence: 'No se elimina: queda inactivo y puede volver con «Reactivar» desde esta misma lista.',
+  }
+}
+
 export function teacherAvailabilityRequest(teacherCi: string, academicPeriod: string) {
   return {
     queryKey: ['academic-management', 'availability', teacherCi, academicPeriod] as const,

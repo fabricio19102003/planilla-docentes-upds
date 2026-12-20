@@ -6,6 +6,9 @@ import test from 'node:test'
 import {
   academicCollectionRequest,
   availabilityPayload,
+  catalogUsageRequest,
+  catalogUsageText,
+  deactivationSummary,
   normalizeClassroomResources,
   optionalPositiveInteger,
   teacherAvailabilityRequest,
@@ -143,4 +146,62 @@ test('category: the course picker shows each category and blocks unclassified su
   assert.match(dialog, /disabled=\{item\.disabled\}/)
   assert.match(dialog, /CLASSIFY_HINT/)
   assert.match(dialog, /unclassifiedProblem\(form\.subject_code, categories\)/)
+})
+
+// Practice attendance state tests ride on this wired script until package.json gets its own test:* entry.
+import './check-practice-attendance.mjs'
+
+const usage = (overrides = {}) => ({ published_blocks: 0, draft_blocks: 0, active_offerings: 0, active_groups: 0, ...overrides })
+
+test('usage request targets the usage endpoint of the record and only runs with one selected', () => {
+  assert.deepEqual(catalogUsageRequest('groups', 7), {
+    queryKey: ['academic-management', 'groups', 7, 'usage'],
+    url: '/admin/academic-management/groups/7/usage',
+    enabled: true,
+  })
+  assert.equal(catalogUsageRequest('groups', null).enabled, false)
+})
+
+test('usage text names what the record is used by, with the right plural', () => {
+  assert.equal(catalogUsageText(usage({ published_blocks: 4 })), '4 bloques publicados')
+  assert.equal(catalogUsageText(usage({ published_blocks: 1, draft_blocks: 2 })), '1 bloque publicado y 2 bloques en borradores')
+  assert.equal(catalogUsageText(usage({ draft_blocks: 1, active_offerings: 3, active_groups: 1 })), '1 bloque en borradores, 3 ofertas activas y 1 grupo activo')
+  assert.equal(catalogUsageText(usage()), 'sin uso en horarios ni dependientes activos')
+})
+
+test('deactivation summary names the record and its use and is destructive', () => {
+  const summary = deactivationSummary({ resource: 'groups', label: 'M-01', usage: usage({ published_blocks: 4 }) })
+  assert.equal(summary.title, 'Desactivar grupo')
+  assert.equal(summary.confirmLabel, 'Desactivar')
+  assert.equal(summary.tone, 'destructive')
+  assert.deepEqual(summary.rows, [{ label: 'Grupo', value: 'M-01' }, { label: 'Uso', value: '4 bloques publicados' }])
+  assert.match(summary.warning, /M-01 tiene 4 bloques publicados/)
+  assert.match(summary.consequence, /Reactivar/)
+})
+
+test('deactivation summary of an unused record has no warning, and a loading or failed usage says so', () => {
+  const unused = deactivationSummary({ resource: 'classrooms', label: 'A-101', usage: usage() })
+  assert.equal(unused.warning, null)
+  assert.equal(unused.rows[1].value, 'sin uso en horarios ni dependientes activos')
+  assert.equal(deactivationSummary({ resource: 'classrooms', label: 'A-101', usage: undefined, usageState: 'loading' }).rows[1].value, 'Consultando uso…')
+  const failed = deactivationSummary({ resource: 'classrooms', label: 'A-101', usage: undefined, usageState: 'error' })
+  assert.equal(failed.rows[1].value, 'No se pudo consultar el uso')
+  assert.match(failed.warning, /No se pudo consultar/)
+})
+
+test('availability blocks have no usage row', () => {
+  const summary = deactivationSummary({ resource: 'availability', label: 'Lunes 08:00–10:00' })
+  assert.equal(summary.title, 'Desactivar bloque de disponibilidad')
+  assert.deepEqual(summary.rows, [{ label: 'Bloque', value: 'Lunes 08:00–10:00' }])
+  assert.equal(summary.warning, null)
+})
+
+test('the catalog page asks before deactivating and offers Reactivar on inactive rows', () => {
+  assert.match(page, /ConfirmAlertDialog/)
+  assert.match(page, /deactivationSummary/)
+  assert.match(page, /Reactivar/)
+  assert.doesNotMatch(page, /onClick=\{\(\) => void handleDeactivate\(item\)\}/)
+  assert.match(hooks, /useReactivateAcademicResource/)
+  assert.match(hooks, /\/reactivate/)
+  assert.doesNotMatch(page, /\bconfirm\(/)
 })

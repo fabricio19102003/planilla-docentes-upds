@@ -13,6 +13,7 @@ import {
   ChevronRight,
   CalendarDays,
   CheckCheck,
+  Clock,
   X,
 } from 'lucide-react'
 import {
@@ -31,7 +32,7 @@ import { PageHeader } from '@/components/shared/PageHeader'
 import { StatCard } from '@/components/shared/StatCard'
 import { StatusBadge } from '@/components/shared/StatusBadge'
 import { TableCard } from '@/components/shared/TableCard'
-import { TONE_CHIP, TONE_TEXT, type Tone } from '@/components/shared/tones'
+import { TONE_CHIP, TONE_TEXT } from '@/components/shared/tones'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -41,6 +42,13 @@ import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from '@/c
 import { Skeleton } from '@/components/ui/skeleton'
 import { Spinner } from '@/components/ui/spinner'
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { getTodayInBolivia } from '@/lib/boliviaDates'
+import {
+  PRACTICE_STATUS_CONFIG,
+  defaultPracticeDay,
+  practiceRateBadge,
+  practiceTotals,
+} from '@/lib/practiceAttendanceState'
 import { cn } from '@/lib/utils'
 
 const MONTH_NAMES: Record<number, string> = {
@@ -52,13 +60,6 @@ const MONTH_NAMES: Record<number, string> = {
 const MONTH_ITEMS = Object.entries(MONTH_NAMES).map(([value, label]) => ({ value, label }))
 
 const ALL_TEACHERS = 'all'
-
-const STATUS_CONFIG: Record<string, { label: string; tone: Tone; rowTint: string }> = {
-  attended:  { label: 'ASISTIÓ',     tone: 'success',     rowTint: '' },
-  absent:    { label: 'AUSENTE',     tone: 'destructive', rowTint: 'bg-destructive/4' },
-  late:      { label: 'TARDANZA',    tone: 'warning',     rowTint: 'bg-warning/4' },
-  justified: { label: 'JUSTIFICADO', tone: 'info',        rowTint: 'bg-info/4' },
-}
 
 function autoSetStatus(scheduledStart: string, actualStart: string): 'attended' | 'late' | null {
   if (!actualStart || !scheduledStart) return null
@@ -106,8 +107,8 @@ function StatusSelect({ entry, disabled, onChange }: {
   disabled: boolean
   onChange: (status: string) => void
 }) {
-  const cfg = STATUS_CONFIG[entry.status] ?? STATUS_CONFIG.absent
-  const items = Object.entries(STATUS_CONFIG).map(([value, sc]) => ({ value, label: sc.label }))
+  const cfg = PRACTICE_STATUS_CONFIG[entry.status] ?? PRACTICE_STATUS_CONFIG.pending
+  const items = Object.entries(PRACTICE_STATUS_CONFIG).map(([value, sc]) => ({ value, label: sc.label }))
   return (
     <Select value={entry.status} items={items} onValueChange={(value) => { if (value) onChange(value) }} disabled={disabled}>
       <SelectTrigger
@@ -225,6 +226,8 @@ export function PracticeAttendancePage() {
   const [endDate, setEndDate] = useState<string>('')
   const [teacherFilter, setTeacherFilter] = useState<string>('')
   const [selectedDate, setSelectedDate] = useState<string>('')
+  // The day panel opens by default; the month view is an explicit choice.
+  const [monthView, setMonthView] = useState(false)
   const [editingObs, setEditingObs] = useState<number | null>(null)
   const [obsValue, setObsValue] = useState('')
   const [pdfLoading, setPdfLoading] = useState(false)
@@ -279,20 +282,27 @@ export function PracticeAttendancePage() {
     end_date: selectedDate || endDate || undefined,
   }), [selectedDate, startDate, endDate])
 
-  // Filter entries by selected date
+  // The day being taken: the chosen date, else the last day with classes up to today (unless the month view was chosen).
+  const defaultDay = useMemo(
+    () => defaultPracticeDay((entries ?? []).map((e) => e.date), getTodayInBolivia()),
+    [entries],
+  )
+  const dayDate = selectedDate || (monthView ? '' : defaultDay)
+
+  // Filter entries by the day on screen
   const filteredEntries = useMemo(() => {
     if (!entries) return []
-    if (!selectedDate) return entries
-    return entries.filter((e) => e.date === selectedDate)
-  }, [entries, selectedDate])
+    if (!dayDate) return entries
+    return entries.filter((e) => e.date === dayDate)
+  }, [entries, dayDate])
 
   // Daily view: flat list sorted by scheduled_start
   const dailyEntries = useMemo(() => {
-    if (!selectedDate || !filteredEntries.length) return []
+    if (!dayDate || !filteredEntries.length) return []
     return [...filteredEntries].sort((a, b) =>
       (a.scheduled_start ?? '').localeCompare(b.scheduled_start ?? ''),
     )
-  }, [selectedDate, filteredEntries])
+  }, [dayDate, filteredEntries])
 
   // Group entries by teacher (uses filteredEntries so date filter applies)
   const grouped = useMemo(() => {
@@ -308,15 +318,8 @@ export function PracticeAttendancePage() {
     return Array.from(map.values()).sort((a, b) => a.name.localeCompare(b.name))
   }, [filteredEntries])
 
-  // Summary totals
-  const totals = useMemo(() => {
-    if (!summaries) return { scheduled: 0, attended: 0, absent: 0, rate: 0 }
-    const scheduled = summaries.reduce((s, t) => s + t.total_scheduled, 0)
-    const attended = summaries.reduce((s, t) => s + t.total_attended + t.total_late + t.total_justified, 0)
-    const absent = summaries.reduce((s, t) => s + t.total_absent, 0)
-    const rate = scheduled > 0 ? Math.round(attended / scheduled * 1000) / 10 : 0
-    return { scheduled, attended, absent, rate }
-  }, [summaries])
+  // Summary totals: the rate counts only the classes whose attendance was taken
+  const totals = useMemo(() => practiceTotals(summaries), [summaries])
 
   function handleStatusChange(entry: PracticeAttendanceEntry, newStatus: string) {
     updateMutation.mutate({ id: entry.id, status: newStatus })
@@ -398,9 +401,14 @@ export function PracticeAttendancePage() {
     } finally { setExcelLoading(false) }
   }
 
+  function showWholeMonth() {
+    setSelectedDate('')
+    setMonthView(true)
+  }
+
   function navigateDate(direction: -1 | 1) {
-    if (!selectedDate) return
-    const d = new Date(selectedDate + 'T00:00:00')
+    if (!dayDate) return
+    const d = new Date(dayDate + 'T00:00:00')
     d.setDate(d.getDate() + direction)
     setSelectedDate(d.toISOString().split('T')[0])
   }
@@ -502,15 +510,22 @@ export function PracticeAttendancePage() {
                 <CalendarDays className="size-3.5" aria-hidden="true" />
                 Fecha Especifica
               </FieldLabel>
-              <Input type="date" value={selectedDate} onChange={(e) => setSelectedDate(e.target.value)} />
-              {selectedDate && (
+              <Input
+                type="date"
+                value={dayDate}
+                onChange={(e) => {
+                  setSelectedDate(e.target.value)
+                  setMonthView(!e.target.value)
+                }}
+              />
+              {dayDate && (
                 <Button
                   variant="ghost"
                   size="icon-xs"
                   aria-label="Limpiar fecha"
                   title="Limpiar fecha"
                   className="absolute -top-1.5 right-0"
-                  onClick={() => setSelectedDate('')}
+                  onClick={showWholeMonth}
                 >
                   <X />
                 </Button>
@@ -522,7 +537,7 @@ export function PracticeAttendancePage() {
             <Alert variant="success">
               <CheckCircle />
               <AlertDescription>
-                Se crearon {generateMutation.data.created} entradas de asistencia para {MONTH_NAMES[month]} {year}.
+                Se crearon {generateMutation.data.created} entradas de asistencia para {MONTH_NAMES[month]} {year}. Quedan como Pendiente hasta que registre la asistencia.
               </AlertDescription>
             </Alert>
           )}
@@ -537,59 +552,8 @@ export function PracticeAttendancePage() {
         </CardContent>
       </Card>
 
-      {/* Summary cards */}
-      {summaries && summaries.length > 0 && (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 [&_p]:whitespace-normal">
-          <StatCard icon={Users} title="Docentes" value={summaries.length} tone="primary" />
-          <StatCard icon={Calendar} title="Clases Programadas" value={totals.scheduled} tone="info" />
-          <StatCard icon={CheckCircle} title="Asistidas" value={totals.attended} subtitle={`${totals.rate}%`} tone="success" />
-          <StatCard icon={XCircle} title="Ausentes" value={totals.absent} tone="destructive" />
-        </div>
-      )}
-
-      {/* Per-teacher summary table */}
-      {summaries && summaries.length > 0 && (
-        <TableCard title="Resumen por Docente">
-          <TableHeader>
-            <TableRow>
-              <TableHead>Docente</TableHead>
-              <TableHead className="text-right">Programadas</TableHead>
-              <TableHead className="text-right">Asistidas</TableHead>
-              <TableHead className="text-right">Ausentes</TableHead>
-              <TableHead className="text-right">Tardanzas</TableHead>
-              <TableHead className="text-right">Justificadas</TableHead>
-              <TableHead className="text-right">Hrs Prog.</TableHead>
-              <TableHead className="text-right">Hrs Asist.</TableHead>
-              <TableHead className="text-right">Tasa</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {summaries.map((s) => (
-              <TableRow key={s.teacher_ci}>
-                <TableCell className="font-medium">{s.teacher_name}</TableCell>
-                <TableCell className="text-right tabular-nums">{s.total_scheduled}</TableCell>
-                <TableCell className={cn('text-right font-medium tabular-nums', TONE_TEXT.success)}>{s.total_attended}</TableCell>
-                <TableCell className={cn('text-right font-medium tabular-nums', TONE_TEXT.destructive)}>{s.total_absent}</TableCell>
-                <TableCell className={cn('text-right tabular-nums', TONE_TEXT.warning)}>{s.total_late}</TableCell>
-                <TableCell className={cn('text-right tabular-nums', TONE_TEXT.info)}>{s.total_justified}</TableCell>
-                <TableCell className="text-right tabular-nums">{s.total_hours_scheduled}h</TableCell>
-                <TableCell className="text-right tabular-nums">{s.total_hours_attended}h</TableCell>
-                <TableCell className="text-right">
-                  <StatusBadge
-                    className="tabular-nums"
-                    tone={s.attendance_rate >= 80 ? 'success' : s.attendance_rate >= 50 ? 'warning' : 'destructive'}
-                  >
-                    {s.attendance_rate}%
-                  </StatusBadge>
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </TableCard>
-      )}
-
       {/* ===== DAILY VIEW (when a specific date is selected) ===== */}
-      {selectedDate && (
+      {dayDate && (
         <>
           {/* Daily view header with navigation */}
           <Card>
@@ -602,7 +566,7 @@ export function PracticeAttendancePage() {
                 <div>
                   <h3 className="flex items-center gap-2 text-base font-semibold text-foreground">
                     <CalendarDays className="size-[18px] text-primary" aria-hidden="true" />
-                    Asistencia del {formatFullDate(selectedDate)}
+                    Asistencia del {formatFullDate(dayDate)}
                   </h3>
                   <p className="text-sm text-muted-foreground tabular-nums">
                     {dailyEntries.length} clase{dailyEntries.length !== 1 ? 's' : ''} programada{dailyEntries.length !== 1 ? 's' : ''}
@@ -611,6 +575,9 @@ export function PracticeAttendancePage() {
                 <Button variant="outline" size="sm" onClick={() => navigateDate(1)}>
                   Dia siguiente
                   <ChevronRight />
+                </Button>
+                <Button variant="ghost" size="sm" onClick={showWholeMonth}>
+                  Ver mes completo
                 </Button>
               </div>
 
@@ -667,7 +634,7 @@ export function PracticeAttendancePage() {
               </TableHeader>
               <TableBody>
                 {dailyEntries.map((entry) => {
-                  const cfg = STATUS_CONFIG[entry.status] ?? STATUS_CONFIG.absent
+                  const cfg = PRACTICE_STATUS_CONFIG[entry.status] ?? PRACTICE_STATUS_CONFIG.pending
                   return (
                     <TableRow key={entry.id} className={cfg.rowTint}>
                       <TableCell className="font-medium">
@@ -738,8 +705,59 @@ export function PracticeAttendancePage() {
         </>
       )}
 
+      {/* Summary cards */}
+      {summaries && summaries.length > 0 && (
+        <div className={cn('grid grid-cols-1 gap-4 sm:grid-cols-2 [&_p]:whitespace-normal', totals.pending > 0 ? 'lg:grid-cols-5' : 'lg:grid-cols-4')}>
+          <StatCard icon={Users} title="Docentes" value={summaries.length} tone="primary" />
+          <StatCard icon={Calendar} title="Clases Programadas" value={totals.scheduled} tone="info" />
+          <StatCard icon={CheckCircle} title="Asistidas" value={totals.attended} subtitle={totals.recorded > 0 ? `${totals.rate}%` : 'Sin registrar'} tone="success" />
+          <StatCard icon={XCircle} title="Ausentes" value={totals.absent} tone="destructive" />
+          {totals.pending > 0 && <StatCard icon={Clock} title="Pendientes" value={totals.pending} subtitle="Sin registrar" tone="neutral" />}
+        </div>
+      )}
+
+      {/* Per-teacher summary table */}
+      {summaries && summaries.length > 0 && (
+        <TableCard title="Resumen por Docente">
+          <TableHeader>
+            <TableRow>
+              <TableHead>Docente</TableHead>
+              <TableHead className="text-right">Programadas</TableHead>
+              <TableHead className="text-right">Asistidas</TableHead>
+              <TableHead className="text-right">Ausentes</TableHead>
+              <TableHead className="text-right">Tardanzas</TableHead>
+              <TableHead className="text-right">Justificadas</TableHead>
+              <TableHead className="text-right">Pendientes</TableHead>
+              <TableHead className="text-right">Hrs Prog.</TableHead>
+              <TableHead className="text-right">Hrs Asist.</TableHead>
+              <TableHead className="text-right">Tasa</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {summaries.map((s) => (
+              <TableRow key={s.teacher_ci}>
+                <TableCell className="font-medium">{s.teacher_name}</TableCell>
+                <TableCell className="text-right tabular-nums">{s.total_scheduled}</TableCell>
+                <TableCell className={cn('text-right font-medium tabular-nums', TONE_TEXT.success)}>{s.total_attended}</TableCell>
+                <TableCell className={cn('text-right font-medium tabular-nums', TONE_TEXT.destructive)}>{s.total_absent}</TableCell>
+                <TableCell className={cn('text-right tabular-nums', TONE_TEXT.warning)}>{s.total_late}</TableCell>
+                <TableCell className={cn('text-right tabular-nums', TONE_TEXT.info)}>{s.total_justified}</TableCell>
+                <TableCell className={cn('text-right tabular-nums', TONE_TEXT.neutral)}>{s.total_pending ?? 0}</TableCell>
+                <TableCell className="text-right tabular-nums">{s.total_hours_scheduled}h</TableCell>
+                <TableCell className="text-right tabular-nums">{s.total_hours_attended}h</TableCell>
+                <TableCell className="text-right">
+                  <StatusBadge className="tabular-nums" tone={practiceRateBadge(s).tone}>
+                    {practiceRateBadge(s).label}
+                  </StatusBadge>
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </TableCard>
+      )}
+
       {/* ===== GROUPED VIEW (when no specific date is selected) ===== */}
-      {!selectedDate && (
+      {!dayDate && (
         <>
           {grouped.length === 0 && !isLoading && (
             <Card>
@@ -774,7 +792,7 @@ export function PracticeAttendancePage() {
               </TableHeader>
               <TableBody>
                 {group.entries.map((entry, idx, arr) => {
-                  const cfg = STATUS_CONFIG[entry.status] ?? STATUS_CONFIG.absent
+                  const cfg = PRACTICE_STATUS_CONFIG[entry.status] ?? PRACTICE_STATUS_CONFIG.pending
                   const showDateHeader = idx === 0 || arr[idx - 1].date !== entry.date
                   return (
                     <Fragment key={entry.id}>
@@ -898,7 +916,7 @@ export function PracticeAttendancePage() {
                 confirmLabel: bulkTarget === 'attended' ? 'Todos Asistieron' : 'Todos Ausentes',
                 tone: bulkTarget === 'absent' ? 'destructive' : 'default',
                 rows: [
-                  { label: 'Fecha', value: formatFullDate(selectedDate) },
+                  { label: 'Fecha', value: formatFullDate(dayDate) },
                   { label: 'Clases del día', value: String(dailyEntries.length) },
                   { label: 'Registros que cambian', value: String(bulkChanges) },
                 ],
