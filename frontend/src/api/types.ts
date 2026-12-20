@@ -996,6 +996,24 @@ export interface DesignationAdminList {
   items: DesignationAdminItem[]
 }
 
+/** Counters of the whole filter (every status), so a page of the list keeps the full figures. */
+export interface DesignationAdminSummary {
+  total: number
+  active: number
+  finalized: number
+  monthly_hours: number
+  with_contract: number
+  subjects: string[]
+}
+
+/** The list answers with a page and its summary only when asked for `page`; older answers carry just the items. */
+export interface DesignationAdminListPage extends DesignationAdminList {
+  total?: number
+  page?: number
+  per_page?: number
+  summary?: DesignationAdminSummary
+}
+
 export interface DesignationAdminMutation extends DesignationAdminItem {
   regenerate: DesignationChangeRegeneration[]
   warnings: string[]
@@ -1022,6 +1040,8 @@ export interface DesignationAdminFilters {
   designation_type?: 'regular' | 'practice'
   status?: 'active' | 'finalized' | 'all'
   teacher_ci?: string
+  page?: number
+  per_page?: number
 }
 
 /** A teacher account created by the import; the temporary password is returned only in the apply response. */

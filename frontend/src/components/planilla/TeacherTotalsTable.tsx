@@ -112,7 +112,7 @@ export function TeacherTotalsTable({ detail, visibleTeacherTotals, allVisibleTea
               </Button>
             </>
           )}
-          footer={<PaginationFooter page={current.page} totalPages={current.totalPages} onPageChange={setPage} label="Páginas del detalle por docente" />}
+          footer={current.totalPages > 1 ? <PaginationFooter page={current.page} totalPages={current.totalPages} onPageChange={setPage} label="Páginas del detalle por docente" /> : undefined}
         >
           <TableHeader>
             <TableRow className="hover:bg-transparent">
