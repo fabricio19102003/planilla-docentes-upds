@@ -340,7 +340,7 @@ def _practice_section(
     for row in rows:
         source = practice_attendance_source_details(row)
         status = (row.status or "").upper()
-        if status == "ABSENT" and not absences_are_real:
+        if status == "PENDING" or (status == "ABSENT" and not absences_are_real):
             status = "UNREGISTERED"
         records.append(PracticeAttendanceRecordView(
             date=row.date.isoformat(),

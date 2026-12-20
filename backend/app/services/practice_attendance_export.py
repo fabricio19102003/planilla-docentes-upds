@@ -49,12 +49,14 @@ STATUS_LABELS = {
     "absent": "AUSENTE",
     "late": "TARDANZA",
     "justified": "JUSTIFICADO",
+    "pending": "PENDIENTE",
 }
 STATUS_COLORS = {
     "attended": GREEN_BG,
     "absent": RED_BG,
     "late": YELLOW_BG,
     "justified": BLUE_BG,
+    "pending": LIGHT_GRAY,
 }
 
 
@@ -241,11 +243,14 @@ def generate_practice_attendance_pdf(
         total = len(group_logs)
         attended = sum(1 for l in group_logs if l.status in ("attended", "late", "justified"))
         absent = sum(1 for l in group_logs if l.status == "absent")
-        rate = round(attended / total * 100, 1) if total > 0 else 0
+        pending = sum(1 for l in group_logs if l.status == "pending")
+        recorded = total - pending  # the rate only counts classes whose attendance was taken
+        rate = round(attended / recorded * 100, 1) if recorded > 0 else 0
 
         summary_style = ParagraphStyle("Summary", parent=styles["Normal"], fontSize=9, textColor=DARK_GRAY)
+        pending_part = f" | Pendientes: {pending}" if pending else ""
         elements.append(Paragraph(
-            f"Clases programadas: {total} | Asistidas: {attended} | Ausentes: {absent} | Tasa: {rate}%",
+            f"Clases programadas: {total} | Asistidas: {attended} | Ausentes: {absent}{pending_part} | Tasa: {rate}%",
             summary_style,
         ))
         elements.append(Spacer(1, 2 * mm))
@@ -440,6 +445,7 @@ def generate_practice_attendance_excel(
         "absent": PatternFill("solid", fgColor="FFC7CE"),
         "late": PatternFill("solid", fgColor="FFEB9C"),
         "justified": PatternFill("solid", fgColor="BDD7EE"),
+        "pending": PatternFill("solid", fgColor="E7E6E6"),
     }
 
     data_font = Font(name="Calibri", size=9)
@@ -494,12 +500,16 @@ def generate_practice_attendance_excel(
     total_logs = len(logs)
     total_attended = sum(1 for l in logs if l.status in ("attended", "late", "justified"))
     total_absent = sum(1 for l in logs if l.status == "absent")
-    rate = round(total_attended / total_logs * 100, 1) if total_logs > 0 else 0
+    total_pending = sum(1 for l in logs if l.status == "pending")
+    recorded = total_logs - total_pending  # the rate only counts classes whose attendance was taken
+    rate = round(total_attended / recorded * 100, 1) if recorded > 0 else 0
 
     ws.cell(row=row_num, column=1, value=f"Total registros: {total_logs}")
     ws.cell(row=row_num, column=3, value=f"Asistidas: {total_attended}")
     ws.cell(row=row_num, column=5, value=f"Ausentes: {total_absent}")
     ws.cell(row=row_num, column=7, value=f"Tasa: {rate}%")
+    if total_pending:
+        ws.cell(row=row_num, column=9, value=f"Pendientes: {total_pending}")
 
     # Auto-filter
     last_data_row = row_num - 2 if total_logs > 0 else 4
