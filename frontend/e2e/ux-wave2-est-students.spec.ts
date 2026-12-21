@@ -46,7 +46,8 @@ async function mockStudents(page: Page) {
   return { urls, posted }
 }
 
-test('M-5 previous behaviour: the first request carries no sort and the old columns are still there', async ({ page }) => {
+test('M-5 previous behaviour: the first request carries no sort and the old columns are still there', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === 'mobile-chromium', 'A phone shows two-line rows instead of the table (wave 3 B-7, ux-wave3-est-students.spec.ts)')
   const { urls } = await mockStudents(page)
   await page.goto('/students')
   await expect(page.getByRole('link', { name: 'Alumno 01 Rojas' })).toBeVisible()
@@ -56,7 +57,8 @@ test('M-5 previous behaviour: the first request carries no sort and the old colu
   await expect(page.getByRole('combobox', { name: 'Estado de inscripción' })).toBeVisible()
 })
 
-test('M-5 the list shows the portal account and the re-enrollment request of each student', async ({ page }) => {
+test('M-5 the list shows the portal account and the re-enrollment request of each student', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === 'mobile-chromium', 'A phone shows two-line rows instead of the table (wave 3 B-7, ux-wave3-est-students.spec.ts)')
   const { urls } = await mockStudents(page)
   await page.goto('/students')
   await expect(page.getByRole('columnheader', { name: 'Portal' })).toBeVisible()
@@ -75,7 +77,8 @@ test('M-5 the list shows the portal account and the re-enrollment request of eac
   await expect(none).toContainText('Sin solicitud')
 })
 
-test('M-5 the headings sort on the server and say which one is in force', async ({ page }) => {
+test('M-5 the headings sort on the server and say which one is in force', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === 'mobile-chromium', 'A phone shows two-line rows instead of the table (wave 3 B-7, ux-wave3-est-students.spec.ts)')
   const { urls } = await mockStudents(page)
   await page.goto('/students')
   const last = () => urls.filter((url) => url.pathname.endsWith('/students')).at(-1)!
@@ -117,7 +120,7 @@ test('M-5 the column heading stays at the top of the list while the rows scroll'
   await expect(page.getByRole('button', { name: 'Siguiente' })).toBeInViewport()
 })
 
-test('M-5 marked students show «N seleccionados · Limpiar» next to the filters and keep feeding «Generar claves»', async ({ page }) => {
+test('M-5 marked students show «N seleccionados · Limpiar» next to the filters and keep feeding «Generar claves»', async ({ page }, testInfo) => {
   const { posted } = await mockStudents(page)
   await page.goto('/students')
   await expect(page.getByText('seleccionados')).toHaveCount(0)
@@ -125,7 +128,13 @@ test('M-5 marked students show «N seleccionados · Limpiar» next to the filter
   await page.getByRole('checkbox', { name: 'Seleccionar a Alumno 02 Rojas' }).check()
   const chip = page.getByRole('status').filter({ hasText: '2 seleccionados' })
   await expect(chip).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Generar claves temporales (2)' })).toBeEnabled()
+  // On a phone the key generation sits in the «Acciones» menu (wave 3 B-7); the rule is the same.
+  const phone = testInfo.project.name === 'mobile-chromium'
+  const generate = (count: number) => (phone ? page.getByRole('menuitem', { name: `Generar claves temporales (${count})` }) : page.getByRole('button', { name: `Generar claves temporales (${count})` }))
+  const openActions = async () => { if (phone) await page.getByRole('button', { name: 'Acciones' }).click() }
+  await openActions()
+  await expect(generate(2)).toBeEnabled()
+  if (phone) await page.keyboard.press('Escape')
 
   await chip.getByRole('button', { name: 'Limpiar' }).click()
   await expect(page.getByText('2 seleccionados')).toHaveCount(0)
@@ -133,7 +142,8 @@ test('M-5 marked students show «N seleccionados · Limpiar» next to the filter
 
   await page.getByRole('checkbox', { name: 'Seleccionar la página' }).check()
   await expect(page.getByRole('status').filter({ hasText: '25 seleccionados' })).toBeVisible()
-  await page.getByRole('button', { name: 'Generar claves temporales (25)' }).click()
+  await openActions()
+  await generate(25).click()
   await expect.poll(() => (posted[0] as { student_ids: number[] } | undefined)?.student_ids.length).toBe(25)
 })
 
