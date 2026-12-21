@@ -1,0 +1,24 @@
+# UX wave 3 — polish and consistency
+Implements «Ola 3» of the UX/UI audit of the UPDS Cobija core (master a6b9520, production) plus the items deferred from waves 1 and 2. Each finding's full text (problem, evidence with screenshots, proposed change) is in /home/pedro/projects/planilla-docuentes/private-output/ux-audit/ (REPORT.md section 4 «Ola 3»; finance/REPORT.md, academic/REPORT.md, students/REPORT.md at the lines cited). The report's proposed change is the approved design unless a rule below says otherwise.
+Three area writers in parallel (ux-wave3-fin, ux-wave3-aca, ux-wave3-est), then one copy writer on the integrated branch (T4), then verification and deploy (T5).
+
+## Specs
+- S0 Approval (L1): «ok dale metele».
+- S1 Staff copy register (L2): every staff screen speaks to the user with «tú» («Elige el mes», «Sube el archivo»), the same register as the student portal; no voseo («Elegí», «Subí», «Podés») and no «usted» imperatives («Seleccione», «Complete») remain in staff UI copy; correct accents and spelling («Prácticas», «Año», «Específica», «Día», «Observación», «navegación», «botón», «período», «Miércoles», «Asistencia teórica»); agreement («1 bloque»); singular dialog titles when creating one item. Applies to FIN H20 (finance:222), ACA M13 (academic:322), EST B-5 (students:237). A short glossary of recurring terms is written down (docs or a frontend copy module) and used. Done by T4 after the area writers merge, so it does not collide with their edits; area writers write any NEW copy directly in «tú».
+- S2 Finance (T1): FIN H21 «Móvil: Docentes, Usuarios y Planilla son tablas de 950–1.100 px sin señal de desplazamiento; Contratos pone seis tarjetas antes del contenido» (finance:229); FIN H23 «Registro de actividad: el ruido del portal estudiantil oculta las acciones financieras» (finance:243); FIN H24 «Carga de datos mezcla dos tareas distintas y usa jerga técnica» (finance:250); FIN H25 «Acciones solo con icono, pequeñas, y bloqueos inconsistentes» (finance:257). Deferred from wave 1 (L3 of ux-wave1-safety): the docente portal shows «Sin registrar» for pending practice classes even in a month published with attendance discount, where those classes were discounted — the wording must say that the class was not registered and was discounted in that month's payment.
+- S3 Academic (T2): ACA M10 «Malla curricular: las acciones de edición aparecen solo al pasar el mouse» (academic:281); ACA M11 «Navegación: dónde está cada cosa y qué se ve del menú» (academic:294); ACA B2 «Horario en modo oscuro: bloques claros sobre fondo oscuro» (academic:357); ACA B4 «Detalles menores: aviso que tapa «Cancelar» y tablas administrativas en móvil» (academic:377); the non-register parts of ACA M13 (academic:322): weekdays in English («friday»), ISO dates, the 64-character hash and «Fuente #8» shown to the director, «1 bloques», «Agregar grupos/asignaturas» when creating one.
+- S4 Students (T3): EST M-9 (students:169), EST M-14 (students:214), EST B-1 (students:225), EST B-2 (students:228), EST B-3 (students:231), EST B-4 (students:234), EST B-6 (students:240), EST B-7 (students:243). Deferred from wave 2 (L9 of ux-wave2-productivity): at 1024×768 the re-enrollment inbox list is 52 % of the height because the filter grid has two rows between lg and xl (ReenrollmentPage.tsx ~314): keep the list ≥ 60 % at 1024×768 as at 1280×720 and 1440×900.
+- S5 Cross-cutting (T4, with S1): confirmation dialogs for destructive actions use role «alertdialog» (shared ConfirmAlertDialog/ConfirmActionDialog), focus lands on the safe action; FIN H22 «La búsqueda global no encuentra «M-1» aunque existan grupos M-01; notación de grupo inconsistente» (finance:236): the global search matches «M-1» to M-01 (normalized group codes) and group codes display one notation.
+- S6 Rules: no payroll, contract, billing or enrollment outcome changes (golden, equivalence and verifier-identity tests green); no Alembic migration expected (say so loudly if one is needed); additive API changes only; reuse the app's components and tokens; desktop 1440/1280/1024 and mobile 390, light and dark; no CSP violations.
+- S7 No regression: backend full suite, frontend test:*, tsc, lint, build, bundle budget, csp-run.sh, Playwright of touched screens; independent verification.
+
+## Tasks
+- [ ] T1 [S2, S6] Finance. Worktree ux-wave3-fin.
+- [ ] T2 [S3, S6] Academic. Worktree ux-wave3-aca.
+- [ ] T3 [S4, S6] Students and enrollment. Worktree ux-wave3-est.
+- [ ] T4 [S1, S5, S6] Merge T1-T3 into feat/ux-wave3, then the copy register sweep, alertdialog and group-code search.
+- [ ] T5 [S7] Verify and deploy.
+
+## Log
+- L1 (user, 2026-12-21, after wave 2 shipped and the question «¿Seguimos con la etapa 3?»): «ok dale metele»
+- L2 (user decision, staff copy register): «Tú, igual que el portal (Recomendado)» — «Elige el mes», «Sube el archivo»; un solo registro en todo el sistema.
