@@ -97,8 +97,8 @@ test('all the designations come in pages of 25 from the server', async ({ page }
   await expect(page.getByRole('row')).toHaveCount(25 + headerRows(testInfo))
   await page.getByRole('button', { name: 'Siguiente' }).click()
   await expect(page.getByText('Página 2 de 3')).toBeVisible()
-  expect(requests.at(-1)?.searchParams.get('page')).toBe('2')
-  expect(requests.at(-1)?.searchParams.get('status')).toBe('all')
+  await expect.poll(() => requests.at(-1)?.searchParams.get('page')).toBe('2')
+  await expect.poll(() => requests.at(-1)?.searchParams.get('status')).toBe('all')
   await page.getByRole('button', { name: /Finalizadas/ }).click()
   await expect(page.getByText('Página 1 de 2')).toBeVisible()
 })
@@ -110,7 +110,7 @@ test('without current designations the list opens on all of them', async ({ page
 
   await expect(page.getByText('MATERIA 16', { exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: /Todas/ })).toHaveAttribute('aria-pressed', 'true')
-  expect(requests.at(-1)?.searchParams.get('status')).toBe('all')
+  await expect.poll(() => requests.at(-1)?.searchParams.get('status')).toBe('all')
 })
 
 test('a status in the address chooses the first filter', async ({ page }) => {
@@ -119,8 +119,8 @@ test('a status in the address chooses the first filter', async ({ page }) => {
 
   await expect(page.getByText('MATERIA 20', { exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: /Finalizadas/ })).toHaveAttribute('aria-pressed', 'true')
-  expect(requests.at(-1)?.searchParams.get('status')).toBe('finalized')
-  expect(requests.at(-1)?.searchParams.get('teacher_ci')).toBe('CI-20')
+  await expect.poll(() => requests.at(-1)?.searchParams.get('status')).toBe('finalized')
+  await expect.poll(() => requests.at(-1)?.searchParams.get('teacher_ci')).toBe('CI-20')
 })
 
 test('at 1280 px the state and the actions are in view and the first row is above the fold', async ({ page }, testInfo) => {

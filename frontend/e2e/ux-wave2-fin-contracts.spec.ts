@@ -115,19 +115,19 @@ test('the page buttons, the search and the period filter go to the server', asyn
 
   await page.getByRole('button', { name: 'Siguiente' }).click()
   await expect(page.getByText('TEACHER 16', { exact: true })).toBeVisible()
-  expect(requests.at(-1)?.searchParams.get('page')).toBe('2')
+  await expect.poll(() => requests.at(-1)?.searchParams.get('page')).toBe('2')
 
   await page.getByLabel('Buscar en el historial').fill('TEACHER 07')
   await expect(page.getByRole('heading', { level: 4 })).toHaveCount(1)
   await expect(page.getByText('TEACHER 07', { exact: true })).toBeVisible()
-  expect(requests.at(-1)?.searchParams.get('search')).toBe('TEACHER 07')
-  expect(requests.at(-1)?.searchParams.get('page')).toBe('1')
+  await expect.poll(() => requests.at(-1)?.searchParams.get('search')).toBe('TEACHER 07')
+  await expect.poll(() => requests.at(-1)?.searchParams.get('page')).toBe('1')
 
   await page.getByLabel('Buscar en el historial').fill('')
   await page.getByRole('combobox', { name: 'Período académico' }).click()
   await page.getByRole('option', { name: 'Todos los períodos' }).click()
   await expect(page.getByText('Página 1 de 3')).toBeVisible()
-  expect(requests.at(-1)?.searchParams.has('academic_period')).toBe(false)
+  await expect.poll(() => requests.at(-1)?.searchParams.has('academic_period')).toBe(false)
 })
 
 test('arriving with a teacher in the address searches the whole ledger for that teacher', async ({ page }) => {
@@ -136,5 +136,5 @@ test('arriving with a teacher in the address searches the whole ledger for that 
 
   await expect(page.getByText('TEACHER 43', { exact: true })).toBeVisible()
   await expect(page.getByLabel('Buscar en el historial')).toHaveValue('T-43')
-  expect(requests.some((url) => url.searchParams.get('search') === 'T-43' && !url.searchParams.has('academic_period'))).toBe(true)
+  await expect.poll(() => requests.some((url) => url.searchParams.get('search') === 'T-43' && !url.searchParams.has('academic_period'))).toBe(true)
 })
