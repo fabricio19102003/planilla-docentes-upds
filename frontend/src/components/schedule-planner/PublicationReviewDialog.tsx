@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogDescription, DialogHeader, DialogPanel, DialogPopup, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { plannerErrorMessage } from '@/lib/schedulePlannerBulk'
+import { formatDmy, plannerErrorMessage } from '@/lib/schedulePlannerBulk'
 import { publicationDiffItems } from '@/lib/schedulePlannerState'
 import { apiErrorText } from '@/lib/teacherChangeState'
 
@@ -161,7 +161,7 @@ function PublicationReviewBody({ draftId, effectiveFrom, onEffectiveFromChange, 
             {simulatePayroll.isError && <p role="alert" className="text-sm text-destructive-foreground">{apiErrorText(simulatePayroll.error, 'No se pudo simular la planilla.')}</p>}
             {simulatePayroll.data && simulatePayroll.data.effective_from === effectiveFrom && (
               <>
-                <p className="text-sm text-muted-foreground">Pago base de {simulatePayroll.data.month}/{simulatePayroll.data.year} (antes de descuentos por asistencia), publicando desde {simulatePayroll.data.effective_from}.</p>
+                <p className="text-sm text-muted-foreground">Pago base de {simulatePayroll.data.month}/{simulatePayroll.data.year} (antes de descuentos por asistencia), publicando desde {formatDmy(simulatePayroll.data.effective_from)}.</p>
                 <ImpactTable teachers={simulatePayroll.data.teachers} caption="Simulación de planilla por docente" />
               </>
             )}

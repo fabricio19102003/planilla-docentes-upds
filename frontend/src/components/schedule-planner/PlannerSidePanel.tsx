@@ -18,6 +18,7 @@ import { draftChoices, draftStatusTone, filterOfferings, offeringSections, workl
 import { cn } from '@/lib/utils'
 
 import { OfferingCard } from './OfferingCard'
+import { isoDatesAsDmy } from './plannerUi'
 import { WorkloadBar } from './WorkloadBar'
 
 /** Left column: draft and reference date pickers, the activities to drag into the grid and the weekly load per teacher. */
@@ -50,7 +51,7 @@ export function PlannerSidePanel({
   onAddOffering: (offeringId: number, activityType: ScheduleActivityType) => void
   workload: { isLoading: boolean; isError: boolean; data: ScheduleWorkloadResponse | undefined }
 }) {
-  const draftItems = draftChoices(drafts)
+  const draftItems = draftChoices(drafts).map((item) => ({ ...item, label: isoDatesAsDmy(item.label) }))
   const [search, setSearch] = useState('')
   const [semester, setSemester] = useState('all')
   const semesters = [...new Set(offerings.map((offering) => offering.semester))].sort((a, b) => a - b)
