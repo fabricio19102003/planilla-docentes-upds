@@ -114,3 +114,11 @@ test('the previous filters keep working: CI, state on the client, details of a r
   await page.getByText('Aprobó la planilla de noviembre').click()
   await expect(page.getByText('Detalles')).toBeVisible()
 })
+
+test('T5: the page title is sentence case, like its menu entry', async ({ page }) => {
+  await mockActivity(page)
+  await page.goto('/activity')
+
+  await expect(page.getByRole('heading', { name: 'Registro de actividad', exact: true, level: 2 })).toBeVisible()
+  await expect(page.getByRole('heading', { name: /^Registro de Actividad$/ })).toHaveCount(0)
+})

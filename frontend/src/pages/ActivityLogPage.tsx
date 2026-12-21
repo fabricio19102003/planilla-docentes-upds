@@ -240,7 +240,7 @@ export function ActivityLogPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Registro de Actividad"
+        title="Registro de actividad"
         description="Auditoría completa de acciones realizadas en el sistema"
       />
 
