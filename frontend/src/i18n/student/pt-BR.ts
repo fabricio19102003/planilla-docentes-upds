@@ -228,6 +228,7 @@ export const ptBR = {
   "history.avg.tipLabel": "O que é a média do período",
   "history.avg.tip": "Média das notas finais das disciplinas aprovadas e reprovadas do último período concluído. É o período que define sua bolsa; as disciplinas retiradas ou em andamento não contam.",
   "history.avg.sub": "de 100 · define sua bolsa",
+  "history.avg.empty": "Ainda sem notas finais",
   "history.ring.label": "Avanço do seu curso",
   "history.ring.tipLabel": "Como o avanço é calculado",
   "history.ring.tip": "Disciplinas aprovadas sobre as que constam no seu histórico; o portal não recebe o total da sua grade.",
@@ -1025,7 +1026,7 @@ export const ptBR = {
   "push.blocked": "Seu navegador bloqueou as notificações deste site. Para ativá-las, permita-as nas configurações do navegador (o cadeado ao lado do endereço) e volte a esta página.",
   "push.unsupported": "Este navegador não permite notificações. Tente uma versão atualizada do Chrome, Edge ou Firefox.",
   "push.ios": "No iPhone e no iPad as notificações só funcionam com o app instalado na tela de início (iOS 16.4 ou superior). Toque em Compartilhar, escolha «Adicionar à Tela de Início» e abra a UPDS Cobija por lá.",
-  "push.unavailable": "As notificações não estão disponíveis na versão de desenvolvimento.",
+  "push.unavailable": "As notificações não estão disponíveis no momento. Tente novamente mais tarde.",
   "push.error": "Não foi possível ativar as notificações. Tente novamente.",
   "push.notConfigured": "As notificações ainda não estão configuradas no servidor.",
 } satisfies Record<keyof typeof es, string>
