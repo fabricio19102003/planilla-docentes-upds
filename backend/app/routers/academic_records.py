@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import zlib
+from typing import Literal
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile
 from pydantic import BaseModel, Field
@@ -15,7 +16,7 @@ from app.services import academic_history_import as importer
 from app.services import academic_records_queries as records_queries
 from app.services import academic_records_service as service
 from app.services import curriculum_editing, curriculum_prerequisites
-from app.services import student_accounts
+from app.services import student_accounts, student_overview
 from app.services.activity_logger import log_activity
 from app.utils.auth import require_admin
 
@@ -306,21 +307,40 @@ def list_students(
     search: str | None = Query(None, max_length=120),
     status: str | None = Query(None, max_length=30),
     foreign: bool | None = None,
+    sort: Literal["name", "document", "nationality", "status", "last_term", "records"] | None = None,
+    dir: Literal["asc", "desc"] = "asc",
+    overview: bool = False,
     page: int = Query(1, ge=1),
     page_size: int = Query(25, ge=1, le=100),
     db: Session = Depends(get_db),
     _admin: User = Depends(require_admin),
 ):
-    return records_queries.list_students(
-        db, search=search, status=status, foreign=foreign, page=page, page_size=page_size
+    """Students alphabetically unless ``sort`` (and ``dir``) say otherwise. With ``overview`` each row also carries its portal
+    account and the request of the current re-enrollment window (``null`` when it has none); without it the rows are as before."""
+    result = records_queries.list_students(
+        db, search=search, status=status, foreign=foreign, page=page, page_size=page_size,
+        sort=sort, descending=dir == "desc",
     )
+    if overview:
+        ids = [item["id"] for item in result["items"]]
+        accounts = student_overview.account_summaries(db, ids)
+        requests = student_overview.reenrollment_briefs(db, ids)
+        for item in result["items"]:
+            item["account"] = accounts[item["id"]]
+            item["reenrollment"] = requests.get(item["id"])
+    return result
 
 
 @router.get("/students/{student_id}")
-def get_student(student_id: int, db: Session = Depends(get_db), _admin: User = Depends(require_admin)):
+def get_student(student_id: int, overview: bool = False, db: Session = Depends(get_db),
+                _admin: User = Depends(require_admin)):
+    """The student's file. With ``overview`` it also links the request of the current re-enrollment window (``null`` when none)."""
     student = _student_or_404(db, student_id)
     detail = records_queries.student_detail(db, student)
-    return {**detail, "account": student_accounts.account_summary(student_accounts.get_account(db, student))}
+    body = {**detail, "account": student_accounts.account_summary(student_accounts.get_account(db, student))}
+    if overview:
+        body["reenrollment"] = student_overview.reenrollment_detail(db, student.id)
+    return body
 
 
 def _student_or_404(db: Session, student_id: int) -> Student:

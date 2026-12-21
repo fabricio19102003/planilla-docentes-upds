@@ -19,6 +19,59 @@ interface CompletedViewProps {
   payment?: PaymentSummary
 }
 
+type View = ReturnType<typeof completedView>
+
+/** Every subject of the request by kind with its group and schedule; the link to the schedule only makes sense once Registro completed it. */
+export function SubjectsCard({ view, withScheduleLink = true }: { view: View; withScheduleLink?: boolean }) {
+  const t = useStudentT()
+  return (
+    <Sheet depth={2} padding="md" className="rm-done-card">
+      <h3 className="rm-done-sub">{t('done.subjects')}</h3>
+      {view.sections.map((section) => (
+        <section key={section.kind} className="rm-done-section" data-kind={section.kind} aria-label={section.title}>
+          <h4 className="rm-done-kind">{section.title}<span>{section.subjects.length}</span></h4>
+          <ul className="rm-done-list">
+            {section.subjects.map((subject) => (
+              <li key={`${subject.kind}-${subject.code ?? subject.name}`} className="rm-done-item">
+                <div className="rm-done-id">
+                  <b>{subject.name}</b>
+                  <span>{[subject.code, subject.group ?? t('done.unassigned')].filter(Boolean).join(' · ')}</span>
+                </div>
+                <p className="rm-done-sched"><CalendarClock aria-hidden="true" />{subject.schedule.join(' · ')}</p>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+      {withScheduleLink && <Link to="/estudiante/horario" className="rm-done-link"><CalendarDays aria-hidden="true" />{t('done.schedule')}</Link>}
+    </Sheet>
+  )
+}
+
+/** The plans with their cuotas and the informative total. */
+export function PlansCard({ view }: { view: View }) {
+  const t = useStudentT()
+  return (
+    <Sheet depth={2} padding="md" className="rm-done-card" as="section">
+      <h3 className="rm-done-sub">{t('done.plans')}</h3>
+      {view.plans.length === 0 && <p className="rm-note">{t('done.plansNone')}</p>}
+      {view.plans.length > 0 && (
+        <>
+          <ul className="rm-done-plans" aria-label={t('done.plans')}>
+            {view.plans.map((line) => (
+              <li key={line.key}>
+                <span>{line.label}</span>
+                <b>{line.formula}</b>
+              </li>
+            ))}
+          </ul>
+          <p className="rm-done-total"><span>{t('receipt.total')}</span><b>{view.planTotal}</b></p>
+        </>
+      )}
+    </Sheet>
+  )
+}
+
 /**
  * The final view of a completed request: a «Rematrícula realizada» hero (term, semester, main group and shift, date, Registro),
  * every subject by kind with its group and schedule (or «Grupo por asignar»), the plans with their cuotas, the payment status
@@ -50,45 +103,10 @@ export function CompletedView({ request, mainGroups, payment }: CompletedViewPro
         </dl>
       </Sheet>
 
-      <Sheet depth={2} padding="md" className="rm-done-card">
-        <h3 className="rm-done-sub">{t('done.subjects')}</h3>
-        {view.sections.map((section) => (
-          <section key={section.kind} className="rm-done-section" data-kind={section.kind} aria-label={section.title}>
-            <h4 className="rm-done-kind">{section.title}<span>{section.subjects.length}</span></h4>
-            <ul className="rm-done-list">
-              {section.subjects.map((subject) => (
-                <li key={`${subject.kind}-${subject.code ?? subject.name}`} className="rm-done-item">
-                  <div className="rm-done-id">
-                    <b>{subject.name}</b>
-                    <span>{[subject.code, subject.group ?? t('done.unassigned')].filter(Boolean).join(' · ')}</span>
-                  </div>
-                  <p className="rm-done-sched"><CalendarClock aria-hidden="true" />{subject.schedule.join(' · ')}</p>
-                </li>
-              ))}
-            </ul>
-          </section>
-        ))}
-        <Link to="/estudiante/horario" className="rm-done-link"><CalendarDays aria-hidden="true" />{t('done.schedule')}</Link>
-      </Sheet>
+      <SubjectsCard view={view} />
 
       <div className="rm-done-cols">
-        <Sheet depth={2} padding="md" className="rm-done-card" as="section">
-          <h3 className="rm-done-sub">{t('done.plans')}</h3>
-          {view.plans.length === 0 && <p className="rm-note">{t('done.plansNone')}</p>}
-          {view.plans.length > 0 && (
-            <>
-              <ul className="rm-done-plans" aria-label={t('done.plans')}>
-                {view.plans.map((line) => (
-                  <li key={line.key}>
-                    <span>{line.label}</span>
-                    <b>{line.formula}</b>
-                  </li>
-                ))}
-              </ul>
-              <p className="rm-done-total"><span>{t('receipt.total')}</span><b>{view.planTotal}</b></p>
-            </>
-          )}
-        </Sheet>
+        <PlansCard view={view} />
 
         <Sheet depth={2} padding="md" className="rm-done-card rm-done-pay" as="section">
           <h3 className="rm-done-sub">{t('done.payment')}</h3>

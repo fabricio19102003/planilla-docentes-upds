@@ -169,6 +169,8 @@ export interface NextAction {
   body: string
   /** Extra lines under the body, e.g. the payment reasons that block the request. */
   details: string[]
+  /** What Registro wrote, shown as the main text when its reason says nothing («Otro»); the body then only guides. */
+  lead?: string
 }
 
 export interface NextActionInput {
@@ -203,6 +205,11 @@ export function nextAction(input: NextActionInput, t: Translate = tEs): NextActi
     return { tone: 'info', title: t('next.cancelled.title'), body: t(open ? 'next.cancelled.open' : 'next.cancelled.closed'), details: [] }
   }
   if (request.status === 'observada') {
+    // «Otro» tells nothing: the headline says Registro has a note and the note itself leads.
+    if (request.observation_reason === 'otro') {
+      const lead = request.observation_message?.trim() || undefined
+      return { tone: 'error', title: t('next.observed.titleOther'), lead, body: t(open ? 'next.observed.openLead' : 'next.observed.closedLead'), details: [] }
+    }
     const label = request.observation_label ?? t('next.observed.fallback')
     const message = request.observation_message ? `${request.observation_message} ` : ''
     const body: MessageKey = open ? OBSERVED_BODY[request.observation_reason ?? 'otro'] : 'next.observed.closed'
@@ -303,7 +310,7 @@ export interface Enablement {
 export interface EnablementView {
   payment?: { status: string; reasons: string[] }
   gates?: { is_foreign: boolean; migration_regularizado: boolean | null }
-  request: { status: RequestStatus; observation_label?: string | null; observation_message?: string | null } | null
+  request: { status: RequestStatus; observation_reason?: ObservationReason | null; observation_label?: string | null; observation_message?: string | null } | null
   /** Last day of the open window, already formatted; the open request step says it. */
   windowEnds?: string
 }
@@ -350,7 +357,9 @@ export function enablementSteps(view: EnablementView, submissions: SubmissionLik
   if (view.request?.status === 'observada') {
     const label = view.request.observation_label ?? t('next.observed.fallback')
     const message = view.request.observation_message
-    request = { ...base, state: 'current', tone: 'bad', status: t('enab.req.observed'), text: message ? t('enab.req.observedText', { label, message }) : label }
+    // «Otro» adds nothing to the message: the status already says it is observed.
+    const generic = view.request.observation_reason === 'otro'
+    request = { ...base, state: 'current', tone: 'bad', status: t('enab.req.observed'), text: message ? (generic ? message : t('enab.req.observedText', { label, message })) : label }
   } else if (view.request?.status === 'realizada') request = { ...base, state: 'done', status: t('enab.req.done'), text: t('enab.req.doneText') }
   else if (live) request = { ...base, state: 'done', status: t('enab.req.sent'), text: t('enab.req.sentText') }
   else if (unlocked) {

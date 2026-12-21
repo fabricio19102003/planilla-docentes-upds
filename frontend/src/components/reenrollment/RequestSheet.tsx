@@ -1,7 +1,7 @@
 import {
-  ArrowRight, ArrowRightLeft, BookOpen, CreditCard, Download, FileCheck2, GraduationCap, Globe, History, IdCard, Info, Layers, Phone, Users, Wallet,
+  ArrowRight, ArrowRightLeft, BookOpen, CreditCard, Download, FileCheck2, History, IdCard, Info, Phone, Users, Wallet,
 } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 
 import {
   useAddNote, useAssignRequest, useDownloadRequestReceipt, useHandleRequest, useRequestDetail, useRequestEvents, useStaff,
@@ -27,19 +27,37 @@ import { DisabledReason } from '@/components/shared/DisabledReason'
 import { SubmissionReview } from '@/components/migration-documents/SubmissionReview'
 import { RecursadoScheduling } from './RecursadoScheduling'
 import { SemesterGroups } from './RequestGroups'
-import { AssigneeAvatar, EVENT_ICONS, STATUS_BAND, SectionCard, SectionHeader, StatChip } from './TicketParts'
+import { AssigneeAvatar, EVENT_ICONS, STATUS_BAND, SectionCard, SectionHeader } from './TicketParts'
 
 /** A topic of the sheet: a card with a tinted header and an icon in the colour of its topic. */
-function Section({ title, icon, tone = 'neutral', children }: {
-  title: string; icon: React.ComponentProps<typeof SectionHeader>['icon']; tone?: SheetTone; children: React.ReactNode
+function Section({ title, icon, tone = 'neutral', id, children }: {
+  title: string; icon: React.ComponentProps<typeof SectionHeader>['icon']; tone?: SheetTone
+  /** Makes the section reachable from the footer («Ir a…») and from «Observar». */
+  id?: string; children: React.ReactNode
 }) {
   return (
-    <section className="overflow-hidden rounded-xl border bg-card shadow-xs/5">
-      <SectionHeader icon={icon} title={title} tone={tone} />
+    <section id={id} aria-labelledby={id ? `${id}-title` : undefined} tabIndex={id ? -1 : undefined} className="scroll-mt-3 overflow-hidden rounded-xl border bg-card shadow-xs/5 outline-none">
+      <SectionHeader icon={icon} title={title} tone={tone} id={id ? `${id}-title` : undefined} />
       <SectionCard>{children}</SectionCard>
     </section>
   )
 }
+
+/** Scrolls the sheet to a section and moves the focus there (to `focusId` when given), so keyboard and screen reader users arrive too. */
+function goToSection(id: string, focusId = id) {
+  const section = document.getElementById(id)
+  if (!section) return
+  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  section.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' })
+  document.getElementById(focusId)?.focus({ preventScroll: true })
+}
+
+/** Where each reason that blocks «Marcar como realizada» is solved. */
+const BLOCK_TARGETS = {
+  migration: { id: 'request-migration', label: 'Ir a documentos migratorios' },
+  payment: { id: 'request-payment', label: 'Ir a pago' },
+  schedule: { id: 'request-groups', label: 'Ir a asignar grupos' },
+} as const
 
 /** Who is responsible for the ticket: take it, hand it to a colleague or free it. Sits inline in the sheet header. */
 function AssigneeControl({ requestId, assignee }: { requestId: number; assignee: Assignee | null }) {
@@ -49,25 +67,25 @@ function AssigneeControl({ requestId, assignee }: { requestId: number; assignee:
   const set = (userId: number | null) => assign.mutate({ id: requestId, userId })
   const assigneeItems = [{ value: null, label: 'Sin asignar' }, ...(staff.data?.map((member) => ({ value: String(member.id), label: member.full_name })) ?? [])]
   return (
-    <div className="space-y-2 rounded-xl border bg-card/80 p-3 shadow-xs/5" role="group" aria-label="Responsable">
-      <div className="flex flex-wrap items-center gap-2">
+    <div className="space-y-2 rounded-xl border bg-card/80 px-3 py-2 shadow-xs/5" role="group" aria-label="Responsable">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-2">
         <AssigneeAvatar assignee={assignee} size="md" />
         <span className="text-xs font-bold uppercase tracking-wide text-muted-foreground">Responsable</span>
         <span className={assignee ? 'text-sm font-semibold text-foreground' : 'text-sm text-muted-foreground'}>{assigneeLabel(assignee)}</span>
-        <span className="ml-auto flex items-center gap-1">
+        <span className="flex items-center gap-1">
           {canTake(assignee, user?.id) && user && <Button size="sm" variant="outline" disabled={assign.isPending} onClick={() => set(user.id)}>Tomar</Button>}
           {assignee && <Button size="sm" variant="ghost" disabled={assign.isPending} onClick={() => set(null)}>Quitar</Button>}
         </span>
-      </div>
-      <div className="flex flex-wrap items-center gap-2">
-        <Label htmlFor="assignee-select" className="shrink-0 text-xs text-muted-foreground">Asignar a</Label>
-        <Select value={assignee ? String(assignee.id) : null} items={assigneeItems} disabled={assign.isPending || !staff.data}
-          onValueChange={(value) => set(value ? Number(value) : null)}>
-          <SelectTrigger id="assignee-select" size="sm" className="min-w-0 flex-1"><SelectValue /></SelectTrigger>
-          <SelectPopup>
-            {assigneeItems.map((item) => <SelectItem key={item.value ?? 'none'} value={item.value}>{item.label}</SelectItem>)}
-          </SelectPopup>
-        </Select>
+        <span className="ml-auto flex min-w-48 items-center gap-2 max-sm:min-w-0 max-sm:flex-1">
+          <Label htmlFor="assignee-select" className="shrink-0 text-xs text-muted-foreground">Asignar a</Label>
+          <Select value={assignee ? String(assignee.id) : null} items={assigneeItems} disabled={assign.isPending || !staff.data}
+            onValueChange={(value) => set(value ? Number(value) : null)}>
+            <SelectTrigger id="assignee-select" size="sm" className="min-w-0 flex-1 sm:w-48 sm:flex-none"><SelectValue /></SelectTrigger>
+            <SelectPopup>
+              {assigneeItems.map((item) => <SelectItem key={item.value ?? 'none'} value={item.value}>{item.label}</SelectItem>)}
+            </SelectPopup>
+          </Select>
+        </span>
       </div>
       {assign.isError && <Alert variant="error" role="alert"><AlertTitle>{apiErrorMessage(assign.error, 'No se pudo cambiar el responsable.')}</AlertTitle></Alert>}
     </div>
@@ -154,6 +172,11 @@ export function RequestSheet({ requestId, onClose, startObserving = false }: {
   const band = STATUS_BAND[data?.status ?? 'anulada']
   const BandIcon = band.icon
 
+  // «Observar» takes you to the form (it is the last card of a long sheet) and puts the focus on its first field.
+  useEffect(() => {
+    if (observing && data) goToSection('request-observe', 'observation-reason')
+  }, [observing, data?.id]) // eslint-disable-line react-hooks/exhaustive-deps
+
   const act = (action: 'complete' | 'observe' | 'reopen') => {
     if (requestId === null) return
     handle.mutate(
@@ -163,12 +186,13 @@ export function RequestSheet({ requestId, onClose, startObserving = false }: {
   }
 
   const footerReason = data && data.status === 'pendiente' && !observing ? (blockReason ?? paymentReason ?? scheduleReason) : null
+  const footerTarget = blockReason ? BLOCK_TARGETS.migration : paymentReason ? BLOCK_TARGETS.payment : BLOCK_TARGETS.schedule
   const observeReason = observing ? observationBlockReason(reason, message) : null
 
   return (
     <Sheet open={requestId !== null} onOpenChange={(open) => { if (!open) { setObserving(false); onClose() } }}>
       <SheetPopup className="sm:max-w-2xl lg:max-w-3xl">
-        <SheetHeader data-status={data?.status} className={cn('relative shrink-0 gap-3 border-b bg-linear-to-br pt-7 max-sm:max-h-[48dvh] max-sm:overflow-y-auto', band.header)}>
+        <SheetHeader data-status={data?.status} className={cn('relative shrink-0 gap-2 border-b bg-linear-to-br pt-6 pb-3 max-sm:max-h-[48dvh] max-sm:overflow-y-auto', band.header)}>
           <span aria-hidden="true" className={cn('absolute inset-x-0 top-0 h-1.5', band.strip)} />
           <div className="flex flex-wrap items-center gap-2 pr-10">
             {data && (
@@ -178,20 +202,19 @@ export function RequestSheet({ requestId, onClose, startObserving = false }: {
             )}
             {data && <span className="rounded-md border bg-card/80 px-1.5 py-0.5 font-mono text-xs font-bold text-foreground">#{data.id}</span>}
             {data?.student.is_foreign && <Badge variant="warning">Extranjero</Badge>}
+            {data && <Badge variant={paymentBadge(data.payment.status).variant}>{paymentBadge(data.payment.status).label}</Badge>}
             {regularizado && <Badge variant={regularizado.variant}>{regularizado.label}</Badge>}
             {planReview && <Badge variant="warning">Plan diferenciado: revisar</Badge>}
           </div>
-          <SheetTitle className="text-2xl font-extrabold leading-tight tracking-tight">{data ? data.student.full_name : 'Solicitud de rematrícula'}</SheetTitle>
+          <SheetTitle className="text-xl font-extrabold leading-tight tracking-tight">{data ? data.student.full_name : 'Solicitud de rematrícula'}</SheetTitle>
           <SheetDescription className="font-medium text-foreground/75">
-            {data && <>{data.student.document_number} · {data.term_code} · semestre {data.target_semester}</>}
+            {data && <>{data.student.document_number} · {data.term_code}</>}
           </SheetDescription>
           {data && (
-            <ul aria-label="Datos clave" className="grid grid-cols-2 gap-2 sm:grid-cols-[repeat(auto-fit,minmax(11rem,1fr))]">
-              <StatChip icon={GraduationCap} label="Semestre" value={`${data.target_semester}.º`} tone="info" />
-              <StatChip icon={Users} label="Grupo principal" value={groupCodeShift(data.main_group)} tone="cyan" />
-              <StatChip icon={Layers} label="Plan" value={data.snapshot.plans?.semester.label ?? data.snapshot.scholarship.label} tone="primary" />
-              <StatChip icon={CreditCard} label="Pago" value={paymentBadge(data.payment.status).label} tone={paymentTone(data.payment.status)} />
-              {regularizado && <StatChip icon={Globe} label="Migración" value={regularizado.label} tone="violet" />}
+            <ul aria-label="Datos clave" className="flex flex-wrap gap-x-5 gap-y-0.5 text-sm">
+              <li><span className="text-muted-foreground">Semestre </span><span className="font-semibold text-foreground">{data.target_semester}.º</span></li>
+              <li><span className="text-muted-foreground">Grupo principal </span><span className="font-semibold text-foreground">{groupCodeShift(data.main_group)}</span></li>
+              <li><span className="text-muted-foreground">Plan </span><span className="font-semibold text-foreground">{data.snapshot.plans?.semester.label ?? data.snapshot.scholarship.label}</span></li>
             </ul>
           )}
           {data && <AssigneeControl requestId={data.id} assignee={data.assignee} />}
@@ -213,7 +236,7 @@ export function RequestSheet({ requestId, onClose, startObserving = false }: {
                   {planReview.reason && <AlertDescription>{planReview.reason}. El sistema lo aplicó automáticamente.</AlertDescription>}
                 </Alert>
               )}
-              <Section title="Pago" icon={CreditCard} tone={paymentTone(data.payment.status)}>
+              <Section id="request-payment" title="Pago" icon={CreditCard} tone={paymentTone(data.payment.status)}>
                 <p className="flex flex-wrap items-center gap-2 text-sm">
                   <Badge variant={paymentBadge(data.payment.status).variant}>{paymentBadge(data.payment.status).label}</Badge>
                   <span className="text-xs text-muted-foreground">{lastImportLabel(data.payment.last_import_at)}</span>
@@ -229,7 +252,7 @@ export function RequestSheet({ requestId, onClose, startObserving = false }: {
                 )}
               </Section>
               {data.migration.applies && (
-                <Section title="Documentos migratorios" icon={IdCard} tone="violet">
+                <Section id="request-migration" title="Documentos migratorios" icon={IdCard} tone="violet">
                   {data.migration.documents.length === 0
                     ? <p className="text-sm text-muted-foreground">No hay documentos requeridos activos.</p>
                     : (
@@ -253,7 +276,7 @@ export function RequestSheet({ requestId, onClose, startObserving = false }: {
                   <SubmissionReview studentId={data.student.id} />
                 </Section>
               )}
-              <Section title="Materias y grupos" icon={BookOpen} tone="info">
+              <Section id="request-groups" title="Materias y grupos" icon={BookOpen} tone="info">
                 <ul className="divide-y overflow-hidden rounded-lg border text-sm">
                   <li className="flex justify-between gap-3 bg-info/6 px-3 py-2.5 dark:bg-info/12">
                     <span className="font-medium">Semestre {data.target_semester} (materias del semestre)</span>
@@ -289,7 +312,7 @@ export function RequestSheet({ requestId, onClose, startObserving = false }: {
               </Section>
               <HistorySection requestId={data.id} />
               {observing && (
-                <Section title="Observar solicitud" icon={FileCheck2} tone="destructive">
+                <Section id="request-observe" title="Observar solicitud" icon={FileCheck2} tone="destructive">
                   <div className="space-y-3">
                     <div>
                       <Label htmlFor="observation-reason">Motivo</Label>
@@ -315,9 +338,12 @@ export function RequestSheet({ requestId, onClose, startObserving = false }: {
         {data && (
           <SheetFooter className="sm:flex-wrap sm:items-center">
             {footerReason && (
-              <p id="complete-block-reason" role="status" className="flex items-start gap-1.5 text-sm text-warning-foreground sm:mr-auto sm:max-w-md">
-                <Info aria-hidden className="mt-0.5 size-4 shrink-0" />{footerReason}
-              </p>
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 sm:mr-auto sm:max-w-md">
+                <p id="complete-block-reason" role="status" className="flex items-start gap-1.5 text-sm text-warning-foreground">
+                  <Info aria-hidden className="mt-0.5 size-4 shrink-0" />{footerReason}
+                </p>
+                <Button type="button" size="xs" variant="outline" onClick={() => goToSection(footerTarget.id)}>{footerTarget.label}</Button>
+              </div>
             )}
             <DisabledReason id="observe-block-reason" className="sm:mr-auto sm:max-w-md">{observeReason}</DisabledReason>
             {observing ? (

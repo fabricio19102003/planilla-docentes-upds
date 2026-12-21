@@ -583,8 +583,14 @@ test('S2 an observed request tells what to do by its reason', () => {
   const observed = (reason) => nextAction({ window: open, request: { status: 'observada', observation_reason: reason, observation_label: 'x', observation_message: 'Detalle.' } })
   assert.equal(observed('documentos_migracion').body, 'Detalle. Sube o corrige tu documento migratorio en el paso «Documento migratorio». Cuando Registro lo apruebe, completa tu rematrícula.')
   assert.equal(observed('pago_pendiente').body, 'Detalle. Paga lo pendiente en pagos.upds.edu.bo. Cuando el pago aparezca en el reporte, Registro completa tu rematrícula.')
-  assert.equal(observed('otro').body, 'Detalle. Corrige lo indicado. Si necesitas cambiar el grupo o las materias, anula tu solicitud y envía una nueva.')
-  assert.equal(observed(null).body, observed('otro').body)
+  // ux-wave2 M-4: «Otro» says nothing, so Registro's message leads and the body only guides.
+  const other = observed('otro')
+  assert.equal(other.title, 'Registro tiene una observación para ti.')
+  assert.equal(other.lead, 'Detalle.')
+  assert.equal(other.body, 'Corrige lo indicado. Si necesitas cambiar el grupo o las materias, anula tu solicitud y envía una nueva.')
+  // Without a reason the old wording stays: the label in the title, the message in front of the guidance.
+  assert.equal(observed(null).title, 'Registro observó tu solicitud: x.')
+  assert.equal(observed(null).body, 'Detalle. Corrige lo indicado. Si necesitas cambiar el grupo o las materias, anula tu solicitud y envía una nueva.')
   assert.match(nextAction({ window: { is_open: false }, request: { status: 'observada', observation_reason: 'pago_pendiente' } }).body, /acércate a Registro/)
 })
 
@@ -731,7 +737,7 @@ test('S5 regular shifts come first and EXTRA groups are explained; sections are 
   assert.equal(view.isExtraGroup(groups[0]), true)
   assert.equal(view.isExtraGroup(groups[1]), false)
   const es = esSource
-  assert.match(es, /"groupCard\.extra": "Grupo especial; consulta en Registro si te corresponde\."/)
+  assert.match(es, /"groupCard\.extra": "Solo si Registro te lo indicó\."/)
   assert.match(read('src/components/student/reenrollment/GroupCards.tsx'), /orderGroups\(/)
   assert.doesNotMatch(read('src/components/student/reenrollment/RmSection.tsx'), /rm-sec-num/)
 })

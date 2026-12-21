@@ -43,7 +43,7 @@ export function TicketsViewport({ label, footer, className, children }: {
       >
         {children}
       </div>
-      {footer != null && <div className="shrink-0 border-t px-4 py-3">{footer}</div>}
+      {footer != null && <div className="shrink-0 border-t px-4 py-3 lg:py-2">{footer}</div>}
     </Card>
   )
 }
