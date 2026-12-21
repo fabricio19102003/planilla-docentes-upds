@@ -1,5 +1,5 @@
-import { BookOpen, CalendarPlus, Clock, GitBranch, GraduationCap, Pencil, Plus, Sparkles, Trash2 } from 'lucide-react'
-import { useState } from 'react'
+import { ArrowRight, BookOpen, CalendarPlus, Clock, GitBranch, GraduationCap, Pencil, Plus, Sparkles, Trash2 } from 'lucide-react'
+import { useRef, useState } from 'react'
 
 import { useCurricula, useCurriculum, useEditCurriculum, useLoadDefaultCurriculum, type CurriculumChange } from '@/api/hooks/useAcademicRecords'
 import { usePrerequisites } from '@/api/hooks/usePrerequisites'
@@ -9,6 +9,7 @@ import { prerequisitesLabel } from '@/components/curriculum/prerequisites-view'
 import { SemesterColumn } from '@/components/curriculum/SemesterColumn'
 import { SlotDialog } from '@/components/curriculum/SlotDialog'
 import { SubjectCard } from '@/components/curriculum/SubjectCard'
+import { useNextHiddenSemester } from '@/components/curriculum/useNextHiddenSemester'
 import { CountUp } from '@/components/shared/CountUp'
 import { ConfirmAlertDialog, type ConfirmAlertSummary } from '@/components/shared/ConfirmAlertDialog'
 import { EmptyState } from '@/components/shared/EmptyState'
@@ -45,6 +46,8 @@ export function CurriculumPage() {
   const [confirm, setConfirm] = useState<{ summary: ConfirmAlertSummary; change: CurriculumChange } | null>(null)
   const lastSemester = plan.data?.semesters.at(-1)
   const summary = plan.data ? summarizePlan(plan.data) : null
+  const board = useRef<HTMLDivElement>(null)
+  const { next: nextSemester, goTo } = useNextHiddenSemester(board, plan.data?.semesters.length ?? 0)
 
   const apply = (change: CurriculumChange) => edit.mutate(change, { onSuccess: () => { setDialog(null); setConfirm(null) } })
 
@@ -154,34 +157,41 @@ export function CurriculumPage() {
             <li>cr = créditos</li>
           </ul>
 
-          <div role="region" aria-label="Tablero de semestres" tabIndex={0}
-            className="flex snap-x snap-mandatory gap-4 overflow-x-auto pb-3 outline-none focus-visible:ring-2 focus-visible:ring-ring">
-            {plan.data.semesters.map((semester, position) => {
-              const ids = semester.subjects.map((subject) => subject.id)
-              const tone = semesterTone(semester.semester)
-              return (
-                <SemesterColumn key={semester.semester} totals={summary.semesters[position]}
-                  onAdd={editing ? () => { edit.reset(); setDialog({ form: emptySlotForm(semester.semester) }) } : undefined}>
-                  {semester.subjects.map((subject, index) => (
-                    <SubjectCard key={subject.id} subject={subject} tone={tone} actions={editing ? {
-                      canMoveUp: index > 0,
-                      canMoveDown: index < ids.length - 1,
-                      pending: edit.isPending,
-                      onMove: (direction) => apply({ kind: 'reorder', semester: semester.semester, slotIds: moveSlot(ids, subject.id, direction) }),
-                      onEdit: () => { edit.reset(); setDialog({ form: slotForm(subject, semester.semester), slotId: subject.id }) },
-                      onRemove: () => setConfirm({
-                        summary: {
-                          title: 'Quitar materia de la malla', confirmLabel: 'Quitar', tone: 'destructive',
-                          rows: [{ label: 'Materia', value: `${subject.name}${subject.code ? ` (${subject.code})` : ''}` }, { label: 'Semestre', value: String(semester.semester) }],
-                          consequence: 'Deja de ofrecerse y de contarse para la rematrícula. El historial de los estudiantes no se borra.',
-                        },
-                        change: { kind: 'remove', slotId: subject.id },
-                      }),
-                    } : undefined} />
-                  ))}
-                </SemesterColumn>
-              )
-            })}
+          <div className="relative">
+            {nextSemester !== null && (
+              <Button size="sm" variant="outline" className="absolute right-2 top-2 z-10 bg-background shadow-md" onClick={() => goTo(nextSemester)}>
+                Semestre {nextSemester}<ArrowRight aria-hidden="true" />
+              </Button>
+            )}
+            <div ref={board} role="region" aria-label="Tablero de semestres" tabIndex={0}
+              className="flex snap-x snap-mandatory gap-4 overflow-x-auto pb-3 outline-none focus-visible:ring-2 focus-visible:ring-ring">
+              {plan.data.semesters.map((semester, position) => {
+                const ids = semester.subjects.map((subject) => subject.id)
+                const tone = semesterTone(semester.semester)
+                return (
+                  <SemesterColumn key={semester.semester} totals={summary.semesters[position]}
+                    onAdd={editing ? () => { edit.reset(); setDialog({ form: emptySlotForm(semester.semester) }) } : undefined}>
+                    {semester.subjects.map((subject, index) => (
+                      <SubjectCard key={subject.id} subject={subject} tone={tone} actions={editing ? {
+                        canMoveUp: index > 0,
+                        canMoveDown: index < ids.length - 1,
+                        pending: edit.isPending,
+                        onMove: (direction) => apply({ kind: 'reorder', semester: semester.semester, slotIds: moveSlot(ids, subject.id, direction) }),
+                        onEdit: () => { edit.reset(); setDialog({ form: slotForm(subject, semester.semester), slotId: subject.id }) },
+                        onRemove: () => setConfirm({
+                          summary: {
+                            title: 'Quitar materia de la malla', confirmLabel: 'Quitar', tone: 'destructive',
+                            rows: [{ label: 'Materia', value: `${subject.name}${subject.code ? ` (${subject.code})` : ''}` }, { label: 'Semestre', value: String(semester.semester) }],
+                            consequence: 'Deja de ofrecerse y de contarse para la rematrícula. El historial de los estudiantes no se borra.',
+                          },
+                          change: { kind: 'remove', slotId: subject.id },
+                        }),
+                      } : undefined} />
+                    ))}
+                  </SemesterColumn>
+                )
+              })}
+            </div>
           </div>
         </>
       )}

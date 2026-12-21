@@ -11,7 +11,7 @@ import { cn } from '@/lib/utils'
 export function SemesterColumn({ totals, onAdd, children }: { totals: SemesterTotals; onAdd?: () => void; children: ReactNode }) {
   const tone = semesterTone(totals.semester)
   return (
-    <section aria-label={`Semestre ${totals.semester}`} className="flex w-[85vw] shrink-0 snap-start flex-col gap-3 rounded-2xl border bg-muted/40 p-3 sm:w-72">
+    <section aria-label={`Semestre ${totals.semester}`} data-semester={totals.semester} className="flex w-[85vw] shrink-0 snap-start flex-col gap-3 rounded-2xl border bg-muted/40 p-3 sm:w-72">
       <header className="flex items-center gap-3">
         <span aria-hidden="true" className={cn('flex size-9 shrink-0 items-center justify-center rounded-xl text-base font-semibold', TONE_SOLID[tone])}>{totals.semester}</span>
         <div className="min-w-0">

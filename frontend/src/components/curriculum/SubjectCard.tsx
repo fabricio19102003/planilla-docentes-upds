@@ -1,8 +1,9 @@
-import { ArrowDown, ArrowUp, Pencil, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, Pencil, Trash2, type LucideIcon } from 'lucide-react'
 
 import { StatusBadge } from '@/components/shared/StatusBadge'
 import { TONE_CHIP, TONE_DOT, type Tone } from '@/components/shared/tones'
 import { Button } from '@/components/ui/button'
+import { Tooltip, TooltipPopup, TooltipTrigger } from '@/components/ui/tooltip'
 import type { CurriculumSlot } from '@/lib/academicRecordsState'
 import { hoursSplit } from '@/lib/curriculumSummary'
 import { cn } from '@/lib/utils'
@@ -14,6 +15,24 @@ export interface SubjectCardActions {
   onMove: (direction: 'up' | 'down') => void
   onEdit: () => void
   onRemove: () => void
+}
+
+/** Icon button that names itself in a tooltip; the accessible name also carries the subject. */
+function ActionButton({ label, subject, icon: Icon, disabled, onClick }: {
+  label: string
+  subject: string
+  icon: LucideIcon
+  disabled?: boolean
+  onClick: () => void
+}) {
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={<Button size="icon-sm" variant="ghost" aria-label={`${label} ${subject}`} disabled={disabled} onClick={onClick}><Icon aria-hidden="true" /></Button>}
+      />
+      <TooltipPopup>{label}</TooltipPopup>
+    </Tooltip>
+  )
 }
 
 /** Compact subject card: semester accent, name, code, theory/practice bar and credits chip. */
@@ -48,13 +67,11 @@ export function SubjectCard({ subject, tone, actions }: { subject: CurriculumSlo
         </div>
       </div>
       {actions && (
-        <div className="mt-2 flex justify-end gap-0.5 border-t pt-2 transition-opacity sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100">
-          <Button size="icon-sm" variant="ghost" aria-label={`Subir ${subject.name}`} disabled={!actions.canMoveUp || actions.pending}
-            onClick={() => actions.onMove('up')}><ArrowUp aria-hidden="true" /></Button>
-          <Button size="icon-sm" variant="ghost" aria-label={`Bajar ${subject.name}`} disabled={!actions.canMoveDown || actions.pending}
-            onClick={() => actions.onMove('down')}><ArrowDown aria-hidden="true" /></Button>
-          <Button size="icon-sm" variant="ghost" aria-label={`Editar ${subject.name}`} onClick={actions.onEdit}><Pencil aria-hidden="true" /></Button>
-          <Button size="icon-sm" variant="ghost" aria-label={`Quitar ${subject.name}`} onClick={actions.onRemove}><Trash2 aria-hidden="true" /></Button>
+        <div className="mt-2 flex justify-end gap-0.5 border-t pt-2">
+          <ActionButton label="Subir" subject={subject.name} icon={ArrowUp} disabled={!actions.canMoveUp || actions.pending} onClick={() => actions.onMove('up')} />
+          <ActionButton label="Bajar" subject={subject.name} icon={ArrowDown} disabled={!actions.canMoveDown || actions.pending} onClick={() => actions.onMove('down')} />
+          <ActionButton label="Editar" subject={subject.name} icon={Pencil} onClick={actions.onEdit} />
+          <ActionButton label="Quitar" subject={subject.name} icon={Trash2} onClick={actions.onRemove} />
         </div>
       )}
     </li>
