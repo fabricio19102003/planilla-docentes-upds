@@ -21,6 +21,8 @@ const blocks = [
 async function mockSchedules(page: Page) {
   const views: URLSearchParams[] = []
   await authenticateAdmin(page)
+  // The academic period is chosen among the existing ones (S4): the active one is the starting point.
+  await page.route('**/api/periods', (route) => json(route, { billing: null, academic: { active: 'II/2026', periods: ['II/2026', 'I/2026'] } }))
   await page.addInitScript(() => {
     ;(window as unknown as { __printClasses: string[] }).__printClasses = []
     window.print = () => { (window as unknown as { __printClasses: string[] }).__printClasses.push(document.documentElement.className) }
@@ -112,7 +114,7 @@ test('the period, source, date and semester filters, and the Excel download, kee
   const views = await mockSchedules(page)
   await page.goto('/academic-management')
 
-  await expect(page.getByRole('textbox', { name: 'Período' })).toHaveValue('II/2026')
+  await expect(page.getByRole('combobox', { name: 'Período' })).toContainText('II/2026')
   await expect(page.getByRole('combobox', { name: 'Fuente' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Descargar Excel' })).toBeEnabled()
   await page.getByRole('combobox', { name: 'Semestre' }).click()
