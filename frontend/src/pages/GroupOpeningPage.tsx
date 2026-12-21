@@ -6,7 +6,7 @@ import { useGroupOpening, useSaveGroupSize } from '@/api/hooks/useGroupOpening'
 import { useReenrollmentWindows } from '@/api/hooks/useReenrollment'
 import { EmptyState } from '@/components/shared/EmptyState'
 import { PageHeader } from '@/components/shared/PageHeader'
-import { ScrollShadow } from '@/components/shared/ScrollShadow'
+import { ScrollEdgeFades } from '@/components/shared/ScrollEdges'
 import { TableCard } from '@/components/shared/TableCard'
 import { Alert, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
@@ -16,6 +16,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { useScrollEdges } from '@/hooks/use-scroll-edges'
 import { formatDateInBolivia, getTodayInBolivia } from '@/lib/boliviaDates'
 import { activeWindowId, capacityLabel, createGroupsLink, differenceBadge, groupSizeProblem, missingGroups, shiftLabel } from '@/lib/groupOpeningState'
 import { windowState } from '@/lib/reenrollmentState'
@@ -43,6 +44,7 @@ function GroupSizeForm({ current }: { current: number }) {
 export function GroupOpeningPage() {
   const windows = useReenrollmentWindows()
   const [selected, setSelected] = useState<number | undefined>()
+  const { ref: tableRef, edges: tableEdges, box: tableBox } = useScrollEdges('[data-slot="table-container"]')
   const list = windows.data ?? []
   const windowId = activeWindowId(list, selected)
   const windowItems = list.map((w) => ({ value: String(w.id), label: w.term_code }))
@@ -91,7 +93,7 @@ export function GroupOpeningPage() {
         <EmptyState illustration="empty-inbox" icon={Layers} title="Sin solicitudes ni grupos" description={`Todavía no hay solicitudes pendientes o realizadas ni grupos activos de ${data.window.term_code}.`} />
       )}
       {data?.window && data.rows.length > 0 && (
-        <ScrollShadow>
+        <div ref={tableRef} className="relative">
           <TableCard
             tableClassName="min-w-[900px]"
             footer={<p className="text-sm text-muted-foreground">Los recursantes eligen grupo por materia y solo se muestran para informar: no suman a los grupos sugeridos.</p>}
@@ -148,7 +150,8 @@ export function GroupOpeningPage() {
               </TableRow>
             </TableFooter>
           </TableCard>
-        </ScrollShadow>
+          <ScrollEdgeFades edges={tableEdges} box={tableBox} tone="shadow" />
+        </div>
       )}
     </div>
   )
