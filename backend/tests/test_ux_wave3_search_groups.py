@@ -79,3 +79,11 @@ def test_previous_behaviour_a_plain_text_term_still_matches_by_substring(client,
     assert [item["subject"] for item in body["subjects"]] == ["Anatomía Humana I"]
     assert [item["group_code"] for item in body["groups"]] == ["M-1"]
     assert _found(client, "Gestión") == []
+
+
+def test_a_result_opens_the_schedule_of_that_group(client, groups):
+    from app.services.academic_schedule_view_service import normalized_group
+
+    # The link carries the shown code as the schedule view's «group» filter, which compares normalised codes on both sides.
+    for item in _found(client, "M-1"):
+        assert normalized_group(item["group_code"]) == item["group_code"]
