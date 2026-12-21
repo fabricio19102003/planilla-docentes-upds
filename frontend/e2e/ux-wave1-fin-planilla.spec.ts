@@ -94,7 +94,7 @@ test('a manual adjustment cannot be negative, needs a reason and is listed in th
   await expect(page.getByText('1 ajuste(s) de monto pendiente(s)')).toBeVisible()
 
   await page.getByRole('button', { name: 'Generar Planilla' }).click()
-  const dialog = page.getByRole('dialog', { name: /Generar planilla de Teóricas/ })
+  const dialog = page.getByRole('alertdialog', { name: /Generar planilla de Teóricas/ })
   await expect(dialog.getByText('Ajustes manuales')).toBeVisible()
   await expect(dialog.getByText('1 (Δ −Bs 120,00)')).toBeVisible()
   await expect(dialog.getByText('ANA PEREZ: Bs 11.970,00 → Bs 11.850,00 (−Bs 120,00) · Reemplazo del 3 al 7')).toBeVisible()
@@ -114,7 +114,7 @@ test('generating without adjustments keeps the confirmation as it was and sends 
   await expect(page.getByText('ANA PEREZ')).toBeVisible()
 
   await page.getByRole('button', { name: 'Generar Planilla' }).click()
-  const dialog = page.getByRole('dialog', { name: /Generar planilla de Teóricas/ })
+  const dialog = page.getByRole('alertdialog', { name: /Generar planilla de Teóricas/ })
   await expect(dialog.getByText('Ajustes manuales')).toHaveCount(0)
   await dialog.getByRole('button', { name: 'Generar' }).click()
 
@@ -159,7 +159,7 @@ test('a failed generation shows the reason of the server instead of a generic hi
   await expect(page.getByText('ANA PEREZ')).toBeVisible()
 
   await page.getByRole('button', { name: 'Generar Planilla' }).click()
-  await page.getByRole('dialog', { name: /Generar planilla de Teóricas/ }).getByRole('button', { name: 'Generar' }).click()
+  await page.getByRole('alertdialog', { name: /Generar planilla de Teóricas/ }).getByRole('button', { name: 'Generar' }).click()
 
   await expect(page.getByText('Falta procesar la asistencia de octubre.')).toBeVisible()
   await expect(page.getByText('Verifica que la asistencia esté procesada')).toHaveCount(0)
@@ -178,7 +178,7 @@ test('sending e-mails asks first and always reports sent, failed and skipped', a
   await page.getByText('Seleccionar todos').click()
 
   await page.getByRole('button', { name: 'Enviar correo' }).click()
-  const dialog = page.getByRole('dialog', { name: 'Enviar correos de facturación' })
+  const dialog = page.getByRole('alertdialog', { name: 'Enviar correos de facturación' })
   await expect(dialog.getByText('Docentes')).toBeVisible()
   await expect(dialog.getByText('2', { exact: true })).toBeVisible()
   await expect(dialog.getByText('Canal')).toBeVisible()
@@ -274,7 +274,7 @@ test('practice planilla: adjustments also need a reason, and the stored ones can
   await page.getByRole('button', { name: 'Cancelar ajuste' }).click()
 
   await page.getByRole('button', { name: 'Generar Planilla' }).click()
-  const dialog = page.getByRole('dialog', { name: /Generar planilla de Prácticas/ })
+  const dialog = page.getByRole('alertdialog', { name: /Generar planilla de Prácticas/ })
   await expect(dialog.getByText('ELSA ESPINOZA: Bs 783,00 → Bs 700,00 (−Bs 83,00) · Ajuste acordado con decanato')).toBeVisible()
   await dialog.getByRole('button', { name: 'Generar' }).click()
 
