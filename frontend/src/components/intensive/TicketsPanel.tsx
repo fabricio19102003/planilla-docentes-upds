@@ -3,6 +3,7 @@ import { useState } from 'react'
 
 import { useIntensiveCourses } from '@/api/hooks/useIntensiveCourses'
 import { useIntensiveStaff, useIntensiveTicketList } from '@/api/hooks/useIntensiveTickets'
+import { TermFilterSelect } from '@/components/intensive/TermFilterSelect'
 import { TicketPaymentCell, TicketStatusBadge } from '@/components/intensive/TicketRow'
 import { TicketSheet } from '@/components/intensive/TicketSheet'
 import { AssigneeAvatar } from '@/components/reenrollment/TicketParts'
@@ -13,6 +14,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { useIntensiveTerm } from '@/hooks/useIntensiveTerm'
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import {
   TICKET_PAGE_SIZE, emptyTicketFilters, ticketCourseItems, ticketPagination, withTicketFilter,
@@ -58,13 +60,17 @@ function FilterSelect({ id, label, value, items, onChange }: {
 
 /** Enrollment tickets of every course with the period, course, status, payment and assignee filters, paginated. */
 export function TicketsPanel() {
-  const [filters, setFilters] = useState<TicketFilters>(emptyTicketFilters)
+  const [term, setTerm] = useIntensiveTerm()
+  const [filters, setFilters] = useState<TicketFilters>(() => ({ ...emptyTicketFilters(), term_code: term }))
   const [openTicket, setOpenTicket] = useState<number | null>(null)
   const tickets = useIntensiveTicketList(filters)
   const courses = useIntensiveCourses({ term_code: '', status: '' })
   const staff = useIntensiveStaff()
   // The period narrows the course list: a new period clears a course that no longer belongs to it.
-  const update = (patch: Partial<TicketFilters>) => setFilters((current) => withTicketFilter(current, patch, courses.data))
+  const update = (patch: Partial<TicketFilters>) => {
+    if ('term_code' in patch) setTerm(patch.term_code ?? '')
+    setFilters((current) => withTicketFilter(current, patch, courses.data))
+  }
   const courseItems = ticketCourseItems(courses.data, filters.term_code)
   const assigneeItems = [
     { value: ALL, label: 'Todos' }, { value: 'me', label: 'Mis solicitudes' }, { value: 'none', label: 'Sin asignar' },
@@ -76,10 +82,7 @@ export function TicketsPanel() {
   return (
     <div className="flex flex-col gap-4 lg:min-h-0 lg:flex-1">
       <div className="grid gap-3 rounded-lg border p-4 sm:grid-cols-2 lg:grid-cols-3" role="search">
-        <div>
-          <Label htmlFor="ticket-filter-term">Período</Label>
-          <Input id="ticket-filter-term" value={filters.term_code} placeholder="VER/2027" onChange={(event) => update({ term_code: event.target.value.toUpperCase() })} />
-        </div>
+        <TermFilterSelect id="ticket-filter-term" value={filters.term_code} courses={courses.data} onChange={(termCode) => update({ term_code: termCode })} />
         <FilterSelect id="ticket-filter-course" label="Curso" value={filters.course_id} items={courseItems} onChange={(value) => update({ course_id: value })} />
         <FilterSelect id="ticket-filter-status" label="Estado" value={filters.status} items={STATUS_ITEMS} onChange={(value) => update({ status: value as TicketStatus | '' })} />
         <FilterSelect id="ticket-filter-payment" label="Pago" value={filters.payment} items={PAYMENT_ITEMS} onChange={(value) => update({ payment: value as TicketPaymentStatus | '' })} />

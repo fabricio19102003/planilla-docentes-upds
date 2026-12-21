@@ -28,13 +28,12 @@ import { type DiscountMode, type PlanillaConfirmAction, buildConfirmSummary, get
 import { getHistoricalPaymentState, getVisiblePlanillaDetail } from '@/lib/planillaHistory'
 import { adjustmentsWithoutReason, summarizeAdjustments, type AdjustmentRow } from '@/lib/planillaAdjustments'
 import { exclusionProblem } from '@/lib/exclusionProblem'
+import { MonthPeriodLabel } from '@/components/shared/MonthPeriodLabel'
+import { useMonthPeriod } from '@/hooks/useMonthPeriod'
 
 import { PracticaPlanillaContent } from './PracticaPlanillaContent'
 
 export function PlanillaPage() {
-  const currentYear = new Date().getFullYear()
-  const currentMonth = new Date().getMonth() + 1
-
   const [searchParams, setSearchParams] = useSearchParams()
   const planillaTab: 'teoricas' | 'practicas' = searchParams.get('tab') === 'practicas' ? 'practicas' : 'teoricas'
   const setPlanillaTab = (next: 'teoricas' | 'practicas') => {
@@ -44,8 +43,7 @@ export function PlanillaPage() {
       return params
     }, { replace: true })
   }
-  const [month, setMonth] = useState<number>(currentMonth)
-  const [year, setYear] = useState<number>(currentYear)
+  const { month, year, setMonth, setYear } = useMonthPeriod()
   const [lastResult, setLastResult] = useState<PlanillaGenerateResponse | null>(null)
   const [startDate, setStartDate] = useState<string>('')
   const [endDate, setEndDate] = useState<string>('')
@@ -272,6 +270,7 @@ export function PlanillaPage() {
     <div className="space-y-6">
       <PageHeader
         title="Planilla de Pagos"
+        meta={<MonthPeriodLabel month={month} year={year} />}
         description="Generá, aprobá y publicá la planilla de haberes docentes."
         actions={(
           <div className="flex items-end gap-3">

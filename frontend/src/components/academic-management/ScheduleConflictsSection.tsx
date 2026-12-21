@@ -9,6 +9,8 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
+import { PeriodSelect } from '@/components/shared/PeriodSelect'
+import { useAcademicPeriod } from '@/hooks/useAcademicPeriod'
 import { Label } from '@/components/ui/label'
 import { Select, SelectGroup, SelectGroupLabel, SelectItem, SelectPopup, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
@@ -124,7 +126,7 @@ function FreeSlots({ report }: { report: ScheduleConflictsReport }) {
 export function ScheduleConflictsSection() {
   // The planner links here with ?source=draft&draft=<id>&period=<period>.
   const [searchParams] = useSearchParams()
-  const [period, setPeriod] = useState(() => searchParams.get('period') || 'II/2026')
+  const { period, setPeriod, periods, active } = useAcademicPeriod()
   const [source, setSource] = useState<'current' | 'draft'>(() => {
     const requested = searchParams.get('source')
     return requested === 'draft' || requested === 'current' ? requested : 'current'
@@ -150,10 +152,7 @@ export function ScheduleConflictsSection() {
       </div>
 
       <div className="grid gap-3 rounded-xl border bg-card p-4 sm:grid-cols-2 lg:grid-cols-5">
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="conflicts-period">Período</Label>
-          <Input id="conflicts-period" value={period} onChange={(event) => setPeriod(event.target.value.trim())} placeholder="II/2026" />
-        </div>
+        <PeriodSelect id="conflicts-period" value={period} periods={periods} activePeriod={active} onChange={setPeriod} />
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="conflicts-source">Fuente</Label>
           <Select value={source} items={SOURCE_ITEMS} onValueChange={(value) => setSource((value ?? 'current') as 'current' | 'draft')}>

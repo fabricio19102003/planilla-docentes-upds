@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
-import { CalendarDays, Download } from 'lucide-react'
+import { CalendarDays, Download, X } from 'lucide-react'
+import { useSearchParams } from 'react-router-dom'
 
 import { useDownloadScheduleExcel, useScheduleView } from '@/api/hooks/useAcademicSchedules'
 import { useScheduleDrafts } from '@/api/hooks/useSchedulePlanner'
@@ -8,6 +9,9 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { WeeklyScheduleGrid } from '@/components/academic-management/WeeklyScheduleGrid'
+import { PeriodSelect } from '@/components/shared/PeriodSelect'
+import { useAcademicPeriod } from '@/hooks/useAcademicPeriod'
+import { filterBlocksBySubject } from '@/lib/scheduleSubjectFilter'
 import { getTodayInBolivia } from '@/lib/boliviaDates'
 import { groupBlocksBySchedule, subjectColor } from '@/lib/academicScheduleGrid'
 import type { ScheduleFilters, ScheduleSource } from '@/lib/academicScheduleGrid'
@@ -22,12 +26,15 @@ const errorText = (error: unknown) => {
 }
 
 export function SchedulesSection() {
-  const [period, setPeriod] = useState('II/2026')
+  // The top-bar search opens this tab with ?subject=, or ?semester= and ?group=.
+  const [searchParams, setSearchParams] = useSearchParams()
+  const { period, setPeriod, periods, active } = useAcademicPeriod()
   const [source, setSource] = useState<ScheduleSource>('current')
   const [draftId, setDraftId] = useState<number | null>(null)
   const [date, setDate] = useState(getTodayInBolivia())
-  const [semester, setSemester] = useState<number | null>(null)
-  const [group, setGroup] = useState('')
+  const [semester, setSemester] = useState<number | null>(() => Number(searchParams.get('semester')) || null)
+  const [group, setGroup] = useState(() => searchParams.get('group') ?? '')
+  const subject = searchParams.get('subject') ?? ''
   const [downloadError, setDownloadError] = useState<string | null>(null)
   const drafts = useScheduleDrafts()
   const filters: ScheduleFilters = { period, source, draftId, date, semester, group }
@@ -36,8 +43,10 @@ export function SchedulesSection() {
 
   const semesters = view.data?.semesters ?? []
   const groups = semesters.find((item) => item.semester === semester)?.groups ?? []
-  const schedules = useMemo(() => groupBlocksBySchedule(view.data?.blocks ?? []), [view.data])
-  const subjects = useMemo(() => [...new Set((view.data?.blocks ?? []).map((block) => block.subject_name))].sort(), [view.data])
+  const blocks = useMemo(() => filterBlocksBySubject(view.data?.blocks ?? [], subject), [view.data, subject])
+  const schedules = useMemo(() => groupBlocksBySchedule(blocks), [blocks])
+  const subjects = useMemo(() => [...new Set(blocks.map((block) => block.subject_name))].sort(), [blocks])
+  const clearSubject = () => setSearchParams((current) => { const next = new URLSearchParams(current); next.delete('subject'); return next }, { replace: true })
   const periodDrafts = (drafts.data ?? []).filter((item) => item.academic_period === period && item.status !== 'archived')
   const needsDraft = source === 'draft' && !draftId
   const draftItems = [{ value: null, label: 'Seleccione un borrador' }, ...periodDrafts.map((item) => ({ value: String(item.id), label: item.name }))]
@@ -73,10 +82,8 @@ export function SchedulesSection() {
       </div>
 
       <div className="grid gap-3 rounded-xl border bg-card p-4 sm:grid-cols-2 lg:grid-cols-6">
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="schedule-period">Período</Label>
-          <Input id="schedule-period" value={period} onChange={(event) => { setPeriod(event.target.value.trim()); setSemester(null); setGroup('') }} placeholder="II/2026" />
-        </div>
+        <PeriodSelect id="schedule-period" value={period} periods={periods} activePeriod={active}
+          onChange={(next) => { setPeriod(next); setSemester(null); setGroup('') }} />
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="schedule-source">Fuente</Label>
           <Select value={source} items={SOURCE_ITEMS} onValueChange={(value) => { setSource((value ?? 'current') as ScheduleSource); setSemester(null); setGroup('') }}>
@@ -121,6 +128,13 @@ export function SchedulesSection() {
         </div>
       </div>
 
+      {subject && (
+        <div className="flex flex-wrap items-center gap-2 text-sm" data-testid="subject-filter">
+          <span className="text-muted-foreground">Materia:</span>
+          <span className="font-medium text-foreground">{subject}</span>
+          <Button type="button" size="sm" variant="outline" onClick={clearSubject}><X aria-hidden="true" />Quitar filtro</Button>
+        </div>
+      )}
       {downloadError && <p role="alert" className="rounded-md border border-destructive/32 bg-destructive/4 p-3 text-sm text-destructive-foreground">{downloadError}</p>}
       {needsDraft && <p role="status" className="rounded-md border bg-muted/40 p-3 text-sm text-muted-foreground">Seleccione un borrador para ver sus bloques.</p>}
       {view.isFetching && !needsDraft && <p role="status" className="rounded-md border bg-muted/40 p-3 text-sm text-muted-foreground">{view.isLoading ? 'Cargando horario…' : 'Actualizando horario…'}</p>}

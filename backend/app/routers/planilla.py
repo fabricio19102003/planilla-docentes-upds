@@ -10,7 +10,7 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.responses import FileResponse
-from sqlalchemy import desc, func
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.database import get_db
@@ -28,7 +28,7 @@ from app.schemas.planilla import (
     PlanillaOutputResponse,
     SalaryReportRequest,
 )
-from app.services import app_settings_service
+from app.services import app_settings_service, global_search_service, period_context_service
 from app.services.attendance_engine import AttendanceEngine
 from app.services.designation_window import contract_end_dates, is_zero_hours_row, period_note
 from app.services.planilla_generator import PayrollDataError, PlanillaGenerator
@@ -746,46 +746,8 @@ def global_search(
     current_user: User = Depends(require_admin),
     db: Session = Depends(get_db),
 ):
-    """Search across teachers, subjects, and groups."""
-    term = f"%{q}%"
-
-    teachers = db.query(Teacher).filter(
-        (Teacher.full_name.ilike(term)) | (Teacher.ci.ilike(term))
-    ).limit(5).all()
-
-    academic_period = app_settings_service.get_active_academic_period(db)
-    normalized_query = q.casefold()
-    matching_workloads = [
-        item for item in effective_workloads(
-            db,
-            academic_period=academic_period,
-            target_date=active_period_effective_date(academic_period),
-        )
-        if normalized_query in item.subject.casefold() or normalized_query in item.group_code.casefold()
-    ][:10]
-
-    seen_subjects: set[str] = set()
-    subjects = []
-    for workload in matching_workloads:
-        if workload.subject not in seen_subjects:
-            seen_subjects.add(workload.subject)
-            subjects.append({"subject": workload.subject, "semester": workload.semester})
-
-    seen_groups: set[str] = set()
-    groups = []
-    for workload in matching_workloads:
-        if workload.group_code not in seen_groups:
-            seen_groups.add(workload.group_code)
-            groups.append({"group_code": workload.group_code})
-
-    return {
-        "teachers": [
-            {"ci": t.ci, "full_name": t.full_name, "email": t.email}
-            for t in teachers
-        ],
-        "subjects": subjects[:5],
-        "groups": groups[:5],
-    }
+    """Search across teachers, subjects, groups, students and re-enrollment requests (each group capped)."""
+    return global_search_service.global_search(db, q)
 
 
 def _payment_totals_by_kind(outputs) -> tuple[Decimal, Decimal]:
@@ -831,29 +793,8 @@ def dashboard_summary(
         )
         designation_count = len(current_workloads)
 
-        latest_attendance_period = (
-            db.query(AttendanceRecord.month, AttendanceRecord.year)
-            .order_by(desc(AttendanceRecord.year), desc(AttendanceRecord.month))
-            .first()
-        )
-
-        latest_period = latest_attendance_period
-        if latest_period is None:
-            planilla_period = (
-                db.query(PlanillaOutput.month, PlanillaOutput.year)
-                .order_by(desc(PlanillaOutput.year), desc(PlanillaOutput.month))
-                .first()
-            )
-            practice_period = (
-                db.query(PracticePlanillaOutput.month, PracticePlanillaOutput.year)
-                .order_by(desc(PracticePlanillaOutput.year), desc(PracticePlanillaOutput.month))
-                .first()
-            )
-            latest_period = max(
-                [period for period in (planilla_period, practice_period) if period is not None],
-                key=lambda period: (period.year, period.month),
-                default=None,
-        )
+        latest_attendance_period = period_context_service.latest_attendance_period(db)
+        latest_period = period_context_service.latest_billing_period(db, latest_attendance_period)
 
         latest_summary = None
         if latest_attendance_period is not None:

@@ -126,7 +126,7 @@ test('catalog search ignores accents and case', () => {
 test('the page exposes the Horarios tab, Excel download and per-semester catalogs', () => {
   assert.match(page, /value="schedules"/)
   assert.match(page, />Horarios</)
-  assert.match(page, /<SchedulesSection \/>/)
+  assert.match(page, /<SchedulesSection\b/)
   assert.match(schedules, /Descargar Excel/)
   assert.match(schedules, /useDownloadScheduleExcel/)
   assert.match(schedules, /No hay clases para este filtro/)

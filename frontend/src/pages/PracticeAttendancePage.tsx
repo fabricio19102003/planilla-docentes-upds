@@ -29,6 +29,8 @@ import type { PracticeAttendanceEntry } from '@/api/hooks/usePracticeAttendance'
 import { ConfirmAlertDialog } from '@/components/shared/ConfirmAlertDialog'
 import { EmptyState } from '@/components/shared/EmptyState'
 import { PageHeader } from '@/components/shared/PageHeader'
+import { MonthPeriodLabel } from '@/components/shared/MonthPeriodLabel'
+import { useMonthPeriod } from '@/hooks/useMonthPeriod'
 import { StatCard } from '@/components/shared/StatCard'
 import { StatusBadge } from '@/components/shared/StatusBadge'
 import { TableCard } from '@/components/shared/TableCard'
@@ -218,10 +220,8 @@ function PracticeAttendanceSkeleton() {
 
 export function PracticeAttendancePage() {
   const currentYear = new Date().getFullYear()
-  const currentMonth = new Date().getMonth() + 1
 
-  const [month, setMonth] = useState<number>(currentMonth)
-  const [year, setYear] = useState<number>(currentYear)
+  const { month, year, setMonth, setYear } = useMonthPeriod()
   const [startDate, setStartDate] = useState<string>('')
   const [endDate, setEndDate] = useState<string>('')
   const [teacherFilter, setTeacherFilter] = useState<string>('')
@@ -426,6 +426,7 @@ export function PracticeAttendancePage() {
     <div className="space-y-6">
       <PageHeader
         title="Asistencia Practicas Internas"
+        meta={<MonthPeriodLabel month={month} year={year} />}
         description="Registro manual de asistencia de docentes asistenciales"
         actions={
           <>
