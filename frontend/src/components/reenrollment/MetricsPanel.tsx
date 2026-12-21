@@ -21,6 +21,8 @@ const TOOLTIP_PROPS = {
   cursor: { fill: 'var(--muted)' },
 }
 const AXIS_TICK = { fontSize: 11, fill: 'var(--muted-foreground)' }
+// The two long labels read as «Sin asignar» and «Mediana» under 1400 px; the full label stays for screen readers and the tooltip.
+const SHORT_LABELS: Record<string, string> = { 'sin-asignar': 'Sin asignar', mediana: 'Mediana' }
 
 function ChartBox({ title, empty, children }: { title: string; empty: boolean; children: React.ReactNode }) {
   return (
@@ -43,15 +45,24 @@ export function MetricsPanel({ windowId, className }: { windowId: number; classN
   return (
     <Card className={className}>
       <Collapsible>
-        {/* One line of chips: the six indicators stay visible without taking the height of the list. From `lg` the toggle never
-            drops under them (it keeps its place and the chips wrap among themselves) even with four-digit counters. */}
+        {/* One line of chips: the six indicators stay visible without taking the height of the list. From `lg` the row never
+            wraps, whatever the counters are: the chips shrink (the label gives way with an ellipsis, the value never does),
+            the long labels shorten below 1400 px with the full one kept for screen readers and the tooltip, and the toggle
+            keeps its place at the end. Below `lg` the chips wrap, so a phone shows every counter without scrolling sideways. */}
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 px-3 py-2 lg:flex-nowrap lg:py-0.5">
           <h3 className="sr-only">Cómo va la rematrícula de {metrics.term_code}</h3>
-          <dl className="flex min-w-0 flex-wrap items-center gap-1 lg:flex-1" aria-label={`Indicadores de ${metrics.term_code}: ${metrics.total} solicitud(es) en el período`}>
+          <dl className="flex min-w-0 flex-wrap items-center gap-1 lg:flex-1 lg:flex-nowrap" aria-label={`Indicadores de ${metrics.term_code}: ${metrics.total} solicitud(es) en el período`}>
             {metricTiles(metrics).map((tile) => (
-              <div key={tile.key} className="inline-flex items-baseline gap-1.5 whitespace-nowrap rounded-md border px-1.5 py-px" title={tile.hint}>
-                <dt className="text-xs text-muted-foreground">{tile.label}</dt>
-                <dd className="text-sm font-semibold tabular-nums leading-tight text-foreground">{tile.value}</dd>
+              <div key={tile.key} className="inline-flex min-w-0 items-baseline gap-1.5 whitespace-nowrap rounded-md border px-1.5 py-px lg:shrink" title={tile.hint ?? `${tile.label}: ${tile.value}`}>
+                <dt className="min-w-0 truncate text-xs text-muted-foreground">
+                  {SHORT_LABELS[tile.key] ? (
+                    <>
+                      <span aria-hidden className="min-[1400px]:hidden">{SHORT_LABELS[tile.key]}</span>
+                      <span className="sr-only min-[1400px]:not-sr-only min-[1400px]:whitespace-nowrap">{tile.label}</span>
+                    </>
+                  ) : tile.label}
+                </dt>
+                <dd className="shrink-0 text-sm font-semibold tabular-nums leading-tight text-foreground">{tile.value}</dd>
               </div>
             ))}
           </dl>
