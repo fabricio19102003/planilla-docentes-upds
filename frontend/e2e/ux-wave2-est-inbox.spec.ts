@@ -40,6 +40,30 @@ for (const size of [{ width: 1440, height: 900 }, { width: 1280, height: 720 }])
   }
 }
 
+// With the counters of production (four digits) the chips and the toggle still share one line.
+for (const view of ['Tabla', 'Tablero']) {
+  test(`A-1 at 1280x720 the ${view.toLowerCase()} keeps 60 % of the height with production-size counters`, async ({ page }, testInfo) => {
+    test.skip(desktopOnly(testInfo.project.name), 'Desktop layout')
+    await page.setViewportSize({ width: 1280, height: 720 })
+    await mockInbox(page)
+    await page.route('**/api/admin/reenrollment/windows/1/metrics', (route) => route.fulfill({ json: {
+      window_id: 1, term_code: 'I/2026', total: 2342, by_status: { pendiente: 2303, observada: 10, realizada: 29, anulada: 0 },
+      pending_by_payment: { al_dia: 1500, no_al_dia: 803, sin_configurar: 0 }, pending_unassigned: 2303, open_by_assignee: [],
+      completed_per_day: [], median_hours_to_handle: 12.5, by_semester: [],
+    } }))
+    await page.goto('/reenrollment')
+    await page.getByRole('button', { name: view }).click()
+    await expect(page.getByText('Estudiante 01 Mamani').first()).toBeVisible()
+    const list = view === 'Tabla' ? page.getByRole('region', { name: 'Solicitudes de rematrícula' }).locator('xpath=..') : page.getByRole('group', { name: 'Tablero de solicitudes' })
+    const box = (await list.boundingBox())!
+    expect(box.height / 720).toBeGreaterThanOrEqual(0.6)
+    // The chips and the charts toggle are one line: the toggle does not drop under the chips.
+    const toggle = (await page.getByRole('button', { name: /Ver gráficos y carga por responsable/ }).boundingBox())!
+    const chip = (await page.getByText('Pendientes', { exact: true }).first().boundingBox())!
+    expect(toggle.y).toBeLessThan(chip.y + chip.height)
+  })
+}
+
 test('A-1 previous behaviour: the six indicators, the five filters and the charts toggle are still there', async ({ page }, testInfo) => {
   test.skip(desktopOnly(testInfo.project.name), 'Desktop layout')
   await page.setViewportSize({ width: 1280, height: 720 })

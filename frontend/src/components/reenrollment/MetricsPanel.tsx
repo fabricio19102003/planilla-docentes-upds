@@ -43,20 +43,21 @@ export function MetricsPanel({ windowId, className }: { windowId: number; classN
   return (
     <Card className={className}>
       <Collapsible>
-        {/* One line of chips: the six indicators stay visible without taking the height of the list. */}
-        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 px-3 py-2 lg:py-0.5">
+        {/* One line of chips: the six indicators stay visible without taking the height of the list. From `lg` the toggle never
+            drops under them (it keeps its place and the chips wrap among themselves) even with four-digit counters. */}
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 px-3 py-2 lg:flex-nowrap lg:py-0.5">
           <h3 className="sr-only">Cómo va la rematrícula de {metrics.term_code}</h3>
-          <dl className="flex min-w-0 flex-wrap items-center gap-1.5" aria-label={`Indicadores de ${metrics.term_code}: ${metrics.total} solicitud(es) en el período`}>
+          <dl className="flex min-w-0 flex-wrap items-center gap-1 lg:flex-1" aria-label={`Indicadores de ${metrics.term_code}: ${metrics.total} solicitud(es) en el período`}>
             {metricTiles(metrics).map((tile) => (
-              <div key={tile.key} className="inline-flex items-baseline gap-1.5 rounded-md border px-2 py-px" title={tile.hint}>
+              <div key={tile.key} className="inline-flex items-baseline gap-1.5 whitespace-nowrap rounded-md border px-1.5 py-px" title={tile.hint}>
                 <dt className="text-xs text-muted-foreground">{tile.label}</dt>
                 <dd className="text-sm font-semibold tabular-nums leading-tight text-foreground">{tile.value}</dd>
               </div>
             ))}
           </dl>
-          <CollapsibleTrigger className="group/metrics inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-sm font-medium text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-info/40">
+          <CollapsibleTrigger className="group/metrics inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md px-2 py-0.5 text-sm font-medium text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-info/40">
             <ChevronDown aria-hidden className="size-4 transition-transform duration-200 motion-reduce:transition-none group-data-[panel-open]/metrics:rotate-180" />
-            Ver gráficos y carga<span className="sr-only min-[1400px]:not-sr-only"> por responsable</span>
+            Ver gráficos<span className="sr-only min-[1400px]:not-sr-only"> y carga por responsable</span>
           </CollapsibleTrigger>
         </div>
         <CollapsiblePanel>
