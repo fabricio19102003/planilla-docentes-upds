@@ -140,8 +140,10 @@ export function PlanillaPage() {
   const previewExclusions = exclusionsEdited ? expandedExcludedDays : undefined
   const selectedHistoryState = planillaStatus ? getHistoricalPaymentState(planillaStatus) : null
   const canUseSelectedSnapshot = !planillaStatusLoading && (!selectedHistoryState || selectedHistoryState.snapshotAvailable)
-  const detailQuery = usePlanillaDetail(month, year, showDetail && canUseSelectedSnapshot && effectiveDiscountMode !== null, optionalDate(startDate), optionalDate(endDate), effectiveDiscountMode ?? undefined, previewExclusions)
-  const detail = getVisiblePlanillaDetail(detailQuery.data, detailQuery.isPlaceholderData, canUseSelectedSnapshot)
+  const detailQuery = usePlanillaDetail(month, year, showDetail && canUseSelectedSnapshot && effectiveDiscountMode !== null, optionalDate(startDate), optionalDate(endDate), effectiveDiscountMode ?? undefined, previewExclusions, { keepPrevious: true })
+  // The hook only keeps the previous detail of the same period while a new read loads, so it is shown (with an
+  // «Actualizando…» note); generating stays blocked by `previewPending` until the read matches the form.
+  const detail = getVisiblePlanillaDetail(detailQuery.data, false, canUseSelectedSnapshot)
   const detailLoading = detailQuery.isLoading
   const detailError = detailQuery.isError
   // Generate must wait until the preview reflects the current form, so the

@@ -141,6 +141,101 @@ test('at 1280 px the state and the actions are in view and the first row is abov
   expect(finalize && finalize.x + finalize.width <= 1280).toBe(true)
 })
 
+// The pinned column sits over the cells that scroll under it: any alpha lets «Estado y contrato» show through.
+const alphaOf = (element: Element) => {
+  const context = document.createElement('canvas').getContext('2d')!
+  context.fillStyle = getComputedStyle(element).backgroundColor
+  context.fillRect(0, 0, 1, 1)
+  return context.getImageData(0, 0, 1, 1).data[3]
+}
+
+test('at 1280 px the pinned «Acciones» header is opaque, so «Estado y contrato» does not show through it', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name.startsWith('mobile'), 'Desktop table')
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await mockApi(page)
+  await page.goto('/designations')
+  const actions = page.getByRole('columnheader', { name: 'Acciones' })
+  await expect(actions).toBeVisible()
+  const alpha = await actions.evaluate((element) => {
+    const context = document.createElement('canvas').getContext('2d')!
+    context.fillStyle = getComputedStyle(element).backgroundColor
+    context.fillRect(0, 0, 1, 1)
+    return context.getImageData(0, 0, 1, 1).data[3]
+  })
+  expect(alpha).toBe(255)
+})
+
+// What the eye sees behind a cell: its own background and those of its ancestors, painted from the page down.
+const surfaceOf = (element: Element) => {
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = 1
+  const context = canvas.getContext('2d', { willReadFrequently: true })!
+  const chain: Element[] = []
+  for (let node: Element | null = element; node; node = node.parentElement) chain.unshift(node)
+  for (const node of chain) {
+    context.fillStyle = getComputedStyle(node).backgroundColor
+    context.fillRect(0, 0, 1, 1)
+  }
+  return Array.from(context.getImageData(0, 0, 1, 1).data.slice(0, 3))
+}
+
+for (const theme of ['light', 'dark']) {
+  test(`the pinned «Acciones» header looks like the rest of the header row in the ${theme} theme`, async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name.startsWith('mobile'), 'Desktop table')
+    await page.setViewportSize({ width: 1280, height: 720 })
+    await mockApi(page)
+    await page.goto('/designations')
+    await page.evaluate((on) => document.documentElement.classList.toggle('dark', on), theme === 'dark')
+    const pinned = page.getByRole('columnheader', { name: 'Acciones' })
+    const neighbour = page.getByRole('columnheader', { name: 'Estado y contrato' })
+    await expect(pinned).toBeVisible()
+    const [pinnedSurface, neighbourSurface] = [await pinned.evaluate(surfaceOf), await neighbour.evaluate(surfaceOf)]
+    pinnedSurface.forEach((channel, index) => expect(Math.abs(channel - neighbourSurface[index])).toBeLessThanOrEqual(1))
+    expect(await pinned.evaluate(alphaOf)).toBe(255)
+  })
+}
+
+for (const theme of ['light', 'dark']) {
+  test(`the pinned «Acciones» header and cells are opaque in the ${theme} theme`, async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name.startsWith('mobile'), 'Desktop table')
+    await page.setViewportSize({ width: 1280, height: 720 })
+    await mockApi(page)
+    await page.goto('/designations')
+    await page.evaluate((on) => document.documentElement.classList.toggle('dark', on), theme === 'dark')
+    const header = page.getByRole('columnheader', { name: 'Acciones' })
+    await expect(header).toBeVisible()
+    expect(await header.evaluate(alphaOf)).toBe(255)
+    const cell = page.getByRole('row', { name: /MATERIA 01/ }).getByRole('cell').last()
+    await expect(cell).toBeVisible()
+    expect(await cell.evaluate(alphaOf)).toBe(255)
+  })
+}
+
+// «Pixel-equal»: the pinned header paints the same colour as every other cell of the header row, at both desktop widths.
+for (const width of [1280, 1440]) {
+  for (const theme of ['light', 'dark']) {
+    test(`the pinned «Acciones» header is pixel-equal to its neighbouring header cells at ${width} px in the ${theme} theme`, async ({ page }, testInfo) => {
+      test.skip(testInfo.project.name.startsWith('mobile'), 'Desktop table')
+      await page.setViewportSize({ width, height: 900 })
+      await mockApi(page)
+      await page.goto('/designations')
+      await page.evaluate((on) => document.documentElement.classList.toggle('dark', on), theme === 'dark')
+      const headers = page.getByRole('columnheader')
+      const pinned = page.getByRole('columnheader', { name: 'Acciones' })
+      await expect(pinned).toBeVisible()
+      const pinnedSurface = await pinned.evaluate(surfaceOf)
+      const count = await headers.count()
+      expect(count).toBeGreaterThan(3)
+      for (let index = 0; index < count; index++) {
+        const header = headers.nth(index)
+        expect({ name: (await header.textContent())?.trim(), surface: await header.evaluate(surfaceOf) })
+          .toEqual({ name: (await header.textContent())?.trim(), surface: pinnedSurface })
+      }
+      expect(await pinned.evaluate(alphaOf)).toBe(255)
+    })
+  }
+}
+
 test('the weekly and monthly hours sit with the subject instead of a column of their own', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name.startsWith('mobile'), 'The table is the desktop layout.')
   await mockApi(page)

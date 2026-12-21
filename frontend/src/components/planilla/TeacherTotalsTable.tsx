@@ -63,6 +63,11 @@ export function TeacherTotalsTable({ detail, visibleTeacherTotals, allVisibleTea
 
   const ordered = sortTeachers(visibleTeacherTotals, sort)
   const current = pageOf(ordered, page, PER_PAGE)
+  // The teachers can change under the table (a new read of the detail): the page goes back to the last valid one and the
+  // rows opened for a teacher that is no longer in the planilla are dropped; everything else is kept.
+  if (current.page !== page) setPage(current.page)
+  const gone = [...expanded].filter((teacherCi) => !detail.teacher_totals.some((teacher) => teacher.teacher_ci === teacherCi))
+  if (gone.length > 0) setExpanded((previous) => new Set([...previous].filter((teacherCi) => !gone.includes(teacherCi))))
   const total = teacherRowsTotal(ordered)
   const pageExpanded = current.items.length > 0 && current.items.every((teacher) => expanded.has(teacher.teacher_ci))
 

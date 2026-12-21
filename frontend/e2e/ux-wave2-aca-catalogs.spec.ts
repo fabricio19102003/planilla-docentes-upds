@@ -36,6 +36,8 @@ interface Seen { availabilityPosts: unknown[]; availabilityGets: string[] }
 async function mockCatalogs(page: Page): Promise<Seen> {
   const seen: Seen = { availabilityPosts: [], availabilityGets: [] }
   await authenticateAdmin(page)
+  // The academic period is chosen among the existing ones (S4): the active one is the starting point.
+  await page.route('**/api/periods', (route) => json(route, { billing: null, academic: { active: 'II/2026', periods: ['II/2026', 'I/2026'] } }))
   await page.route((url) => url.pathname === '/api/teachers', (route) => json(route, {
     items: [{ ci: '111', full_name: 'Ana Pérez' }, { ci: '222', full_name: 'Luis Rojas' }], total: 2, page: 1, per_page: 20,
   }))
@@ -150,6 +152,20 @@ test('Asignaturas keeps its columns, its search and its edit dialog', async ({ p
   await expect(page.getByRole('dialog').getByLabel('Nombre *')).toHaveValue('Fisiología')
 })
 
+test('the category filter and the edit dialog\'s category field do not share an id, so the dialog field keeps its label', async ({ page }) => {
+  await mockCatalogs(page)
+  await page.goto('/academic-management?tab=subjects')
+
+  await page.getByRole('row', { name: /BIO 103/ }).getByRole('button', { name: 'Editar' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByRole('combobox', { name: /Categoría/ })).toContainText('Sin clasificar')
+  const duplicated = await page.evaluate(() => {
+    const seen = new Set<string>()
+    return [...document.querySelectorAll('[id]')].map((element) => element.id).filter((id) => seen.has(id) || !seen.add(id))
+  })
+  expect(duplicated).toEqual([])
+})
+
 test('Ofertas keeps its «Agregar» dialog', async ({ page }) => {
   await mockCatalogs(page)
   await page.goto('/academic-management?tab=offerings')
@@ -165,13 +181,14 @@ test('availability picks the teacher with one control instead of a search box, a
   const seen = await mockCatalogs(page)
   await page.goto('/academic-management?tab=availability')
 
-  await expect(page.getByLabel('Período académico *')).toBeVisible()
+  await expect(page.getByRole('combobox', { name: 'Período académico *' })).toBeVisible()
   // No always-visible search box: the search lives inside the one teacher control.
   await expect(page.getByPlaceholder('Nombre o C.I.')).toHaveCount(0)
   await expect(page.getByText(/Página \d+ de \d+/)).toHaveCount(0)
   await page.getByRole('combobox', { name: /^Docente \*/ }).click()
   await page.getByRole('option', { name: /Luis Rojas/ }).click()
-  await page.getByLabel('Período académico *').fill('II/2026')
+  await page.getByRole('combobox', { name: 'Período académico *' }).click()
+  await page.getByRole('option', { name: /^II\/2026/ }).click()
   await expect.poll(() => seen.availabilityGets.at(-1)).toContain('teacher_ci=222')
 })
 
@@ -181,7 +198,8 @@ test('availability loads the same hours for several days in one go, one block pe
 
   await page.getByRole('combobox', { name: /^Docente \*/ }).click()
   await page.getByRole('option', { name: /Ana Pérez/ }).click()
-  await page.getByLabel('Período académico *').fill('II/2026')
+  await page.getByRole('combobox', { name: 'Período académico *' }).click()
+  await page.getByRole('option', { name: /^II\/2026/ }).click()
   const days = page.getByRole('group', { name: 'Días *' })
   // Monday is on from the start, as the single day was before; Wednesday joins it.
   await expect(days.getByRole('button', { name: 'Lunes' })).toHaveAttribute('aria-pressed', 'true')
@@ -203,7 +221,8 @@ test('availability with a single day still adds one block', async ({ page }) => 
 
   await page.getByRole('combobox', { name: /^Docente \*/ }).click()
   await page.getByRole('option', { name: /Ana Pérez/ }).click()
-  await page.getByLabel('Período académico *').fill('II/2026')
+  await page.getByRole('combobox', { name: 'Período académico *' }).click()
+  await page.getByRole('option', { name: /^II\/2026/ }).click()
   await page.getByLabel('Hora de inicio *').fill('14:00')
   await page.getByLabel('Hora de fin *').fill('16:00')
   await page.getByRole('button', { name: /^Agregar bloque/ }).click()

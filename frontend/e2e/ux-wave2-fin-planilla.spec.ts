@@ -160,6 +160,215 @@ test('the columns sort on click and the total row follows the filter', async ({ 
   await expect(total).toContainText('Bs 1.600,00')
 })
 
+// ── H3: the table keeps its state while the detail is read again ────────────────────────────────────
+
+test('an opened teacher and the page survive the second read of the detail', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await mockPlanilla(page)
+  await page.route((url) => url.pathname.endsWith('/detail') && url.searchParams.has('start_date'), async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 1500))
+    await route.fallback()
+  })
+  await page.goto('/planilla')
+  await chooseMode(page)
+  await expect(page.getByText('DOCENTE 60', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Ver materias de DOCENTE 60' }).click()
+  await page.getByRole('navigation', { name: 'Páginas del detalle por docente' }).getByRole('button', { name: 'Siguiente' }).click()
+  await page.waitForLoadState('networkidle')
+  await expect(page.getByText('Página 2 de 3')).toBeVisible()
+  await page.getByRole('navigation', { name: 'Páginas del detalle por docente' }).getByRole('button', { name: 'Anterior' }).click()
+  await expect(page.getByRole('button', { name: 'Ver materias de DOCENTE 60' })).toHaveAttribute('aria-expanded', 'true')
+})
+
+test('the sort, the page and the open rows survive a change of the cutoff date, with a note while it is read', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await openPlanilla(page)
+  const pages = page.getByRole('navigation', { name: 'Páginas del detalle por docente' })
+  const name = page.getByRole('columnheader', { name: /Docente/ }).first()
+
+  await name.getByRole('button').click()
+  await expect(name).toHaveAttribute('aria-sort', 'ascending')
+  await pages.getByRole('button', { name: 'Siguiente' }).click()
+  await expect(page.getByText('Página 2 de 3')).toBeVisible()
+  await page.getByRole('button', { name: 'Ver materias de DOCENTE 30' }).click()
+  await expect(page.getByText('ANATOMIA')).toHaveCount(1)
+
+  await page.route((url) => url.pathname.endsWith('/detail') && url.searchParams.get('end_date') === `${YEAR}-02-25`, async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 1500))
+    await route.fallback()
+  })
+  await page.getByLabel('Fecha fin').fill(`${YEAR}-02-25`)
+
+  // While the new read is pending the table stays, with a note, instead of the skeleton.
+  await expect(page.getByRole('status', { name: 'Cargando detalle' })).toHaveCount(0)
+  await expect(page.getByRole('status').filter({ hasText: 'Actualizando…' })).toBeVisible()
+  await expect(page.getByText('Página 2 de 3')).toBeVisible()
+  await expect(name).toHaveAttribute('aria-sort', 'ascending')
+  await expect(page.getByRole('button', { name: 'Ver materias de DOCENTE 30' })).toHaveAttribute('aria-expanded', 'true')
+
+  await expect(page.getByText('Actualizando…')).toHaveCount(0)
+  await expect(page.getByText('Página 2 de 3')).toBeVisible()
+  await expect(name).toHaveAttribute('aria-sort', 'ascending')
+  await expect(page.getByRole('button', { name: 'Ver materias de DOCENTE 30' })).toHaveAttribute('aria-expanded', 'true')
+})
+
+test('D3 sort, page and open row survive the delayed dated second read', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await mockPlanilla(page)
+  // The date range arrives late, so the first (undated) read is on screen for seconds before the dated one starts.
+  await page.route('**/api/uploads/biometric/date-range*', async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 4000))
+    await route.fallback()
+  })
+  let datedReadStarted = false
+  await page.route((url) => url.pathname.endsWith('/detail') && url.searchParams.has('start_date'), async (route) => {
+    datedReadStarted = true
+    await new Promise((resolve) => setTimeout(resolve, 2500))
+    await route.fulfill({ json: {
+      month: MONTH, year: YEAR, total_teachers: TEACHERS, total_designations: TEACHERS * 3, total_payment: 100000,
+      detail: detailRows(), has_stored_planilla: false, warnings: [],
+      teacher_totals: teacherTotals().map((teacher) => ({ ...teacher, total_payment: teacher.total_payment + 5, final_payment: teacher.final_payment + 5 })),
+    } })
+  })
+  await page.goto('/planilla')
+  await chooseMode(page)
+  await expect(page.getByText('DOCENTE 60', { exact: true })).toBeVisible()
+
+  const pages = page.getByRole('navigation', { name: 'Páginas del detalle por docente' })
+  const name = page.getByRole('columnheader', { name: /Docente/ }).first()
+  await name.getByRole('button').click()
+  await pages.getByRole('button', { name: 'Siguiente' }).click()
+  await expect(page.getByText('Página 2 de 3')).toBeVisible()
+  await page.getByRole('button', { name: 'Ver materias de DOCENTE 30' }).click()
+  await expect(page.getByText('ANATOMIA')).toHaveCount(1)
+  // All of that happened on the first read: the dated one had not started yet.
+  expect(datedReadStarted).toBe(false)
+
+  const row = page.getByRole('row').filter({ hasText: 'DOCENTE 30' }).first()
+  await expect(row).toContainText('1.300,00')
+  await expect(row).toContainText('1.305,00', { timeout: 15_000 })
+  await expect(page.getByText('Actualizando…')).toHaveCount(0)
+  await expect(page.getByText('Página 2 de 3')).toBeVisible()
+  await expect(name).toHaveAttribute('aria-sort', 'ascending')
+  await expect(page.getByRole('button', { name: 'Ver materias de DOCENTE 30' })).toHaveAttribute('aria-expanded', 'true')
+})
+
+// ── H3: a change of the calculation mode must not pass for the new figures ───────────────────────────
+
+const FULL_MODE_TOTAL = 120000
+
+/** The read of the «full» mode answers slowly with other figures, so the previous mode's amounts are what stays on screen. */
+async function delayFullModeRead(page: Page, delay = 3000) {
+  await page.route((url) => url.pathname.endsWith('/detail') && url.searchParams.get('discount_mode') === 'full', async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, delay))
+    await route.fulfill({ json: {
+      month: MONTH, year: YEAR, total_teachers: TEACHERS, total_designations: TEACHERS * 3, total_payment: FULL_MODE_TOTAL,
+      detail: detailRows(), teacher_totals: teacherTotals().map((teacher) => ({ ...teacher, total_payment: 2000, final_payment: 2000 })),
+      warnings: [], has_stored_planilla: false,
+    } })
+  })
+}
+
+test('after a change of the mode the amounts are dimmed and «Actualizando…» is in view next to them until the new read arrives', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await openPlanilla(page)
+  await delayFullModeRead(page)
+  const body = page.locator('[aria-busy]')
+  await expect(body).toHaveAttribute('aria-busy', 'false')
+  await expect.poll(() => body.evaluate((element) => getComputedStyle(element).opacity)).toBe('1')
+
+  await page.getByRole('radio', { name: /Sin descuentos/ }).click()
+  await expect(body).toHaveAttribute('aria-busy', 'true')
+  await expect.poll(() => body.evaluate((element) => Number(getComputedStyle(element).opacity))).toBeLessThan(1)
+
+  // At the foot of the table the card header is far above the screen: the note is still in view.
+  await page.getByRole('navigation', { name: 'Páginas del detalle por docente' }).scrollIntoViewIfNeeded()
+  const note = body.getByText('Actualizando…')
+  await expect(note).toBeVisible()
+  await expect(note).toBeInViewport()
+
+  await expect(body).toHaveAttribute('aria-busy', 'false', { timeout: 10_000 })
+  await expect(note).toHaveCount(0)
+  await expect.poll(() => body.evaluate((element) => getComputedStyle(element).opacity)).toBe('1')
+})
+
+test('the confirmation of Generar never shows the total of the previous mode: it waits for the read of the chosen one', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await openPlanilla(page)
+  await delayFullModeRead(page, 2500)
+
+  await page.getByRole('radio', { name: /Sin descuentos/ }).click()
+  // While the read of the new mode is pending the old figures are still on screen but nothing can be generated from them.
+  await expect(page.locator('[aria-busy]')).toHaveAttribute('aria-busy', 'true')
+  await expect(page.getByRole('button', { name: 'Generar Planilla' })).toBeDisabled()
+  await expect(page.getByText('Actualizando la vista previa…')).toBeVisible()
+
+  await expect(page.getByRole('button', { name: 'Generar Planilla' })).toBeEnabled({ timeout: 10_000 })
+  await page.getByRole('button', { name: 'Generar Planilla' }).click()
+  const dialog = page.getByRole('dialog', { name: /Generar planilla de Teóricas/ })
+  await expect(dialog).toContainText('Sin descuentos')
+  await expect(dialog).toContainText('120.000,00')
+  await expect(dialog).not.toContainText('100.000,00')
+})
+
+test('mode A to B to A quickly: Generar shows the total of A, never the one of B', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await openPlanilla(page)
+  // B is read slowly; A is already cached when the user comes back to it.
+  await page.route((url) => url.pathname.endsWith('/detail') && url.searchParams.get('discount_mode') === 'full', async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 2500))
+    // The page may have dropped the read already when the user went back to A.
+    await route.fulfill({ json: {
+      month: MONTH, year: YEAR, total_teachers: TEACHERS, total_designations: TEACHERS * 3, total_payment: FULL_MODE_TOTAL,
+      detail: detailRows(), teacher_totals: teacherTotals().map((teacher) => ({ ...teacher, total_payment: 2000, final_payment: 2000 })),
+      warnings: [], has_stored_planilla: false,
+    } }).catch(() => undefined)
+  })
+
+  await page.getByRole('radio', { name: /Sin descuentos/ }).click()
+  await page.getByRole('radio', { name: /Con descuentos por asistencia/ }).click()
+  await expect(page.getByRole('button', { name: 'Generar Planilla' })).toBeEnabled()
+  // Let B's slow answer arrive (if the page asked for it at all): it must not replace the figures of A.
+  await page.waitForTimeout(3500)
+  await expect(page.getByRole('button', { name: 'Generar Planilla' })).toBeEnabled()
+  await page.getByRole('button', { name: 'Generar Planilla' }).click()
+  const dialog = page.getByRole('dialog', { name: /Generar planilla de Teóricas/ })
+  await expect(dialog).toContainText('Con descuentos')
+  await expect(dialog).toContainText('100.000,00')
+  await expect(dialog).not.toContainText('120.000,00')
+})
+
+test('when the teachers change under the table the page goes back to the last valid one and gone teachers are not kept open', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await openPlanilla(page)
+  const pages = page.getByRole('navigation', { name: 'Páginas del detalle por docente' })
+
+  // Highest amount first: page 3 holds DOCENTE 10 to 01.
+  await pages.getByRole('button', { name: 'Siguiente' }).click()
+  await pages.getByRole('button', { name: 'Siguiente' }).click()
+  await expect(page.getByText('Página 3 de 3')).toBeVisible()
+  await page.getByRole('button', { name: 'Ver materias de DOCENTE 05' }).click()
+  await expect(page.getByRole('button', { name: 'Ver materias de DOCENTE 05' })).toHaveAttribute('aria-expanded', 'true')
+
+  // A new read without the first 20 teachers: two pages left.
+  await page.route((url) => url.pathname.endsWith('/detail') && url.searchParams.get('end_date') === `${YEAR}-02-25`, (route) => {
+    const kept = (item: { teacher_ci: string }) => Number(item.teacher_ci.slice(2)) > 20
+    return route.fulfill({ json: {
+      month: MONTH, year: YEAR, total_teachers: 40, total_designations: 120, total_payment: 50000,
+      detail: detailRows().filter(kept), teacher_totals: teacherTotals().filter(kept), warnings: [], has_stored_planilla: false,
+    } })
+  })
+  await page.getByLabel('Fecha fin').fill(`${YEAR}-02-25`)
+  await expect(page.getByText('Página 2 de 2')).toBeVisible()
+  await expect(page.getByText('DOCENTE 21', { exact: true })).toBeVisible()
+
+  // The teachers come back: DOCENTE 05 is not open any more.
+  await page.getByLabel('Fecha fin').fill(`${YEAR}-02-26`)
+  await expect(page.getByText('Página 2 de 3')).toBeVisible()
+  await pages.getByRole('button', { name: 'Siguiente' }).click()
+  await expect(page.getByRole('button', { name: 'Ver materias de DOCENTE 05' })).toHaveAttribute('aria-expanded', 'false')
+})
+
 test('the previous detail behaviour holds: search, selection of the whole list and the adjustment of an amount', async ({ page }) => {
   await openPlanilla(page, { planillaStatus: 'approved', published: true })
 

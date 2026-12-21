@@ -9,6 +9,7 @@ import {
 } from '../src/lib/adminRequestResolution.ts'
 
 const page = readFileSync(new URL('../src/pages/AdminRequestsPage.tsx', import.meta.url), 'utf8')
+const planillaHooks = readFileSync(new URL('../src/api/hooks/usePlanilla.ts', import.meta.url), 'utf8')
 const panel = readFileSync(new URL('../src/components/requests/ResolutionSnapshotPanel.tsx', import.meta.url), 'utf8')
 
 const historicalSnapshot = {
@@ -77,4 +78,21 @@ test('admin rendering exposes authoritative and fallback labels without loading 
   assert.match(page, /aria-label="Solicitud histórica sin resolución guardada"/)
   assert.match(panel, /aria-labelledby=\{headingId\}/)
   assert.match(panel, /aria-label="Detalle biométrico histórico"/)
+})
+
+// The planilla screen keeps the previous detail of the same month while a new read loads; a request is judged against
+// ONE teacher and the mode of its own month, so its «Total a facturar» must never be the previous read's figures.
+test('the request dialog reads the planilla detail without keeping the previous read as placeholder', () => {
+  const call = page.slice(page.indexOf('usePlanillaDetail('), page.indexOf('// Load teacher designations'))
+  assert.match(call, /\{ keepPrevious: false \}/)
+  assert.match(planillaHooks, /options\?: \{ keepPrevious\?: boolean \}/)
+  assert.match(planillaHooks, /placeholderData: keepPrevious \? /)
+})
+
+test('only the planilla screen opts in to keeping the previous detail of the same month and year', () => {
+  // Opt-in: a new caller gets fresh figures unless it asks for the placeholder.
+  assert.match(planillaHooks, /options\?\.keepPrevious \?\? false/)
+  const planillaPage = readFileSync(new URL('../src/pages/PlanillaPage.tsx', import.meta.url), 'utf8')
+  assert.match(planillaPage, /usePlanillaDetail\([^\n]*\{ keepPrevious: true \}\)/)
+  assert.match(planillaHooks, /previousQuery\.queryKey\[1\] === month && previousQuery\.queryKey\[2\] === year/)
 })

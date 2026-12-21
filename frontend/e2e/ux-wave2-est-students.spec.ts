@@ -190,9 +190,23 @@ test('M-8 the student file opens with a summary strip: semester, request with a 
   expect((await strip.boundingBox())!.y).toBeLessThan((await page.getByText('Datos personales').boundingBox())!.y)
 
   await strip.getByRole('link', { name: 'Ver solicitud' }).click()
-  await expect(page).toHaveURL(/\/reenrollment\?solicitud=41$/)
+  await expect(page).toHaveURL(/\/reenrollment\?request=41$/)
   await expect(page.getByRole('dialog').getByRole('heading', { name: 'Valeria Mamani Quispe' })).toBeVisible()
 })
+
+// Wave-2 integration: the student file and the top-bar search both link with ?request=<id>; the old ?solicitud=<id> still opens it.
+for (const param of ['request', 'solicitud']) {
+  test(`the inbox opens request 41 from ?${param}= and drops the parameter when the sheet closes`, async ({ page }) => {
+    await mockInbox(page, { rows: 3 })
+    await page.goto(`/reenrollment?${param}=41&tab=requests`)
+    const sheet = page.getByRole('dialog')
+    await expect(sheet.getByRole('heading', { name: 'Valeria Mamani Quispe' })).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(sheet).toBeHidden()
+    await expect(page).not.toHaveURL(/request=|solicitud=/)
+    await expect(page).toHaveURL(/tab=requests/)
+  })
+}
 
 test('M-8 a student without a request says so and links nowhere', async ({ page }) => {
   await authenticateAdmin(page)

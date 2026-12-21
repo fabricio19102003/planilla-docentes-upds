@@ -83,6 +83,8 @@ function RequestDetailDialog({
     undefined,
     undefined,
     reqDiscountMode,
+    undefined,
+    { keepPrevious: false },
   )
 
   // Load teacher designations with schedule info

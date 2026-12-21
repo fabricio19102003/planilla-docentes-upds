@@ -129,20 +129,23 @@ function SkeletonRows() {
   ))
 }
 
-// The actions stay at the right edge while the rest of the row scrolls sideways on a narrow screen.
+// The actions stay at the right edge while the rest of the row scrolls sideways on a narrow screen. Every surface here is
+// opaque (the translucent --muted tint would let the columns that scroll under it show through): the header row and its pinned
+// cell share the card tinted with the same primary wash the table header has, so the pinned «Acciones» matches the row.
+const HEADER_SURFACE = 'bg-[color-mix(in_srgb,var(--card),var(--primary)_5%)] hover:bg-[color-mix(in_srgb,var(--card),var(--primary)_5%)]'
 const PINNED_ACTIONS = 'sticky right-0 z-10 bg-card shadow-[inset_1px_0_0_var(--color-border)]'
 
 export function DesignationTable({ items, loading, footer, ...handlers }: { items: DesignationAdminItem[]; loading: boolean; footer?: React.ReactNode } & DesignationRowHandlers) {
   return (
     <TableCard tableClassName="min-w-[900px]" footer={footer}>
       <TableHeader>
-        <TableRow className="bg-muted/40 hover:bg-muted/40">
+        <TableRow className={HEADER_SURFACE}>
           <TableHead className="px-4">Docente</TableHead>
           <TableHead className="px-4">Materia</TableHead>
           <TableHead className="px-4">Horario</TableHead>
           <TableHead className="px-4">Aula</TableHead>
           <TableHead className="px-4">Estado y contrato</TableHead>
-          <TableHead className={cn(PINNED_ACTIONS, 'bg-muted px-4 text-right')}>Acciones</TableHead>
+          <TableHead className={cn(PINNED_ACTIONS, HEADER_SURFACE, 'px-4 text-right')}>Acciones</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>

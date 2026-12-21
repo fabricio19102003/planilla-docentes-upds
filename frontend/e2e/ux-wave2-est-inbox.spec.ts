@@ -40,6 +40,168 @@ for (const size of [{ width: 1440, height: 900 }, { width: 1280, height: 720 }])
   }
 }
 
+// With the counters of production (four digits) the chips and the toggle still share one line.
+for (const view of ['Tabla', 'Tablero']) {
+  test(`A-1 at 1280x720 the ${view.toLowerCase()} keeps 60 % of the height with production-size counters`, async ({ page }, testInfo) => {
+    test.skip(desktopOnly(testInfo.project.name), 'Desktop layout')
+    await page.setViewportSize({ width: 1280, height: 720 })
+    await mockInbox(page)
+    await page.route('**/api/admin/reenrollment/windows/1/metrics', (route) => route.fulfill({ json: {
+      window_id: 1, term_code: 'I/2026', total: 2342, by_status: { pendiente: 2303, observada: 10, realizada: 29, anulada: 0 },
+      pending_by_payment: { al_dia: 1500, no_al_dia: 803, sin_configurar: 0 }, pending_unassigned: 2303, open_by_assignee: [],
+      completed_per_day: [], median_hours_to_handle: 12.5, by_semester: [],
+    } }))
+    await page.goto('/reenrollment')
+    await page.getByRole('button', { name: view }).click()
+    await expect(page.getByText('Estudiante 01 Mamani').first()).toBeVisible()
+    const list = view === 'Tabla' ? page.getByRole('region', { name: 'Solicitudes de rematrícula' }).locator('xpath=..') : page.getByRole('group', { name: 'Tablero de solicitudes' })
+    const box = (await list.boundingBox())!
+    expect(box.height / 720).toBeGreaterThanOrEqual(0.6)
+    // The chips and the charts toggle are one line: the toggle does not drop under the chips.
+    const toggle = (await page.getByRole('button', { name: /Ver gráficos y carga por responsable/ }).boundingBox())!
+    const chip = (await page.getByText('Pendientes', { exact: true }).first().boundingBox())!
+    expect(toggle.y).toBeLessThan(chip.y + chip.height)
+  })
+}
+
+// The ratio must hold for ANY counter values, not for one mix: a mid-term mix and a worst case with five digits everywhere.
+const metricsFor = (by_status: Record<string, number>, median_hours_to_handle: number, pending_unassigned: number) => ({
+  window_id: 1, term_code: 'I/2026', total: Object.values(by_status).reduce((sum, value) => sum + value, 0), by_status,
+  pending_by_payment: { al_dia: 600, no_al_dia: 500, sin_configurar: 0 }, pending_unassigned, open_by_assignee: [],
+  completed_per_day: [], median_hours_to_handle, by_semester: [],
+})
+const MID_TERM = metricsFor({ pendiente: 1100, observada: 150, realizada: 1050, anulada: 42 }, 130, 1100)
+const WORST_CASE = metricsFor({ pendiente: 12500, observada: 12340, realizada: 11999, anulada: 10450 }, 300, 12500)
+const indicators = (page: Page) => page.locator('dl[aria-label^="Indicadores de"]')
+
+for (const view of ['Tabla', 'Tablero']) {
+  test(`A-1 at 1280x720 the ${view.toLowerCase()} keeps 60 % of the height with mid-term four-digit counters`, async ({ page }, testInfo) => {
+    test.skip(desktopOnly(testInfo.project.name), 'Desktop layout')
+    await page.setViewportSize({ width: 1280, height: 720 })
+    await mockInbox(page)
+    await page.route('**/api/admin/reenrollment/windows/1/metrics', (route) => route.fulfill({ json: {
+      window_id: 1, term_code: 'I/2026', total: 2342, by_status: { pendiente: 1100, observada: 150, realizada: 1050, anulada: 42 },
+      pending_by_payment: { al_dia: 600, no_al_dia: 500, sin_configurar: 0 }, pending_unassigned: 1100, open_by_assignee: [],
+      completed_per_day: [], median_hours_to_handle: 130, by_semester: [],
+    } }))
+    await page.goto('/reenrollment')
+    await page.getByRole('button', { name: view }).click()
+    await expect(page.getByText('Estudiante 01 Mamani').first()).toBeVisible()
+    const list = view === 'Tabla' ? page.getByRole('region', { name: 'Solicitudes de rematrícula' }).locator('xpath=..') : page.getByRole('group', { name: 'Tablero de solicitudes' })
+    expect((await list.boundingBox())!.height / 720).toBeGreaterThanOrEqual(0.6)
+  })
+}
+
+for (const [name, metrics] of [['mid-term', MID_TERM], ['worst-case', WORST_CASE]] as const) {
+  for (const size of [{ width: 1280, height: 720 }, { width: 1440, height: 900 }]) {
+    for (const view of ['Tabla', 'Tablero']) {
+      for (const theme of ['light', 'dark']) {
+        test(`A-1 ${name} counters: the ${view.toLowerCase()} keeps 60 % at ${size.width}x${size.height} in the ${theme} theme and the chips stay on one line`, async ({ page }, testInfo) => {
+          test.skip(desktopOnly(testInfo.project.name), 'Desktop layout')
+          await page.setViewportSize(size)
+          await mockInbox(page)
+          await page.route('**/api/admin/reenrollment/windows/1/metrics', (route) => route.fulfill({ json: metrics }))
+          await page.goto('/reenrollment')
+          await page.evaluate((on) => document.documentElement.classList.toggle('dark', on), theme === 'dark')
+          await page.getByRole('button', { name: view }).click()
+          await expect(page.getByText('Estudiante 01 Mamani').first()).toBeVisible()
+          const list = view === 'Tabla' ? page.getByRole('region', { name: 'Solicitudes de rematrícula' }).locator('xpath=..') : page.getByRole('group', { name: 'Tablero de solicitudes' })
+          expect((await list.boundingBox())!.height / size.height).toBeGreaterThanOrEqual(0.6)
+
+          // One line: every value sits on the same row, the toggle shares it, and no value is cut by the toggle or the edge.
+          const values = await indicators(page).getByRole('definition').evaluateAll((nodes) => nodes.map((node) => {
+            const box = node.getBoundingClientRect()
+            return { top: box.top, bottom: box.bottom, right: box.right, cut: node.scrollWidth > node.clientWidth }
+          }))
+          expect(values).toHaveLength(6)
+          expect(Math.max(...values.map((value) => value.top)) - Math.min(...values.map((value) => value.top))).toBeLessThan(4)
+          expect(values.some((value) => value.cut)).toBe(false)
+          const toggle = (await page.getByRole('button', { name: /Ver gráficos y carga por responsable/ }).boundingBox())!
+          expect(toggle.y).toBeLessThan(values[0].bottom)
+          expect(toggle.y + toggle.height).toBeGreaterThan(values[0].top)
+          expect(Math.max(...values.map((value) => value.right))).toBeLessThanOrEqual(toggle.x)
+        })
+      }
+    }
+  }
+}
+
+test('A-1 from the lg breakpoint (1024 px) the chips still stay on one line with five-digit values: the labels give way, the values do not', async ({ page }, testInfo) => {
+  test.skip(desktopOnly(testInfo.project.name), 'Desktop layout')
+  await page.setViewportSize({ width: 1024, height: 768 })
+  await mockInbox(page)
+  await page.route('**/api/admin/reenrollment/windows/1/metrics', (route) => route.fulfill({ json: WORST_CASE }))
+  await page.goto('/reenrollment')
+  const values = indicators(page).getByRole('definition')
+  await expect(values).toHaveText(['12500', '12340', '11999', '10450', '12500', '12,5 días'])
+  const boxes = await values.evaluateAll((nodes) => nodes.map((node) => ({ top: node.getBoundingClientRect().top, cut: node.scrollWidth > node.clientWidth })))
+  expect(Math.max(...boxes.map((box) => box.top)) - Math.min(...boxes.map((box) => box.top))).toBeLessThan(4)
+  expect(boxes.some((box) => box.cut)).toBe(false)
+  // The full label stays reachable when the visible one is cut.
+  await expect(indicators(page).locator('div').first()).toHaveAttribute('title', 'Pendientes: 12500')
+})
+
+test('A-1 a cut Mediana label still has «label: value» in its tooltip', async ({ page }, testInfo) => {
+  test.skip(desktopOnly(testInfo.project.name), 'Desktop layout')
+  await page.setViewportSize({ width: 1024, height: 768 })
+  await mockInbox(page)
+  await page.route('**/api/admin/reenrollment/windows/1/metrics', (route) => route.fulfill({ json: WORST_CASE }))
+  await page.goto('/reenrollment')
+  await expect(indicators(page).locator(':scope > div').nth(5)).toHaveAttribute('title', /Mediana de atención: 12,5 días/)
+})
+
+// At 1440x900 there is room for the full labels with mid-term counters, so none of them may be cut (a cut label hides what the number counts).
+for (const [name, metrics] of [['mid-term', MID_TERM], ['five-digit', WORST_CASE]] as const) {
+  for (const theme of ['light', 'dark']) {
+    test(`A-1 at 1440x900 with ${name} counters no chip label is truncated in the ${theme} theme`, async ({ page }, testInfo) => {
+      test.skip(desktopOnly(testInfo.project.name), 'Desktop layout')
+      await page.setViewportSize({ width: 1440, height: 900 })
+      await mockInbox(page)
+      await page.route('**/api/admin/reenrollment/windows/1/metrics', (route) => route.fulfill({ json: metrics }))
+      await page.goto('/reenrollment')
+      await page.evaluate((on) => document.documentElement.classList.toggle('dark', on), theme === 'dark')
+      const labels = indicators(page).getByRole('term')
+      await expect(labels).toHaveCount(6)
+      const cut = await labels.evaluateAll((nodes) => nodes.map((node) => ({
+        text: Array.from(node.childNodes).map((child) => (child instanceof HTMLElement && getComputedStyle(child).position === 'absolute' ? '' : child.textContent)).join(''),
+        scroll: node.scrollWidth, client: node.clientWidth,
+      })).filter((label) => label.scroll > label.client))
+      expect(cut).toEqual([])
+      // The values stay exact next to their labels.
+      await expect(indicators(page).getByRole('definition')).toHaveCount(6)
+    })
+  }
+}
+
+// The other end: once the bar is wide enough the full labels come back, and then they fit.
+test('A-1 at 1600x900 with five-digit counters the full labels are shown and none is truncated', async ({ page }, testInfo) => {
+  test.skip(desktopOnly(testInfo.project.name), 'Desktop layout')
+  await page.setViewportSize({ width: 1600, height: 900 })
+  await mockInbox(page)
+  await page.route('**/api/admin/reenrollment/windows/1/metrics', (route) => route.fulfill({ json: WORST_CASE }))
+  await page.goto('/reenrollment')
+  await expect(indicators(page).getByText('Pendientes sin asignar', { exact: true })).toBeVisible()
+  await expect(indicators(page).getByText('Mediana de atención', { exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: /Ver gráficos y carga por responsable/ })).toContainText('y carga por responsable')
+  expect(await indicators(page).getByRole('term').evaluateAll((nodes) => nodes.filter((node) => node.scrollWidth > node.clientWidth).length)).toBe(0)
+})
+
+test('A-1 at 390 px every counter is shown without sideways scroll, even with five-digit values', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await mockInbox(page)
+  await page.route('**/api/admin/reenrollment/windows/1/metrics', (route) => route.fulfill({ json: WORST_CASE }))
+  await page.goto('/reenrollment')
+  const values = indicators(page).getByRole('definition')
+  await expect(values).toHaveText(['12500', '12340', '11999', '10450', '12500', '12,5 días'])
+  for (const value of await values.all()) {
+    await expect(value).toBeVisible()
+    const box = (await value.boundingBox())!
+    expect(box.x).toBeGreaterThanOrEqual(0)
+    expect(box.x + box.width).toBeLessThanOrEqual(390)
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+})
+
 test('A-1 previous behaviour: the six indicators, the five filters and the charts toggle are still there', async ({ page }, testInfo) => {
   test.skip(desktopOnly(testInfo.project.name), 'Desktop layout')
   await page.setViewportSize({ width: 1280, height: 720 })

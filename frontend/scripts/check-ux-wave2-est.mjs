@@ -153,7 +153,7 @@ test('M-8 the last average is that of the newest regular period with grades; the
   assert.equal(split.older.length, 3)
   assert.deepEqual(splitHistory([]), { latest: [], older: [] })
   assert.deepEqual(splitHistory([history[0]]).older, [])
-  assert.equal(requestLinkPath({ request_id: 41 }), '/reenrollment?solicitud=41')
+  assert.equal(requestLinkPath({ request_id: 41 }), '/reenrollment?request=41')
 })
 
 test('M-11 the amounts fit one line, and an unconfigured card says what is missing', () => {
