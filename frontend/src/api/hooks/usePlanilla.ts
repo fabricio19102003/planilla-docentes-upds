@@ -126,7 +126,9 @@ export function usePlanillaDetail(
   endDate?: string,
   discountMode?: string,
   excludedDays?: ExcludedDay[],
+  options?: { keepPrevious?: boolean },
 ) {
+  const keepPrevious = options?.keepPrevious ?? true
   const excludedDaysJson = excludedDays ? JSON.stringify(excludedDays) : undefined
   const [debouncedParams, setDebouncedParams] = useState({
     startDate,
@@ -160,10 +162,11 @@ export function usePlanillaDetail(
     ),
     enabled,
     // A new read of the same period (the dates filled in, a changed cutoff or mode) keeps showing the previous detail while
-    // it loads, so the table keeps its sort, page and open rows. Another period starts from the skeleton.
-    placeholderData: (previous, previousQuery) => (
+    // it loads, so the table keeps its sort, page and open rows. Another period starts from the skeleton. A caller that
+    // reads one teacher's figures for a decision (the request dialog) opts out: it never shows the previous read as current.
+    placeholderData: keepPrevious ? (previous, previousQuery) => (
       previousQuery && previousQuery.queryKey[1] === month && previousQuery.queryKey[2] === year ? previous : undefined
-    ),
+    ) : undefined,
   }), { isDebouncing })
 }
 
