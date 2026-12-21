@@ -16,6 +16,8 @@ import { cn } from '@/lib/utils'
 export interface TeacherOption {
   ci: string
   full_name: string
+  /** A short warning shown under the name, for a teacher that is listed but cannot be picked for the task at hand. */
+  note?: string | null
 }
 
 /** Searchable teacher picker; the server filters the list, so client-side filtering is off. */
@@ -102,9 +104,12 @@ export function TeacherCombobox({
         <ComboboxList>
           {(teacher: TeacherOption) => (
             <ComboboxItem key={teacher.ci} value={teacher}>
-              <span className="flex items-center gap-2">
-                <span className="truncate">{teacher.full_name}</span>
-                <span className="ml-auto text-xs text-muted-foreground">{teacher.ci}</span>
+              <span className="flex min-w-0 flex-col">
+                <span className="flex items-center gap-2">
+                  <span className="truncate">{teacher.full_name}</span>
+                  <span className="ml-auto text-xs text-muted-foreground">{teacher.ci}</span>
+                </span>
+                {teacher.note && <span className="text-xs text-warning-foreground">{teacher.note}</span>}
               </span>
             </ComboboxItem>
           )}

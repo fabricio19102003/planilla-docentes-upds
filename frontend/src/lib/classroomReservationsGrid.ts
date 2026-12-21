@@ -1,4 +1,5 @@
 import { formatMinutes, timelinePosition, toMinutes } from './classroomReservations.ts'
+import { groupRooms, parseRoomCode, roomGroupKey, roomLocation, type RoomGroupKey } from './classroomReservationDay.ts'
 
 /** Bookable day window, same as the backend (`day_start` / `day_end`). */
 export const GRID_DAY_START = '06:30'
@@ -71,4 +72,62 @@ export function shiftDate(date: string, days: number): string {
 export function weekdayName(date: string): string {
   const [year, month, day] = date.split('-').map(Number)
   return new Intl.DateTimeFormat('es-BO', { weekday: 'long', timeZone: 'UTC' }).format(new Date(Date.UTC(year, month - 1, day)))
+}
+
+const naturalOrder = new Intl.Collator('es', { numeric: true, sensitivity: 'base' })
+
+interface NamedRoom {
+  code: string
+  name: string
+  classroom_type: 'classroom' | 'laboratory'
+}
+
+export interface RoomHeading {
+  /** Building and floor ("Antiguo · Piso 1"), or the kind of space when the code carries no location: the top header row. */
+  group: string
+  /** What tells the rooms of one group apart ("Aula 5"): the second header row. */
+  label: string
+}
+
+const kindTitle = (room: NamedRoom) => groupRooms([room], { query: '', kind: 'all' })[0].title
+
+export function roomHeading(room: NamedRoom): RoomHeading {
+  const { room: number } = parseRoomCode(room.code)
+  const location = roomLocation(room)
+  if (room.classroom_type === 'classroom' && location && number) return { group: location, label: `Aula ${number}` }
+  return { group: kindTitle(room), label: room.name.trim() }
+}
+
+export interface RoomHeaderGroup<T> {
+  title: string
+  building: RoomGroupKey
+  rooms: T[]
+}
+
+/** Rooms grouped by building and floor in natural order (room 2 before room 10), the way the room picker orders buildings. */
+export function groupRoomsByBuilding<T extends NamedRoom>(rooms: T[]): RoomHeaderGroup<T>[] {
+  const groups: RoomHeaderGroup<T>[] = []
+  for (const building of groupRooms(rooms, { query: '', kind: 'all' })) {
+    const sorted = building.rooms
+      .map((room) => ({ room, heading: roomHeading(room) }))
+      .sort((a, b) => naturalOrder.compare(a.heading.group, b.heading.group) || naturalOrder.compare(a.heading.label, b.heading.label))
+    for (const { room, heading } of sorted) {
+      const last = groups[groups.length - 1]
+      if (last && last.title === heading.group && last.building === building.key) last.rooms.push(room)
+      else groups.push({ title: heading.group, building: building.key, rooms: [room] })
+    }
+  }
+  return groups
+}
+
+/** «Todos los edificios» plus each building (or kind of space) once. */
+export function buildingOptions<T extends NamedRoom>(rooms: T[]): { value: string; label: string }[] {
+  return [
+    { value: 'all', label: 'Todos los edificios' },
+    ...groupRooms(rooms, { query: '', kind: 'all' }).map((group) => ({ value: group.key, label: group.title })),
+  ]
+}
+
+export function filterRoomsByBuilding<T extends NamedRoom>(rooms: T[], building: string): T[] {
+  return building === 'all' ? rooms : rooms.filter((room) => roomGroupKey(room) === building)
 }

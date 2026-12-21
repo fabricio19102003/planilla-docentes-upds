@@ -2108,3 +2108,27 @@
     }
   }
 }
+
+/* Printing one schedule from Gestión académica → Horarios: only #schedule-print-area stays visible. */
+@media print {
+  html.printing-schedule body * {
+    visibility: hidden !important;
+  }
+
+  html.printing-schedule #schedule-print-area,
+  html.printing-schedule #schedule-print-area * {
+    visibility: visible !important;
+  }
+
+  html.printing-schedule #schedule-print-area {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+  }
+
+  html.printing-schedule * {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}

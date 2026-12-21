@@ -6,7 +6,7 @@ from collections.abc import Callable
 from typing import Any, TypeVar
 
 from fastapi import HTTPException, status
-from sqlalchemy import and_, or_
+from sqlalchemy import and_, case, or_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, aliased, joinedload
 
@@ -1058,7 +1058,12 @@ def compatible_schedule_teachers(
     search: str | None,
     page: int,
     per_page: int,
+    *,
+    include_unavailable: bool = False,
+    explain: bool = False,
 ) -> dict[str, Any]:
+    """Teachers that can take the block; ``explain`` adds why the others cannot, ``include_unavailable`` lists
+    the active ones that only lack availability for it (the assignment itself still requires availability)."""
     draft = db.get(AcademicScheduleDraft, draft_id)
     block = db.get(AcademicScheduleBlock, block_id)
     if draft is None or block is None or block.draft_id != draft.id:
@@ -1088,13 +1093,44 @@ def compatible_schedule_teachers(
         AcademicScheduleAssignment.block_id == block.id,
         *_date_overlap_filters(AcademicScheduleAssignment, effective_from, effective_to),
     ).exists()
-    query = db.query(Teacher).filter(availability, ~conflict, ~same_block_teacher)
+    period_availability = db.query(TeacherAvailability.teacher_ci).filter(
+        TeacherAvailability.teacher_ci == Teacher.ci,
+        TeacherAvailability.academic_period == draft.academic_period,
+        TeacherAvailability.active.is_(True),
+    ).exists()
+    if include_unavailable:
+        query = db.query(Teacher).filter(Teacher.is_active.is_(True), ~conflict, ~same_block_teacher)
+    else:
+        query = db.query(Teacher).filter(availability, ~conflict, ~same_block_teacher)
     if search and search.strip():
         pattern = f"%{search.strip()}%"
         query = query.filter(or_(Teacher.full_name.ilike(pattern), Teacher.ci.ilike(pattern)))
     total = query.count()
-    items = query.order_by(Teacher.full_name, Teacher.ci).offset((page - 1) * per_page).limit(per_page).all()
-    return {"items": items, "total": total, "page": page, "per_page": per_page}
+    ordered = query
+    if include_unavailable:
+        ordered = query.order_by(case((availability, 0), else_=1))
+    teachers = ordered.order_by(Teacher.full_name, Teacher.ci).offset((page - 1) * per_page).limit(per_page).all()
+    if include_unavailable:
+        covering = {ci for (ci,) in db.query(Teacher.ci).filter(
+            Teacher.ci.in_([teacher.ci for teacher in teachers]), availability)}
+        loaded = {ci for (ci,) in db.query(Teacher.ci).filter(
+            Teacher.ci.in_([teacher.ci for teacher in teachers]), period_availability)}
+        items: list[Any] = [
+            {"ci": teacher.ci, "full_name": teacher.full_name,
+             "availability": "covers" if teacher.ci in covering else "outside" if teacher.ci in loaded else "none"}
+            for teacher in teachers
+        ]
+    else:
+        items = teachers
+    result: dict[str, Any] = {"items": items, "total": total, "page": page, "per_page": per_page}
+    if explain:
+        active = db.query(Teacher).filter(Teacher.is_active.is_(True), ~same_block_teacher)
+        result["diagnostics"] = {
+            "without_availability": active.filter(~period_availability).count(),
+            "outside_availability": active.filter(period_availability, ~availability).count(),
+            "with_conflicts": active.filter(availability, conflict).count(),
+        }
+    return result
 
 
 def schedule_workload_summary(

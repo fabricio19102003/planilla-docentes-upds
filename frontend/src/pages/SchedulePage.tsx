@@ -10,10 +10,12 @@ import { EmptyState } from '@/components/shared/EmptyState'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { StatCard } from '@/components/shared/StatCard'
 import { cn } from '@/lib/utils'
+import { academicHoursLabel, roomLabel, semesterLabel } from '@/lib/portalSchedule'
 import {
   AlertCircle,
   BookOpen,
   CalendarX,
+  MapPin,
   Users,
   Clock,
   FileDown,
@@ -100,8 +102,8 @@ interface FlatSlot {
   group_code: string
   semester: string
   source_key: string
-  source_kind: 'legacy' | 'published'
   activity_kind: 'theory' | 'practice'
+  room: string | null
 }
 
 function buildFlatSlots(
@@ -139,12 +141,22 @@ function buildFlatSlots(
         group_code: d.group_code,
         semester: d.semester,
         source_key: d.source_key,
-        source_kind: d.source_kind,
         activity_kind: d.activity_kind,
+        room: roomLabel(d.classroom_code, d.classroom_name),
       })
     }
   }
   return slots
+}
+
+/** «Aula: Antiguo / Piso 1 / Aula 1», under the class so a phone shows it without scrolling sideways. */
+function RoomLine({ room }: { room: string }) {
+  return (
+    <p className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground">
+      <MapPin size={12} className="shrink-0" aria-hidden="true" />
+      <span>Aula: {room}</span>
+    </p>
+  )
 }
 
 // ─── Stats bar ────────────────────────────────────────────────────────────────
@@ -213,14 +225,13 @@ function ViewPorDia({ allSlots }: { allSlots: FlatSlot[] }) {
                         <Badge variant="outline" className="font-mono">
                           {slot.group_code}
                         </Badge>
-                        <span className="text-xs text-muted-foreground">{slot.semester}</span>
-                        <span className="text-xs text-muted-foreground">
-                          {slot.activity_kind === 'practice' ? 'Práctica' : 'Teoría'} · {slot.source_kind === 'published' ? 'Publicado' : 'Legado'}
-                        </span>
+                        <span className="text-xs text-muted-foreground">{semesterLabel(slot.semester)}</span>
+                        <span className="text-xs text-muted-foreground">{slot.activity_kind === 'practice' ? 'Práctica' : 'Teoría'}</span>
                       </div>
+                      {slot.room && <RoomLine room={slot.room} />}
                     </div>
                   </div>
-                  <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{slot.horas_academicas}h</span>
+                  <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{academicHoursLabel(slot.horas_academicas)}</span>
                 </div>
               ))}
             </div>
@@ -263,14 +274,13 @@ function ViewPorMateria({ designations, turnFilter }: { designations: PortalDesi
                   <Badge variant="outline" className={cn('font-mono', style.chip)}>
                     {d.group_code}
                   </Badge>
-                  <span className="text-xs text-muted-foreground">{d.semester}</span>
-                  <span className="text-xs text-muted-foreground">
-                    {d.activity_kind === 'practice' ? 'Práctica' : 'Teoría'} · {d.source_kind === 'published' ? 'Publicado' : 'Legado'}
-                  </span>
+                  <span className="text-xs text-muted-foreground">{semesterLabel(d.semester)}</span>
+                  <span className="text-xs text-muted-foreground">{d.activity_kind === 'practice' ? 'Práctica' : 'Teoría'}</span>
                   {d.weekly_hours != null && (
-                    <span className="ml-auto text-xs tabular-nums text-muted-foreground">{d.weekly_hours}h/sem</span>
+                    <span className="ml-auto text-xs tabular-nums text-muted-foreground">{d.weekly_hours} h académicas por semana</span>
                   )}
                 </div>
+                {roomLabel(d.classroom_code, d.classroom_name) && <RoomLine room={roomLabel(d.classroom_code, d.classroom_name) as string} />}
               </div>
             </div>
             {sorted.length > 0 ? (
@@ -289,7 +299,7 @@ function ViewPorMateria({ designations, turnFilter }: { designations: PortalDesi
                     <span className="font-mono text-xs tabular-nums text-foreground">
                       {slot.hora_inicio} – {slot.hora_fin}
                     </span>
-                    <span className="ml-auto text-xs tabular-nums text-muted-foreground">{slot.horas_academicas}h</span>
+                    <span className="ml-auto text-xs tabular-nums text-muted-foreground">{academicHoursLabel(slot.horas_academicas)}</span>
                   </div>
                 ))}
               </div>
@@ -367,13 +377,11 @@ function ViewGrillaSemanal({ allSlots }: { allSlots: FlatSlot[] }) {
                             >
                               <p className="text-xs font-semibold leading-tight text-foreground">{slot.subject}</p>
                               <p className="mt-1 text-[11px] text-foreground/80">Grupo {slot.group_code}</p>
-                              <p className="text-[11px] text-muted-foreground">{slot.semester}</p>
-                              <p className="text-[10px] text-muted-foreground">
-                                {slot.activity_kind === 'practice' ? 'Práctica' : 'Teoría'} · {slot.source_kind === 'published' ? 'Publicado' : 'Legado'}
-                              </p>
-                              <p className="mt-1 font-mono text-[10px] tabular-nums text-muted-foreground">
-                                {slot.hora_inicio}-{slot.hora_fin} · {slot.horas_academicas}h
-                              </p>
+                              <p className="text-[11px] text-muted-foreground">{semesterLabel(slot.semester)}</p>
+                              <p className="text-[10px] text-muted-foreground">{slot.activity_kind === 'practice' ? 'Práctica' : 'Teoría'}</p>
+                              {slot.room && <p className="text-[10px] text-foreground/80">{slot.room}</p>}
+                              <p className="mt-1 font-mono text-[10px] tabular-nums text-muted-foreground">{slot.hora_inicio}-{slot.hora_fin}</p>
+                              <p className="text-[10px] tabular-nums text-muted-foreground">{academicHoursLabel(slot.horas_academicas)}</p>
                             </div>
                           )
                         })}

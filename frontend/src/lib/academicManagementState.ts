@@ -197,3 +197,136 @@ export function groupGroupsBySemester<G extends { academic_period: string; semes
     }),
   }))
 }
+
+// ── Catalog tables ───────────────────────────────────────────────────────────
+
+const PERIOD = /^(I{1,2})\/(\d{4})$/
+
+/** Newest period first (II/2026 before I/2026 before II/2025); anything that is not a period goes last. */
+export function comparePeriods(a: string, b: string): number {
+  const rank = (period: string) => {
+    const match = PERIOD.exec(period.trim())
+    return match ? Number(match[2]) * 10 + match[1].length : -1
+  }
+  return rank(b) - rank(a) || a.localeCompare(b)
+}
+
+/** Offerings in one section per period, newest period first, each by semester and subject code. */
+export function groupOfferingsByPeriod<O extends { academic_period: string; semester: number; subject: { code: string } }>(
+  offerings: O[],
+): Array<{ key: string; title: string; items: O[] }> {
+  const periods = [...new Set(offerings.map((item) => item.academic_period))].sort(comparePeriods)
+  return periods.map((period) => ({
+    key: period,
+    title: `Período ${period}`,
+    items: offerings.filter((item) => item.academic_period === period)
+      .sort((a, b) => a.semester - b.semester || a.subject.code.localeCompare(b.subject.code)),
+  }))
+}
+
+const CLASSROOM_TYPES: Record<string, string> = { classroom: 'Aula', laboratory: 'Laboratorio', virtual: 'Virtual', other: 'Otro' }
+
+export function classroomTypeLabel(type: string): string {
+  return CLASSROOM_TYPES[type] ?? type
+}
+
+export type CategoryFilter = 'all' | 'troncal' | 'complementaria' | 'unclassified'
+
+export const categoryFilterOptions: Array<{ value: CategoryFilter; label: string }> = [
+  { value: 'all', label: 'Todas' },
+  { value: 'troncal', label: 'Troncal' },
+  { value: 'complementaria', label: 'Complementaria' },
+  { value: 'unclassified', label: 'Sin clasificar' },
+]
+
+export function filterSubjectsByCategory<S extends { category: string | null }>(subjects: S[], filter: CategoryFilter): S[] {
+  if (filter === 'all') return subjects
+  return subjects.filter((subject) => (filter === 'unclassified' ? subject.category === null : subject.category === filter))
+}
+
+export function unclassifiedCount(subjects: Array<{ category: string | null }>): number {
+  return subjects.filter((subject) => subject.category === null).length
+}
+
+// ── Availability for several days ────────────────────────────────────────────
+
+const WEEK_ORDER = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday']
+
+/** A new block may cover several days; editing one block moves it to a single day. */
+export function toggleWeekday(days: string[], day: string, multiple: boolean): string[] {
+  if (!multiple) return [day]
+  return days.includes(day) ? days.filter((item) => item !== day) : [...days, day]
+}
+
+/** One availability payload per chosen day, in week order. */
+export function availabilityPayloads(
+  teacherCi: string,
+  academicPeriod: string,
+  days: string[],
+  times: { start_time: string; end_time: string },
+) {
+  return [...days].sort((a, b) => WEEK_ORDER.indexOf(a) - WEEK_ORDER.indexOf(b))
+    .map((weekday) => availabilityPayload(teacherCi, academicPeriod, { weekday, ...times }))
+}
+
+// ── Groups created from «Apertura de grupos» ─────────────────────────────────
+
+const GROUP_CODE = /^([A-Za-z]+)-0*(\d+)$/
+
+/** «M-03»: the next number after the highest one of the shift (its letter, or the first letter of its name). */
+export function nextGroupCode(codes: string[], shift: string): string {
+  const prefix = (shift.trim().match(/[A-Za-zÁÉÍÓÚÑ]/)?.[0] ?? 'G').toUpperCase()
+  const numbers = codes.map((code) => GROUP_CODE.exec(code.trim())).filter((match) => match && match[1].toUpperCase() === prefix)
+    .map((match) => Number(match![2]))
+  return `${prefix}-${String((numbers.length ? Math.max(...numbers) : 0) + 1).padStart(2, '0')}`
+}
+
+export interface GroupLaunch {
+  /** Values of the «Agregar grupos» dialog. */
+  form: Record<string, string>
+  /** Groups still to create, this one included. */
+  remaining: number
+}
+
+interface LaunchGroup { academic_period: string; semester: number; shift: string; code: string }
+
+function launchForm(
+  fixed: { programId: string; period: string; semester: string; shift: string; size: string },
+  groups: LaunchGroup[],
+): Record<string, string> {
+  const codes = groups
+    .filter((group) => group.academic_period === fixed.period && String(group.semester) === fixed.semester && group.shift === fixed.shift)
+    .map((group) => group.code)
+  return {
+    program_id: fixed.programId, academic_period: fixed.period, semester: fixed.semester, shift: fixed.shift,
+    code: nextGroupCode(codes, fixed.shift), expected_size: fixed.size,
+  }
+}
+
+/** What the groups tab opens with when the link comes from «Apertura de grupos»; null for an ordinary visit. */
+export function groupLaunch(
+  params: { get: (name: string) => string | null },
+  groups: LaunchGroup[],
+  programs: Array<{ id: number; active: boolean }>,
+): GroupLaunch | null {
+  const period = params.get('period')
+  const semester = params.get('semester')
+  const shift = params.get('shift')
+  const count = Number(params.get('count'))
+  if (params.get('new') !== '1' || !period || !semester || !shift || !Number.isInteger(count) || count < 1) return null
+  const active = programs.filter((program) => program.active)
+  return {
+    form: launchForm({ programId: active.length === 1 ? String(active[0].id) : '', period, semester, shift, size: params.get('size') ?? '' }, groups),
+    remaining: count,
+  }
+}
+
+/** The dialog for the next missing group once one was saved (`groups` already includes it); null when none is left. */
+export function advanceGroupLaunch(launch: GroupLaunch, groups: LaunchGroup[]): GroupLaunch | null {
+  if (launch.remaining <= 1) return null
+  const { program_id, academic_period, semester, shift, expected_size } = launch.form
+  return {
+    form: launchForm({ programId: program_id, period: academic_period, semester, shift, size: expected_size }, groups),
+    remaining: launch.remaining - 1,
+  }
+}

@@ -31,6 +31,8 @@ STEP = "La hora de inicio debe ser múltiplo de 5 minutos."
 CLASS_CONFLICT = "El aula está ocupada por una clase de {start} a {end}."
 RESERVATION_CONFLICT = "El aula ya está reservada de {start} a {end}."
 NOT_FOUND = "Reserva no encontrada."
+TEACHER_NOT_FOUND = "Docente no encontrado."
+TEACHER_INACTIVE = "El docente está dado de baja y no puede recibir reservas."
 ALREADY_CANCELLED = "La reserva ya fue cancelada."
 STARTED = "No se puede cancelar una reserva que ya comenzó."
 RANGE_ORDER = "La fecha final no puede ser anterior a la inicial."
@@ -210,10 +212,12 @@ def upcoming_for_teacher(db: Session, teacher_ci: str) -> list[ClassroomReservat
     ).order_by(ClassroomReservation.reservation_date, ClassroomReservation.start_time).all()
 
 
-def cancel(db: Session, *, teacher_ci: str, reservation_id: int) -> ClassroomReservation:
-    row = db.query(ClassroomReservation).filter(
-        ClassroomReservation.id == reservation_id, ClassroomReservation.teacher_ci == teacher_ci
-    ).with_for_update().one_or_none()
+def cancel(db: Session, *, reservation_id: int, teacher_ci: str | None = None) -> ClassroomReservation:
+    """Cancel a confirmed reservation that has not started; ``teacher_ci`` limits it to that teacher's own."""
+    query = db.query(ClassroomReservation).filter(ClassroomReservation.id == reservation_id)
+    if teacher_ci is not None:
+        query = query.filter(ClassroomReservation.teacher_ci == teacher_ci)
+    row = query.with_for_update().one_or_none()
     if row is None:
         raise HTTPException(404, detail=NOT_FOUND)
     if row.status == "cancelled":
@@ -225,6 +229,16 @@ def cancel(db: Session, *, teacher_ci: str, reservation_id: int) -> ClassroomRes
     row.cancelled_at = now.replace(tzinfo=None)
     db.flush()
     return row
+
+
+def teacher_for_reservation(db: Session, teacher_ci: str) -> Teacher:
+    """The teacher an administrator reserves for: existing and not dado de baja."""
+    teacher = db.query(Teacher).filter(Teacher.ci == teacher_ci).one_or_none()
+    if teacher is None:
+        raise HTTPException(404, detail=TEACHER_NOT_FOUND)
+    if not teacher.is_active:
+        raise HTTPException(422, detail=TEACHER_INACTIVE)
+    return teacher
 
 
 def in_range(db: Session, date_from: date, date_to: date) -> list[ClassroomReservation]:

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from datetime import date, datetime, time
-from typing import Literal
+from typing import Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -410,7 +410,17 @@ class ScheduleBatchResponse(BaseModel):
 class CompatibleScheduleTeacherResponse(BaseModel):
     ci: str
     full_name: str
+    # Only with include_unavailable: "covers", "outside" (availability elsewhere) or "none" (nothing loaded).
+    availability: Optional[str] = None
     model_config = ConfigDict(from_attributes=True)
+
+
+class CompatibleTeacherDiagnostics(BaseModel):
+    """Why active teachers are not compatible with a block (only with explain=true)."""
+
+    without_availability: int
+    outside_availability: int
+    with_conflicts: int
 
 
 class PaginatedCompatibleTeachersResponse(BaseModel):
@@ -418,6 +428,7 @@ class PaginatedCompatibleTeachersResponse(BaseModel):
     total: int
     page: int
     per_page: int
+    diagnostics: Optional[CompatibleTeacherDiagnostics] = None
 
 
 class ScheduleWorkloadItem(BaseModel):

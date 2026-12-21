@@ -19,6 +19,7 @@ from app.models.teacher_ci_alias import TeacherCiAlias
 from app.models.user import User
 from app.schemas.push import PublicKeyResponse, PushEndpointPayload, PushSubscriptionPayload
 from app.services import app_settings_service, push_notifications
+from app.services.academic_schedule_view_service import workload_classrooms
 from app.services.activity_logger import log_activity
 from app.services.designation_window import contract_end_dates, is_zero_hours_row, period_note
 from app.services.exclusion_matching import exclusion_matches_designation
@@ -331,6 +332,8 @@ class DesignationScheduleResponse(BaseModel):
     activity_kind: Literal["theory", "practice"] = "theory"
     effective_from: Optional[date] = None
     effective_to: Optional[date] = None
+    classroom_code: Optional[str] = None
+    classroom_name: Optional[str] = None
     schedule: list[ScheduleSlotResponse]
 
 
@@ -998,8 +1001,10 @@ def get_my_schedule(
         teacher_ci=teacher.ci,
     )
 
+    rooms = workload_classrooms(db, workloads)
     result: list[DesignationScheduleResponse] = []
     for workload in workloads:
+        classroom_code, classroom_name = rooms.get(workload.source_key, (None, None))
         slots = workload.schedule_json
         sorted_slots = sorted(
             slots,
@@ -1022,6 +1027,8 @@ def get_my_schedule(
                 activity_kind=workload.activity_kind,
                 effective_from=workload.effective_from,
                 effective_to=workload.effective_to,
+                classroom_code=classroom_code,
+                classroom_name=classroom_name,
                 schedule=[
                     ScheduleSlotResponse(
                         dia=s.get("dia", ""),

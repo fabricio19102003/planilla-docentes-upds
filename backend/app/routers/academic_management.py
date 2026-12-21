@@ -868,6 +868,8 @@ def delete_schedule_assignment(
 @router.get(
     "/schedule-drafts/{draft_id}/blocks/{block_id}/compatible-teachers",
     response_model=PaginatedCompatibleTeachersResponse,
+    # The additive fields stay out of the payload unless the client asks for them.
+    response_model_exclude_none=True,
 )
 def list_compatible_schedule_teachers(
     draft_id: int,
@@ -877,12 +879,15 @@ def list_compatible_schedule_teachers(
     search: str | None = Query(default=None, max_length=120),
     page: int = Query(default=1, ge=1),
     per_page: int = Query(default=20, ge=1, le=100),
+    include_unavailable: bool = Query(default=False),
+    explain: bool = Query(default=False),
     db: Session = Depends(get_db),
 ):
     if effective_to is not None and effective_to < effective_from:
         raise HTTPException(422, detail="La fecha final debe ser igual o posterior a la fecha inicial.")
     return service.compatible_schedule_teachers(
-        db, draft_id, block_id, effective_from, effective_to, search, page, per_page
+        db, draft_id, block_id, effective_from, effective_to, search, page, per_page,
+        include_unavailable=include_unavailable, explain=explain,
     )
 
 

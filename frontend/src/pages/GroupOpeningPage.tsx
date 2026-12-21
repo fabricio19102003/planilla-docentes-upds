@@ -1,5 +1,6 @@
-import { Layers } from 'lucide-react'
+import { Layers, Plus } from 'lucide-react'
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 
 import { useGroupOpening, useSaveGroupSize } from '@/api/hooks/useGroupOpening'
 import { useReenrollmentWindows } from '@/api/hooks/useReenrollment'
@@ -15,7 +16,7 @@ import { Label } from '@/components/ui/label'
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { formatDateInBolivia, getTodayInBolivia } from '@/lib/boliviaDates'
-import { activeWindowId, capacityLabel, differenceBadge, groupSizeProblem, shiftLabel } from '@/lib/groupOpeningState'
+import { activeWindowId, capacityLabel, createGroupsLink, differenceBadge, groupSizeProblem, missingGroups, shiftLabel } from '@/lib/groupOpeningState'
 import { windowState } from '@/lib/reenrollmentState'
 import { apiErrorMessage } from '@/lib/userCredentials'
 
@@ -48,6 +49,7 @@ export function GroupOpeningPage() {
   const today = getTodayInBolivia()
   const data = opening.data
   const state = data?.window ? windowState(data.window, today) : null
+  const termCode = data?.window?.term_code ?? ''
 
   return (
     <div className="space-y-5">
@@ -116,7 +118,16 @@ export function GroupOpeningPage() {
                   <TableCell className="px-4 py-3 text-right tabular-nums">{row.suggested_groups}</TableCell>
                   <TableCell className="px-4 py-3 text-right tabular-nums">{row.existing_groups}</TableCell>
                   <TableCell className="px-4 py-3 text-right tabular-nums">{capacityLabel(row)}</TableCell>
-                  <TableCell className="px-4 py-3"><Badge variant={badge.variant}>{badge.label}</Badge></TableCell>
+                  <TableCell className="px-4 py-3">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Badge variant={badge.variant}>{badge.label}</Badge>
+                      {missingGroups(row) > 0 && (
+                        <Button size="xs" variant="outline" render={<Link to={createGroupsLink(row, termCode, data.group_size)} />}>
+                          <Plus aria-hidden="true" />Crear {missingGroups(row)} {missingGroups(row) === 1 ? 'grupo' : 'grupos'}
+                        </Button>
+                      )}
+                    </div>
+                  </TableCell>
                 </TableRow>
               )
             })}

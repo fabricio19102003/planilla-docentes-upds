@@ -47,3 +47,24 @@ export function defaultPracticeDay(dates: string[], today: string): string {
   const upToToday = days.filter((day) => day <= today)
   return upToToday.length ? upToToday[upToToday.length - 1] : days[0]
 }
+
+export interface PracticeRange {
+  start: string | undefined
+  end: string | undefined
+  /** Both ends are given: the range replaces the month. */
+  active: boolean
+  /** Only one end is given: the server refuses half a range, so it is not sent. */
+  incomplete: boolean
+}
+
+export function practiceRange(startDate: string, endDate: string): PracticeRange {
+  if (startDate && endDate) return { start: startDate, end: endDate, active: true, incomplete: false }
+  return { start: undefined, end: undefined, active: false, incomplete: Boolean(startDate || endDate) }
+}
+
+/** Which of «Mes/Año» and «Desde/Hasta» counts; null when only the month is in play. */
+export function rangeHint(range: PracticeRange): string | null {
+  if (range.active) return 'Se usa el rango Desde–Hasta; Mes y Año no se aplican.'
+  if (range.incomplete) return 'Complete Desde y Hasta: el rango reemplaza a Mes y Año y solo se aplica con las dos fechas.'
+  return null
+}

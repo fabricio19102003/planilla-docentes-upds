@@ -1,10 +1,17 @@
 import type { ClassroomReservation } from '@/api/hooks/useClassroomReservations'
 import { EmptyState } from '@/components/shared/EmptyState'
 import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
 import { sortDayReservations } from '@/lib/classroomReservationsGrid'
 
-/** Text alternative to the grid: the day's reservations in start order. */
-export function DayReservationsList({ reservations }: { reservations: ClassroomReservation[] }) {
+/** Text alternative to the grid: the day's reservations in start order, each cancellable when `onCancel` is given. */
+export function DayReservationsList({
+  reservations,
+  onCancel,
+}: {
+  reservations: ClassroomReservation[]
+  onCancel?: (reservation: ClassroomReservation) => void
+}) {
   if (reservations.length === 0) {
     return <EmptyState title="Sin reservas este día" description="Ningún docente reservó un aula o laboratorio para esta fecha." />
   }
@@ -23,6 +30,11 @@ export function DayReservationsList({ reservations }: { reservations: ClassroomR
             {reservation.classroom.classroom_type === 'laboratory' && <Badge variant="info">Laboratorio</Badge>}
           </span>
           <span className="text-muted-foreground">{reservation.academic_periods} {reservation.academic_periods === 1 ? 'período' : 'períodos'}</span>
+          {onCancel && (
+            <Button type="button" size="sm" variant="outline" aria-label={`Cancelar reserva de ${reservation.teacher_name}`} onClick={() => onCancel(reservation)}>
+              Cancelar
+            </Button>
+          )}
         </li>
       ))}
     </ol>
