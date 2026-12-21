@@ -88,7 +88,7 @@ export interface AttendanceMonthResponse {
   provisional: boolean
   processed: boolean
   theory: AttendanceSectionResponse
-  practice: AttendanceSectionResponse & { paid_without_attendance_discount: boolean }
+  practice: AttendanceSectionResponse & { paid_without_attendance_discount: boolean; unregistered_discounted?: boolean }
   months: Array<{ month: number; year: number; month_name: string; provisional: boolean; is_current: boolean }>
 }
 

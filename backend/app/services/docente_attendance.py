@@ -109,6 +109,8 @@ class PracticeAttendanceSection(BaseModel):
     provisional: bool
     # The published practice payroll ignored attendance (discount_mode=full).
     paid_without_attendance_discount: bool
+    # The published practice payroll discounted attendance, so a class nobody marked was discounted in that payment.
+    unregistered_discounted: bool = False
     summary: PracticeAttendanceSummaryView
     records: list[PracticeAttendanceRecordView]
 
@@ -378,6 +380,7 @@ def _practice_section(
         paid_without_attendance_discount=(
             publication is not None and publication.discount_mode == _DISCOUNT_FULL
         ),
+        unregistered_discounted=absences_are_real,
         summary=summary,
         records=records,
     )
