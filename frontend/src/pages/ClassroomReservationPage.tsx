@@ -10,13 +10,14 @@ import { DayAgenda } from '@/components/classroom-reservations/DayAgenda'
 import { DurationStepper } from '@/components/classroom-reservations/DurationStepper'
 import { MyReservations } from '@/components/classroom-reservations/MyReservations'
 import { ReservationSummary } from '@/components/classroom-reservations/ReservationSummary'
+import { reservationToasts } from '@/components/classroom-reservations/reservation-toasts'
 import { RoomPicker } from '@/components/classroom-reservations/RoomPicker'
 import { StartTimeGrid } from '@/components/classroom-reservations/StartTimeGrid'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { Calendar } from '@/components/ui/calendar'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
-import { toastManager } from '@/components/ui/toast'
+import { ToastProvider } from '@/components/ui/toast'
 import { getTodayInBolivia } from '@/lib/boliviaDates'
 import {
   formatDuration,
@@ -33,6 +34,14 @@ import { apiErrorMessage } from '@/lib/userCredentials'
 const DEFAULT_PERIODS = 2
 
 export function ClassroomReservationPage() {
+  return (
+    <ToastProvider position="top-center" toastManager={reservationToasts}>
+      <ReservationBoard />
+    </ToastProvider>
+  )
+}
+
+function ReservationBoard() {
   const today = getTodayInBolivia()
   const [date, setDate] = useState(() => nextBookableDate(today))
   const [classroomId, setClassroomId] = useState<number | null>(null)
@@ -88,7 +97,7 @@ export function ClassroomReservationPage() {
       { classroom_id: entry.classroom.id, date, start_time: start, periods },
       {
         onSuccess: (reservation) => {
-          toastManager.add({
+          reservationToasts.add({
             type: 'success',
             title: 'Reserva confirmada',
             description: `${reservation.classroom.name} · ${formatLongDate(reservation.date)} · ${reservation.start_time} – ${reservation.end_time}`,

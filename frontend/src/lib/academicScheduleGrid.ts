@@ -113,29 +113,26 @@ export function layoutDay(blocks: ScheduleViewBlock[], range: GridRange = FULL_R
   return result
 }
 
-const PALETTE = [
-  { background: '#dbeafe', border: '#2563eb', text: '#1e3a8a' },
-  { background: '#dcfce7', border: '#16a34a', text: '#14532d' },
-  { background: '#fef3c7', border: '#d97706', text: '#78350f' },
-  { background: '#fce7f3', border: '#db2777', text: '#831843' },
-  { background: '#e0e7ff', border: '#4f46e5', text: '#312e81' },
-  { background: '#ccfbf1', border: '#0d9488', text: '#134e4a' },
-  { background: '#ffedd5', border: '#ea580c', text: '#7c2d12' },
-  { background: '#ede9fe', border: '#7c3aed', text: '#4c1d95' },
-  { background: '#fee2e2', border: '#dc2626', text: '#7f1d1d' },
-  { background: '#ecfccb', border: '#65a30d', text: '#365314' },
-  { background: '#cffafe', border: '#0891b2', text: '#164e63' },
-  { background: '#f5f5f4', border: '#57534e', text: '#292524' },
-]
+/** How many colours `index.css` defines as `--subject-N-bg`, `--subject-N-border` and `--subject-N-text` (light and dark). */
+export const SUBJECT_COLOR_COUNT = 12
 
-/** Stable colour per subject name (FNV-1a hash over the palette). */
-export function subjectColor(subject: string) {
+export interface SubjectColor {
+  /** Name of the token set, `subject-3` for `--subject-3-bg` / `-border` / `-text`. */
+  token: string
+  background: string
+  border: string
+  text: string
+}
+
+/** Stable colour per subject name (FNV-1a hash over the token sets); the values follow the theme. */
+export function subjectColor(subject: string): SubjectColor {
   let hash = 0x811c9dc5
   for (const char of subject) {
     hash ^= char.codePointAt(0) ?? 0
     hash = Math.imul(hash, 0x01000193) >>> 0
   }
-  return PALETTE[hash % PALETTE.length]
+  const token = `subject-${hash % SUBJECT_COLOR_COUNT}`
+  return { token, background: `var(--${token}-bg)`, border: `var(--${token}-border)`, text: `var(--${token}-text)` }
 }
 
 function filterParams(filters: ScheduleFilters) {

@@ -177,7 +177,7 @@ export function AttendancePage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Procesamiento de asistencia"
+        title="Asistencia teórica"
         meta={<MonthPeriodLabel month={month} year={year} />}
         description="Procesá el reporte biométrico y revisá los registros de asistencia del mes."
       />

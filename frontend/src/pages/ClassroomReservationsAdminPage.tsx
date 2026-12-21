@@ -12,6 +12,7 @@ import { ReserveOnBehalf } from '@/components/classroom-reservations/ReserveOnBe
 import { ConfirmAlertDialog } from '@/components/shared/ConfirmAlertDialog'
 import { EmptyState } from '@/components/shared/EmptyState'
 import { PageHeader } from '@/components/shared/PageHeader'
+import { ScrollShadow } from '@/components/shared/ScrollShadow'
 import { Alert, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -132,7 +133,7 @@ export function ClassroomReservationsAdminPage() {
                 <li className="flex items-center gap-1.5"><span className="size-2.5 rounded-sm bg-primary/40" />Aula</li>
                 <li className="flex items-center gap-1.5"><span className="size-2.5 rounded-sm bg-info/60" />Laboratorio</li>
               </ul>
-              <ReservationsDayGrid rooms={rooms} reservations={reservations} label={`Reservas del ${heading}`} focus={focus} />
+              <ScrollShadow><ReservationsDayGrid rooms={rooms} reservations={reservations} label={`Reservas del ${heading}`} focus={focus} /></ScrollShadow>
               <section aria-labelledby="day-reservations-heading" className="space-y-3">
                 <h3 id="day-reservations-heading" className="text-sm font-semibold">Lista del día</h3>
                 <DayReservationsList reservations={reservations} onCancel={setCancelling} />

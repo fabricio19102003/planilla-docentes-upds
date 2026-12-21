@@ -61,7 +61,7 @@ test('clamps blocks outside the visible range', () => {
 test('subject colours are stable and distinct per subject name', () => {
   assert.deepEqual(subjectColor('Anatomía'), subjectColor('Anatomía'))
   assert.notDeepEqual(subjectColor('Anatomía Humana I'), subjectColor('Fisiología I'))
-  assert.match(subjectColor('X').background, /^#[0-9a-f]{6}$/i)
+  assert.match(subjectColor('X').background, /^var\(--subject-\d+-bg\)$/)
 })
 
 test('builds view and export requests with only the active filters', () => {
