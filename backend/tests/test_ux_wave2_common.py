@@ -185,6 +185,14 @@ def test_search_treats_wildcards_of_the_term_as_text_for_teachers_too(client, db
     assert [t["ci"] for t in client.get(SEARCH, params={"q": "Rosa"}).json()["teachers"]] == ["7001001"]
 
 
+def test_search_finds_a_teacher_by_a_fragment_with_a_backslash(client, db_session, world):
+    _teacher(db_session, ci="7005005", name="Back\\slash Rojas")
+    db_session.commit()
+
+    assert [t["ci"] for t in client.get(SEARCH, params={"q": "k\\s"}).json()["teachers"]] == ["7005005"]
+    assert client.get(SEARCH, params={"q": "\\\\"}).json()["teachers"] == []
+
+
 def test_search_rejects_a_term_shorter_than_two_characters(client, world):
     assert client.get(SEARCH, params={"q": "A"}).status_code == 422
 
