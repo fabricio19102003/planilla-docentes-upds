@@ -309,6 +309,9 @@ test('A-2 «Limpiar» and a change of filter drop the selection', async ({ page 
   await expect(page.getByRole('region', { name: 'Selección de solicitudes' })).toHaveCount(0)
 
   await page.getByRole('checkbox', { name: 'Seleccionar a Estudiante 01 Mamani' }).check()
+  // Below 1280 px the filters sit behind «Filtros» (wave 3 M-14).
+  const folded = page.getByRole('button', { name: /^Filtros/ })
+  if (await folded.isVisible()) await folded.click()
   await page.getByRole('combobox', { name: 'Semestre', exact: true }).click()
   await page.getByRole('option', { name: 'Semestre 3' }).click()
   await expect(page.getByRole('region', { name: 'Selección de solicitudes' })).toHaveCount(0)
