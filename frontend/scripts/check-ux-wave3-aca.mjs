@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 import { SUBJECT_COLOR_COUNT, subjectColor } from '../src/lib/academicScheduleGrid.ts'
+import { scrollEdges } from '../src/lib/scrollEdges.ts'
 import { firstHiddenSemester, scrollOffsetFor } from '../src/lib/curriculumBoardScroll.ts'
 
 const columns = [1, 2, 3, 4, 5].map((semester) => ({ semester, left: (semester - 1) * 300, right: semester * 300 - 16 }))
@@ -70,4 +71,17 @@ test('B2 index.css defines every subject token for the light and the dark theme'
     assert.doesNotMatch(body, /#[0-9a-fA-F]{3,8}\b/, `${selector} uses palette variables, not literals`)
   }
   assert.doesNotMatch(read('src/lib/academicScheduleGrid.ts'), /#[0-9a-fA-F]{6}\b/)
+})
+
+test('B4 a scroller is shaded only on the sides that still hide content', () => {
+  assert.deepEqual(scrollEdges({ scrollLeft: 0, clientWidth: 390, scrollWidth: 900 }), { start: false, end: true })
+  assert.deepEqual(scrollEdges({ scrollLeft: 200, clientWidth: 390, scrollWidth: 900 }), { start: true, end: true })
+  assert.deepEqual(scrollEdges({ scrollLeft: 510, clientWidth: 390, scrollWidth: 900 }), { start: true, end: false })
+  assert.deepEqual(scrollEdges({ scrollLeft: 0, clientWidth: 900, scrollWidth: 900 }), { start: false, end: false })
+})
+
+test('B4 a pixel of rounding is not hidden content', () => {
+  assert.deepEqual(scrollEdges({ scrollLeft: 0, clientWidth: 900, scrollWidth: 901 }), { start: false, end: false })
+  assert.deepEqual(scrollEdges({ scrollLeft: 509.4, clientWidth: 390, scrollWidth: 900 }), { start: true, end: false })
+  assert.deepEqual(scrollEdges({ scrollLeft: 1, clientWidth: 390, scrollWidth: 900 }), { start: false, end: true })
 })

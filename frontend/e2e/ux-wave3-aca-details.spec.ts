@@ -70,3 +70,76 @@ test.describe('B4 the «Reserva confirmada» notice never covers a «Cancelar» 
     await expect(page.getByText('Reserva cancelada', { exact: true })).toBeVisible()
   })
 })
+
+const stamp = { active: true, created_at: '', updated_at: '' }
+const windowRow = { id: 1, term_code: 'I/2027', starts_on: '2027-01-04', ends_on: '2027-02-05', is_open: true }
+const openingRow = (semester: number, shift: string) => ({
+  semester, shift, requests: 40, retakers: 2, suggested_groups: 1, existing_groups: 1, existing_capacity: 45,
+  groups_without_capacity: 0, difference: 0, status: 'correcto', label: 'Correcto',
+})
+
+async function mockGroupOpening(page: Page) {
+  await authenticateAdmin(page)
+  await page.route((url) => url.pathname === '/api/admin/group-opening', (route) => json(route, {
+    window: windowRow, group_size: 45, rows: [1, 2, 3, 4, 5].map((semester) => openingRow(semester, 'M')),
+    totals: { requests: 200, retakers: 10, suggested_groups: 5, existing_groups: 5, existing_capacity: 225, groups_without_capacity: 0, missing_groups: 0, leftover_groups: 0 },
+  }))
+  await page.route((url) => url.pathname === '/api/admin/reenrollment/windows', (route) => json(route, [windowRow]))
+  await page.route((url) => url.pathname.startsWith('/api/admin/academic-management'), (route) => json(route, []))
+}
+
+const roomNamed = (id: number, name: string) => ({ id, code: `A${id}`, name, capacity: 54, classroom_type: 'classroom' })
+
+async function mockReservationsAdmin(page: Page) {
+  await page.clock.setFixedTime(MONDAY)
+  await authenticateAdmin(page)
+  await page.route((url) => url.pathname.startsWith('/api/admin/classroom-reservations'), (route) => json(route, {
+    classrooms: Array.from({ length: 8 }, (_, index) => roomNamed(100 + index, `Antiguo / Piso 1 / Aula ${index + 1}`)), reservations: [],
+  }))
+}
+
+/** The one scroll-edge shadow of that side on the page (each screen under test has a single scrolling table). */
+const edge = (page: Page, side: 'start' | 'end') => page.locator(`[data-scroll-edge="${side}"]`)
+
+test.describe('B4 tables that scroll sideways say so with an edge shadow', () => {
+  test('Apertura de grupos on a phone: a shadow on the right, one on the left once scrolled, none at the far end', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'mobile-chromium', 'Only a narrow screen scrolls this table')
+    await mockGroupOpening(page)
+    await page.goto('/group-opening')
+    const table = page.locator('[data-slot="table-container"]').first()
+    await expect(table.getByRole('row', { name: /Semestre 1/ })).toBeVisible()
+
+    await expect(edge(page, 'end')).toBeVisible()
+    await expect(edge(page, 'start')).toBeHidden()
+    await page.screenshot({ path: testInfo.outputPath('group-opening-390.png') })
+    await table.evaluate((node) => { node.scrollLeft = 120 })
+    await expect(edge(page, 'start')).toBeVisible()
+    await expect(edge(page, 'end')).toBeVisible()
+    await table.evaluate((node) => { node.scrollLeft = node.scrollWidth })
+    await expect(edge(page, 'end')).toBeHidden()
+    await expect(edge(page, 'start')).toBeVisible()
+  })
+
+  test('Apertura de grupos on a wide screen: the table fits and nothing is shaded', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'desktop-chromium', 'Wide screen')
+    await mockGroupOpening(page)
+    await page.setViewportSize({ width: 1600, height: 900 })
+    await page.goto('/group-opening')
+    await expect(page.getByRole('row', { name: /Semestre 1/ })).toBeVisible()
+    await expect(page.locator('[data-scroll-edge]:visible')).toHaveCount(0)
+  })
+
+  test('Reservas de aulas on a phone: the day grid is shaded on the right until it reaches the end', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'mobile-chromium', 'Only a narrow screen scrolls this grid')
+    await mockReservationsAdmin(page)
+    await page.goto('/classroom-reservations')
+    const grid = page.getByRole('region', { name: /Reservas del/ })
+    await expect(grid).toBeVisible()
+
+    await expect(edge(page, 'end')).toBeVisible()
+    await expect(edge(page, 'start')).toBeHidden()
+    await grid.evaluate((node) => { node.scrollLeft = node.scrollWidth })
+    await expect(edge(page, 'end')).toBeHidden()
+    await expect(edge(page, 'start')).toBeVisible()
+  })
+})
