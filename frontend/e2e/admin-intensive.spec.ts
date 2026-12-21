@@ -395,7 +395,8 @@ test('the Solicitudes tab filters by period, course, status and payment and pagi
   await expect(page.getByRole('option')).toHaveText(['Todos los cursos', 'BIO 0100 · VER/2027', 'QUI 0200 · INV/2026'])
   await page.getByRole('option', { name: 'QUI 0200 · INV/2026' }).click()
   await expect.poll(() => calls.some((call) => call.path.endsWith('/enrollments') && call.search.get('course_id') === '8')).toBe(true)
-  await page.getByLabel('Período').fill('ver/2027')
+  await page.getByRole('combobox', { name: 'Período' }).click()
+  await page.getByRole('option', { name: 'Verano 2027' }).click()
   await expect.poll(() => calls.some((call) => call.search.get('term_code') === 'VER/2027' && !call.search.has('course_id'))).toBe(true)
 })
 
@@ -465,26 +466,25 @@ test('on a phone the Solicitudes list does not trap the scroll', async ({ page }
 
 // ── qa-feedback-dec14 S7 · the course options follow the period ─────────────────────────────────
 
-test('the Curso filter lists only the courses of the typed period and keeps a course that still matches', async ({ page }) => {
+test('the Curso filter lists only the courses of the chosen period and drops a course of another period', async ({ page }) => {
   const calls = await mockAdmin(page)
   await page.goto('/intensive-courses')
   await page.getByRole('tab', { name: 'Solicitudes' }).click()
   const course = page.getByRole('combobox', { name: 'Curso' })
+  const period = page.getByRole('combobox', { name: 'Período' })
 
-  await page.getByLabel('Período').fill('INV')
+  await period.click()
+  await page.getByRole('option', { name: 'Invierno 2026' }).click()
   await course.click()
   await expect(page.getByRole('option')).toHaveText(['Todos los cursos', 'QUI 0200 · INV/2026'])
   await shot(page, 'filter-course-period')
   await page.getByRole('option', { name: 'QUI 0200 · INV/2026' }).click()
-  await expect.poll(() => calls.some((call) => call.search.get('course_id') === '8' && call.search.get('term_code') === 'INV')).toBe(true)
-
-  // still the same period: the course stays chosen
-  await page.getByLabel('Período').fill('INV/2026')
-  await expect(course).toContainText('QUI 0200')
   await expect.poll(() => calls.some((call) => call.search.get('course_id') === '8' && call.search.get('term_code') === 'INV/2026')).toBe(true)
+  await expect(course).toContainText('QUI 0200')
 
   // another period: the course goes away and the list holds the courses of that period
-  await page.getByLabel('Período').fill('VER/2027')
+  await period.click()
+  await page.getByRole('option', { name: 'Verano 2027' }).click()
   await expect(course).toContainText('Todos los cursos')
   await expect.poll(() => calls.some((call) => call.search.get('term_code') === 'VER/2027' && !call.search.has('course_id'))).toBe(true)
   await course.click()

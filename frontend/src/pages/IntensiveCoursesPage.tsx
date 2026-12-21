@@ -5,6 +5,7 @@ import { useIntensiveCourses, useIntensiveSettings } from '@/api/hooks/useIntens
 import { CourseDialog, type CourseDialogTarget } from '@/components/intensive/CourseDialog'
 import { CourseSheet } from '@/components/intensive/CourseSheet'
 import { SettingsCard } from '@/components/intensive/SettingsCard'
+import { TermFilterSelect } from '@/components/intensive/TermFilterSelect'
 import { TicketsPanel } from '@/components/intensive/TicketsPanel'
 import { VIEWPORT_PAGE, VIEWPORT_TAB } from '@/components/reenrollment/TicketsViewport'
 import { EmptyState } from '@/components/shared/EmptyState'
@@ -13,11 +14,11 @@ import { TableCard } from '@/components/shared/TableCard'
 import { Alert, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { useIntensiveTerm } from '@/hooks/useIntensiveTerm'
 import { formatShortDateInBolivia, getTodayInBolivia } from '@/lib/boliviaDates'
 import { minEnrollmentLabel, minEnrollmentNotice, staffCourseStatus, type StaffCourseFilters, type StaffCourseStatus } from '@/lib/intensiveCourses'
 import { priceLabel, seatsLabel } from '@/lib/intensiveCoursesState'
@@ -34,8 +35,12 @@ const STATUS_ITEMS = [
 
 export function IntensiveCoursesPage() {
   const settings = useIntensiveSettings()
-  const [filters, setFilters] = useState<StaffCourseFilters>({ term_code: '', status: '' })
+  const [term, setTerm] = useIntensiveTerm()
+  const [status, setStatus] = useState<StaffCourseStatus | ''>('')
+  const filters: StaffCourseFilters = { term_code: term, status }
   const courses = useIntensiveCourses(filters)
+  // The period filter offers the periods that have courses, whatever the other filters leave on screen.
+  const allCourses = useIntensiveCourses({ term_code: '', status: '' })
   const [dialog, setDialog] = useState<CourseDialogTarget | null>(null)
   const [tab, setTab] = useState<'courses' | 'tickets'>('courses')
   const [openCourse, setOpenCourse] = useState<number | null>(null)
@@ -69,15 +74,11 @@ export function IntensiveCoursesPage() {
         <SettingsCard />
 
         <div className="grid gap-3 rounded-lg border p-4 sm:grid-cols-2" role="search">
-          <div>
-            <Label htmlFor="course-filter-term">Período</Label>
-            <Input id="course-filter-term" value={filters.term_code} placeholder="VER/2027"
-              onChange={(event) => setFilters((current) => ({ ...current, term_code: event.target.value.toUpperCase() }))} />
-          </div>
+          <TermFilterSelect id="course-filter-term" value={term} courses={allCourses.data} onChange={setTerm} />
           <div>
             <Label htmlFor="course-filter-status">Estado</Label>
             <Select value={filters.status || ALL} items={STATUS_ITEMS}
-              onValueChange={(value) => setFilters((current) => ({ ...current, status: value === ALL ? '' : (value ?? '') as StaffCourseStatus }))}>
+              onValueChange={(value) => setStatus(value === ALL ? '' : (value ?? '') as StaffCourseStatus)}>
               <SelectTrigger id="course-filter-status"><SelectValue /></SelectTrigger>
               <SelectPopup>
                 {STATUS_ITEMS.map((item) => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}
