@@ -165,6 +165,36 @@ test('at 1280 px the pinned «Acciones» header is opaque, so «Estado y contrat
   expect(alpha).toBe(255)
 })
 
+// What the eye sees behind a cell: its own background and those of its ancestors, painted from the page down.
+const surfaceOf = (element: Element) => {
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = 1
+  const context = canvas.getContext('2d', { willReadFrequently: true })!
+  const chain: Element[] = []
+  for (let node: Element | null = element; node; node = node.parentElement) chain.unshift(node)
+  for (const node of chain) {
+    context.fillStyle = getComputedStyle(node).backgroundColor
+    context.fillRect(0, 0, 1, 1)
+  }
+  return Array.from(context.getImageData(0, 0, 1, 1).data.slice(0, 3))
+}
+
+for (const theme of ['light', 'dark']) {
+  test(`the pinned «Acciones» header looks like the rest of the header row in the ${theme} theme`, async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name.startsWith('mobile'), 'Desktop table')
+    await page.setViewportSize({ width: 1280, height: 720 })
+    await mockApi(page)
+    await page.goto('/designations')
+    await page.evaluate((on) => document.documentElement.classList.toggle('dark', on), theme === 'dark')
+    const pinned = page.getByRole('columnheader', { name: 'Acciones' })
+    const neighbour = page.getByRole('columnheader', { name: 'Estado y contrato' })
+    await expect(pinned).toBeVisible()
+    const [pinnedSurface, neighbourSurface] = [await pinned.evaluate(surfaceOf), await neighbour.evaluate(surfaceOf)]
+    pinnedSurface.forEach((channel, index) => expect(Math.abs(channel - neighbourSurface[index])).toBeLessThanOrEqual(1))
+    expect(await pinned.evaluate(alphaOf)).toBe(255)
+  })
+}
+
 for (const theme of ['light', 'dark']) {
   test(`the pinned «Acciones» header and cells are opaque in the ${theme} theme`, async ({ page }, testInfo) => {
     test.skip(testInfo.project.name.startsWith('mobile'), 'Desktop table')
