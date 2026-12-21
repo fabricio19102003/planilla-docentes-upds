@@ -172,6 +172,19 @@ def test_search_treats_wildcards_of_the_term_as_text(client, world):
     assert body["students"] == [] and body["requests"] == []
 
 
+def test_search_treats_wildcards_of_the_term_as_text_for_teachers_too(client, db_session, world):
+    _teacher(db_session, ci="7002002", name="Ana_Prueba Rojas")
+    _teacher(db_session, ci="7003003", name="Anaxprueba Rojas")
+    _teacher(db_session, ci="7004004", name="Carlos 100% Soto")
+    db_session.commit()
+
+    for term in ("__", "%%", "\\\\"):
+        assert client.get(SEARCH, params={"q": term}).json()["teachers"] == []
+    assert [t["ci"] for t in client.get(SEARCH, params={"q": "a_p"}).json()["teachers"]] == ["7002002"]
+    assert [t["ci"] for t in client.get(SEARCH, params={"q": "100%"}).json()["teachers"]] == ["7004004"]
+    assert [t["ci"] for t in client.get(SEARCH, params={"q": "Rosa"}).json()["teachers"]] == ["7001001"]
+
+
 def test_search_rejects_a_term_shorter_than_two_characters(client, world):
     assert client.get(SEARCH, params={"q": "A"}).status_code == 422
 

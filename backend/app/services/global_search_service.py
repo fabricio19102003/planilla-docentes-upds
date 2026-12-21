@@ -32,10 +32,9 @@ def _student_matches(pattern: str):
             | func.lower(Student.document_number).like(pattern.lower(), escape=_LIKE_ESCAPE))
 
 
-def _teachers(db: Session, term: str) -> list[dict]:
-    pattern = f"%{term}%"
+def _teachers(db: Session, pattern: str) -> list[dict]:
     teachers = db.query(Teacher).filter(
-        (Teacher.full_name.ilike(pattern)) | (Teacher.ci.ilike(pattern))
+        Teacher.full_name.ilike(pattern, escape=_LIKE_ESCAPE) | Teacher.ci.ilike(pattern, escape=_LIKE_ESCAPE)
     ).limit(RESULT_LIMIT).all()
     return [{"ci": t.ci, "full_name": t.full_name, "email": t.email} for t in teachers]
 
@@ -101,7 +100,7 @@ def global_search(db: Session, term: str) -> dict:
     subjects, groups = _subjects_and_groups(db, term, academic_period)
     pattern = _contains(term)
     return {
-        "teachers": _teachers(db, term),
+        "teachers": _teachers(db, pattern),
         "subjects": subjects,
         "groups": groups,
         "students": _students(db, pattern),
