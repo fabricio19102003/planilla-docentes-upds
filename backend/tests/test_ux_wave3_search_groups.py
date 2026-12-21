@@ -1,4 +1,5 @@
-"""UX wave 3, S5 (FIN H22): the global search finds a group however its code is typed, and shows it once, as stored."""
+"""UX wave 3, S5 (FIN H22): the global search finds a group however its code is typed and shows it once, in the notation the
+rest of the system shows (schedules, designations): «M-1», without the zero padding of «M-01»."""
 from __future__ import annotations
 
 import pytest
@@ -25,19 +26,37 @@ def _found(client, term):
 def test_every_way_of_typing_a_group_code_finds_it(client, groups, term):
     found = _found(client, term)
 
-    assert ("M-01", 1) in {(item["group_code"], item["semester"]) for item in found}
+    assert ("M-1", 1) in {(item["group_code"], item["semester"]) for item in found}
     assert "T-02" not in {item["group_code"] for item in found}
 
 
-def test_a_group_is_shown_once_in_the_notation_it_is_stored_in(client, db_session, groups):
+def test_a_group_is_shown_once_in_the_notation_the_system_uses(client, db_session, groups):
     _designation(db_session, _teacher(db_session, ci="7002002", name="Otro Docente"), subject="Fisiología I", semester="PRIMERO", group="M-1")
     db_session.commit()
 
     first_semester = [item for item in _found(client, "m1") if item["semester"] == 1]
 
-    # «M-01» and «M-1» are the same group of the first semester: one row, spelt as one of the stored codes (never a third form).
-    assert len(first_semester) == 1
-    assert first_semester[0]["group_code"] in {"M-01", "M-1"}
+    # «M-01» and «M-1» are the same group of the first semester: one row, in the notation of schedules and designations.
+    assert [item["group_code"] for item in first_semester] == ["M-1"]
+
+
+def test_one_notation_across_semesters(client, db_session, groups):
+    from app.utils.helpers import normalize_group_code
+
+    _designation(db_session, _teacher(db_session, ci="7002003", name="Otra Docente"), subject="Fisiología II", semester="SEXTO", group="M-1")
+    db_session.commit()
+
+    found = [item for item in _found(client, "M-1") if normalize_group_code(item["group_code"]) == "M-1"]
+
+    assert {item["semester"] for item in found} == {1, 6}
+    assert {item["group_code"] for item in found} == {"M-1"}
+
+
+def test_a_group_that_is_not_a_shift_code_keeps_its_stored_text(client, db_session, groups):
+    _designation(db_session, _teacher(db_session, ci="7002004", name="Tercer Docente"), subject="Ética", semester="PRIMERO", group="G.E.")
+    db_session.commit()
+
+    assert "G.E." in {item["group_code"] for item in _found(client, "g.e")}
 
 
 def test_the_normalised_match_is_exact_so_a_spaced_m1_does_not_pull_m10(client, groups):
@@ -58,5 +77,5 @@ def test_previous_behaviour_a_plain_text_term_still_matches_by_substring(client,
     body = client.get(SEARCH, params={"q": "anato"}).json()
 
     assert [item["subject"] for item in body["subjects"]] == ["Anatomía Humana I"]
-    assert [item["group_code"] for item in body["groups"]] == ["M-01"]
+    assert [item["group_code"] for item in body["groups"]] == ["M-1"]
     assert _found(client, "Gestión") == []

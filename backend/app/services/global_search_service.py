@@ -64,15 +64,16 @@ def _subjects_and_groups(db: Session, term: str, academic_period: str) -> tuple[
             seen_subjects.add(workload.subject)
             subjects.append({"subject": workload.subject, "semester": workload.semester})
 
-    # A group code repeats across semesters; the semester is what opens the right schedule.
-    # «M-01» and «M-1» are one group: it is listed once, with the code as stored.
+    # A group code repeats across semesters; the semester is what opens the right schedule. Every group is shown in the
+    # notation of schedules and designations (the normalised «M-1»), so «M-01» and «M-1» are one row in any semester; the
+    # stored code is not touched, and the schedule view normalises the code it receives.
     seen_groups: set[tuple[str, int | None]] = set()
     groups = []
     for workload in matching:
         key = (normalize_group_code(workload.group_code), semester_number(workload.semester))
         if key not in seen_groups:
             seen_groups.add(key)
-            groups.append({"group_code": workload.group_code, "semester": key[1]})
+            groups.append({"group_code": key[0], "semester": key[1]})
     return subjects[:RESULT_LIMIT], groups[:RESULT_LIMIT]
 
 
