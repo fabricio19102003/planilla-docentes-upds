@@ -34,6 +34,7 @@ export const ACTIVITY_CATEGORY_LABELS: Record<string, string> = {
   reports: 'Reportes',
   requests: 'Solicitudes',
   settings: 'Configuración',
+  student_portal: 'Portal estudiantil',
   teachers: 'Docentes',
   upload: 'Cargas de archivos',
   users: 'Usuarios',

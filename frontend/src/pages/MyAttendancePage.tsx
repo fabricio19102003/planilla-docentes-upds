@@ -16,6 +16,8 @@ import {
   NO_ATTENDANCE_MESSAGE,
   PAID_IN_FULL_NOTICE,
   PROVISIONAL_NOTICE,
+  UNREGISTERED_DISCOUNTED_EXPLANATION,
+  UNREGISTERED_EXPLANATION,
   attendanceMonthLabel,
   attendanceSections,
   attendanceStatusLabel,
@@ -43,8 +45,8 @@ function Summary({ items }: { items: SummaryItem[] }) {
   )
 }
 
-function StatusCell({ status, lateMinutes }: { status: string; lateMinutes: number }) {
-  const { label, tone } = attendanceStatusLabel(status, lateMinutes)
+function StatusCell({ status, lateMinutes, discounted = false }: { status: string; lateMinutes: number; discounted?: boolean }) {
+  const { label, tone } = attendanceStatusLabel(status, lateMinutes, discounted)
   return <StatusBadge tone={tone}>{label}</StatusBadge>
 }
 
@@ -127,7 +129,7 @@ function TheoryRecords({ rows }: { rows: TheoryRow[] }) {
   )
 }
 
-function PracticeRecords({ rows }: { rows: PracticeRow[] }) {
+function PracticeRecords({ rows, discounted }: { rows: PracticeRow[]; discounted: boolean }) {
   return (
     <>
       <ul data-testid="attendance-practice-cards" className="space-y-3 sm:hidden">
@@ -143,7 +145,7 @@ function PracticeRecords({ rows }: { rows: PracticeRow[] }) {
               {formatWeekdayDate(row.date)} · {row.scheduled}
             </p>
             <div className="mt-3 flex items-center justify-between gap-3">
-              <StatusCell status={row.status} lateMinutes={0} />
+              <StatusCell status={row.status} lateMinutes={0} discounted={discounted} />
               <span className="text-sm font-semibold tabular-nums text-foreground">{row.hours} h</span>
             </div>
           </Card>
@@ -178,7 +180,7 @@ function PracticeRecords({ rows }: { rows: PracticeRow[] }) {
                     </Badge>
                   </td>
                   <td className="px-4 py-3">
-                    <StatusCell status={row.status} lateMinutes={0} />
+                    <StatusCell status={row.status} lateMinutes={0} discounted={discounted} />
                   </td>
                   <td className="whitespace-nowrap px-4 py-3 font-semibold tabular-nums text-foreground">{row.hours} h</td>
                 </tr>
@@ -239,13 +241,13 @@ function AttendanceBody({ view }: { view: AttendanceView }) {
               </AlertDescription>
             </Alert>
           )}
-          <Summary items={practiceSummaryItems(view.practice.summary, view.practice.provisional)} />
+          <Summary items={practiceSummaryItems(view.practice.summary, view.practice.provisional, view.practice.unregisteredDiscounted)} />
           {view.practice.summary.unregistered > 0 && (
             <p className="text-sm text-muted-foreground">
-              «Sin registrar» significa que administración todavía no marcó esa clase; no cuenta como falta.
+              {view.practice.unregisteredDiscounted ? UNREGISTERED_DISCOUNTED_EXPLANATION : UNREGISTERED_EXPLANATION}
             </p>
           )}
-          <PracticeRecords rows={view.practice.records} />
+          <PracticeRecords rows={view.practice.records} discounted={view.practice.unregisteredDiscounted} />
         </section>
       )}
     </div>

@@ -13,7 +13,8 @@ import { Tooltip, TooltipPopup, TooltipTrigger } from '@/components/ui/tooltip'
 import { semesterTone, shiftFromGroupCode, shiftLabel, shiftTone } from '@/lib/academicTones'
 import { formatSlots } from '@/lib/designationAdminState'
 import { roomLabel, type DesignationRoomItem } from '@/lib/designationRoomImport'
-import { contractText, displayName, semesterChipLabel, weeklyHoursOf } from '@/lib/designationListView'
+import { contractText, deleteReasonId, displayName, semesterChipLabel, weeklyHoursOf } from '@/lib/designationListView'
+import { ROW_ICON_BUTTON } from '@/lib/touchTarget'
 import { cn } from '@/lib/utils'
 
 export interface DesignationRowHandlers {
@@ -90,6 +91,10 @@ export function StatusCell({ item }: { item: DesignationAdminItem }) {
 
 export function RowActions({ item, onEdit, onFinalize, onDelete, labeledDelete = false }: { item: DesignationAdminItem; labeledDelete?: boolean } & DesignationRowHandlers) {
   const deleteLabel = `Eliminar ${item.subject} ${item.group_code}`
+  // A delete that the server refuses is disabled with its reason, like «Finalizar», instead of a dialog that only says no.
+  const deleteBlocked = !item.actions.delete.allowed
+  const deleteReason = item.actions.delete.reason
+  const describedBy = deleteBlocked && deleteReason ? deleteReasonId(item) : undefined
   return (
     <div className="flex flex-wrap items-center gap-1.5">
       <Button size="sm" variant="outline" onClick={() => onEdit(item)}><Pencil aria-hidden="true" />Editar</Button>
@@ -97,14 +102,22 @@ export function RowActions({ item, onEdit, onFinalize, onDelete, labeledDelete =
         <Square aria-hidden="true" />Finalizar
       </Button>
       {labeledDelete ? (
-        <Button size="sm" variant="destructive-outline" aria-label={deleteLabel} onClick={() => onDelete(item)}>
+        <Button size="sm" variant="destructive-outline" disabled={deleteBlocked} aria-describedby={describedBy} aria-label={deleteLabel} onClick={() => onDelete(item)}>
           <Trash2 aria-hidden="true" />Eliminar
         </Button>
+      ) : deleteBlocked ? (
+        // A disabled button swallows the pointer, so the reason hangs from its wrapper; screen readers get it from the sr-only text.
+        <span title={deleteReason ?? undefined} className="inline-flex">
+          <Button size="icon-sm" variant="ghost" className={cn('text-destructive-foreground', ROW_ICON_BUTTON)} disabled aria-describedby={describedBy} aria-label={deleteLabel}>
+            <Trash2 aria-hidden="true" />
+          </Button>
+          {deleteReason && <span id={deleteReasonId(item)} className="sr-only">{deleteReason}</span>}
+        </span>
       ) : (
         <Tooltip>
           <TooltipTrigger
             render={(
-              <Button size="icon-sm" variant="ghost" className="text-destructive-foreground" aria-label={deleteLabel} onClick={() => onDelete(item)}>
+              <Button size="icon-sm" variant="ghost" className={cn('text-destructive-foreground', ROW_ICON_BUTTON)} aria-label={deleteLabel} onClick={() => onDelete(item)}>
                 <Trash2 aria-hidden="true" />
               </Button>
             )}
