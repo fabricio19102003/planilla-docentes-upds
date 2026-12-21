@@ -184,7 +184,7 @@ export function StudentsPage() {
           <ul aria-label="Estudiantes" className="divide-y md:hidden">
             <li className="flex items-center gap-3 bg-muted/40 px-3 py-2 text-sm text-muted-foreground">
               <Checkbox aria-label="Seleccionar la página" checked={pageSelected} disabled={pageIds.length === 0} onCheckedChange={(on) => toggle(pageIds, Boolean(on))} />
-              <span className="min-w-0 flex-1 truncate">Seleccionar la página</span>
+              <span className="min-w-0 flex-1 truncate" aria-hidden="true">Página</span>
               {/* The table headings sort on a desktop; here one selector and one button do the same. */}
               <Select value={effectiveSortOf(filters, DEFAULT_STUDENT_SORT).sort} items={SORT_ITEMS} onValueChange={(value) => value && sortBy(value as StudentSort)}>
                 <SelectTrigger aria-label="Ordenar por" className="w-36"><SelectValue /></SelectTrigger>
