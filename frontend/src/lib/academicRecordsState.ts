@@ -1,6 +1,7 @@
 /** Types and pure helpers for curriculum, students and the legacy academic history import. */
 
 import type { PortalAccount, RequestStatusValue } from '@/lib/reenrollmentState'
+import { requestPath } from './reenrollmentRequestLink.ts'
 
 export type RecordStatus = 'aprobado' | 'reprobado' | 'retirado' | 'pendiente'
 export type BadgeVariant = 'success' | 'error' | 'outline' | 'info'
@@ -223,7 +224,7 @@ export function splitHistory<T>(history: T[]): { latest: T[]; older: T[] } {
 
 /** Where the «Ver solicitud» link of the student file goes: the inbox with that request open. */
 export function requestLinkPath(link: Pick<StudentReenrollmentLink, 'request_id'>): string {
-  return `/reenrollment?solicitud=${link.request_id}`
+  return requestPath(link.request_id)
 }
 
 export function studentQueryParams(filters: StudentFilters) {

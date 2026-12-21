@@ -44,6 +44,7 @@ import { VIEW_STORAGE_KEY, assigneeLabel, parseView, type InboxView } from '@/li
 import { ariaSort, effectiveSort, nextSort, toggleIds, type InboxSort } from '@/lib/reenrollmentBulk'
 import { inboxRegularizadoBadge } from '@/lib/migrationDocumentsState'
 import { apiErrorMessage } from '@/lib/userCredentials'
+import { hasRequestParam, requestIdFromParams, withoutRequestParams } from '@/lib/reenrollmentRequestLink'
 import { cn } from '@/lib/utils'
 
 const ALL = 'all'
@@ -225,9 +226,9 @@ export function ReenrollmentPage() {
   const [filters, setFilters] = useState<InboxFilters>({ status: 'pendiente', semester: '', search: '', foreign: 'all', page: 1, assignee: '', group: '' })
   const [tab, setTab] = useState<'requests' | 'setup'>('requests')
   const [openRequest, setOpenRequest] = useState<{ id: number; observe: boolean } | null>(null)
-  // The top-bar search opens a request with ?request=<id>; a new id in the link opens that request's sheet.
+  // The top-bar search and the student file open a request with ?request=<id> (?solicitud=<id> still works); a new id in the link opens that request's sheet.
   const [searchParams, setSearchParams] = useSearchParams()
-  const requestParam = Number(searchParams.get('request') ?? searchParams.get('solicitud')) || null
+  const requestParam = requestIdFromParams(searchParams)
   const [seenRequestParam, setSeenRequestParam] = useState<number | null>(null)
   if (requestParam !== seenRequestParam) {
     setSeenRequestParam(requestParam)
@@ -235,7 +236,7 @@ export function ReenrollmentPage() {
   }
   const closeRequest = () => {
     setOpenRequest(null)
-    if (searchParams.has('request') || searchParams.has('solicitud')) setSearchParams((current) => { const next = new URLSearchParams(current); next.delete('request'); next.delete('solicitud'); return next }, { replace: true })
+    if (hasRequestParam(searchParams)) setSearchParams(withoutRequestParams, { replace: true })
   }
   // Rows marked for «Tomar selección» / «Asignar a…»; a new window or filter starts a new selection (a sort or a page keeps it).
   const [selected, setSelected] = useState<Set<number>>(() => new Set())

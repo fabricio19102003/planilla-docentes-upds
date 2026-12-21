@@ -1,4 +1,5 @@
 /** Top-bar search: the answer of `GET /api/search` as the groups of results, each one with the screen it opens. */
+import { requestPath } from './reenrollmentRequestLink.ts'
 
 export interface SearchResults {
   teachers: { ci: string; full_name: string; email: string | null }[]
@@ -60,7 +61,7 @@ export function toSearchGroups(results: SearchResults | null): SearchGroup[] {
       value: 'Solicitudes de rematrícula',
       items: (results.requests ?? []).map((r) => ({
         id: `request-${r.id}`, kind: 'request', label: r.full_name,
-        meta: `${REQUEST_STATUS_LABEL[r.status] ?? r.status} · ${r.term_code}`, to: `/reenrollment?request=${r.id}`,
+        meta: `${REQUEST_STATUS_LABEL[r.status] ?? r.status} · ${r.term_code}`, to: requestPath(r.id),
       })),
     },
     {
