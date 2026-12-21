@@ -63,3 +63,22 @@ def test_no_message_the_api_sends_to_staff_uses_voseo_or_usted_orders():
         for line, text in _messages(path):
             hits.extend(f"{relative}:{line}: {problem} in {text[:80]!r}" for problem in _problems(text))
     assert hits == [], "\n".join(hits)
+
+
+def test_payment_period_messages_carry_the_accent():
+    from types import SimpleNamespace
+
+    import pytest
+    from fastapi import HTTPException
+
+    from app.services import reenrollment_payments as rp
+
+    for year, period, detail in (
+        (2026, None, "Indica el año y el período de pago, o ninguno de los dos"),
+        (1999, 1, "El año va de 2000 a 2100 y el período de 1 a 9"),
+    ):
+        window = SimpleNamespace(payment_year="before", payment_period="before")
+        with pytest.raises(HTTPException) as exc:
+            rp.set_config(window, year, period)
+        assert (exc.value.status_code, exc.value.detail) == (422, detail)
+        assert (window.payment_year, window.payment_period) == ("before", "before")
