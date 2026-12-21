@@ -29,7 +29,7 @@ export function ConfirmActionDialog({ summary, pending = false, onConfirm, onCan
           <>
             <DialogHeader>
               <DialogTitle>{summary.title}</DialogTitle>
-              <DialogDescription>Revisá el resumen antes de continuar.</DialogDescription>
+              <DialogDescription>Revisa el resumen antes de continuar.</DialogDescription>
             </DialogHeader>
 
             <DialogPanel>

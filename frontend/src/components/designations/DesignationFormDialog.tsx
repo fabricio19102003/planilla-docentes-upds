@@ -74,7 +74,7 @@ function SlotRow({ index, slot, issues, canRemove, onChange, onRemove }: {
       <div className="col-span-2 sm:col-span-1">
         <Label htmlFor={`slot-${index}-day`} className="text-xs">{label}: día</Label>
         <Select value={slot.dia || null} items={DAY_ITEMS} onValueChange={(value) => onChange({ ...slot, dia: value ?? '' })}>
-          <SelectTrigger id={`slot-${index}-day`} {...invalidProps(issues, `slot-${index}-day`)}><SelectValue placeholder="Elegí un día" /></SelectTrigger>
+          <SelectTrigger id={`slot-${index}-day`} {...invalidProps(issues, `slot-${index}-day`)}><SelectValue placeholder="Elige un día" /></SelectTrigger>
           <SelectPopup>
             {DAY_ITEMS.map((day) => <SelectItem key={day.value} value={day.value}>{day.label}</SelectItem>)}
           </SelectPopup>
@@ -132,7 +132,7 @@ export function DesignationFormDialog({ open, onOpenChange, item, initialForm, s
   const issues = checked ? formFieldIssues(form) : []
   // The reason of each issue is under its field; the summary next to the buttons only counts them.
   const summaryProblems: ProblemDetails | null = problems ?? (issues.length
-    ? { title: `${issuesSummary(issues)} Revisá los campos marcados.`, items: [] }
+    ? { title: `${issuesSummary(issues)} Revisa los campos marcados.`, items: [] }
     : null)
   const semesterItems = [...new Set([...SEMESTER_OPTIONS, ...(form.semester ? [form.semester] : [])])].map((value) => ({ value, label: semesterLabel(value) }))
 
@@ -186,7 +186,7 @@ export function DesignationFormDialog({ open, onOpenChange, item, initialForm, s
           <DialogDescription>
             {editing
               ? `${item.subject} · ${item.group_code} · ${item.teacher_name}`
-              : `Asigná una materia a un docente en el período ${form.academicPeriod}.`}
+              : `Asigna una materia a un docente en el período ${form.academicPeriod}.`}
           </DialogDescription>
         </DialogHeader>
         <DialogPanel className="flex flex-col gap-4">
@@ -197,7 +197,7 @@ export function DesignationFormDialog({ open, onOpenChange, item, initialForm, s
               <AlertDescription>
                 <p>{item.actions.edit.reason}</p>
                 <p>El aula sí se puede cambiar: no afecta la planilla.</p>
-                <p>Si algo cambia desde ahora, finalizala en la fecha del cambio y creá una nueva designación desde el día siguiente.</p>
+                <p>Si algo cambia desde ahora, finalízala en la fecha del cambio y crea una nueva designación desde el día siguiente.</p>
                 {onFinalizeInstead && (
                   <Button type="button" size="sm" variant="outline" className="mt-2" onClick={() => onFinalizeInstead(item)}>
                     Finalizar esta designación
@@ -214,7 +214,7 @@ export function DesignationFormDialog({ open, onOpenChange, item, initialForm, s
                 {editing ? (
                   <>
                     <p id="designation-teacher" className="text-sm font-medium">{item.teacher_name} <span className="text-muted-foreground">(CI {item.teacher_ci})</span></p>
-                    <p className="text-xs text-muted-foreground">Para pasar la materia a otro docente usá Gestión académica → Cambiar docente.</p>
+                    <p className="text-xs text-muted-foreground">Para pasar la materia a otro docente usa Gestión académica → Cambiar docente.</p>
                   </>
                 ) : (
                   <TeacherCombobox
@@ -244,7 +244,7 @@ export function DesignationFormDialog({ open, onOpenChange, item, initialForm, s
                 <div>
                   <Label htmlFor="designation-semester">Semestre</Label>
                   <Select value={form.semester || null} items={semesterItems} onValueChange={(value) => set('semester', value ?? '')}>
-                    <SelectTrigger id="designation-semester" {...invalidProps(issues, 'designation-semester')}><SelectValue placeholder="Elegí" /></SelectTrigger>
+                    <SelectTrigger id="designation-semester" {...invalidProps(issues, 'designation-semester')}><SelectValue placeholder="Elige" /></SelectTrigger>
                     <SelectPopup>
                       {semesterItems.map((item) => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}
                     </SelectPopup>
@@ -269,7 +269,7 @@ export function DesignationFormDialog({ open, onOpenChange, item, initialForm, s
               </div>
             </Section>
 
-            <Section title="2. Horario semanal" description="Cargá cada bloque de clase. Las horas académicas se calculan solas (bloques de 45 minutos).">
+            <Section title="2. Horario semanal" description="Carga cada bloque de clase. Las horas académicas se calculan solas (bloques de 45 minutos).">
               {form.slots.map((slot, index) => (
                 <SlotRow
                   key={index}
@@ -289,7 +289,7 @@ export function DesignationFormDialog({ open, onOpenChange, item, initialForm, s
               </div>
             </Section>
 
-            <Section title="3. Horas a pagar" description="La planilla paga las horas mensuales. Te sugerimos un valor; cambialo si la designación dice otra cosa.">
+            <Section title="3. Horas a pagar" description="La planilla paga las horas mensuales. Te sugerimos un valor; cámbialo si la designación dice otra cosa.">
               <div className="grid gap-3 sm:grid-cols-2">
                 <div>
                   <Label htmlFor="designation-monthly">Horas mensuales</Label>
@@ -314,7 +314,7 @@ export function DesignationFormDialog({ open, onOpenChange, item, initialForm, s
               </div>
             </Section>
 
-            <Section title="4. Fechas del contrato" description="Desde qué día y hasta qué día dicta la materia. Si las dejás vacías se toma todo el período académico.">
+            <Section title="4. Fechas del contrato" description="Desde qué día y hasta qué día dicta la materia. Si las dejas vacías se toma todo el período académico.">
               {datesLocked && !editBlocked && (
                 <p className="rounded-md bg-muted px-3 py-2 text-xs text-muted-foreground">{item.actions.edit_dates.reason}</p>
               )}

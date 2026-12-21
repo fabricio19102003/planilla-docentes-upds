@@ -145,7 +145,7 @@ function CreateUserDialog({
       return
     }
     if (form.role === 'docente' && !form.teacher_ci) {
-      setError('Seleccioná el docente vinculado.')
+      setError('Selecciona el docente vinculado.')
       return
     }
     try {
@@ -171,7 +171,7 @@ function CreateUserDialog({
             </div>
             <div className="flex flex-col gap-1">
               <DialogTitle>Nuevo Usuario</DialogTitle>
-              <DialogDescription>Completá los datos para crear un nuevo usuario</DialogDescription>
+              <DialogDescription>Completa los datos para crear un nuevo usuario</DialogDescription>
             </div>
           </div>
         </DialogHeader>
@@ -477,7 +477,7 @@ export function UsersPage() {
       <Alert variant="error">
         <AlertCircle aria-hidden="true" />
         <AlertTitle>Error al cargar usuarios</AlertTitle>
-        <AlertDescription>No pudimos obtener la lista de usuarios. Intentá nuevamente.</AlertDescription>
+        <AlertDescription>No pudimos obtener la lista de usuarios. Intenta nuevamente.</AlertDescription>
         <AlertAction>
           <Button variant="outline" size="sm" onClick={() => void refetch()}>
             Reintentar
@@ -575,7 +575,7 @@ export function UsersPage() {
               onToggleActive={(u) => (u.is_active ? setDeactivateTarget(u) : void handleToggleActive(u))}
             />
           ) : (
-            <EmptyState illustration="empty-search" title="No hay usuarios registrados" description="Probá con otros filtros o creá un nuevo usuario." />
+            <EmptyState illustration="empty-search" title="No hay usuarios registrados" description="Prueba con otros filtros o crea un nuevo usuario." />
           )}
           {pagination && <div className="border-t px-4 py-3">{pagination}</div>}
         </Card>
@@ -598,7 +598,7 @@ export function UsersPage() {
             {!users.length ? (
               <TableRow className="hover:bg-transparent">
                 <TableCell colSpan={7} className="p-0 whitespace-normal">
-                  <EmptyState illustration="empty-search" title="No hay usuarios registrados" description="Probá con otros filtros o creá un nuevo usuario." />
+                  <EmptyState illustration="empty-search" title="No hay usuarios registrados" description="Prueba con otros filtros o crea un nuevo usuario." />
                 </TableCell>
               </TableRow>
             ) : (

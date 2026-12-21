@@ -29,7 +29,7 @@ export function GeneratorFold({ month, year, planillaExists, totalTeachers, open
         <CardHeader>
           <CardTitle className="col-start-1 text-base">Generar Planilla de Pagos</CardTitle>
           <CardDescription className="col-start-1">
-            La planilla de {MONTH_NAMES[month]} {year} ya está generada{totalTeachers ? ` (${totalTeachers} docentes)` : ''}. Generala de nuevo solo si cambiaron los datos.
+            La planilla de {MONTH_NAMES[month]} {year} ya está generada{totalTeachers ? ` (${totalTeachers} docentes)` : ''}. Genérala de nuevo solo si cambiaron los datos.
           </CardDescription>
           <CardAction className={HEADER_ACTION}>
             <CollapsibleTrigger render={<Button variant="outline" size="sm" />}>

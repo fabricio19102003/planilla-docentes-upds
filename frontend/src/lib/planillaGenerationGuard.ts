@@ -18,9 +18,9 @@ const MONTH_NAMES: Record<number, string> = {
   9: 'Septiembre', 10: 'Octubre', 11: 'Noviembre', 12: 'Diciembre',
 }
 
-export const DATES_REASON = 'Completá las fechas de corte'
+export const DATES_REASON = 'Completa las fechas de corte'
 export const DATE_ORDER_REASON = 'La fecha de inicio no puede ser posterior a la fecha de fin'
-export const MODE_REASON = 'Elegí el modo de cálculo'
+export const MODE_REASON = 'Elige el modo de cálculo'
 export const STATUS_LOADING_REASON = 'Cargando el estado de la planilla…'
 export const PREVIEW_PENDING_REASON = 'Actualizando la vista previa…'
 

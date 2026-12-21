@@ -33,7 +33,7 @@ export function GeneratorCard({ month, year, startDate, endDate, effectiveDiscou
     <Card>
       <CardHeader>
         <CardTitle className="text-lg">Generar Planilla de Pagos</CardTitle>
-        <CardDescription>Seleccioná el período y generá la planilla de haberes docentes</CardDescription>
+        <CardDescription>Selecciona el período y genera la planilla de haberes docentes</CardDescription>
       </CardHeader>
       <CardPanel className="space-y-5">
         <div className="flex flex-wrap items-center gap-4">
@@ -76,7 +76,7 @@ export function GeneratorCard({ month, year, startDate, endDate, effectiveDiscou
             <AlertDescription>
               {describeApiError(
                 generatePlanilla.error,
-                'Error al generar la planilla. Verificá que la asistencia esté procesada para el período seleccionado.',
+                'Error al generar la planilla. Verifica que la asistencia esté procesada para el período seleccionado.',
               )}
             </AlertDescription>
           </Alert>

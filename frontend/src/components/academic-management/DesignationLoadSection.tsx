@@ -67,7 +67,7 @@ function ClassroomCatalogCard() {
       <CardHeader>
         <CardTitle className="flex items-center gap-2"><DoorOpen aria-hidden="true" className="size-5 text-info-foreground" />Catálogo de aulas</CardTitle>
         <CardDescription>
-          Edificio antiguo: aulas 1 a 10, A y B. Edificio nuevo: aulas 11 a 29 (pisos 2 a 4). Revise los cambios antes de aplicarlos.
+          Edificio antiguo: aulas 1 a 10, A y B. Edificio nuevo: aulas 11 a 29 (pisos 2 a 4). Revisa los cambios antes de aplicarlos.
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
@@ -141,7 +141,7 @@ function LoadPreview({ preview }: { preview: DesignationLoadPreview }) {
         <h3 id="load-conflicts" className="font-semibold text-foreground">
           Choques que tendrá el borrador: {preview.conflicts.summary.conflicts} (avisos: {preview.conflicts.summary.warnings})
         </h3>
-        <p className="text-muted-foreground">No impiden crear el borrador: corríjalos en el planificador o revíselos en Conflictos y huecos.</p>
+        <p className="text-muted-foreground">No impiden crear el borrador: corrígelos en el planificador o revísalos en Conflictos y huecos.</p>
         {preview.conflicts.clashes.length > 0 && (
           <ul className="flex flex-col gap-1">
             {preview.conflicts.clashes.slice(0, 20).map((clash) => (
@@ -202,7 +202,7 @@ export function DesignationLoadSection() {
       <Card>
         <CardHeader>
           <CardTitle>Designación vigente</CardTitle>
-          <CardDescription>Use el mismo Excel de designación (hoja DOCENTES TEORICOS) con la columna AULA completa.</CardDescription>
+          <CardDescription>Usa el mismo Excel de designación (hoja DOCENTES TEORICOS) con la columna AULA completa.</CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
           <form onSubmit={submit} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 lg:items-end">

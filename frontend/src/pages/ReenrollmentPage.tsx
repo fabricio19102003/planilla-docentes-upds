@@ -284,7 +284,7 @@ export function ReenrollmentPage() {
   const fixedList = activeId !== undefined && tab === 'requests'
   return (
     <div className={cn('space-y-5', fixedList && [VIEWPORT_PAGE, 'lg:gap-1 short:gap-1'])}>
-      <PageHeader className="max-lg:[&_p]:hidden lg:sr-only" title="Rematrícula" description="Solicitudes enviadas desde el portal del estudiante. Registralas en el sistema académico y marcalas como realizadas, u observalas con un mensaje para el estudiante." />
+      <PageHeader className="max-lg:[&_p]:hidden lg:sr-only" title="Rematrícula" description="Solicitudes enviadas desde el portal del estudiante. Regístralas en el sistema académico y márcalas como realizadas, u obsérvalas con un mensaje para el estudiante." />
       {windows.isError && <Alert variant="error" role="alert"><AlertTitle>No se pudieron cargar las ventanas de rematrícula.</AlertTitle></Alert>}
       {windows.data && <WindowsCard windows={list} selectedId={activeId} onSelect={selectWindow} />}
 
@@ -397,7 +397,7 @@ export function ReenrollmentPage() {
           {view === 'board' && <RequestBoard windowId={activeId} filters={filters} showCancelled={showCancelled} onOpen={(id, observe = false) => setOpenRequest({ id, observe })} />}
           {view === 'table' && inbox.isError && <Alert variant="error" role="alert"><AlertTitle>{apiErrorMessage(inbox.error, 'No se pudieron cargar las solicitudes.')}</AlertTitle></Alert>}
           {view === 'table' && (inbox.data && total === 0 ? (
-            <EmptyState illustration="empty-inbox" icon={InboxIcon} title="No hay solicitudes con estos filtros" description="Las solicitudes aparecen acá apenas el estudiante las envía desde su portal." />
+            <EmptyState illustration="empty-inbox" icon={InboxIcon} title="No hay solicitudes con estos filtros" description="Las solicitudes aparecen aquí apenas el estudiante las envía desde su portal." />
           ) : (
             <TicketsViewport
               label="Solicitudes de rematrícula"

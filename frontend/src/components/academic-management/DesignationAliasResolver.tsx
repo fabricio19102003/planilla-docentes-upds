@@ -30,7 +30,7 @@ export function DesignationAliasResolver({
     <section aria-labelledby="alias-resolution-title" className="rounded-lg border-2 border-info/32 bg-info/4 p-4">
       <h3 id="alias-resolution-title" className="font-semibold text-info-foreground">Resolver coincidencias exactas</h3>
       <p className="mt-1 max-w-2xl text-sm leading-5 text-info-foreground">
-        El sistema no elegirá por similitud. Revise cada origen y seleccione explícitamente su correspondencia.
+        El sistema no elegirá por similitud. Revisa cada origen y selecciona explícitamente su correspondencia.
       </p>
 
       <div className="mt-4 space-y-5">
@@ -52,14 +52,14 @@ export function DesignationAliasResolver({
                 onValueChange={(value) => setTeacherSelections((current) => ({ ...current, [resolution.official_teacher_key]: value ?? '' }))}
               >
                 <SelectTrigger id={id} size="lg" aria-describedby={`${id}-description`}>
-                  <SelectValue placeholder="Seleccione una coincidencia" />
+                  <SelectValue placeholder="Selecciona una coincidencia" />
                 </SelectTrigger>
                 <SelectPopup>
                   {teacherItems.map((item) => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}
                 </SelectPopup>
               </Select>
               <p id={`${id}-description`} className="mt-1 text-xs text-muted-foreground">El CI completo permanece protegido en el servidor.</p>
-              {!resolution.candidates.length && <p role="alert" className="mt-2 text-sm text-destructive-foreground">No hay una identidad salarial elegible en el mismo semestre. Corrija los archivos fuente.</p>}
+              {!resolution.candidates.length && <p role="alert" className="mt-2 text-sm text-destructive-foreground">No hay una identidad salarial elegible en el mismo semestre. Corrige los archivos fuente.</p>}
             </fieldset>
           )
         })}
@@ -83,14 +83,14 @@ export function DesignationAliasResolver({
                 onValueChange={(value) => setSubjectSelections((current) => ({ ...current, [key]: value ?? '' }))}
               >
                 <SelectTrigger id={id} size="lg" aria-describedby={`${id}-description`}>
-                  <SelectValue placeholder="Seleccione una materia" />
+                  <SelectValue placeholder="Selecciona una materia" />
                 </SelectTrigger>
                 <SelectPopup>
                   {subjectItems.map((item) => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}
                 </SelectPopup>
               </Select>
               <p id={`${id}-description`} className="mt-1 text-xs text-muted-foreground">Solo se muestran materias oficiales del semestre {resolution.semester}.</p>
-              {!resolution.candidates.length && <p role="alert" className="mt-2 text-sm text-destructive-foreground">No hay una materia oficial elegible en este semestre. Corrija el catálogo fuente.</p>}
+              {!resolution.candidates.length && <p role="alert" className="mt-2 text-sm text-destructive-foreground">No hay una materia oficial elegible en este semestre. Corrige el catálogo fuente.</p>}
             </fieldset>
           )
         })}

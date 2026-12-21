@@ -36,7 +36,7 @@ export function PortalAccountCard({ studentId, account }: { studentId: number; a
         <CardDescription>
           {account
             ? `Último ingreso: ${formatDateTime(account.last_login)} · clave temporal generada: ${formatDateTime(account.temporary_issued_at)}`
-            : 'Generá una clave temporal para que el estudiante entre con su número de documento.'}
+            : 'Genera una clave temporal para que el estudiante entre con su número de documento.'}
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-wrap gap-2">

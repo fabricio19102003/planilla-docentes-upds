@@ -86,15 +86,15 @@ export function AcademicHistoryImportPage() {
 
   return (
     <div className="space-y-5">
-      <PageHeader title="Importar historial académico" description="Cargá el CSV de una gestión exportado del sistema académico." />
+      <PageHeader title="Importar historial académico" description="Carga el CSV de una gestión exportado del sistema académico." />
 
       <details className="rounded-lg border bg-muted/30 px-4 py-3 text-sm">
         <summary className="flex cursor-pointer items-center gap-2 font-medium">
           <CircleHelp className="size-4" aria-hidden="true" />¿Cómo funciona la importación?
         </summary>
         <ul className="mt-2 list-disc space-y-1 pl-5 text-muted-foreground">
-          <li>Elegí el archivo <strong className="text-foreground">gestion-AAAA.csv</strong> y revisá la vista previa: nada se guarda hasta que confirmes.</li>
-          <li>Podés importar el mismo archivo o uno más nuevo las veces que haga falta: los estudiantes se reconocen por su documento y cada materia por su número de registro, así que no se duplican.</li>
+          <li>Elige el archivo <strong className="text-foreground">gestion-AAAA.csv</strong> y revisa la vista previa: nada se guarda hasta que confirmes.</li>
+          <li>Puedes importar el mismo archivo o uno más nuevo las veces que haga falta: los estudiantes se reconocen por su documento y cada materia por su número de registro, así que no se duplican.</li>
           <li>Si una materia cambió (por ejemplo, de <em>en curso</em> a <em>aprobada</em>), se actualiza.</li>
           <li>Las filas con error se omiten y se listan con su número de fila para corregirlas en el sistema académico.</li>
         </ul>

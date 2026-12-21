@@ -107,7 +107,7 @@ function FreeSlots({ report }: { report: ScheduleConflictsReport }) {
   const rooms = useMemo(() => [...new Set(report.free_slots.rooms.map((item) => item.classroom_code ?? ''))], [report])
   const slots = filterFreeSlots(report.free_slots, selection)
   const targetItems = [
-    { value: null, label: 'Seleccione un grupo o un aula' },
+    { value: null, label: 'Selecciona un grupo o un aula' },
     ...groups.map(([value, label]) => ({ value, label })),
     ...rooms.map((code) => ({ value: `room:${code}`, label: code })),
   ]
@@ -116,9 +116,9 @@ function FreeSlots({ report }: { report: ScheduleConflictsReport }) {
       <div className="flex max-w-sm flex-col gap-1.5">
         <Label htmlFor="free-slots-target">Grupo o aula</Label>
         <Select value={selection || null} items={targetItems} onValueChange={(value) => setSelection(value ?? '')}>
-          <SelectTrigger id="free-slots-target"><SelectValue placeholder="Seleccione un grupo o un aula" /></SelectTrigger>
+          <SelectTrigger id="free-slots-target"><SelectValue placeholder="Selecciona un grupo o un aula" /></SelectTrigger>
           <SelectPopup>
-            <SelectItem value={null}>Seleccione un grupo o un aula</SelectItem>
+            <SelectItem value={null}>Selecciona un grupo o un aula</SelectItem>
             <SelectGroup>
               <SelectGroupLabel>Grupos</SelectGroupLabel>
               {groups.map(([value, label]) => <SelectItem key={value} value={value}>{label}</SelectItem>)}
@@ -163,7 +163,7 @@ export function ScheduleConflictsSection() {
   const drafts = useScheduleDrafts()
   const report = useScheduleConflicts({ period, source, draftId, date, threshold })
   const periodDrafts = (drafts.data ?? []).filter((item) => item.academic_period === period && item.status !== 'archived')
-  const draftItems = [{ value: null, label: 'Seleccione un borrador' }, ...periodDrafts.map((item) => ({ value: String(item.id), label: item.name }))]
+  const draftItems = [{ value: null, label: 'Selecciona un borrador' }, ...periodDrafts.map((item) => ({ value: String(item.id), label: item.name }))]
   const data = report.data
 
   return (
@@ -209,13 +209,13 @@ export function ScheduleConflictsSection() {
         </div>
       </div>
 
-      {source === 'draft' && !draftId && <p className="text-sm text-muted-foreground">Seleccione el borrador que desea revisar.</p>}
+      {source === 'draft' && !draftId && <p className="text-sm text-muted-foreground">Selecciona el borrador que quieres revisar.</p>}
       {report.isLoading && <p className="text-sm text-muted-foreground">Analizando el horario…</p>}
       {report.isError && (
         <Alert variant="error">
           <TriangleAlert aria-hidden="true" />
           <AlertTitle>No se pudo analizar el horario</AlertTitle>
-          <AlertDescription>{apiErrorText(report.error, 'Revise los filtros e intente nuevamente.')}</AlertDescription>
+          <AlertDescription>{apiErrorText(report.error, 'Revisa los filtros e intenta nuevamente.')}</AlertDescription>
         </Alert>
       )}
 

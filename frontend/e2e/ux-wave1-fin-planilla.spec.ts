@@ -82,7 +82,7 @@ test('a manual adjustment cannot be negative, needs a reason and is listed in th
   await amount.fill('-5')
   await page.getByRole('button', { name: 'Confirmar ajuste' }).click()
   await expect(page.getByText('El ajuste no puede ser negativo; el mínimo es Bs 0,00.')).toBeVisible()
-  await expect(page.getByText('Escribí el motivo del ajuste.')).toBeVisible()
+  await expect(page.getByText('Escribe el motivo del ajuste.')).toBeVisible()
   await expect(amount).toHaveAttribute('aria-invalid', 'true')
 
   await amount.fill('11850')
@@ -162,7 +162,7 @@ test('a failed generation shows the reason of the server instead of a generic hi
   await page.getByRole('dialog', { name: /Generar planilla de Teóricas/ }).getByRole('button', { name: 'Generar' }).click()
 
   await expect(page.getByText('Falta procesar la asistencia de octubre.')).toBeVisible()
-  await expect(page.getByText('Verificá que la asistencia esté procesada')).toHaveCount(0)
+  await expect(page.getByText('Verifica que la asistencia esté procesada')).toHaveCount(0)
 })
 
 const PUBLISHED = {

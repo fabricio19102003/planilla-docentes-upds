@@ -47,11 +47,11 @@ export function boardCompleteBlock(
   row: Pick<InboxRow, 'is_foreign' | 'migration_regularizado' | 'payment'> & Partial<Pick<InboxRow, 'unscheduled_count'>>,
 ): string | null {
   if (row.is_foreign && row.migration_regularizado === false) {
-    return 'Documentos migratorios pendientes. Registralos desde el detalle del estudiante antes de marcarla como realizada.'
+    return 'Documentos migratorios pendientes. Regístralos desde el detalle del estudiante antes de marcarla como realizada.'
   }
   const payment = paymentBlockReason(row.payment)
   if (payment) return payment
-  return (row.unscheduled_count ?? 0) > 0 ? 'Asigná grupo a las materias de recursado' : null
+  return (row.unscheduled_count ?? 0) > 0 ? 'Asigna grupo a las materias de recursado' : null
 }
 
 export function parseView(value: string | null): InboxView {

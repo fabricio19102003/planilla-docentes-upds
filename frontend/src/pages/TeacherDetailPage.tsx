@@ -371,7 +371,7 @@ export function TeacherDetailPage() {
       await deleteTeacher.mutateAsync(teacher.ci)
       navigate('/teachers')
     } catch (err) {
-      setDeleteError(describeApiError(err, 'No se pudo eliminar el docente. Intentá nuevamente.'))
+      setDeleteError(describeApiError(err, 'No se pudo eliminar el docente. Intenta nuevamente.'))
     }
   }
 
@@ -382,7 +382,7 @@ export function TeacherDetailPage() {
       await setStatus.mutateAsync({ teacherCis: [teacher.ci], isActive: teacher.is_active === false })
       setStatusOpen(false)
     } catch (err) {
-      setStatusError(describeApiError(err, 'No se pudo cambiar el estado del docente. Intentá nuevamente.'))
+      setStatusError(describeApiError(err, 'No se pudo cambiar el estado del docente. Intenta nuevamente.'))
     }
   }
 
@@ -815,7 +815,7 @@ export function TeacherDetailPage() {
             </>
           )}
         </p>
-        <p className="text-xs text-muted-foreground">Para crear, corregir horarios y fechas, o finalizar una materia de este docente, usá Gestionar designaciones.</p>
+        <p className="text-xs text-muted-foreground">Para crear, corregir horarios y fechas, o finalizar una materia de este docente, usa Gestionar designaciones.</p>
         <DataTable
           columns={designationColumns}
           data={teacher.designations}
@@ -841,7 +841,7 @@ export function TeacherDetailPage() {
             : null
         }
         pending={deleteTeacher.isPending}
-        description={deleteError ?? '¿Estás seguro de que querés eliminar a este docente?'}
+        description={deleteError ?? '¿Estás seguro de que quieres eliminar a este docente?'}
         onConfirm={() => void handleDeleteTeacher()}
         onCancel={() => {
           setDeleteOpen(false)

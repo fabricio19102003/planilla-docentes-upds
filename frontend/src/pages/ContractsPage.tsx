@@ -300,7 +300,7 @@ export function ContractsPage() {
           <EmptyState illustration="empty-document"
             icon={FileSignature}
             title="No se emitieron contratos."
-            description="Revisá que los docentes tengan carga efectiva y tarifas completas."
+            description="Revisa que los docentes tengan carga efectiva y tarifas completas."
           />
         </Card>
       )}
@@ -311,7 +311,7 @@ export function ContractsPage() {
     <div className="space-y-6">
       <PageHeader
         title="Contratos Docentes"
-        description="Emití y consultá los contratos de cada docente y sus versiones"
+        description="Emite y consulta los contratos de cada docente y sus versiones"
         actions={
           <Button onClick={() => setSheetOpen(true)}>
             <FileSignature aria-hidden="true" />
@@ -324,7 +324,7 @@ export function ContractsPage() {
         <SheetPopup className="sm:max-w-2xl">
           <SheetHeader>
             <SheetTitle>Emitir contratos</SheetTitle>
-            <SheetDescription>Emití un contrato individual o por lote. Cada emisión queda en el historial inmutable.</SheetDescription>
+            <SheetDescription>Emite un contrato individual o por lote. Cada emisión queda en el historial inmutable.</SheetDescription>
           </SheetHeader>
           <SheetPanel className="space-y-6">
             {/* Config card */}
@@ -385,7 +385,7 @@ export function ContractsPage() {
                   </div>
                   <div>
                     <CardTitle className="text-base">Selección de Docentes</CardTitle>
-                    <CardDescription>Elegí para quiénes generar contratos</CardDescription>
+                    <CardDescription>Elige para quiénes generar contratos</CardDescription>
                   </div>
                 </div>
               </CardHeader>
@@ -490,8 +490,8 @@ export function ContractsPage() {
               {!canGenerate && !generateBatch.isPending && (
                 <p className="text-xs text-muted-foreground">
                   {!isConfigValid
-                    ? 'Completá el departamento'
-                    : 'Seleccioná al menos un docente'}
+                    ? 'Completa el departamento'
+                    : 'Selecciona al menos un docente'}
                 </p>
               )}
             </div>

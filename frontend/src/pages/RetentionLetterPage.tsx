@@ -97,7 +97,7 @@ function LetterPreview({ teacherName, teacherCi, materias, form }: PreviewProps)
         {/* Body */}
         <p className="mb-6 text-justify">
           Por medio de la presente me dirijo a su autoridad con la finalidad de solicitarle
-          la retención de impuesto de mis honorarios de acuerdo al contrato del Periodo{' '}
+          la retención de impuesto de mis honorarios de acuerdo al contrato del período{' '}
           <span className="font-semibold">{form.periodo || '[Período]'}</span> por concepto
           de docencia correspondiente al mes de{' '}
           <span className="font-semibold">
@@ -195,7 +195,7 @@ export function RetentionLetterPage() {
       setTimeout(() => setSuccess(false), 4000)
     } catch (e) {
       console.error('Error generating retention letter:', e)
-      setError('No se pudo generar la carta. Intentá de nuevo.')
+      setError('No se pudo generar la carta. Intenta de nuevo.')
     } finally {
       setIsGenerating(false)
     }
@@ -206,7 +206,7 @@ export function RetentionLetterPage() {
   const header = (
     <PageHeader
       title="Carta de Retención RC-IVA"
-      description="Generá tu carta de solicitud de retención de impuesto"
+      description="Genera tu carta de solicitud de retención de impuesto"
     />
   )
 
@@ -231,7 +231,7 @@ export function RetentionLetterPage() {
         <Alert variant="info" role="status">
           <Info aria-hidden="true" />
           <AlertDescription className="text-info-foreground">
-            Vos emitís factura: no necesitás carta de retención.
+            Tú emites factura: no necesitas carta de retención.
           </AlertDescription>
         </Alert>
       )}
@@ -397,7 +397,7 @@ export function RetentionLetterPage() {
               </Button>
               {!isFormValid && !noRetention && (
                 <p id="retention-generate-hint" className="text-xs text-muted-foreground">
-                  Completá los campos marcados con * para generar la carta.
+                  Completa los campos marcados con * para generar la carta.
                 </p>
               )}
             </div>

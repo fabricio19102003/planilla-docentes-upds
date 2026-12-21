@@ -35,7 +35,7 @@ export function CourseBlocksEditor({ blocks, onChange }: { blocks: BlockForm[]; 
                 <div className="col-span-2 sm:col-span-1">
                   <Label htmlFor={`block-day-${row.key}`}>Día<span className="sr-only"> del bloque {number}</span></Label>
                   <Select value={row.weekday || null} items={WEEKDAYS} onValueChange={(value) => update(row.key, { weekday: value ?? '' })}>
-                    <SelectTrigger id={`block-day-${row.key}`}><SelectValue placeholder="Elegí el día" /></SelectTrigger>
+                    <SelectTrigger id={`block-day-${row.key}`}><SelectValue placeholder="Elige el día" /></SelectTrigger>
                     <SelectPopup>
                       {WEEKDAYS.map((day) => <SelectItem key={day.value} value={day.value}>{day.label}</SelectItem>)}
                     </SelectPopup>

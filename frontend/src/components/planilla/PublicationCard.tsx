@@ -50,7 +50,7 @@ export function PublicationActions({ publication, planillaStatus, exclusionsEdit
     <Button
       onClick={() => requestConfirm('publish')}
       disabled={publishBilling.isPending || planillaStatus?.status !== 'approved' || exclusionsEdited || !canUseSelectedSnapshot || detailError}
-      title={!canUseSelectedSnapshot ? 'Regeneración requerida antes de publicar' : detailError ? 'No se pudo cargar el detalle de la planilla' : exclusionsEdited ? 'Regenerá la planilla para aplicar los cambios de exclusiones antes de publicar' : planillaStatus?.status !== 'approved' ? 'La planilla debe estar aprobada antes de publicar' : undefined}
+      title={!canUseSelectedSnapshot ? 'Regeneración requerida antes de publicar' : detailError ? 'No se pudo cargar el detalle de la planilla' : exclusionsEdited ? 'Regenera la planilla para aplicar los cambios de exclusiones antes de publicar' : planillaStatus?.status !== 'approved' ? 'La planilla debe estar aprobada antes de publicar' : undefined}
     >
       <Send />
       {publishBilling.isPending ? 'Publicando...' : 'Publicar para Docentes'}
@@ -76,7 +76,7 @@ export function PublicationCard({ month, year, publication, planillaStatus, excl
           )}
           {difference && (
             <span className="mt-1 block font-medium tabular-nums">
-              Diferencia con la planilla: {difference}. Revisá si la planilla se regeneró después de publicar.
+              Diferencia con la planilla: {difference}. Revisa si la planilla se regeneró después de publicar.
             </span>
           )}
         </>
@@ -84,21 +84,21 @@ export function PublicationCard({ month, year, publication, planillaStatus, excl
     })
   } else {
     if (!planillaStatus) {
-      publicationNotices.push({ key: 'missing', variant: 'warning', content: 'Generá y aprobá la planilla antes de publicar.' })
+      publicationNotices.push({ key: 'missing', variant: 'warning', content: 'Genera y aprueba la planilla antes de publicar.' })
     } else if (planillaStatus.status !== 'approved') {
       publicationNotices.push({
         key: 'not-approved',
         variant: 'warning',
         content: planillaStatus.status === 'rejected'
-          ? 'La planilla fue rechazada. Regenerá con los ajustes necesarios.'
-          : 'Aprobá la planilla antes de publicar para docentes.',
+          ? 'La planilla fue rechazada. Regenera con los ajustes necesarios.'
+          : 'Aprueba la planilla antes de publicar para docentes.',
       })
     }
     if (exclusionsEdited) {
       publicationNotices.push({
         key: 'exclusions',
         variant: 'warning',
-        content: 'Regenerá la planilla para aplicar los cambios de exclusiones antes de publicar.',
+        content: 'Regenera la planilla para aplicar los cambios de exclusiones antes de publicar.',
       })
     }
   }

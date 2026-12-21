@@ -39,7 +39,7 @@ export function DiscountModeSection({ effectiveDiscountMode, onSelectMode }: Dis
           ? 'Se aplican descuentos por ausencias registradas en el biométrico'
           : effectiveDiscountMode === 'full'
             ? 'Todos los docentes cobran el 100% de sus horas asignadas (sin descuentos)'
-            : 'Elegí el modo de cálculo para este período.'}
+            : 'Elige el modo de cálculo para este período.'}
       </p>
       {effectiveDiscountMode === 'full' && (
         <Alert variant="warning">

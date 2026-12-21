@@ -92,8 +92,8 @@ export function observationBlockReason(reason: TicketObservationReason | '', mes
 export function completeBlockReason(ticket: Pick<Ticket, 'status' | 'payment'>, courseStatus: StaffCourseStatus | undefined): string | null {
   if (ticket.status !== 'pendiente') return null
   if (courseStatus === 'cancelled') return 'El curso fue cancelado'
-  if (courseStatus === 'open') return 'El curso sigue abierto: cerrá la inscripción para fijar el precio final'
-  if (ticket.payment.status === 'sin_control') return 'Sin control de pagos: indicá la plantilla del curso e importá el reporte de pagos'
+  if (courseStatus === 'open') return 'El curso sigue abierto: cierra la inscripción para fijar el precio final'
+  if (ticket.payment.status === 'sin_control') return 'Sin control de pagos: indica la plantilla del curso e importa el reporte de pagos'
   if (ticket.payment.status === 'pendiente') return 'Falta el pago: no figura en el reporte importado de la plantilla del curso'
   return null
 }

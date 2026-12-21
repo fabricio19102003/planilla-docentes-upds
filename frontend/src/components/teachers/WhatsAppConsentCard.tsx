@@ -20,7 +20,7 @@ const CONSENT_SOURCE_ITEMS: { value: ConsentSource; label: string }[] = [
 
 function errorMessage(error: unknown) {
   const detail = (error as { response?: { data?: { detail?: string } } })?.response?.data?.detail
-  return detail ?? 'No se pudo actualizar la preferencia de WhatsApp. Intentá nuevamente.'
+  return detail ?? 'No se pudo actualizar la preferencia de WhatsApp. Intenta nuevamente.'
 }
 
 export function WhatsAppConsentCard({ ci }: { ci: string }) {

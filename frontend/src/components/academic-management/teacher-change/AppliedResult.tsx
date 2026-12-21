@@ -47,7 +47,7 @@ export function AppliedResult({
           <li className="flex items-start gap-2"><CheckCircle2 aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-success" />Se {created === 1 ? 'creó' : 'crearon'} {plural(created, 'designación', 'designaciones')} para {incomingName} desde el {formatDmy(effectiveFrom)}.</li>
           <li className="flex items-start gap-2"><CheckCircle2 aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-success" />{plural(blocks, 'bloque', 'bloques')} del horario publicado {blocks === 1 ? 'pasó' : 'pasaron'} a nombre de {incomingName}.</li>
           {regenerate && (
-            <li className="flex items-start gap-2"><TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-warning" /><span><b>Pendiente:</b> regenerá {regenerate}.</span></li>
+            <li className="flex items-start gap-2"><TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-warning" /><span><b>Pendiente:</b> regenera {regenerate}.</span></li>
           )}
         </ul>
       )}

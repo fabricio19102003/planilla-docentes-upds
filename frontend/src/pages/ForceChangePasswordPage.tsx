@@ -169,7 +169,7 @@ export function ForceChangePasswordPage() {
         const msgs = (detail as Array<{ msg: string }>).map((d) => d.msg).join(' | ')
         setError(msgs)
       } else {
-        setError('No se pudo cambiar la contraseña. Verificá la contraseña actual.')
+        setError('No se pudo cambiar la contraseña. Verifica la contraseña actual.')
       }
     }
   }
@@ -190,10 +190,10 @@ export function ForceChangePasswordPage() {
           <div className="mb-6 text-center">
             <div className="mb-2 flex items-center justify-center gap-2">
               <Lock size={18} className="text-warning" aria-hidden="true" />
-              <h1 className="text-lg font-semibold tracking-tight text-foreground">Debés cambiar tu contraseña</h1>
+              <h1 className="text-lg font-semibold tracking-tight text-foreground">Debes cambiar tu contraseña</h1>
             </div>
             <p className="text-sm leading-relaxed text-muted-foreground">
-              Tu cuenta tiene una contraseña temporal. Por seguridad, establecé una nueva contraseña
+              Tu cuenta tiene una contraseña temporal. Por seguridad, establece una nueva contraseña
               antes de continuar.
             </p>
           </div>
@@ -217,7 +217,7 @@ export function ForceChangePasswordPage() {
                   id="force-current-password"
                   value={form.current}
                   onChange={(value) => setForm((f) => ({ ...f, current: value }))}
-                  placeholder="Ingresá tu contraseña temporal"
+                  placeholder="Ingresa tu contraseña temporal"
                   disabled={changePwd.isPending}
                   invalid={Boolean(error)}
                   describedBy={error ? 'force-password-error' : undefined}
@@ -252,7 +252,7 @@ export function ForceChangePasswordPage() {
                   id="force-confirm-password"
                   value={form.confirm}
                   onChange={(value) => setForm((f) => ({ ...f, confirm: value }))}
-                  placeholder="Repetí la nueva contraseña"
+                  placeholder="Repite la nueva contraseña"
                   disabled={changePwd.isPending}
                   invalid={Boolean((form.confirm && !passwordsMatch) || error)}
                   describedBy={form.confirm && !passwordsMatch ? 'force-confirm-error' : error ? 'force-password-error' : undefined}

@@ -388,7 +388,7 @@ export function ActivityLogPage() {
         <Alert variant="error">
           <AlertCircle aria-hidden="true" />
           <AlertTitle>No se pudo cargar el registro de actividad</AlertTitle>
-          <AlertDescription>Revisá tu conexión e intentá nuevamente.</AlertDescription>
+          <AlertDescription>Revisa tu conexión e intenta nuevamente.</AlertDescription>
           <AlertAction>
             <Button variant="outline" size="sm" onClick={() => void refetch()}>
               Reintentar

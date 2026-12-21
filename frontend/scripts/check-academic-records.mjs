@@ -114,5 +114,5 @@ test('S9 M-10 both screens render the reason next to the disabled button and kee
   assert.match(students, /keyGenerationBlockReason\(selected\.size\)/)
   assert.match(students, /<DisabledReason id="keys-block-reason"/)
   assert.match(students, /disabled=\{selected\.size === 0 \|\| selected\.size > 100 \|\| issue\.isPending\}/)
-  assert.match(students, /Podés generar hasta 100 claves por vez/)
+  assert.match(students, /Puedes generar hasta 100 claves por vez/)
 })

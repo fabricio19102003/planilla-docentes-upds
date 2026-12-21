@@ -76,7 +76,7 @@ test('dar de baja is the main action: it lists the names and calls the reversibl
   const dialog = page.getByRole('alertdialog', { name: 'Dar de baja a 2 docentes' })
   await expect(dialog.getByText('DOCENTE 01')).toBeVisible()
   await expect(dialog.getByText('DOCENTE 02')).toBeVisible()
-  await expect(dialog.getByText(/Podés reactivarlos/)).toBeVisible()
+  await expect(dialog.getByText(/Puedes reactivarlos/)).toBeVisible()
   await dialog.getByRole('button', { name: 'Dar de baja' }).click()
 
   await expect.poll(() => posted).toEqual([{ url: 'bulk-status', body: { teacher_cis: ['CI-1', 'CI-2'], is_active: false } }])
@@ -109,9 +109,9 @@ test('permanent deletion of the whole page needs the number typed and shows the 
   const confirm = dialog.getByRole('button', { name: 'Eliminar definitivamente' })
   await expect(confirm).toBeDisabled()
 
-  await dialog.getByLabel('Escribí 15 para confirmar').fill('14')
+  await dialog.getByLabel('Escribe 15 para confirmar').fill('14')
   await expect(confirm).toBeDisabled()
-  await dialog.getByLabel('Escribí 15 para confirmar').fill('15')
+  await dialog.getByLabel('Escribe 15 para confirmar').fill('15')
   await expect(confirm).toBeEnabled()
   await confirm.click()
 
@@ -132,8 +132,8 @@ test('creating a teacher with missing data focuses the first invalid field and e
   const ci = dialog.getByLabel('CI', { exact: false }).first()
   await expect(ci).toBeFocused()
   await expect(ci).toHaveAttribute('aria-invalid', 'true')
-  await expect(dialog.getByText('Ingresá el CI del docente.')).toBeVisible()
-  await expect(dialog.getByText('Ingresá el nombre completo del docente.')).toBeVisible()
+  await expect(dialog.getByText('Ingresa el CI del docente.')).toBeVisible()
+  await expect(dialog.getByText('Ingresa el nombre completo del docente.')).toBeVisible()
   const summary = dialog.getByRole('alert')
   await expect(summary).toContainText('Faltan 2 datos obligatorios')
   const [summaryBox, buttonBox] = await Promise.all([summary.boundingBox(), dialog.getByRole('button', { name: 'Crear Docente' }).boundingBox()])

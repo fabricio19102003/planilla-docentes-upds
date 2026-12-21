@@ -24,7 +24,7 @@ export interface PageHeaderProps {
  * @example
  * <PageHeader
  *   title="Usuarios"
- *   description="Administrá las cuentas de acceso a SIPAD."
+ *   description="Administra las cuentas de acceso a SIPAD."
  *   breadcrumb={<Button variant="ghost" size="sm" render={<Link to="/" />}>Volver</Button>}
  *   actions={<Button onClick={openCreate}>Nuevo usuario</Button>}
  * />

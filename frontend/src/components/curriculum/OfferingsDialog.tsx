@@ -29,7 +29,7 @@ export function OfferingsDialog({ planId, open, onOpenChange }: { planId: number
             </div>
             <Button type="submit" loading={generate.isPending} disabled={!period.trim()}><CalendarPlus aria-hidden="true" />Generar ofertas</Button>
           </form>
-          {generate.isError && <Alert variant="error" role="alert"><AlertTitle>{apiErrorMessage(generate.error, 'No se pudieron generar las ofertas. Usá el formato I/2027, II/2027, INV/2027 o VER/2027.')}</AlertTitle></Alert>}
+          {generate.isError && <Alert variant="error" role="alert"><AlertTitle>{apiErrorMessage(generate.error, 'No se pudieron generar las ofertas. Usa el formato I/2027, II/2027, INV/2027 o VER/2027.')}</AlertTitle></Alert>}
           {generate.data && (
             <Alert variant="success" role="status">
               <AlertTitle>{offeringSummary(generate.data)}</AlertTitle>

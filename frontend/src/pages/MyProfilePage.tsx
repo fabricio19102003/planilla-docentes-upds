@@ -309,7 +309,7 @@ function PersonalDataCard({ p, canEdit }: { p: ProfileData; canEdit: boolean }) 
           <Alert variant="warning" className="mb-3">
             <ShieldCheck aria-hidden="true" />
             <AlertDescription className="text-warning-foreground">
-              La edición de datos está deshabilitada por administración. Podés revisar tu información y solicitar cambios por los canales institucionales.
+              La edición de datos está deshabilitada por administración. Puedes revisar tu información y solicitar cambios por los canales institucionales.
             </AlertDescription>
           </Alert>
         )}
@@ -349,7 +349,7 @@ function PersonalDataCard({ p, canEdit }: { p: ProfileData; canEdit: boolean }) 
             <div className="mb-4 flex items-start justify-between gap-3">
               <div>
                 <p className="text-sm font-semibold text-foreground">Actualizar perfil</p>
-                <p className="mt-1 text-xs text-muted-foreground">Mantené tus datos personales y bancarios listos para contratos y pagos.</p>
+                <p className="mt-1 text-xs text-muted-foreground">Mantén tus datos personales y bancarios listos para contratos y pagos.</p>
               </div>
               <StatusBadge tone="primary">Editable</StatusBadge>
             </div>
@@ -595,7 +595,7 @@ function ProfilePhotoCard({ profile, initials }: { profile: ProfileData; initial
               <p className="text-sm font-semibold text-foreground">Avatar institucional docente</p>
               <p className="mt-1 text-sm text-muted-foreground">
                 {canEditPhoto
-                  ? 'Podés subir JPG, PNG o WEBP hasta 2 MB. Si no hay foto, el sistema usa tus iniciales.'
+                  ? 'Puedes subir JPG, PNG o WEBP hasta 2 MB. Si no hay foto, el sistema usa tus iniciales.'
                   : 'La carga o eliminación de foto está deshabilitada por administración. Tu avatar seguirá usando la foto actual o iniciales.'}
               </p>
               {message && <p className="mt-2 text-sm font-medium text-success-foreground">{message}</p>}

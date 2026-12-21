@@ -25,13 +25,13 @@ const bs = (value) => value.toLocaleString('es-BO', { minimumFractionDigits: 2, 
 test('missing start date blocks generation with the date reason', () => {
   const guard = getGenerationGuard({ startDate: '', endDate: '2026-10-20', mode: 'attendance' })
   assert.equal(guard.canGenerate, false)
-  assert.deepEqual(guard.reasons, ['Completá las fechas de corte'])
+  assert.deepEqual(guard.reasons, ['Completa las fechas de corte'])
 })
 
 test('missing end date blocks generation with the date reason', () => {
   const guard = getGenerationGuard({ startDate: '2026-09-21', endDate: '', mode: 'full' })
   assert.equal(guard.canGenerate, false)
-  assert.deepEqual(guard.reasons, ['Completá las fechas de corte'])
+  assert.deepEqual(guard.reasons, ['Completa las fechas de corte'])
 })
 
 test('start after end blocks generation', () => {
@@ -49,13 +49,13 @@ test('start equal to end is allowed', () => {
 test('no mode blocks generation with the mode reason', () => {
   const guard = getGenerationGuard({ startDate: '2026-09-21', endDate: '2026-10-20', mode: null })
   assert.equal(guard.canGenerate, false)
-  assert.deepEqual(guard.reasons, ['Elegí el modo de cálculo'])
+  assert.deepEqual(guard.reasons, ['Elige el modo de cálculo'])
 })
 
 test('missing dates and mode report both reasons, dates first', () => {
   const guard = getGenerationGuard({ startDate: '', endDate: '', mode: null })
   assert.equal(guard.canGenerate, false)
-  assert.deepEqual(guard.reasons, ['Completá las fechas de corte', 'Elegí el modo de cálculo'])
+  assert.deepEqual(guard.reasons, ['Completa las fechas de corte', 'Elige el modo de cálculo'])
 })
 
 test('a loading stored-planilla status blocks generation', () => {

@@ -21,14 +21,14 @@ export function LoginPage() {
     const reason = sessionStorage.getItem(AUTH_LOGOUT_REASON_KEY)
     sessionStorage.removeItem(AUTH_LOGOUT_REASON_KEY)
     return reason === 'session-expired'
-      ? 'Tu sesión venció. Ingresá nuevamente para continuar donde estabas.'
+      ? 'Tu sesión venció. Ingresa nuevamente para continuar donde estabas.'
       : null
   })
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!ci.trim() || !password.trim()) {
-      setError('Ingresá tu CI y contraseña.')
+      setError('Ingresa tu CI y contraseña.')
       return
     }
     setError(null)
@@ -44,7 +44,7 @@ export function LoginPage() {
       } else if (axiosErr?.response?.data?.detail) {
         setError(axiosErr.response.data.detail)
       } else {
-        setError('No se pudo conectar al servidor. Verificá que esté en línea.')
+        setError('No se pudo conectar al servidor. Verifica que esté en línea.')
       }
     } finally {
       setIsLoading(false)
@@ -70,7 +70,7 @@ export function LoginPage() {
           {/* Welcome text */}
           <div className="mb-6">
             <h2 className="text-2xl font-semibold tracking-tight text-foreground">Bienvenido</h2>
-            <p className="mt-1 text-sm text-muted-foreground">Ingresá con tus credenciales de acceso</p>
+            <p className="mt-1 text-sm text-muted-foreground">Ingresa con tus credenciales de acceso</p>
           </div>
 
           <form onSubmit={handleSubmit} className="space-y-5">

@@ -26,7 +26,7 @@ export function PrerequisitesDialog({ planId, open, onOpenChange }: { planId: nu
         <DialogHeader>
           <DialogTitle>Correlatividades</DialogTitle>
           <DialogDescription>
-            Cargá un CSV o XLSX con las columnas «Materia» y «Requisito» (códigos de materia, una fila por correlatividad).
+            Carga un CSV o XLSX con las columnas «Materia» y «Requisito» (códigos de materia, una fila por correlatividad).
             Reemplaza todas las de la malla. Una materia con requisitos sin aprobar no se ofrece en la rematrícula.
             {current.data && ` Hoy hay ${current.data.count} cargada(s).`}
           </DialogDescription>

@@ -33,7 +33,7 @@ export function FinalizeDesignationDialog({ item, onClose, onDone }: {
 
   const confirm = () => {
     if (!endDate) {
-      setProblems({ title: 'Elegí el último día que dicta la materia.', items: [] })
+      setProblems({ title: 'Elige el último día que dicta la materia.', items: [] })
       return
     }
     finalize.mutate({ id: item.id, endDate }, {
@@ -51,7 +51,7 @@ export function FinalizeDesignationDialog({ item, onClose, onDone }: {
         </DialogHeader>
         <DialogPanel className="flex flex-col gap-4">
           <p className="text-sm text-muted-foreground">
-            Usalo cuando el docente deja de dictar la materia. Se le paga hasta el día que elijas (inclusive) y la
+            Úsalo cuando el docente deja de dictar la materia. Se le paga hasta el día que elijas (inclusive) y la
             designación queda guardada en el historial.
           </p>
           <div>
@@ -65,7 +65,7 @@ export function FinalizeDesignationDialog({ item, onClose, onDone }: {
               onChange={(event) => { setEndDate(event.target.value); setProblems(null) }}
             />
             {item.contract_end_date && (
-              <p className="mt-1 text-xs text-muted-foreground">Hoy termina el {formatDate(item.contract_end_date)}; solo podés adelantar el fin.</p>
+              <p className="mt-1 text-xs text-muted-foreground">Hoy termina el {formatDate(item.contract_end_date)}; solo puedes adelantar el fin.</p>
             )}
           </div>
           <DesignationProblems problems={problems} />
@@ -106,13 +106,13 @@ export function DeleteDesignationDialog({ item, onClose, onDone, onFinalizeInste
         </DialogHeader>
         <DialogPanel className="flex flex-col gap-3 text-sm">
           {allowed ? (
-            <p>Se borra por completo. Usalo solo si se cargó por error: nadie registró asistencia, no tiene contrato y no entró en ninguna planilla.</p>
+            <p>Se borra por completo. Úsalo solo si se cargó por error: nadie registró asistencia, no tiene contrato y no entró en ninguna planilla.</p>
           ) : (
             <>
               <p className="font-medium">{item.actions.delete.reason}</p>
               <p className="text-muted-foreground">
                 Eliminar es solo para designaciones cargadas por error. Como esta ya se usó, para que deje de pagarse
-                finalizala en la fecha en que el docente dejó la materia.
+                finalízala en la fecha en que el docente dejó la materia.
               </p>
             </>
           )}

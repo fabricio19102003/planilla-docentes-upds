@@ -46,7 +46,7 @@ function formatDate(dateStr: string): string {
 function getUploadErrorDetail(error: unknown): string {
   const detail = (error as { response?: { data?: { detail?: string | { message?: string } } } })?.response?.data?.detail
   return (typeof detail === 'string' ? detail : detail?.message)
-    ?? 'Verificá el formato e intentá de nuevo.'
+    ?? 'Verifica el formato e intenta de nuevo.'
 }
 
 const uploadHistoryColumns: Column<BiometricUpload>[] = [
@@ -178,10 +178,10 @@ export function UploadPage() {
 
       <div className="space-y-6">
         {/* Biometric Upload */}
-        <UploadCard title="Reporte Biométrico" description="Subí el archivo .xls exportado del sistema biométrico">
+        <UploadCard title="Reporte Biométrico" description="Sube el archivo .xls exportado del sistema biométrico">
           <FileUploader
             accept=".xls,.xlsx"
-            label="Seleccioná el reporte biométrico"
+            label="Selecciona el reporte biométrico"
             description="Archivo Excel exportado del reloj biométrico"
             onFileSelect={(f) => setBioFile(f)}
             progress={uploadBiometric.isPending ? bioProgress : null}

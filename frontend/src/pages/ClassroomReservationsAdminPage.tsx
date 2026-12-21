@@ -162,7 +162,7 @@ export function ClassroomReservationsAdminPage() {
           consequence: 'El aula queda libre y el docente deja de tenerla reservada. Queda registrado en la auditoría.',
           warning: cancel.isError ? apiErrorMessage(cancel.error, 'No se pudo cancelar la reserva.') : null,
         } : null}
-        description="Confirme que desea cancelar esta reserva."
+        description="¿Seguro que quieres cancelar esta reserva?"
         cancelLabel="Conservar reserva"
         pending={cancel.isPending}
         onConfirm={confirmCancel}

@@ -157,7 +157,7 @@ function PublicationReviewBody({ draftId, effectiveFrom, onEffectiveFromChange, 
                 {simulatePayroll.isPending ? 'Simulando…' : 'Simular planilla'}
               </Button>
             </div>
-            <p className="text-sm text-muted-foreground">Calcula cuánto cobraría cada docente en el mes de la fecha efectiva si publicás este borrador. No publica nada.</p>
+            <p className="text-sm text-muted-foreground">Calcula cuánto cobraría cada docente en el mes de la fecha efectiva si publicas este borrador. No publica nada.</p>
             {simulatePayroll.isError && <p role="alert" className="text-sm text-destructive-foreground">{apiErrorText(simulatePayroll.error, 'No se pudo simular la planilla.')}</p>}
             {simulatePayroll.data && simulatePayroll.data.effective_from === effectiveFrom && (
               <>

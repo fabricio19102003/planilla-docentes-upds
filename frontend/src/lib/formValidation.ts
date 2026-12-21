@@ -28,9 +28,9 @@ export function issuesSummary(issues: FieldIssue[]): string {
 
 export function teacherFormIssues(form: { ci: string; full_name: string }): FieldIssue[] {
   const issues: FieldIssue[] = []
-  if (!form.ci.trim()) issues.push({ id: 'teacher-ci', message: 'Ingresá el CI del docente.', kind: 'required' })
+  if (!form.ci.trim()) issues.push({ id: 'teacher-ci', message: 'Ingresa el CI del docente.', kind: 'required' })
   if (!form.full_name.trim()) {
-    issues.push({ id: 'teacher-full-name', message: 'Ingresá el nombre completo del docente.', kind: 'required' })
+    issues.push({ id: 'teacher-full-name', message: 'Ingresa el nombre completo del docente.', kind: 'required' })
   }
   return issues
 }

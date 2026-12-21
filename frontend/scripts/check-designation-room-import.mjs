@@ -86,8 +86,8 @@ test('a missing classroom reads "Sin aula" and only active classrooms can be pic
 
 test('a 409 means the preview changed; any other answer keeps the server message', () => {
   const failure = (status, detail) => ({ response: { status, data: { detail } } })
-  assert.deepEqual(roomImportError(failure(409, 'La vista previa cambió; volvé a generarla.'), 'x'),
-    { stale: true, message: 'La vista previa cambió; volvé a generarla.' })
+  assert.deepEqual(roomImportError(failure(409, 'La vista previa cambió; vuelve a generarla.'), 'x'),
+    { stale: true, message: 'La vista previa cambió; vuelve a generarla.' })
   assert.deepEqual(roomImportError(failure(422, 'El Excel debe tener la hoja DOCENTES TEORICOS.'), 'x'),
     { stale: false, message: 'El Excel debe tener la hoja DOCENTES TEORICOS.' })
   assert.deepEqual(roomImportError(new Error('network'), 'No se pudo leer el archivo.'),

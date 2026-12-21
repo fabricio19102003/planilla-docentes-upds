@@ -171,7 +171,7 @@ test('«Nuevo borrador» validates itself: asterisks, no browser bubble, one mes
   await expect(dialog.getByText('Nombre *')).toBeVisible()
 
   await dialog.getByRole('button', { name: 'Crear borrador' }).click()
-  await expect(dialog.getByRole('alert')).toHaveText('Completá programa, período académico y nombre antes de guardar.')
+  await expect(dialog.getByRole('alert')).toHaveText('Completa programa, período académico y nombre antes de guardar.')
   await expect(dialog.getByLabel('Período académico *')).toHaveAttribute('aria-invalid', 'true')
   await expect(dialog.getByLabel('Nombre *')).toHaveAttribute('aria-invalid', 'true')
   await expect(dialog.getByRole('combobox', { name: /Programa/ })).toHaveAttribute('aria-invalid', 'true')
@@ -182,7 +182,7 @@ test('«Nuevo borrador» validates itself: asterisks, no browser bubble, one mes
   await expect(dialog.getByLabel('Período académico *')).not.toHaveAttribute('aria-invalid', 'true')
   await dialog.getByLabel('Nombre *').fill('Base')
   await dialog.getByRole('button', { name: 'Crear borrador' }).click()
-  await expect(dialog.getByRole('alert')).toHaveText('Completá programa antes de guardar.')
+  await expect(dialog.getByRole('alert')).toHaveText('Completa programa antes de guardar.')
 
   await dialog.getByRole('combobox', { name: /Programa/ }).click()
   await page.getByRole('option', { name: /MED/ }).click()

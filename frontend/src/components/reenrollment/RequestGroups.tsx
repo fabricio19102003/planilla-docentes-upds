@@ -112,7 +112,7 @@ export function SemesterGroups({ request }: { request: Pick<RequestDetail, 'id' 
       {changing && (
         <div className="space-y-3 rounded-xl border border-primary/25 bg-primary/5 p-3" role="group" aria-label="Cambiar el grupo principal">
           <p className="text-sm text-muted-foreground">
-            Elegí el grupo nuevo entre los que tienen cupos libres y escribí por qué lo cambiás. El estudiante verá el motivo en su rematrícula.
+            Elige el grupo nuevo entre los que tienen cupos libres y escribe por qué lo cambias. El estudiante verá el motivo en su rematrícula.
           </p>
           <div className="space-y-1.5">
             <Label htmlFor="main-group-reason">Motivo del cambio</Label>
@@ -128,7 +128,7 @@ export function SemesterGroups({ request }: { request: Pick<RequestDetail, 'id' 
           </div>
           {change.isError && !confirming && (
             <Alert variant="error" role="alert"><AlertTitle>{apiErrorMessage(change.error, 'No se pudo cambiar el grupo.')}</AlertTitle>
-              <AlertDescription>Revisá los cupos y probá de nuevo.</AlertDescription>
+              <AlertDescription>Revisa los cupos y prueba de nuevo.</AlertDescription>
             </Alert>
           )}
           <div className="flex flex-wrap justify-end gap-2">
@@ -141,7 +141,7 @@ export function SemesterGroups({ request }: { request: Pick<RequestDetail, 'id' 
         summary={confirming && target ? mainGroupChangeSummary({
           studentName: request.student.full_name, status: request.status, from: request.main_group, to: target, reason, items: request.items,
         }) : null}
-        description="Revisá el cambio antes de confirmarlo."
+        description="Revisa el cambio antes de confirmarlo."
         pending={change.isPending}
         onConfirm={submit}
         onCancel={() => setConfirming(false)}

@@ -101,7 +101,7 @@ export function ReserveOnBehalf({ rooms, defaultDate }: { rooms: ReservableClass
               <div className="sm:col-span-2">
                 <Label htmlFor="behalf-room">Aula o laboratorio</Label>
                 <Select value={draft.roomId || null} items={roomItems} onValueChange={(value) => update({ roomId: value ?? '' })}>
-                  <SelectTrigger id="behalf-room" aria-label="Aula o laboratorio" className="mt-1"><SelectValue placeholder="Seleccione un espacio" /></SelectTrigger>
+                  <SelectTrigger id="behalf-room" aria-label="Aula o laboratorio" className="mt-1"><SelectValue placeholder="Selecciona un espacio" /></SelectTrigger>
                   <SelectPopup>{roomItems.map((item) => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}</SelectPopup>
                 </Select>
               </div>
@@ -115,7 +115,7 @@ export function ReserveOnBehalf({ rooms, defaultDate }: { rooms: ReservableClass
               </div>
               <div className="sm:col-span-2">
                 <DurationStepper periods={draft.periods} periodMinutes={periodMinutes} onChange={(periods) => update({ periods })} />
-                <p className="mt-1 text-xs text-muted-foreground">{end ? `Termina a las ${end}.` : 'Indique la hora de inicio para calcular el final.'}</p>
+                <p className="mt-1 text-xs text-muted-foreground">{end ? `Termina a las ${end}.` : 'Indica la hora de inicio para calcular el final.'}</p>
               </div>
               <div className="flex justify-end gap-2 sm:col-span-2">
                 <Button type="button" variant="outline" onClick={() => setStage('closed')}>Cancelar</Button>
@@ -139,7 +139,7 @@ export function ReserveOnBehalf({ rooms, defaultDate }: { rooms: ReservableClass
           consequence: 'La reserva queda confirmada a nombre del docente y el aula deja de estar libre en ese horario. Queda registrado en la auditoría.',
           warning: create.isError ? apiErrorMessage(create.error, 'No se pudo crear la reserva.') : null,
         } : null}
-        description="Revise los datos antes de confirmar."
+        description="Revisa los datos antes de confirmar."
         pending={create.isPending}
         onConfirm={submit}
         onCancel={() => { create.reset(); setStage('form') }}

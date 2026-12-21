@@ -35,7 +35,7 @@ export function emptySlotForm(semester: number): SlotForm {
 }
 
 export function slotFormProblem(form: SlotForm): string | null {
-  if (!form.name.trim()) return 'Escribí el nombre de la materia.'
+  if (!form.name.trim()) return 'Escribe el nombre de la materia.'
   const code = form.code.trim().toUpperCase()
   if (code && !CODE.test(code)) return 'La sigla va con 3 letras, un espacio y 4 números (ej: BIO 0300).'
   if (!code && !form.is_elective) return 'Una materia que no es electiva necesita sigla.'

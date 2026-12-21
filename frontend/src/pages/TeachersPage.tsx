@@ -146,7 +146,7 @@ function CreateTeacherDialog({ open, onClose }: { open: boolean; onClose: () => 
             </div>
             <div className="flex flex-col gap-1">
               <DialogTitle>Nuevo Docente</DialogTitle>
-              <DialogDescription>Completá los datos del docente</DialogDescription>
+              <DialogDescription>Completa los datos del docente</DialogDescription>
             </div>
           </div>
         </DialogHeader>
@@ -421,7 +421,7 @@ function toDialogSummary(summary: TeacherActionSummary, typedCount?: number): Co
     consequence: summary.consequence,
     typedConfirmation: typedCount === undefined
       ? undefined
-      : { label: `Escribí ${typedCount} para confirmar`, expected: String(typedCount) },
+      : { label: `Escribe ${typedCount} para confirmar`, expected: String(typedCount) },
   }
 }
 
@@ -501,7 +501,7 @@ export function TeachersPage() {
           tone: kept.length || result.errors.length ? 'warning' : 'success',
           title: `${result.deleted} docente(s) eliminado(s).`,
           lines: [
-            ...(kept.length ? ['No se eliminaron porque tienen historial; podés darlos de baja:', ...kept] : []),
+            ...(kept.length ? ['No se eliminaron porque tienen historial; puedes darlos de baja:', ...kept] : []),
             ...result.errors,
           ],
         })
@@ -513,7 +513,7 @@ export function TeachersPage() {
           tone: result.errors.length ? 'warning' : 'success',
           title: `${result.updated} docente(s) ${deactivate ? 'dados de baja' : 'reactivados'}`,
           lines: [
-            ...(deactivate ? ['Su historial no cambió; podés reactivarlos desde el filtro «De baja».'] : []),
+            ...(deactivate ? ['Su historial no cambió; puedes reactivarlos desde el filtro «De baja».'] : []),
             ...result.errors,
           ],
         })
@@ -538,10 +538,10 @@ export function TeachersPage() {
       ? 'No hay docentes de baja'
       : 'No hay docentes registrados aún'
   const emptyDescription = debouncedSearch
-    ? 'Probá con otro nombre o C.I.'
+    ? 'Prueba con otro nombre o C.I.'
     : statusFilter === 'inactive'
-      ? 'Los docentes que des de baja aparecen acá.'
-      : 'Creá el primer docente con el botón Nuevo Docente.'
+      ? 'Los docentes que des de baja aparecen aquí.'
+      : 'Crea el primer docente con el botón Nuevo Docente.'
 
   const selectPage = (checked: boolean) => {
     setSelected(new Map(checked
@@ -582,7 +582,7 @@ export function TeachersPage() {
     <div className="space-y-6">
       <PageHeader
         title="Docentes"
-        description="Buscá, creá y administrá el padrón de docentes de la sede."
+        description="Busca, crea y administra el padrón de docentes de la sede."
         actions={
           <Button onClick={() => setCreateOpen(true)}>
             <Plus aria-hidden="true" />
@@ -595,7 +595,7 @@ export function TeachersPage() {
         <Alert variant="error">
           <AlertCircle aria-hidden="true" />
           <AlertTitle>No se pudo cargar el listado de docentes</AlertTitle>
-          <AlertDescription>Revisá tu conexión e intentá nuevamente.</AlertDescription>
+          <AlertDescription>Revisa tu conexión e intenta nuevamente.</AlertDescription>
           <AlertAction>
             <Button variant="outline" size="sm" onClick={() => void refetch()}>
               Reintentar

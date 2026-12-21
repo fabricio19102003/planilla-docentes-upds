@@ -146,21 +146,21 @@ export function formFieldIssues(form: DesignationForm): FieldIssue[] {
   const issues: FieldIssue[] = []
   const required = (id: string, message: string) => issues.push({ id, message, kind: 'required' })
   const invalid = (id: string, message: string) => issues.push({ id, message, kind: 'invalid' })
-  if (!form.teacherCi) required('designation-teacher', 'Elegí un docente.')
-  if (!form.subject.trim()) required('designation-subject', 'Escribí la materia.')
-  if (!form.semester.trim()) required('designation-semester', 'Elegí el semestre.')
-  if (!form.groupCode.trim()) required('designation-group', 'Escribí el grupo.')
-  if (!form.slots.length) required('designation-add-slot', 'Agregá al menos un bloque de horario.')
+  if (!form.teacherCi) required('designation-teacher', 'Elige un docente.')
+  if (!form.subject.trim()) required('designation-subject', 'Escribe la materia.')
+  if (!form.semester.trim()) required('designation-semester', 'Elige el semestre.')
+  if (!form.groupCode.trim()) required('designation-group', 'Escribe el grupo.')
+  if (!form.slots.length) required('designation-add-slot', 'Agrega al menos un bloque de horario.')
   form.slots.forEach((slot, index) => {
     const label = `Bloque ${index + 1}`
-    if (!slot.dia) required(`slot-${index}-day`, `${label}: elegí el día.`)
+    if (!slot.dia) required(`slot-${index}-day`, `${label}: elige el día.`)
     const start = minutes(slot.hora_inicio)
     const end = minutes(slot.hora_fin)
-    if (start === null || end === null) required(`slot-${index}-${start === null ? 'start' : 'end'}`, `${label}: completá la hora de inicio y de fin.`)
+    if (start === null || end === null) required(`slot-${index}-${start === null ? 'start' : 'end'}`, `${label}: completa la hora de inicio y de fin.`)
     else if (end <= start) invalid(`slot-${index}-end`, `${label}: la hora de fin tiene que ser posterior a la de inicio.`)
     else if (academicHours(slot.hora_inicio, slot.hora_fin) === 0) invalid(`slot-${index}-end`, `${label}: el bloque es demasiado corto.`)
   })
-  if (form.monthlyHours.trim() === '' || !(Number(form.monthlyHours) >= 0)) required('designation-monthly', 'Indicá las horas mensuales.')
+  if (form.monthlyHours.trim() === '' || !(Number(form.monthlyHours) >= 0)) required('designation-monthly', 'Indica las horas mensuales.')
   if (form.semesterHours.trim() !== '' && !(Number(form.semesterHours) >= 0)) invalid('designation-semester-hours', 'Las horas del semestre no son válidas.')
   if (form.contractStartDate && form.contractEndDate && form.contractEndDate < form.contractStartDate) {
     invalid('designation-end', 'La fecha de fin no puede ser anterior a la fecha de inicio.')
@@ -236,5 +236,5 @@ export function errorDetails(error: unknown, fallback: string): ProblemDetails {
 export function regenerateText(items: { planilla: 'regular' | 'practice'; month: number; year: number }[]) {
   if (!items.length) return ''
   const names = items.map((item) => `${item.planilla === 'practice' ? 'práctica' : 'teoría'} ${item.month}/${item.year}`)
-  return `Regenerá la planilla de ${names.join(', ')} para que tome el cambio.`
+  return `Regenera la planilla de ${names.join(', ')} para que tome el cambio.`
 }

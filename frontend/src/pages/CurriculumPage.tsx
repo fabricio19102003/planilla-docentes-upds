@@ -116,7 +116,7 @@ export function CurriculumPage() {
         <EmptyState illustration="empty-document"
           icon={BookOpen}
           title="Todavía no hay una malla cargada"
-          description="Cargá la malla de Medicina 510-01. También se carga sola la primera vez que importás el historial académico."
+          description="Carga la malla de Medicina 510-01. También se carga sola la primera vez que importas el historial académico."
           action={loadButton}
         />
       )}

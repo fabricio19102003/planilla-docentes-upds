@@ -93,7 +93,7 @@ export function useBillingDelivery({ month, year, isBillingPublished }: { month:
           const code = (error as { response?: { data?: { detail?: { code?: string } } } })?.response?.data?.detail?.code
           setWhatsAppError(
             code === 'stale_notification_plan'
-              ? 'La vista previa cambió. Generá una nueva antes de confirmar.'
+              ? 'La vista previa cambió. Genera una nueva antes de confirmar.'
               : code === 'notification_capacity_exceeded'
                 ? 'La capacidad actual no alcanza para este grupo. No se creó ningún envío.'
                 : code === 'notification_readiness_unavailable'
@@ -128,7 +128,7 @@ export function useBillingDelivery({ month, year, isBillingPublished }: { month:
           setEmailConfirmOpen(false)
         },
         onError: (error: unknown) => {
-          setEmailSendError(describeApiError(error, 'Verificá la configuración de email e intentá nuevamente.'))
+          setEmailSendError(describeApiError(error, 'Verifica la configuración de email e intenta nuevamente.'))
           setEmailSendResult(null)
           setEmailConfirmOpen(false)
         },

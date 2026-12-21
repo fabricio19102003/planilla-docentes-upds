@@ -92,7 +92,7 @@ function formatTime(timeStr: string | null): string {
   return timeStr.slice(0, 5)
 }
 
-const DAY_NAMES_FULL = ['Domingo', 'Lunes', 'Martes', 'Miercoles', 'Jueves', 'Viernes', 'Sabado']
+const DAY_NAMES_FULL = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado']
 
 function formatFullDate(dateStr: string): string {
   if (!dateStr) return ''
@@ -585,7 +585,7 @@ export function PracticeAttendancePage() {
               <div className="flex flex-wrap items-center gap-3">
                 <Button variant="outline" size="sm" onClick={() => navigateDate(-1)}>
                   <ChevronLeft />
-                  Dia anterior
+                  Día anterior
                 </Button>
                 <div>
                   <h3 className="flex items-center gap-2 text-base font-semibold text-foreground">
@@ -597,7 +597,7 @@ export function PracticeAttendancePage() {
                   </p>
                 </div>
                 <Button variant="outline" size="sm" onClick={() => navigateDate(1)}>
-                  Dia siguiente
+                  Día siguiente
                   <ChevronRight />
                 </Button>
                 <Button variant="ghost" size="sm" onClick={showWholeMonth}>
@@ -637,7 +637,7 @@ export function PracticeAttendancePage() {
               <EmptyState illustration="empty-calendar"
                 icon={Calendar}
                 title="No hay clases programadas para esta fecha"
-                description="Selecciona otra fecha o usa los botones de navegacion"
+                description="Selecciona otra fecha o usa los botones de navegación"
               />
             </Card>
           ) : (
@@ -768,8 +768,8 @@ export function PracticeAttendancePage() {
             <Card>
               <EmptyState illustration="empty-document"
                 icon={AlertTriangle}
-                title="No hay registros de asistencia para este periodo"
-                description='Usa el boton "Generar Asistencia" para crear los registros desde el horario'
+                title="No hay registros de asistencia para este período"
+                description='Usa el botón "Generar Asistencia" para crear los registros desde el horario'
               />
             </Card>
           )}

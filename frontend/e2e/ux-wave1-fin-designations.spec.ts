@@ -25,10 +25,10 @@ test('a new designation with missing data marks each field, focuses the first on
   await expect(dialog.locator('#designation-teacher')).toBeFocused()
   await expect(dialog.locator('#designation-teacher')).toHaveAttribute('aria-invalid', 'true')
   await expect(dialog.locator('#designation-subject')).toHaveAttribute('aria-invalid', 'true')
-  await expect(dialog.locator('#designation-subject-error')).toHaveText('Escribí la materia.')
-  await expect(dialog.locator('#slot-0-day-error')).toHaveText('Bloque 1: elegí el día.')
+  await expect(dialog.locator('#designation-subject-error')).toHaveText('Escribe la materia.')
+  await expect(dialog.locator('#slot-0-day-error')).toHaveText('Bloque 1: elige el día.')
   const summary = dialog.getByRole('alert')
-  await expect(summary).toContainText(/Faltan \d+ datos obligatorios\. Revisá los campos marcados\./)
+  await expect(summary).toContainText(/Faltan \d+ datos obligatorios\. Revisa los campos marcados\./)
   const [summaryBox, buttonBox] = await Promise.all([summary.boundingBox(), dialog.getByRole('button', { name: 'Crear designación' }).boundingBox()])
   expect(summaryBox && buttonBox && summaryBox.y < buttonBox.y && buttonBox.y - summaryBox.y < 220).toBe(true)
 

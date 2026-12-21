@@ -95,7 +95,7 @@ export function DesignationImportWizard({ periods = [], onImported }: {
   const uploadDesignations = useUploadDesignations()
   const uploading = previewDesignations.isPending || uploadDesignations.isPending
   const failure = previewDesignations.error ?? uploadDesignations.error
-  const problems = failure ? errorDetails(failure, 'Verificá el archivo e intentá de nuevo.') : null
+  const problems = failure ? errorDetails(failure, 'Verifica el archivo e intenta de nuevo.') : null
   const changes = useMemo(() => desPreview?.changes ?? [], [desPreview])
 
   useEffect(() => {
@@ -139,10 +139,10 @@ export function DesignationImportWizard({ periods = [], onImported }: {
 
   return (
     <div className="flex flex-col gap-6">
-      <Step number={1} title="Elegí el archivo y el período" active={!desPreview}>
+      <Step number={1} title="Elige el archivo y el período" active={!desPreview}>
         <FileUploader
           accept=".json,.xlsx"
-          label="Seleccioná el Excel de designaciones"
+          label="Selecciona el Excel de designaciones"
           description="El Excel oficial de designaciones del semestre (también acepta el .json auditado)"
           onFileSelect={(f) => { setDesFile(f); reset() }}
           progress={uploading ? desProgress : null}
@@ -175,7 +175,7 @@ export function DesignationImportWizard({ periods = [], onImported }: {
       )}
 
       {desPreview && (
-        <Step number={2} title="Revisá qué va a pasar" active>
+        <Step number={2} title="Revisa qué va a pasar" active>
           <p className="text-sm text-muted-foreground">
             El archivo tiene {desPreview.total_rows} filas para {desPreview.academic_period}. Todavía no se guardó nada.
           </p>

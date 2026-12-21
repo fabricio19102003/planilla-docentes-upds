@@ -66,10 +66,10 @@ function DraftDialogBody({ draft, programs, onClose, onSaved }: Pick<DraftDialog
 
   return (
     <>
-      <DialogHeader><DialogTitle>{draft ? 'Editar borrador' : 'Nuevo borrador'}</DialogTitle><DialogDescription>Definí el programa, período y un nombre descriptivo.</DialogDescription></DialogHeader>
+      <DialogHeader><DialogTitle>{draft ? 'Editar borrador' : 'Nuevo borrador'}</DialogTitle><DialogDescription>Define el programa, período y un nombre descriptivo.</DialogDescription></DialogHeader>
       <DialogPanel>
         <form onSubmit={submit} noValidate className="flex flex-col gap-4">
-          <div><Label htmlFor="draft-program">Programa *</Label><Select value={form.program_id || null} items={programItems} onValueChange={(value) => setForm((current) => ({ ...current, program_id: value ?? '' }))}><SelectTrigger id="draft-program" className="mt-1" aria-invalid={invalid.includes('program_id')} aria-describedby={error ? errorId : undefined}><SelectValue placeholder="Elegí…" /></SelectTrigger><SelectPopup>{programItems.map((item) => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}</SelectPopup></Select></div>
+          <div><Label htmlFor="draft-program">Programa *</Label><Select value={form.program_id || null} items={programItems} onValueChange={(value) => setForm((current) => ({ ...current, program_id: value ?? '' }))}><SelectTrigger id="draft-program" className="mt-1" aria-invalid={invalid.includes('program_id')} aria-describedby={error ? errorId : undefined}><SelectValue placeholder="Elige…" /></SelectTrigger><SelectPopup>{programItems.map((item) => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}</SelectPopup></Select></div>
           <div><Label htmlFor="draft-period">Período académico *</Label><Input id="draft-period" maxLength={30} aria-invalid={invalid.includes('academic_period')} aria-describedby={error ? errorId : undefined} value={form.academic_period} onChange={(event) => setForm((value) => ({ ...value, academic_period: event.target.value }))} /></div>
           <div><Label htmlFor="draft-name">Nombre *</Label><Input id="draft-name" maxLength={120} aria-invalid={invalid.includes('name')} aria-describedby={error ? errorId : undefined} value={form.name} onChange={(event) => setForm((value) => ({ ...value, name: event.target.value }))} /></div>
           {error && <p id={errorId} role="alert" className="rounded-md border border-destructive/32 bg-destructive/4 p-3 text-sm text-destructive-foreground">{error}</p>}

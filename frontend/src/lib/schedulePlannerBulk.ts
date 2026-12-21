@@ -728,7 +728,7 @@ export function refusalLead(previews: BlockPreview[], blocks: AcademicScheduleBl
 /** Why a drop was refused (nothing was sent) and what to do next. */
 export function moveRefusal(previews: BlockPreview[], blocks: AcademicScheduleBlock[] = []) {
   const reasons = unique(previews.flatMap((preview) => preview.problems.map((problem) => problem.message)))
-  return `${refusalLead(previews, blocks)}. ${reasons.join(' ')} Probá con otro horario o usá “Mover o cambiar horario” del menú del bloque.`
+  return `${refusalLead(previews, blocks)}. ${reasons.join(' ')} Prueba con otro horario o usa “Mover o cambiar horario” del menú del bloque.`
 }
 
 /** A resized block keeps the hours it pays; say so, so nobody wonders. */
@@ -785,7 +785,7 @@ export function undoClassroomSentence(blocks: AcademicScheduleBlock[]) {
 /** Why an undo failed: the server's reason, and that the change is still there, asking to fix it by hand only once. */
 export function undoFailureMessage(error: unknown) {
   const reason = plannerErrorMessage(error)
-  return /a mano/i.test(reason) ? `${reason} El cambio sigue aplicado.` : `${reason} El cambio sigue aplicado: revisá el horario y corregilo a mano.`
+  return /a mano/i.test(reason) ? `${reason} El cambio sigue aplicado.` : `${reason} El cambio sigue aplicado: revisa el horario y corrígelo a mano.`
 }
 
 // --- Teacher replace review ---------------------------------------------------------------
@@ -897,7 +897,7 @@ export function bulkBodyFromError(error: unknown): (BulkReplaceResult | BatchBlo
   return detail as unknown as BulkReplaceResult | BatchBlocksResult
 }
 
-export const PLANNER_FALLBACK_ERROR = 'No se pudo completar la operación. Revisá los datos e intentá de nuevo.'
+export const PLANNER_FALLBACK_ERROR = 'No se pudo completar la operación. Revisa los datos e intenta de nuevo.'
 
 /** Shows the server's own plain-Spanish reason, also for the item-by-item body of a rejected bulk request. */
 export function plannerErrorMessage(error: unknown) {

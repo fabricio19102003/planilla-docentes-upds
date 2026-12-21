@@ -149,7 +149,7 @@ export function ContractHistorySection({ downloadingFile, onDownload }: Contract
           <h3 id="contract-history-heading" className="text-base font-semibold text-foreground">
             Historial Inmutable
           </h3>
-          <p className="text-sm text-muted-foreground">Contratos ordenados por docente; de cada uno ves la última versión y, si querés, las anteriores.</p>
+          <p className="text-sm text-muted-foreground">Contratos ordenados por docente; de cada uno ves la última versión y, si quieres, las anteriores.</p>
         </div>
 
         <ContractHistoryToolbar

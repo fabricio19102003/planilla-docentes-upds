@@ -4,7 +4,7 @@ import type { Page } from '@playwright/test'
 import { adminUser, authenticateAdmin } from './support/admin'
 
 const allowed = { allowed: true, reason: null }
-const USED_REASON = 'Tiene asistencia registrada; usá Finalizar.'
+const USED_REASON = 'Tiene asistencia registrada; usa Finalizar.'
 const MIN_TARGET = 32
 
 function designation(overrides: Record<string, unknown> = {}) {

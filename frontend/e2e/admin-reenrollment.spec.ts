@@ -440,7 +440,7 @@ test('Registro changes the main group: capacity tiles, mandatory reason, confirm
   await section.getByText('M-02 · Mañana').click()
   await expect(section.getByRole('radio', { name: /M-02/ })).toBeChecked()
   await expect(review).toBeDisabled()
-  await expect(section.getByText('Escribí el motivo del cambio')).toBeVisible()
+  await expect(section.getByText('Escribe el motivo del cambio')).toBeVisible()
   await section.getByLabel('Motivo del cambio').fill('abc')
   await expect(section.getByText('El motivo debe tener al menos 5 caracteres')).toBeVisible()
   await expect(review).toBeDisabled()

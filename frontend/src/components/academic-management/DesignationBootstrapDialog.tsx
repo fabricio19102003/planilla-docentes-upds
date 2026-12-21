@@ -54,10 +54,10 @@ const emptyFiles: DesignationBootstrapSelectedFiles = {
 function requestErrorMessage(error: unknown) {
   const status = (error as { response?: { status?: number } })?.response?.status
   if (status === 413) return 'Uno de los archivos supera el tamaño permitido. Cada libro XLSX debe pesar 20 MiB o menos.'
-  if (status === 415) return 'Seleccioná libros en formato XLSX. El archivo técnico opcional debe tener el formato indicado.'
-  if (status === 409) return 'Los archivos o las opciones cambiaron o vencieron. Generá la resolución de nuevo.'
-  if (status === 400 || status === 422) return 'Los archivos no cumplen el formato oficial requerido. Revisá las fuentes y volvé a intentar.'
-  return 'No se pudo procesar la importación. Comprobá tu conexión e intentá de nuevo.'
+  if (status === 415) return 'Selecciona libros en formato XLSX. El archivo técnico opcional debe tener el formato indicado.'
+  if (status === 409) return 'Los archivos o las opciones cambiaron o vencieron. Genera la resolución de nuevo.'
+  if (status === 400 || status === 422) return 'Los archivos no cumplen el formato oficial requerido. Revisa las fuentes y vuelve a intentar.'
+  return 'No se pudo procesar la importación. Comprueba tu conexión e intenta de nuevo.'
 }
 
 export function DesignationBootstrapDialog({ programs, onContinue, open: controlledOpen, onOpenChange, showTrigger = true }: DesignationBootstrapDialogProps) {
@@ -130,9 +130,9 @@ export function DesignationBootstrapDialog({ programs, onContinue, open: control
 
   const validateSources = () => {
     const errors: Record<string, string> = {}
-    if (!programIdentity) errors.programIdentity = 'Seleccioná el programa que recibirá la importación.'
-    if (!files.officialWorkbook) errors.officialWorkbook = 'Seleccioná el libro oficial de teoría y práctica.'
-    if (!files.salaryWorkbook) errors.salaryWorkbook = 'Seleccioná el libro salarial de práctica.'
+    if (!programIdentity) errors.programIdentity = 'Selecciona el programa que recibirá la importación.'
+    if (!files.officialWorkbook) errors.officialWorkbook = 'Selecciona el libro oficial de teoría y práctica.'
+    if (!files.salaryWorkbook) errors.salaryWorkbook = 'Selecciona el libro salarial de práctica.'
     setFieldErrors(errors)
     return Object.keys(errors).length === 0
   }
@@ -171,7 +171,7 @@ export function DesignationBootstrapDialog({ programs, onContinue, open: control
       })
       if (generation !== requestGeneration.current) return
       if (!context.teacher_resolutions.length && !context.subject_resolutions.length) {
-        setRequestError('No hay coincidencias manuales disponibles. Corregí los archivos fuente y generá otra vista previa.')
+        setRequestError('No hay coincidencias manuales disponibles. Corrige los archivos fuente y genera otra vista previa.')
         return
       }
       setResolutionContext(context)
@@ -239,7 +239,7 @@ export function DesignationBootstrapDialog({ programs, onContinue, open: control
         <DialogHeader>
           <DialogTitle>Importación inicial de designaciones</DialogTitle>
           <DialogDescription className="max-w-2xl leading-5">
-            Cargá una sola vez el libro oficial de teoría y práctica junto con el libro salarial de práctica. Los archivos y las decisiones permanecen en la memoria de este navegador hasta confirmar.
+            Carga una sola vez el libro oficial de teoría y práctica junto con el libro salarial de práctica. Los archivos y las decisiones permanecen en la memoria de este navegador hasta confirmar.
           </DialogDescription>
         </DialogHeader>
         <DialogPanel className="grid gap-4">

@@ -98,7 +98,7 @@ test('«Desde» and «Hasta» say they replace Mes and Año, and half a range is
   await expect(page.getByText('Asistencia del Lunes 2 de Marzo de 2020')).toBeVisible()
 
   await page.getByLabel('Desde', { exact: true }).fill('2020-03-01')
-  await expect(page.getByText('Complete Desde y Hasta: el rango reemplaza a Mes y Año y solo se aplica con las dos fechas.')).toBeVisible()
+  await expect(page.getByText('Completa Desde y Hasta: el rango reemplaza a Mes y Año y solo se aplica con las dos fechas.')).toBeVisible()
   await page.waitForTimeout(300)
   expect(queries.filter((query) => query.includes('start_date'))).toEqual([])
 

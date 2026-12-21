@@ -52,7 +52,7 @@ export interface ConfirmAlertDialogProps {
 export function ConfirmAlertDialog({
   summary,
   pending = false,
-  description = 'Revisá el resumen antes de continuar.',
+  description = 'Revisa el resumen antes de continuar.',
   cancelLabel = 'Cancelar',
   onConfirm,
   onCancel,

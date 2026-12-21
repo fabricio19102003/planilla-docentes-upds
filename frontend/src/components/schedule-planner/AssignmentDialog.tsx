@@ -71,7 +71,7 @@ function AssignmentBody({ draftId, block, history, referenceDate, onClose }: Omi
       <DialogHeader>
         <DialogTitle>{assignmentAtEffectiveDate ? 'Reemplazar docente' : 'Asignar docente'}</DialogTitle>
         <DialogDescription>
-          {block ? `${block.offering.subject.name} · ${block.group.code}` : 'Elegí un bloque.'}
+          {block ? `${block.offering.subject.name} · ${block.group.code}` : 'Elige un bloque.'}
         </DialogDescription>
       </DialogHeader>
       <DialogPanel>

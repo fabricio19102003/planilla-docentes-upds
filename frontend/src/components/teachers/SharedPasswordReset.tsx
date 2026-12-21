@@ -42,8 +42,8 @@ export function SharedPasswordReset() {
         <div className="max-w-2xl space-y-1">
           <h2 className="text-sm font-semibold text-foreground">Claves temporales de docentes</h2>
           <p className="text-sm text-muted-foreground">
-            Para los docentes que aún no ingresaron: les generás una clave temporal distinta a cada uno, la compartida
-            deja de funcionar y descargás un CSV una sola vez para entregárselas.
+            Para los docentes que aún no ingresaron: les generas una clave temporal distinta a cada uno, la compartida
+            deja de funcionar y descargas un CSV una sola vez para entregárselas.
           </p>
         </div>
         <Button type="button" variant="outline" onClick={start}>
@@ -67,7 +67,7 @@ export function SharedPasswordReset() {
         )}
         {open && preview.isError && (
           <Alert variant="error">
-            <AlertDescription>No pudimos contar a los docentes pendientes. Intentá nuevamente.</AlertDescription>
+            <AlertDescription>No pudimos contar a los docentes pendientes. Intenta nuevamente.</AlertDescription>
           </Alert>
         )}
         {done !== null && (

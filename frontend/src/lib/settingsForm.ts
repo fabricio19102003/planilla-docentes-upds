@@ -122,7 +122,7 @@ export function rateChangeWarnings(form: SettingsFormState, server: AppSettings)
     if (Math.abs(change) <= RATE_WARNING_THRESHOLD) continue
     const percent = Math.round(Math.abs(change) * 100).toLocaleString('es-BO')
     const signed = `${change > 0 ? '+' : '−'}${percent} %`
-    warnings.push(`${label} pasa de ${formatBs(current)} a ${formatBs(next)} (${signed}). Revisá que no sea un error de tipeo.`)
+    warnings.push(`${label} pasa de ${formatBs(current)} a ${formatBs(next)} (${signed}). Revisa que no sea un error de tipeo.`)
   }
   return warnings
 }
