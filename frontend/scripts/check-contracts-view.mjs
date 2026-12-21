@@ -11,6 +11,7 @@ import {
   historyKpis,
   historyPeriods,
   kindCounts,
+  splitLatest,
 } from '../src/lib/contractHistoryView.ts'
 
 function line(overrides = {}) {
@@ -138,4 +139,18 @@ test('contract versions are labelled Original and Versión N, never as amendment
   assert.equal(contractVersionLabel({ document_kind: 'original', amendment_sequence: 0 }), 'Original')
   assert.equal(contractVersionLabel({ document_kind: 'amendment', amendment_sequence: 1 }), 'Versión 2')
   assert.equal(contractVersionLabel({ document_kind: 'amendment', amendment_sequence: 2 }), 'Versión 3')
+})
+
+test('splitLatest keeps the newest document apart and the older ones in order', () => {
+  const [group] = groupByTeacher([
+    doc({ public_id: 'v3', document_kind: 'amendment', amendment_sequence: 2, version: 3 }),
+    doc({ public_id: 'v1' }),
+    doc({ public_id: 'v2', document_kind: 'amendment', amendment_sequence: 1, version: 2 }),
+  ])
+  const { latest, previous } = splitLatest(group)
+  assert.equal(latest.public_id, 'v3')
+  assert.deepEqual(previous.map((d) => d.public_id), ['v1', 'v2'])
+  const [single] = groupByTeacher([doc({ public_id: 'only' })])
+  assert.deepEqual(splitLatest(single).previous, [])
+  assert.equal(splitLatest({ teacher_ci: 'x', teacher_name: 'x', documents: [] }).latest, undefined)
 })

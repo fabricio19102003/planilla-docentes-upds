@@ -82,6 +82,11 @@ export function groupByTeacher<D extends HistoryDocument>(documents: D[]): Teach
   return groups.sort((a, b) => fold(a.teacher_name).localeCompare(fold(b.teacher_name)) || a.teacher_ci.localeCompare(b.teacher_ci))
 }
 
+/** The newest document of a teacher and the versions before it, oldest first: the page shows the first, folds the rest. */
+export function splitLatest<D extends HistoryDocument>(group: TeacherGroup<D>): { latest: D | undefined; previous: D[] } {
+  return { latest: group.documents.at(-1), previous: group.documents.slice(0, -1) }
+}
+
 /**
  * The load a teacher has today: the original document of their latest period plus the amendment
  * deltas on top (added and changed lines replace by source, removed lines drop out).

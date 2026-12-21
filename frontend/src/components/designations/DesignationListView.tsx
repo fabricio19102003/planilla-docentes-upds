@@ -38,12 +38,15 @@ export function TeacherCell({ item }: { item: DesignationAdminItem }) {
   )
 }
 
-export function SubjectCell({ item }: { item: DesignationAdminItem }) {
+export function SubjectCell({ item, withHours = false }: { item: DesignationAdminItem; withHours?: boolean }) {
   const practice = item.designation_type === 'practice'
   const shift = shiftFromGroupCode(item.group_code)
   return (
     <div className="min-w-0 space-y-1.5">
       <p className="font-medium text-foreground">{item.subject}</p>
+      {withHours && (
+        <p className="text-xs tabular-nums text-muted-foreground">{weeklyHoursOf(item)} h sem. · {item.monthly_hours ?? '—'} h mes</p>
+      )}
       <div className="flex flex-wrap items-center gap-1">
         <Chip tone={semesterTone(item.semester)}>{semesterChipLabel(item.semester)}</Chip>
         <Chip tone={shiftTone(shift)}>{shift ? `${item.group_code} · ${shiftLabel(shift)}` : `Grupo ${item.group_code}`}</Chip>
@@ -120,39 +123,39 @@ function SkeletonRows() {
       <TableCell className="px-4 py-3"><div className="space-y-1.5"><Skeleton className="h-4 w-44" /><Skeleton className="h-4 w-36" /></div></TableCell>
       <TableCell className="px-4 py-3"><Skeleton className="h-5 w-28" /></TableCell>
       <TableCell className="px-4 py-3"><Skeleton className="h-4 w-16" /></TableCell>
-      <TableCell className="px-4 py-3"><Skeleton className="ml-auto h-4 w-12" /></TableCell>
       <TableCell className="px-4 py-3"><div className="space-y-1.5"><Skeleton className="h-5 w-20" /><Skeleton className="h-3 w-32" /></div></TableCell>
       <TableCell className="px-4 py-3"><Skeleton className="ml-auto h-7 w-40" /></TableCell>
     </TableRow>
   ))
 }
 
-export function DesignationTable({ items, loading, ...handlers }: { items: DesignationAdminItem[]; loading: boolean } & DesignationRowHandlers) {
+// The actions stay at the right edge while the rest of the row scrolls sideways on a narrow screen.
+const PINNED_ACTIONS = 'sticky right-0 z-10 bg-card shadow-[inset_1px_0_0_var(--color-border)]'
+
+export function DesignationTable({ items, loading, footer, ...handlers }: { items: DesignationAdminItem[]; loading: boolean; footer?: React.ReactNode } & DesignationRowHandlers) {
   return (
-    <TableCard tableClassName="min-w-[980px]">
+    <TableCard tableClassName="min-w-[900px]" footer={footer}>
       <TableHeader>
         <TableRow className="bg-muted/40 hover:bg-muted/40">
           <TableHead className="px-4">Docente</TableHead>
           <TableHead className="px-4">Materia</TableHead>
           <TableHead className="px-4">Horario</TableHead>
           <TableHead className="px-4">Aula</TableHead>
-          <TableHead className="px-4 text-right">Horas<br />sem. / mes</TableHead>
           <TableHead className="px-4">Estado y contrato</TableHead>
-          <TableHead className="px-4 text-right">Acciones</TableHead>
+          <TableHead className={cn(PINNED_ACTIONS, 'bg-muted px-4 text-right')}>Acciones</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
-        {loading && <TableRow><TableCell colSpan={7} role="status" className="sr-only">Cargando designaciones…</TableCell></TableRow>}
+        {loading && <TableRow><TableCell colSpan={6} role="status" className="sr-only">Cargando designaciones…</TableCell></TableRow>}
         {loading && <SkeletonRows />}
         {!loading && items.map((item) => (
           <TableRow key={item.id}>
             <TableCell className="px-4 py-3"><TeacherCell item={item} /></TableCell>
-            <TableCell className="min-w-56 px-4 py-3 whitespace-normal"><SubjectCell item={item} /></TableCell>
+            <TableCell className="min-w-56 px-4 py-3 whitespace-normal"><SubjectCell item={item} withHours /></TableCell>
             <TableCell className="px-4 py-3 whitespace-normal"><div className="max-w-44"><SchedulePills item={item} /></div></TableCell>
             <TableCell className="px-4 py-3"><ClassroomCell item={item} /></TableCell>
-            <TableCell className="px-4 py-3 text-right tabular-nums">{weeklyHoursOf(item)} / {item.monthly_hours ?? '—'}</TableCell>
             <TableCell className="px-4 py-3"><StatusCell item={item} /></TableCell>
-            <TableCell className="px-4 py-3"><div className="flex justify-end"><RowActions item={item} {...handlers} /></div></TableCell>
+            <TableCell className={cn('px-4 py-3', PINNED_ACTIONS)}><div className="flex justify-end"><RowActions item={item} {...handlers} /></div></TableCell>
           </TableRow>
         ))}
       </TableBody>

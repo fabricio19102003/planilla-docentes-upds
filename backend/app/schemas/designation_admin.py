@@ -97,6 +97,26 @@ class DesignationAdminList(BaseModel):
     items: list[DesignationAdminItem]
 
 
+class DesignationAdminSummary(BaseModel):
+    """Counters of the whole filter (every status), so a page of the list keeps the full figures."""
+
+    total: int
+    active: int
+    finalized: int
+    monthly_hours: int
+    with_contract: int
+    subjects: list[str]
+
+
+class DesignationAdminPage(DesignationAdminList):
+    """A page of the list; the status filter narrows `items` and `total` but not `summary`."""
+
+    total: int
+    page: int
+    per_page: int
+    summary: DesignationAdminSummary
+
+
 class DesignationAdminMutation(DesignationAdminItem):
     regenerate: list[DesignationChangeRegeneration] = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)
@@ -107,6 +127,8 @@ __all__ = [
     "DesignationActions",
     "DesignationAdminItem",
     "DesignationAdminList",
+    "DesignationAdminPage",
+    "DesignationAdminSummary",
     "DesignationAdminMutation",
     "DesignationChangeBlocker",
     "DesignationClassroom",

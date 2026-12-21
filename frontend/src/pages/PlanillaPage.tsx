@@ -10,7 +10,9 @@ import { DiscountModeSection } from '@/components/planilla/DiscountModeSection'
 import { ExclusionPanel } from '@/components/planilla/ExclusionPanel'
 import { expandExcludedDays, hydrateExclusionRows } from '@/components/planilla/exclusion-rows'
 import { GenerationResultAlert } from '@/components/planilla/GenerationResultAlert'
+import { GeneratorFold } from '@/components/planilla/GeneratorFold'
 import { GeneratorCard } from '@/components/planilla/GeneratorCard'
+import { PlanillaActionBar } from '@/components/planilla/PlanillaActionBar'
 import { PlanillaDetailCard } from '@/components/planilla/PlanillaDetailCard'
 import { PlanillaHistoryCard } from '@/components/planilla/PlanillaHistoryCard'
 import { MONTH_ITEMS, MONTH_NAMES } from '@/components/planilla/planilla-constants'
@@ -54,6 +56,8 @@ export function PlanillaPage() {
   const [discountMode, setDiscountMode] = useState<DiscountMode | null>(null)
   const [discountModeManuallySet, setDiscountModeManuallySet] = useState(false)
   const [pendingConfirm, setPendingConfirm] = useState<PlanillaConfirmAction | null>(null)
+  // null = automatic: folded once the month has a planilla, open while there is something to generate or fix.
+  const [generatorOpen, setGeneratorOpen] = useState<boolean | null>(null)
 
   const overrides = usePaymentOverrides()
   const { paymentOverrides, paymentOverrideReasons } = overrides
@@ -82,6 +86,7 @@ export function PlanillaPage() {
     setDiscountModeManuallySet(false)
     setDiscountMode(null)
     setPendingConfirm(null)
+    setGeneratorOpen(null)
     setExclusionsEdited(false)
     setExcludedDays([])
   }, [month, year, setExclusionsEdited, setExcludedDays])
@@ -170,6 +175,9 @@ export function PlanillaPage() {
       reason: paymentOverrideReasons[id] ?? '',
     }
   })
+
+  // Pending adjustments, edited exclusions and a running or failed generation keep the generator in view.
+  const generatorNeeded = adjustmentRows.length > 0 || exclusionsEdited || Boolean(exclusionError) || generatePlanilla.isPending || generatePlanilla.isError
 
   const generationGuard = getGenerationGuard({
     startDate,
@@ -322,6 +330,14 @@ export function PlanillaPage() {
       {/* Teóricas tab content */}
       {planillaTab === 'teoricas' && (
       <div className="space-y-6">
+      <GeneratorFold
+        month={month}
+        year={year}
+        planillaExists={Boolean(planillaStatus)}
+        totalTeachers={planillaStatus?.total_teachers ?? null}
+        open={generatorOpen ?? generatorNeeded}
+        onOpenChange={setGeneratorOpen}
+      >
       <GeneratorCard
         month={month}
         year={year}
@@ -348,6 +364,7 @@ export function PlanillaPage() {
         />
         <ExclusionPanel exclusions={exclusions} />
       </GeneratorCard>
+      </GeneratorFold>
 
       {lastResult && (
         <GenerationResultAlert
@@ -377,6 +394,7 @@ export function PlanillaPage() {
         approvePlanilla={approvePlanilla}
         rejectPlanilla={rejectPlanilla}
         requestConfirm={requestConfirm}
+        showActions={false}
       />
 
       <PublicationCard
@@ -387,6 +405,22 @@ export function PlanillaPage() {
         exclusionsEdited={exclusionsEdited}
         canUseSelectedSnapshot={canUseSelectedSnapshot}
         detailError={detailError}
+        publishBilling={publishBilling}
+        unpublishBilling={unpublishBilling}
+        requestConfirm={requestConfirm}
+        showActions={false}
+      />
+
+      <PlanillaActionBar
+        month={month}
+        year={year}
+        planillaStatus={planillaStatus}
+        publication={publication}
+        exclusionsEdited={exclusionsEdited}
+        canUseSelectedSnapshot={canUseSelectedSnapshot}
+        detailError={detailError}
+        approvePlanilla={approvePlanilla}
+        rejectPlanilla={rejectPlanilla}
         publishBilling={publishBilling}
         unpublishBilling={unpublishBilling}
         requestConfirm={requestConfirm}
@@ -409,6 +443,7 @@ export function PlanillaPage() {
         isBillingPublished={isBillingPublished}
         billing={billing}
         overrides={overrides}
+        actionBarVisible={Boolean(planillaStatus)}
       />
 
       </div>

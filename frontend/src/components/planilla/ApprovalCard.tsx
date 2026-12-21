@@ -19,9 +19,45 @@ interface ApprovalCardProps {
   approvePlanilla: ApprovePlanillaMutation
   rejectPlanilla: RejectPlanillaMutation
   requestConfirm: (action: PlanillaConfirmAction) => void
+  /** False when the actions live in the bar over the detail. */
+  showActions?: boolean
 }
 
-export function ApprovalCard({ selectedHistoryState, planillaStatus, published, canUseSelectedSnapshot, detailError, approvePlanilla, rejectPlanilla, requestConfirm }: ApprovalCardProps) {
+interface ApprovalActionsProps {
+  planillaStatus: PlanillaStatus
+  canUseSelectedSnapshot: boolean
+  detailError: boolean
+  approvePlanilla: ApprovePlanillaMutation
+  rejectPlanilla: RejectPlanillaMutation
+  requestConfirm: (action: PlanillaConfirmAction) => void
+}
+
+/** Aprobar / Rechazar of a planilla waiting for approval; nothing for any other status. */
+export function ApprovalActions({ planillaStatus, canUseSelectedSnapshot, detailError, approvePlanilla, rejectPlanilla, requestConfirm }: ApprovalActionsProps) {
+  if (planillaStatus.status !== 'generated') return null
+  return (
+    <>
+      <Button
+        size="sm"
+        onClick={() => requestConfirm('approve')}
+        disabled={approvePlanilla.isPending || !canUseSelectedSnapshot || detailError}
+        title={!canUseSelectedSnapshot ? 'Regeneración requerida antes de aprobar' : detailError ? 'No se pudo cargar el detalle de la planilla' : undefined}
+      >
+        <Check /> Aprobar
+      </Button>
+      <Button
+        size="sm"
+        variant="destructive-outline"
+        onClick={() => requestConfirm('reject')}
+        disabled={rejectPlanilla.isPending}
+      >
+        <X /> Rechazar
+      </Button>
+    </>
+  )
+}
+
+export function ApprovalCard({ selectedHistoryState, planillaStatus, published, canUseSelectedSnapshot, detailError, approvePlanilla, rejectPlanilla, requestConfirm, showActions = true }: ApprovalCardProps) {
   return (
     <>
       {/* Approval Status — show when there is a planilla for this period */}
@@ -42,25 +78,15 @@ export function ApprovalCard({ selectedHistoryState, planillaStatus, published, 
               <PlanillaStatusPath planillaStatus={planillaStatus.status} published={published} />
             </CardDescription>
             <CardAction className={HEADER_ACTION}>
-              {planillaStatus.status === 'generated' && (
-                <>
-                  <Button
-                    size="sm"
-                    onClick={() => requestConfirm('approve')}
-                    disabled={approvePlanilla.isPending || !canUseSelectedSnapshot || detailError}
-                    title={!canUseSelectedSnapshot ? 'Regeneración requerida antes de aprobar' : detailError ? 'No se pudo cargar el detalle de la planilla' : undefined}
-                  >
-                    <Check /> Aprobar
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="destructive-outline"
-                    onClick={() => requestConfirm('reject')}
-                    disabled={rejectPlanilla.isPending}
-                  >
-                    <X /> Rechazar
-                  </Button>
-                </>
+              {showActions && (
+                <ApprovalActions
+                  planillaStatus={planillaStatus}
+                  canUseSelectedSnapshot={canUseSelectedSnapshot}
+                  detailError={detailError}
+                  approvePlanilla={approvePlanilla}
+                  rejectPlanilla={rejectPlanilla}
+                  requestConfirm={requestConfirm}
+                />
               )}
               {planillaStatus.status === 'approved' && !published && <StatusBadge tone="success">Lista para publicar</StatusBadge>}
               {planillaStatus.status === 'rejected' && <StatusBadge tone="destructive">Regenerá la planilla</StatusBadge>}

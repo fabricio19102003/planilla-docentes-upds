@@ -6,6 +6,7 @@ import type {
   Teacher,
   TeacherDetail,
   TeacherPhotoPayload,
+  TeacherRecentPayment,
   WhatsAppPreferenceAdminResponse,
   WhatsAppPreferenceOptOutRequest,
   WhatsAppPreferencePutRequest,
@@ -20,7 +21,14 @@ interface TeachersParams {
   perPage?: number
   /** Omitted = every teacher, as before the «dar de baja» existed. */
   status?: TeacherStatusFilter
+  /** Omitted = every type. */
+  type?: TeacherType
+  /** Omitted = by name, A to Z, as the list always came. */
+  sortBy?: TeacherSortKey
+  sortDir?: 'asc' | 'desc'
 }
+
+export type TeacherSortKey = 'full_name' | 'ci' | 'profession' | 'type'
 
 async function fetchTeachers(params: TeachersParams) {
   const response = await api.get<PaginatedResponse<Teacher>>('/teachers', {
@@ -29,6 +37,9 @@ async function fetchTeachers(params: TeachersParams) {
       page: params.page ?? 1,
       per_page: params.perPage ?? 10,
       status: params.status,
+      type: params.type,
+      sort_by: params.sortBy,
+      sort_dir: params.sortDir,
     },
   })
 
@@ -45,6 +56,25 @@ export function useTeachers(params: TeachersParams) {
   return useQuery({
     queryKey: ['teachers', params],
     queryFn: () => fetchTeachers(params),
+  })
+}
+
+/** Professions already typed, with their spellings merged, to suggest them in the profession field. */
+export function useProfessionSuggestions(enabled: boolean = true) {
+  return useQuery({
+    queryKey: ['teachers', 'professions'],
+    enabled,
+    staleTime: 5 * 60_000,
+    queryFn: async () => (await api.get<string[]>('/teachers/professions')).data,
+  })
+}
+
+/** The last published months of a teacher (net payment), for the profile. */
+export function useTeacherRecentPayments(ci?: string) {
+  return useQuery({
+    queryKey: ['teacher-recent-payments', ci],
+    enabled: Boolean(ci),
+    queryFn: async () => (await api.get<TeacherRecentPayment[]>(`/teachers/${encodeURIComponent(ci ?? '')}/recent-payments`, { params: { limit: 3 } })).data,
   })
 }
 

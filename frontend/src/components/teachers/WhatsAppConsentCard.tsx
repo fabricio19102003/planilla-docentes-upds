@@ -1,3 +1,4 @@
+import { ChevronDown } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 
 import { useOptOutWhatsAppPreference, useSaveWhatsAppPreference, useWhatsAppPreference } from '@/api/hooks/useTeachers'
@@ -5,6 +6,7 @@ import { ConfirmAlertDialog } from '@/components/shared/ConfirmAlertDialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -25,6 +27,7 @@ export function WhatsAppConsentCard({ ci }: { ci: string }) {
   const preference = useWhatsAppPreference(ci)
   const savePreference = useSaveWhatsAppPreference()
   const optOut = useOptOutWhatsAppPreference()
+  const [formsOpen, setFormsOpen] = useState(false)
   const [phoneE164, setPhoneE164] = useState('')
   const [consentEvidenceReference, setConsentEvidenceReference] = useState('')
   const [consentSource, setConsentSource] = useState<ConsentSource>('written_record')
@@ -111,6 +114,13 @@ export function WhatsAppConsentCard({ ci }: { ci: string }) {
           {message && <p role="status" aria-live="polite" className="text-sm text-success-foreground">{message}</p>}
           {error && <p role="alert" aria-live="assertive" className="text-sm text-destructive-foreground">{error}</p>}
 
+          {/* The status above is what is read every day; the forms open when a consent or a baja has to be recorded. */}
+          <Collapsible open={formsOpen} onOpenChange={setFormsOpen} className="space-y-4">
+          <CollapsibleTrigger render={<Button type="button" variant="outline" size="sm" />}>
+            Registrar consentimiento o baja
+            <ChevronDown aria-hidden="true" className={formsOpen ? 'rotate-180' : undefined} />
+          </CollapsibleTrigger>
+          <CollapsiblePanel className="space-y-4">
           <form className="grid gap-3 md:grid-cols-2" onSubmit={(event) => void save(event)}>
             <div className="space-y-1">
               <Label htmlFor="whatsapp-phone">Número de WhatsApp en formato internacional</Label>
@@ -147,6 +157,8 @@ export function WhatsAppConsentCard({ ci }: { ci: string }) {
               </div>
             </div>
           )}
+          </CollapsiblePanel>
+          </Collapsible>
         </CardContent>
       </Card>
 

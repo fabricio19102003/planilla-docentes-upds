@@ -101,6 +101,36 @@ export interface ContractDocument {
   lines: ContractLine[]
 }
 
+/** The figures of the whole ledger, whatever the filters of the page are. */
+export interface ContractHistorySummary {
+  documents: number
+  originals: number
+  amendments: number
+  teachers: number
+  hours: number
+  amount: number
+}
+
+/** One page of teachers with all their documents (`GET /contracts/history?page=`). */
+export interface ContractHistoryPage {
+  items: ContractDocument[]
+  page: number
+  per_page: number
+  total_teachers: number
+  total_documents: number
+  kind_counts: { all: number; original: number; amendment: number }
+  periods: string[]
+  summary: ContractHistorySummary
+}
+
+export interface ContractHistoryParams {
+  page: number
+  perPage: number
+  search?: string
+  period?: string
+  kind?: 'original' | 'amendment'
+}
+
 // ─── Hooks ────────────────────────────────────────────────────────────────────
 
 export function useGenerateContract() {
@@ -195,6 +225,27 @@ export function useContractHistory() {
       const response = await api.get<ContractDocument[]>('/contracts/history')
       return response.data
     },
+  })
+}
+
+export function useContractHistoryPage(params: ContractHistoryParams, enabled: boolean = true) {
+  return useQuery({
+    queryKey: ['contract-history', 'page', params],
+    enabled,
+    queryFn: async (): Promise<ContractHistoryPage> => {
+      const response = await api.get<ContractHistoryPage>('/contracts/history', {
+        params: {
+          page: params.page,
+          per_page: params.perPage,
+          search: params.search || undefined,
+          academic_period: params.period || undefined,
+          kind: params.kind || undefined,
+        },
+      })
+      return response.data
+    },
+    // The previous page stays on screen while the next one loads, so filtering never blanks the list.
+    placeholderData: (previous) => previous,
   })
 }
 

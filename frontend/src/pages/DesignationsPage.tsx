@@ -1,19 +1,19 @@
 import { useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { CheckCircle2, CircleHelp, Clock, FileText, DoorOpen, FileUp, Flag, Layers, Plus, UserCheck, X } from 'lucide-react'
+import { CheckCircle2, CircleHelp, DoorOpen, FileUp, Plus, X } from 'lucide-react'
 
 import { useDesignationList } from '@/api/hooks/useDesignationAdmin'
 import type { DesignationAdminFilters, DesignationAdminItem, DesignationAdminMutation } from '@/api/types'
 import { DesignationFormDialog } from '@/components/designations/DesignationFormDialog'
 import { DesignationImportWizard } from '@/components/designations/DesignationImportWizard'
 import { DesignationRoomImportWizard } from '@/components/designations/DesignationRoomImportWizard'
+import { DesignationSummaryStrip } from '@/components/designations/DesignationSummaryStrip'
 import { DesignationTable } from '@/components/designations/DesignationListView'
 import { DesignationMobileCards } from '@/components/designations/DesignationMobileCards'
 import { DeleteDesignationDialog, FinalizeDesignationDialog } from '@/components/designations/DesignationLifecycleDialogs'
-import { CountUp } from '@/components/shared/CountUp'
 import { EmptyState } from '@/components/shared/EmptyState'
 import { PageHeader } from '@/components/shared/PageHeader'
-import { StatCard } from '@/components/shared/StatCard'
+import { PaginationFooter } from '@/components/shared/PaginationFooter'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -23,6 +23,7 @@ import { Label } from '@/components/ui/label'
 import { Popover, PopoverPopup, PopoverTrigger } from '@/components/ui/popover'
 import { SegmentedControl, SegmentedControlItem } from '@/components/ui/segmented-control'
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { useDebouncedValue } from '@/hooks/use-debounced-value'
 import { useIsMobile } from '@/hooks/use-media-query'
 import {
   SEMESTER_OPTIONS,
@@ -34,10 +35,10 @@ import {
 } from '@/lib/designationAdminState'
 import {
   activeFilterCount,
-  designationKpis,
   displayName,
-  filterByStatus,
-  statusFilterCounts,
+  effectiveStatus,
+  pageSummary,
+  statusFromParam,
   type DesignationStatusFilter,
 } from '@/lib/designationListView'
 
@@ -58,7 +59,7 @@ const STATUS_TABS: { value: DesignationStatusFilter; label: string }[] = [
   { value: 'finalized', label: 'Finalizadas' },
 ]
 
-const formatHoursCount = (value: number) => value.toLocaleString('es-BO', { maximumFractionDigits: 1 })
+const PER_PAGE = 25
 
 type Editor = { item: DesignationAdminItem | null; form: DesignationForm }
 type Notice = { title: string; details: string[] }
@@ -91,7 +92,9 @@ export function DesignationsPage() {
   const [search, setSearch] = useState('')
   const [semester, setSemester] = useState('')
   const [type, setType] = useState<'' | 'regular' | 'practice'>('')
-  const [status, setStatus] = useState<'all' | 'active' | 'finalized'>('all')
+  // null = not chosen: the current designations, or everything when the period has none. The address can start it.
+  const [statusChoice, setStatusChoice] = useState<DesignationStatusFilter | null>(() => statusFromParam(searchParams.get('status')))
+  const [page, setPage] = useState(1)
   const [editor, setEditor] = useState<Editor | null>(null)
   const [finalizing, setFinalizing] = useState<DesignationAdminItem | null>(null)
   const [deleting, setDeleting] = useState<DesignationAdminItem | null>(null)
@@ -100,30 +103,38 @@ export function DesignationsPage() {
   const [notice, setNotice] = useState<Notice | null>(null)
 
   const isMobile = useIsMobile()
+  const debouncedSearch = useDebouncedValue(search.trim(), 300)
 
-  // The list always asks for every status: the quick filter narrows it here so the counts and KPIs stay complete.
-  const filters: DesignationAdminFilters = {
+  // The server pages the list and counts the whole filter (every status), so the counters stay complete.
+  const baseFilters: DesignationAdminFilters = {
     academic_period: period || undefined,
-    q: search.trim() || undefined,
+    q: debouncedSearch || undefined,
     semester: semester || undefined,
     designation_type: type || undefined,
-    status: 'all',
     teacher_ci: teacherCi || undefined,
+    page,
+    per_page: PER_PAGE,
   }
-  const list = useDesignationList(filters)
-  const allItems = useMemo(() => list.data?.items ?? [], [list.data])
-  const items = useMemo(() => filterByStatus(allItems, status), [allItems, status])
-  const kpis = useMemo(() => designationKpis(allItems), [allItems])
-  const counts = useMemo(() => statusFilterCounts(allItems), [allItems])
+  const firstList = useDesignationList({ ...baseFilters, status: statusChoice ?? 'active' })
+  const status = effectiveStatus(statusChoice, firstList.data ? pageSummary(firstList.data) : undefined)
+  // A period without current designations opens on all of them: the second request only runs then.
+  const fallsBackToAll = status !== (statusChoice ?? 'active')
+  const allList = useDesignationList({ ...baseFilters, status }, fallsBackToAll)
+  const list = fallsBackToAll ? allList : firstList
+  const items = useMemo(() => list.data?.items ?? [], [list.data])
+  const summary = useMemo(() => pageSummary(list.data), [list.data])
+  const counts: Record<DesignationStatusFilter, number> = { all: summary.total, active: summary.active, finalized: summary.finalized }
+  const totalItems = list.data?.total ?? items.length
+  const totalPages = Math.max(1, Math.ceil(totalItems / PER_PAGE))
   const currentPeriod = list.data?.academic_period ?? period
   const periodItems = (list.data?.periods ?? (currentPeriod ? [currentPeriod] : [])).map((value) => ({ value, label: `Período ${value}` }))
-  const subjects = useMemo(() => [...new Set(allItems.map((item) => item.subject))].sort(), [allItems])
-  const teacherRaw = teacherCi ? allItems.find((item) => item.teacher_ci === teacherCi)?.teacher_name : undefined
+  const subjects = summary.subjects
+  const teacherRaw = teacherCi ? items.find((item) => item.teacher_ci === teacherCi)?.teacher_name : undefined
   const teacherName = teacherCi ? (teacherRaw ? displayName(teacherRaw) : teacherCi) : ''
-  const filterCount = activeFilterCount({ search, period, semester, type, status }, teacherCi)
+  const filterCount = activeFilterCount({ search, period, semester, type, status: statusChoice ?? 'all' }, teacherCi)
   const loading = list.isLoading
   const clearFilters = () => {
-    setSearch(''); setPeriod(''); setSemester(''); setType(''); setStatus('all')
+    setSearch(''); setPeriod(''); setSemester(''); setType(''); setStatusChoice('all'); setPage(1)
     if (teacherCi) setSearchParams({})
   }
 
@@ -164,23 +175,17 @@ export function DesignationsPage() {
         </Alert>
       )}
 
-      <div className="grid grid-cols-2 gap-3 xl:grid-cols-5">
-        <StatCard icon={Layers} tone="primary" title="Designaciones" value={loading ? '—' : <CountUp value={kpis.total} />} hint="Con los filtros actuales" />
-        <StatCard icon={UserCheck} tone="success" title="Vigentes" value={loading ? '—' : <CountUp value={kpis.active} />} hint="Dando clases hoy" />
-        <StatCard icon={Flag} tone="warning" title="Finalizadas" value={loading ? '—' : <CountUp value={kpis.finalized} />} hint="Ya en el historial" />
-        <StatCard icon={Clock} tone="violet" title="Horas al mes" value={loading ? '—' : <CountUp value={kpis.monthlyHours} format={formatHoursCount} />} hint="Suma de las horas mensuales" />
-        <StatCard icon={FileText} tone="info" title="Con contrato" value={loading ? '—' : <CountUp value={kpis.withContract} />} hint="Contrato ya emitido" />
-      </div>
+      <DesignationSummaryStrip kpis={summary} loading={loading} />
 
       <div className="flex flex-col gap-3 rounded-lg border bg-card p-3 lg:flex-row lg:flex-wrap lg:items-center" role="search">
         <div className="min-w-0 flex-1 lg:min-w-60">
           <Label htmlFor="designations-search" className="sr-only">Buscar docente o materia</Label>
-          <Input id="designations-search" type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar docente o materia: Pérez, Anatomía…" />
+          <Input id="designations-search" type="search" value={search} onChange={(event) => { setSearch(event.target.value); setPage(1) }} placeholder="Buscar docente o materia: Pérez, Anatomía…" />
         </div>
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-3 lg:flex lg:items-center">
           <div>
             <Label htmlFor="designations-period" className="sr-only">Período</Label>
-            <Select value={currentPeriod || null} items={periodItems} onValueChange={(value) => setPeriod(value ?? '')}>
+            <Select value={currentPeriod || null} items={periodItems} onValueChange={(value) => { setPeriod(value ?? ''); setPage(1) }}>
               <SelectTrigger id="designations-period"><SelectValue /></SelectTrigger>
               <SelectPopup>
                 {periodItems.map((item) => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}
@@ -189,7 +194,7 @@ export function DesignationsPage() {
           </div>
           <div>
             <Label htmlFor="designations-semester" className="sr-only">Semestre</Label>
-            <Select value={semester || ALL} items={SEMESTER_ITEMS} onValueChange={(value) => setSemester(!value || value === ALL ? '' : value)}>
+            <Select value={semester || ALL} items={SEMESTER_ITEMS} onValueChange={(value) => { setSemester(!value || value === ALL ? '' : value); setPage(1) }}>
               <SelectTrigger id="designations-semester"><SelectValue /></SelectTrigger>
               <SelectPopup>
                 {SEMESTER_ITEMS.map((item) => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}
@@ -198,7 +203,7 @@ export function DesignationsPage() {
           </div>
           <div>
             <Label htmlFor="designations-type" className="sr-only">Tipo</Label>
-            <Select value={type || ALL} items={TYPE_ITEMS} onValueChange={(value) => setType(!value || value === ALL ? '' : (value as typeof type))}>
+            <Select value={type || ALL} items={TYPE_ITEMS} onValueChange={(value) => { setType(!value || value === ALL ? '' : (value as typeof type)); setPage(1) }}>
               <SelectTrigger id="designations-type"><SelectValue /></SelectTrigger>
               <SelectPopup>
                 {TYPE_ITEMS.map((item) => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}
@@ -212,7 +217,7 @@ export function DesignationsPage() {
               key={tab.value}
               aria-pressed={status === tab.value}
               data-pressed={status === tab.value ? '' : undefined}
-              onClick={() => setStatus(tab.value)}
+              onClick={() => { setStatusChoice(tab.value); setPage(1) }}
             >
               {tab.label}
               <span className="tabular-nums text-xs text-muted-foreground">{loading ? '' : counts[tab.value]}</span>
@@ -250,9 +255,19 @@ export function DesignationsPage() {
           action={filterCount > 0 ? <Button variant="outline" onClick={clearFilters}><X aria-hidden="true" />Limpiar filtros</Button> : undefined}
         />
       ) : isMobile ? (
-        <DesignationMobileCards items={items} loading={loading} onEdit={openEdit} onFinalize={setFinalizing} onDelete={setDeleting} />
+        <>
+          <DesignationMobileCards items={items} loading={loading} onEdit={openEdit} onFinalize={setFinalizing} onDelete={setDeleting} />
+          <PaginationFooter page={list.data?.page ?? page} totalPages={totalPages} onPageChange={setPage} label="Páginas de designaciones" />
+        </>
       ) : (
-        <DesignationTable items={items} loading={loading} onEdit={openEdit} onFinalize={setFinalizing} onDelete={setDeleting} />
+        <DesignationTable
+          items={items}
+          loading={loading}
+          footer={totalPages > 1 ? <PaginationFooter page={list.data?.page ?? page} totalPages={totalPages} onPageChange={setPage} label="Páginas de designaciones" /> : undefined}
+          onEdit={openEdit}
+          onFinalize={setFinalizing}
+          onDelete={setDeleting}
+        />
       )}
 
       {editor && (
