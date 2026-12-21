@@ -139,3 +139,8 @@ export function blockedReasons(item: Pick<DesignationAdminItem, 'actions'>): str
     .filter((action) => !action.allowed && action.reason)
     .map((action) => action.reason as string)
 }
+
+/** Id of the text that tells why «Eliminar» is blocked; the button points to it with `aria-describedby`. */
+export function deleteReasonId(item: Pick<DesignationAdminItem, 'id'>): string {
+  return `designation-delete-reason-${item.id}`
+}

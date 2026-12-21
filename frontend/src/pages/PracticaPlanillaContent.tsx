@@ -54,6 +54,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { formatDateInBolivia as formatDate, formatShortDateInBolivia as formatShortDate, getTodayInBolivia } from '@/lib/boliviaDates'
 import { planillaRowNote } from '@/lib/closedDesignation'
+import { CHECKBOX_HIT_AREA, ROW_ICON_BUTTON } from '@/lib/touchTarget'
 import { getHistoricalPaymentState, getVisiblePlanillaDetail } from '@/lib/planillaHistory'
 import { cn } from '@/lib/utils'
 import { describeApiError } from '@/lib/apiError'
@@ -1445,6 +1446,7 @@ export function PracticaPlanillaContent({ month, year, setMonth, setYear }: Prac
                           <div className="flex items-center gap-3">
                             {isBillingPublished && (
                               <Checkbox
+                                className={CHECKBOX_HIT_AREA}
                                 checked={selectedTeachers.has(teacher.teacher_ci)}
                                 onCheckedChange={() => toggleTeacherSelection(teacher.teacher_ci)}
                                 aria-label={`Seleccionar ${teacher.teacher_name}`}
@@ -1499,7 +1501,8 @@ export function PracticaPlanillaContent({ month, year, setMonth, setYear }: Prac
                                 )}
                                 <Button
                                   variant="ghost"
-                                  size="icon-xs"
+                                  size="icon-sm"
+                                  className={ROW_ICON_BUTTON}
                                   title="Ajustar monto"
                                   aria-label={`Ajustar monto de ${teacher.teacher_name}`}
                                   onClick={() => setEditingOverride(teacher.teacher_ci)}
@@ -1509,7 +1512,8 @@ export function PracticaPlanillaContent({ month, year, setMonth, setYear }: Prac
                                 {paymentOverrides[teacher.teacher_ci] != null && (
                                   <Button
                                     variant="ghost"
-                                    size="icon-xs"
+                                    size="icon-sm"
+                                  className={ROW_ICON_BUTTON}
                                     title="Quitar ajuste"
                                     aria-label={`Quitar ajuste de ${teacher.teacher_name}`}
                                     onClick={() => {

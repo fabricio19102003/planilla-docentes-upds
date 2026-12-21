@@ -41,6 +41,7 @@ import {
 
 import type { Teacher } from '@/api/types'
 import { describeApiError } from '@/lib/apiError'
+import { CHECKBOX_HIT_AREA } from '@/lib/touchTarget'
 import { focusIssue, firstIssue, issueFor, issuesSummary, teacherFormIssues, type FieldIssue } from '@/lib/formValidation'
 import {
   TEACHER_STATUS_OPTIONS,
@@ -656,6 +657,7 @@ export function TeachersPage() {
           <TableRow className="bg-muted/40 hover:bg-muted/40">
             <TableHead className="w-10 px-4">
               <Checkbox
+                className={CHECKBOX_HIT_AREA}
                 aria-label="Seleccionar todos los docentes de la página"
                 checked={allOnPageSelected}
                 onCheckedChange={(checked) => {
@@ -721,6 +723,7 @@ export function TeachersPage() {
               <TableRow key={teacher.ci} data-state={selected.has(teacher.ci) ? 'selected' : undefined}>
                 <TableCell className="w-10 px-4 py-3">
                   <Checkbox
+                    className={CHECKBOX_HIT_AREA}
                     aria-label={`Seleccionar a ${teacher.full_name}`}
                     checked={selected.has(teacher.ci)}
                     onCheckedChange={(checked) => toggleTeacher(teacher, Boolean(checked))}

@@ -49,6 +49,8 @@ import {
   X,
 } from 'lucide-react'
 import type { AuthUser, UserCreate } from '@/api/types'
+import { cn } from '@/lib/utils'
+import { ROW_ICON_BUTTON } from '@/lib/touchTarget'
 import { apiErrorMessage, PASSWORD_RULES, passwordIssues } from '@/lib/userCredentials'
 
 const MONTH_NAMES: Record<number, string> = {
@@ -606,6 +608,7 @@ export function UsersPage() {
                       type="button"
                       variant="ghost"
                       size="icon-sm"
+                      className={ROW_ICON_BUTTON}
                       onClick={() => setResetTarget(u)}
                       title="Resetear contraseña"
                       aria-label={`Resetear contraseña de ${u.full_name}`}
@@ -616,7 +619,7 @@ export function UsersPage() {
                       type="button"
                       variant="ghost"
                       size="icon-sm"
-                      className={u.is_active ? 'hover:text-destructive-foreground' : 'hover:text-success-foreground'}
+                      className={cn(ROW_ICON_BUTTON, u.is_active ? 'hover:text-destructive-foreground' : 'hover:text-success-foreground')}
                       onClick={() => (u.is_active ? setDeactivateTarget(u) : void handleToggleActive(u))}
                       title={u.is_active ? 'Desactivar' : 'Activar'}
                       aria-label={`${u.is_active ? 'Desactivar' : 'Activar'} a ${u.full_name}`}

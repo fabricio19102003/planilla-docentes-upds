@@ -6,6 +6,7 @@ import { Badge } from '@/components/ui/badge'
 import { Checkbox } from '@/components/ui/checkbox'
 import { TableBody, TableCell, TableRow } from '@/components/ui/table'
 import { planillaRowNote } from '@/lib/closedDesignation'
+import { CHECKBOX_HIT_AREA } from '@/lib/touchTarget'
 import { cn } from '@/lib/utils'
 
 import { TeacherAmountCell } from './TeacherAmountCell'
@@ -48,6 +49,7 @@ export function TeacherPaymentGroup({ teacher, detail, isBillingPublished, selec
           <div className="flex items-center gap-3">
             {isBillingPublished && (
               <Checkbox
+                className={CHECKBOX_HIT_AREA}
                 checked={selectedTeachers.has(teacher.teacher_ci)}
                 onCheckedChange={() => toggleTeacherSelection(teacher.teacher_ci)}
                 aria-label={`Seleccionar ${teacher.teacher_name}`}
