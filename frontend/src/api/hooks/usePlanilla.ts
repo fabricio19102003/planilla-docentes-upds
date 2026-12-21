@@ -128,7 +128,7 @@ export function usePlanillaDetail(
   excludedDays?: ExcludedDay[],
   options?: { keepPrevious?: boolean },
 ) {
-  const keepPrevious = options?.keepPrevious ?? true
+  const keepPrevious = options?.keepPrevious ?? false
   const excludedDaysJson = excludedDays ? JSON.stringify(excludedDays) : undefined
   const [debouncedParams, setDebouncedParams] = useState({
     startDate,

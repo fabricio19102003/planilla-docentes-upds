@@ -89,7 +89,10 @@ test('the request dialog reads the planilla detail without keeping the previous 
   assert.match(planillaHooks, /placeholderData: keepPrevious \? /)
 })
 
-test('the planilla screen still keeps the previous detail of the same month and year (the default)', () => {
-  assert.match(planillaHooks, /options\?\.keepPrevious \?\? true/)
+test('only the planilla screen opts in to keeping the previous detail of the same month and year', () => {
+  // Opt-in: a new caller gets fresh figures unless it asks for the placeholder.
+  assert.match(planillaHooks, /options\?\.keepPrevious \?\? false/)
+  const planillaPage = readFileSync(new URL('../src/pages/PlanillaPage.tsx', import.meta.url), 'utf8')
+  assert.match(planillaPage, /usePlanillaDetail\([^\n]*\{ keepPrevious: true \}\)/)
   assert.match(planillaHooks, /previousQuery\.queryKey\[1\] === month && previousQuery\.queryKey\[2\] === year/)
 })
