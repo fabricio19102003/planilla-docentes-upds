@@ -9,6 +9,8 @@ import { useUploadHistory, useBiometricDateRange } from '@/api/hooks/useBiometri
 import { ConfirmAlertDialog } from '@/components/shared/ConfirmAlertDialog'
 import { EmptyState } from '@/components/shared/EmptyState'
 import { PageHeader } from '@/components/shared/PageHeader'
+import { MonthPeriodLabel } from '@/components/shared/MonthPeriodLabel'
+import { useMonthPeriod } from '@/hooks/useMonthPeriod'
 import { StatCard } from '@/components/shared/StatCard'
 import { StatusBadge } from '@/components/shared/StatusBadge'
 import { DataTable } from '@/components/shared/DataTable'
@@ -99,11 +101,7 @@ const attendanceColumns: Column<AttendanceWithDetails>[] = [
 ]
 
 export function AttendancePage() {
-  const currentYear = new Date().getFullYear()
-  const currentMonth = new Date().getMonth() + 1
-
-  const [month, setMonth] = useState<number>(currentMonth)
-  const [year, setYear] = useState<number>(currentYear)
+  const { month, year, setMonth, setYear } = useMonthPeriod()
   const [page, setPage] = useState(1)
   const [processed, setProcessed] = useState(false)
   const [selectedUploadId, setSelectedUploadId] = useState<number | null>(null)
@@ -180,6 +178,7 @@ export function AttendancePage() {
     <div className="space-y-6">
       <PageHeader
         title="Procesamiento de asistencia"
+        meta={<MonthPeriodLabel month={month} year={year} />}
         description="Procesá el reporte biométrico y revisá los registros de asistencia del mes."
       />
 

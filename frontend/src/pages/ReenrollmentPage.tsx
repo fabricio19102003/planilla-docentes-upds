@@ -1,5 +1,6 @@
 import { CalendarPlus, ChevronDown, Download, Inbox as InboxIcon, LayoutGrid, Table as TableIcon } from 'lucide-react'
 import { useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 
 import { useExportRequests, useInbox, useReenrollmentWindows, useSaveWindow, useStaff, useWindowGroups, useWindowReadiness } from '@/api/hooks/useReenrollment'
 import { ElectivesCard } from '@/components/reenrollment/ElectivesCard'
@@ -215,6 +216,18 @@ export function ReenrollmentPage() {
   const [filters, setFilters] = useState<InboxFilters>({ status: 'pendiente', semester: '', search: '', foreign: 'all', page: 1, assignee: '', group: '' })
   const [tab, setTab] = useState<'requests' | 'setup'>('requests')
   const [openRequest, setOpenRequest] = useState<{ id: number; observe: boolean } | null>(null)
+  // The top-bar search opens a request with ?request=<id>; a new id in the link opens that request's sheet.
+  const [searchParams, setSearchParams] = useSearchParams()
+  const requestParam = Number(searchParams.get('request')) || null
+  const [seenRequestParam, setSeenRequestParam] = useState<number | null>(null)
+  if (requestParam !== seenRequestParam) {
+    setSeenRequestParam(requestParam)
+    if (requestParam) setOpenRequest({ id: requestParam, observe: false })
+  }
+  const closeRequest = () => {
+    setOpenRequest(null)
+    if (searchParams.has('request')) setSearchParams((current) => { const next = new URLSearchParams(current); next.delete('request'); return next }, { replace: true })
+  }
   const list = windows.data ?? []
   const activeId = windowId ?? (list.find((w) => w.is_open) ?? list[0])?.id
   const activeWindow = list.find((w) => w.id === activeId)
@@ -392,7 +405,7 @@ export function ReenrollmentPage() {
         </Tabs>
       )}
       <RequestSheet key={`${openRequest?.id ?? 'none'}-${openRequest?.observe ? 'observe' : 'view'}`} requestId={openRequest?.id ?? null}
-        startObserving={openRequest?.observe ?? false} onClose={() => setOpenRequest(null)} />
+        startObserving={openRequest?.observe ?? false} onClose={closeRequest} />
     </div>
   )
 }

@@ -48,6 +48,8 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { EmptyState } from '@/components/shared/EmptyState'
 import { PageHeader } from '@/components/shared/PageHeader'
+import { MonthPeriodLabel } from '@/components/shared/MonthPeriodLabel'
+import { useMonthPeriod } from '@/hooks/useMonthPeriod'
 import { StatCard } from '@/components/shared/StatCard'
 import { StatusBadge } from '@/components/shared/StatusBadge'
 import { TableCard } from '@/components/shared/TableCard'
@@ -498,12 +500,8 @@ function PreviewSkeleton() {
 // ── Main Page ────────────────────────────────────────────────────────────────
 
 export function ReportsPage() {
-  const currentYear = new Date().getFullYear()
-  const currentMonth = new Date().getMonth() + 1
-
   const [reportType, setReportType] = useState<ReportType>('financial')
-  const [month, setMonth] = useState<number>(currentMonth)
-  const [year, setYear] = useState<number>(currentYear)
+  const { month, year, setMonth, setYear } = useMonthPeriod()
   const [semester, setSemester] = useState<string>('')
   const [groupCode, setGroupCode] = useState<string>('')
   const [subject, setSubject] = useState<string>('')
@@ -515,8 +513,8 @@ export function ReportsPage() {
   const [showTeacherDropdown, setShowTeacherDropdown] = useState(false)
   const [filters, setFilters] = useState<ReportFilters>({
     report_type: reportType,
-    month: currentMonth,
-    year: currentYear,
+    month,
+    year,
   })
 
   // Teachers for dropdown
@@ -620,6 +618,7 @@ export function ReportsPage() {
     <div className="space-y-6">
       <PageHeader
         title="Reportes"
+        meta={<MonthPeriodLabel month={month} year={year} />}
         description="Generá reportes PDF financieros, de asistencia y comparativos"
       />
 

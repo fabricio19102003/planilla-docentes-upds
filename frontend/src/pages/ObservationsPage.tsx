@@ -4,6 +4,8 @@ import { useObservations } from '@/api/hooks/useAttendance'
 import { DataTable } from '@/components/shared/DataTable'
 import { EmptyState } from '@/components/shared/EmptyState'
 import { PageHeader } from '@/components/shared/PageHeader'
+import { MonthPeriodLabel } from '@/components/shared/MonthPeriodLabel'
+import { useMonthPeriod } from '@/hooks/useMonthPeriod'
 import { StatusBadge } from '@/components/shared/StatusBadge'
 import type { Tone } from '@/components/shared/tones'
 
@@ -95,11 +97,7 @@ const TABS = [
 ]
 
 export function ObservationsPage() {
-  const currentYear = new Date().getFullYear()
-  const currentMonth = new Date().getMonth() + 1
-
-  const [month, setMonth] = useState<number>(currentMonth)
-  const [year, setYear] = useState<number>(currentYear)
+  const { month, year, setMonth, setYear } = useMonthPeriod()
   const [activeTab, setActiveTab] = useState<string>('')
 
   const { data: observations, isLoading } = useObservations(
@@ -112,6 +110,7 @@ export function ObservationsPage() {
     <div className="space-y-6">
       <PageHeader
         title="Observaciones de asistencia"
+        meta={<MonthPeriodLabel month={month} year={year} />}
         description="Tardanzas, ausencias y salidas sin marcar del mes seleccionado."
       />
 
