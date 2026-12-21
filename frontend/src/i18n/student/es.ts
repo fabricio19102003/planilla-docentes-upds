@@ -226,6 +226,7 @@ export const es = {
   "history.avg.tipLabel": "Qué es el promedio del período",
   "history.avg.tip": "Promedio de las notas finales de las materias aprobadas y reprobadas del último período concluido. Es el período que define tu beca; las materias retiradas o en curso no cuentan.",
   "history.avg.sub": "sobre 100 · define tu beca",
+  "history.avg.empty": "Sin notas finales todavía",
   "history.ring.label": "Avance de tu carrera",
   "history.ring.tipLabel": "Cómo se calcula el avance",
   "history.ring.tip": "Materias aprobadas sobre las que figuran en tu historial; el portal no recibe el total de tu malla.",
@@ -1023,7 +1024,7 @@ export const es = {
   "push.blocked": "Tu navegador tiene bloqueadas las notificaciones de este sitio. Para activarlas, permítelas en la configuración de tu navegador (el candado junto a la dirección) y vuelve a esta página.",
   "push.unsupported": "Este navegador no permite notificaciones. Prueba con una versión actualizada de Chrome, Edge o Firefox.",
   "push.ios": "En iPhone y iPad las notificaciones solo funcionan con la app instalada en la pantalla de inicio (iOS 16.4 o superior). Toca Compartir, elige «Añadir a pantalla de inicio» y abre UPDS Cobija desde ahí.",
-  "push.unavailable": "Las notificaciones no están disponibles en la versión de desarrollo.",
+  "push.unavailable": "Las notificaciones no están disponibles por ahora. Inténtalo más tarde.",
   "push.error": "No pudimos activar las notificaciones. Inténtalo de nuevo.",
   "push.notConfigured": "Las notificaciones aún no están configuradas en el servidor.",
 }

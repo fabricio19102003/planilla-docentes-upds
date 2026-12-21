@@ -59,6 +59,13 @@
     color: var(--sp-ink);
   }
 
+  .sp-hist-avg-none {
+    font-size: 1.5rem;
+    font-weight: 800;
+    line-height: 1.2;
+    color: var(--sp-ink-2);
+  }
+
   .sp-hist-avg-sub {
     font-size: 0.9375rem;
     font-weight: 700;

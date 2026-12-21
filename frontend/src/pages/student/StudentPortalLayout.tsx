@@ -64,7 +64,7 @@ export function StudentPortalLayout() {
           <div className="flex items-center gap-2">
             <InfoTip content={t('shell.theme')} side="bottom">
               <span className="inline-flex">
-                <ThemeToggle variant="brand" labels={{ title: t('theme.title'), group: t('theme.group'), light: t('theme.light'), dark: t('theme.dark'), system: t('theme.system') }} />
+                <ThemeToggle variant="brand" className="pointer-coarse:size-11" labels={{ title: t('theme.title'), group: t('theme.group'), light: t('theme.light'), dark: t('theme.dark'), system: t('theme.system') }} />
               </span>
             </InfoTip>
             <LanguageSwitch />

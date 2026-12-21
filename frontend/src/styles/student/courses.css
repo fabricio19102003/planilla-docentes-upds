@@ -170,6 +170,8 @@
 
   /* Designed empty state: a dashed sheet around the shared EmptyState. */
   .cc-empty { border: 2px dashed var(--sp-line); border-radius: 1.5rem; background: var(--sp-sheet-2); }
+  /* No enrollment yet: one line, so the courses that can be taken stay in the first screen. */
+  .cc-none { margin: 0; font-size: 1rem; line-height: 1.5; color: var(--sp-ink-2); }
 
   /* Loading: the same silhouette as a card, so the page does not jump when the courses arrive. */
   .cc-card--skeleton { animation: none; }

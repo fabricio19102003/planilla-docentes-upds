@@ -12,7 +12,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import type { StudentDetail } from '@/lib/academicRecordsState'
-import { apiErrorMessage } from '@/lib/userCredentials'
+import { apiErrorMessage, apiErrorStatus } from '@/lib/userCredentials'
 
 function formatBirthDate(value: string | null) {
   if (!value) return '—'
@@ -63,7 +63,12 @@ export function StudentDetailPage() {
         <PageHeader title="Estudiante" actions={back} />
         <Alert variant="error" role="alert">
           <AlertTitle>{apiErrorMessage(detail.error, 'No se pudo cargar el estudiante.')}</AlertTitle>
-          <AlertDescription><Button size="sm" variant="outline" onClick={() => void detail.refetch()}>Reintentar</Button></AlertDescription>
+          <AlertDescription>
+            {/* An unknown student cannot appear by trying again: the way out is the list. */}
+            {apiErrorStatus(detail.error) === 404
+              ? <Button size="sm" variant="outline" render={<Link to="/students" />}><ArrowLeft aria-hidden="true" />Volver a estudiantes</Button>
+              : <Button size="sm" variant="outline" onClick={() => void detail.refetch()}>Reintentar</Button>}
+          </AlertDescription>
         </Alert>
       </div>
     )

@@ -1,8 +1,26 @@
 // Pure helpers of the Registro board and the period metrics of re-enrollment requests.
 
-import { paymentBlockReason, type Assignee, type InboxRow, type RequestEvent, type RequestStatusValue, type WindowMetrics } from './reenrollmentState.ts'
+import { paymentBlockReason, type Assignee, type InboxFilters, type InboxRow, type RequestEvent, type RequestStatusValue, type WindowMetrics } from './reenrollmentState.ts'
 
 export const BOARD_COLUMNS: RequestStatusValue[] = ['pendiente', 'observada', 'realizada', 'anulada']
+/** The columns of the board: «Anulada» (the student's own cancellations, usually empty) shows only when asked. */
+export function boardColumns(showCancelled: boolean): RequestStatusValue[] {
+  return showCancelled ? BOARD_COLUMNS : BOARD_COLUMNS.filter((status) => status !== 'anulada')
+}
+
+/** How many filters of the inbox are in force: the status only counts in the table (the board always shows every status). */
+export function activeFilterCount(filters: Pick<InboxFilters, 'status' | 'semester' | 'search' | 'foreign' | 'assignee' | 'group'>, view: InboxView): number {
+  const active = [
+    view === 'table' && filters.status !== '',
+    filters.semester !== '',
+    filters.group !== undefined && filters.group !== '',
+    filters.foreign !== 'all',
+    filters.assignee !== undefined && filters.assignee !== '',
+    filters.search.trim() !== '',
+  ]
+  return active.filter(Boolean).length
+}
+
 export const BOARD_PAGE_SIZE = 30
 export type InboxView = 'board' | 'table'
 export const VIEW_STORAGE_KEY = 'reenrollment-inbox-view'
