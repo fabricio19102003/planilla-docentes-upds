@@ -211,7 +211,7 @@ def deactivate_user(
     if user_id == current_user.id:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="No podés desactivar tu propio usuario",
+            detail="No puedes desactivar tu propio usuario",
         )
 
     try:

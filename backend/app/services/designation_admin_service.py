@@ -48,9 +48,9 @@ from app.utils.helpers import normalize_group_code
 
 KIND_LABEL = {"regular": "teoría", "practice": "práctica"}
 CONTRACT_DATES_LOCKED = (
-    "Las fechas quedaron fijadas en el contrato emitido. Para cambiarlas, emití una nueva versión del contrato desde Contratos."
+    "Las fechas quedaron fijadas en el contrato emitido. Para cambiarlas, emite una nueva versión del contrato desde Contratos."
 )
-CONTRACT_FINALIZE_WARNING = "El contrato emitido no cambia; si corresponde, emití una nueva versión del contrato desde Contratos."
+CONTRACT_FINALIZE_WARNING = "El contrato emitido no cambia; si corresponde, emite una nueva versión del contrato desde Contratos."
 PAID_MESSAGE = "No se puede guardar porque ya se pagó con estos datos."
 DUPLICATE_MESSAGE = "Ya existe una designación de esa materia, semestre y grupo para este docente en el período."
 DATE_ORDER_ERROR = "La fecha de fin no puede ser anterior a la fecha de inicio."
@@ -208,12 +208,12 @@ def _lock(usage: _Usage, item: Designation) -> tuple[list[DesignationChangeBlock
 def _delete_blockers(usage: _Usage, item: Designation) -> list[DesignationChangeBlocker]:
     blockers: list[DesignationChangeBlocker] = []
     if usage.attendance.get(item.id):
-        blockers.append(_blocker("has_attendance", "Tiene asistencia registrada; usá Finalizar."))
+        blockers.append(_blocker("has_attendance", "Tiene asistencia registrada; usa Finalizar."))
     if item.id in usage.contracts:
-        blockers.append(_blocker("has_contract", "Ya tiene un contrato emitido; usá Finalizar."))
+        blockers.append(_blocker("has_contract", "Ya tiene un contrato emitido; usa Finalizar."))
     if item.id in usage.overrides:
         blockers.append(_blocker(
-            "payment_override", "Una planilla tiene un monto manual para esta designación; usá Finalizar.",
+            "payment_override", "Una planilla tiene un monto manual para esta designación; usa Finalizar.",
         ))
     lock_blockers, generated = _lock(usage, item)
     blockers.extend(lock_blockers)
@@ -222,7 +222,7 @@ def _delete_blockers(usage: _Usage, item: Designation) -> list[DesignationChange
         _blocker(
             "payroll_generated",
             f"La planilla de {KIND_LABEL[output.planilla]} {output.month}/{output.year} ya se generó con esta "
-            "designación; usá Finalizar.",
+            "designación; usa Finalizar.",
         )
         for output in generated
     )
@@ -511,7 +511,7 @@ def update_designation(
     _require_teacher(db, payload.teacher_ci)
     if payload.academic_period and payload.academic_period.strip() != item.academic_period:
         raise DesignationInvalid([
-            "El período de una designación no se puede cambiar; finalizala y creá una nueva en el otro período."
+            "El período de una designación no se puede cambiar; finalízala y crea una nueva en el otro período."
         ])
     fields = {**_normalized_fields(payload), **_classroom_field(db, payload, item.classroom_id)}
     changes = {
@@ -566,7 +566,7 @@ def finalize_designation(db: Session, designation_id: int, end_date: date) -> De
     if item.contract_end_date and end_date > item.contract_end_date:
         structural.append(_blocker(
             "after_contract_end",
-            f"La designación ya termina el {item.contract_end_date.isoformat()}; solo podés adelantar el fin.",
+            f"La designación ya termina el {item.contract_end_date.isoformat()}; solo puedes adelantar el fin.",
         ))
     if structural:
         raise DesignationBlocked("No se puede finalizar en esa fecha.", structural)
@@ -589,7 +589,7 @@ def finalize_designation(db: Session, designation_id: int, end_date: date) -> De
         blockers.append(_blocker(
             "attendance_after_end",
             "El docente tiene asistencia registrada después de esa fecha "
-            f"({', '.join(day.isoformat() for day in dates)}). Elegí una fecha posterior.",
+            f"({', '.join(day.isoformat() for day in dates)}). Elige una fecha posterior.",
             dates,
         ))
     usage = _usage(db, [item.id])

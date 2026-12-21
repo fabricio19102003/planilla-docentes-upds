@@ -323,7 +323,7 @@ def publish_billing(
         if not stored_planilla:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail="No existe una planilla generada para este período. Genere una planilla primero.",
+                detail="No existe una planilla generada para este período. Genera una planilla primero.",
             )
 
         if stored_planilla.status != "approved":
@@ -431,7 +431,7 @@ def publish_billing(
             logger.exception("Failed to build planilla snapshot for %d/%d: %s", month, year, exc)
             raise HTTPException(
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail="No se pudo generar la facturación. Verificá que existan designaciones y datos de asistencia para este período.",
+                detail="No se pudo generar la facturación. Verifica que existan designaciones y datos de asistencia para este período.",
             ) from exc
 
         # A publication is immutable once this period/type has a snapshot.
@@ -642,7 +642,7 @@ def send_billing_emails(
 
     teacher_cis = [ci.strip() for ci in payload.teacher_cis if ci.strip()]
     if not teacher_cis:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Seleccioná al menos un docente")
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Selecciona al menos un docente")
 
     publication = (
         db.query(BillingPublication)
@@ -942,7 +942,7 @@ def publish_practice_billing(
         if not stored_planilla:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail="No existe una planilla de prácticas generada para este período. Genere una planilla primero.",
+                detail="No existe una planilla de prácticas generada para este período. Genera una planilla primero.",
             )
 
         if stored_planilla.status != "approved":
@@ -1048,7 +1048,7 @@ def publish_practice_billing(
             logger.exception("Failed to build practice planilla snapshot for %d/%d: %s", month, year, exc)
             raise HTTPException(
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail="No se pudo generar la facturación de prácticas. Verificá que existan designaciones y datos de asistencia para este período.",
+                detail="No se pudo generar la facturación de prácticas. Verifica que existan designaciones y datos de asistencia para este período.",
             ) from exc
 
         # A publication is immutable once this period/type has a snapshot.
@@ -1278,7 +1278,7 @@ def send_practice_billing_emails(
 
     teacher_cis = [ci.strip() for ci in payload.teacher_cis if ci.strip()]
     if not teacher_cis:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Seleccioná al menos un docente")
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Selecciona al menos un docente")
 
     publication = (
         db.query(BillingPublication)

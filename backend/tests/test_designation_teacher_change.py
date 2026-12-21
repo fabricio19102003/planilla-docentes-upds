@@ -161,7 +161,7 @@ def test_approved_payroll_blocks_with_explanation(client, seeded):
     blockers = _assert_blocked(client, seeded, _body(old.id), "payroll_approved")
     assert blockers[0]["message"] == (
         "La planilla de teoría 5/2026 ya está aprobada y cubre la fecha del cambio. "
-        "Rechazala o elegí una fecha posterior."
+        "Recházala o elige una fecha posterior."
     )
 
 
@@ -212,7 +212,7 @@ def test_outgoing_attendance_after_change_blocks_and_lists_dates(client, seeded)
     assert item["dates"] == ["2026-05-25"]
     assert item["message"] == (
         "Anatomia (M-1): el docente saliente tiene asistencia registrada desde la fecha del cambio "
-        "(25 de mayo de 2026). Revisá la fecha del cambio."
+        "(25 de mayo de 2026). Revisa la fecha del cambio."
     )
 
 

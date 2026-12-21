@@ -459,7 +459,7 @@ def _theory_payroll_blockers(
         blockers.append({
             "category": "theory_hours_mismatch", "count": len(mismatched),
             "message": f"{len(mismatched)} grupo(s) de teoría cambiarían sus horas pagadas respecto de la "
-                       "designación vigente. Corrija los bloques antes de publicar.",
+                       "designación vigente. Corrige los bloques antes de publicar.",
         })
     if duplicated:
         blockers.append({
@@ -613,7 +613,7 @@ def publish(
     if preview["digest"] != preview_digest:
         raise HTTPException(
             409,
-            detail="El borrador o la secuencia cambió desde la vista previa. Genere una nueva vista previa.",
+            detail="El borrador o la secuencia cambió desde la vista previa. Genera una nueva vista previa.",
         )
     draft = _draft_graph(db, draft_id, lock=False)
     try:
@@ -629,7 +629,7 @@ def publish(
         db.rollback()
         raise HTTPException(
             409,
-            detail="Otra publicación ganó la carrera o el borrador ya fue publicado. Genere una nueva vista previa.",
+            detail="Otra publicación ganó la carrera o el borrador ya fue publicado. Genera una nueva vista previa.",
         ) from exc
     return get_publication(db, publication.id)
 

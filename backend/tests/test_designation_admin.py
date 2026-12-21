@@ -142,7 +142,7 @@ def test_list_returns_period_items_with_teacher_status_and_actions(client, seede
     second = data["items"][1]
     assert second["attendance_count"] == 1
     assert second["actions"]["finalize"] == {"allowed": False, "reason": "La designación ya está finalizada."}
-    assert second["actions"]["delete"] == {"allowed": False, "reason": "Tiene asistencia registrada; usá Finalizar."}
+    assert second["actions"]["delete"] == {"allowed": False, "reason": "Tiene asistencia registrada; usa Finalizar."}
 
 
 def test_list_defaults_to_active_period_and_filters(client, seeded):
@@ -185,7 +185,7 @@ def test_list_locks_dates_when_a_contract_was_issued(client, seeded):
     assert row["actions"]["edit"] == {"allowed": True, "reason": None}
     assert row["actions"]["edit_dates"] == {
         "allowed": False,
-        "reason": "Las fechas quedaron fijadas en el contrato emitido. Para cambiarlas, emití una nueva versión del contrato desde Contratos.",
+        "reason": "Las fechas quedaron fijadas en el contrato emitido. Para cambiarlas, emite una nueva versión del contrato desde Contratos.",
     }
     assert row["actions"]["delete"]["allowed"] is False
 
@@ -230,7 +230,7 @@ def test_create_rejects_invalid_schedule_without_writing(client, seeded):
 
     assert response.status_code == 422
     detail = response.json()["detail"]
-    assert detail["message"] == "Revisá los datos de la designación."
+    assert detail["message"] == "Revisa los datos de la designación."
     assert detail["errors"] == ["Horario 1: las horas deben usar HH:MM y finalizar después del inicio."]
     assert _rows(seeded) == [] and _logs(seeded, "create_designation") == 0
 
@@ -368,7 +368,7 @@ def test_finalize_with_contract_warns(client, seeded):
 
     assert response.status_code == 200, response.text
     assert response.json()["warnings"] == [
-        "El contrato emitido no cambia; si corresponde, emití una nueva versión del contrato desde Contratos."]
+        "El contrato emitido no cambia; si corresponde, emite una nueva versión del contrato desde Contratos."]
 
 
 @pytest.mark.parametrize(("end_date", "code"), [
@@ -451,7 +451,7 @@ def test_delete_blocked_by_any_payroll_output_covering_it(client, seeded):  # S4
     seeded.add(PlanillaOutput(month=9, year=2026, status="generated"))
     seeded.flush()
     assert client.get(URL).json()["items"][0]["actions"]["delete"] == {
-        "allowed": False, "reason": "La planilla de teoría 9/2026 ya se generó con esta designación; usá Finalizar."}
+        "allowed": False, "reason": "La planilla de teoría 9/2026 ya se generó con esta designación; usa Finalizar."}
     response = client.delete(f"{URL}/{item.id}")
     assert response.status_code == 409 and _codes(response) == ["payroll_generated"]
     assert len(_rows(seeded)) == 1
@@ -477,7 +477,7 @@ def test_update_rejects_period_change(client, seeded):  # D3
     response = client.put(f"{URL}/{item.id}", json=body)
     assert response.status_code == 422
     assert response.json()["detail"]["errors"] == [
-        "El período de una designación no se puede cambiar; finalizala y creá una nueva en el otro período."]
+        "El período de una designación no se puede cambiar; finalízala y crea una nueva en el otro período."]
     assert _rows(seeded)[0][3] == 8 and _logs(seeded, "update_designation") == 0
 
 

@@ -100,7 +100,7 @@ class TeacherIdentityService:
         if len(logins) > 1:
             raise TeacherIdentityConflict(
                 f"No se puede cambiar el CI: el docente tiene {len(logins)} usuarios del portal "
-                "vinculados; dejá uno solo"
+                "vinculados; deja uno solo"
             )
         # practice_attendance_logs.registered_by references users.ci without ON UPDATE.
         for login in logins:

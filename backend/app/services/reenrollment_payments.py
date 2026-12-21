@@ -226,7 +226,7 @@ def window_config(window: ReenrollmentWindow) -> dict[str, Any]:
 def set_config(window: ReenrollmentWindow, year: Optional[int], period: Optional[int]) -> None:
     """Both values or none; a window without a payment period cannot complete requests."""
     if (year is None) != (period is None):
-        raise HTTPException(status_code=422, detail="Indicá el año y el periodo de pago, o ninguno de los dos")
+        raise HTTPException(status_code=422, detail="Indica el año y el periodo de pago, o ninguno de los dos")
     if year is not None and not (MIN_YEAR <= year <= MAX_YEAR and 1 <= period <= MAX_PERIOD):
         raise HTTPException(status_code=422, detail="El año va de 2000 a 2100 y el periodo de 1 a 9")
     window.payment_year, window.payment_period = year, period
@@ -286,7 +286,7 @@ def import_report(db: Session, content: bytes, file_name: Optional[str], actor: 
         db.flush()
     except IntegrityError as exc:  # another import wrote the same cuota code meanwhile
         db.rollback()
-        raise HTTPException(status_code=409, detail="Otra importación está en curso; volvé a intentarlo") from exc
+        raise HTTPException(status_code=409, detail="Otra importación está en curso; vuelve a intentarlo") from exc
     known_documents = {normalize_document(document) for (document,) in db.query(Student.document_number)}
     unknown: dict[str, str] = {}
     for row in rows:

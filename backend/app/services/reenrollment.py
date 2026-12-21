@@ -872,7 +872,7 @@ def _ensure_scheduled(request: ReenrollmentRequest) -> None:
     """Completing needs a group in every recursado and pendiente subject."""
     missing = [f"{item.subject_code} {item.subject_name}" for item in request.items if item.group_id is None]
     if missing:
-        raise HTTPException(status_code=409, detail=f"Asigná grupo a: {', '.join(missing)}")
+        raise HTTPException(status_code=409, detail=f"Asigna grupo a: {', '.join(missing)}")
 
 
 def handle(db: Session, request: ReenrollmentRequest, actor: User, status: str,

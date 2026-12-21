@@ -128,13 +128,13 @@ def _table(content: bytes) -> list[tuple[Any, ...]]:
     try:
         workbook = load_workbook(io.BytesIO(content), read_only=True, data_only=True)
     except (zipfile.BadZipFile, KeyError, ValueError, OSError) as exc:
-        raise ReportError("No se pudo leer el archivo: subí el reporte como Excel (.xlsx)") from exc
+        raise ReportError("No se pudo leer el archivo: sube el reporte como Excel (.xlsx)") from exc
     try:
         sheet = workbook.worksheets[0]
         sheet.reset_dimensions()
         return list(sheet.iter_rows(min_row=1, values_only=True))
     except (zipfile.BadZipFile, KeyError, ValueError, OSError, IndexError) as exc:
-        raise ReportError("No se pudo leer el archivo: subí el reporte como Excel (.xlsx)") from exc
+        raise ReportError("No se pudo leer el archivo: sube el reporte como Excel (.xlsx)") from exc
     finally:
         workbook.close()
 

@@ -202,7 +202,7 @@ def test_ci_change_rejects_teacher_with_two_portal_users(client, db_session):
     assert response.status_code == 409
     assert response.json()["detail"] == (
         "No se puede cambiar el CI: el docente tiene 2 usuarios del portal vinculados; "
-        "dejá uno solo"
+        "deja uno solo"
     )
     db_session.expire_all()
     assert db_session.get(Teacher, "111") is not None

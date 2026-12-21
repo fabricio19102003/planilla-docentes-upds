@@ -25,7 +25,7 @@ def test_service_builds_sandbox_message_for_configured_joined_recipient():
     assert transport.messages[0].to == "+59170000000"
     assert transport.messages[0].body == (
         "Hola Dra. Ana Pérez. Tu detalle de honorarios de mayo 2026 ya está "
-        "disponible en UPDS Cobija. Ingresá al portal para revisarlo."
+        "disponible en UPDS Cobija. Ingresa al portal para revisarlo."
     )
 
 
