@@ -152,6 +152,20 @@ test('Asignaturas keeps its columns, its search and its edit dialog', async ({ p
   await expect(page.getByRole('dialog').getByLabel('Nombre *')).toHaveValue('Fisiología')
 })
 
+test('the category filter and the edit dialog\'s category field do not share an id, so the dialog field keeps its label', async ({ page }) => {
+  await mockCatalogs(page)
+  await page.goto('/academic-management?tab=subjects')
+
+  await page.getByRole('row', { name: /BIO 103/ }).getByRole('button', { name: 'Editar' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByRole('combobox', { name: /Categoría/ })).toContainText('Sin clasificar')
+  const duplicated = await page.evaluate(() => {
+    const seen = new Set<string>()
+    return [...document.querySelectorAll('[id]')].map((element) => element.id).filter((id) => seen.has(id) || !seen.add(id))
+  })
+  expect(duplicated).toEqual([])
+})
+
 test('Ofertas keeps its «Agregar» dialog', async ({ page }) => {
   await mockCatalogs(page)
   await page.goto('/academic-management?tab=offerings')
