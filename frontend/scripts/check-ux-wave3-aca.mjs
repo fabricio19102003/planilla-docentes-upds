@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
+import { SUBJECT_COLOR_COUNT, subjectColor } from '../src/lib/academicScheduleGrid.ts'
 import { firstHiddenSemester, scrollOffsetFor } from '../src/lib/curriculumBoardScroll.ts'
 
 const columns = [1, 2, 3, 4, 5].map((semester) => ({ semester, left: (semester - 1) * 300, right: semester * 300 - 16 }))
@@ -44,4 +45,29 @@ test('M11 the curriculum and the group opening are academic decisions', () => {
     assert.ok(group('Académico').includes(to), `${to} lives in Académico`)
     assert.ok(!group('Estudiantes').includes(to), `${to} left Estudiantes`)
   }
+})
+
+test('B2 subject colours are theme tokens: the grid never carries a literal colour', () => {
+  const grid = subjectColor('Anatomía')
+  assert.deepEqual([grid.background, grid.border, grid.text], [`var(--${grid.token}-bg)`, `var(--${grid.token}-border)`, `var(--${grid.token}-text)`])
+  for (const name of ['Anatomía Humana I', 'Fisiología I', 'X', '']) {
+    assert.match(subjectColor(name).token, new RegExp(`^subject-(${Array.from({ length: SUBJECT_COLOR_COUNT }, (_, index) => index).join('|')})$`))
+  }
+})
+
+test('B2 index.css defines every subject token for the light and the dark theme', () => {
+  const css = read('src/index.css')
+  const block = (selector) => {
+    const start = css.indexOf(`\n${selector} {\n  --subject-0-bg`)
+    assert.ok(start >= 0, `${selector} subject block`)
+    return css.slice(start, css.indexOf('\n}', start))
+  }
+  for (const selector of [':root', '.dark']) {
+    const body = block(selector)
+    for (let index = 0; index < SUBJECT_COLOR_COUNT; index += 1) {
+      for (const part of ['bg', 'border', 'text']) assert.match(body, new RegExp(`--subject-${index}-${part}: `), `${selector} --subject-${index}-${part}`)
+    }
+    assert.doesNotMatch(body, /#[0-9a-fA-F]{3,8}\b/, `${selector} uses palette variables, not literals`)
+  }
+  assert.doesNotMatch(read('src/lib/academicScheduleGrid.ts'), /#[0-9a-fA-F]{6}\b/)
 })

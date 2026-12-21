@@ -318,6 +318,85 @@
   --sidebar-ring: oklch(0.7 0.13 240);
 }
 
+/* Subject colours of the weekly schedule grids: the same twelve hues in both themes (soft fill, strong edge, readable ink). */
+:root {
+  --subject-0-bg: var(--color-blue-100);
+  --subject-0-border: var(--color-blue-600);
+  --subject-0-text: var(--color-blue-900);
+  --subject-1-bg: var(--color-green-100);
+  --subject-1-border: var(--color-green-600);
+  --subject-1-text: var(--color-green-900);
+  --subject-2-bg: var(--color-amber-100);
+  --subject-2-border: var(--color-amber-600);
+  --subject-2-text: var(--color-amber-900);
+  --subject-3-bg: var(--color-pink-100);
+  --subject-3-border: var(--color-pink-600);
+  --subject-3-text: var(--color-pink-900);
+  --subject-4-bg: var(--color-indigo-100);
+  --subject-4-border: var(--color-indigo-600);
+  --subject-4-text: var(--color-indigo-900);
+  --subject-5-bg: var(--color-teal-100);
+  --subject-5-border: var(--color-teal-600);
+  --subject-5-text: var(--color-teal-900);
+  --subject-6-bg: var(--color-orange-100);
+  --subject-6-border: var(--color-orange-600);
+  --subject-6-text: var(--color-orange-900);
+  --subject-7-bg: var(--color-violet-100);
+  --subject-7-border: var(--color-violet-600);
+  --subject-7-text: var(--color-violet-900);
+  --subject-8-bg: var(--color-red-100);
+  --subject-8-border: var(--color-red-600);
+  --subject-8-text: var(--color-red-900);
+  --subject-9-bg: var(--color-lime-100);
+  --subject-9-border: var(--color-lime-600);
+  --subject-9-text: var(--color-lime-900);
+  --subject-10-bg: var(--color-cyan-100);
+  --subject-10-border: var(--color-cyan-600);
+  --subject-10-text: var(--color-cyan-900);
+  --subject-11-bg: var(--color-stone-100);
+  --subject-11-border: var(--color-stone-600);
+  --subject-11-text: var(--color-stone-800);
+}
+
+.dark {
+  --subject-0-bg: color-mix(in srgb, var(--color-blue-500) 22%, var(--card));
+  --subject-0-border: var(--color-blue-400);
+  --subject-0-text: var(--color-blue-100);
+  --subject-1-bg: color-mix(in srgb, var(--color-green-500) 22%, var(--card));
+  --subject-1-border: var(--color-green-400);
+  --subject-1-text: var(--color-green-100);
+  --subject-2-bg: color-mix(in srgb, var(--color-amber-500) 22%, var(--card));
+  --subject-2-border: var(--color-amber-400);
+  --subject-2-text: var(--color-amber-100);
+  --subject-3-bg: color-mix(in srgb, var(--color-pink-500) 22%, var(--card));
+  --subject-3-border: var(--color-pink-400);
+  --subject-3-text: var(--color-pink-100);
+  --subject-4-bg: color-mix(in srgb, var(--color-indigo-500) 22%, var(--card));
+  --subject-4-border: var(--color-indigo-400);
+  --subject-4-text: var(--color-indigo-100);
+  --subject-5-bg: color-mix(in srgb, var(--color-teal-500) 22%, var(--card));
+  --subject-5-border: var(--color-teal-400);
+  --subject-5-text: var(--color-teal-100);
+  --subject-6-bg: color-mix(in srgb, var(--color-orange-500) 22%, var(--card));
+  --subject-6-border: var(--color-orange-400);
+  --subject-6-text: var(--color-orange-100);
+  --subject-7-bg: color-mix(in srgb, var(--color-violet-500) 22%, var(--card));
+  --subject-7-border: var(--color-violet-400);
+  --subject-7-text: var(--color-violet-100);
+  --subject-8-bg: color-mix(in srgb, var(--color-red-500) 22%, var(--card));
+  --subject-8-border: var(--color-red-400);
+  --subject-8-text: var(--color-red-100);
+  --subject-9-bg: color-mix(in srgb, var(--color-lime-500) 22%, var(--card));
+  --subject-9-border: var(--color-lime-400);
+  --subject-9-text: var(--color-lime-100);
+  --subject-10-bg: color-mix(in srgb, var(--color-cyan-500) 22%, var(--card));
+  --subject-10-border: var(--color-cyan-400);
+  --subject-10-text: var(--color-cyan-100);
+  --subject-11-bg: color-mix(in srgb, var(--color-stone-500) 22%, var(--card));
+  --subject-11-border: var(--color-stone-400);
+  --subject-11-text: var(--color-stone-100);
+}
+
 /* Student portal accent in dark mode: lighter violet for text, the card token under the notch bar. */
 .dark {
   --student-accent-text: #a78bfa;
