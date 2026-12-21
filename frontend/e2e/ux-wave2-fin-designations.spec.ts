@@ -211,6 +211,31 @@ for (const theme of ['light', 'dark']) {
   })
 }
 
+// «Pixel-equal»: the pinned header paints the same colour as every other cell of the header row, at both desktop widths.
+for (const width of [1280, 1440]) {
+  for (const theme of ['light', 'dark']) {
+    test(`the pinned «Acciones» header is pixel-equal to its neighbouring header cells at ${width} px in the ${theme} theme`, async ({ page }, testInfo) => {
+      test.skip(testInfo.project.name.startsWith('mobile'), 'Desktop table')
+      await page.setViewportSize({ width, height: 900 })
+      await mockApi(page)
+      await page.goto('/designations')
+      await page.evaluate((on) => document.documentElement.classList.toggle('dark', on), theme === 'dark')
+      const headers = page.getByRole('columnheader')
+      const pinned = page.getByRole('columnheader', { name: 'Acciones' })
+      await expect(pinned).toBeVisible()
+      const pinnedSurface = await pinned.evaluate(surfaceOf)
+      const count = await headers.count()
+      expect(count).toBeGreaterThan(3)
+      for (let index = 0; index < count; index++) {
+        const header = headers.nth(index)
+        expect({ name: (await header.textContent())?.trim(), surface: await header.evaluate(surfaceOf) })
+          .toEqual({ name: (await header.textContent())?.trim(), surface: pinnedSurface })
+      }
+      expect(await pinned.evaluate(alphaOf)).toBe(255)
+    })
+  }
+}
+
 test('the weekly and monthly hours sit with the subject instead of a column of their own', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name.startsWith('mobile'), 'The table is the desktop layout.')
   await mockApi(page)
