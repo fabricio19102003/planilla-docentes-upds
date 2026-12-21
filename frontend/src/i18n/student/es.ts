@@ -388,6 +388,7 @@ export const es = {
 
   // notice
   "notice.observedTitle": "Tu solicitud de rematrícula tiene una observación: {label}",
+  "notice.observedTitleOther": "Registro tiene una observación para ti",
   "notice.observedMessage": "{message} Corrígela desde Rematrícula o acércate a Registro.",
   "notice.goReenroll": "Ir a Rematrícula",
   "notice.doneTitle": "Tu rematrícula {term} fue realizada",
@@ -508,6 +509,9 @@ export const es = {
   "next.observed.fallback": "Revisa la observación",
   "next.observed.open": "{message}Corrige lo indicado. Si necesitas cambiar el grupo o las materias, anula tu solicitud y envía una nueva.",
   "next.observed.closed": "{message}La rematrícula ya no está abierta: acércate a Registro para resolverlo.",
+  "next.observed.titleOther": "Registro tiene una observación para ti.",
+  "next.observed.openLead": "Corrige lo indicado. Si necesitas cambiar el grupo o las materias, anula tu solicitud y envía una nueva.",
+  "next.observed.closedLead": "La rematrícula ya no está abierta: acércate a Registro para resolverlo.",
   "next.review.title": "Registro está revisando tu solicitud.",
   "next.review.unpaid": "Para que pueda completarla debes regularizar tus cuotas en pagos.upds.edu.bo. Revisa esta página: aquí verás el resultado.",
   "next.review.paid": "Tus pagos están al día. No tienes que hacer nada más. Revisa esta página: aquí verás el resultado.",
@@ -675,11 +679,13 @@ export const es = {
   "tracker.showDetail": "Ver detalle",
   "tracker.hideDetail": "Ocultar detalle",
   "groupCard.extraName": "Grupo especial",
-  "groupCard.extra": "Grupo especial; consulta en Registro si te corresponde.",
+  "groupCard.extra": "Solo si Registro te lo indicó.",
   "sbar.total": "Costo estimado",
   "done.subjects": "Tus materias",
   "done.unassigned": "Grupo por asignar",
   "done.schedule": "Ver mi horario",
+  "rm.review.title": "Tu solicitud",
+  "rm.review.group": "Grupo principal: {group}",
 
   // mig
   "mig.file.pick": "Elige un archivo para subir.",

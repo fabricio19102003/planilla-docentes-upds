@@ -3,12 +3,13 @@ import type { DragEndEvent, DragStartEvent } from '@dnd-kit/react'
 import { GripVertical } from 'lucide-react'
 import { useState } from 'react'
 
-import { useBoardColumn, useHandleRequest } from '@/api/hooks/useReenrollment'
+import { useAssignRequest, useBoardColumn, useHandleRequest } from '@/api/hooks/useReenrollment'
 import { Alert, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { toastManager } from '@/components/ui/toast'
+import { useAuth } from '@/context/AuthContext'
 import { BOARD_COLUMNS, assigneeLabel, boardCompleteBlock, dropAction } from '@/lib/reenrollmentBoard'
 import {
   formatImportTime, paymentBadge, planReviewBadge, requestStatus, type InboxFilters, type InboxRow, type RequestStatusValue,
@@ -35,6 +36,11 @@ function BoardCard({ row, onOpen }: { row: InboxRow; onOpen: (id: number) => voi
     id: `request-${row.id}`, data: { row }, disabled: row.status === 'anulada',
   })
   const payment = paymentBadge(row.payment.status)
+  const { user } = useAuth()
+  const assign = useAssignRequest()
+  const take = () => user && assign.mutate({ id: row.id, userId: user.id }, {
+    onError: (error) => toastManager.add({ type: 'error', title: 'No se pudo tomar la solicitud', description: apiErrorMessage(error, 'Intenta de nuevo.'), timeout: 8000 }),
+  })
   return (
     <article
       className={cn(
@@ -80,6 +86,10 @@ function BoardCard({ row, onOpen }: { row: InboxRow; onOpen: (id: number) => voi
           <AssigneeAvatar assignee={row.assignee} />
           <span className={cn('truncate text-xs', row.assignee ? 'text-foreground' : 'text-muted-foreground')}>{assigneeLabel(row.assignee)}</span>
         </span>
+        {(row.status === 'pendiente' || row.status === 'observada') && row.assignee === null && user && (
+          <Button size="xs" variant="outline" className="shrink-0" disabled={assign.isPending} onClick={take}
+            aria-label={`Tomar la solicitud ${row.id} de ${row.full_name}`}>Tomar</Button>
+        )}
         <time className="shrink-0 text-[0.6875rem] tabular-nums text-muted-foreground" dateTime={row.submitted_at}>{formatImportTime(row.submitted_at)}</time>
       </div>
     </article>

@@ -1,3 +1,4 @@
+import { ChevronDown } from 'lucide-react'
 import { useState } from 'react'
 
 import { useIntensiveSettings, useSaveIntensiveSettings } from '@/api/hooks/useIntensiveCourses'
@@ -6,12 +7,14 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import {
   settingsFormFrom,
   settingsPayload,
   settingsProblem,
+  settingsSummary,
   type IntensiveSettings,
   type SettingsForm,
 } from '@/lib/intensiveCoursesState'
@@ -73,43 +76,57 @@ function SettingsFormBody({ settings, onDone }: { settings: IntensiveSettings; o
   )
 }
 
-/** Intensive amounts have their own settings, independent of the payroll rates. */
+/**
+ * Intensive amounts have their own settings, independent of the payroll rates. They are set almost never, so the card is one line
+ * with the amounts and «Cambiar montos»; the explanation and the form open under it.
+ */
 export function SettingsCard() {
   const settings = useIntensiveSettings()
   const [editing, setEditing] = useState(false)
+  const [open, setOpen] = useState(false)
   const data = settings.data
 
   return (
     <Card>
-      <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3">
-        <div>
-          <CardTitle className="text-base">Montos de cursos intensivos</CardTitle>
-          <CardDescription>
-            El precio por estudiante es el pago al docente (horas × tarifa) por el factor de margen, dividido entre los inscritos, entre el mínimo y el máximo. Son tarifas propias, independientes de la planilla. Es informativo: no se cobra en UPDS Cobija.
-          </CardDescription>
-        </div>
-        {data && !editing && <Button variant="outline" onClick={() => setEditing(true)}>{data.is_configured ? 'Cambiar montos' : 'Configurar montos'}</Button>}
-      </CardHeader>
-      <CardContent className="space-y-3">
-        {settings.isError && <Alert variant="error" role="alert"><AlertTitle>{apiErrorMessage(settings.error, 'No se pudieron cargar los montos.')}</AlertTitle></Alert>}
-        {!data && !settings.isError && <p role="status" className="text-sm text-muted-foreground">Cargando montos…</p>}
-        {data && !data.is_configured && (
-          <Alert variant="warning">
-            <AlertTitle>Sin configurar</AlertTitle>
-            <AlertDescription>Mientras no definas las tarifas por hora de teoría y de práctica no se puede abrir ningún curso intensivo.</AlertDescription>
-          </Alert>
-        )}
-        {data && editing && <SettingsFormBody settings={data} onDone={() => setEditing(false)} />}
-        {data && !editing && (
-          <dl className="grid gap-2 text-sm sm:grid-cols-2 lg:grid-cols-5">
-            <div><dt className="text-muted-foreground">Hora de teoría</dt><dd className="font-medium">{data.theory_hourly_rate === null ? <Badge variant="warning" size="sm">{rate(null)}</Badge> : rate(data.theory_hourly_rate)}</dd></div>
-            <div><dt className="text-muted-foreground">Hora de práctica</dt><dd className="font-medium">{data.practice_hourly_rate === null ? <Badge variant="warning" size="sm">{rate(null)}</Badge> : rate(data.practice_hourly_rate)}</dd></div>
-            <div><dt className="text-muted-foreground">Factor de margen</dt><dd className="font-medium">{data.margin_factor}</dd></div>
-            <div><dt className="text-muted-foreground">Precio mínimo</dt><dd className="font-medium">{formatBs(data.min_price)}</dd></div>
-            <div><dt className="text-muted-foreground">Precio máximo</dt><dd className="font-medium">{formatBs(data.max_price)}</dd></div>
-          </dl>
-        )}
-      </CardContent>
+      <Collapsible open={open || editing} onOpenChange={setOpen}>
+        <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 p-4 py-2.5">
+          <CollapsibleTrigger className="group/settings flex min-w-0 flex-1 items-center gap-2.5 rounded-md text-left outline-none focus-visible:ring-2 focus-visible:ring-info/40">
+            <ChevronDown aria-hidden className="size-4 shrink-0 text-muted-foreground transition-transform duration-200 motion-reduce:transition-none group-data-[panel-open]/settings:rotate-180" />
+            <span className="min-w-0">
+              <CardTitle className="text-base">Montos de cursos intensivos</CardTitle>
+              <CardDescription>{data ? settingsSummary(data) : 'Cargando montos…'}</CardDescription>
+            </span>
+          </CollapsibleTrigger>
+          {data && !editing && (
+            <Button variant="outline" size="sm" onClick={() => { setOpen(true); setEditing(true) }}>{data.is_configured ? 'Cambiar montos' : 'Configurar montos'}</Button>
+          )}
+        </CardHeader>
+        <CollapsiblePanel>
+          <CardContent className="space-y-3 p-4 pt-0">
+            <p className="text-sm text-muted-foreground">
+              El precio por estudiante es el pago al docente (horas × tarifa) por el factor de margen, dividido entre los inscritos, entre el mínimo y el máximo. Son tarifas propias, independientes de la planilla. Es informativo: no se cobra en UPDS Cobija.
+            </p>
+            {settings.isError && <Alert variant="error" role="alert"><AlertTitle>{apiErrorMessage(settings.error, 'No se pudieron cargar los montos.')}</AlertTitle></Alert>}
+            {!data && !settings.isError && <p role="status" className="text-sm text-muted-foreground">Cargando montos…</p>}
+            {data && !data.is_configured && (
+              <Alert variant="warning">
+                <AlertTitle>Sin configurar</AlertTitle>
+                <AlertDescription>Mientras no definas las tarifas por hora de teoría y de práctica no se puede abrir ningún curso intensivo.</AlertDescription>
+              </Alert>
+            )}
+            {data && editing && <SettingsFormBody settings={data} onDone={() => setEditing(false)} />}
+            {data && !editing && (
+              <dl className="grid gap-2 text-sm sm:grid-cols-2 lg:grid-cols-5">
+                <div><dt className="text-muted-foreground">Hora de teoría</dt><dd className="font-medium">{data.theory_hourly_rate === null ? <Badge variant="warning" size="sm">{rate(null)}</Badge> : rate(data.theory_hourly_rate)}</dd></div>
+                <div><dt className="text-muted-foreground">Hora de práctica</dt><dd className="font-medium">{data.practice_hourly_rate === null ? <Badge variant="warning" size="sm">{rate(null)}</Badge> : rate(data.practice_hourly_rate)}</dd></div>
+                <div><dt className="text-muted-foreground">Factor de margen</dt><dd className="font-medium">{data.margin_factor}</dd></div>
+                <div><dt className="text-muted-foreground">Precio mínimo</dt><dd className="font-medium">{formatBs(data.min_price)}</dd></div>
+                <div><dt className="text-muted-foreground">Precio máximo</dt><dd className="font-medium">{formatBs(data.max_price)}</dd></div>
+              </dl>
+            )}
+          </CardContent>
+        </CollapsiblePanel>
+      </Collapsible>
     </Card>
   )
 }

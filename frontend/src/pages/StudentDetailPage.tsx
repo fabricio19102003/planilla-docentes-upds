@@ -5,6 +5,7 @@ import { useStudent } from '@/api/hooks/useAcademicRecords'
 import { MigrationDocumentsCard } from '@/components/students/MigrationDocumentsCard'
 import { PortalAccountCard } from '@/components/students/PortalAccountCard'
 import { StudentHistory } from '@/components/students/StudentHistory'
+import { StudentSummaryStrip } from '@/components/students/StudentSummaryStrip'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
@@ -85,11 +86,12 @@ export function StudentDetailPage() {
         actions={back}
       />
 
+      <StudentSummaryStrip detail={detail.data} />
       <PersonalData student={student} />
       <PortalAccountCard studentId={student.id} account={detail.data.account ?? null} />
       {student.is_foreign && <MigrationDocumentsCard studentId={student.id} />}
 
-      <StudentHistory history={history} />
+      <StudentHistory history={history} foldOlder />
     </div>
   )
 }

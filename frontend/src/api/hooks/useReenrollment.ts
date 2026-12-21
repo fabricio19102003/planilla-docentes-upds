@@ -3,6 +3,7 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tansta
 import { api } from '@/api/client'
 import { downloadApiBlob } from '@/lib/download'
 import { BOARD_PAGE_SIZE, nextBoardPage } from '@/lib/reenrollmentBoard'
+import type { BulkAssignResult } from '@/lib/reenrollmentBulk'
 import type { StudentDetail } from '@/lib/academicRecordsState'
 import type { MigrationStatus } from '@/lib/migrationDocumentsState'
 import {
@@ -227,9 +228,9 @@ export function useExportRequests() {
 
 /** One board column: the requests of one status under the inbox filters, loaded page by page («Ver más»). */
 export function useBoardColumn(windowId: number | undefined, status: RequestStatusValue, filters: InboxFilters) {
-  const columnFilters = { ...filters, status, page: 1 }
+  const columnFilters = { ...filters, status, page: 1, sort: '' as const }
   return useInfiniteQuery({
-    queryKey: [...key, 'requests', 'board', windowId, status, { ...filters, status: '', page: 0 }],
+    queryKey: [...key, 'requests', 'board', windowId, status, { ...filters, status: '', page: 0, sort: '', dir: undefined }],
     queryFn: async ({ pageParam }) => (await api.get<Inbox>(`${root}/requests`, {
       params: { ...inboxQueryParams({ ...columnFilters, page: pageParam }), page_size: BOARD_PAGE_SIZE, window_id: windowId },
     })).data,
@@ -270,6 +271,16 @@ export function useAssignRequest() {
   return useMutation({
     mutationFn: async ({ id, userId }: { id: number; userId: number | null }) =>
       (await api.put<{ id: number; assignee: Assignee | null }>(`${root}/requests/${id}/assignee`, { user_id: userId })).data,
+    onSuccess: invalidate,
+  })
+}
+
+/** Take, hand over or free (null) several requests in one call; the answer has one result per request. */
+export function useAssignRequestsBulk() {
+  const invalidate = useInvalidate([...key])
+  return useMutation({
+    mutationFn: async ({ ids, userId }: { ids: number[]; userId: number | null }) =>
+      (await api.post<BulkAssignResult>(`${root}/requests/bulk-assignee`, { request_ids: ids, user_id: userId })).data,
     onSuccess: invalidate,
   })
 }

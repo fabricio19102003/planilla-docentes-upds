@@ -67,9 +67,12 @@ def add_note(db: Session, request: ReenrollmentRequest, actor: User, message: st
 
 # ── Assignee ─────────────────────────────────────────────────────────────────
 
-def assignee_payload(request: ReenrollmentRequest) -> Optional[dict[str, Any]]:
-    user = request.assignee
+def user_payload(user: Optional[User]) -> Optional[dict[str, Any]]:
     return {"id": user.id, "full_name": user.full_name} if user else None
+
+
+def assignee_payload(request: ReenrollmentRequest) -> Optional[dict[str, Any]]:
+    return user_payload(request.assignee)
 
 
 def staff_list(db: Session) -> list[dict[str, Any]]:
@@ -79,13 +82,19 @@ def staff_list(db: Session) -> list[dict[str, Any]]:
     return [{"id": user.id, "full_name": user.full_name} for user in users]
 
 
+def staff_target(db: Session, user_id: Optional[int]) -> Optional[User]:
+    """The active staff user a request can be assigned to; ``None`` (free the request) passes through."""
+    if user_id is None:
+        return None
+    target = db.get(User, user_id)
+    if target is None or not target.is_active or target.role != STAFF_ROLE:
+        raise HTTPException(status_code=422, detail="Solo se puede asignar a personal de Registro activo")
+    return target
+
+
 def set_assignee(db: Session, request: ReenrollmentRequest, actor: User, user_id: Optional[int]) -> Optional[User]:
     """Assign the request to an active staff user, or free it with ``None``; unchanged assignments record nothing."""
-    target = None
-    if user_id is not None:
-        target = db.get(User, user_id)
-        if target is None or not target.is_active or target.role != STAFF_ROLE:
-            raise HTTPException(status_code=422, detail="Solo se puede asignar a personal de Registro activo")
+    target = staff_target(db, user_id)
     previous = request.assignee
     if (previous.id if previous else None) == user_id:
         return target
@@ -100,6 +109,28 @@ def set_assignee(db: Session, request: ReenrollmentRequest, actor: User, user_id
         record_event(db, request, "assigned", actor=actor, details={**details, "assignee_id": target.id,
                                                                    "assignee_name": target.full_name})
     return target
+
+
+def set_assignee_in_bulk(
+    db: Session, actor: User, request_ids: list[int], user_id: Optional[int],
+) -> tuple[Optional[User], list[dict[str, Any]]]:
+    """Assign several requests in the caller's transaction; one result per distinct id, in the order given.
+
+    The target is checked once up front, so a person who cannot take requests refuses the whole call before anything
+    changes. A request that does not exist is reported, never aborts the others. Each row goes through ``set_assignee``
+    (same history events as the single endpoint); the caller commits once.
+    """
+    target = staff_target(db, user_id)
+    results: list[dict[str, Any]] = []
+    for request_id in dict.fromkeys(request_ids):
+        request = db.get(ReenrollmentRequest, request_id)
+        if request is None:
+            results.append({"id": request_id, "status": "not_found", "detail": "Solicitud de rematrícula no encontrada"})
+            continue
+        unchanged = (request.assigned_to_id or None) == user_id
+        set_assignee(db, request, actor, user_id)
+        results.append({"id": request_id, "status": "unchanged" if unchanged else "assigned", "detail": None})
+    return target, results
 
 
 # ── Metrics ──────────────────────────────────────────────────────────────────

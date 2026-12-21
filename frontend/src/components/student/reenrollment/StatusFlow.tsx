@@ -12,7 +12,8 @@ export function StatusFlow({ request, window }: { request: ReenrollmentRequest; 
   const flow = requestFlow(request.status, t)
   const notes: Array<string | undefined> = [
     formatDateInBolivia(request.submitted_at),
-    request.status === 'observada' ? request.observation_label ?? undefined
+    // «Otro» names nothing: the note says Registro left one.
+    request.status === 'observada' ? (request.observation_reason === 'otro' ? t('note.hasObservation') : request.observation_label ?? undefined)
       : request.status === 'pendiente' ? t('note.reviewing')
         : request.status === 'anulada' ? t('flow.noteCancelledBy') : t('flow.noteReviewed'),
     request.status === 'realizada' && request.handled_at ? formatDateInBolivia(request.handled_at) : window ? t('flow.until', { date: formatDateInBolivia(window.ends_on) }) : undefined,

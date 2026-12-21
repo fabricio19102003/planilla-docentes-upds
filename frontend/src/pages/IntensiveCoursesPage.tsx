@@ -91,7 +91,7 @@ export function IntensiveCoursesPage() {
         {courses.data && list.length === 0 ? (
           <EmptyState illustration="empty-search" icon={Sun} title="No hay cursos intensivos con estos filtros" description="Abrí un curso de verano o invierno para que los estudiantes puedan inscribirse desde su portal." />
         ) : (
-          <TableCard tableClassName="min-w-[960px]">
+          <TableCard tableClassName="min-w-[760px]">
             <TableHeader>
               <TableRow className="bg-muted/40 hover:bg-muted/40">
                 <TableHead className="px-4">Materia</TableHead>
@@ -99,12 +99,11 @@ export function IntensiveCoursesPage() {
                 <TableHead className="px-4">Período</TableHead>
                 <TableHead className="px-4">Inscritos</TableHead>
                 <TableHead className="px-4">Precio</TableHead>
-                <TableHead className="px-4">Inscripción</TableHead>
                 <TableHead className="px-4">Estado</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {!courses.data && !courses.isError && <TableRow><TableCell colSpan={7} role="status" className="px-4 py-10 text-center text-muted-foreground">Cargando cursos…</TableCell></TableRow>}
+              {!courses.data && !courses.isError && <TableRow><TableCell colSpan={6} role="status" className="px-4 py-10 text-center text-muted-foreground">Cargando cursos…</TableCell></TableRow>}
               {list.map((course) => {
                 const status = staffCourseStatus(course, today)
                 const notice = minEnrollmentNotice(course)
@@ -118,9 +117,9 @@ export function IntensiveCoursesPage() {
                     <TableCell className="px-4 py-3">{course.term_code}</TableCell>
                     <TableCell className="px-4 py-3 tabular-nums">{seatsLabel(course)}{course.is_full && <Badge variant="warning" size="sm" className="ml-2">Lleno</Badge>}
                       <p className={notice ? 'text-xs text-warning-foreground' : 'text-xs text-muted-foreground'}>{minEnrollmentLabel(course)}{notice && ` · ${notice}`}</p>
+                      <p className="text-xs text-muted-foreground">Inscripción {formatShortDateInBolivia(course.enrollment_starts_on)} al {formatShortDateInBolivia(course.enrollment_ends_on)}</p>
                     </TableCell>
                     <TableCell className="px-4 py-3">{priceLabel(course.price)}</TableCell>
-                    <TableCell className="px-4 py-3">{formatShortDateInBolivia(course.enrollment_starts_on)} al {formatShortDateInBolivia(course.enrollment_ends_on)}</TableCell>
                     <TableCell className="px-4 py-3"><Badge variant={status.variant}>{status.label}</Badge></TableCell>
                   </TableRow>
                 )

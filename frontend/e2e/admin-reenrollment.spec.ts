@@ -198,8 +198,9 @@ for (const status of ['pendiente', 'observada', 'realizada', 'anulada']) {
     const chips = dialog.getByRole('list', { name: 'Datos clave' })
     await expect(chips).toContainText('Semestre')
     await expect(chips).toContainText('T-02 · Tarde')
-    await expect(chips).toContainText('Con pagos pendientes')
-    await expect(chips).toContainText('No regularizado')
+    // ux-wave2 A-3: Pago and Migración are no longer chips; their state is one badge each in the header and a full section below
+    await expect(dialog.locator('[data-slot="sheet-header"]').getByText('Con pagos pendientes')).toBeVisible()
+    await expect(dialog.locator('[data-slot="sheet-header"]').getByText('No regularizado')).toBeVisible()
 
     const groups = dialog.getByRole('list', { name: 'Grupos del semestre' })
     await expect(groups.getByRole('listitem')).toHaveCount(3)
@@ -270,7 +271,8 @@ for (const size of [{ width: 1440, height: 900 }, { width: 1280, height: 720 }])
   expect(await region.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true)
   expect(await page.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight + 1)).toBe(true)
 
-  const header = page.getByRole('heading', { name: 'Rematrícula', level: 2 })
+  // ux-wave2 A-1: the page title lives in the app header; the windows line, indicators and filters are what stays put
+  const header = page.getByRole('button', { name: /Ventanas de rematrícula/ })
   const filtersBefore = (await page.getByRole('search').boundingBox())!
   await shot(page, `tickets-scroll-top-${size.height}`)
   await region.hover()

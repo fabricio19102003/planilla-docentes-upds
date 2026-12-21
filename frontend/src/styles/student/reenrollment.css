@@ -512,7 +512,7 @@ div:has(> .rm-list)::before { display: none; }
   .rm-sbar { flex-wrap: nowrap; gap: 0.5rem; padding: 0.5rem 0.5rem 0.5rem 0.875rem; border-radius: 1.25rem; }
   .rm-sbar-state { flex: 1 1 auto; }
   .rm-sbar-state b { display: none; }
-  .rm-sbar-state span { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.25; }
+  .rm-sbar-state span { white-space: normal; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; line-height: 1.25; }
   .rm-sbar-total { margin-left: 0; text-align: right; }
   .rm-sbar-total small { font-size: 0.625rem; letter-spacing: 0.06em; }
   .rm-sbar-total b { font-size: 1.125rem; }
@@ -894,3 +894,39 @@ html:has(.rm-sbar) { scroll-padding-bottom: calc(11rem + env(safe-area-inset-bot
 /* The notice of a group change made by Registro (info tone; the Alert paints its own edge) --------------------------------------- */
 .rm-groupchange p { margin: 0; line-height: 1.5; }
 .rm-groupchange [data-slot='alert-description'] { display: grid; gap: 0.25rem; }
+
+/* UX wave 2 · EST M-4: Registro's own words lead when the reason is «Otro» (the word itself says nothing). */
+.rm-observation-message { margin: 0 0 0.5rem; font-size: 1.125rem; font-weight: 800; line-height: 1.35; color: var(--sp-ink); white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* UX wave 2 · EST M-2: the read-only summary of a request under review. */
+.rm-review-summary { display: grid; gap: 1rem; min-width: 0; }
+.rm-review-title { font-size: 1.375rem; font-weight: 900; letter-spacing: -0.03em; color: var(--sp-ink); }
+.rm-review-group { margin: -0.5rem 0 0; font-size: 0.9375rem; font-weight: 700; color: var(--sp-ink-2); }
+
+/* UX wave 2 · EST M-3: on a phone every group is one compact row (~60px) instead of a ~200px card; the radio is the same. */
+@media (max-width: 29.99rem) {
+  .rm-groups { gap: 0.5rem; }
+  .rm-group {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: 0.625rem;
+    row-gap: 0.125rem;
+    padding: 0.625rem 0.75rem;
+    border-radius: 1rem;
+  }
+  .rm-group[data-selected] { box-shadow: 0 0 0 3px var(--sp-tint-2), var(--sp-sh2); }
+  .rm-group-top { grid-column: 1; grid-row: 1; gap: 0.625rem; }
+  .rm-group-tile { width: 2rem; height: 2rem; border-radius: 0.625rem; }
+  .rm-group-tile svg { width: 1rem; height: 1rem; }
+  .rm-group-code { font-size: 1.25rem; }
+  .rm-group-check { width: 1.375rem; height: 1.375rem; margin-left: 0; }
+  .rm-group-check svg { width: 0.875rem; height: 0.875rem; }
+  .rm-group-name { grid-column: 2; grid-row: 1; margin-top: 0; font-size: 0.875rem; white-space: nowrap; }
+  .rm-group-seats { grid-column: 3; grid-row: 1; margin-top: 0; gap: 0; justify-items: end; text-align: right; }
+  .rm-group-seats-text { justify-content: flex-end; flex-wrap: nowrap; font-size: 0.75rem; white-space: nowrap; }
+  .rm-group-seats-text b { font-size: 0.9375rem; }
+  .rm-group-flag { margin-left: 0.25rem; }
+  /* The meter repeats the text next to it: it stays for assistive technology but takes no room. */
+  .rm-group-seats .sp-seats { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .rm-group-extra { grid-column: 1 / -1; grid-row: 2; font-size: 0.75rem; }
+}

@@ -65,6 +65,7 @@
     "preview": "vite preview",
     "test:reenrollment-design": "node --experimental-strip-types --test scripts/check-reenrollment-design.mjs",
     "test:reenrollment": "node --experimental-strip-types --test scripts/check-reenrollment.mjs",
+    "test:ux-wave2-est": "node --experimental-strip-types --test scripts/check-ux-wave2-est.mjs",
     "test:qa-feedback-staff": "node --experimental-strip-types --test scripts/check-qa-feedback-staff.mjs",
     "test:migration-review": "node --experimental-strip-types --test scripts/check-migration-review.mjs",
     "test:student-i18n": "node --experimental-strip-types --test scripts/check-student-i18n.mjs",
