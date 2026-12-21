@@ -788,7 +788,7 @@ export function PracticeAttendancePage() {
                   <TableHead className="text-center">Estado</TableHead>
                   <TableHead className="text-center">Hora real (inicio – fin)</TableHead>
                   <TableHead className="text-right">Hrs</TableHead>
-                  <TableHead>Observacion</TableHead>
+                  <TableHead>Observación</TableHead>
                   <TableHead className="w-px"><span className="sr-only">Acciones</span></TableHead>
                 </TableRow>
               </TableHeader>

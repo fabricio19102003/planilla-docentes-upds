@@ -55,13 +55,13 @@ const USTED_PRONOUN = word('desea|desee|usted|ustedes')
 
 const SPELLING = [
   // Capitalised, so a lower-case data key or URL parameter («practicas», «anio») never matches.
-  { re: /(?<![\p{L}\p{N}_])(Practicas|Anio|Anios|Dia|Dias|Miercoles|Sabado|Periodos?|Telefono|Teoricas?|Basico|Academico|Numero|Codigo|Descripcion|Informacion|Operacion|Configuracion|Asignacion|Designacion|Rematricula|Matricula|Inscripcion|Facturacion|Notificacion|Revision)(?![\p{L}\p{N}_])/gu, why: 'missing accent or ñ' },
+  { re: /(?<![\p{L}\p{N}_])(Practicas|Anio|Anios|Dia|Dias|Miercoles|Sabado|Periodos?|Telefono|Teoricas?|Basico|Academico|Numero|Codigo|Descripcion|Informacion|Operacion|Configuracion|Asignacion|Designacion|Rematricula|Matricula|Inscripcion|Facturacion|Notificacion|Observacion|Revision)(?![\p{L}\p{N}_])/gu, why: 'missing accent or ñ' },
   { re: /(?<![\p{L}\p{N}_])[A-ZÁÉÍÓÚÑ]{3,}(?:CION|SION|CIONES|SIONES)(?![\p{L}\p{N}_])/gu, why: 'capitals keep the accent («OBSERVACIÓN»)' },
   { re: /(?<![\p{L}\p{N}_])[Ee]specifica(?![\p{L}\p{N}_])/gu, why: '«Específica» is the adjective; the verb is «especifica» only mid-sentence', capitalOnly: true },
   { re: /(?<![\p{L}\p{N}_])[Aa]sistencia te[oó]ricas(?![\p{L}\p{N}_])/gu, why: '«Asistencia teórica» (singular)' },
   { re: /(?<![\p{L}\p{N}_])1 bloques(?![\p{L}\p{N}_])/gu, why: '«1 bloque» (agreement)' },
   // Whole phrases (a space in the text), so a lower-case data value or key is not a «word».
-  { re: /(?<![\p{L}\p{N}_])(navegacion|boton|periodo|periodos|configuracion|descripcion|informacion|operacion|asignacion|designacion|rematricula|matricula|inscripcion|facturacion|notificacion|revision|ultimo|ultima|telefono|dia|dias|numero|codigo|pagina|titulo|academico)(?![\p{L}\p{N}_])/gu, why: 'missing accent', phraseOnly: true },
+  { re: /(?<![\p{L}\p{N}_])(navegacion|boton|periodo|periodos|configuracion|descripcion|informacion|operacion|asignacion|designacion|rematricula|matricula|inscripcion|facturacion|notificacion|observacion|revision|ultimo|ultima|telefono|dia|dias|numero|codigo|pagina|titulo|academico)(?![\p{L}\p{N}_])/gu, why: 'missing accent', phraseOnly: true },
 ]
 
 function sourceFiles(dir = SRC) {
@@ -149,16 +149,21 @@ test('S1 no staff screen uses voseo, «usted» imperatives or the misspellings t
   assert.deepEqual(hits, [], `${hits.length} staff copy problem(s):\n${hits.join('\n')}`)
 })
 
+test('S1: «Observación» in practice attendance', () => {
+  const page = readFileSync(new URL('../src/pages/PracticeAttendancePage.tsx', import.meta.url), 'utf8')
+  assert.doesNotMatch(page, /<TableHead>Observacion</)
+})
+
 test('S1 the rules recognise each register and spelling case of the audit', () => {
   const flagged = (text) => copyProblems(text).length > 0
   for (const bad of ['Elegí el mes', 'Subí el archivo', 'Podés cambiarlo', 'Tenés que revisar', 'Querés seguir', 'Arrastrá y soltá', 'Presentá la carta', 'Importá el Excel',
     'Seleccione un docente', 'Complete los campos', 'Revise los datos', 'Ingrese el código', 'Suba el archivo', 'Elija una fecha', 'Verifique el CI', 'Intente nuevamente',
-    'Use el mismo Excel', 'Confirme que desea cancelar', 'Practicas', 'Anio', 'Dia', 'OBSERVACION', 'Miercoles', 'Asistencia teóricas', 'Se cargaron 1 bloques', 'Especifica',
+    'Use el mismo Excel', 'Confirme que desea cancelar', 'Practicas', 'Anio', 'Dia', 'OBSERVACION', 'Observacion', 'el periodo de pago', 'Miercoles', 'Asistencia teóricas', 'Se cargaron 1 bloques', 'Especifica',
     'Usá la navegacion', 'Corregilo a mano', 'Clasificala como troncal', 'Corríjalos en el planificador', 'el boton de abajo', 'el periodo activo']) {
     assert.ok(flagged(bad), `«${bad}» should be flagged`)
   }
   for (const good of ['Elige el mes', 'Sube el archivo', 'Puedes cambiarlo', 'Tienes que revisar', 'Arrastra y suelta', 'Presenta la carta', 'Prácticas', 'Año', 'Día', 'OBSERVACIÓN',
-    'Miércoles', 'Asistencia teórica', '1 bloque', 'Específica', 'Estás aquí', 'Verás el resumen', 'La navegación y el botón del período', 'Cierre mensual', 'Ajuste administrativo',
+    'Miércoles', 'Observación', 'Observaciones', 'Asistencia teórica', '1 bloque', 'Específica', 'Estás aquí', 'Verás el resumen', 'La navegación y el botón del período', 'Cierre mensual', 'Ajuste administrativo',
     'Por qué está en uso', 'Potosí', 'Regenerará la vista previa', 'complete-block-reason', 'Aparecerán cuando un docente escriba', 'hasta que se publique la planilla', 'Para que suba el documento', 'Corrígelo y cámbialo; Úsalo si quieres']) {
     assert.ok(!flagged(good), `«${good}» should pass: ${copyProblems(good).join(', ')}`)
   }
