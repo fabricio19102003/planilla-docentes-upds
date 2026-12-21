@@ -12,6 +12,7 @@ from app.models.user import User
 from app.schemas.designation_admin import (
     DesignationClassroomRequest,
     DesignationAdminList,
+    DesignationAdminPage,
     DesignationAdminMutation,
     DesignationFinalizeRequest,
     DesignationWriteRequest,
@@ -104,7 +105,7 @@ async def apply_rooms(
         raise
 
 
-@router.get("", response_model=DesignationAdminList)
+@router.get("", response_model=DesignationAdminPage | DesignationAdminList)
 def list_designations(
     academic_period: str | None = Query(default=None, max_length=20),
     teacher_ci: str | None = Query(default=None, max_length=20),
@@ -112,11 +113,14 @@ def list_designations(
     semester: str | None = Query(default=None, max_length=50),
     designation_type: Literal["regular", "practice"] | None = None,
     status_filter: Literal["active", "finalized", "all"] = Query(default="all", alias="status"),
+    page: int | None = Query(default=None, ge=1),
+    per_page: int | None = Query(default=None, ge=1, le=200),
     db: Session = Depends(get_db),
 ):
+    """The whole list as before; with `page` / `per_page`, one page plus the counters of the whole filter."""
     return service.list_designations(
         db, academic_period=academic_period, teacher_ci=teacher_ci, q=q, semester=semester,
-        designation_type=designation_type, status=status_filter,
+        designation_type=designation_type, status=status_filter, page=page, per_page=per_page,
     )
 
 

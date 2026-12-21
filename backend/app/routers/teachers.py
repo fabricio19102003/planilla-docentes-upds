@@ -1,17 +1,20 @@
 from __future__ import annotations
 
 import logging
+import unicodedata
 from pathlib import Path
 from typing import Literal
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, Response, UploadFile, status
 from fastapi.responses import FileResponse
 from pydantic import BaseModel as PydanticBaseModel, ValidationError
-from sqlalchemy import func, or_, text
+from sqlalchemy import case, func, or_, text
 from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models.attendance import AttendanceRecord
+from app.models.billing_publication import BillingPublication
+from app.models.contract import ContractDocument
 from app.models.designation import Designation
 from app.models.teacher import Teacher
 from app.models.user import User
@@ -24,6 +27,9 @@ from app.schemas.whatsapp_preference import (
 )
 from app.schemas.teacher import (
     PaginatedTeachersResponse,
+    TeacherContractsSummary,
+    TeacherDesignationSummary,
+    TeacherRecentPayment,
     TeacherAttendanceSummary,
     TeacherCreate,
     TeacherDetailResponse,
@@ -35,6 +41,8 @@ from app.schemas.teacher import (
 from app.services import app_settings_service
 from app.services.activity_logger import log_activity
 from app.services import teacher_lifecycle_service
+from app.routers.docente_portal import _snapshot_financials, _snapshot_teacher_entry, _teacher_ci_aliases
+from app.services.designation_admin_service import _status as designation_status
 from app.services.schedule_pdf import generate_schedule_pdf, schedule_download_filename
 from app.services.teacher_workload_service import active_period_effective_date, effective_workloads
 from app.services.teacher_profile_import_service import (
@@ -56,10 +64,19 @@ from app.services.teacher_photo_service import (
     save_upload_file,
 )
 from app.utils.auth import get_current_user, require_admin
+from app.domain.teacher_types import TeacherType
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/teachers", tags=["teachers"])
+
+
+_SORT_COLUMNS = {
+    "full_name": lambda: Teacher.full_name,
+    "ci": lambda: Teacher.ci,
+    "profession": lambda: func.lower(Teacher.profession),
+    "type": lambda: Teacher.external_permanent,
+}
 
 
 @router.get("", response_model=PaginatedTeachersResponse)
@@ -68,6 +85,9 @@ def list_teachers(
     page: int = Query(default=1, ge=1),
     per_page: int = Query(default=50, ge=1, le=500),
     status_filter: Literal["active", "inactive", "all"] = Query(default="all", alias="status"),
+    teacher_type: TeacherType | None = Query(default=None, alias="type"),
+    sort_by: Literal["full_name", "ci", "profession", "type"] = Query(default="full_name"),
+    sort_dir: Literal["asc", "desc"] = Query(default="asc"),
     _: User = Depends(require_admin),
     db: Session = Depends(get_db),
 ) -> PaginatedTeachersResponse:
@@ -75,13 +95,18 @@ def list_teachers(
         query = db.query(Teacher)
         if status_filter != "all":
             query = query.filter(Teacher.is_active.is_(status_filter == "active"))
+        if teacher_type:
+            query = query.filter(Teacher.external_permanent == teacher_type)
         if search:
             term = f"%{search.strip()}%"
             query = query.filter(or_(Teacher.full_name.ilike(term), Teacher.ci.ilike(term)))
 
         total = query.count()
+        column = _SORT_COLUMNS[sort_by]()
+        ordered = column.desc() if sort_dir == "desc" else column.asc()
+        # Teachers without the value (no profession, no type) always come last; name and CI break ties.
         teachers = (
-            query.order_by(Teacher.full_name.asc())
+            query.order_by(case((column.is_(None), 1), else_=0), ordered, Teacher.full_name.asc(), Teacher.ci.asc())
             .offset((page - 1) * per_page)
             .limit(per_page)
             .all()
@@ -99,6 +124,90 @@ def list_teachers(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="No se pudo obtener la lista de docentes",
         ) from exc
+
+
+def _fold(value: str) -> str:
+    plain = "".join(c for c in unicodedata.normalize("NFD", value) if not unicodedata.combining(c))
+    return " ".join(plain.lower().split())
+
+
+def _prefer_spelling(spelling: str, uses: int) -> tuple[int, bool, bool, str]:
+    # Most used first; then not ALL CAPS, then with accents, then alphabetical.
+    return (-uses, spelling.isupper(), spelling.isascii(), spelling)
+
+
+@router.get("/professions", response_model=list[str])
+def list_profession_suggestions(
+    _: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+) -> list[str]:
+    """Professions already typed, with `Médico`, `MEDICO` and `medico ` merged into the most used spelling."""
+    spellings: dict[str, dict[str, int]] = {}
+    for (profession,) in db.query(Teacher.profession).filter(Teacher.profession.isnot(None)):
+        cleaned = " ".join(profession.split())
+        if cleaned:
+            uses = spellings.setdefault(_fold(cleaned), {})
+            uses[cleaned] = uses.get(cleaned, 0) + 1
+    return [
+        min(uses.items(), key=lambda entry: _prefer_spelling(entry[0], entry[1]))[0]
+        for _key, uses in sorted(spellings.items())
+    ]
+
+
+def _admin_history(db: Session, ci: str, active_period: str) -> dict:
+    """What the workload of today leaves out: the designations that already ended and the contracts issued."""
+    designations = db.query(Designation).filter(
+        Designation.teacher_ci == ci, Designation.academic_period == active_period,
+    )
+    contracts = db.query(ContractDocument).filter(ContractDocument.teacher_ci == ci)
+    latest = contracts.order_by(ContractDocument.issued_at.desc(), ContractDocument.id.desc()).first()
+    return {
+        "designation_summary": TeacherDesignationSummary(
+            academic_period=active_period,
+            finalized=sum(1 for item in designations if designation_status(item) == "finalized"),
+        ),
+        "contracts_summary": TeacherContractsSummary(
+            count=contracts.count(), latest_period=latest.academic_period if latest else None,
+        ),
+    }
+
+
+@router.get("/{ci}/recent-payments", response_model=list[TeacherRecentPayment])
+def list_recent_payments(
+    ci: str,
+    limit: int = Query(default=3, ge=1, le=12),
+    _: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+) -> list[TeacherRecentPayment]:
+    """The teacher's last published months, read from the immutable publication snapshots."""
+    if db.get(Teacher, ci) is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Docente no encontrado")
+    publications = (
+        db.query(BillingPublication)
+        .filter(BillingPublication.status == "published", BillingPublication.billing_snapshot.isnot(None))
+        .order_by(BillingPublication.year.desc(), BillingPublication.month.desc())
+        .all()
+    )
+    publications.sort(key=lambda pub: (pub.year, pub.month, (pub.planilla_type or "regular") == "regular"), reverse=True)
+    aliases = _teacher_ci_aliases(db, ci)
+    payments: list[TeacherRecentPayment] = []
+    for publication in publications:
+        entry = _snapshot_teacher_entry(publication.billing_snapshot, publication, ci, aliases)
+        if entry is None:
+            continue
+        figures = _snapshot_financials(entry)
+        payments.append(TeacherRecentPayment(
+            month=publication.month,
+            year=publication.year,
+            planilla_type=publication.planilla_type or "regular",
+            published_at=publication.published_at,
+            total_hours=int(entry.get("total_hours", 0) or 0),
+            gross_payment=float(figures["gross_payment"]),
+            net_payment=float(figures["net_payment"]),
+        ))
+        if len(payments) == limit:
+            break
+    return payments
 
 
 @router.get("/{ci}", response_model=TeacherDetailResponse)
@@ -136,8 +245,10 @@ def get_teacher(
             teacher_ci=teacher.ci,
         )
         teacher_payload = TeacherResponse.model_validate(teacher).model_dump()
+        history = _admin_history(db, teacher.ci, active_period) if current_user.role != "docente" else {}
         return TeacherDetailResponse(
             **teacher_payload,
+            **history,
             attendance_summary=summary,
             designations=[{
                 "source_kind": workload.source_kind,

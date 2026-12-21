@@ -8,9 +8,6 @@ import {
   Search,
   FileText,
   ArchiveIcon,
-  Banknote,
-  Clock,
-  FilePenLine,
   X,
 } from 'lucide-react'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
@@ -21,30 +18,15 @@ import { Field, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Sheet, SheetDescription, SheetHeader, SheetPanel, SheetPopup, SheetTitle } from '@/components/ui/sheet'
-import { Skeleton } from '@/components/ui/skeleton'
 import { Spinner } from '@/components/ui/spinner'
-import { ContractHistoryToolbar } from '@/components/contracts/ContractHistoryToolbar'
-import { ContractLinesTable } from '@/components/contracts/ContractLinesTable'
+import { ContractHistorySection } from '@/components/contracts/ContractHistorySection'
 import { IndividualContractCard } from '@/components/contracts/IndividualContractCard'
 import { ConfirmActionDialog } from '@/components/shared/ConfirmActionDialog'
-import { CountUp } from '@/components/shared/CountUp'
 import { EmptyState } from '@/components/shared/EmptyState'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { PersonAvatar } from '@/components/shared/PersonAvatar'
-import { StatCard } from '@/components/shared/StatCard'
 import { StatusBadge } from '@/components/shared/StatusBadge'
-import { TeacherTypeBadge } from '@/components/shared/TeacherTypeBadge'
-import { TONE_CHIP, TONE_DOT } from '@/components/shared/tones'
-import { teacherTypeLabel } from '@/domain/teacherTypes'
-import {
-  contractVersionLabel,
-  filterHistory,
-  groupByTeacher,
-  historyKpis,
-  historyPeriods,
-  kindCounts,
-  type KindFilter,
-} from '@/lib/contractHistoryView'
+import { TONE_CHIP } from '@/components/shared/tones'
 import { describeApiError } from '@/lib/apiError'
 import { batchAllScopeText, batchResultFigures, buildBatchPreviewSummary, canConfirmBatch, type BatchPreview } from '@/lib/contractBatch'
 import { runDownload } from '@/lib/runDownload'
@@ -54,7 +36,6 @@ import { useAppSettings } from '@/api/hooks/useAppSettings'
 import {
   useBatchContractPreview,
   useGenerateBatchContracts,
-  useContractHistory,
   downloadContractFile,
   downloadContractDocument,
   downloadContractsZip,
@@ -81,13 +62,6 @@ function getContractErrorMessage(error: unknown): string {
   return describeApiError(error, 'No se pudo emitir el contrato desde la carga académica efectiva.')
 }
 
-const hoursFormatter = new Intl.NumberFormat('es-BO', { maximumFractionDigits: 1 })
-const amountFormatter = new Intl.NumberFormat('es-BO', { maximumFractionDigits: 0 })
-
-function formatDate(value: string): string {
-  return new Intl.DateTimeFormat('es-BO', { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(value))
-}
-
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
 export function ContractsPage() {
@@ -99,11 +73,8 @@ export function ContractsPage() {
   const [selectedCis, setSelectedCis] = useState<Set<string>>(new Set())
   const [searchTerm, setSearchTerm] = useState('')
 
-  // Emission panel and ledger filters
+  // Emission panel
   const [sheetOpen, setSheetOpen] = useState(false)
-  const [historySearch, setHistorySearch] = useState('')
-  const [historyPeriod, setHistoryPeriod] = useState('all')
-  const [historyKind, setHistoryKind] = useState<KindFilter>('all')
 
   // Results
   const [generatedContracts, setGeneratedContracts] = useState<ContractFileInfo[]>([])
@@ -115,30 +86,14 @@ export function ContractsPage() {
   const [downloadingZip, setDownloadingZip] = useState(false)
   const [downloadingFile, setDownloadingFile] = useState<string | null>(null)
 
-  // Teachers de baja keep their contracts but are not offered for new ones: the picker reads the active teachers,
-  // while the history keeps the data (type badge) of every teacher, de baja included.
+  // Teachers de baja keep their contracts but are not offered for new ones: the picker reads the active teachers
+  // (the history reads every teacher for the type badge, de baja included).
   const { data: teachersData } = useTeachers({ page: 1, perPage: 500, status: 'active' })
-  const { data: allTeachersData } = useTeachers({ page: 1, perPage: 500 })
   const { data: settings } = useAppSettings()
   // Exclude placeholder TEMP teachers — they have no real CI and should not get contracts
   const teachers = (teachersData?.items ?? []).filter((t) => !t.ci.startsWith('TEMP-'))
   const generateBatch = useGenerateBatchContracts()
   const previewBatch = useBatchContractPreview()
-  const contractHistory = useContractHistory()
-
-  const teacherTypes = new Map((allTeachersData?.items ?? []).map((t) => [t.ci, t.external_permanent]))
-  const history = contractHistory.data ?? []
-  const kpis = historyKpis(history)
-  const periods = historyPeriods(history)
-  const kindTotals = kindCounts(filterHistory(history, { search: historySearch, period: historyPeriod }))
-  const visibleGroups = groupByTeacher(filterHistory(history, { search: historySearch, period: historyPeriod, kind: historyKind }))
-  const hasFilters = historySearch.trim() !== '' || historyPeriod !== 'all' || historyKind !== 'all'
-
-  const clearFilters = () => {
-    setHistorySearch('')
-    setHistoryPeriod('all')
-    setHistoryKind('all')
-  }
 
   const filteredTeachers = teachers.filter((t) => {
     if (!searchTerm) return true
@@ -556,172 +511,7 @@ export function ContractsPage() {
       {/* Outcome of the last batch, kept on the page once the panel is closed */}
       {!sheetOpen && <div className="space-y-4">{renderEmissionResults(dismissResults)}</div>}
 
-      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3">
-        <StatCard
-          icon={FileText}
-          tone="primary"
-          title="Documentos emitidos"
-          value={contractHistory.isSuccess ? <CountUp value={kpis.documents} /> : '—'}
-          hint="Originales y versiones posteriores del historial"
-        />
-        <StatCard
-          icon={FileSignature}
-          tone="success"
-          title="Originales"
-          value={contractHistory.isSuccess ? <CountUp value={kpis.originals} /> : '—'}
-          hint="Primer contrato de cada docente y período"
-        />
-        <StatCard
-          icon={FilePenLine}
-          tone="info"
-          title="Versiones posteriores"
-          value={contractHistory.isSuccess ? <CountUp value={kpis.amendments} /> : '—'}
-          hint="Cambios posteriores a un original"
-        />
-        <StatCard
-          icon={Users}
-          tone="violet"
-          title="Docentes con contrato"
-          value={contractHistory.isSuccess ? <CountUp value={kpis.teachers} /> : '—'}
-          hint="Docentes con al menos un documento"
-        />
-        <StatCard
-          icon={Clock}
-          tone="cyan"
-          title="Horas vigentes"
-          value={contractHistory.isSuccess ? <CountUp value={kpis.hours} format={(n) => hoursFormatter.format(n)} /> : '—'}
-          hint="Carga vigente de cada docente según su última versión"
-        />
-        <StatCard
-          icon={Banknote}
-          tone="warning"
-          title="Monto estimado"
-          value={contractHistory.isSuccess ? <CountUp value={kpis.amount} format={(n) => `Bs ${amountFormatter.format(n)}`} /> : '—'}
-          hint="Horas × tarifa de la carga vigente de cada docente"
-        />
-      </div>
-
-      <section aria-labelledby="contract-history-heading" className="space-y-4">
-        <div className="space-y-1">
-          <h3 id="contract-history-heading" className="text-base font-semibold text-foreground">
-            Historial Inmutable
-          </h3>
-          <p className="text-sm text-muted-foreground">Contratos ordenados por docente y versión.</p>
-        </div>
-
-        <ContractHistoryToolbar
-          search={historySearch}
-          onSearchChange={setHistorySearch}
-          period={historyPeriod}
-          periods={periods}
-          onPeriodChange={setHistoryPeriod}
-          kind={historyKind}
-          counts={kindTotals}
-          onKindChange={setHistoryKind}
-        />
-
-        {contractHistory.isLoading && (
-          <div role="status" aria-live="polite" aria-busy="true" className="space-y-3">
-            <span className="sr-only">Cargando historial de contratos…</span>
-            <Skeleton className="h-32 w-full rounded-xl" />
-            <Skeleton className="h-32 w-full rounded-xl" />
-          </div>
-        )}
-        {contractHistory.isError && (
-          <Alert variant="error">
-            <AlertCircle aria-hidden="true" />
-            <AlertDescription>No se pudo cargar el historial de contratos.</AlertDescription>
-          </Alert>
-        )}
-        {contractHistory.isSuccess && history.length === 0 && (
-          <Card>
-            <EmptyState illustration="empty-document" icon={FileText} title="Todavía no se emitieron contratos inmutables." />
-          </Card>
-        )}
-        {contractHistory.isSuccess && history.length > 0 && visibleGroups.length === 0 && (
-          <Card>
-            <EmptyState
-              illustration="empty-search"
-              icon={Search}
-              title="Ningún documento coincide con los filtros."
-              action={hasFilters ? <Button variant="outline" onClick={clearFilters}>Limpiar filtros</Button> : undefined}
-            />
-          </Card>
-        )}
-        {visibleGroups.length > 0 && (
-          <ul className="space-y-4">
-            {visibleGroups.map((group) => {
-              const teacherType = teacherTypes.get(group.teacher_ci)
-              return (
-                <li key={group.teacher_ci}>
-                  <Card>
-                    <CardHeader className="border-b">
-                      <div className="flex flex-wrap items-center justify-between gap-3">
-                        <div className="flex min-w-0 items-center gap-3">
-                          <PersonAvatar name={group.teacher_name} colorKey={group.teacher_ci} />
-                          <div className="min-w-0">
-                            <h4 className="truncate text-sm font-semibold text-foreground">{group.teacher_name}</h4>
-                            <p className="text-xs text-muted-foreground tabular-nums">CI: {group.teacher_ci}</p>
-                          </div>
-                          {teacherType && <TeacherTypeBadge type={teacherType} label={teacherTypeLabel(teacherType)} />}
-                        </div>
-                        <StatusBadge tone="primary">
-                          {group.documents.length} {group.documents.length === 1 ? 'versión' : 'versiones'}
-                        </StatusBadge>
-                      </div>
-                    </CardHeader>
-                    <CardPanel>
-                      <ol>
-                        {group.documents.map((document, index) => {
-                          const isOriginal = document.document_kind === 'original'
-                          const tone = isOriginal ? 'success' : 'info'
-                          const versionLabel = contractVersionLabel(document)
-                          const label = isOriginal ? 'contrato original' : versionLabel.toLowerCase()
-                          return (
-                            <li key={document.public_id} className={cn('relative pl-7', index < group.documents.length - 1 && 'pb-6')}>
-                              {index < group.documents.length - 1 && (
-                                <span aria-hidden="true" className="absolute top-4 bottom-0 left-[5px] w-px bg-border" />
-                              )}
-                              <span aria-hidden="true" className={cn('absolute top-1.5 left-0 size-3 rounded-full ring-4 ring-card', TONE_DOT[tone])} />
-                              <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                                <div>
-                                  <div className="flex flex-wrap items-center gap-2">
-                                    <StatusBadge tone={tone}>
-                                      {versionLabel}
-                                    </StatusBadge>
-                                    <span className="text-sm font-medium text-foreground">{document.academic_period}</span>
-                                  </div>
-                                  <p className="mt-1 text-xs text-muted-foreground">
-                                    Efectiva {formatDate(document.effective_date)} · emitida {formatDate(document.issued_at)}
-                                  </p>
-                                </div>
-                                <Button
-                                  type="button"
-                                  variant="outline"
-                                  className="self-start"
-                                  onClick={() => void handleHistoryDownload(document)}
-                                  loading={downloadingFile === document.public_id}
-                                  aria-label={`Descargar ${label} de ${document.teacher_name}`}
-                                >
-                                  <Download aria-hidden="true" />
-                                  Descargar PDF
-                                </Button>
-                              </div>
-                              <div className="mt-3">
-                                <ContractLinesTable lines={document.lines} documentLabel={`${label} de ${document.teacher_name}`} />
-                              </div>
-                            </li>
-                          )
-                        })}
-                      </ol>
-                    </CardPanel>
-                  </Card>
-                </li>
-              )
-            })}
-          </ul>
-        )}
-      </section>
+      <ContractHistorySection downloadingFile={downloadingFile} onDownload={(document) => void handleHistoryDownload(document)} />
     </div>
   )
 }

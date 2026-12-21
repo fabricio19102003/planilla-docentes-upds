@@ -51,6 +51,8 @@ test('admin creates, opts out, and re-consents a masked WhatsApp preference', as
 
   await page.goto('/teachers/CI-E2E')
   await expect(page.getByRole('region', { name: 'Preferencia de WhatsApp' })).toContainText('Sin preferencia registrada')
+  // The forms are folded until a consent or a baja has to be recorded (wave 2, FIN H16).
+  await page.getByRole('button', { name: 'Registrar consentimiento o baja' }).click()
 
   await page.getByLabel('Número de WhatsApp en formato internacional').fill('+59170000000')
   await page.getByLabel('Referencia de evidencia de consentimiento').fill('Formulario firmado')
@@ -114,6 +116,7 @@ test('admin sees an opt-out backend error inside the confirmation dialog', async
   await page.route('**/api/teachers/CI-E2E/whatsapp-preference', (route) => route.fulfill({ json: { ...preference, exists: true, phone_masked: '+591 70•• ••••', is_verified: true, eligible: true, consent_revision: 1 } }))
   await page.route('**/api/teachers/CI-E2E/whatsapp-preference/opt-out', (route) => route.fulfill({ status: 422, json: { detail: 'Evidencia inválida' } }))
   await page.goto('/teachers/CI-E2E')
+  await page.getByRole('button', { name: 'Registrar consentimiento o baja' }).click()
   await page.getByLabel('Referencia de evidencia de baja').fill('Solicitud firmada')
   await page.getByRole('button', { name: 'Registrar baja' }).click()
   const confirmation = page.getByRole('alertdialog')

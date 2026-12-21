@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import {
   Search,
   Plus,
@@ -12,11 +12,15 @@ import {
   UserMinus,
   UserCheck,
   CheckCircle,
+  ArrowDown,
+  ArrowUp,
+  ChevronsUpDown,
 } from 'lucide-react'
-import { useTeachers, useCreateTeacher, useBulkDeleteTeachers, useSetTeachersStatus } from '@/api/hooks/useTeachers'
+import { useTeachers, useCreateTeacher, useBulkDeleteTeachers, useSetTeachersStatus, useProfessionSuggestions, type TeacherSortKey } from '@/api/hooks/useTeachers'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { TableCard } from '@/components/shared/TableCard'
 import { EmptyState } from '@/components/shared/EmptyState'
+import { PaginationFooter } from '@/components/shared/PaginationFooter'
 import { ConfirmAlertDialog, type ConfirmAlertSummary } from '@/components/shared/ConfirmAlertDialog'
 import { Alert, AlertAction, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -59,6 +63,7 @@ const GENDER_ITEMS = [
 // ─── Create Teacher Dialog ────────────────────────────────────────────────────
 function CreateTeacherDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const createTeacher = useCreateTeacher()
+  const professions = useProfessionSuggestions(open)
   const [form, setForm] = useState({
     ci: '',
     full_name: '',
@@ -276,10 +281,14 @@ function CreateTeacherDialog({ open, onClose }: { open: boolean; onClose: () => 
                 <Field>
                   <FieldLabel>Profesión</FieldLabel>
                   <Input
+                    list="teacher-professions"
                     value={form.profession}
                     onChange={(e) => setForm((f) => ({ ...f, profession: e.target.value }))}
                     placeholder="Ej: Ingeniero de Sistemas"
                   />
+                  <datalist id="teacher-professions">
+                    {(professions.data ?? []).map((profession) => <option key={profession} value={profession} />)}
+                  </datalist>
                 </Field>
                 <Field>
                   <FieldLabel>Especialidad</FieldLabel>
@@ -369,8 +378,18 @@ function CreateTeacherDialog({ open, onClose }: { open: boolean; onClose: () => 
 }
 
 // ─── Main Page ────────────────────────────────────────────────────────────────
-const TABLE_HEADERS = ['Nombre Completo', 'C.I.', 'Correo', 'Profesión', 'Tipo', 'Detalle']
+const TABLE_HEADERS: Array<{ label: string; sort?: TeacherSortKey }> = [
+  { label: 'Nombre Completo', sort: 'full_name' },
+  { label: 'C.I.', sort: 'ci' },
+  { label: 'Correo' },
+  { label: 'Profesión', sort: 'profession' },
+  { label: 'Tipo', sort: 'type' },
+  { label: 'Detalle' },
+]
 const SKELETON_ROWS = 6
+const PER_PAGE = 25
+const ALL_TYPES = 'all'
+const TYPE_ITEMS = [{ value: ALL_TYPES, label: 'Todos los tipos' }, ...TEACHER_TYPE_OPTIONS]
 
 type TeacherAction = 'baja' | 'reactivar' | 'eliminar'
 type SelectedTeacher = { full_name: string; active: boolean }
@@ -396,10 +415,11 @@ function toDialogSummary(summary: TeacherActionSummary, typedCount?: number): Co
 }
 
 export function TeachersPage() {
-  const navigate = useNavigate()
   const [search, setSearch] = useState('')
   const [debouncedSearch, setDebouncedSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState<TeacherStatusFilter>('active')
+  const [typeFilter, setTypeFilter] = useState<TeacherType | undefined>(undefined)
+  const [sort, setSort] = useState<{ key: TeacherSortKey; direction: 'asc' | 'desc' }>({ key: 'full_name', direction: 'asc' })
   const [page, setPage] = useState(1)
   const [createOpen, setCreateOpen] = useState(false)
   const [selected, setSelected] = useState<Map<string, SelectedTeacher>>(new Map())
@@ -413,11 +433,20 @@ export function TeachersPage() {
   const { data, isLoading, error, refetch } = useTeachers({
     search: debouncedSearch || undefined,
     page,
-    perPage: 15,
+    perPage: PER_PAGE,
     status: statusFilter,
+    type: typeFilter,
+    sortBy: sort.key,
+    sortDir: sort.direction,
   })
 
-  const totalPages = data ? Math.ceil(data.total / 15) : 1
+  const totalPages = data ? Math.max(1, Math.ceil(data.total / PER_PAGE)) : 1
+
+  // A click on the sorted column flips it; another column starts A to Z. Either way the list starts again on page 1.
+  const changeSort = (key: TeacherSortKey) => {
+    setSort((previous) => ({ key, direction: previous.key === key && previous.direction === 'asc' ? 'desc' : 'asc' }))
+    setPage(1)
+  }
 
   const handleSearchChange = (value: string) => {
     setSearch(value)
@@ -565,28 +594,31 @@ export function TeachersPage() {
             </SelectPopup>
           </Select>
         </Field>
+        <Field className="w-44">
+          <FieldLabel htmlFor="teacher-type-filter">Tipo</FieldLabel>
+          <Select
+            value={typeFilter ?? ALL_TYPES}
+            items={TYPE_ITEMS}
+            onValueChange={(value) => {
+              setTypeFilter(!value || value === ALL_TYPES ? undefined : (value as TeacherType))
+              setPage(1)
+              setSelected(new Map())
+            }}
+          >
+            <SelectTrigger id="teacher-type-filter"><SelectValue /></SelectTrigger>
+            <SelectPopup>
+              {TYPE_ITEMS.map((option) => (
+                <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>
+              ))}
+            </SelectPopup>
+          </Select>
+        </Field>
       </div>
 
       <TableCard
         title="Listado de Docentes"
         description={data ? `${data.total} docente${data.total !== 1 ? 's' : ''}` : undefined}
-        footer={
-          totalPages > 1 ? (
-            <div className="flex items-center justify-between">
-              <p className="text-sm text-muted-foreground tabular-nums">
-                Página {page} de {totalPages}
-              </p>
-              <div className="flex gap-2">
-                <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))}>
-                  Anterior
-                </Button>
-                <Button variant="outline" size="sm" disabled={page >= totalPages} onClick={() => setPage((p) => Math.min(totalPages, p + 1))}>
-                  Siguiente
-                </Button>
-              </div>
-            </div>
-          ) : undefined
-        }
+        footer={totalPages > 1 ? <PaginationFooter page={page} totalPages={totalPages} onPageChange={setPage} label="Páginas de docentes" /> : undefined}
       >
         <TableHeader>
           {selected.size > 0 && (
@@ -633,11 +665,28 @@ export function TeachersPage() {
                 }}
               />
             </TableHead>
-            {TABLE_HEADERS.map((h) => (
-              <TableHead key={h} className="h-10 px-4 text-xs font-medium uppercase tracking-wider">
-                {h}
-              </TableHead>
-            ))}
+            {TABLE_HEADERS.map((header) => {
+              const sorted = header.sort !== undefined && sort.key === header.sort
+              const Icon = !sorted ? ChevronsUpDown : sort.direction === 'asc' ? ArrowUp : ArrowDown
+              return (
+                <TableHead
+                  key={header.label}
+                  className="h-10 px-4 text-xs font-medium uppercase tracking-wider"
+                  aria-sort={header.sort === undefined ? undefined : !sorted ? 'none' : sort.direction === 'asc' ? 'ascending' : 'descending'}
+                >
+                  {header.sort ? (
+                    <button
+                      type="button"
+                      onClick={() => changeSort(header.sort!)}
+                      className="inline-flex items-center gap-1 uppercase outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                      {header.label}
+                      <Icon aria-hidden="true" className="size-3.5" />
+                    </button>
+                  ) : header.label}
+                </TableHead>
+              )
+            })}
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -680,7 +729,9 @@ export function TeachersPage() {
                 <TableCell className="px-4 py-3 font-medium text-foreground">
                   <span className="flex items-center gap-3">
                     <PersonAvatar name={teacher.full_name} colorKey={teacher.ci} size="sm" />
-                    <span>{teacher.full_name}</span>
+                    <Link to={`/teachers/${teacher.ci}`} className="rounded-sm outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring">
+                      {teacher.full_name}
+                    </Link>
                     {teacher.is_active === false && <StatusBadge tone="warning">De baja</StatusBadge>}
                   </span>
                 </TableCell>
@@ -689,7 +740,7 @@ export function TeachersPage() {
                 <TableCell className="px-4 py-3 text-muted-foreground">{teacher.profession ?? '—'}</TableCell>
                 <TableCell className="px-4 py-3"><TeacherTypeBadge type={teacher.external_permanent} label={teacherTypeLabel(teacher.external_permanent)} /></TableCell>
                 <TableCell className="px-4 py-3">
-                  <Button variant="link" size="sm" className="px-0 text-primary" onClick={() => navigate(`/teachers/${teacher.ci}`)}>
+                  <Button variant="link" size="sm" className="px-0 text-primary" render={<Link to={`/teachers/${teacher.ci}`} />}>
                     Ver más →
                   </Button>
                 </TableCell>

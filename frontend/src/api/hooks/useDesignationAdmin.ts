@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '@/api/client'
 import type {
   DesignationAdminFilters,
-  DesignationAdminList,
+  DesignationAdminListPage,
   DesignationAdminMutation,
   DesignationWritePayload,
 } from '@/api/types'
@@ -12,10 +12,11 @@ import type { DesignationRoomApplyResult, DesignationRoomPreview } from '@/lib/d
 const root = '/admin/designations'
 const listKey = ['designations', 'admin'] as const
 
-export function useDesignationList(filters: DesignationAdminFilters) {
+export function useDesignationList(filters: DesignationAdminFilters, enabled: boolean = true) {
   return useQuery({
     queryKey: [...listKey, filters],
-    queryFn: async () => (await api.get<DesignationAdminList>(root, { params: filters })).data,
+    enabled,
+    queryFn: async () => (await api.get<DesignationAdminListPage>(root, { params: filters })).data,
     placeholderData: (previous) => previous,
   })
 }

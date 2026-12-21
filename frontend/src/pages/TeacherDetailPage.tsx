@@ -22,6 +22,8 @@ import {
 } from 'lucide-react'
 import {
   useTeacherDetail,
+  useTeacherRecentPayments,
+  useProfessionSuggestions,
   useUpdateTeacher,
   useDeleteTeacher,
   useSetTeachersStatus,
@@ -58,6 +60,7 @@ import type { Column } from '@/components/shared/DataTable'
 import { apiErrorMessage } from '@/lib/userCredentials'
 import { describeApiError } from '@/lib/apiError'
 import { buildBajaSummary } from '@/lib/teacherLifecycle'
+import { MONTH_NAMES } from '@/components/planilla/planilla-constants'
 
 const GENDER_ITEMS = [
   { value: 'M', label: 'Masculino' },
@@ -287,6 +290,7 @@ function EditField({
   onChange,
   type = 'text',
   placeholder,
+  suggestions,
 }: {
   label: string
   field: string
@@ -294,16 +298,21 @@ function EditField({
   onChange: (field: string, value: string) => void
   type?: string
   placeholder?: string
+  /** Values offered while typing (a native list: the field still takes any text). */
+  suggestions?: string[]
 }) {
+  const listId = suggestions ? `suggestions-${field}` : undefined
   return (
     <Field>
       <FieldLabel>{label}</FieldLabel>
       <Input
         type={type}
+        list={listId}
         value={value}
         onChange={(e) => onChange(field, e.target.value)}
         placeholder={placeholder}
       />
+      {listId && <datalist id={listId}>{(suggestions ?? []).map((value) => <option key={value} value={value} />)}</datalist>}
     </Field>
   )
 }
@@ -316,6 +325,7 @@ export function TeacherDetailPage() {
   const updateTeacher = useUpdateTeacher()
   const deleteTeacher = useDeleteTeacher()
   const setStatus = useSetTeachersStatus()
+  const recentPayments = useTeacherRecentPayments(ci)
 
   const [editMode, setEditMode] = useState(false)
   const [editFormOverride, setEditFormOverride] = useState<Record<string, string> | null>(null)
@@ -327,6 +337,7 @@ export function TeacherDetailPage() {
   const [scheduleDownloading, setScheduleDownloading] = useState(false)
   const [scheduleDownloadError, setScheduleDownloadError] = useState<string | null>(null)
   const editForm = teacher ? (editFormOverride ?? toEditForm(teacher)) : {}
+  const professions = useProfessionSuggestions(editMode)
 
   const handleFieldChange = (field: string, value: string) => {
     if (!teacher) return
@@ -422,6 +433,9 @@ export function TeacherDetailPage() {
   }
 
   const attendance = teacher.attendance_summary
+  const period = teacher.designation_summary?.academic_period
+  const finalized = teacher.designation_summary?.finalized ?? 0
+  const contracts = teacher.contracts_summary
 
   return (
     <div className="space-y-6">
@@ -635,6 +649,7 @@ export function TeacherDetailPage() {
                     value={editForm.profession}
                     onChange={handleFieldChange}
                     placeholder="Ej: Ingeniero de Sistemas"
+                    suggestions={professions.data ?? []}
                   />
                   <EditField
                     label="Especialidad"
@@ -705,6 +720,57 @@ export function TeacherDetailPage() {
         </div>
       </Card>
 
+      {/* Contracts and payments: where this teacher's money story continues */}
+      <div className="grid gap-4 md:grid-cols-2">
+        <section aria-label="Contratos">
+          <Card className="h-full p-5">
+            <div className="flex h-full flex-col justify-between gap-3">
+              <div>
+                <h3 className="text-base font-semibold text-foreground">Contratos</h3>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  {contracts && contracts.count > 0
+                    ? `${contracts.count} ${contracts.count === 1 ? 'documento emitido' : 'documentos emitidos'} · último período ${contracts.latest_period}`
+                    : 'Todavía no tiene contratos emitidos.'}
+                </p>
+              </div>
+              <div>
+                <Button variant="outline" size="sm" render={<Link to={`/contracts?q=${encodeURIComponent(teacher.ci)}`} />}>
+                  {contracts && contracts.count > 0 ? 'Ver contratos' : 'Ir a Contratos'}
+                </Button>
+              </div>
+            </div>
+          </Card>
+        </section>
+        <section aria-label="Últimos pagos">
+          <Card className="h-full p-5">
+            <div className="flex h-full flex-col justify-between gap-3">
+              <div>
+                <h3 className="text-base font-semibold text-foreground">Últimos pagos</h3>
+                {recentPayments.data && recentPayments.data.length > 0 ? (
+                  <ul className="mt-2 space-y-1 text-sm">
+                    {recentPayments.data.map((payment) => (
+                      <li key={`${payment.year}-${payment.month}-${payment.planilla_type}`} className="flex items-center justify-between gap-3">
+                        <span className="text-muted-foreground">
+                          {MONTH_NAMES[payment.month]} {payment.year} · {payment.planilla_type === 'practice' ? 'Prácticas' : 'Teóricas'}
+                        </span>
+                        <span className="font-medium tabular-nums text-foreground">Bs {payment.net_payment.toLocaleString('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    {recentPayments.isLoading ? 'Cargando pagos…' : 'Todavía no hay pagos publicados para este docente.'}
+                  </p>
+                )}
+              </div>
+              <div>
+                <Button variant="outline" size="sm" render={<Link to="/planilla" />}>Ver planilla</Button>
+              </div>
+            </div>
+          </Card>
+        </section>
+      </div>
+
       <WhatsAppConsentCard ci={teacher.ci} />
 
       {/* Attendance Summary */}
@@ -726,19 +792,34 @@ export function TeacherDetailPage() {
         </section>
       )}
 
-      {/* Designations */}
+      {/* Designations: the current workload, with the ended ones one click away */}
       <section aria-label="Designaciones" className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-base font-semibold text-foreground">Designaciones ({teacher.designations.length})</h3>
+          <h3 className="text-base font-semibold text-foreground">Designaciones vigentes ({teacher.designations.length})</h3>
           <Button variant="outline" size="sm" render={<Link to={`/designations?teacher=${encodeURIComponent(teacher.ci)}`} />}>
             Gestionar designaciones
           </Button>
         </div>
+        <p className="text-sm text-muted-foreground">
+          {teacher.designations.length === 0
+            ? `Sin designaciones vigentes en ${period ?? 'el período activo'}`
+            : `${teacher.designations.length} ${teacher.designations.length === 1 ? 'vigente' : 'vigentes'} en ${period ?? 'el período activo'}`}
+          {finalized > 0 && (
+            <>
+              {' · '}{finalized} {finalized === 1 ? 'finalizada' : 'finalizadas'}{' '}
+              (<Link
+                to={`/designations?teacher=${encodeURIComponent(teacher.ci)}&status=finalized`}
+                aria-label={finalized === 1 ? 'Ver la designación finalizada' : `Ver las ${finalized} designaciones finalizadas`}
+                className="font-medium text-primary underline-offset-2 hover:underline"
+              >ver</Link>)
+            </>
+          )}
+        </p>
         <p className="text-xs text-muted-foreground">Para crear, corregir horarios y fechas, o finalizar una materia de este docente, usá Gestionar designaciones.</p>
         <DataTable
           columns={designationColumns}
           data={teacher.designations}
-          emptyMessage="Este docente no tiene designaciones registradas"
+          emptyMessage={`Este docente no tiene designaciones vigentes en ${period ?? 'el período activo'}`}
         />
       </section>
 

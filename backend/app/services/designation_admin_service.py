@@ -32,6 +32,8 @@ from app.schemas.designation_admin import (
     DesignationActionState,
     DesignationAdminItem,
     DesignationAdminList,
+    DesignationAdminPage,
+    DesignationAdminSummary,
     DesignationAdminMutation,
     DesignationWriteRequest,
 )
@@ -272,7 +274,9 @@ def list_designations(
     semester: str | None = None,
     designation_type: str | None = None,
     status: str = "all",
-) -> DesignationAdminList:
+    page: int | None = None,
+    per_page: int | None = None,
+) -> DesignationAdminList | DesignationAdminPage:
     period = academic_period or app_settings_service.get_active_academic_period(db)
     query = (
         db.query(Designation, Teacher.full_name)
@@ -292,14 +296,44 @@ def list_designations(
         query = query.filter(Designation.designation_type != "practice")
     rows = query.order_by(Teacher.full_name, Designation.subject, Designation.group_code, Designation.id).all()
     usage = _usage(db, [item.id for item, _name in rows])
+    periods = {row[0] for row in db.query(Designation.academic_period).distinct()} | {period}
+    sorted_periods = sorted(periods, key=_period_key, reverse=True)
+    if page is not None or per_page is not None:
+        return _designation_page(usage, rows, period, sorted_periods, status, page or 1, per_page or 50)
     items = [_item(usage, item, name) for item, name in rows]
     if status in ("active", "finalized"):
         items = [item for item in items if item.status == status]
-    periods = {row[0] for row in db.query(Designation.academic_period).distinct()} | {period}
     return DesignationAdminList(
         academic_period=period,
-        periods=sorted(periods, key=_period_key, reverse=True),
+        periods=sorted_periods,
         items=items,
+    )
+
+
+def _designation_page(
+    usage: _Usage, rows: list[tuple[Designation, str]], period: str, periods: list[str], status: str, page: int,
+    per_page: int,
+) -> DesignationAdminPage:
+    """A page of the same items the full list returns; only those rows pay for the action checks."""
+    states = [_status(item) for item, _name in rows]
+    selected = [row for row, state in zip(rows, states) if status not in ("active", "finalized") or state == status]
+    chosen = selected[(page - 1) * per_page: page * per_page]
+    finalized = states.count("finalized")
+    return DesignationAdminPage(
+        academic_period=period,
+        periods=periods,
+        items=[_item(usage, item, name) for item, name in chosen],
+        total=len(selected),
+        page=page,
+        per_page=per_page,
+        summary=DesignationAdminSummary(
+            total=len(rows),
+            active=len(rows) - finalized,
+            finalized=finalized,
+            monthly_hours=sum(item.monthly_hours or 0 for item, _name in rows),
+            with_contract=sum(1 for item, _name in rows if item.id in usage.contracts),
+            subjects=sorted({item.subject for item, _name in rows}),
+        ),
     )
 
 
