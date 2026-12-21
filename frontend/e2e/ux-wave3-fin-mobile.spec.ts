@@ -127,3 +127,47 @@ test('the users table is still the layout on a wide screen', async ({ page }) =>
   await expect(page.getByRole('row', { name: /Ana Docente/ }).getByRole('button', { name: 'Resetear contraseña de Ana Docente' })).toBeVisible()
   await expect(page.getByRole('listitem').filter({ hasText: 'Ana Docente' })).toHaveCount(0)
 })
+
+// ── Contratos ───────────────────────────────────────────────────────────────────────────────────────────
+
+function contractDocument(ci: string, name: string) {
+  return {
+    id: Number(ci.slice(2)), public_id: `${ci}-1`, teacher_ci: ci, teacher_name: name, academic_period: 'II/2026',
+    document_kind: 'original', amendment_sequence: 0, version: 1, effective_date: '2026-08-10', issued_at: '2026-10-30T10:00:00',
+    source_digest: 'a'.repeat(64), artifact_sha256: 'b'.repeat(64), artifact_size: 1000, filename: `${ci}.pdf`,
+    download_url: `/api/contracts/documents/${ci}/download`, status: 'issued',
+    lines: [{
+      line_number: 1, activity_kind: 'theory', rate_class: 'regular', hourly_rate: 70, hours: 8, hour_basis: 'weekly', subject_label: 'ANATOMIA',
+      group_label: 'M-1', semester_label: 'I', schedule_label: 'Lunes', effective_from: '2026-08-01', effective_to: '2026-12-18',
+      source_kind: 'legacy', source_id: 1, change_kind: 'full', previous_hours: null, previous_hourly_rate: null,
+    }],
+  }
+}
+
+test('FIN H21: on a phone the contract figures are two columns with their titles whole and the first teacher is in the first screen', async ({ page }) => {
+  await page.setViewportSize(PHONE)
+  await authenticateAdmin(page)
+  const documents = [contractDocument('T-01', 'TEACHER 01'), contractDocument('T-02', 'TEACHER 02')]
+  await page.route('**/api/contracts/history*', (route) => route.fulfill({
+    json: {
+      items: documents, page: 1, per_page: 15, total_teachers: 2, total_documents: 2,
+      kind_counts: { all: 2, original: 2, amendment: 0 }, periods: ['II/2026'],
+      summary: { documents: 416, originals: 162, amendments: 254, teachers: 162, hours: 2456, amount: 164800 },
+    },
+  }))
+  await page.route('**/api/admin/settings', (route) => route.fulfill({
+    json: { active_academic_period: 'II/2026', hourly_rate: 70, practice_hourly_rate: 50, company_name: 'X', company_nit: '1' },
+  }))
+  await page.route('**/api/teachers?*', (route) => route.fulfill({ json: { items: [], total: 0, page: 1, per_page: 500 } }))
+  await page.goto('/contracts')
+
+  const strip = page.getByRole('region', { name: 'Resumen del historial' })
+  await expect(strip).toContainText('Documentos emitidos')
+  const titles = await strip.locator('dt').evaluateAll((nodes) => nodes.map((node) => ({ text: node.textContent, cut: node.scrollWidth > node.clientWidth })))
+  expect(titles.filter((title) => title.cut)).toEqual([])
+  expect((await strip.boundingBox())!.height).toBeLessThan(200)
+  const firstTeacher = page.getByRole('heading', { level: 4 }).first()
+  await expect(firstTeacher).toBeVisible()
+  const box = (await firstTeacher.boundingBox())!
+  expect(box.y + box.height).toBeLessThanOrEqual(PHONE.height)
+})

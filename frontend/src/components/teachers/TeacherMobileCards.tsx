@@ -51,9 +51,9 @@ export function TeacherMobileCards({ items, loading, selected, onToggle }: {
             {teacher.is_active === false && <StatusBadge tone="warning">De baja</StatusBadge>}
           </div>
           <dl className="space-y-1.5 text-sm">
-            <div className="flex justify-between gap-4">
+            <div className="flex flex-col gap-0.5">
               <dt className="text-muted-foreground">Correo</dt>
-              <dd className="min-w-0 break-all text-right text-foreground">{teacher.email ?? '—'}</dd>
+              <dd className="min-w-0 break-words text-foreground">{teacher.email ?? '—'}</dd>
             </div>
             <div className="flex justify-between gap-4">
               <dt className="text-muted-foreground">Profesión</dt>
