@@ -14,6 +14,13 @@ const SRC = new URL('../src/', import.meta.url).pathname
 /** The student portal is already «tú» in its own i18n catalogue; fixtures and tests hold stored data, not UI copy. */
 const EXCLUDED = [/^pages\/student\//, /^components\/student\//, /^i18n\/student\//, /^styles\//, /(^|\/)(__fixtures__|fixtures|__tests__)\//, /\.(test|spec)\.tsx?$/]
 
+/**
+ * Text that mirrors a document instead of speaking to the user. The retention letter preview must read exactly like the PDF the
+ * backend prints (retention_letter_pdf.py, a document addressed to the university authority, which keeps its own spelling), so the
+ * register and spelling rules do not apply to those sentences. Each entry names the file and the fragment of the mirrored text.
+ */
+const DOCUMENT_MIRRORS = [{ file: 'pages/RetentionLetterPage.tsx', fragment: 'contrato del Periodo' }]
+
 /** Attributes whose value is a token or an address, not text. */
 const NON_TEXT_ATTRIBUTES = new Set(['className', 'key', 'id', 'htmlFor', 'to', 'href', 'src', 'type', 'variant', 'size', 'name', 'value', 'role', 'path', 'tone', 'side', 'align', 'viewBox', 'd', 'fill', 'stroke'])
 
@@ -138,6 +145,7 @@ export function staffCopyHits() {
   const hits = []
   for (const file of sourceFiles()) {
     for (const { line, text } of readableText(file)) {
+      if (DOCUMENT_MIRRORS.some((mirror) => mirror.file === relative(SRC, file) && text.includes(mirror.fragment))) continue
       for (const problem of copyProblems(text)) hits.push(`${relative(SRC, file)}:${line}: ${problem} in «${text.trim().replace(/\s+/g, ' ').slice(0, 90)}»`)
     }
   }
@@ -149,9 +157,20 @@ test('S1 no staff screen uses voseo, «usted» imperatives or the misspellings t
   assert.deepEqual(hits, [], `${hits.length} staff copy problem(s):\n${hits.join('\n')}`)
 })
 
-test('S1: «Observación» in practice attendance', () => {
+test('S1: «Observación» in practice attendance, and the retention preview matches the PDF', () => {
   const page = readFileSync(new URL('../src/pages/PracticeAttendancePage.tsx', import.meta.url), 'utf8')
   assert.doesNotMatch(page, /<TableHead>Observacion</)
+  const word = /contrato del ([A-Za-zÁÉÍÓÚáéíóú]+)/
+  const preview = readFileSync(new URL('../src/pages/RetentionLetterPage.tsx', import.meta.url), 'utf8').match(word)[1]
+  const pdf = readFileSync(new URL('../../backend/app/services/retention_letter_pdf.py', import.meta.url), 'utf8').match(word)[1]
+  assert.equal(preview, pdf)
+})
+
+test('S1 the mirrored document text of the retention preview is the only text outside the rules', () => {
+  assert.deepEqual(DOCUMENT_MIRRORS.map((mirror) => mirror.file), ['pages/RetentionLetterPage.tsx'])
+  for (const { file, fragment } of DOCUMENT_MIRRORS) {
+    assert.ok(readableText(join(SRC, file)).some((piece) => piece.text.includes(fragment)), `${file} no longer contains «${fragment}»: drop the entry`)
+  }
 })
 
 test('S1 the rules recognise each register and spelling case of the audit', () => {

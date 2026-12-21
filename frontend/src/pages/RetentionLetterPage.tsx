@@ -97,7 +97,7 @@ function LetterPreview({ teacherName, teacherCi, materias, form }: PreviewProps)
         {/* Body */}
         <p className="mb-6 text-justify">
           Por medio de la presente me dirijo a su autoridad con la finalidad de solicitarle
-          la retención de impuesto de mis honorarios de acuerdo al contrato del período{' '}
+          la retención de impuesto de mis honorarios de acuerdo al contrato del Periodo{' '}
           <span className="font-semibold">{form.periodo || '[Período]'}</span> por concepto
           de docencia correspondiente al mes de{' '}
           <span className="font-semibold">
