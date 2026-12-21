@@ -69,12 +69,17 @@ test('the shift «A» is named as a shift', async ({ page }) => {
   await expect(page.getByRole('row', { name: /Semestre 3/ })).toContainText('M Mañana')
 })
 
-test('only rows with a shortfall offer to create groups', async ({ page }) => {
+test('only rows with a shortfall offer to create groups', async ({ page }, testInfo) => {
   await mockOpening(page)
   await page.goto('/group-opening')
 
   await expect(page.getByRole('row', { name: /Semestre 3/ }).getByRole('link', { name: 'Crear 2 grupos' })).toBeVisible()
   await expect(page.getByRole('row', { name: /Semestre 7/ }).getByRole('link', { name: 'Crear 1 grupo' })).toBeVisible()
+  // The button is not cut off by the table's own scroll area.
+  if (testInfo.project.name === 'desktop-chromium') {
+    const box = await page.getByRole('row', { name: /Semestre 3/ }).getByRole('link', { name: 'Crear 2 grupos' }).boundingBox()
+    expect(box && box.x >= 0 && box.x + box.width <= page.viewportSize()!.width).toBe(true)
+  }
   await expect(page.getByRole('row', { name: /Semestre 5/ }).getByRole('link')).toHaveCount(0)
   await expect(page.getByRole('row', { name: /Semestre 6/ }).getByRole('link')).toHaveCount(0)
 })

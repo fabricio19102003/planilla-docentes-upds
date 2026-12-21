@@ -91,7 +91,7 @@ export function GroupOpeningPage() {
       )}
       {data?.window && data.rows.length > 0 && (
         <TableCard
-          tableClassName="min-w-[1000px]"
+          tableClassName="min-w-[900px]"
           footer={<p className="text-sm text-muted-foreground">Los recursantes eligen grupo por materia y solo se muestran para informar: no suman a los grupos sugeridos.</p>}
         >
           <TableHeader>
@@ -104,7 +104,6 @@ export function GroupOpeningPage() {
               <TableHead className="px-4 text-right">Grupos creados</TableHead>
               <TableHead className="px-4 text-right">Capacidad</TableHead>
               <TableHead className="px-4">Diferencia</TableHead>
-              <TableHead className="px-4"><span className="sr-only">Acciones</span></TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -119,13 +118,15 @@ export function GroupOpeningPage() {
                   <TableCell className="px-4 py-3 text-right tabular-nums">{row.suggested_groups}</TableCell>
                   <TableCell className="px-4 py-3 text-right tabular-nums">{row.existing_groups}</TableCell>
                   <TableCell className="px-4 py-3 text-right tabular-nums">{capacityLabel(row)}</TableCell>
-                  <TableCell className="px-4 py-3"><Badge variant={badge.variant}>{badge.label}</Badge></TableCell>
-                  <TableCell className="px-4 py-3 text-right">
-                    {missingGroups(row) > 0 && (
-                      <Button size="sm" variant="outline" render={<Link to={createGroupsLink(row, termCode, data.group_size)} />}>
-                        <Plus aria-hidden="true" />Crear {missingGroups(row)} {missingGroups(row) === 1 ? 'grupo' : 'grupos'}
-                      </Button>
-                    )}
+                  <TableCell className="px-4 py-3">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Badge variant={badge.variant}>{badge.label}</Badge>
+                      {missingGroups(row) > 0 && (
+                        <Button size="xs" variant="outline" render={<Link to={createGroupsLink(row, termCode, data.group_size)} />}>
+                          <Plus aria-hidden="true" />Crear {missingGroups(row)} {missingGroups(row) === 1 ? 'grupo' : 'grupos'}
+                        </Button>
+                      )}
+                    </div>
                   </TableCell>
                 </TableRow>
               )
@@ -139,7 +140,7 @@ export function GroupOpeningPage() {
               <TableCell className="px-4 py-3 text-right tabular-nums">{data.totals.suggested_groups}</TableCell>
               <TableCell className="px-4 py-3 text-right tabular-nums">{data.totals.existing_groups}</TableCell>
               <TableCell className="px-4 py-3 text-right tabular-nums">{data.totals.existing_capacity}</TableCell>
-              <TableCell colSpan={2} className="px-4 py-3 text-sm text-muted-foreground">
+              <TableCell className="px-4 py-3 text-sm text-muted-foreground">
                 {data.totals.missing_groups} por abrir · {data.totals.leftover_groups} de más
               </TableCell>
             </TableRow>
