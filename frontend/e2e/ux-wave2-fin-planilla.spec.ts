@@ -82,6 +82,8 @@ async function openPlanilla(page: Page, mocks?: Mocks) {
   // A planilla that exists brings its own calculation mode; only a month without one asks for it.
   if (!mocks?.planillaStatus) await chooseMode(page)
   await expect(page.getByText('DOCENTE 60', { exact: true })).toBeVisible()
+  // The detail is read again once the biometric date range fills the form; interacting before that re-render loses what was typed.
+  await page.waitForLoadState('networkidle')
   return calls
 }
 
