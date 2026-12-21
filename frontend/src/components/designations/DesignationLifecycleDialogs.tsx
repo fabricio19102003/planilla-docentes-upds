@@ -1,8 +1,9 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 
 import { useDeleteDesignation, useFinalizeDesignation } from '@/api/hooks/useDesignationAdmin'
 import type { DesignationAdminItem, DesignationAdminMutation } from '@/api/types'
 import { DesignationProblems } from '@/components/designations/DesignationProblems'
+import { AlertDialog, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogPanel, AlertDialogPopup, AlertDialogTitle } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogDescription, DialogFooter, DialogHeader, DialogPanel, DialogPopup, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
@@ -89,6 +90,7 @@ export function DeleteDesignationDialog({ item, onClose, onDone, onFinalizeInste
 }) {
   const [problems, setProblems] = useState<ProblemDetails | null>(null)
   const remove = useDeleteDesignation()
+  const cancelRef = useRef<HTMLButtonElement>(null)
   const allowed = item.actions.delete.allowed
   const canFinalize = item.actions.finalize.allowed
 
@@ -98,13 +100,13 @@ export function DeleteDesignationDialog({ item, onClose, onDone, onFinalizeInste
   })
 
   return (
-    <Dialog open onOpenChange={(open) => { if (!open) onClose() }}>
-      <DialogPopup>
-        <DialogHeader>
-          <DialogTitle>{allowed ? '¿Eliminar esta designación?' : 'Esta designación no se puede eliminar'}</DialogTitle>
-          <DialogDescription>{describe(item)}</DialogDescription>
-        </DialogHeader>
-        <DialogPanel className="flex flex-col gap-3 text-sm">
+    <AlertDialog open onOpenChange={(open) => { if (!open) onClose() }}>
+      <AlertDialogPopup initialFocus={cancelRef}>
+        <AlertDialogHeader>
+          <AlertDialogTitle>{allowed ? '¿Eliminar esta designación?' : 'Esta designación no se puede eliminar'}</AlertDialogTitle>
+          <AlertDialogDescription>{describe(item)}</AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogPanel className="flex flex-col gap-3 text-sm">
           {allowed ? (
             <p>Se borra por completo. Úsalo solo si se cargó por error: nadie registró asistencia, no tiene contrato y no entró en ninguna planilla.</p>
           ) : (
@@ -117,9 +119,9 @@ export function DeleteDesignationDialog({ item, onClose, onDone, onFinalizeInste
             </>
           )}
           <DesignationProblems problems={problems} />
-        </DialogPanel>
-        <DialogFooter>
-          <Button type="button" variant="outline" onClick={onClose}>{allowed ? 'Cancelar' : 'Cerrar'}</Button>
+        </AlertDialogPanel>
+        <AlertDialogFooter>
+          <Button ref={cancelRef} type="button" variant="outline" onClick={onClose}>{allowed ? 'Cancelar' : 'Cerrar'}</Button>
           {allowed ? (
             <Button type="button" variant="destructive" onClick={confirm} disabled={remove.isPending}>
               {remove.isPending ? 'Eliminando…' : 'Eliminar'}
@@ -127,8 +129,8 @@ export function DeleteDesignationDialog({ item, onClose, onDone, onFinalizeInste
           ) : canFinalize && (
             <Button type="button" onClick={() => onFinalizeInstead(item)}>Finalizar en su lugar</Button>
           )}
-        </DialogFooter>
-      </DialogPopup>
-    </Dialog>
+        </AlertDialogFooter>
+      </AlertDialogPopup>
+    </AlertDialog>
   )
 }
