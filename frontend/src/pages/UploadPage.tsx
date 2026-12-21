@@ -6,6 +6,8 @@ import { useImportTeacherProfiles, usePreviewTeacherProfiles, useUploadBiometric
 import { FileUploader } from '@/components/shared/FileUploader'
 import { DataTable } from '@/components/shared/DataTable'
 import { PageHeader } from '@/components/shared/PageHeader'
+import { MonthPeriodLabel } from '@/components/shared/MonthPeriodLabel'
+import { useMonthPeriod } from '@/hooks/useMonthPeriod'
 import { StatusBadge } from '@/components/shared/StatusBadge'
 import { api } from '@/api/client'
 
@@ -104,13 +106,9 @@ function PendingLabel({ children }: { children: ReactNode }) {
 }
 
 export function UploadPage() {
-  const currentYear = new Date().getFullYear()
-  const currentMonth = new Date().getMonth() + 1
-
   // Biometric state
   const [bioFile, setBioFile] = useState<File | null>(null)
-  const [bioMonth, setBioMonth] = useState<number>(currentMonth)
-  const [bioYear, setBioYear] = useState<number>(currentYear)
+  const { month: bioMonth, year: bioYear, setMonth: setBioMonth, setYear: setBioYear } = useMonthPeriod()
   const [bioResult, setBioResult] = useState<BiometricUploadResult | null>(null)
   const [bioProgress, setBioProgress] = useState(0)
 
@@ -168,6 +166,7 @@ export function UploadPage() {
     <div className="space-y-6">
       <PageHeader
         title="Carga de datos"
+        meta={<MonthPeriodLabel month={bioMonth} year={bioYear} />}
         description={(
           <>
             Subí el reporte biométrico y la lista de docentes del período. Las designaciones se cargan desde{' '}

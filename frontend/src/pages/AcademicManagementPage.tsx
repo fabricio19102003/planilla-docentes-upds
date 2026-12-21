@@ -28,6 +28,10 @@ import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { ConfirmAlertDialog } from '@/components/shared/ConfirmAlertDialog'
 import { PageHeader } from '@/components/shared/PageHeader'
+import { PeriodSelect } from '@/components/shared/PeriodSelect'
+import { RouteFallback } from '@/components/layout/RouteFallback'
+import { useAcademicPeriod } from '@/hooks/useAcademicPeriod'
+import { withUpcomingPeriod } from '@/lib/periodContext'
 import { StatusBadge } from '@/components/shared/StatusBadge'
 import { TableCard } from '@/components/shared/TableCard'
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
@@ -342,7 +346,7 @@ function AvailabilitySection() {
   const teachers = useAcademicTeacherSearch(debouncedTeacherSearch, teacherPage)
   const [teacherCi, setTeacherCi] = useState('')
   const [selectedTeacherLabel, setSelectedTeacherLabel] = useState('')
-  const [academicPeriod, setAcademicPeriod] = useState('')
+  const { period: academicPeriod, setPeriod: setAcademicPeriod, periods, active } = useAcademicPeriod()
   const availability = useTeacherAvailability(teacherCi, academicPeriod)
   const save = useSaveAcademicResource('availability')
   const deactivate = useDeactivateAcademicResource('availability')
@@ -392,10 +396,8 @@ function AvailabilitySection() {
     <section aria-labelledby="availability-heading" className="grid gap-6 lg:grid-cols-[360px_1fr]">
       <Card render={<form onSubmit={submit} />} className="flex flex-col gap-4 self-start p-5">
         <div><h3 id="availability-heading" className="text-xl font-semibold tracking-tight text-foreground">Disponibilidad docente</h3><p className="text-sm text-muted-foreground">Bloques semanales por período académico.</p></div>
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="availability-period">Período académico *</Label>
-          <Input id="availability-period" required value={academicPeriod} onChange={(event) => setAcademicPeriod(event.target.value)} placeholder="II/2026" />
-        </div>
+        {/* Availability is usually collected before the period starts, so the next period is offered too. */}
+        <PeriodSelect id="availability-period" label="Período académico" required value={academicPeriod} periods={withUpcomingPeriod(periods)} activePeriod={active} onChange={setAcademicPeriod} />
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="availability-teacher-search">Buscar docente</Label>
           <Input id="availability-teacher-search" type="search" value={teacherSearch} onChange={(event) => setTeacherSearch(event.target.value)} placeholder="Nombre o C.I." aria-describedby="availability-teacher-search-help" />
@@ -476,13 +478,8 @@ function AvailabilitySection() {
   )
 }
 
-function CatalogPeriodField({ value, onChange }: { value: string; onChange: (value: string) => void }) {
-  return (
-    <div className="flex max-w-xs flex-col gap-1.5">
-      <Label htmlFor="catalog-period">Período de la oferta</Label>
-      <Input id="catalog-period" value={value} onChange={(event) => onChange(event.target.value.trim())} placeholder="II/2026" />
-    </div>
-  )
+function CatalogPeriodField({ value, periods, active, onChange }: { value: string; periods: string[]; active: string | null; onChange: (value: string) => void }) {
+  return <PeriodSelect id="catalog-period" label="Período de la oferta" className="max-w-xs" value={value} periods={periods} activePeriod={active} onChange={onChange} />
 }
 
 const ACADEMIC_TABS = [
@@ -505,7 +502,7 @@ export function AcademicManagementPage() {
   const classrooms = useAcademicCollection('classrooms')
   const programOptions = programs.data?.filter((item) => item.active).map((item) => ({ value: String(item.id), label: `${item.code} — ${item.name}` })) ?? []
   const subjectOptions = subjects.data?.filter((item) => item.active).map((item) => ({ value: String(item.id), label: `${item.code} — ${item.name}` })) ?? []
-  const [catalogPeriod, setCatalogPeriod] = useState('II/2026')
+  const { period: catalogPeriod, setPeriod: setCatalogPeriod, periods, active, ready } = useAcademicPeriod()
   const periodOfferings = (offerings.data ?? []).filter((item) => item.academic_period === catalogPeriod)
   const offeringOf = (subjectId: number) => periodOfferings.find((item) => item.subject_id === subjectId)
   const semesterTitle = (semester: number | null) => (semester === null ? 'Sin oferta en el período' : `${semester}.º semestre`)
@@ -520,6 +517,9 @@ export function AcademicManagementPage() {
     return others.length ? [...inPeriod, { key: 'others', title: 'Otros períodos', items: others }] : inPeriod
   }
 
+  // Hold the screen back until the starting period is known, so no tab loads a period and then jumps to another.
+  if (!ready) return <RouteFallback />
+
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
@@ -530,18 +530,18 @@ export function AcademicManagementPage() {
         <TabsList className="h-auto flex-wrap justify-start">
           <TabsTrigger value="schedules">Horarios</TabsTrigger><TabsTrigger value="teacher-change">Cambiar docente</TabsTrigger><TabsTrigger value="conflicts">Conflictos y huecos</TabsTrigger><TabsTrigger value="designation-load">Cargar designación</TabsTrigger><TabsTrigger value="programs">Programas</TabsTrigger><TabsTrigger value="subjects">Asignaturas</TabsTrigger><TabsTrigger value="offerings">Ofertas</TabsTrigger><TabsTrigger value="groups">Grupos</TabsTrigger><TabsTrigger value="classrooms">Aulas</TabsTrigger><TabsTrigger value="availability">Disponibilidad docente</TabsTrigger>
         </TabsList>
-        <TabsContent value="schedules"><SchedulesSection /></TabsContent>
+        <TabsContent value="schedules"><SchedulesSection key={['subject', 'semester', 'group'].map((name) => searchParams.get(name) ?? '').join('|')} /></TabsContent>
         <TabsContent value="teacher-change"><TeacherChangeSection /></TabsContent>
         <TabsContent value="conflicts"><ScheduleConflictsSection /></TabsContent>
         <TabsContent value="designation-load"><DesignationLoadSection /></TabsContent>
         <TabsContent value="programs"><CatalogSection<AcademicProgram> resource="programs" title="Programas" description="Carreras o programas académicos reutilizables." query={programs} fields={commonFields} emptyForm={{ code: '', name: '' }} toForm={(item) => ({ code: item.code, name: item.name })} toPayload={(form) => form} summary={(item) => `${item.code} — ${item.name}`} /></TabsContent>
         <TabsContent value="subjects" className="flex flex-col gap-4">
-          <CatalogPeriodField value={catalogPeriod} onChange={setCatalogPeriod} />
+          <CatalogPeriodField value={catalogPeriod} periods={periods} active={active} onChange={setCatalogPeriod} />
           <CatalogSection<AcademicSubject> resource="subjects" title="Asignaturas" description="Malla curricular: materias agrupadas por el semestre de su oferta en el período. La categoría (troncal o complementaria) define cuántas materias puede llevar un estudiante en un curso de invierno o verano." query={subjects} fields={[...commonFields, { name: 'description', label: 'Descripción' }, { name: 'category', label: 'Categoría', type: 'select', options: [...CATEGORY_OPTIONS] }]} emptyForm={{ code: '', name: '', description: '', category: UNCLASSIFIED }} toForm={(item) => ({ code: item.code, name: item.name, description: item.description ?? '', category: categoryToForm(item.category) })} toPayload={(form) => ({ code: form.code, name: form.name, description: form.description || null, category: categoryFromForm(form.category) })} summary={(item) => `${item.code} — ${item.name}`} searchable sections={subjectSections} columns={{ headers: ['Código', 'Nombre', 'Categoría', 'HT', 'HP'], cells: (item) => [item.code, item.name, <CategoryBadge key="category" category={item.category} />, offeringOf(item.id)?.theory_hours ?? '—', offeringOf(item.id)?.practice_hours ?? '—'] }} />
         </TabsContent>
         <TabsContent value="offerings"><CatalogSection<SubjectOffering> resource="offerings" title="Ofertas académicas" description="Carga teórica y práctica por programa, período y semestre." query={offerings} fields={[{ name: 'subject_id', label: 'Asignatura', type: 'select', required: true, options: subjectOptions }, { name: 'program_id', label: 'Programa', type: 'select', required: true, options: programOptions }, { name: 'academic_period', label: 'Período académico', required: true, placeholder: 'II/2026' }, { name: 'semester', label: 'Semestre', type: 'number', min: 1, required: true }, { name: 'theory_hours', label: 'Horas de teoría', type: 'number', min: 0, required: true }, { name: 'practice_hours', label: 'Horas de práctica', type: 'number', min: 0, required: true }]} emptyForm={{ subject_id: '', program_id: '', academic_period: '', semester: '1', theory_hours: '0', practice_hours: '0' }} toForm={(item) => ({ subject_id: String(item.subject_id), program_id: String(item.program_id), academic_period: item.academic_period, semester: String(item.semester), theory_hours: String(item.theory_hours), practice_hours: String(item.practice_hours) })} toPayload={(form) => ({ ...form, subject_id: Number(form.subject_id), program_id: Number(form.program_id), semester: Number(form.semester), theory_hours: Number(form.theory_hours), practice_hours: Number(form.practice_hours) })} summary={(item) => `${item.subject.code} · ${item.program.code} · ${item.academic_period} · Sem. ${item.semester} · T${item.theory_hours}/P${item.practice_hours}`} /></TabsContent>
         <TabsContent value="groups" className="flex flex-col gap-4">
-          <CatalogPeriodField value={catalogPeriod} onChange={setCatalogPeriod} />
+          <CatalogPeriodField value={catalogPeriod} periods={periods} active={active} onChange={setCatalogPeriod} />
           <CatalogSection<AcademicGroup> resource="groups" title="Grupos" description="Cada semestre se conforma por sus grupos; consulte su horario en la pestaña Horarios." query={groups} fields={[{ name: 'program_id', label: 'Programa', type: 'select', required: true, options: programOptions }, { name: 'academic_period', label: 'Período académico', required: true }, { name: 'semester', label: 'Semestre', type: 'number', min: 1, required: true }, { name: 'shift', label: 'Turno', required: true }, { name: 'code', label: 'Código', required: true }, { name: 'expected_size', label: 'Cantidad esperada', type: 'number', min: 1 }]} emptyForm={{ program_id: '', academic_period: '', semester: '1', shift: '', code: '', expected_size: '' }} toForm={(item) => ({ program_id: String(item.program_id), academic_period: item.academic_period, semester: String(item.semester), shift: item.shift, code: item.code, expected_size: item.expected_size ? String(item.expected_size) : '' })} toPayload={(form) => ({ ...form, program_id: Number(form.program_id), semester: Number(form.semester), expected_size: optionalPositiveInteger(form.expected_size) })} summary={(item) => `${item.program.code} · ${item.code} · ${item.academic_period} · Sem. ${item.semester} · ${item.shift}`} recordLabel={(item) => `${item.code} (${item.program.code} · ${item.academic_period})`} searchable sections={groupSections} columns={{ headers: ['Código', 'Semestre', 'Turno', 'Tamaño esperado', 'Período'], cells: (item) => [item.code, `${item.semester}.º`, item.shift, item.expected_size ?? '—', item.academic_period] }} />
         </TabsContent>
         <TabsContent value="classrooms"><CatalogSection<Classroom> resource="classrooms" title="Aulas" description="Ambientes, capacidad y equipamiento disponible." query={classrooms} fields={[...commonFields, { name: 'campus', label: 'Campus', required: true }, { name: 'capacity', label: 'Capacidad', type: 'number', min: 1, required: (form) => form.classroom_type === 'classroom' || form.classroom_type === 'laboratory' }, { name: 'classroom_type', label: 'Tipo', type: 'select', required: true, options: [{ value: 'classroom', label: 'Aula' }, { value: 'laboratory', label: 'Laboratorio' }, { value: 'virtual', label: 'Virtual' }, { value: 'other', label: 'Otro' }] }, { name: 'resources', label: 'Recursos (separados por comas)', placeholder: 'proyector, pizarra' }]} emptyForm={{ code: '', name: '', campus: '', capacity: '', classroom_type: 'classroom', resources: '' }} toForm={(item) => ({ code: item.code, name: item.name, campus: item.campus, capacity: item.capacity === null ? '' : String(item.capacity), classroom_type: item.classroom_type, resources: item.resources.join(', ') })} toPayload={(form) => ({ ...form, capacity: form.capacity ? Number(form.capacity) : null, resources: normalizeClassroomResources(form.resources) })} summary={(item) => `${item.code} — ${item.name} · ${item.campus} · Cap. ${item.capacity ?? 'No aplica'} · ${item.resources.join(', ') || 'Sin recursos'}`} /></TabsContent>

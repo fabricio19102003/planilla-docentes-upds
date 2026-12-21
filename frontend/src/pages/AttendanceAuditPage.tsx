@@ -18,6 +18,8 @@ import { useAttendanceAudit } from '@/api/hooks/useAttendance'
 import { useTeachers } from '@/api/hooks/useTeachers'
 import { EmptyState } from '@/components/shared/EmptyState'
 import { PageHeader } from '@/components/shared/PageHeader'
+import { MonthPeriodLabel } from '@/components/shared/MonthPeriodLabel'
+import { useMonthPeriod } from '@/hooks/useMonthPeriod'
 import { StatCard } from '@/components/shared/StatCard'
 import { StatusBadge } from '@/components/shared/StatusBadge'
 import { TableCard } from '@/components/shared/TableCard'
@@ -145,9 +147,7 @@ interface AuditBiometricRow {
 }
 
 export function AttendanceAuditPage() {
-  const now = new Date()
-  const [month, setMonth] = useState(now.getMonth() + 1)
-  const [year, setYear] = useState(now.getFullYear())
+  const { month, year, setMonth, setYear } = useMonthPeriod()
   const [teacherSearch, setTeacherSearch] = useState('')
   const [selectedCi, setSelectedCi] = useState('')
   const [showDropdown, setShowDropdown] = useState(false)
@@ -255,6 +255,7 @@ export function AttendanceAuditPage() {
     <div className="space-y-6">
       <PageHeader
         title="Auditoría de Asistencia"
+        meta={<MonthPeriodLabel month={month} year={year} />}
         description="Trazabilidad completa: horario asignado · datos biométricos · resultado del procesamiento"
       />
 
