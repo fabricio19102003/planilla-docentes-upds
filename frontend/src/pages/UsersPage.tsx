@@ -2,11 +2,13 @@ import { useEffect, useState } from 'react'
 import { useUsers, useCreateUser, useUpdateUser, useResetUserPassword } from '@/api/hooks/useAuth'
 import { useTeachers } from '@/api/hooks/useTeachers'
 import { SharedPasswordReset } from '@/components/teachers/SharedPasswordReset'
+import { UserMobileCards } from '@/components/users/UserMobileCards'
+import { useIsMobile } from '@/hooks/use-media-query'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Field, FieldLabel } from '@/components/ui/field'
 import { Alert, AlertAction, AlertDescription, AlertTitle } from '@/components/ui/alert'
-import { Card } from '@/components/ui/card'
+import { Card, CardHeader, CardTitle } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { StatCard } from '@/components/shared/StatCard'
@@ -411,6 +413,7 @@ export function UsersPage() {
     perPage,
   })
   const updateUser = useUpdateUser()
+  const isMobile = useIsMobile()
 
   const [createOpen, setCreateOpen] = useState(false)
   const [resetTarget, setResetTarget] = useState<AuthUser | null>(null)
@@ -438,6 +441,22 @@ export function UsersPage() {
       setDeactivateError(apiErrorMessage(err, 'No se pudo desactivar al usuario.'))
     }
   }
+
+  const pagination = data && data.total > 0 ? (
+    <nav aria-label="Paginación de usuarios" className="flex items-center justify-between">
+      <p className="text-sm text-muted-foreground tabular-nums" aria-live="polite">
+        Página {page} de {totalPages} · {data.total} resultado{data.total === 1 ? '' : 's'}
+      </p>
+      <div className="flex gap-2">
+        <Button type="button" variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage((current) => Math.max(1, current - 1))}>
+          Anterior
+        </Button>
+        <Button type="button" variant="outline" size="sm" disabled={page >= totalPages} onClick={() => setPage((current) => Math.min(totalPages, current + 1))}>
+          Siguiente
+        </Button>
+      </div>
+    </nav>
+  ) : undefined
 
   if (isLoading) {
     return (
@@ -542,97 +561,100 @@ export function UsersPage() {
         </div>
       </Card>
 
-      {/* Table */}
-      <TableCard
-        title="Lista de Usuarios"
-        footer={
-          data && data.total > 0 ? (
-            <nav aria-label="Paginación de usuarios" className="flex items-center justify-between">
-              <p className="text-sm text-muted-foreground tabular-nums" aria-live="polite">
-                Página {page} de {totalPages} · {data.total} resultado{data.total === 1 ? '' : 's'}
-              </p>
-              <div className="flex gap-2">
-                <Button type="button" variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage((current) => Math.max(1, current - 1))}>
-                  Anterior
-                </Button>
-                <Button type="button" variant="outline" size="sm" disabled={page >= totalPages} onClick={() => setPage((current) => Math.min(totalPages, current + 1))}>
-                  Siguiente
-                </Button>
-              </div>
-            </nav>
-          ) : undefined
-        }
-      >
-        <caption className="sr-only">Usuarios del sistema y acciones administrativas</caption>
-        <TableHeader>
-          <TableRow className="bg-muted/40 hover:bg-muted/40">
-            {['Nombre', 'CI', 'Rol', 'Vinculado a', 'Estado', 'Último Login', 'Acciones'].map((h) => (
-              <TableHead key={h} scope="col" className="h-10 px-4 text-xs font-medium uppercase tracking-wider">
-                {h}
-              </TableHead>
-            ))}
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {!users.length ? (
-            <TableRow className="hover:bg-transparent">
-              <TableCell colSpan={7} className="p-0 whitespace-normal">
-                <EmptyState illustration="empty-search" title="No hay usuarios registrados" description="Probá con otros filtros o creá un nuevo usuario." />
-              </TableCell>
-            </TableRow>
+      {/* Table (wide screens) or cards (phones) */}
+      {isMobile ? (
+        <Card className="gap-0 overflow-hidden">
+          <CardHeader className="border-b pb-4">
+            <CardTitle className="text-base">Lista de Usuarios</CardTitle>
+          </CardHeader>
+          {users.length ? (
+            <UserMobileCards
+              users={users}
+              formatLastLogin={formatDateTime}
+              onReset={setResetTarget}
+              onToggleActive={(u) => (u.is_active ? setDeactivateTarget(u) : void handleToggleActive(u))}
+            />
           ) : (
-            users.map((u) => (
-              <TableRow key={u.id}>
-                <TableCell className="px-4 py-3 font-medium text-foreground">
-                  <span className="flex items-center gap-3">
-                    <PersonAvatar name={u.full_name} colorKey={u.ci} size="sm" />
-                    <span>{u.full_name}</span>
-                  </span>
-                </TableCell>
-                <TableCell className="px-4 py-3 font-mono text-xs text-muted-foreground">{u.ci}</TableCell>
-                <TableCell className="px-4 py-3">
-                  <StatusBadge tone={u.role === 'admin' ? 'info' : 'success'}>
-                    {u.role === 'admin' ? 'Admin' : 'Docente'}
-                  </StatusBadge>
-                </TableCell>
-                <TableCell className="px-4 py-3 text-xs text-muted-foreground">{u.teacher_ci ?? '—'}</TableCell>
-                <TableCell className="px-4 py-3">
-                  <StatusBadge tone={u.is_active ? 'success' : 'neutral'}>
-                    {u.is_active ? 'Activo' : 'Inactivo'}
-                  </StatusBadge>
-                </TableCell>
-                <TableCell className="px-4 py-3 text-xs text-muted-foreground">{formatDateTime(u.last_login)}</TableCell>
-                <TableCell className="px-4 py-3">
-                  <div className="flex items-center gap-1">
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon-sm"
-                      className={ROW_ICON_BUTTON}
-                      onClick={() => setResetTarget(u)}
-                      title="Resetear contraseña"
-                      aria-label={`Resetear contraseña de ${u.full_name}`}
-                    >
-                      <RotateCcw aria-hidden="true" />
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon-sm"
-                      className={cn(ROW_ICON_BUTTON, u.is_active ? 'hover:text-destructive-foreground' : 'hover:text-success-foreground')}
-                      onClick={() => (u.is_active ? setDeactivateTarget(u) : void handleToggleActive(u))}
-                      title={u.is_active ? 'Desactivar' : 'Activar'}
-                      aria-label={`${u.is_active ? 'Desactivar' : 'Activar'} a ${u.full_name}`}
-                    >
-                      {u.is_active ? <UserX aria-hidden="true" /> : <UserCheck aria-hidden="true" />}
-                    </Button>
-                  </div>
+            <EmptyState illustration="empty-search" title="No hay usuarios registrados" description="Probá con otros filtros o creá un nuevo usuario." />
+          )}
+          {pagination && <div className="border-t px-4 py-3">{pagination}</div>}
+        </Card>
+      ) : (
+          <TableCard
+          title="Lista de Usuarios"
+          footer={pagination}
+        >
+          <caption className="sr-only">Usuarios del sistema y acciones administrativas</caption>
+          <TableHeader>
+            <TableRow className="bg-muted/40 hover:bg-muted/40">
+              {['Nombre', 'CI', 'Rol', 'Vinculado a', 'Estado', 'Último Login', 'Acciones'].map((h) => (
+                <TableHead key={h} scope="col" className="h-10 px-4 text-xs font-medium uppercase tracking-wider">
+                  {h}
+                </TableHead>
+              ))}
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {!users.length ? (
+              <TableRow className="hover:bg-transparent">
+                <TableCell colSpan={7} className="p-0 whitespace-normal">
+                  <EmptyState illustration="empty-search" title="No hay usuarios registrados" description="Probá con otros filtros o creá un nuevo usuario." />
                 </TableCell>
               </TableRow>
-            ))
-          )}
-        </TableBody>
-      </TableCard>
+            ) : (
+              users.map((u) => (
+                <TableRow key={u.id}>
+                  <TableCell className="px-4 py-3 font-medium text-foreground">
+                    <span className="flex items-center gap-3">
+                      <PersonAvatar name={u.full_name} colorKey={u.ci} size="sm" />
+                      <span>{u.full_name}</span>
+                    </span>
+                  </TableCell>
+                  <TableCell className="px-4 py-3 font-mono text-xs text-muted-foreground">{u.ci}</TableCell>
+                  <TableCell className="px-4 py-3">
+                    <StatusBadge tone={u.role === 'admin' ? 'info' : 'success'}>
+                      {u.role === 'admin' ? 'Admin' : 'Docente'}
+                    </StatusBadge>
+                  </TableCell>
+                  <TableCell className="px-4 py-3 text-xs text-muted-foreground">{u.teacher_ci ?? '—'}</TableCell>
+                  <TableCell className="px-4 py-3">
+                    <StatusBadge tone={u.is_active ? 'success' : 'neutral'}>
+                      {u.is_active ? 'Activo' : 'Inactivo'}
+                    </StatusBadge>
+                  </TableCell>
+                  <TableCell className="px-4 py-3 text-xs text-muted-foreground">{formatDateTime(u.last_login)}</TableCell>
+                  <TableCell className="px-4 py-3">
+                    <div className="flex items-center gap-1">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-sm"
+                        className={ROW_ICON_BUTTON}
+                        onClick={() => setResetTarget(u)}
+                        title="Resetear contraseña"
+                        aria-label={`Resetear contraseña de ${u.full_name}`}
+                      >
+                        <RotateCcw aria-hidden="true" />
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-sm"
+                        className={cn(ROW_ICON_BUTTON, u.is_active ? 'hover:text-destructive-foreground' : 'hover:text-success-foreground')}
+                        onClick={() => (u.is_active ? setDeactivateTarget(u) : void handleToggleActive(u))}
+                        title={u.is_active ? 'Desactivar' : 'Activar'}
+                        aria-label={`${u.is_active ? 'Desactivar' : 'Activar'} a ${u.full_name}`}
+                      >
+                        {u.is_active ? <UserX aria-hidden="true" /> : <UserCheck aria-hidden="true" />}
+                      </Button>
+                    </div>
+                  </TableCell>
+                </TableRow>
+              ))
+            )}
+          </TableBody>
+        </TableCard>
+      )}
 
       {/* Dialogs */}
       <CreateUserDialog open={createOpen} onClose={() => setCreateOpen(false)} />
