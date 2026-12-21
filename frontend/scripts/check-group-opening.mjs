@@ -17,11 +17,12 @@ const row = (patch = {}) => ({
   existing_capacity: 0, groups_without_capacity: 0, difference: 0, status: 'correcto', label: 'Correcto', ...patch,
 })
 
-test('shifts have a Spanish label and unknown ones are shown as they are', () => {
+test('shifts have a Spanish label; an unknown letter is named a shift and longer names are shown as they are', () => {
   assert.equal(shiftLabel('M'), 'M Mañana')
   assert.equal(shiftLabel('T'), 'T Tarde')
   assert.equal(shiftLabel('N'), 'N Noche')
-  assert.equal(shiftLabel('X'), 'X')
+  assert.equal(shiftLabel('X'), 'Turno X')
+  assert.equal(shiftLabel('Mañana'), 'Mañana')
 })
 
 test('group size accepts whole numbers from 1 to 200 only', () => {
@@ -40,7 +41,7 @@ test('group size payload is a number and refuses invalid text', () => {
 test('the difference badge follows the backend status and keeps its label', () => {
   assert.deepEqual(differenceBadge(row({ status: 'faltan', difference: 2, label: 'Faltan 2 grupos' })),
     { label: 'Faltan 2 grupos', variant: 'error' })
-  assert.deepEqual(differenceBadge(row({ status: 'sobran', difference: -1, label: 'Sobra 1 grupo' })),
+  assert.deepEqual(differenceBadge(row({ status: 'sobran', difference: -1, label: 'Sobra 1 grupo', requests: 12 })),
     { label: 'Sobra 1 grupo', variant: 'warning' })
   assert.deepEqual(differenceBadge(row()), { label: 'Correcto', variant: 'success' })
 })

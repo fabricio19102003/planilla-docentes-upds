@@ -42,7 +42,8 @@ export interface GroupOpening {
 const SHIFT_LABELS: Record<string, string> = { M: 'M Mañana', T: 'T Tarde', N: 'N Noche' }
 
 export function shiftLabel(shift: string): string {
-  return SHIFT_LABELS[shift] ?? shift
+  // A bare unknown letter («A») means nothing on its own: say it is a shift.
+  return SHIFT_LABELS[shift] ?? (/^[A-Za-z]$/.test(shift) ? `Turno ${shift}` : shift)
 }
 
 export function groupSizeProblem(raw: string): string | null {
@@ -61,7 +62,23 @@ export function groupSizePayload(raw: string): { group_size: number } {
 const DIFFERENCE_VARIANTS: Record<DifferenceStatus, BadgeVariant> = { faltan: 'error', sobran: 'warning', correcto: 'success' }
 
 export function differenceBadge(row: GroupOpeningRow): { label: string; variant: BadgeVariant } {
+  // The suggestion only counts re-enrollment requests: with none, «sobran» is the absence of data, not a surplus.
+  if (row.status === 'sobran' && row.requests === 0 && row.retakers === 0) return { label: 'Sin datos de rematrícula', variant: 'outline' }
   return { label: row.label, variant: DIFFERENCE_VARIANTS[row.status] }
+}
+
+/** How many groups the row lacks; 0 when it has enough or too many. */
+export function missingGroups(row: GroupOpeningRow): number {
+  return row.status === 'faltan' && row.difference > 0 ? row.difference : 0
+}
+
+/** The groups tab with its dialog filled in for the first of the missing groups of this semester and shift. */
+export function createGroupsLink(row: GroupOpeningRow, period: string, groupSize: number): string {
+  const query = new URLSearchParams({
+    tab: 'groups', new: '1', period, semester: String(row.semester), shift: row.shift,
+    count: String(missingGroups(row)), size: String(groupSize),
+  })
+  return `/academic-management?${query.toString()}`
 }
 
 export function capacityLabel(row: GroupOpeningRow): string {

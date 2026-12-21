@@ -110,12 +110,19 @@ export function useCompatibleScheduleTeachers(
   effectiveTo: string,
   search: string,
   page: number,
+  /** Also list active teachers without availability for the block, labelled as such. */
+  includeUnavailable = false,
 ) {
   return useQuery({
-    queryKey: ['academic-management', 'compatible-schedule-teachers', draftId, blockId, effectiveFrom, effectiveTo, search, page],
+    queryKey: ['academic-management', 'compatible-schedule-teachers', draftId, blockId, effectiveFrom, effectiveTo, search, page, includeUnavailable],
     queryFn: async () => (await api.get<CompatibleScheduleTeachersPage>(
       `${root}/${draftId}/blocks/${blockId}/compatible-teachers`,
-      { params: { effective_from: effectiveFrom, effective_to: effectiveTo || undefined, search: search || undefined, page, per_page: 20 } },
+      {
+        params: {
+          effective_from: effectiveFrom, effective_to: effectiveTo || undefined, search: search || undefined, page, per_page: 20,
+          explain: true, include_unavailable: includeUnavailable || undefined,
+        },
+      },
     )).data,
     enabled: draftId !== null && blockId !== null && Boolean(effectiveFrom),
   })

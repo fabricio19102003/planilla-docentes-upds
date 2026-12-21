@@ -19,7 +19,16 @@ function blockTitle(block: ScheduleViewBlock) {
   ].join('\n')
 }
 
-export function WeeklyScheduleGrid({ blocks, label }: { blocks: ScheduleViewBlock[]; label: string }) {
+interface WeeklyScheduleGridProps {
+  blocks: ScheduleViewBlock[]
+  label: string
+  /** Names the group of each class: needed when the grid mixes groups (one teacher or one room). */
+  showGroup?: boolean
+  /** Names the room of each class; off when the whole grid is one room. */
+  showRoom?: boolean
+}
+
+export function WeeklyScheduleGrid({ blocks, label, showGroup = false, showRoom = true }: WeeklyScheduleGridProps) {
   const range = visibleRange(blocks)
   const height = (range.end - range.start) * PIXELS_PER_MINUTE
   const labels = Array.from({ length: Math.floor((range.end - range.start) / 30) + 1 }, (_, index) => range.start + index * 30)
@@ -58,8 +67,9 @@ export function WeeklyScheduleGrid({ blocks, label }: { blocks: ScheduleViewBloc
                   >
                     <p className="font-semibold">{item.block.subject_name}</p>
                     <p className="tabular-nums opacity-80">{item.block.start_time}–{item.block.end_time} · {practice ? <em>Práctica</em> : 'Teoría'}</p>
+                    {showGroup && <p className="truncate font-medium">{item.block.semester === null ? '' : `${item.block.semester}.º `}{item.block.group_code}</p>}
                     <p className="truncate">{item.block.teacher_name ?? (item.block.teacher_ci || 'Sin docente')}</p>
-                    {(item.block.classroom_name || item.block.classroom_code) && <p className="truncate opacity-80">{item.block.classroom_name ?? item.block.classroom_code}</p>}
+                    {showRoom && (item.block.classroom_name || item.block.classroom_code) && <p className="truncate opacity-80">{item.block.classroom_name ?? item.block.classroom_code}</p>}
                   </li>
                 )
               })}

@@ -1,10 +1,14 @@
+import { useEffect, useRef } from 'react'
+
 import type { ClassroomReservation, ReservableClassroom } from '@/api/hooks/useClassroomReservations'
 import {
   GRID_DAY_END,
   GRID_DAY_START,
   blockPosition,
   groupReservationsByRoom,
+  groupRoomsByBuilding,
   gridHourMarks,
+  roomHeading,
 } from '@/lib/classroomReservationsGrid'
 import { toMinutes } from '@/lib/classroomReservations'
 import { cn } from '@/lib/utils'
@@ -31,20 +35,51 @@ interface ReservationsDayGridProps {
   rooms: ReservableClassroom[]
   reservations: ClassroomReservation[]
   label: string
+  /** Scrolls this room's column into view; a new `tick` repeats the scroll for the same room. */
+  focus?: { roomId: number; tick: number } | null
 }
 
-export function ReservationsDayGrid({ rooms, reservations, label }: ReservationsDayGridProps) {
+const ROOM_COLUMN = '6.5rem'
+const TIME_COLUMN = '4rem'
+
+export function ReservationsDayGrid({ rooms: unordered, reservations, label, focus = null }: ReservationsDayGridProps) {
+  const groups = groupRoomsByBuilding(unordered)
+  const rooms = groups.flatMap((group) => group.rooms)
   const byRoom = groupReservationsByRoom(reservations)
   const marks = gridHourMarks()
+  const container = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!focus || !container.current) return
+    const header = container.current.querySelector<HTMLElement>(`[data-room-id="${focus.roomId}"]`)
+    if (!header) return
+    const area = container.current.getBoundingClientRect()
+    const target = header.getBoundingClientRect()
+    const timeColumn = container.current.querySelector<HTMLElement>('[data-time-column]')?.getBoundingClientRect().width ?? 0
+    container.current.scrollTo({ left: container.current.scrollLeft + (target.left - area.left) - timeColumn - 8, behavior: 'smooth' })
+  }, [focus])
 
   return (
-    <div className="overflow-x-auto rounded-xl border bg-card" role="region" aria-label={label} tabIndex={0}>
-      <div className="grid" style={{ gridTemplateColumns: `4rem repeat(${rooms.length}, minmax(9rem, 1fr))`, minWidth: `${4 + rooms.length * 9}rem` }}>
-        <div className="sticky left-0 z-20 border-b bg-muted" />
+    <div ref={container} className="max-h-[calc(100dvh-14rem)] min-h-96 overflow-auto rounded-xl border bg-card" role="region" aria-label={label} tabIndex={0}>
+      <div className="grid" style={{ gridTemplateColumns: `${TIME_COLUMN} repeat(${rooms.length}, minmax(${ROOM_COLUMN}, 1fr))`, minWidth: `calc(${TIME_COLUMN} + ${rooms.length} * ${ROOM_COLUMN})` }}>
+        <div data-time-column className="sticky left-0 top-0 z-30 border-b bg-muted" style={{ gridRow: 'span 2' }} />
+        {groups.map((group) => (
+          <div
+            key={`${group.building}-${group.title}`}
+            className="sticky top-0 z-20 flex h-[1.875rem] items-center justify-center truncate border-b border-l bg-muted px-2 text-xs font-semibold tracking-wide text-foreground"
+            style={{ gridColumn: `span ${group.rooms.length}` }}
+          >
+            {group.title}
+          </div>
+        ))}
         {rooms.map((room) => (
-          <div key={room.id} className="border-b border-l bg-muted/40 px-2 py-2 text-center" title={`${room.name} · capacidad ${room.capacity ?? '—'}`}>
-            <p className="truncate text-xs font-semibold uppercase tracking-wide text-muted-foreground">{room.name}</p>
-            {room.classroom_type === 'laboratory' && <p className="text-[11px] text-info-foreground">Laboratorio</p>}
+          <div
+            key={room.id}
+            data-room-id={room.id}
+            className="sticky top-[1.875rem] z-20 flex h-9 items-center justify-center border-b border-l bg-muted px-1.5 text-center"
+            title={`${room.name} · capacidad ${room.capacity ?? '—'}`}
+          >
+            <p className="truncate text-xs font-medium text-muted-foreground">{roomHeading(room).label}</p>
           </div>
         ))}
 

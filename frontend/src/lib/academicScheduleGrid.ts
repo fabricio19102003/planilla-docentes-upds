@@ -203,3 +203,57 @@ export function groupBlocksBySchedule(blocks: ScheduleViewBlock[]): GroupSchedul
 }
 
 export const activityLabel = (activity: string) => (activity === 'practice' ? 'Práctica' : 'Teoría')
+
+export type ScheduleViewBy = 'group' | 'teacher' | 'room'
+
+const fold = (value: string) => value.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase().trim()
+const naturalOrder = new Intl.Collator('es', { numeric: true, sensitivity: 'base' })
+
+export interface TeacherChoice { ci: string; full_name: string }
+
+/** The teachers that give a class in `blocks`, once each and by name (blocks without teacher are left out). */
+export function teacherOptions(blocks: ScheduleViewBlock[]): TeacherChoice[] {
+  const seen = new Map<string, string>()
+  for (const block of blocks) {
+    if (block.teacher_ci && !seen.has(block.teacher_ci)) seen.set(block.teacher_ci, block.teacher_name ?? block.teacher_ci)
+  }
+  return [...seen].map(([ci, full_name]) => ({ ci, full_name })).sort((a, b) => a.full_name.localeCompare(b.full_name, 'es'))
+}
+
+export function filterTeacherOptions(options: TeacherChoice[], search: string): TeacherChoice[] {
+  const wanted = fold(search)
+  return wanted ? options.filter((option) => fold(`${option.full_name} ${option.ci}`).includes(wanted)) : options
+}
+
+/** The rooms used in `blocks`, once each, under their readable name, in natural order (room 2 before room 10). */
+export function roomOptions(blocks: ScheduleViewBlock[]): { value: string; label: string }[] {
+  const seen = new Map<string, string>()
+  for (const block of blocks) {
+    if (block.classroom_code && !seen.has(block.classroom_code)) seen.set(block.classroom_code, block.classroom_name ?? block.classroom_code)
+  }
+  return [...seen].map(([value, label]) => ({ value, label })).sort((a, b) => naturalOrder.compare(a.label, b.label))
+}
+
+/** The blocks of one teacher or one room; by group nothing is narrowed here (the server already filtered). */
+export function blocksOf(blocks: ScheduleViewBlock[], by: ScheduleViewBy, key: string): ScheduleViewBlock[] {
+  if (by === 'teacher') return key ? blocks.filter((block) => block.teacher_ci === key) : []
+  if (by === 'room') return key ? blocks.filter((block) => block.classroom_code === key) : []
+  return blocks
+}
+
+export interface SemesterSection {
+  semester: number | null
+  schedules: GroupSchedule[]
+  /** Only the first semester starts open: a page of 31 grids is not a page anyone can read. */
+  defaultOpen: boolean
+}
+
+export function semesterSections(schedules: GroupSchedule[]): SemesterSection[] {
+  const sections: SemesterSection[] = []
+  for (const schedule of schedules) {
+    const last = sections[sections.length - 1]
+    if (last && last.semester === schedule.semester) last.schedules.push(schedule)
+    else sections.push({ semester: schedule.semester, schedules: [schedule], defaultOpen: sections.length === 0 })
+  }
+  return sections
+}

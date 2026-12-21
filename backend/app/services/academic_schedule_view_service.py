@@ -10,7 +10,7 @@ from dataclasses import asdict, dataclass
 from datetime import date
 import re
 import unicodedata
-from typing import Literal
+from typing import Any, Iterable, Literal
 
 from fastapi import HTTPException
 from sqlalchemy.orm import Session
@@ -134,6 +134,27 @@ def _designation_rooms(db: Session, designation_ids: set[int]) -> dict[int, Clas
         .join(Classroom, Classroom.id == Designation.classroom_id)
         .filter(Designation.id.in_(designation_ids))
     }
+
+
+def workload_classrooms(db: Session, workloads: Iterable[Any]) -> dict[str, tuple[str | None, str | None]]:
+    """(code, name) of the room of each workload source, by ``source_key``; display only, payroll never reads it."""
+    sources = list(workloads)
+    published_ids = {item.published_block_id for item in sources if item.published_block_id}
+    published = {
+        block.id: (block.classroom_code, block.classroom_name)
+        for block in db.query(AcademicSchedulePublishedBlock).filter(
+            AcademicSchedulePublishedBlock.id.in_(published_ids)
+        )
+    } if published_ids else {}
+    legacy = _designation_rooms(db, {item.designation_id for item in sources if item.designation_id})
+    rooms: dict[str, tuple[str | None, str | None]] = {}
+    for item in sources:
+        if item.source_kind == "published":
+            rooms[item.source_key] = published.get(item.published_block_id, (None, None))
+        elif item.designation_id in legacy:
+            room = legacy[item.designation_id]
+            rooms[item.source_key] = (room.code, room.name)
+    return rooms
 
 
 def _current_blocks(db: Session, academic_period: str, reference: date) -> list[ViewBlock]:
