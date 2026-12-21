@@ -165,7 +165,8 @@ test('S4: the admin sees «Exámenes» in the quick access, and it is still in �
   assert.deepEqual(adminQuickAccess.map((item) => [item.label, item.to]).at(-1), ['Exámenes', EXAMS_STAFF_PATH])
   const academic = adminNav.find((entry) => 'children' in entry && entry.label === 'Académico')
   assert.ok(academic.children.some((item) => item.to === EXAMS_STAFF_PATH))
-  assert.match(read('src/components/layout/Sidebar.tsx'), /last-child:nth-child\(odd\)\]:col-span-2/, 'an odd last tile fills the row')
+  // The quick access is one row of icon links (M11): every entry, «Exámenes» included, shares it and keeps its label for readers.
+  assert.match(read('src/components/layout/Sidebar.tsx'), /<div className="flex gap-1\.5 px-3">[\s\S]*?<span className="sr-only">\{item\.label\}<\/span>/, 'the quick access is one row with named links')
 })
 
 // ---- UPDS Cobija S5: availability and copy ------------------------------------------------------------------------

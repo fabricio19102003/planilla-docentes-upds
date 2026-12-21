@@ -71,7 +71,6 @@ test.describe('B4 the «Reserva confirmada» notice never covers a «Cancelar» 
   })
 })
 
-const stamp = { active: true, created_at: '', updated_at: '' }
 const windowRow = { id: 1, term_code: 'I/2027', starts_on: '2027-01-04', ends_on: '2027-02-05', is_open: true }
 const openingRow = (semester: number, shift: string) => ({
   semester, shift, requests: 40, retakers: 2, suggested_groups: 1, existing_groups: 1, existing_capacity: 45,
