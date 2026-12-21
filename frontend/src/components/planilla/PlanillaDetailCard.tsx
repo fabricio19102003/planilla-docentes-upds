@@ -9,6 +9,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsList, TabsTab } from '@/components/ui/tabs'
 import type { DiscountMode } from '@/lib/planillaGenerationGuard'
 import { planillaTotals } from '@/lib/planillaTotals'
+import { cn } from '@/lib/utils'
 
 import { BillingDeliveryPanel } from './BillingDeliveryPanel'
 import { DesignationsTable } from './DesignationsTable'
@@ -80,7 +81,7 @@ export function PlanillaDetailCard({ month, year, detail, detailLoading, detailE
             </div>
           </Alert>
         ) : detail ? (
-          <div className="space-y-4" aria-busy={refreshing}>
+          <div className={cn('space-y-4 transition-opacity', refreshing && 'opacity-60')} aria-busy={refreshing}>
             {/* Summary stats */}
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
               <StatCard icon={Users} title="Docentes" value={detail.total_teachers} />
@@ -133,6 +134,14 @@ export function PlanillaDetailCard({ month, year, detail, detailLoading, detailE
             {/* Tab: Por Designación */}
             {detailTab === 'designations' && (
               <DesignationsTable detail={detail} searchTerm={searchTerm} />
+            )}
+
+            {/* The figures above are the previous read while a new one loads: a note that follows the scroll (the header one is
+                far away at the foot of a long table). The header note stays the one assistive technology announces. */}
+            {refreshing && (
+              <div aria-hidden className="pointer-events-none sticky bottom-4 z-20 flex justify-center">
+                <span className="rounded-full border bg-card px-3 py-1 text-xs font-medium text-foreground shadow-md">Actualizando…</span>
+              </div>
             )}
           </div>
         ) : effectiveDiscountMode === null ? (

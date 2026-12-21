@@ -201,7 +201,7 @@ test('the sort, the page and the open rows survive a change of the cutoff date, 
 
   // While the new read is pending the table stays, with a note, instead of the skeleton.
   await expect(page.getByRole('status', { name: 'Cargando detalle' })).toHaveCount(0)
-  await expect(page.getByText('Actualizando…')).toBeVisible()
+  await expect(page.getByRole('status').filter({ hasText: 'Actualizando…' })).toBeVisible()
   await expect(page.getByText('Página 2 de 3')).toBeVisible()
   await expect(name).toHaveAttribute('aria-sort', 'ascending')
   await expect(page.getByRole('button', { name: 'Ver materias de DOCENTE 30' })).toHaveAttribute('aria-expanded', 'true')
@@ -210,6 +210,64 @@ test('the sort, the page and the open rows survive a change of the cutoff date, 
   await expect(page.getByText('Página 2 de 3')).toBeVisible()
   await expect(name).toHaveAttribute('aria-sort', 'ascending')
   await expect(page.getByRole('button', { name: 'Ver materias de DOCENTE 30' })).toHaveAttribute('aria-expanded', 'true')
+})
+
+// ── H3: a change of the calculation mode must not pass for the new figures ───────────────────────────
+
+const FULL_MODE_TOTAL = 120000
+
+/** The read of the «full» mode answers slowly with other figures, so the previous mode's amounts are what stays on screen. */
+async function delayFullModeRead(page: Page, delay = 3000) {
+  await page.route((url) => url.pathname.endsWith('/detail') && url.searchParams.get('discount_mode') === 'full', async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, delay))
+    await route.fulfill({ json: {
+      month: MONTH, year: YEAR, total_teachers: TEACHERS, total_designations: TEACHERS * 3, total_payment: FULL_MODE_TOTAL,
+      detail: detailRows(), teacher_totals: teacherTotals().map((teacher) => ({ ...teacher, total_payment: 2000, final_payment: 2000 })),
+      warnings: [], has_stored_planilla: false,
+    } })
+  })
+}
+
+test('after a change of the mode the amounts are dimmed and «Actualizando…» is in view next to them until the new read arrives', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await openPlanilla(page)
+  await delayFullModeRead(page)
+  const body = page.locator('[aria-busy]')
+  await expect(body).toHaveAttribute('aria-busy', 'false')
+  await expect.poll(() => body.evaluate((element) => getComputedStyle(element).opacity)).toBe('1')
+
+  await page.getByRole('radio', { name: /Sin descuentos/ }).click()
+  await expect(body).toHaveAttribute('aria-busy', 'true')
+  await expect.poll(() => body.evaluate((element) => Number(getComputedStyle(element).opacity))).toBeLessThan(1)
+
+  // At the foot of the table the card header is far above the screen: the note is still in view.
+  await page.getByRole('navigation', { name: 'Páginas del detalle por docente' }).scrollIntoViewIfNeeded()
+  const note = body.getByText('Actualizando…')
+  await expect(note).toBeVisible()
+  await expect(note).toBeInViewport()
+
+  await expect(body).toHaveAttribute('aria-busy', 'false', { timeout: 10_000 })
+  await expect(note).toHaveCount(0)
+  await expect.poll(() => body.evaluate((element) => getComputedStyle(element).opacity)).toBe('1')
+})
+
+test('the confirmation of Generar never shows the total of the previous mode: it waits for the read of the chosen one', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await openPlanilla(page)
+  await delayFullModeRead(page, 2500)
+
+  await page.getByRole('radio', { name: /Sin descuentos/ }).click()
+  // While the read of the new mode is pending the old figures are still on screen but nothing can be generated from them.
+  await expect(page.locator('[aria-busy]')).toHaveAttribute('aria-busy', 'true')
+  await expect(page.getByRole('button', { name: 'Generar Planilla' })).toBeDisabled()
+  await expect(page.getByText('Actualizando la vista previa…')).toBeVisible()
+
+  await expect(page.getByRole('button', { name: 'Generar Planilla' })).toBeEnabled({ timeout: 10_000 })
+  await page.getByRole('button', { name: 'Generar Planilla' }).click()
+  const dialog = page.getByRole('dialog', { name: /Generar planilla de Teóricas/ })
+  await expect(dialog).toContainText('Sin descuentos')
+  await expect(dialog).toContainText('120.000,00')
+  await expect(dialog).not.toContainText('100.000,00')
 })
 
 test('when the teachers change under the table the page goes back to the last valid one and gone teachers are not kept open', async ({ page }) => {
