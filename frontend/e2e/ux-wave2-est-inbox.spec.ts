@@ -141,6 +141,51 @@ test('A-1 from the lg breakpoint (1024 px) the chips still stay on one line with
   await expect(indicators(page).locator('div').first()).toHaveAttribute('title', 'Pendientes: 12500')
 })
 
+test('A-1 a cut Mediana label still has «label: value» in its tooltip', async ({ page }, testInfo) => {
+  test.skip(desktopOnly(testInfo.project.name), 'Desktop layout')
+  await page.setViewportSize({ width: 1024, height: 768 })
+  await mockInbox(page)
+  await page.route('**/api/admin/reenrollment/windows/1/metrics', (route) => route.fulfill({ json: WORST_CASE }))
+  await page.goto('/reenrollment')
+  await expect(indicators(page).locator(':scope > div').nth(5)).toHaveAttribute('title', /Mediana de atención: 12,5 días/)
+})
+
+// At 1440x900 there is room for the full labels with mid-term counters, so none of them may be cut (a cut label hides what the number counts).
+for (const [name, metrics] of [['mid-term', MID_TERM], ['five-digit', WORST_CASE]] as const) {
+  for (const theme of ['light', 'dark']) {
+    test(`A-1 at 1440x900 with ${name} counters no chip label is truncated in the ${theme} theme`, async ({ page }, testInfo) => {
+      test.skip(desktopOnly(testInfo.project.name), 'Desktop layout')
+      await page.setViewportSize({ width: 1440, height: 900 })
+      await mockInbox(page)
+      await page.route('**/api/admin/reenrollment/windows/1/metrics', (route) => route.fulfill({ json: metrics }))
+      await page.goto('/reenrollment')
+      await page.evaluate((on) => document.documentElement.classList.toggle('dark', on), theme === 'dark')
+      const labels = indicators(page).getByRole('term')
+      await expect(labels).toHaveCount(6)
+      const cut = await labels.evaluateAll((nodes) => nodes.map((node) => ({
+        text: Array.from(node.childNodes).map((child) => (child instanceof HTMLElement && getComputedStyle(child).position === 'absolute' ? '' : child.textContent)).join(''),
+        scroll: node.scrollWidth, client: node.clientWidth,
+      })).filter((label) => label.scroll > label.client))
+      expect(cut).toEqual([])
+      // The values stay exact next to their labels.
+      await expect(indicators(page).getByRole('definition')).toHaveCount(6)
+    })
+  }
+}
+
+// The other end: once the bar is wide enough the full labels come back, and then they fit.
+test('A-1 at 1600x900 with five-digit counters the full labels are shown and none is truncated', async ({ page }, testInfo) => {
+  test.skip(desktopOnly(testInfo.project.name), 'Desktop layout')
+  await page.setViewportSize({ width: 1600, height: 900 })
+  await mockInbox(page)
+  await page.route('**/api/admin/reenrollment/windows/1/metrics', (route) => route.fulfill({ json: WORST_CASE }))
+  await page.goto('/reenrollment')
+  await expect(indicators(page).getByText('Pendientes sin asignar', { exact: true })).toBeVisible()
+  await expect(indicators(page).getByText('Mediana de atención', { exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: /Ver gráficos y carga por responsable/ })).toContainText('y carga por responsable')
+  expect(await indicators(page).getByRole('term').evaluateAll((nodes) => nodes.filter((node) => node.scrollWidth > node.clientWidth).length)).toBe(0)
+})
+
 test('A-1 at 390 px every counter is shown without sideways scroll, even with five-digit values', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await mockInbox(page)

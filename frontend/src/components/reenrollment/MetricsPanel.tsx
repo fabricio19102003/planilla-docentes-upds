@@ -21,8 +21,14 @@ const TOOLTIP_PROPS = {
   cursor: { fill: 'var(--muted)' },
 }
 const AXIS_TICK = { fontSize: 11, fill: 'var(--muted-foreground)' }
-// The two long labels read as «Sin asignar» and «Mediana» under 1400 px; the full label stays for screen readers and the tooltip.
+// The two long labels read as «Sin asignar» and «Mediana» (and the toggle as «Ver gráficos») until the bar is wide enough for the
+// full ones: measured with five-digit counters the full labels need a bar of about 1210 px of content, so the switch is a
+// container query at 1260 px (a viewport of roughly 1590 px next to the sidebar), not a viewport guess. The full label stays for
+// screen readers and the tooltip.
 const SHORT_LABELS: Record<string, string> = { 'sin-asignar': 'Sin asignar', mediana: 'Mediana' }
+
+// «label: value» always, with the full label even where the visible one is short or cut; the hint of a chip follows the value.
+const tileTitle = ({ label, value, hint }: ReturnType<typeof metricTiles>[number]) => `${label}: ${value}${hint ? ` — ${hint}` : ''}`
 
 function ChartBox({ title, empty, children }: { title: string; empty: boolean; children: React.ReactNode }) {
   return (
@@ -47,18 +53,18 @@ export function MetricsPanel({ windowId, className }: { windowId: number; classN
       <Collapsible>
         {/* One line of chips: the six indicators stay visible without taking the height of the list. From `lg` the row never
             wraps, whatever the counters are: the chips shrink (the label gives way with an ellipsis, the value never does),
-            the long labels shorten below 1400 px with the full one kept for screen readers and the tooltip, and the toggle
-            keeps its place at the end. Below `lg` the chips wrap, so a phone shows every counter without scrolling sideways. */}
-        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 px-3 py-2 lg:flex-nowrap lg:py-0.5">
+            the long labels stay short until the bar really fits the full ones (container query), with the full one kept for
+            screen readers and the tooltip, and the toggle keeps its place at the end. Below `lg` the chips wrap, so a phone shows every counter without scrolling sideways. */}
+        <div className="@container flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 px-3 py-2 lg:flex-nowrap lg:py-0.5">
           <h3 className="sr-only">Cómo va la rematrícula de {metrics.term_code}</h3>
           <dl className="flex min-w-0 flex-wrap items-center gap-1 lg:flex-1 lg:flex-nowrap" aria-label={`Indicadores de ${metrics.term_code}: ${metrics.total} solicitud(es) en el período`}>
             {metricTiles(metrics).map((tile) => (
-              <div key={tile.key} className="inline-flex min-w-0 items-baseline gap-1.5 whitespace-nowrap rounded-md border px-1.5 py-px lg:shrink" title={tile.hint ?? `${tile.label}: ${tile.value}`}>
+              <div key={tile.key} className="inline-flex min-w-0 items-baseline gap-1.5 whitespace-nowrap rounded-md border px-1.5 py-px lg:shrink" title={tileTitle(tile)}>
                 <dt className="min-w-0 truncate text-xs text-muted-foreground">
                   {SHORT_LABELS[tile.key] ? (
                     <>
-                      <span aria-hidden className="min-[1400px]:hidden">{SHORT_LABELS[tile.key]}</span>
-                      <span className="sr-only min-[1400px]:not-sr-only min-[1400px]:whitespace-nowrap">{tile.label}</span>
+                      <span aria-hidden className="@min-[1260px]:hidden">{SHORT_LABELS[tile.key]}</span>
+                      <span className="sr-only @min-[1260px]:not-sr-only @min-[1260px]:whitespace-nowrap">{tile.label}</span>
                     </>
                   ) : tile.label}
                 </dt>
@@ -68,7 +74,7 @@ export function MetricsPanel({ windowId, className }: { windowId: number; classN
           </dl>
           <CollapsibleTrigger className="group/metrics inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md px-2 py-0.5 text-sm font-medium text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-info/40">
             <ChevronDown aria-hidden className="size-4 transition-transform duration-200 motion-reduce:transition-none group-data-[panel-open]/metrics:rotate-180" />
-            Ver gráficos<span className="sr-only min-[1400px]:not-sr-only"> y carga por responsable</span>
+            Ver gráficos<span className="sr-only @min-[1260px]:not-sr-only"> y carga por responsable</span>
           </CollapsibleTrigger>
         </div>
         <CollapsiblePanel>
