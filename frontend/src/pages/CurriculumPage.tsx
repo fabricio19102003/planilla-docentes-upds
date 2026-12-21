@@ -159,9 +159,12 @@ export function CurriculumPage() {
 
           <div className="relative">
             {nextSemester !== null && (
-              <Button size="sm" variant="outline" className="absolute right-2 top-2 z-10 bg-background shadow-md" onClick={() => goTo(nextSemester)}>
-                Semestre {nextSemester}<ArrowRight aria-hidden="true" />
-              </Button>
+              // Zero-height strip that sticks to the middle of the screen, so the pointer stays in view while the long board scrolls.
+              <div className="pointer-events-none sticky top-[45vh] z-10 flex h-0 justify-end pr-2">
+                <Button size="sm" variant="outline" className="pointer-events-auto mt-16 bg-background shadow-md dark:bg-popover" onClick={() => goTo(nextSemester)}>
+                  Semestre {nextSemester}<ArrowRight aria-hidden="true" />
+                </Button>
+              </div>
             )}
             <div ref={board} role="region" aria-label="Tablero de semestres" tabIndex={0}
               className="flex snap-x snap-mandatory gap-4 overflow-x-auto pb-3 outline-none focus-visible:ring-2 focus-visible:ring-ring">
