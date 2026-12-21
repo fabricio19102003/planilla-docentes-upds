@@ -54,6 +54,10 @@ export interface CreateReservationInput {
   periods: number
 }
 
+export interface AdminCreateReservationInput extends CreateReservationInput {
+  teacher_ci: string
+}
+
 export interface AdminClassroomReservations {
   classrooms: ReservableClassroom[]
   reservations: ClassroomReservation[]
@@ -150,5 +154,37 @@ export function useAdminClassroomReservations(dateFrom: string, dateTo: string) 
       return res.data
     },
     enabled: dateFrom !== '' && dateTo !== '',
+  })
+}
+
+const ADMIN_PATH = '/admin/classroom-reservations'
+
+/** The administration reserves on behalf of a teacher; the server audits it. */
+export function useAdminCreateClassroomReservation() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (input: AdminCreateReservationInput) => {
+      const res = await api.post<ClassroomReservation>(ADMIN_PATH, input)
+      return res.data
+    },
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: [ADMIN_KEY] })
+      void qc.invalidateQueries({ queryKey: [PORTAL_KEY] })
+    },
+  })
+}
+
+/** The administration cancels any teacher's reservation that has not started; the server audits it. */
+export function useAdminCancelClassroomReservation() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (id: number) => {
+      const res = await api.post<ClassroomReservation>(`${ADMIN_PATH}/${id}/cancel`)
+      return res.data
+    },
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: [ADMIN_KEY] })
+      void qc.invalidateQueries({ queryKey: [PORTAL_KEY] })
+    },
   })
 }

@@ -1,6 +1,7 @@
 /** Types and pure helpers for curriculum, students and the legacy academic history import. */
 
-import type { PortalAccount } from '@/lib/reenrollmentState'
+import type { PortalAccount, RequestStatusValue } from '@/lib/reenrollmentState'
+import { requestPath } from './reenrollmentRequestLink.ts'
 
 export type RecordStatus = 'aprobado' | 'reprobado' | 'retirado' | 'pendiente'
 export type BadgeVariant = 'success' | 'error' | 'outline' | 'info'
@@ -53,6 +54,9 @@ export interface StudentListItem {
   legacy_enrollment_status: string | null
   last_term: string | null
   record_count: number
+  /** Portal account (null: none yet) and the request of the current window; only present when the list was asked with `overview`. */
+  account?: PortalAccount | null
+  reenrollment?: { request_id: number; status: RequestStatusValue; term_code: string } | null
 }
 
 export interface StudentList {
@@ -101,6 +105,16 @@ export interface StudentDetail {
   }[]
   /** Student portal account; only the admin student detail includes it. */
   account?: PortalAccount | null
+  /** The request of the current re-enrollment window; only the admin student detail includes it (null: none). */
+  reenrollment?: StudentReenrollmentLink | null
+}
+
+export interface StudentReenrollmentLink {
+  request_id: number
+  status: RequestStatusValue
+  term_code: string
+  target_semester: number
+  window_id: number
 }
 
 export interface ImportIssue {
@@ -151,12 +165,20 @@ export interface ImportReceipt {
 
 export type NationalityFilter = 'all' | 'national' | 'foreign'
 
+export type StudentSort = 'name' | 'document' | 'nationality' | 'status' | 'last_term' | 'records'
+
 export interface StudentFilters {
   search: string
   status: string
   nationality: NationalityFilter
   page: number
+  /** Column the server sorts by (empty: alphabetical) and its direction. */
+  sort?: StudentSort | ''
+  dir?: 'asc' | 'desc'
 }
+
+/** The list is alphabetical by name until a heading is clicked. */
+export const DEFAULT_STUDENT_SORT: { sort: StudentSort; dir: 'asc' | 'desc' } = { sort: 'name', dir: 'asc' }
 
 export const STUDENT_PAGE_SIZE = 25
 export const LEGACY_ENROLLMENT_STATUSES = ['Nuevo', 'Antiguo', 'Reincorporado', 'Abandono', 'Desertor']
@@ -185,11 +207,32 @@ export function termAverage(records: Pick<StudentRecord, 'status' | 'grade'>[]):
   return Math.round((grades.reduce((sum, grade) => sum + grade, 0) / grades.length) * 100) / 100
 }
 
+/** The average of the newest regular period that has graded subjects (an intensive course does not define it); null when none. */
+export function lastPeriodAverage(history: StudentDetail['history']): { term: string; average: number } | null {
+  for (const { term, records } of history) {
+    if (term.is_intensive) continue
+    const average = termAverage(records)
+    if (average !== null) return { term: term.code, average }
+  }
+  return null
+}
+
+/** The newest period stays in view; the older ones fold behind one control (the history is newest first). */
+export function splitHistory<T>(history: T[]): { latest: T[]; older: T[] } {
+  return { latest: history.slice(0, 1), older: history.slice(1) }
+}
+
+/** Where the «Ver solicitud» link of the student file goes: the inbox with that request open. */
+export function requestLinkPath(link: Pick<StudentReenrollmentLink, 'request_id'>): string {
+  return requestPath(link.request_id)
+}
+
 export function studentQueryParams(filters: StudentFilters) {
   const params: Record<string, string | number | boolean> = { page: filters.page, page_size: STUDENT_PAGE_SIZE }
   if (filters.search.trim()) params.search = filters.search.trim()
   if (filters.status) params.status = filters.status
   if (filters.nationality !== 'all') params.foreign = filters.nationality === 'foreign'
+  if (filters.sort) { params.sort = filters.sort; params.dir = filters.dir ?? 'asc' }
   return params
 }
 

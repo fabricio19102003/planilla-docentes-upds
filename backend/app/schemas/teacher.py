@@ -108,8 +108,32 @@ class PaginatedTeachersResponse(BaseModel):
     per_page: int
 
 
+class TeacherDesignationSummary(BaseModel):
+    """Designations of the active period that already ended, which the current workload leaves out."""
+
+    academic_period: str
+    finalized: int = 0
+
+
+class TeacherContractsSummary(BaseModel):
+    count: int = 0
+    latest_period: Optional[str] = None
+
+
+class TeacherRecentPayment(BaseModel):
+    month: int
+    year: int
+    planilla_type: Literal["regular", "practice"]
+    published_at: Optional[datetime] = None
+    total_hours: int = 0
+    gross_payment: float = 0
+    net_payment: float = 0
+
+
 class TeacherDetailResponse(TeacherResponse):
     designations: list[TeacherWorkloadResponse] = Field(default_factory=list)
+    designation_summary: Optional[TeacherDesignationSummary] = None
+    contracts_summary: Optional[TeacherContractsSummary] = None
     attendance_summary: TeacherAttendanceSummary = Field(default_factory=TeacherAttendanceSummary)
 
     model_config = ConfigDict(from_attributes=True)

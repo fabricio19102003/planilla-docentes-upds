@@ -34,6 +34,7 @@
     "test:whatsapp-consent": "node scripts/check-whatsapp-consent-card.mjs",
     "test:billing-invoice": "node --experimental-strip-types --test scripts/check-billing-invoice.mjs",
     "test:billing-mobile-cards": "node --experimental-strip-types --test scripts/check-billing-mobile-cards.mjs",
+    "test:planilla-teacher-rows": "node --experimental-strip-types --test scripts/check-planilla-teacher-rows.mjs",
     "test:planilla-generation-guard": "node --experimental-strip-types --test scripts/check-planilla-generation-guard.mjs",
     "test:brand-identity": "node --experimental-strip-types --test scripts/check-brand-identity.mjs",
     "test:exams-handoff": "node --experimental-strip-types --test scripts/check-exams-handoff.mjs",
@@ -64,6 +65,7 @@
     "preview": "vite preview",
     "test:reenrollment-design": "node --experimental-strip-types --test scripts/check-reenrollment-design.mjs",
     "test:reenrollment": "node --experimental-strip-types --test scripts/check-reenrollment.mjs",
+    "test:ux-wave2-est": "node --experimental-strip-types --test scripts/check-ux-wave2-est.mjs",
     "test:qa-feedback-staff": "node --experimental-strip-types --test scripts/check-qa-feedback-staff.mjs",
     "test:migration-review": "node --experimental-strip-types --test scripts/check-migration-review.mjs",
     "test:student-i18n": "node --experimental-strip-types --test scripts/check-student-i18n.mjs",
@@ -78,6 +80,9 @@
     "test:student-history-schedule-editorial": "node --experimental-strip-types --test scripts/check-student-history-schedule-editorial.mjs",
     "test:student-courses-access-editorial": "node --experimental-strip-types --test scripts/check-student-courses-access-editorial.mjs",
     "test:monthly-close": "node --experimental-strip-types --test scripts/check-monthly-close.mjs",
+    "test:period-context": "node --experimental-strip-types --test scripts/check-period-context.mjs",
+    "test:intensive-terms": "node --experimental-strip-types --test scripts/check-intensive-terms.mjs",
+    "test:global-search": "node --experimental-strip-types --test scripts/check-global-search.mjs",
     "test:chart-palette": "node --experimental-strip-types --test scripts/check-chart-palette.mjs",
     "test:avatar-tone": "node --experimental-strip-types --test scripts/check-avatar-tone.mjs",
     "test:curriculum-board": "node --experimental-strip-types --test scripts/check-curriculum-board.mjs",
@@ -103,7 +108,9 @@
     "test:classroom-reservations": "node --experimental-strip-types --test scripts/check-classroom-reservations.mjs",
     "test:classroom-reservations-admin": "node --experimental-strip-types --test scripts/check-classroom-reservations-admin.mjs",
     "test:ux-wave1-fin": "node --experimental-strip-types --test scripts/check-ux-wave1-fin.mjs",
-    "test:practice-attendance": "node --experimental-strip-types --test scripts/check-practice-attendance.mjs"
+    "test:practice-attendance": "node --experimental-strip-types --test scripts/check-practice-attendance.mjs",
+    "test:ux-wave2-aca": "node --experimental-strip-types --test scripts/check-ux-wave2-aca.mjs",
+    "test:reenrollment-request-link": "node --experimental-strip-types --test scripts/check-reenrollment-request-link.mjs"
   },
   "dependencies": {
     "@base-ui/react": "1.8.0",

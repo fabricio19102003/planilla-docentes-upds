@@ -343,7 +343,7 @@ test('the course sheet lists its tickets and the page has a «Solicitudes» tab 
   assert.match(sheet, /<TicketSheet/)
   assert.match(list, /ticketPaymentBadge\(/)
   assert.match(list, /requestStatus\(/)
-  assert.match(panel, /htmlFor="ticket-filter-term"/)
+  assert.match(panel, /<TermFilterSelect id="ticket-filter-term"/)
   assert.match(panel, /id="ticket-filter-course"/)
   assert.match(panel, /id="ticket-filter-status"/)
   assert.match(panel, /id="ticket-filter-payment"/)

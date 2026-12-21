@@ -6,6 +6,9 @@ import {
   blockedReason,
   contractText,
   designationKpis,
+  effectiveStatus,
+  pageSummary,
+  statusFromParam,
   displayName,
   filterByStatus,
   semesterChipLabel,
@@ -84,4 +87,34 @@ test('the finalize reason is only reported when the action is blocked', () => {
   const actions = (finalize) => ({ actions: { finalize } })
   assert.equal(blockedReason(actions({ allowed: true, reason: null })), null)
   assert.equal(blockedReason(actions({ allowed: false, reason: 'Ya está finalizada.' })), 'Ya está finalizada.')
+})
+
+test('the page summary uses the server counters when the list came by page', () => {
+  const summary = { total: 60, active: 15, finalized: 45, monthly_hours: 480, with_contract: 30, subjects: ['A', 'B'] }
+  assert.deepEqual(pageSummary({ items: [row()], summary }), {
+    total: 60, active: 15, finalized: 45, monthlyHours: 480, withContract: 30, subjects: ['A', 'B'],
+  })
+})
+
+test('the page summary of an answer without a page is counted from its items', () => {
+  const list = { items: [row({ id: 1, subject: 'Z' }), row({ id: 2, subject: 'A', status: 'finalized', has_contract: true })] }
+  assert.deepEqual(pageSummary(list), { total: 2, active: 1, finalized: 1, monthlyHours: 16, withContract: 1, subjects: ['A', 'Z'] })
+  assert.deepEqual(pageSummary(undefined), { total: 0, active: 0, finalized: 0, monthlyHours: 0, withContract: 0, subjects: [] })
+})
+
+test('the list opens on the current designations and falls back to everything when the period has none', () => {
+  assert.equal(effectiveStatus(null, undefined), 'active')
+  assert.equal(effectiveStatus(null, { total: 10, active: 3 }), 'active')
+  assert.equal(effectiveStatus(null, { total: 10, active: 0 }), 'all')
+  assert.equal(effectiveStatus(null, { total: 0, active: 0 }), 'active')
+  assert.equal(effectiveStatus('finalized', { total: 10, active: 0 }), 'finalized')
+  assert.equal(effectiveStatus('all', { total: 10, active: 3 }), 'all')
+})
+
+test('only the three known statuses are taken from the address', () => {
+  assert.equal(statusFromParam('finalized'), 'finalized')
+  assert.equal(statusFromParam('active'), 'active')
+  assert.equal(statusFromParam('all'), 'all')
+  assert.equal(statusFromParam('bogus'), null)
+  assert.equal(statusFromParam(null), null)
 })

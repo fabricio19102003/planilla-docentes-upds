@@ -2,9 +2,10 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { DragDropProvider, DragOverlay } from '@dnd-kit/react'
 import type { DragEndEvent, DragStartEvent } from '@dnd-kit/react'
-import { CalendarDays, CheckSquare, Clock, LayoutGrid, Plus, TriangleAlert, UserRoundCog, Users, UserX, X } from 'lucide-react'
+import { CalendarDays, CheckSquare, Clock, LayoutGrid, TriangleAlert, Users, UserX, X } from 'lucide-react'
 
 import { useAcademicCollection } from '@/api/hooks/useAcademicManagement'
+import { useAppSettings } from '@/api/hooks/useAppSettings'
 import { useScheduleConflicts } from '@/api/hooks/useScheduleConflicts'
 import {
   useArchiveScheduleDraft,
@@ -15,7 +16,6 @@ import {
   useScheduleWorkload,
 } from '@/api/hooks/useSchedulePlanner'
 import type { AcademicScheduleBlock, ScheduleActivityType, ScheduleWeekday } from '@/api/types'
-import { DesignationBootstrapDialog } from '@/components/academic-management/DesignationBootstrapDialog'
 import { AssignmentDialog } from '@/components/schedule-planner/AssignmentDialog'
 import { AssignmentHistoryDialog } from '@/components/schedule-planner/AssignmentHistoryDialog'
 import { BlockFormDialog } from '@/components/schedule-planner/BlockFormDialog'
@@ -25,6 +25,7 @@ import { CopyBlocksDialog } from '@/components/schedule-planner/CopyBlocksDialog
 import { DraftDialog } from '@/components/schedule-planner/DraftDialog'
 import { MoveBlocksDialog } from '@/components/schedule-planner/MoveBlocksDialog'
 import { MovePreviewStatus } from '@/components/schedule-planner/MovePreviewStatus'
+import { PlannerHeaderActions } from '@/components/schedule-planner/PlannerHeaderActions'
 import { PlannerSidePanel } from '@/components/schedule-planner/PlannerSidePanel'
 import { PublicationHistoryDialog } from '@/components/schedule-planner/PublicationHistoryDialog'
 import { PublicationReviewDialog } from '@/components/schedule-planner/PublicationReviewDialog'
@@ -45,7 +46,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { semesterTone } from '@/lib/academicTones'
 import { getTodayInBolivia } from '@/lib/boliviaDates'
 import { formatHours } from '@/lib/displayFormat'
-import { clashDescription } from '@/lib/scheduleConflictsState'
+import { causeDescription, causeTitle, groupClashes } from '@/lib/scheduleConflictsState'
 import {
   clickSelection,
   plannerErrorMessage,
@@ -60,12 +61,14 @@ import {
   blockLayout,
   clashesByBlock,
   conflictsLink,
+  defaultBlockMinutes,
   EMPTY_SCHEDULE_BLOCK,
   groupAssignmentsByBlock,
+  lastClassroomForGroup,
   parseScheduleCellId,
 } from '@/lib/schedulePlannerState'
 import type { ScheduleBlockForm } from '@/lib/schedulePlannerState'
-import { plannerKpis } from '@/lib/schedulePlannerView'
+import { defaultDraftId, plannerKpis } from '@/lib/schedulePlannerView'
 import { cn } from '@/lib/utils'
 
 type BulkDialog =
@@ -86,7 +89,8 @@ export function SchedulePlannerPage() {
   const [searchParams] = useSearchParams()
   // ?draft=<id> opens a draft directly (link from "Cargar designación").
   const [selectedDraftId, setSelectedDraftId] = useState<number | null>(() => Number(searchParams.get('draft')) || null)
-  const effectiveDraftId = selectedDraftId ?? drafts.data?.[0]?.id ?? null
+  // Without a choice the planner opens on the newest editable draft, not on the first (often published, read-only) one.
+  const effectiveDraftId = selectedDraftId ?? defaultDraftId(drafts.data ?? [])
   const selectedDraft = drafts.data?.find((draft) => draft.id === effectiveDraftId) ?? null
   const blocks = useScheduleBlocks(effectiveDraftId)
   const blockList = blocks.data ?? EMPTY_BLOCKS
@@ -94,10 +98,13 @@ export function SchedulePlannerPage() {
   const deleteBlock = useDeleteScheduleBlock(effectiveDraftId)
   const [referenceDate, setReferenceDate] = useState(() => getTodayInBolivia())
   const workload = useScheduleWorkload(effectiveDraftId, referenceDate)
+  const academicHourMinutes = useAppSettings().data?.academic_hour_minutes ?? 45
   const conflicts = useScheduleConflicts({
     period: selectedDraft?.academic_period ?? '', source: 'draft', draftId: effectiveDraftId, date: referenceDate, threshold: 40,
   })
   const draftClashes = useMemo(() => conflicts.data?.clashes ?? [], [conflicts.data])
+  // The alert counts causes (one room with four groups is one), not the pairs the server reports.
+  const draftCauses = useMemo(() => groupClashes(draftClashes), [draftClashes])
   const clashKinds = useMemo(() => clashesByBlock(draftClashes), [draftClashes])
   const layouts = useMemo(() => blockLayout(blockList), [blockList])
 
@@ -205,10 +212,11 @@ export function SchedulePlannerPage() {
       offering_id: String(offeringId),
       activity_type: activityType,
       group_id: firstGroup ? String(firstGroup.id) : '',
-      classroom_id: activeClassrooms[0] ? String(activeClassrooms[0].id) : '',
+      // The room is not guessed: it is the one the group already uses, or the person has to choose.
+      classroom_id: lastClassroomForGroup(blockList, firstGroup?.id ?? null),
       weekday: target?.weekday ?? 'monday',
       start_time: target?.start_time ?? '07:00',
-      end_time: addMinutes(target?.start_time ?? '07:00', 60),
+      end_time: addMinutes(target?.start_time ?? '07:00', defaultBlockMinutes(academicHourMinutes)),
     })
     setError(null)
     setBlockOpen(true)
@@ -276,20 +284,15 @@ export function SchedulePlannerPage() {
           description="Organizá borradores semanales de lunes a sábado, entre 06:00 y 23:30, con clases de cualquier duración."
           className="mb-0"
           actions={
-            <>
-              <DesignationBootstrapDialog
-                programs={programs.data ?? []}
-                onContinue={(draftId) => setSelectedDraftId(draftId)}
-              />
-              <Button variant="outline" onClick={() => { setError(null); setPublicationHistoryOpen(true) }}>
-                Historial de publicaciones
-              </Button>
-              {editable && <Button variant="outline" onClick={() => openBulk({ kind: 'replace', ids: null })}><UserRoundCog aria-hidden="true" />Reemplazar docente</Button>}
-              {editable && <Button variant="outline" onClick={() => { setError(null); setPublicationOpen(true) }}>Revisar publicación</Button>}
-              <Button onClick={() => { setEditingDraft(null); setError(null); setDraftOpen(true) }}>
-                <Plus aria-hidden="true" />Nuevo borrador
-              </Button>
-            </>
+            <PlannerHeaderActions
+              programs={programs.data ?? []}
+              editable={Boolean(editable)}
+              onDraftCreated={setSelectedDraftId}
+              onHistory={() => { setError(null); setPublicationHistoryOpen(true) }}
+              onReplaceTeacher={() => openBulk({ kind: 'replace', ids: null })}
+              onReview={() => { setError(null); setPublicationOpen(true) }}
+              onNewDraft={() => { setEditingDraft(null); setError(null); setDraftOpen(true) }}
+            />
           }
         />
 
@@ -329,7 +332,7 @@ export function SchedulePlannerPage() {
           </div>
         )}
         {loading && (
-          <div role="status" className="grid gap-5 xl:grid-cols-[280px_minmax(0,1fr)]">
+          <div role="status" className="grid gap-5 xl:grid-cols-[260px_minmax(0,1fr)]">
             <span className="sr-only">Cargando planificador…</span>
             <div aria-hidden="true" className="flex flex-col gap-4"><Skeleton className="h-28 rounded-xl" /><Skeleton className="h-32 rounded-xl" /><Skeleton className="h-48 rounded-xl" /></div>
             <Skeleton aria-hidden="true" className="h-96 rounded-xl" />
@@ -338,7 +341,7 @@ export function SchedulePlannerPage() {
         {queryError && <p role="alert" className="rounded-md border border-destructive/32 bg-destructive/4 p-3 text-sm text-destructive-foreground">No se pudo cargar la información del planificador.</p>}
 
         {!loading && !queryError && (
-          <section className="grid gap-5 xl:grid-cols-[280px_minmax(0,1fr)]">
+          <section className="grid gap-5 xl:grid-cols-[260px_minmax(0,1fr)]">
             <PlannerSidePanel
               drafts={drafts.data ?? []}
               draftId={effectiveDraftId}
@@ -365,13 +368,13 @@ export function SchedulePlannerPage() {
               )}
               {selectedDraft && data && !blocks.isLoading ? (
                 <div className="flex flex-col gap-3">
-                {draftClashes.length > 0 && (
+                {draftCauses.length > 0 && (
                   <Alert variant="error">
                     <TriangleAlert aria-hidden="true" />
-                    <AlertTitle>{draftClashes.length === 1 ? '1 choque en este borrador' : `${draftClashes.length} choques en este borrador`}</AlertTitle>
+                    <AlertTitle>{draftCauses.length === 1 ? '1 choque en este borrador' : `${draftCauses.length} choques en este borrador`}</AlertTitle>
                     <AlertDescription>
                       <ul className="list-disc pl-4">
-                        {draftClashes.slice(0, 3).map((clash) => <li key={`${clash.kind}-${clash.keys.join('-')}`}>{clashDescription(clash)}</li>)}
+                        {draftCauses.slice(0, 3).map((cause) => <li key={cause.key}>{causeTitle(cause)}: {causeDescription(cause)}</li>)}
                       </ul>
                       <Link className="mt-1 inline-block font-medium underline underline-offset-2" to={conflictsLink(selectedDraft.id, selectedDraft.academic_period)}>
                         Ver choques de este borrador

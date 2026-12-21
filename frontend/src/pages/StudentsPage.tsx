@@ -7,7 +7,8 @@ import { useIssueTemporaryPasswords } from '@/api/hooks/useReenrollment'
 import { DisabledReason } from '@/components/shared/DisabledReason'
 import { EmptyState } from '@/components/shared/EmptyState'
 import { PageHeader } from '@/components/shared/PageHeader'
-import { TableCard } from '@/components/shared/TableCard'
+import { SortButton } from '@/components/shared/SortButton'
+import { STICKY_HEAD, TicketsTable, TicketsViewport, VIEWPORT_PAGE } from '@/components/reenrollment/TicketsViewport'
 import { CredentialsDialog } from '@/components/students/CredentialsDialog'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
@@ -17,13 +18,18 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { cn } from '@/lib/utils'
 import {
+  DEFAULT_STUDENT_SORT,
   LEGACY_ENROLLMENT_STATUSES,
   STUDENT_PAGE_SIZE,
   keyGenerationBlockReason,
   type NationalityFilter,
   type StudentFilters,
+  type StudentSort,
 } from '@/lib/academicRecordsState'
+import { accountStatus, requestStatus } from '@/lib/reenrollmentState'
+import { ariaSortOf, effectiveSortOf, nextSortOf } from '@/lib/tableSort'
 import type { TemporaryCredential } from '@/lib/reenrollmentState'
 import { apiErrorMessage } from '@/lib/userCredentials'
 
@@ -35,12 +41,26 @@ const NATIONALITY_ITEMS: { value: NationalityFilter; label: string }[] = [
   { value: 'foreign', label: 'Extranjeros' },
 ]
 
+// Columns the server sorts by (the key is the `sort` query value); «Portal» and «Rematrícula» are read, not sorted.
+const COLUMNS: { label: string; sort?: StudentSort; className?: string }[] = [
+  { label: 'Estudiante', sort: 'name' },
+  { label: 'Nacionalidad', sort: 'nationality' },
+  { label: 'Estado', sort: 'status' },
+  { label: 'Portal' },
+  { label: 'Rematrícula' },
+  { label: 'Último período', sort: 'last_term' },
+  { label: 'Materias cursadas', sort: 'records', className: 'text-right' },
+]
+
 export function StudentsPage() {
   const [filters, setFilters] = useState<StudentFilters>({ search: '', status: '', nationality: 'all', page: 1 })
   const students = useStudents(filters)
   const total = students.data?.total ?? 0
   const pages = Math.max(1, Math.ceil(total / STUDENT_PAGE_SIZE))
   const update = (patch: Partial<StudentFilters>) => setFilters((current) => ({ ...current, page: 1, ...patch }))
+  // A heading sorts the list on the server and goes back to the first page.
+  const sortBy = (column: StudentSort) => setFilters((current) => ({ ...current, ...nextSortOf(current, column, DEFAULT_STUDENT_SORT), page: 1 }))
+  const sortDir = (column: StudentSort) => (effectiveSortOf(filters, DEFAULT_STUDENT_SORT).sort === column ? effectiveSortOf(filters, DEFAULT_STUDENT_SORT).dir : null)
   const hasFilters = Boolean(filters.search.trim() || filters.status || filters.nationality !== 'all')
   const [selected, setSelected] = useState<Set<number>>(new Set())
   const [credentials, setCredentials] = useState<TemporaryCredential[]>([])
@@ -53,9 +73,11 @@ export function StudentsPage() {
     return next
   })
 
+  // The list scrolls inside its own card from `lg`, under a heading that stays put; on a phone the page scrolls as before.
   return (
-    <div className="space-y-5">
+    <div className={cn('space-y-5', VIEWPORT_PAGE, 'lg:gap-3 short:gap-3')}>
       <PageHeader
+        className="lg:mb-0 short:[&>div:first-child>p]:hidden"
         title="Estudiantes"
         description="Datos personales e historial académico importados del sistema académico."
         actions={(
@@ -81,7 +103,7 @@ export function StudentsPage() {
       )}
       <CredentialsDialog credentials={credentials} onClose={() => setCredentials([])} />
 
-      <div className="grid gap-3 rounded-lg border p-4 sm:grid-cols-2 lg:grid-cols-4" role="search">
+      <div className="grid gap-3 rounded-lg border p-4 sm:grid-cols-2 lg:grid-cols-4 lg:p-3" role="search">
         <div className="sm:col-span-2">
           <Label htmlFor="students-search">Buscar por nombre o documento</Label>
           <Input id="students-search" type="search" value={filters.search} onChange={(event) => update({ search: event.target.value })} placeholder="Ej: Paiva o I-11626046" />
@@ -105,6 +127,12 @@ export function StudentsPage() {
           </Select>
         </div>
       </div>
+      {selected.size > 0 && (
+        <p role="status" className="flex flex-wrap items-center gap-2 text-sm text-foreground">
+          <Badge variant="info">{selected.size === 1 ? '1 seleccionado' : `${selected.size} seleccionados`}</Badge>
+          <Button size="xs" variant="ghost" onClick={() => setSelected(new Set())}>Limpiar</Button>
+        </p>
+      )}
 
       {students.isError && (
         <Alert variant="error" role="alert">
@@ -120,8 +148,8 @@ export function StudentsPage() {
           description={hasFilters ? 'Probá con otro nombre, documento o filtro.' : 'Importá el CSV de una gestión desde el sistema académico.'}
         />
       ) : (
-        <TableCard
-          tableClassName="min-w-[760px]"
+        <TicketsViewport
+          label="Estudiantes"
           footer={(
             <div className="flex items-center justify-between gap-2 text-sm text-muted-foreground">
               <span>{total} estudiante(s) · página {filters.page} de {pages}</span>
@@ -132,46 +160,58 @@ export function StudentsPage() {
             </div>
           )}
         >
-          <TableHeader>
-            <TableRow className="bg-muted/40 hover:bg-muted/40">
-              <TableHead className="w-10 px-4">
-                <Checkbox aria-label="Seleccionar la página" checked={pageSelected} onCheckedChange={(on) => toggle(pageIds, Boolean(on))} />
-              </TableHead>
-              <TableHead className="px-4">Estudiante</TableHead>
-              <TableHead className="px-4">Nacionalidad</TableHead>
-              <TableHead className="px-4">Estado</TableHead>
-              <TableHead className="px-4">Último período</TableHead>
-              <TableHead className="px-4 text-right">Materias cursadas</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {students.isLoading && (
-              <TableRow><TableCell colSpan={6} role="status" className="px-4 py-10 text-center text-muted-foreground">Cargando estudiantes…</TableCell></TableRow>
-            )}
-            {students.data?.items.map((student) => (
-              <TableRow key={student.id}>
-                <TableCell className="px-4 py-3">
-                  <Checkbox
-                    aria-label={`Seleccionar a ${student.full_name}`}
-                    checked={selected.has(student.id)}
-                    onCheckedChange={(on) => toggle([student.id], Boolean(on))}
-                  />
-                </TableCell>
-                <TableCell className="px-4 py-3">
-                  <Link to={`/students/${student.id}`} className="font-medium text-foreground underline-offset-4 hover:underline">{student.full_name}</Link>
-                  <p className="text-xs text-muted-foreground">{student.document_number}</p>
-                </TableCell>
-                <TableCell className="px-4 py-3">
-                  {student.nationality ?? '—'}
-                  {student.is_foreign && <Badge variant="warning" size="sm" className="ml-2">Extranjero</Badge>}
-                </TableCell>
-                <TableCell className="px-4 py-3">{student.legacy_enrollment_status ?? '—'}</TableCell>
-                <TableCell className="px-4 py-3">{student.last_term ?? '—'}</TableCell>
-                <TableCell className="px-4 py-3 text-right tabular-nums">{student.record_count}</TableCell>
+          <TicketsTable className="min-w-[820px]">
+            <TableHeader>
+              <TableRow className="hover:bg-transparent">
+                <TableHead className={cn('w-10 px-3', STICKY_HEAD)}>
+                  <Checkbox aria-label="Seleccionar la página" checked={pageSelected} onCheckedChange={(on) => toggle(pageIds, Boolean(on))} />
+                </TableHead>
+                {COLUMNS.map((column) => (
+                  <TableHead key={column.label} aria-sort={column.sort ? ariaSortOf(filters, column.sort, DEFAULT_STUDENT_SORT) : undefined} className={cn('px-3', column.className, STICKY_HEAD)}>
+                    {column.sort ? <SortButton label={column.label} dir={sortDir(column.sort)} onClick={() => sortBy(column.sort!)} /> : column.label}
+                  </TableHead>
+                ))}
               </TableRow>
-            ))}
-          </TableBody>
-        </TableCard>
+            </TableHeader>
+            <TableBody>
+              {students.isLoading && (
+                <TableRow><TableCell colSpan={8} role="status" className="px-3 py-10 text-center text-muted-foreground">Cargando estudiantes…</TableCell></TableRow>
+              )}
+              {students.data?.items.map((student) => {
+                const portal = accountStatus(student.account ?? null)
+                const request = student.reenrollment ? requestStatus(student.reenrollment.status) : null
+                return (
+                  <TableRow key={student.id} data-state={selected.has(student.id) ? 'selected' : undefined}>
+                    <TableCell className="px-3 py-3">
+                      <Checkbox
+                        aria-label={`Seleccionar a ${student.full_name}`}
+                        checked={selected.has(student.id)}
+                        onCheckedChange={(on) => toggle([student.id], Boolean(on))}
+                      />
+                    </TableCell>
+                    <TableCell className="px-3 py-3">
+                      <Link to={`/students/${student.id}`} className="font-medium text-foreground underline-offset-4 hover:underline">{student.full_name}</Link>
+                      <p className="text-xs text-muted-foreground">{student.document_number}</p>
+                    </TableCell>
+                    <TableCell className="px-3 py-3">
+                      {student.nationality ?? '—'}
+                      {student.is_foreign && <p className="mt-0.5"><Badge variant="warning" size="sm">Extranjero</Badge></p>}
+                    </TableCell>
+                    <TableCell className="px-3 py-3">{student.legacy_enrollment_status ?? '—'}</TableCell>
+                    <TableCell className="px-3 py-3"><Badge variant={portal.variant} size="sm">{portal.label}</Badge></TableCell>
+                    <TableCell className="px-3 py-3">
+                      {request && student.reenrollment
+                        ? <><Badge variant={request.variant} size="sm">{request.label}</Badge><p className="mt-0.5 text-xs text-muted-foreground">{student.reenrollment.term_code}</p></>
+                        : <span className="text-xs text-muted-foreground">Sin solicitud</span>}
+                    </TableCell>
+                    <TableCell className="px-3 py-3">{student.last_term ?? '—'}</TableCell>
+                    <TableCell className="px-3 py-3 text-right tabular-nums">{student.record_count}</TableCell>
+                  </TableRow>
+                )
+              })}
+            </TableBody>
+          </TicketsTable>
+        </TicketsViewport>
       )}
     </div>
   )

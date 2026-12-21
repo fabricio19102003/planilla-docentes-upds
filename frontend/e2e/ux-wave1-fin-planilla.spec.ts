@@ -173,7 +173,7 @@ test('sending e-mails asks first and always reports sent, failed and skipped', a
   const calls = await mockPlanilla(page, { history: [historyItem({ status: 'approved' })], publication: PUBLISHED })
   await page.route('**/api/billing/notifications/readiness*', (route) => route.fulfill({ json: { ready: false } }))
   await page.goto('/planilla')
-  await chooseMode(page)
+  // The planilla of the month exists, so its stored mode is used and the generator stays folded (wave 2, FIN H14).
   await expect(page.getByText('ANA PEREZ')).toBeVisible()
   await page.getByText('Seleccionar todos').click()
 

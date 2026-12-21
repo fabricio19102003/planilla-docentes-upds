@@ -271,7 +271,7 @@ test('S1 the intensive «Solicitudes» list scrolls inside its container too', (
 test('S1 the metrics keep their totals in view and fold the charts and tables behind a disclosure', () => {
   const metrics = read('src/components/reenrollment/MetricsPanel.tsx')
   assert.match(metrics, /<Collapsible\b/)
-  assert.match(metrics, /Ver gráficos y carga por responsable/)
+  assert.match(metrics, /Ver gráficos<span className="sr-only @min-\[1260px\]:not-sr-only"> y carga por responsable<\/span>/)
   assert.match(metrics, /metricTiles\(metrics\)/)
 })
 

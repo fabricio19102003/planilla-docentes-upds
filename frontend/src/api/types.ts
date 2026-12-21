@@ -485,6 +485,15 @@ export interface BatchBlocksResult {
 export interface CompatibleScheduleTeacher {
   ci: string
   full_name: string
+  /** Only when the list also offers teachers without availability: covers this block, has some elsewhere, or none loaded. */
+  availability?: 'covers' | 'outside' | 'none'
+}
+
+/** Why active teachers are not compatible with the block (only when asked with `explain`). */
+export interface CompatibleTeacherDiagnostics {
+  without_availability: number
+  outside_availability: number
+  with_conflicts: number
 }
 
 export interface CompatibleScheduleTeachersPage {
@@ -492,6 +501,7 @@ export interface CompatibleScheduleTeachersPage {
   total: number
   page: number
   per_page: number
+  diagnostics?: CompatibleTeacherDiagnostics
 }
 
 export interface ScheduleWorkloadItem {
@@ -767,6 +777,20 @@ export interface TeacherWithDesignations extends Teacher {
 export interface TeacherDetail extends Teacher {
   designations: TeacherWorkload[]
   attendance_summary: TeacherAttendanceSummary
+  /** Designations of the active period that already ended, which the current workload leaves out (admin only). */
+  designation_summary?: { academic_period: string; finalized: number } | null
+  contracts_summary?: { count: number; latest_period: string | null } | null
+}
+
+/** A month the teacher was paid, read from the published billing snapshot. */
+export interface TeacherRecentPayment {
+  month: number
+  year: number
+  planilla_type: 'regular' | 'practice'
+  published_at: string | null
+  total_hours: number
+  gross_payment: number
+  net_payment: number
 }
 
 export interface BiometricUpload {
@@ -996,6 +1020,24 @@ export interface DesignationAdminList {
   items: DesignationAdminItem[]
 }
 
+/** Counters of the whole filter (every status), so a page of the list keeps the full figures. */
+export interface DesignationAdminSummary {
+  total: number
+  active: number
+  finalized: number
+  monthly_hours: number
+  with_contract: number
+  subjects: string[]
+}
+
+/** The list answers with a page and its summary only when asked for `page`; older answers carry just the items. */
+export interface DesignationAdminListPage extends DesignationAdminList {
+  total?: number
+  page?: number
+  per_page?: number
+  summary?: DesignationAdminSummary
+}
+
 export interface DesignationAdminMutation extends DesignationAdminItem {
   regenerate: DesignationChangeRegeneration[]
   warnings: string[]
@@ -1022,6 +1064,8 @@ export interface DesignationAdminFilters {
   designation_type?: 'regular' | 'practice'
   status?: 'active' | 'finalized' | 'all'
   teacher_ci?: string
+  page?: number
+  per_page?: number
 }
 
 /** A teacher account created by the import; the temporary password is returned only in the apply response. */
@@ -1158,6 +1202,9 @@ export interface PortalDesignationSchedule {
   activity_kind: 'theory' | 'practice'
   effective_from: string | null
   effective_to: string | null
+  /** Where the class is given; null when no room is registered. */
+  classroom_code?: string | null
+  classroom_name?: string | null
   schedule: PortalScheduleSlot[]
 }
 

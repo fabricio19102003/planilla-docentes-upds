@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { Bell, BookOpen, Layers, Search, Users } from 'lucide-react'
+import { Bell, BookOpen, ClipboardList, GraduationCap, Layers, Search, Users } from 'lucide-react'
 import { useAuth } from '@/context/AuthContext'
 import { useUnreadCount } from '@/api/hooks/useNotifications'
 import { getTitleFromPath } from '@/lib/navigation'
+import { SEARCH_LABEL, SEARCH_PLACEHOLDER, toSearchGroups, type SearchGroup, type SearchItem, type SearchResults } from '@/lib/globalSearch'
 import { api } from '@/api/client'
 import { Button } from '@/components/ui/button'
 import {
@@ -20,56 +21,7 @@ import {
 import { SidebarTrigger } from '@/components/ui/sidebar'
 import { ThemeToggle } from '@/components/layout/ThemeToggle'
 
-interface SearchResults {
-  teachers: { ci: string; full_name: string; email: string | null }[]
-  subjects: { subject: string; semester: string }[]
-  groups: { group_code: string }[]
-}
-
-interface SearchItem {
-  id: string
-  kind: 'teacher' | 'subject' | 'group'
-  label: string
-  meta?: string
-  ci?: string
-}
-
-interface SearchGroup {
-  value: string
-  items: SearchItem[]
-}
-
-function toSearchGroups(results: SearchResults | null): SearchGroup[] {
-  if (!results) return []
-  const groups: SearchGroup[] = [
-    {
-      value: 'Docentes',
-      items: (results.teachers ?? []).map((t) => ({
-        id: `teacher-${t.ci}`,
-        kind: 'teacher',
-        label: t.full_name,
-        meta: `CI: ${t.ci}`,
-        ci: t.ci,
-      })),
-    },
-    {
-      value: 'Materias',
-      items: (results.subjects ?? []).map((s) => ({
-        id: `subject-${s.subject}-${s.semester}`,
-        kind: 'subject',
-        label: s.subject,
-        meta: s.semester,
-      })),
-    },
-    {
-      value: 'Grupos',
-      items: (results.groups ?? []).map((g) => ({ id: `group-${g.group_code}`, kind: 'group', label: g.group_code })),
-    },
-  ]
-  return groups.filter((group) => group.items.length > 0)
-}
-
-const SEARCH_ICONS = { teacher: Users, subject: BookOpen, group: Layers } as const
+const SEARCH_ICONS = { teacher: Users, student: GraduationCap, request: ClipboardList, subject: BookOpen, group: Layers } as const
 
 export function Header() {
   const { pathname } = useLocation()
@@ -100,7 +52,7 @@ export function Header() {
   }, [searchQuery])
 
   const openItem = (item: SearchItem) => {
-    if (item.kind === 'teacher' && item.ci) navigate(`/teachers/${item.ci}`)
+    navigate(item.to)
     setSearchOpen(false)
     setSearchQuery('')
     setSearchResults(null)
@@ -140,8 +92,8 @@ export function Header() {
             itemToStringValue={(item: SearchItem | SearchGroup) => ('label' in item ? item.label : item.value)}
           >
             <AutocompleteInput
-              aria-label="Buscar docente, materia o grupo"
-              placeholder="Buscar docente, materia o grupo..."
+              aria-label={SEARCH_LABEL}
+              placeholder={SEARCH_PLACEHOLDER}
               startAddon={<Search aria-hidden="true" />}
             />
             <AutocompletePopup>

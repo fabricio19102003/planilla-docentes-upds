@@ -16,6 +16,9 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Dialog, DialogDescription, DialogFooter, DialogHeader, DialogPopup, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { PeriodSelect } from '@/components/shared/PeriodSelect'
+import { useAcademicPeriod } from '@/hooks/useAcademicPeriod'
+import { withUpcomingPeriod } from '@/lib/periodContext'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { getTodayInBolivia } from '@/lib/boliviaDates'
 import { clashDescription, clashLabel, weekdayLabel } from '@/lib/scheduleConflictsState'
@@ -155,7 +158,7 @@ function LoadPreview({ preview }: { preview: DesignationLoadPreview }) {
 }
 
 export function DesignationLoadSection() {
-  const [period, setPeriod] = useState('II/2026')
+  const { period, setPeriod, periods, active } = useAcademicPeriod()
   const [effectiveFrom, setEffectiveFrom] = useState(getTodayInBolivia())
   const [file, setFile] = useState<File | null>(null)
   const [previewedForm, setPreviewedForm] = useState<DesignationLoadForm | null>(null)
@@ -203,10 +206,8 @@ export function DesignationLoadSection() {
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
           <form onSubmit={submit} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 lg:items-end">
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="load-period">Período</Label>
-              <Input id="load-period" required value={period} onChange={(event) => setPeriod(event.target.value.trim())} placeholder="II/2026" />
-            </div>
+            {/* A designation is often loaded for a period no record uses yet, so the next one is offered too. */}
+            <PeriodSelect id="load-period" required value={period} periods={withUpcomingPeriod(periods)} activePeriod={active} onChange={setPeriod} />
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="load-date">Vigente desde</Label>
               <Input id="load-date" type="date" required value={effectiveFrom} onChange={(event) => setEffectiveFrom(event.target.value)} />

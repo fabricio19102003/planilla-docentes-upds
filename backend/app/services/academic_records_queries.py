@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import Any, Optional
 
-from sqlalchemy import func, inspect, or_
+from sqlalchemy import case, func, inspect, or_
 from sqlalchemy.orm import Session, joinedload, selectinload
 from sqlalchemy.orm.util import identity_key
 
@@ -34,9 +34,38 @@ def list_terms(db: Session) -> list[dict[str, Any]]:
     return [{**_term(term), "id": term.id, "record_count": counts.get(term.id, 0)} for term in terms]
 
 
+# Columns the student list can be sorted by; ties always fall back to the alphabetical order.
+STUDENT_SORTS = ("name", "document", "nationality", "status", "last_term", "records")
+
+
+def _student_ordering(db: Session, sort: Optional[str], descending: bool) -> list:
+    alphabetical = [Student.last_names, Student.first_names, Student.id]
+    if sort is None or sort == "name":
+        if not descending:
+            return alphabetical
+        return [Student.last_names.desc(), Student.first_names.desc(), Student.id]
+    if sort == "records":
+        key = (
+            db.query(func.count(StudentSubjectRecord.id)).filter(StudentSubjectRecord.student_id == Student.id)
+            .correlate(Student).scalar_subquery()
+        )
+    elif sort == "last_term":
+        order = case(*[(AcademicTerm.kind == kind, position) for kind, position in TERM_ORDER.items()], else_=0)
+        key = (
+            db.query(func.max(AcademicTerm.year * 10 + order))
+            .join(StudentSubjectRecord, StudentSubjectRecord.term_id == AcademicTerm.id)
+            .filter(StudentSubjectRecord.student_id == Student.id).correlate(Student).scalar_subquery()
+        )
+    else:
+        key = {"document": Student.document_number, "nationality": Student.nationality,
+               "status": Student.legacy_enrollment_status}[sort]
+    # People without the value go last in both directions (SQLite and PostgreSQL disagree by default).
+    return [key.desc().nulls_last() if descending else key.asc().nulls_last(), *alphabetical]
+
+
 def list_students(
     db: Session, *, search: Optional[str], status: Optional[str], foreign: Optional[bool],
-    page: int, page_size: int,
+    page: int, page_size: int, sort: Optional[str] = None, descending: bool = False,
 ) -> dict[str, Any]:
     query = db.query(Student)
     if search and search.strip():
@@ -51,7 +80,7 @@ def list_students(
         query = query.filter(Student.is_foreign.is_(foreign))
     total = query.count()
     students = (
-        query.order_by(Student.last_names, Student.first_names, Student.id)
+        query.order_by(*_student_ordering(db, sort, descending))
         .offset((page - 1) * page_size)
         .limit(page_size)
         .all()

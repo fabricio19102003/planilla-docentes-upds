@@ -1,4 +1,4 @@
-import type { DesignationAdminItem } from '../api/types'
+import type { DesignationAdminItem, DesignationAdminListPage } from '../api/types'
 import { semesterNumber } from './academicTones.ts'
 import { formatDate } from './designationAdminState.ts'
 
@@ -30,6 +30,44 @@ export function designationKpis(items: readonly KpiItem[]): DesignationKpis {
 export function statusFilterCounts(items: readonly KpiItem[]): Record<DesignationStatusFilter, number> {
   const { total, active, finalized } = designationKpis(items)
   return { all: total, active, finalized }
+}
+
+export interface DesignationPageSummary extends DesignationKpis {
+  subjects: string[]
+}
+
+/**
+ * The counters of the whole filter: the server's summary when the list came by page, else counted from the items
+ * (an answer without a page carries every item).
+ */
+export function pageSummary(list: Pick<DesignationAdminListPage, 'items' | 'summary'> | undefined): DesignationPageSummary {
+  const summary = list?.summary
+  if (summary) {
+    return {
+      total: summary.total,
+      active: summary.active,
+      finalized: summary.finalized,
+      monthlyHours: summary.monthly_hours,
+      withContract: summary.with_contract,
+      subjects: summary.subjects,
+    }
+  }
+  const items = list?.items ?? []
+  return { ...designationKpis(items), subjects: [...new Set(items.map((item) => item.subject))].sort() }
+}
+
+/**
+ * The status the list asks for: the administrator's choice, else the current designations, else everything when the
+ * period has none (an empty first screen would only hide the history).
+ */
+export function effectiveStatus(choice: DesignationStatusFilter | null, summary: Pick<DesignationKpis, 'active' | 'total'> | undefined): DesignationStatusFilter {
+  if (choice) return choice
+  return summary && summary.total > 0 && summary.active === 0 ? 'all' : 'active'
+}
+
+/** A status coming from the address; anything else is ignored. */
+export function statusFromParam(value: string | null): DesignationStatusFilter | null {
+  return value === 'all' || value === 'active' || value === 'finalized' ? value : null
 }
 
 export function filterByStatus<T extends Pick<DesignationAdminItem, 'status'>>(items: readonly T[], status: DesignationStatusFilter): T[] {

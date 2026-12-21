@@ -5,9 +5,9 @@ import io
 import zipfile
 from datetime import date, datetime
 from pathlib import Path
-from typing import Optional
+from typing import Literal, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session, selectinload
@@ -17,6 +17,7 @@ from app.models.contract import ContractDocument
 from app.models.teacher import Teacher
 from app.models.user import User
 from app.services import app_settings_service
+from app.services import contract_history_service
 from app.services.activity_logger import log_activity
 from app.services.contract_ledger_service import (
     ContractIssuanceError,
@@ -123,6 +124,34 @@ class ContractDocumentResponse(BaseModel):
     download_url: str
     status: str
     lines: list[ContractLineResponse]
+
+
+class ContractHistorySummary(BaseModel):
+    documents: int
+    originals: int
+    amendments: int
+    teachers: int
+    hours: float
+    amount: float
+
+
+class ContractKindCounts(BaseModel):
+    all: int
+    original: int
+    amendment: int
+
+
+class ContractHistoryPage(BaseModel):
+    """One page of teachers with all their documents, plus the figures of the whole ledger."""
+
+    items: list[ContractDocumentResponse]
+    page: int
+    per_page: int
+    total_teachers: int
+    total_documents: int
+    kind_counts: ContractKindCounts
+    periods: list[str]
+    summary: ContractHistorySummary
 
 
 class ContractFileInfo(BaseModel):
@@ -479,24 +508,48 @@ def generate_batch_contracts(
     )
 
 
-@router.get("/history", response_model=list[ContractDocumentResponse])
+@router.get("/history", response_model=ContractHistoryPage | list[ContractDocumentResponse])
 def list_contract_history(
     teacher_ci: Optional[str] = None,
     academic_period: Optional[str] = None,
+    search: Optional[str] = Query(default=None, max_length=100),
+    kind: Optional[Literal["original", "amendment"]] = None,
+    page: Optional[int] = Query(default=None, ge=1),
+    per_page: Optional[int] = Query(default=None, ge=1, le=100),
     _: User = Depends(require_admin),
     db: Session = Depends(get_db),
-) -> list[ContractDocumentResponse]:
-    query = db.query(ContractDocument).options(selectinload(ContractDocument.lines))
-    if teacher_ci:
-        query = query.filter(ContractDocument.teacher_ci == teacher_ci)
-    if academic_period:
-        query = query.filter(ContractDocument.academic_period == academic_period)
-    documents = query.order_by(
-        ContractDocument.teacher_name,
-        ContractDocument.academic_period,
-        ContractDocument.amendment_sequence,
-    ).all()
-    return [_serialize(document) for document in documents]
+):
+    """The whole ledger as before; with `page` / `per_page`, one page of teachers and the ledger figures."""
+    if page is None and per_page is None:
+        query = contract_history_service.history_options(
+            contract_history_service.scope_query(
+                db, db.query(ContractDocument),
+                teacher_ci=teacher_ci, academic_period=academic_period, search=search,
+            )
+        )
+        if kind:
+            query = query.filter(ContractDocument.document_kind == kind)
+        documents = query.order_by(
+            ContractDocument.teacher_name,
+            ContractDocument.academic_period,
+            ContractDocument.amendment_sequence,
+        ).all()
+        return [_serialize(document) for document in documents]
+    page_size = per_page or 20
+    result = contract_history_service.history_page(
+        db, page=page or 1, per_page=page_size, teacher_ci=teacher_ci,
+        academic_period=academic_period, search=search, kind=kind,
+    )
+    return ContractHistoryPage(
+        items=[_serialize(document) for document in result.documents],
+        page=page or 1,
+        per_page=page_size,
+        total_teachers=result.total_teachers,
+        total_documents=result.total_documents,
+        kind_counts=ContractKindCounts(**result.kind_counts),
+        periods=result.periods,
+        summary=ContractHistorySummary(**result.summary.__dict__),
+    )
 
 
 @router.get("/documents/{public_id}", response_model=ContractDocumentResponse)

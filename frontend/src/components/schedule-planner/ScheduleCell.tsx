@@ -47,7 +47,7 @@ export function ScheduleCell({
     <td
       ref={ref}
       data-weekday={weekday}
-      className={`relative h-12 min-w-40 border-l border-t p-1 align-top transition-colors ${isDropTarget ? 'bg-info/8 ring-2 ring-inset ring-info/32' : 'bg-card'}`}
+      className={`relative h-12 border-l border-t p-1 align-top transition-colors ${isDropTarget ? 'bg-info/8 ring-2 ring-inset ring-info/32' : 'bg-card'}`}
       aria-label={`${SCHEDULE_WEEKDAYS.find((day) => day.value === weekday)?.label}, ${time}`}
     >
       {blocks.map((block) => (

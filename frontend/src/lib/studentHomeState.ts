@@ -4,6 +4,7 @@ import { tEs, type Translate } from '../i18n/student/core.ts'
 import { enablementSteps, type EnablementView, type RequestStatus, type SubmissionLike } from '../components/student/reenrollment/reenrollment-view.ts'
 import { requestStatusView } from '../components/student/status.ts'
 import { formatDateInBolivia } from './boliviaDates.ts'
+import type { ObservationReason } from './reenrollmentState.ts'
 import type { PeriodAverage } from './studentHistorySummary.ts'
 import type { ScheduleEntry } from './studentScheduleState.ts'
 
@@ -92,7 +93,7 @@ export function showTodaySheet(view: { entries: unknown[] } | null | undefined):
 
 export interface HomeHeroInput extends EnablementView {
   window: { is_open: boolean; term_code: string; ends_on: string } | null | undefined
-  request: { status: RequestStatus; observation_label?: string | null } | null
+  request: { status: RequestStatus; observation_reason?: ObservationReason | null; observation_label?: string | null } | null
 }
 
 export interface HomeHero {
@@ -117,7 +118,8 @@ export function homeHero(input: HomeHeroInput, submissions: SubmissionLike[] = [
   const state = t(window.is_open ? 'home.open' : 'home.closed')
   const closes = window.is_open ? t('home.closes', { date: formatDateInBolivia(window.ends_on) }) : ''
   if (request?.status === 'observada') {
-    const lead = request.observation_label
+    // «Otro» tells nothing: without a label the lead just says the request has an observation.
+    const lead = request.observation_label && request.observation_reason !== 'otro'
       ? t('home.hero.observed', { term, label: request.observation_label })
       : t('home.hero.observedNoLabel', { term })
     return { lead, cta: view(t(window.is_open ? 'cta.fix' : 'cta.view')) }

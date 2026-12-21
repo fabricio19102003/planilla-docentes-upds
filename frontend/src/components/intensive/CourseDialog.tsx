@@ -23,6 +23,9 @@ import {
   type StaffCourseForm,
 } from '@/lib/intensiveCourses'
 import { termLabel } from '@/lib/intensiveCoursesState'
+import {
+  TERM_SEASON_ITEMS, buildTermCode, parseTermCode, suggestPaymentPlantilla, termYearOptions, withTermAndPlantilla, type TermSeason,
+} from '@/lib/intensiveTerms'
 import { apiErrorMessage } from '@/lib/userCredentials'
 
 export type CourseDialogTarget = { mode: 'create' } | { mode: 'edit'; course: StaffCourse }
@@ -35,6 +38,16 @@ function CourseFormBody({ target, onClose }: { target: CourseDialogTarget; onClo
   const plans = useCurricula()
   const plan = useCurriculum(plans.data?.[0]?.id)
   const set = (patch: Partial<StaffCourseForm>) => { save.reset(); setForm((current) => ({ ...current, ...patch })) }
+  // The period is built from a season and a year; each half is kept apart until both are chosen.
+  const [season, setSeason] = useState<TermSeason | ''>(() => parseTermCode(form.term_code).season)
+  const [year, setYear] = useState<number | null>(() => parseTermCode(form.term_code).year)
+  const changeTerm = (nextSeason: TermSeason | '', nextYear: number | null) => {
+    setSeason(nextSeason)
+    setYear(nextYear)
+    save.reset()
+    setForm((current) => withTermAndPlantilla(current, buildTermCode(nextSeason, nextYear)))
+  }
+  const yearItems = termYearOptions(new Date().getFullYear(), year).map((value) => ({ value: String(value), label: String(value) }))
   const subjects = useAcademicCollection('subjects')
   // Until the catalog loads (or when it fails) no subject is blocked here: the server still refuses an unclassified one.
   const categories = new Map((subjects.data ?? []).map((subject) => [subject.code, subject.category] as const))
@@ -80,10 +93,24 @@ function CourseFormBody({ target, onClose }: { target: CourseDialogTarget; onClo
       <DialogPanel className="space-y-4">
         <div className="grid gap-3 sm:grid-cols-2">
           <div>
-            <Label htmlFor="course-term">Período</Label>
-            <Input id="course-term" value={form.term_code} disabled={editing} placeholder="VER/2027"
-              onChange={(event) => set({ term_code: event.target.value.toUpperCase() })} />
-            <p className="mt-1 text-xs text-muted-foreground">VER = verano, INV = invierno, seguido del año.</p>
+            <Label htmlFor="course-season">Período</Label>
+            <div className="grid grid-cols-2 gap-2">
+              <Select value={season || null} items={TERM_SEASON_ITEMS} disabled={editing}
+                onValueChange={(value) => changeTerm((value ?? '') as TermSeason | '', year)}>
+                <SelectTrigger id="course-season" aria-label="Período: temporada"><SelectValue placeholder="Temporada" /></SelectTrigger>
+                <SelectPopup>
+                  {TERM_SEASON_ITEMS.map((item) => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}
+                </SelectPopup>
+              </Select>
+              <Select value={year ? String(year) : null} items={yearItems} disabled={editing}
+                onValueChange={(value) => changeTerm(season, value ? Number(value) : null)}>
+                <SelectTrigger id="course-year" aria-label="Período: año"><SelectValue placeholder="Año" /></SelectTrigger>
+                <SelectPopup>
+                  {yearItems.map((item) => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}
+                </SelectPopup>
+              </Select>
+            </div>
+            <p className="mt-1 text-xs text-muted-foreground">Se guarda como {form.term_code || 'VER/AAAA o INV/AAAA'}.</p>
           </div>
           <div>
             <Label htmlFor="course-subject">Materia</Label>
@@ -144,7 +171,11 @@ function CourseFormBody({ target, onClose }: { target: CourseDialogTarget; onClo
           <div>
             <Label htmlFor="course-plantilla">Plantilla de pago</Label>
             <Input id="course-plantilla" value={form.payment_plantilla} placeholder="Ej: CURSO DE VERANO 2027" onChange={(event) => set({ payment_plantilla: event.target.value })} />
-            <p className="mt-1 text-xs text-muted-foreground">Nombre exacto de la plantilla en el portal de pagos</p>
+            <p className="mt-1 text-xs text-muted-foreground">
+              {!editing && form.payment_plantilla !== '' && form.payment_plantilla === suggestPaymentPlantilla(form.term_code)
+                ? 'Sugerida a partir del período; editá el nombre si la plantilla del portal de pagos se llama distinto.'
+                : 'Nombre exacto de la plantilla en el portal de pagos'}
+            </p>
           </div>
         </div>
         <div className="grid gap-3 sm:grid-cols-2">

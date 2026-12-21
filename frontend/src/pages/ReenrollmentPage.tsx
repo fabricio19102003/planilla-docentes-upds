@@ -1,7 +1,9 @@
 import { CalendarPlus, ChevronDown, Download, Inbox as InboxIcon, LayoutGrid, Table as TableIcon } from 'lucide-react'
 import { useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 
 import { useExportRequests, useInbox, useReenrollmentWindows, useSaveWindow, useStaff, useWindowGroups, useWindowReadiness } from '@/api/hooks/useReenrollment'
+import { BulkAssignBar } from '@/components/reenrollment/BulkAssignBar'
 import { ElectivesCard } from '@/components/reenrollment/ElectivesCard'
 import { MetricsPanel } from '@/components/reenrollment/MetricsPanel'
 import { PaymentCard } from '@/components/reenrollment/PaymentCard'
@@ -9,10 +11,12 @@ import { RequestBoard } from '@/components/reenrollment/RequestBoard'
 import { RequestSheet } from '@/components/reenrollment/RequestSheet'
 import { STICKY_HEAD, TicketsTable, TicketsViewport, VIEWPORT_PAGE, VIEWPORT_TAB } from '@/components/reenrollment/TicketsViewport'
 import { EmptyState } from '@/components/shared/EmptyState'
+import { SortButton } from '@/components/shared/SortButton'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { Alert, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Input } from '@/components/ui/input'
@@ -37,8 +41,10 @@ import {
   type RequestStatusValue,
 } from '@/lib/reenrollmentState'
 import { VIEW_STORAGE_KEY, assigneeLabel, parseView, type InboxView } from '@/lib/reenrollmentBoard'
+import { ariaSort, effectiveSort, nextSort, toggleIds, type InboxSort } from '@/lib/reenrollmentBulk'
 import { inboxRegularizadoBadge } from '@/lib/migrationDocumentsState'
 import { apiErrorMessage } from '@/lib/userCredentials'
+import { hasRequestParam, requestIdFromParams, withoutRequestParams } from '@/lib/reenrollmentRequestLink'
 import { cn } from '@/lib/utils'
 
 const ALL = 'all'
@@ -58,7 +64,11 @@ const FOREIGN_ITEMS = [
   { value: 'national', label: 'Bolivianos' },
   { value: 'foreign', label: 'Extranjeros' },
 ]
-const TABLE_HEADINGS = ['Estudiante', 'Semestre', 'Grupo', 'Recursado', 'Beca', 'Estado', 'Pago', 'Responsable', 'Enviada']
+// Columns the server can sort by (the key is the `sort` query value); the others are plain headings.
+const TABLE_HEADINGS: { label: string; sort?: InboxSort }[] = [
+  { label: 'Estudiante', sort: 'student' }, { label: 'Semestre', sort: 'semester' }, { label: 'Grupo' }, { label: 'Recursado' }, { label: 'Beca' },
+  { label: 'Estado' }, { label: 'Pago', sort: 'payment' }, { label: 'Responsable' }, { label: 'Enviada', sort: 'submitted' },
+]
 const EMPTY_FORM = { id: undefined as number | undefined, term_code: '', starts_on: '', ends_on: '' }
 
 function WindowForm({ initial, onDone }: { initial: typeof EMPTY_FORM; onDone: () => void }) {
@@ -103,13 +113,14 @@ function WindowsCard({ windows, selectedId, onSelect }: {
   const selected = windows.find((window) => window.id === selectedId)
   const selectedState = selected ? windowState(selected, today) : null
   const edit = (form: typeof EMPTY_FORM) => { setOpen(true); setEditing(form) }
+  // On a wide screen the closed card is a plain line of text: the list below gets the height.
   return (
-    <Card>
+    <Card className={cn(!open && 'lg:border-transparent lg:bg-transparent lg:shadow-none lg:before:hidden')}>
       <Collapsible open={open} onOpenChange={setOpen}>
-        <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 p-4 short:py-2.5">
+        <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 p-4 lg:px-4 lg:py-0.5">
           <CollapsibleTrigger className="group/windows flex min-w-0 flex-1 items-center gap-2.5 rounded-md text-left outline-none focus-visible:ring-2 focus-visible:ring-info/40">
             <ChevronDown aria-hidden className="size-4 shrink-0 text-muted-foreground transition-transform duration-200 motion-reduce:transition-none group-data-[panel-open]/windows:rotate-180" />
-            <span className="min-w-0">
+            <span className="min-w-0 lg:flex lg:flex-wrap lg:items-center lg:gap-x-3">
               <CardTitle className="text-base">Ventanas de rematrícula</CardTitle>
               <CardDescription className="flex flex-wrap items-center gap-x-2">
                 {selected && selectedState ? (
@@ -122,7 +133,7 @@ function WindowsCard({ windows, selectedId, onSelect }: {
               </CardDescription>
             </span>
           </CollapsibleTrigger>
-          {!editing && <Button onClick={() => edit(EMPTY_FORM)}><CalendarPlus aria-hidden="true" />Nueva ventana</Button>}
+          {!editing && <Button size="sm" onClick={() => edit(EMPTY_FORM)}><CalendarPlus aria-hidden="true" />Nueva ventana</Button>}
         </CardHeader>
         <CollapsiblePanel>
           <CardContent className="space-y-3 p-4 pt-0">
@@ -215,6 +226,20 @@ export function ReenrollmentPage() {
   const [filters, setFilters] = useState<InboxFilters>({ status: 'pendiente', semester: '', search: '', foreign: 'all', page: 1, assignee: '', group: '' })
   const [tab, setTab] = useState<'requests' | 'setup'>('requests')
   const [openRequest, setOpenRequest] = useState<{ id: number; observe: boolean } | null>(null)
+  // The top-bar search and the student file open a request with ?request=<id> (?solicitud=<id> still works); a new id in the link opens that request's sheet.
+  const [searchParams, setSearchParams] = useSearchParams()
+  const requestParam = requestIdFromParams(searchParams)
+  const [seenRequestParam, setSeenRequestParam] = useState<number | null>(null)
+  if (requestParam !== seenRequestParam) {
+    setSeenRequestParam(requestParam)
+    if (requestParam) setOpenRequest({ id: requestParam, observe: false })
+  }
+  const closeRequest = () => {
+    setOpenRequest(null)
+    if (hasRequestParam(searchParams)) setSearchParams(withoutRequestParams, { replace: true })
+  }
+  // Rows marked for «Tomar selección» / «Asignar a…»; a new window or filter starts a new selection (a sort or a page keeps it).
+  const [selected, setSelected] = useState<Set<number>>(() => new Set())
   const list = windows.data ?? []
   const activeId = windowId ?? (list.find((w) => w.is_open) ?? list[0])?.id
   const activeWindow = list.find((w) => w.id === activeId)
@@ -225,10 +250,19 @@ export function ReenrollmentPage() {
   // A group belongs to one window: switching windows drops the group filter.
   const selectWindow = (id: number) => {
     setWindowId(id)
+    setSelected(new Set())
     setFilters((current) => ({ ...current, page: 1, group: '' }))
   }
   // A semester narrows the group list: changing it clears a group of another semester.
-  const update = (patch: Partial<InboxFilters>) => setFilters((current) => withInboxFilter(current, patch, windowGroups.data))
+  const update = (patch: Partial<InboxFilters>) => {
+    setSelected(new Set())
+    setFilters((current) => withInboxFilter(current, patch, windowGroups.data))
+  }
+  // A heading sorts the list on the server; the first page of the new order is shown.
+  const sortBy = (column: InboxSort) => setFilters((current) => ({ ...current, ...nextSort(current, column), page: 1 }))
+  const sortDir = (column: InboxSort) => (effectiveSort(filters).sort === column ? effectiveSort(filters).dir : null)
+  const pageIds = inbox.data?.items.map((row) => row.id) ?? []
+  const pageSelected = pageIds.length > 0 && pageIds.every((id) => selected.has(id))
   const assigneeItems = [
     { value: ALL, label: 'Todos' },
     { value: 'me', label: `Mis solicitudes${user ? ` (${user.full_name})` : ''}` },
@@ -241,41 +275,43 @@ export function ReenrollmentPage() {
   // The tickets list scrolls inside its own container while the rest of the page stays in place.
   const fixedList = activeId !== undefined && tab === 'requests'
   return (
-    <div className={cn('space-y-5', fixedList && VIEWPORT_PAGE)}>
-      <PageHeader className={cn(fixedList && 'lg:mb-0 short:[&_p]:hidden')} title="Rematrícula" description="Solicitudes enviadas desde el portal del estudiante. Registralas en el sistema académico y marcalas como realizadas, u observalas con un mensaje para el estudiante." />
+    <div className={cn('space-y-5', fixedList && [VIEWPORT_PAGE, 'lg:gap-1 short:gap-1'])}>
+      <PageHeader className="lg:sr-only" title="Rematrícula" description="Solicitudes enviadas desde el portal del estudiante. Registralas en el sistema académico y marcalas como realizadas, u observalas con un mensaje para el estudiante." />
       {windows.isError && <Alert variant="error" role="alert"><AlertTitle>No se pudieron cargar las ventanas de rematrícula.</AlertTitle></Alert>}
       {windows.data && <WindowsCard windows={list} selectedId={activeId} onSelect={selectWindow} />}
 
       {activeId !== undefined && (
-        <Tabs value={tab} onValueChange={(value) => setTab(value as 'requests' | 'setup')} className={cn(fixedList && 'lg:min-h-0 lg:flex-1')}>
-          {/* The daily work (tickets) comes first; the period setup lives in its own tab. */}
-          <TabsList>
-            <TabsTrigger value="requests">Solicitudes</TabsTrigger>
-            <TabsTrigger value="setup">Configuración del período</TabsTrigger>
-          </TabsList>
+        <Tabs value={tab} onValueChange={(value) => setTab(value as 'requests' | 'setup')} className={cn(fixedList && 'lg:min-h-0 lg:flex-1', 'lg:gap-1')}>
+          {/* The daily work (tickets) comes first; the period setup lives in its own tab. The list actions share the tabs' row. */}
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+            <TabsList>
+              <TabsTrigger value="requests">Solicitudes</TabsTrigger>
+              <TabsTrigger value="setup">Configuración del período</TabsTrigger>
+            </TabsList>
+            {tab === 'requests' && (
+              <div className="flex flex-wrap items-center gap-2">
+                {exportRequests.isError && <p role="alert" className="text-sm text-destructive-foreground">No se pudo exportar las solicitudes.</p>}
+                <Button variant="outline" size="sm" disabled={exportRequests.isPending} onClick={() => exportRequests.mutate({ windowId: activeId, filters: view === 'board' ? { ...filters, status: '' } : filters })}>
+                  <Download aria-hidden="true" />Exportar Excel
+                </Button>
+                <SegmentedControl aria-label="Vista de solicitudes">
+                  <SegmentedControlItem aria-pressed={view === 'board'} data-pressed={view === 'board' ? '' : undefined}
+                    onClick={() => { setView('board'); storeView('board') }}><LayoutGrid aria-hidden="true" />Tablero</SegmentedControlItem>
+                  <SegmentedControlItem aria-pressed={view === 'table'} data-pressed={view === 'table' ? '' : undefined}
+                    onClick={() => { setView('table'); storeView('table') }}><TableIcon aria-hidden="true" />Tabla</SegmentedControlItem>
+                </SegmentedControl>
+              </div>
+            )}
+          </div>
           <TabsContent value="setup" className="space-y-5 pt-4">
             <ReadinessCard windowId={activeId} />
             <ElectivesCard windowId={activeId} />
             {activeWindow && <PaymentCard window={activeWindow} />}
           </TabsContent>
-          <TabsContent value="requests" className={cn('space-y-5 pt-4', VIEWPORT_TAB)}>
-          <MetricsPanel windowId={activeId} />
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 className="text-base font-semibold text-foreground">Solicitudes</h2>
-            <div className="flex flex-wrap items-center gap-3">
-              {exportRequests.isError && <p role="alert" className="text-sm text-destructive-foreground">No se pudo exportar las solicitudes.</p>}
-              <Button variant="outline" size="sm" disabled={exportRequests.isPending} onClick={() => exportRequests.mutate({ windowId: activeId, filters: view === 'board' ? { ...filters, status: '' } : filters })}>
-                <Download aria-hidden="true" />Exportar Excel
-              </Button>
-              <SegmentedControl aria-label="Vista de solicitudes">
-                <SegmentedControlItem aria-pressed={view === 'board'} data-pressed={view === 'board' ? '' : undefined}
-                  onClick={() => { setView('board'); storeView('board') }}><LayoutGrid aria-hidden="true" />Tablero</SegmentedControlItem>
-                <SegmentedControlItem aria-pressed={view === 'table'} data-pressed={view === 'table' ? '' : undefined}
-                  onClick={() => { setView('table'); storeView('table') }}><TableIcon aria-hidden="true" />Tabla</SegmentedControlItem>
-              </SegmentedControl>
-            </div>
-          </div>
-          <div className="grid grid-cols-1 gap-3 rounded-lg border p-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6" role="search">
+          <TabsContent value="requests" className={cn('space-y-3 pt-3', VIEWPORT_TAB, 'lg:gap-1 lg:pt-0')}>
+          <div className="space-y-3 lg:space-y-0">
+          <MetricsPanel windowId={activeId} className="lg:rounded-b-none lg:border-b-0 lg:before:hidden" />
+          <div className="grid grid-cols-1 gap-3 rounded-lg border p-3 sm:grid-cols-2 lg:grid-cols-3 lg:rounded-t-none xl:grid-cols-6 xl:gap-x-2 xl:gap-y-1 xl:px-2 xl:pb-1 xl:pt-1 xl:[&_label]:mb-0.5 xl:[&_label]:text-[0.6875rem] xl:[&_label]:leading-3" role="search">
             {view === 'table' && <div>
               <Label htmlFor="inbox-status">Estado</Label>
               <Select value={filters.status || ALL} items={STATUS_ITEMS}
@@ -331,7 +367,9 @@ export function ReenrollmentPage() {
               <Input id="inbox-search" type="search" value={filters.search} placeholder="Nombre o documento" onChange={(event) => update({ search: event.target.value })} />
             </div>
           </div>
+          </div>
 
+          {view === 'table' && <BulkAssignBar selected={selected} onSelectionChange={setSelected} onClear={() => setSelected(new Set())} />}
           {view === 'board' && <RequestBoard windowId={activeId} filters={filters} onOpen={(id, observe = false) => setOpenRequest({ id, observe })} />}
           {view === 'table' && inbox.isError && <Alert variant="error" role="alert"><AlertTitle>{apiErrorMessage(inbox.error, 'No se pudieron cargar las solicitudes.')}</AlertTitle></Alert>}
           {view === 'table' && (inbox.data && total === 0 ? (
@@ -352,17 +390,29 @@ export function ReenrollmentPage() {
               <TicketsTable className="min-w-[960px]">
                 <TableHeader>
                   <TableRow className="hover:bg-transparent">
-                    {TABLE_HEADINGS.map((heading) => <TableHead key={heading} className={cn('px-4', STICKY_HEAD)}>{heading}</TableHead>)}
+                    <TableHead className={cn('w-10 px-4', STICKY_HEAD)}>
+                      <Checkbox aria-label="Seleccionar la página" checked={pageSelected} disabled={pageIds.length === 0}
+                        onCheckedChange={(on) => setSelected((current) => toggleIds(current, pageIds, Boolean(on)))} />
+                    </TableHead>
+                    {TABLE_HEADINGS.map((heading) => (
+                      <TableHead key={heading.label} aria-sort={heading.sort ? ariaSort(filters, heading.sort) : undefined} className={cn('px-4', STICKY_HEAD)}>
+                        {heading.sort ? <SortButton label={heading.label} dir={sortDir(heading.sort)} onClick={() => sortBy(heading.sort!)} /> : heading.label}
+                      </TableHead>
+                    ))}
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {!inbox.data && <TableRow><TableCell colSpan={9} role="status" className="px-4 py-10 text-center text-muted-foreground">Cargando solicitudes…</TableCell></TableRow>}
+                  {!inbox.data && <TableRow><TableCell colSpan={10} role="status" className="px-4 py-10 text-center text-muted-foreground">Cargando solicitudes…</TableCell></TableRow>}
                   {inbox.data?.items.map((row) => {
                     const status = requestStatus(row.status)
                     const migration = inboxRegularizadoBadge(row.migration_regularizado)
                     const payment = paymentBadge(row.payment.status)
                     return (
-                      <TableRow key={row.id} className="cursor-pointer" onClick={() => setOpenRequest({ id: row.id, observe: false })}>
+                      <TableRow key={row.id} className="cursor-pointer" data-state={selected.has(row.id) ? 'selected' : undefined} onClick={() => setOpenRequest({ id: row.id, observe: false })}>
+                        <TableCell className="px-4 py-3" onClick={(event) => event.stopPropagation()}>
+                          <Checkbox aria-label={`Seleccionar a ${row.full_name}`} checked={selected.has(row.id)}
+                            onCheckedChange={(on) => setSelected((current) => toggleIds(current, [row.id], Boolean(on)))} />
+                        </TableCell>
                         <TableCell className="px-4 py-3">
                           <button type="button" className="text-left font-medium text-foreground underline-offset-4 hover:underline" onClick={() => setOpenRequest({ id: row.id, observe: false })}>{row.full_name}</button>
                           <p className="flex items-center gap-2 text-xs text-muted-foreground">{row.document_number}{row.is_foreign && <Badge variant="warning" size="sm">Extranjero</Badge>}{migration && <Badge variant={migration.variant} size="sm">{migration.label}</Badge>}</p>
@@ -392,7 +442,7 @@ export function ReenrollmentPage() {
         </Tabs>
       )}
       <RequestSheet key={`${openRequest?.id ?? 'none'}-${openRequest?.observe ? 'observe' : 'view'}`} requestId={openRequest?.id ?? null}
-        startObserving={openRequest?.observe ?? false} onClose={() => setOpenRequest(null)} />
+        startObserving={openRequest?.observe ?? false} onClose={closeRequest} />
     </div>
   )
 }

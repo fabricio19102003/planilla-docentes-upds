@@ -46,6 +46,7 @@ export function NextActionPanel({ justSent = null, onDismissSent, children, ...i
           <span className="rm-block-title">{action.title}</span>
         </AlertTitle>
         <AlertDescription>
+          {action.lead && <p className="rm-observation-message">{action.lead}</p>}
           <p>{action.body}</p>
           {action.details.length > 0 && <ul className="rm-next-list">{action.details.map((line) => <li key={line}>{line}</li>)}</ul>}
           {children}

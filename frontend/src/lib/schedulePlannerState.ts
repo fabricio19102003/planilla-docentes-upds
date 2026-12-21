@@ -32,6 +32,24 @@ export const BLOCK_DAY_END = 23 * 60 + 30
 export const BLOCK_STEP_MINUTES = 5
 export const BLOCK_DURATION_PRESETS = [45, 90, 135]
 
+/** The quick duration buttons: one, two and three academic hours. */
+export function blockDurationPresets(academicHourMinutes: number): number[] {
+  return [1, 2, 3].map((hours) => hours * academicHourMinutes)
+}
+
+/** A new block starts two academic hours long, which is always one of the buttons. */
+export function defaultBlockMinutes(academicHourMinutes: number): number {
+  return 2 * academicHourMinutes
+}
+
+/** The room of the latest block of the group (as a form value), so a group keeps its room; '' when it has none yet. */
+export function lastClassroomForGroup(blocks: { id: number; group_id: number; classroom_id: number }[], groupId: number | null): string {
+  if (groupId === null) return ''
+  const own = blocks.filter((block) => block.group_id === groupId)
+  const last = own.reduce<(typeof own)[number] | null>((latest, block) => (latest === null || block.id > latest.id ? block : latest), null)
+  return last ? String(last.classroom_id) : ''
+}
+
 /** 30-minute drop cells; blocks can start and end at any 5-minute time inside the day. */
 export const SCHEDULE_TIMES = Array.from({ length: 35 }, (_, index) => clock(BLOCK_DAY_START + index * 30))
 
@@ -228,4 +246,34 @@ export function publicationDiffItems(diff: SchedulePublicationDiff) {
     { key: 'changed', label: 'Cambiados', value: diff.changed_blocks, className: 'bg-sky-50' },
     { key: 'teachers', label: 'Reemplazos', value: diff.teacher_replacements, className: 'bg-amber-50' },
   ] as const
+}
+
+const plural = (count: number, one: string, many: string) => (count === 1 ? one : many)
+
+/** «7 docentes no tienen disponibilidad cargada para este período; 3 no la tienen en este horario; 2 tienen cruces.» */
+export function emptyListReason(
+  diagnostics: { without_availability: number; outside_availability: number; with_conflicts: number } | undefined,
+): string | null {
+  if (!diagnostics) return null
+  const { without_availability: none, outside_availability: outside, with_conflicts: crossings } = diagnostics
+  const clauses: string[] = []
+  if (none > 0) clauses.push(`${none} ${plural(none, 'docente no tiene', 'docentes no tienen')} disponibilidad cargada para este período`)
+  if (outside > 0) {
+    clauses.push(clauses.length
+      ? `${outside} no ${plural(outside, 'la tiene', 'la tienen')} en este horario`
+      : `${outside} ${plural(outside, 'docente no tiene', 'docentes no tienen')} disponibilidad que cubra este horario`)
+  }
+  if (crossings > 0) {
+    clauses.push(clauses.length
+      ? `${crossings} ${plural(crossings, 'tiene', 'tienen')} cruces`
+      : `${crossings} ${plural(crossings, 'docente tiene', 'docentes tienen')} cruces con otros bloques`)
+  }
+  return clauses.length ? `${clauses.join('; ')}.` : null
+}
+
+/** The warning next to a teacher listed although their availability does not cover the block. */
+export function availabilityLabel(availability: 'covers' | 'outside' | 'none' | undefined): string | null {
+  if (availability === 'none') return 'Sin disponibilidad cargada'
+  if (availability === 'outside') return 'Fuera de su disponibilidad'
+  return null
 }

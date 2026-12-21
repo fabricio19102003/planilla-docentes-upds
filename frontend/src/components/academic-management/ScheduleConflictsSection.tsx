@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { CalendarClock, TriangleAlert } from 'lucide-react'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 
 import { useScheduleConflicts } from '@/api/hooks/useScheduleConflicts'
 import { useScheduleDrafts } from '@/api/hooks/useSchedulePlanner'
@@ -9,22 +9,26 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
+import { PeriodSelect } from '@/components/shared/PeriodSelect'
+import { useAcademicPeriod } from '@/hooks/useAcademicPeriod'
 import { Label } from '@/components/ui/label'
 import { Select, SelectGroup, SelectGroupLabel, SelectItem, SelectPopup, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { getTodayInBolivia } from '@/lib/boliviaDates'
-import { clashDescription, clashLabel, filterFreeSlots, weekdayLabel } from '@/lib/scheduleConflictsState'
+import { causeDescription, causeTitle, clashLabel, countCauses, filterFreeSlots, groupClashes, weekdayLabel } from '@/lib/scheduleConflictsState'
 import { apiErrorText } from '@/lib/teacherChangeState'
 
 const SOURCE_ITEMS = [{ value: 'current', label: 'Vigente' }, { value: 'draft', label: 'Borrador' }]
 
 function Summary({ report }: { report: ScheduleConflictsReport }) {
+  // Causes, not pairs: one room with four groups at once is one problem to fix, not six.
+  const causes = groupClashes(report.clashes).filter((cause) => cause.severity === 'conflict').length
   const items = [
-    { label: 'Choques', value: report.summary.conflicts, alert: report.summary.conflicts > 0 },
-    { label: 'Avisos', value: report.summary.warnings, alert: false },
-    { label: 'Sin docente', value: report.summary.unassigned, alert: report.summary.unassigned > 0 },
-    { label: `Docentes con más de ${report.load_threshold} h`, value: report.summary.overloaded_teachers, alert: report.summary.overloaded_teachers > 0 },
-    { label: 'Bloques', value: report.summary.blocks, alert: false },
+    { label: 'Choques', value: causes, alert: causes > 0, hint: report.summary.conflicts !== causes ? `${report.summary.conflicts} pares de bloques` : undefined },
+    { label: 'Avisos', value: report.summary.warnings, alert: false, hint: undefined },
+    { label: 'Sin docente', value: report.summary.unassigned, alert: report.summary.unassigned > 0, hint: undefined },
+    { label: `Docentes con más de ${report.load_threshold} h`, value: report.summary.overloaded_teachers, alert: report.summary.overloaded_teachers > 0, hint: undefined },
+    { label: 'Bloques', value: report.summary.blocks, alert: false, hint: undefined },
   ]
   return (
     <dl className="grid gap-3 sm:grid-cols-3 lg:grid-cols-5">
@@ -32,38 +36,62 @@ function Summary({ report }: { report: ScheduleConflictsReport }) {
         <div key={item.label} className={`rounded-lg border p-3 ${item.alert ? 'border-destructive/32 bg-destructive/4' : 'bg-card'}`}>
           <dt className="text-xs text-muted-foreground">{item.label}</dt>
           <dd className={`text-2xl font-semibold tabular-nums ${item.alert ? 'text-destructive-foreground' : 'text-foreground'}`}>{item.value}</dd>
+          {item.hint && <p className="text-xs text-muted-foreground">{item.hint}</p>}
         </div>
       ))}
     </dl>
   )
 }
 
+const CLASH_KIND_ALL = 'all'
+
 function Clashes({ report }: { report: ScheduleConflictsReport }) {
+  const [kind, setKind] = useState(CLASH_KIND_ALL)
+  const causes = useMemo(() => groupClashes(report.clashes), [report.clashes])
+  const kinds = [...new Set(causes.map((cause) => cause.kind))]
+  const kindItems = [{ value: CLASH_KIND_ALL, label: 'Todos los tipos' }, ...kinds.map((value) => ({ value, label: clashLabel(value) }))]
+  const shown = kind === CLASH_KIND_ALL ? causes : causes.filter((cause) => cause.kind === kind)
+  const planner = report.source === 'draft' && report.draft_id ? `/schedule-planner?draft=${report.draft_id}` : null
   if (!report.clashes.length) return <p className="text-sm text-muted-foreground">No hay choques de más de {report.tolerance_minutes} minutos.</p>
   return (
-    <Table>
-      <caption className="sr-only">Choques de docentes, grupos y aulas</caption>
-      <TableHeader>
-        <TableRow>
-          <TableHead>Tipo</TableHead>
-          <TableHead>Día</TableHead>
-          <TableHead>Se superponen</TableHead>
-          <TableHead>Detalle</TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {report.clashes.map((clash) => (
-          <TableRow key={`${clash.kind}-${clash.keys.join('-')}`}>
-            <TableCell>
-              <Badge variant={clash.severity === 'conflict' ? 'destructive' : 'outline'}>{clashLabel(clash.kind)}</Badge>
-            </TableCell>
-            <TableCell>{weekdayLabel(clash.weekday)}</TableCell>
-            <TableCell className="tabular-nums">{clash.start_time}–{clash.end_time} ({clash.overlap_minutes} min)</TableCell>
-            <TableCell className="whitespace-normal">{clashDescription(clash)}</TableCell>
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-sm text-muted-foreground">
+          {countCauses(report.clashes)} {countCauses(report.clashes) === 1 ? 'causa' : 'causas'} en {report.clashes.length} {report.clashes.length === 1 ? 'par de bloques' : 'pares de bloques'}.
+        </p>
+        <Select value={kindItems.some((item) => item.value === kind) ? kind : CLASH_KIND_ALL} items={kindItems} onValueChange={(value) => setKind(value ?? CLASH_KIND_ALL)}>
+          <SelectTrigger aria-label="Tipo de choque" className="w-48"><SelectValue /></SelectTrigger>
+          <SelectPopup>{kindItems.map((item) => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}</SelectPopup>
+        </Select>
+      </div>
+      <Table>
+        <caption className="sr-only">Choques de docentes, grupos y aulas</caption>
+        <TableHeader>
+          <TableRow>
+            <TableHead>Tipo</TableHead>
+            <TableHead>Dónde y cuándo</TableHead>
+            <TableHead>Qué se superpone</TableHead>
+            {planner && <TableHead><span className="sr-only">Acción</span></TableHead>}
           </TableRow>
-        ))}
-      </TableBody>
-    </Table>
+        </TableHeader>
+        <TableBody>
+          {shown.map((cause) => (
+            <TableRow key={cause.key}>
+              <TableCell>
+                <Badge variant={cause.severity === 'conflict' ? 'destructive' : 'outline'}>{clashLabel(cause.kind)}</Badge>
+              </TableCell>
+              <TableCell className="whitespace-normal font-medium">{causeTitle(cause)}</TableCell>
+              <TableCell className="whitespace-normal">{causeDescription(cause)}</TableCell>
+              {planner && (
+                <TableCell className="text-right">
+                  <Link to={planner} className="text-sm font-medium underline underline-offset-2">Abrir en el planificador</Link>
+                </TableCell>
+              )}
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </div>
   )
 }
 
@@ -124,7 +152,7 @@ function FreeSlots({ report }: { report: ScheduleConflictsReport }) {
 export function ScheduleConflictsSection() {
   // The planner links here with ?source=draft&draft=<id>&period=<period>.
   const [searchParams] = useSearchParams()
-  const [period, setPeriod] = useState(() => searchParams.get('period') || 'II/2026')
+  const { period, setPeriod, periods, active } = useAcademicPeriod()
   const [source, setSource] = useState<'current' | 'draft'>(() => {
     const requested = searchParams.get('source')
     return requested === 'draft' || requested === 'current' ? requested : 'current'
@@ -150,10 +178,7 @@ export function ScheduleConflictsSection() {
       </div>
 
       <div className="grid gap-3 rounded-xl border bg-card p-4 sm:grid-cols-2 lg:grid-cols-5">
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="conflicts-period">Período</Label>
-          <Input id="conflicts-period" value={period} onChange={(event) => setPeriod(event.target.value.trim())} placeholder="II/2026" />
-        </div>
+        <PeriodSelect id="conflicts-period" value={period} periods={periods} activePeriod={active} onChange={setPeriod} />
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="conflicts-source">Fuente</Label>
           <Select value={source} items={SOURCE_ITEMS} onValueChange={(value) => setSource((value ?? 'current') as 'current' | 'draft')}>

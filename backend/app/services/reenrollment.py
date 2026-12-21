@@ -754,18 +754,42 @@ def semester_plan_of(request: ReenrollmentRequest) -> dict[str, Any]:
     return ((request.snapshot or {}).get("plans") or {}).get("semester") or {}
 
 
+# Columns the staff inbox can be sorted by (the order of a request is stable: ties fall back to oldest first).
+INBOX_SORTS = ("submitted", "semester", "student", "payment")
+PAYMENT_RANK = {"al_dia": 0, "no_al_dia": 1, "sin_configurar": 2}
+
+
+def _sorted_page(db: Session, window: ReenrollmentWindow, query, sort: Optional[str], descending: bool,
+                 page: int, page_size: int) -> tuple[int, list[ReenrollmentRequest]]:
+    """Total and one page of the filtered requests in the order asked for; no ``sort`` keeps oldest first."""
+    tiebreak = (ReenrollmentRequest.submitted_at, ReenrollmentRequest.id)
+    if sort == "payment":
+        # The payment status is computed from the last import, not stored: rank every filtered request, then page.
+        rows = query.order_by(*tiebreak).all()
+        payments = reenrollment_payments.status_for_students(db, window, [r.student for r in rows])
+        rows.sort(key=lambda r: PAYMENT_RANK[payments[r.student_id]["status"]], reverse=descending)
+        # ``reverse`` keeps the oldest-first tie order only if the sort is stable: it is (Python guarantees it).
+        start = (page - 1) * page_size
+        return len(rows), rows[start:start + page_size]
+    columns = {
+        "submitted": [ReenrollmentRequest.submitted_at],
+        "semester": [ReenrollmentRequest.target_semester],
+        "student": [func.lower(Student.last_names), func.lower(Student.first_names)],
+    }.get(sort or "")
+    ordering = [column.desc() if descending else column.asc() for column in columns or []]
+    total = query.count()
+    rows = query.order_by(*ordering, *tiebreak).offset((page - 1) * page_size).limit(page_size).all()
+    return total, rows
+
+
 def inbox(db: Session, *, window_id: Optional[int], status: Optional[str], semester: Optional[int],
           group_id: Optional[int], foreign: Optional[bool], search: Optional[str], page: int, page_size: int,
-          assignee: Union[int, Literal["none"], None] = None):
+          assignee: Union[int, Literal["none"], None] = None, sort: Optional[str] = None, descending: bool = False):
     window, query = filtered_requests(db, window_id=window_id, status=status, semester=semester, group_id=group_id,
                                       foreign=foreign, search=search, assignee=assignee)
     if window is None:
         return {"window": None, "items": [], "total": 0, "page": page, "page_size": page_size}
-    total = query.count()
-    rows = (
-        query.order_by(ReenrollmentRequest.submitted_at, ReenrollmentRequest.id)
-        .offset((page - 1) * page_size).limit(page_size).all()
-    )
+    total, rows = _sorted_page(db, window, query, sort, descending, page, page_size)
     migration = migration_documents.statuses(db, [r.student for r in rows], bolivia_today())
     payments = reenrollment_payments.status_for_students(db, window, [r.student for r in rows])
     items = [

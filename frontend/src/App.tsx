@@ -7,6 +7,7 @@ import { UpdatePrompt } from './components/pwa/UpdatePrompt'
 import { ProtectedRoute } from './components/auth/ProtectedRoute'
 import { ToastProvider } from './components/ui/toast'
 import { RouteFallback } from './components/layout/RouteFallback'
+import { MonthPeriodGateRoute } from './components/layout/MonthPeriodGate'
 import { lazyNamed } from './lib/lazyNamed'
 
 // Every page is its own chunk, loaded when its route opens; the student portal, the teacher portal and the staff
@@ -131,21 +132,24 @@ function AppRoutes() {
               }
             >
               <Route index element={<DashboardPage />} />
-              <Route path="upload" element={<UploadPage />} />
-              <Route path="attendance" element={<AttendancePage />} />
-              <Route path="attendance-audit" element={<AttendanceAuditPage />} />
-              <Route path="observations" element={<ObservationsPage />} />
-              <Route path="planilla" element={<PlanillaPage />} />
+              {/* The monthly close: all of these screens start from the same month (see MonthPeriodGate). */}
+              <Route element={<MonthPeriodGateRoute />}>
+                <Route path="upload" element={<UploadPage />} />
+                <Route path="attendance" element={<AttendancePage />} />
+                <Route path="attendance-audit" element={<AttendanceAuditPage />} />
+                <Route path="observations" element={<ObservationsPage />} />
+                <Route path="planilla" element={<PlanillaPage />} />
+                <Route path="reports" element={<ReportsPage />} />
+                <Route path="practice-attendance" element={<PracticeAttendancePage />} />
+              </Route>
               <Route path="teachers" element={<TeachersPage />} />
               <Route path="teachers/:ci" element={<TeacherDetailPage />} />
               <Route path="designations" element={<DesignationsPage />} />
               <Route path="users" element={<UsersPage />} />
               <Route path="requests" element={<AdminRequestsPage />} />
-              <Route path="reports" element={<ReportsPage />} />
               <Route path="contracts" element={<ContractsPage />} />
               <Route path="activity" element={<ActivityLogPage />} />
               <Route path="backup" element={<BackupPage />} />
-              <Route path="practice-attendance" element={<PracticeAttendancePage />} />
               <Route path="practice-planilla" element={<Navigate to="/planilla?tab=practicas" replace />} />
               <Route path="settings" element={<SettingsPage />} />
               <Route path="academic-management" element={<AcademicManagementPage />} />

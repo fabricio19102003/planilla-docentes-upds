@@ -38,6 +38,11 @@ import {
 interface DesignationBootstrapDialogProps {
   programs: AcademicProgram[]
   onContinue: (draftId: number) => void
+  /** Controls the dialog from outside (for example from a menu); without it the dialog opens from its own button. */
+  open?: boolean
+  onOpenChange?: (open: boolean) => void
+  /** False when the opener lives elsewhere. */
+  showTrigger?: boolean
 }
 
 const emptyFiles: DesignationBootstrapSelectedFiles = {
@@ -55,11 +60,15 @@ function requestErrorMessage(error: unknown) {
   return 'No se pudo procesar la importación. Comprobá tu conexión e intentá de nuevo.'
 }
 
-export function DesignationBootstrapDialog({ programs, onContinue }: DesignationBootstrapDialogProps) {
+export function DesignationBootstrapDialog({ programs, onContinue, open: controlledOpen, onOpenChange, showTrigger = true }: DesignationBootstrapDialogProps) {
   const queryClient = useQueryClient()
   const activePrograms = programs.filter((program) => program.active)
-  const [open, setOpen] = useState(false)
-  const [programIdentity, setProgramIdentity] = useState('')
+  const [internalOpen, setInternalOpen] = useState(false)
+  const open = controlledOpen ?? internalOpen
+  const setOpen = (next: boolean) => { setInternalOpen(next); onOpenChange?.(next) }
+  const [chosenProgram, setProgramIdentity] = useState('')
+  // With a single active program there is nothing to choose.
+  const programIdentity = chosenProgram || (activePrograms.length === 1 ? activePrograms[0].code : '')
   const [files, setFiles] = useState<DesignationBootstrapSelectedFiles>(emptyFiles)
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
   const [preview, setPreview] = useState<BootstrapPreview | null>(null)
@@ -218,13 +227,14 @@ export function DesignationBootstrapDialog({ programs, onContinue }: Designation
   return (
     <Dialog open={open} onOpenChange={(nextOpen) => {
       if (!nextOpen && busy) return
-      if (nextOpen && !programIdentity && activePrograms.length === 1) setProgramIdentity(activePrograms[0].code)
       if (!nextOpen) reset()
       setOpen(nextOpen)
     }}>
-      <DialogTrigger render={<Button variant="outline" />}>
-        <Upload aria-hidden="true" />Importación inicial
-      </DialogTrigger>
+      {showTrigger && (
+        <DialogTrigger render={<Button variant="outline" />}>
+          <Upload aria-hidden="true" />Importación inicial
+        </DialogTrigger>
+      )}
       <DialogPopup aria-busy={busy} showCloseButton={false} className="sm:max-w-3xl">
         <DialogHeader>
           <DialogTitle>Importación inicial de designaciones</DialogTitle>
