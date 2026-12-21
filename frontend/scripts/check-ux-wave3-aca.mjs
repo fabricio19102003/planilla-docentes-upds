@@ -21,3 +21,27 @@ test('M10 scrolling to a semester puts its left edge on the left edge of the boa
   assert.equal(scrollOffsetFor({ left: 100 }, { left: 400 }, 300), 600)
   assert.equal(scrollOffsetFor({ left: 100 }, { left: 20 }, 50), 0)
 })
+
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+
+import { adminNav } from '../src/lib/navigation.ts'
+
+const read = (path) => readFileSync(resolve(import.meta.dirname, '..', path), 'utf8')
+const navLabel = (to) => adminNav.flatMap((entry) => ('children' in entry ? entry.children : [entry])).find((item) => item.to === to)?.label
+
+test('M11 the screens of the monthly close carry the title of their sidebar entry', () => {
+  for (const [to, page] of [['/upload', 'UploadPage'], ['/attendance', 'AttendancePage'], ['/practice-attendance', 'PracticeAttendancePage']]) {
+    const label = navLabel(to)
+    assert.ok(label, `${to} is in the menu`)
+    assert.ok(read(`src/pages/${page}.tsx`).includes(`title="${label}"`), `${page} is titled «${label}»`)
+  }
+})
+
+test('M11 the curriculum and the group opening are academic decisions', () => {
+  const group = (label) => adminNav.find((entry) => 'children' in entry && entry.label === label).children.map((item) => item.to)
+  for (const to of ['/curriculum', '/group-opening']) {
+    assert.ok(group('Académico').includes(to), `${to} lives in Académico`)
+    assert.ok(!group('Estudiantes').includes(to), `${to} left Estudiantes`)
+  }
+})

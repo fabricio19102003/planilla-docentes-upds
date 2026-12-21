@@ -49,8 +49,8 @@ test('admin sidebar groups pages by task, in the agreed order', () => {
       group: 'Cierre mensual',
       icon: 'calendarCheck',
       items: [
-        ['Subir biométrico', '/upload'],
-        ['Asistencia teóricas', '/attendance'],
+        ['Carga de datos', '/upload'],
+        ['Asistencia teórica', '/attendance'],
         ['Asistencia prácticas', '/practice-attendance'],
         ['Observaciones', '/observations'],
         ['Auditoría de asistencia', '/attendance-audit'],
@@ -77,6 +77,8 @@ test('admin sidebar groups pages by task, in the agreed order', () => {
         ['Planificador de horarios', '/schedule-planner'],
         ['Reservas de aulas', '/classroom-reservations'],
         ['Exámenes', '/examenes'],
+        ['Apertura de grupos', '/group-opening'],
+        ['Malla curricular', '/curriculum'],
       ],
     },
     {
@@ -86,9 +88,7 @@ test('admin sidebar groups pages by task, in the agreed order', () => {
         ['Estudiantes', '/students'],
         ['Rematrícula', '/reenrollment'],
         ['Cursos intensivos', '/intensive-courses'],
-        ['Apertura de grupos', '/group-opening'],
         ['Documentos migratorios', '/migration-documents'],
-        ['Malla curricular', '/curriculum'],
         ['Importar historial', '/academic-history-import'],
       ],
     },
@@ -121,7 +121,7 @@ test('quick access entries exist in adminNav with the same label', () => {
     [
       ['Dashboard', '/'],
       ['Planilla', '/planilla'],
-      ['Asistencia teóricas', '/attendance'],
+      ['Asistencia teórica', '/attendance'],
       ['Mensajes', '/chat'],
       ['Exámenes', '/examenes'],
     ],

@@ -425,7 +425,7 @@ export function PracticeAttendancePage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Asistencia Practicas Internas"
+        title="Asistencia prácticas"
         meta={<MonthPeriodLabel month={month} year={year} />}
         description="Registro manual de asistencia de docentes asistenciales"
         actions={
