@@ -132,3 +132,10 @@ export function weeklyHoursOf(item: Pick<DesignationAdminItem, 'weekly_hours' | 
 export function blockedReason(item: Pick<DesignationAdminItem, 'actions'>): string | null {
   return item.actions.finalize.allowed ? null : item.actions.finalize.reason
 }
+
+/** Every action of a designation that is blocked, with the server's reason: finalize first, then delete. */
+export function blockedReasons(item: Pick<DesignationAdminItem, 'actions'>): string[] {
+  return [item.actions.finalize, item.actions.delete]
+    .filter((action) => !action.allowed && action.reason)
+    .map((action) => action.reason as string)
+}

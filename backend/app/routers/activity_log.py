@@ -79,6 +79,7 @@ def list_activity_logs(
     per_page: int = Query(default=50, ge=1, le=200),
     user_ci: Optional[str] = Query(default=None),
     category: Optional[str] = Query(default=None),
+    exclude_category: Optional[list[str]] = Query(default=None),
     action: Optional[str] = Query(default=None),
     start_date: Optional[date] = Query(default=None),
     end_date: Optional[date] = Query(default=None),
@@ -93,6 +94,8 @@ def list_activity_logs(
             query = query.filter(ActivityLog.user_ci.ilike(f"%{user_ci}%"))
         if category:
             query = query.filter(ActivityLog.category == category)
+        if exclude_category:
+            query = query.filter(ActivityLog.category.notin_(exclude_category))
         if action:
             query = query.filter(ActivityLog.action == action)
         if start_date:
