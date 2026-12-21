@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react'
 
+import { ScrollEdgeFades } from '@/components/shared/ScrollEdges'
+import { useScrollEdges } from '@/hooks/use-scroll-edges'
 import { Card } from '@/components/ui/card'
 import { cn } from '@/lib/utils'
 
@@ -33,9 +35,11 @@ export function TicketsTable({ className, children }: { className?: string; chil
 export function TicketsViewport({ label, footer, className, children }: {
   label: string; footer?: ReactNode; className?: string; children: ReactNode
 }) {
+  const { ref, edges } = useScrollEdges()
   return (
     <Card className={cn('gap-0 overflow-hidden', TICKETS_MIN_HEIGHT, 'lg:flex-1', className)}>
       <div
+        ref={ref}
         role="region"
         aria-label={label}
         tabIndex={0}
@@ -43,7 +47,9 @@ export function TicketsViewport({ label, footer, className, children }: {
       >
         {children}
       </div>
-      {footer != null && <div className="shrink-0 border-t px-4 py-3 lg:py-2">{footer}</div>}
+      <ScrollEdgeFades edges={edges} />
+      {/* Opaque and above the fades, which run the whole height of the card. */}
+      {footer != null && <div className="relative z-30 shrink-0 border-t bg-card px-4 py-3 lg:py-2">{footer}</div>}
     </Card>
   )
 }

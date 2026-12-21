@@ -4,13 +4,15 @@ import { GripVertical } from 'lucide-react'
 import { useState } from 'react'
 
 import { useAssignRequest, useBoardColumn, useHandleRequest } from '@/api/hooks/useReenrollment'
+import { ScrollEdgeFades } from '@/components/shared/ScrollEdges'
+import { useScrollEdges } from '@/hooks/use-scroll-edges'
 import { Alert, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { toastManager } from '@/components/ui/toast'
 import { useAuth } from '@/context/AuthContext'
-import { BOARD_COLUMNS, assigneeLabel, boardCompleteBlock, dropAction } from '@/lib/reenrollmentBoard'
+import { BOARD_COLUMNS, assigneeLabel, boardColumns, boardCompleteBlock, dropAction } from '@/lib/reenrollmentBoard'
 import {
   formatImportTime, paymentBadge, planReviewBadge, requestStatus, type InboxFilters, type InboxRow, type RequestStatusValue,
 } from '@/lib/reenrollmentState'
@@ -134,13 +136,16 @@ function BoardColumn({ windowId, status, filters, onOpen }: {
 }
 
 /** One column per status; dropping a card runs the same transition as the request sheet. */
-export function RequestBoard({ windowId, filters, onOpen }: {
+export function RequestBoard({ windowId, filters, showCancelled = true, onOpen }: {
   windowId: number
   filters: InboxFilters
+  /** «Anulada» (the student's own cancellations) is a column only when asked for. */
+  showCancelled?: boolean
   /** ``observe`` opens the sheet with the observation form already shown. */
   onOpen: (id: number, observe?: boolean) => void
 }) {
   const handle = useHandleRequest()
+  const { ref: scrollRef, edges } = useScrollEdges()
   const [dragging, setDragging] = useState<InboxRow | null>(null)
   const [announcement, setAnnouncement] = useState('')
 
@@ -180,11 +185,15 @@ export function RequestBoard({ windowId, filters, onOpen }: {
   return (
     <DragDropProvider onDragStart={handleDragStart} onDragEnd={handleDragEnd}>
       <p className="sr-only" role="status" aria-live="polite">{announcement}</p>
-      <div
-        className={cn('grid auto-cols-[minmax(15rem,1fr)] grid-flow-col gap-3 overflow-x-auto pb-2', TICKETS_MIN_HEIGHT, 'lg:flex-1 lg:grid-rows-[minmax(0,1fr)]')}
-        role="group" aria-label="Tablero de solicitudes"
-      >
-        {BOARD_COLUMNS.map((status) => <BoardColumn key={status} windowId={windowId} status={status} filters={filters} onOpen={onOpen} />)}
+      <div className="relative lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
+        <div
+          ref={scrollRef}
+          className={cn('grid auto-cols-[minmax(15rem,1fr)] grid-flow-col gap-3 overflow-x-auto pb-2', TICKETS_MIN_HEIGHT, 'lg:flex-1 lg:grid-rows-[minmax(0,1fr)]')}
+          role="group" aria-label="Tablero de solicitudes"
+        >
+          {boardColumns(showCancelled).map((status) => <BoardColumn key={status} windowId={windowId} status={status} filters={filters} onOpen={onOpen} />)}
+        </div>
+        <ScrollEdgeFades edges={edges} tone="background" />
       </div>
       <DragOverlay>
         {dragging ? <div className="w-64 rotate-2 rounded-lg border border-info/40 bg-card px-3 py-2 text-sm font-semibold shadow-xl ring-2 ring-info/24">#{dragging.id} · {dragging.full_name}</div> : null}
