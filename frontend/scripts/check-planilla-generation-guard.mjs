@@ -166,9 +166,12 @@ test('reject is a destructive-toned confirmation', () => {
   assert.equal(summary.confirmLabel, 'Rechazar')
 })
 
-test('confirm dialog is built on the shadcn dialog primitives', () => {
-  assert.match(dialog, /@\/components\/ui\/dialog/)
+test('confirm dialog is built on the shadcn alert dialog primitives (S5: role alertdialog, focus on Cancelar)', () => {
   assert.match(dialog, /export function ConfirmActionDialog/)
+  assert.match(dialog, /ConfirmAlertDialog/)
+  const alert = readFileSync(new URL('../src/components/shared/ConfirmAlertDialog.tsx', import.meta.url), 'utf8')
+  assert.match(alert, /@\/components\/ui\/alert-dialog/)
+  assert.match(alert, /initialFocus=\{cancelRef\}/)
 })
 
 for (const [name, source] of [['PlanillaPage', theoryPage], ['PracticaPlanillaContent', practicePage]]) {
