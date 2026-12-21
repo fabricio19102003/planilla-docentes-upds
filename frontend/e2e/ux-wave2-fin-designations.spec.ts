@@ -141,6 +141,46 @@ test('at 1280 px the state and the actions are in view and the first row is abov
   expect(finalize && finalize.x + finalize.width <= 1280).toBe(true)
 })
 
+// The pinned column sits over the cells that scroll under it: any alpha lets «Estado y contrato» show through.
+const alphaOf = (element: Element) => {
+  const context = document.createElement('canvas').getContext('2d')!
+  context.fillStyle = getComputedStyle(element).backgroundColor
+  context.fillRect(0, 0, 1, 1)
+  return context.getImageData(0, 0, 1, 1).data[3]
+}
+
+test('at 1280 px the pinned «Acciones» header is opaque, so «Estado y contrato» does not show through it', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name.startsWith('mobile'), 'Desktop table')
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await mockApi(page)
+  await page.goto('/designations')
+  const actions = page.getByRole('columnheader', { name: 'Acciones' })
+  await expect(actions).toBeVisible()
+  const alpha = await actions.evaluate((element) => {
+    const context = document.createElement('canvas').getContext('2d')!
+    context.fillStyle = getComputedStyle(element).backgroundColor
+    context.fillRect(0, 0, 1, 1)
+    return context.getImageData(0, 0, 1, 1).data[3]
+  })
+  expect(alpha).toBe(255)
+})
+
+for (const theme of ['light', 'dark']) {
+  test(`the pinned «Acciones» header and cells are opaque in the ${theme} theme`, async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name.startsWith('mobile'), 'Desktop table')
+    await page.setViewportSize({ width: 1280, height: 720 })
+    await mockApi(page)
+    await page.goto('/designations')
+    await page.evaluate((on) => document.documentElement.classList.toggle('dark', on), theme === 'dark')
+    const header = page.getByRole('columnheader', { name: 'Acciones' })
+    await expect(header).toBeVisible()
+    expect(await header.evaluate(alphaOf)).toBe(255)
+    const cell = page.getByRole('row', { name: /MATERIA 01/ }).getByRole('cell').last()
+    await expect(cell).toBeVisible()
+    expect(await cell.evaluate(alphaOf)).toBe(255)
+  })
+}
+
 test('the weekly and monthly hours sit with the subject instead of a column of their own', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name.startsWith('mobile'), 'The table is the desktop layout.')
   await mockApi(page)

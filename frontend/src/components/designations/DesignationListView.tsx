@@ -129,7 +129,8 @@ function SkeletonRows() {
   ))
 }
 
-// The actions stay at the right edge while the rest of the row scrolls sideways on a narrow screen.
+// The actions stay at the right edge while the rest of the row scrolls sideways on a narrow screen. The surface is the
+// opaque card token (--muted is a translucent tint) so the columns that scroll under it never show through.
 const PINNED_ACTIONS = 'sticky right-0 z-10 bg-card shadow-[inset_1px_0_0_var(--color-border)]'
 
 export function DesignationTable({ items, loading, footer, ...handlers }: { items: DesignationAdminItem[]; loading: boolean; footer?: React.ReactNode } & DesignationRowHandlers) {
@@ -142,7 +143,7 @@ export function DesignationTable({ items, loading, footer, ...handlers }: { item
           <TableHead className="px-4">Horario</TableHead>
           <TableHead className="px-4">Aula</TableHead>
           <TableHead className="px-4">Estado y contrato</TableHead>
-          <TableHead className={cn(PINNED_ACTIONS, 'bg-muted px-4 text-right')}>Acciones</TableHead>
+          <TableHead className={cn(PINNED_ACTIONS, 'px-4 text-right')}>Acciones</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
