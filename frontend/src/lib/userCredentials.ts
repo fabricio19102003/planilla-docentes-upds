@@ -10,6 +10,12 @@ export function passwordIssues(value: string): string[] {
   return PASSWORD_RULES.filter((rule) => !rule.test(value)).map((rule) => rule.label)
 }
 
+/** The HTTP status of a failed request, or null when there was no response (network error). */
+export function apiErrorStatus(error: unknown): number | null {
+  const status = (error as { response?: { status?: unknown } } | null | undefined)?.response?.status
+  return typeof status === 'number' ? status : null
+}
+
 type ValidationItem = { msg?: unknown }
 
 // FastAPI returns `detail` as a string for HTTPException and as a list of

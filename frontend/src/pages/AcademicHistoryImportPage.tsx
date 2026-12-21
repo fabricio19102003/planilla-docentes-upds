@@ -12,15 +12,18 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { importBlockReason, importCountRows, splitIssues, type ImportPreview, type ImportResult } from '@/lib/academicRecordsState'
+import { importBlockReason, importHeadline, missingColumnsFrom, splitIssues, visibleCountRows, type ImportPreview, type ImportResult } from '@/lib/academicRecordsState'
 import { apiErrorMessage } from '@/lib/userCredentials'
 
-function Summary({ result }: { result: ImportPreview }) {
+/** The preview opens with one headline about the file; the counters below are only the ones that are not zero. */
+function Summary({ result, headline = false }: { result: ImportPreview; headline?: boolean }) {
   const { errors, warnings } = splitIssues(result.issues)
+  const title = headline ? importHeadline(result.counts) : null
   return (
     <div className="space-y-4">
+      {title && <h3 className="text-base font-semibold text-foreground">{title}</h3>}
       <dl className="grid gap-2 text-sm sm:grid-cols-2 lg:grid-cols-3">
-        {importCountRows(result.counts).map(({ label, value }) => (
+        {visibleCountRows(result.counts).map(({ label, value }) => (
           <div key={label} className="flex justify-between gap-3 rounded-md border px-3 py-2">
             <dt className="text-muted-foreground">{label}</dt>
             <dd className="font-medium tabular-nums">{value.toLocaleString('es-BO')}</dd>
@@ -78,6 +81,8 @@ export function AcademicHistoryImportPage() {
     }
   }
   const error = previewImport.error ?? applyImport.error
+  const errorMessage = error ? apiErrorMessage(error, 'No se pudo procesar el archivo.') : null
+  const missingColumns = errorMessage ? missingColumnsFrom(errorMessage) : null
 
   return (
     <div className="space-y-5">
@@ -111,18 +116,26 @@ export function AcademicHistoryImportPage() {
         </CardContent>
       </Card>
 
-      {error && (
-        <Alert variant="error" role="alert"><AlertTitle>{apiErrorMessage(error, 'No se pudo procesar el archivo.')}</AlertTitle></Alert>
-      )}
+      {errorMessage && (missingColumns ? (
+        <Alert variant="error" role="alert">
+          <AlertTitle>{missingColumns.length === 1 ? 'Falta 1 columna en el archivo' : `Faltan ${missingColumns.length} columnas en el archivo`}</AlertTitle>
+          <AlertDescription>
+            <p>Sube el archivo completo exportado del sistema académico. Columnas que faltan:</p>
+            <ul className="mt-1 list-disc pl-4">{missingColumns.map((name) => <li key={name}>{name}</li>)}</ul>
+          </AlertDescription>
+        </Alert>
+      ) : (
+        <Alert variant="error" role="alert"><AlertTitle>{errorMessage}</AlertTitle></Alert>
+      ))}
 
       {preview && (
-        <Card>
+        <Card role="region" aria-label="2. Revisar y confirmar">
           <CardHeader>
             <CardTitle className="text-base">2. Revisar y confirmar</CardTitle>
             <CardDescription>{preview.file_name}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
-            <Summary result={preview} />
+            <Summary result={preview} headline />
             <div className="space-y-2">
               <Button onClick={runApply} disabled={busy || preview.counts.valid_rows === 0}
                 aria-describedby={importBlockReason(preview.counts) ? 'import-block-reason' : undefined}>
