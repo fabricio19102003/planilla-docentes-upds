@@ -43,12 +43,15 @@ const formatBs = (value: number) => `Bs ${value.toLocaleString('es-BO', { minimu
 
 export function PlanillaDetailCard({ month, year, detail, detailLoading, detailError, detailQuery, effectiveDiscountMode, detailTab, setDetailTab, searchTerm, setSearchTerm, visibleTeacherTotals, allVisibleTeachersSelected, isBillingPublished, billing, overrides, actionBarVisible }: PlanillaDetailCardProps) {
   const totals = planillaTotals(detail?.total_payment ?? 0, detail?.teacher_totals ?? [])
+  // The previous detail stays on screen while a new read of the same period loads.
+  const refreshing = Boolean(detail) && (detailQuery.isFetching || detailQuery.isDebouncing)
   return (
     <Card>
       <CardHeader>
         <CardTitle className="text-base">Detalle por Docente</CardTitle>
         <CardDescription>
           {detailError ? 'No se pudo cargar' : detail ? `${detail.total_teachers} docentes` : effectiveDiscountMode === null ? 'Sin vista previa' : 'Cargando...'} · {MONTH_NAMES[month]} {year}
+          {refreshing && <span role="status" className="ml-2 text-muted-foreground">· Actualizando…</span>}
         </CardDescription>
       </CardHeader>
 
@@ -77,7 +80,7 @@ export function PlanillaDetailCard({ month, year, detail, detailLoading, detailE
             </div>
           </Alert>
         ) : detail ? (
-          <div className="space-y-4">
+          <div className="space-y-4" aria-busy={refreshing}>
             {/* Summary stats */}
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
               <StatCard icon={Users} title="Docentes" value={detail.total_teachers} />

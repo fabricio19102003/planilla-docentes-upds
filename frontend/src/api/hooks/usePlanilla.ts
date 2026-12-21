@@ -159,6 +159,11 @@ export function usePlanillaDetail(
       debouncedParams.excludedDaysJson,
     ),
     enabled,
+    // A new read of the same period (the dates filled in, a changed cutoff or mode) keeps showing the previous detail while
+    // it loads, so the table keeps its sort, page and open rows. Another period starts from the skeleton.
+    placeholderData: (previous, previousQuery) => (
+      previousQuery && previousQuery.queryKey[1] === month && previousQuery.queryKey[2] === year ? previous : undefined
+    ),
   }), { isDebouncing })
 }
 
