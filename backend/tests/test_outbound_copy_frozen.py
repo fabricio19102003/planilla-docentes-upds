@@ -71,3 +71,10 @@ def test_practice_attendance_export_text_is_unchanged(db_session, tmp_path, monk
     assert sheet.title == "Asistencia Prácticas"
     assert str(sheet["A2"].value).startswith("Control de Asistencia — Prácticas Internas — ")
     assert "Control de Asistencia — Prácticas Internas" in pdf_text
+
+
+def test_the_remaining_builders_are_pinned():
+    from datetime import date
+
+    assert nc.subject_label(N(name="Anatomía Humana I", code="MED-101")) == "Anatomía Humana I (MED-101)"
+    assert nc.day(date(2026, 3, 5)) == "05/03/2026"

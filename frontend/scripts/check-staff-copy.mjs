@@ -200,3 +200,12 @@ export const view = <div className="Subí" data-label="Elegí">Elige el mes</div
   assert.ok(text.includes('Elige el mes'))
   assert.deepEqual(readableTextOf("const a = 'Elegí el mes'", 'sample.ts').flatMap((piece) => copyProblems(piece.text)).length, 1)
 })
+
+test('S1 the mirrored retention sentence is word for word the PDF sentence', () => {
+  const squash = (text) => text.replace(/\s+/g, ' ').trim()
+  const py = readFileSync(new URL('../../backend/app/services/retention_letter_pdf.py', import.meta.url), 'utf8')
+  const pdf = squash([...py.match(/body_text = \(([\s\S]*?)\{periodo\}/)[1].matchAll(/f"([^"]*)/g)].map((m) => m[1]).join(''))
+  const tsx = readFileSync(new URL('../src/pages/RetentionLetterPage.tsx', import.meta.url), 'utf8')
+  const preview = squash(tsx.match(/<p className="mb-6 text-justify">([\s\S]*?)\{' '\}/)[1])
+  assert.equal(preview, pdf)
+})
