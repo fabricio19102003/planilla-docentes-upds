@@ -82,10 +82,11 @@ test('admin finds, creates and safely removes designations', async ({ page }, te
     monthly_hours: 8, semester_hours: null, contract_start_date: null, contract_end_date: null,
   }])
 
-  await page.getByRole('button', { name: 'Eliminar PRACTICA CLINICA M-1' }).click()
-  const blocked = page.getByRole('dialog', { name: 'Esta designación no se puede eliminar' })
-  await expect(blocked.getByText('Tiene asistencia registrada; usá Finalizar.')).toBeVisible()
-  await blocked.getByRole('button', { name: 'Finalizar en su lugar' }).click()
+  // Wave 3 (FIN H25): a delete the server refuses is disabled with its reason instead of opening a dialog that says no.
+  const blocked = page.getByRole('button', { name: 'Eliminar PRACTICA CLINICA M-1' })
+  await expect(blocked).toBeDisabled()
+  await expect(blocked).toHaveAccessibleDescription('Tiene asistencia registrada; usá Finalizar.')
+  await page.getByRole('row', { name: /PRACTICA CLINICA/ }).getByRole('button', { name: 'Finalizar' }).click()
   await expect(page.getByRole('dialog', { name: 'Finalizar designación' })).toBeVisible()
   await page.screenshot({ path: testInfo.outputPath('designations-finalize.png'), fullPage: true })
 })

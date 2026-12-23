@@ -7,6 +7,8 @@ import {
   NO_ATTENDANCE_MESSAGE,
   PAID_IN_FULL_NOTICE,
   PROVISIONAL_NOTICE,
+  UNREGISTERED_DISCOUNTED_EXPLANATION,
+  UNREGISTERED_EXPLANATION,
   attendanceMonthLabel,
   attendanceSectionState,
   attendanceSections,
@@ -349,6 +351,32 @@ test('practice rows nobody marked read «Sin registrar», neutral, and never as 
   const clean = practiceSummaryItems({ ...view.practice.summary, unregistered: 0 }, false).map((entry) => entry.label)
   assert.ok(clean.includes('Faltas') && !clean.includes('Sin registrar'))
   assert.ok(practiceSummaryItems({ ...view.practice.summary, unregistered: 0, absent: 2 }, false).some((entry) => entry.label === 'Faltas' && entry.value === '2'))
+})
+
+test('a pending class discounted in a published month says it was not registered and was discounted in that payment', () => {
+  const discounted = normalizeAttendance({
+    ...rawAttendance,
+    practice: { ...rawAttendance.practice, provisional: false, unregistered_discounted: true },
+  })
+  assert.equal(discounted.practice.unregisteredDiscounted, true)
+  assert.deepEqual(attendanceStatusLabel('UNREGISTERED', 0, true), { label: 'Sin registrar · descontada', tone: 'warning' })
+  const items = practiceSummaryItems(discounted.practice.summary, false, true)
+  assert.equal(items.find((entry) => entry.value === '1' && /Sin registrar/.test(entry.label))?.label, 'Sin registrar (descontadas)')
+  assert.match(UNREGISTERED_DISCOUNTED_EXPLANATION, /no marcó esa clase/)
+  assert.match(UNREGISTERED_DISCOUNTED_EXPLANATION, /descontó de tu pago de este mes/)
+})
+
+test('without a discount the wording of a class nobody marked is the one it always was', () => {
+  // Open month, paid in full, an old server that sends no flag: nothing was discounted, so nothing says so.
+  const view = normalizeAttendance(rawAttendance)
+  assert.equal(view.practice.unregisteredDiscounted, false)
+  assert.deepEqual(attendanceStatusLabel('UNREGISTERED', 0), { label: 'Sin registrar', tone: 'neutral' })
+  assert.deepEqual(attendanceStatusLabel('UNREGISTERED', 0, false), { label: 'Sin registrar', tone: 'neutral' })
+  assert.ok(practiceSummaryItems(view.practice.summary, false, false).some((entry) => entry.label === 'Sin registrar'))
+  assert.equal(UNREGISTERED_EXPLANATION, '«Sin registrar» significa que administración todavía no marcó esa clase; no cuenta como falta.')
+  // Another status never reads as discounted just because the month was.
+  assert.deepEqual(attendanceStatusLabel('ABSENT', 0, true), { label: 'Falta', tone: 'destructive' })
+  assert.deepEqual(attendanceStatusLabel('ATTENDED', 0, true), { label: 'Asistió', tone: 'success' })
 })
 
 test('while the month is open the practice hours are what is registered, not what is paid', () => {

@@ -45,31 +45,35 @@ async function mockTeachers(page: Page) {
   return requests
 }
 
-test('the list comes in pages of 25 sorted by name', async ({ page }) => {
+test('the list comes in pages of 25 sorted by name', async ({ page }, testInfo) => {
   const requests = await mockTeachers(page)
   await page.goto('/teachers')
 
   await expect(page.getByText('DOCENTE 01', { exact: true })).toBeVisible()
   await expect.poll(() => requests.at(-1)?.searchParams.get('per_page')).toBe('25')
   await expect(page.getByText('Página 1 de 3')).toBeVisible()
-  await expect(page.getByRole('columnheader', { name: /nombre completo/i })).toHaveAttribute('aria-sort', 'ascending')
+  // Wave 3 (FIN H21): a phone shows cards, whose order is chosen in «Ordenar por» instead of a header.
+  if (testInfo.project.name.startsWith('mobile')) await expect(page.locator('#teacher-sort')).toContainText('Nombre (A–Z)')
+  else await expect(page.getByRole('columnheader', { name: /nombre completo/i })).toHaveAttribute('aria-sort', 'ascending')
   await page.getByRole('button', { name: 'Siguiente' }).click()
   await expect(page.getByText('DOCENTE 26', { exact: true })).toBeVisible()
 })
 
-test('the name opens the teacher and the old link keeps working', async ({ page }) => {
+test('the name opens the teacher and the old link keeps working', async ({ page }, testInfo) => {
   await mockTeachers(page)
   await page.route('**/api/teachers/CI-01', (route) => route.fulfill({ status: 404, json: { detail: 'x' } }))
   await page.goto('/teachers')
 
   const link = page.getByRole('link', { name: 'DOCENTE 01' })
   await expect(link).toHaveAttribute('href', '/teachers/CI-01')
-  await expect(page.getByRole('row', { name: /DOCENTE 02/ }).getByRole('link', { name: /Ver más/ })).toBeVisible()
+  const row = testInfo.project.name.startsWith('mobile') ? page.getByRole('listitem').filter({ hasText: 'DOCENTE 02' }) : page.getByRole('row', { name: /DOCENTE 02/ })
+  await expect(row.getByRole('link', { name: /Ver más/ })).toBeVisible()
   await link.click()
   await expect(page).toHaveURL(/\/teachers\/CI-01$/)
 })
 
-test('a click on a header sorts on the server and starts again from the first page', async ({ page }) => {
+test('a click on a header sorts on the server and starts again from the first page', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name.startsWith('mobile'), 'A phone has no headers: «Ordenar por» does it (next test).')
   const requests = await mockTeachers(page)
   await page.goto('/teachers')
   await page.getByRole('button', { name: 'Siguiente' }).click()
@@ -94,6 +98,26 @@ test('a click on a header sorts on the server and starts again from the first pa
   await expect.poll(() => requests.at(-1)?.searchParams.get('sort_by')).toBe('type')
   await page.getByRole('columnheader', { name: /c\.i\./i }).getByRole('button').click()
   await expect.poll(() => requests.at(-1)?.searchParams.get('sort_by')).toBe('ci')
+})
+
+test('FIN H21: on a phone «Ordenar por» sorts on the server and starts again from the first page', async ({ page }, testInfo) => {
+  test.skip(!testInfo.project.name.startsWith('mobile'), 'The headers sort on a wide screen.')
+  const requests = await mockTeachers(page)
+  await page.goto('/teachers')
+  await page.getByRole('button', { name: 'Siguiente' }).click()
+  await expect(page.getByText('Página 2 de 3')).toBeVisible()
+
+  await page.locator('#teacher-sort').click()
+  await page.getByRole('option', { name: 'Nombre (Z–A)' }).click()
+  await expect.poll(() => requests.at(-1)?.searchParams.get('sort_dir')).toBe('desc')
+  await expect.poll(() => requests.at(-1)?.searchParams.get('sort_by')).toBe('full_name')
+  await expect.poll(() => requests.at(-1)?.searchParams.get('page')).toBe('1')
+  await expect(page.getByText('DOCENTE 60', { exact: true })).toBeVisible()
+
+  await page.locator('#teacher-sort').click()
+  await page.getByRole('option', { name: 'Profesión' }).click()
+  await expect.poll(() => requests.at(-1)?.searchParams.get('sort_by')).toBe('profession')
+  await expect.poll(() => requests.at(-1)?.searchParams.get('sort_dir')).toBe('asc')
 })
 
 test('the type filter narrows the list on the server and «Todos los tipos» brings everyone back', async ({ page }) => {

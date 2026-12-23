@@ -4,6 +4,7 @@ import { TONE_TEXT } from '@/components/shared/tones'
 import { Button } from '@/components/ui/button'
 import { TableCell } from '@/components/ui/table'
 import { formatDifference } from '@/lib/planillaAdjustments'
+import { ROW_ICON_BUTTON } from '@/lib/touchTarget'
 import { cn } from '@/lib/utils'
 
 import { AmountAdjustmentEditor } from './AmountAdjustmentEditor'
@@ -68,7 +69,8 @@ export function TeacherAmountCell({ teacher, paymentOverrides, setPaymentOverrid
             )}
             <Button
               variant="ghost"
-              size="icon-xs"
+              size="icon-sm"
+              className={ROW_ICON_BUTTON}
               title="Ajustar monto"
               aria-label={`Ajustar monto de ${teacher.teacher_name}`}
               onClick={() => setEditingOverride(teacher.teacher_ci)}
@@ -78,7 +80,8 @@ export function TeacherAmountCell({ teacher, paymentOverrides, setPaymentOverrid
             {override != null && (
               <Button
                 variant="ghost"
-                size="icon-xs"
+                size="icon-sm"
+              className={ROW_ICON_BUTTON}
                 title="Quitar ajuste"
                 aria-label={`Quitar ajuste de ${teacher.teacher_name}`}
                 onClick={() => {
