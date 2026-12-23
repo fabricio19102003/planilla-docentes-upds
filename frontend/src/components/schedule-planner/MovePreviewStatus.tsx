@@ -32,7 +32,7 @@ export function MovePreviewStatus({ previews, blocks, editable }: { previews: Bl
           {problems.length > 0 && <span> — {problems.join(' ')}</span>}
         </>
       ) : editable ? (
-        'Arrastrá un bloque para moverlo o su borde de abajo para cambiar la duración. Sin mouse, usá “Mover o cambiar horario” del menú del bloque.'
+        'Arrastra un bloque para moverlo o su borde de abajo para cambiar la duración. Sin mouse, usa “Mover o cambiar horario” del menú del bloque.'
       ) : (
         'Este borrador no se puede modificar.'
       )}

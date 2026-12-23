@@ -51,7 +51,7 @@ def _xlsx_rows(content: bytes) -> list[list[str]]:
     try:
         workbook = load_workbook(io.BytesIO(content), read_only=True, data_only=True)
     except (zipfile.BadZipFile, KeyError, ValueError, OSError) as exc:
-        raise PrerequisiteFileError("No se pudo leer el archivo; usá un CSV o un XLSX") from exc
+        raise PrerequisiteFileError("No se pudo leer el archivo; usa un CSV o un XLSX") from exc
     try:
         return [[_cell(cell) for cell in row] for row in workbook.worksheets[0].iter_rows(values_only=True)]
     finally:
@@ -163,7 +163,7 @@ def preview(db: Session, plan: CurriculumPlan, content: bytes) -> dict[str, Any]
 def apply(db: Session, plan: CurriculumPlan, content: bytes, expected_sha256: str) -> dict[str, Any]:
     """Replace the whole set of the plan with the file's, or change nothing when any row is invalid. Flushes only."""
     if hashlib.sha256(content).hexdigest() != expected_sha256:
-        raise HTTPException(status_code=409, detail="El archivo cambió desde la vista previa; volvé a revisarlo")
+        raise HTTPException(status_code=409, detail="El archivo cambió desde la vista previa; vuelve a revisarlo")
     rows = read_rows(content)
     errors, pairs = validate(db, plan, rows)
     if errors:

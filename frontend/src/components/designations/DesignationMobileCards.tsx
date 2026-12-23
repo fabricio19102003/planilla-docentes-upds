@@ -1,7 +1,7 @@
 import type { DesignationAdminItem } from '@/api/types'
 import { Card } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
-import { blockedReason, weeklyHoursOf } from '@/lib/designationListView'
+import { blockedReasons, deleteReasonId, weeklyHoursOf } from '@/lib/designationListView'
 
 import {
   ClassroomCell,
@@ -31,7 +31,7 @@ export function DesignationMobileCards({ items, loading, ...handlers }: { items:
       {loading && <div role="status" className="sr-only">Cargando designaciones…</div>}
       {loading && <SkeletonCards />}
       {!loading && items.map((item) => {
-        const reason = blockedReason(item)
+        const reasons = blockedReasons(item)
         return (
           <Card key={item.id} role="row" className="p-4">
             <div role="cell" className="flex flex-col gap-3">
@@ -45,7 +45,9 @@ export function DesignationMobileCards({ items, loading, ...handlers }: { items:
               </p>
               <StatusCell item={item} />
               <RowActions item={item} labeledDelete {...handlers} />
-              {reason && <p className="text-xs text-muted-foreground">{reason}</p>}
+              {reasons.map((reason, index) => (
+                <p key={index} id={reason === item.actions.delete.reason ? deleteReasonId(item) : undefined} className="text-xs text-muted-foreground">{reason}</p>
+              ))}
             </div>
           </Card>
         )

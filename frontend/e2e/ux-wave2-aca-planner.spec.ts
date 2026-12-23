@@ -184,7 +184,7 @@ test('«Agregar bloque» leaves the room to choose, shows readable rooms and a d
   await page.getByRole('option', { name: '2.º semestre' }).click()
   await page.getByRole('complementary').getByRole('button', { name: 'Agregar al horario' }).first().click()
   const dialog = page.getByRole('dialog')
-  await expect(dialog.getByRole('combobox', { name: 'Aula' })).toContainText('Elegí…')
+  await expect(dialog.getByRole('combobox', { name: 'Aula' })).toContainText('Elige…')
   await dialog.getByRole('button', { name: 'Guardar bloque' }).click()
   await expect(dialog.getByRole('alert')).toContainText('el aula')
   expect(seen.blockPosts).toHaveLength(0)

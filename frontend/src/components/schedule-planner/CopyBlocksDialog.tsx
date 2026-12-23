@@ -174,8 +174,8 @@ function CopyBody({ data, blockIds, mode, actions, onMoveInstead, onDone, onClos
               </Alert>
               <p className="text-sm text-muted-foreground">
                 {otherGroups.length
-                  ? 'Podés copiarlo a otro grupo del mismo semestre, o moverlo en vez de copiarlo.'
-                  : 'No hay otro grupo del mismo semestre para copiarlo. Podés moverlo en vez de copiarlo.'}
+                  ? 'Puedes copiarlo a otro grupo del mismo semestre, o moverlo en vez de copiarlo.'
+                  : 'No hay otro grupo del mismo semestre para copiarlo. Puedes moverlo en vez de copiarlo.'}
               </p>
               <div className="flex flex-wrap justify-end gap-2">
                 <Button type="button" variant="outline" onClick={onClose}>Cancelar</Button>
@@ -242,7 +242,7 @@ function CopyBody({ data, blockIds, mode, actions, onMoveInstead, onDone, onClos
                 <div>
                   <Label htmlFor="copy-classroom">Aula de las copias</Label>
                   <Select value={classroomId === null ? null : String(classroomId)} items={roomItems} onValueChange={(value) => { if (value) setPickedRoom(Number(value)) }}>
-                    <SelectTrigger id="copy-classroom" className="mt-1"><SelectValue placeholder="Elegí un aula libre" /></SelectTrigger>
+                    <SelectTrigger id="copy-classroom" className="mt-1"><SelectValue placeholder="Elige un aula libre" /></SelectTrigger>
                     <SelectPopup>
                       {roomItems.map((item) => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}
                     </SelectPopup>
@@ -258,8 +258,8 @@ function CopyBody({ data, blockIds, mode, actions, onMoveInstead, onDone, onClos
               {entries.length === 0 ? (
                 <p className="text-sm text-muted-foreground">
                   {needsRoom
-                    ? 'Ningún aula está libre en ese horario. Elegí un aula libre para ver si se puede copiar.'
-                    : target === 'other' && groupId === null ? 'Elegí el grupo y uno o más días para ver si el horario está libre.' : 'Elegí uno o más días para ver si el horario está libre.'}
+                    ? 'Ningún aula está libre en ese horario. Elige un aula libre para ver si se puede copiar.'
+                    : target === 'other' && groupId === null ? 'Elige el grupo y uno o más días para ver si el horario está libre.' : 'Elige uno o más días para ver si el horario está libre.'}
                 </p>
               ) : (
                 <ul aria-live="polite" className="divide-y rounded-lg border text-sm">
@@ -294,7 +294,7 @@ function CopyBody({ data, blockIds, mode, actions, onMoveInstead, onDone, onClos
                   })}
                 </ul>
               )}
-              {checkFailed && <p role="alert" className="rounded-md border border-destructive/32 bg-destructive/4 p-3 text-sm text-destructive-foreground">{plannerErrorMessage(first.error ?? second.error)} No se pudo comprobar el horario; probá de nuevo.</p>}
+              {checkFailed && <p role="alert" className="rounded-md border border-destructive/32 bg-destructive/4 p-3 text-sm text-destructive-foreground">{plannerErrorMessage(first.error ?? second.error)} No se pudo comprobar el horario; prueba de nuevo.</p>}
               {error && <p role="alert" className="rounded-md border border-destructive/32 bg-destructive/4 p-3 text-sm text-destructive-foreground">{error}</p>}
               <div className="flex flex-wrap items-center justify-end gap-2">
                 {failed.length > 0 && <span className="mr-auto text-xs text-muted-foreground">{failed.length === 1 ? '1 copia no se puede crear y se omite.' : `${failed.length} copias no se pueden crear y se omiten.`}</span>}

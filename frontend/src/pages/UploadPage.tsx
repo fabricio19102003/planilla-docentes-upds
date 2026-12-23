@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import type { ReactNode } from 'react'
-import { CheckCircle, AlertCircle, Info, Loader2 } from 'lucide-react'
+import { CheckCircle, AlertCircle, ChevronDown, Info, Loader2 } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { useImportTeacherProfiles, usePreviewTeacherProfiles, useUploadBiometric, useUploadHistory } from '@/api/hooks/useBiometric'
 import { FileUploader } from '@/components/shared/FileUploader'
@@ -14,6 +14,7 @@ import { api } from '@/api/client'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Field, FieldDescription, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -45,7 +46,7 @@ function formatDate(dateStr: string): string {
 function getUploadErrorDetail(error: unknown): string {
   const detail = (error as { response?: { data?: { detail?: string | { message?: string } } } })?.response?.data?.detail
   return (typeof detail === 'string' ? detail : detail?.message)
-    ?? 'Verificá el formato e intentá de nuevo.'
+    ?? 'Verifica el formato e intenta de nuevo.'
 }
 
 const uploadHistoryColumns: Column<BiometricUpload>[] = [
@@ -169,18 +170,18 @@ export function UploadPage() {
         meta={<MonthPeriodLabel month={bioMonth} year={bioYear} />}
         description={(
           <>
-            Subí el reporte biométrico y la lista de docentes del período. Las designaciones se cargan desde{' '}
+            Sube el reporte del reloj biométrico del mes. Las designaciones se cargan desde{' '}
             <Link to="/designations" className="font-medium text-foreground underline underline-offset-4">Designaciones</Link>.
           </>
         )}
       />
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+      <div className="space-y-6">
         {/* Biometric Upload */}
-        <UploadCard title="Reporte Biométrico" description="Subí el archivo .xls exportado del sistema biométrico">
+        <UploadCard title="Reporte Biométrico" description="Sube el archivo .xls exportado del sistema biométrico">
           <FileUploader
             accept=".xls,.xlsx"
-            label="Seleccioná el reporte biométrico"
+            label="Selecciona el reporte biométrico"
             description="Archivo Excel exportado del reloj biométrico"
             onFileSelect={(f) => setBioFile(f)}
             progress={uploadBiometric.isPending ? bioProgress : null}
@@ -242,12 +243,21 @@ export function UploadPage() {
           )}
         </UploadCard>
 
-        {/* Teacher List Upload */}
-        <UploadCard title="Lista de Docentes" description="Completá perfiles existentes con vista previa y confirmación">
+        {/* Profile import: rare and technical, so it stays folded away from the monthly task. */}
+        <Collapsible className="rounded-2xl border bg-card">
+          <CollapsibleTrigger className="group flex w-full items-center justify-between gap-3 rounded-2xl px-6 py-4 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            <span>
+              <span className="block text-base font-semibold text-foreground">Importar perfiles (avanzado)</span>
+              <span className="block text-sm text-muted-foreground">Completa los datos vacíos de los docentes con un archivo de respaldo. Es una tarea poco frecuente.</span>
+            </span>
+            <ChevronDown aria-hidden="true" className="size-5 shrink-0 text-muted-foreground transition-transform group-data-panel-open:rotate-180" />
+          </CollapsibleTrigger>
+          <CollapsibleContent>
+            <div className="space-y-4 border-t px-6 py-5">
           <FileUploader
             accept=".json"
-            label="Seleccioná el sobre auditado de perfiles"
-            description="JSON audit_envelope; nunca sobrescribe valores existentes"
+            label="Selecciona el archivo de respaldo de perfiles"
+            description="Archivo .json; nunca sobrescribe valores existentes"
             onFileSelect={(f) => { setTeacherFile(f); setTeacherPreview(null); setTeacherResult(null) }}
           />
 
@@ -329,7 +339,9 @@ export function UploadPage() {
               </AlertDescription>
             </Alert>
           )}
-        </UploadCard>
+            </div>
+          </CollapsibleContent>
+        </Collapsible>
       </div>
 
       {/* Upload History */}

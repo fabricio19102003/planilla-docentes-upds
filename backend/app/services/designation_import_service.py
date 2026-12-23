@@ -347,7 +347,7 @@ class DesignationImportService:
         )
         if not hmac.compare_digest(actual_digest, expected_digest):
             raise DesignationImportError(
-                ["El archivo o el período cambiaron después de la vista previa. Generá una nueva vista previa."]
+                ["El archivo o el período cambiaron después de la vista previa. Genera una nueva vista previa."]
             )
 
         parsed_format, rows, warnings = self._parse(raw_bytes, academic_period)

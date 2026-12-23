@@ -27,7 +27,7 @@ export function PeriodSelect({
     <div className={cn('flex flex-col gap-1.5', className)}>
       <Label htmlFor={id}>{label}{required ? ' *' : ''}</Label>
       <Select value={value || null} items={items} disabled={disabled} onValueChange={(next) => { if (next) onChange(next) }}>
-        <SelectTrigger id={id}><SelectValue placeholder="Elegí el período" /></SelectTrigger>
+        <SelectTrigger id={id}><SelectValue placeholder="Elige el período" /></SelectTrigger>
         <SelectPopup>
           {items.map((item) => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}
         </SelectPopup>

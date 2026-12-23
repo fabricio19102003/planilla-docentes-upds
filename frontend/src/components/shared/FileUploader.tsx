@@ -125,7 +125,7 @@ export function FileUploader({
             <p className="mt-1 text-xs text-muted-foreground">{description}</p>
           )}
           <p className="mt-2 text-xs text-muted-foreground">
-            Arrastrá y soltá o hacé click para seleccionar
+            Arrastra y suelta o haz click para seleccionar
           </p>
           <p className="mt-1 text-xs text-muted-foreground/70">Formatos: {accept}</p>
         </>

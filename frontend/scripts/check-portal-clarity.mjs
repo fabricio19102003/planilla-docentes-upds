@@ -94,7 +94,7 @@ test('S4 desktop table columns keep Retención and Neto', () => {
 // ─── S1 (page part): retention letter notice ─────────────────────────────────
 
 test('S1 retention page tells invoicing teachers they need no letter when has_retention is false', () => {
-  assert.match(retentionPage, /Vos emitís factura: no necesitás carta de retención\./)
+  assert.match(retentionPage, /Tú emites factura: no necesitas carta de retención\./)
   assert.match(retentionPage, /profile\?\.has_retention === false/)
 })
 

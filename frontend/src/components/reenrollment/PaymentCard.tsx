@@ -34,15 +34,15 @@ function ConfigForm({ window }: { window: ReenrollmentWindow }) {
           onChange={(event) => setYear(event.target.value)} />
       </div>
       <div>
-        <Label htmlFor="payment-period">Periodo</Label>
+        <Label htmlFor="payment-period">Período</Label>
         <Input id="payment-period" value={period} inputMode="numeric" maxLength={1} placeholder="2"
           onChange={(event) => setPeriod(event.target.value)} />
       </div>
       <p className="text-xs text-muted-foreground sm:col-span-2">
-        Son las columnas «Año» y «Periodo» del reporte. Se completan solas con la gestión de la ventana; cambialas solo si
+        Son las columnas «Año» y «Período» del reporte. Se completan solas con la gestión de la ventana; cámbialas solo si
         Finanzas numera distinto.
       </p>
-      {!payload && <p role="alert" className="text-sm text-destructive sm:col-span-2">Indicá un año de 4 dígitos y un periodo del 1 al 9, o dejá ambos vacíos.</p>}
+      {!payload && <p role="alert" className="text-sm text-destructive sm:col-span-2">Indica un año de 4 dígitos y un período del 1 al 9, o deja ambos vacíos.</p>}
       <div className="flex items-center gap-3 sm:col-span-2">
         <Button type="submit" disabled={save.isPending || !payload}>Guardar período</Button>
         {save.isSuccess && <span role="status" className="text-sm text-muted-foreground">Período guardado.</span>}
@@ -131,7 +131,7 @@ export function PaymentCard({ window }: { window: ReenrollmentWindow }) {
       </CardHeader>
       <CardContent className="space-y-5">
         {!configured && (
-          <Alert variant="warning"><AlertTitle>Indicá el período de pago: sin él no se puede completar ninguna rematrícula.</AlertTitle></Alert>
+          <Alert variant="warning"><AlertTitle>Indica el período de pago: sin él no se puede completar ninguna rematrícula.</AlertTitle></Alert>
         )}
         <ConfigForm key={`${window.id}-${JSON.stringify(window.payment_config ?? null)}`} window={window} />
         <ImportReport />

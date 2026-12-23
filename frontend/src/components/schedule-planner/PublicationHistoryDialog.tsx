@@ -2,9 +2,12 @@ import { useState } from 'react'
 
 import { useCloneSchedulePublication, useSchedulePublications } from '@/api/hooks/useSchedulePlanner'
 import { Button } from '@/components/ui/button'
+import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Dialog, DialogDescription, DialogHeader, DialogPanel, DialogPopup, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { formatDateInBolivia } from '@/lib/boliviaDates'
+import { blockCountLabel, publishedBlockWhen } from '@/lib/publicationHistory'
 import { plannerErrorMessage } from '@/lib/schedulePlannerBulk'
 
 interface PublicationHistoryDialogProps {
@@ -71,7 +74,7 @@ function PublicationHistoryBody({ selectedPublicationId, onSelectPublication, on
                     className="w-full rounded-md border p-3 text-left text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-info/32 aria-pressed:border-info/32 aria-pressed:bg-info/4"
                   >
                     <span className="block font-semibold">{publication.academic_period}</span>
-                    <span className="text-muted-foreground">{publication.effective_from} · Rev. {publication.sequence}</span>
+                    <span className="text-muted-foreground">{formatDateInBolivia(publication.effective_from)} · Rev. {publication.sequence}</span>
                   </button>
                 </li>)}
               </ul>
@@ -79,12 +82,22 @@ function PublicationHistoryBody({ selectedPublicationId, onSelectPublication, on
             {selectedPublication && (
               <section aria-labelledby="publication-detail-title" className="rounded-lg border p-4">
                 <h3 id="publication-detail-title" className="font-semibold">Detalle inmutable</h3>
-                <p className="mt-1 text-sm text-muted-foreground">{selectedPublication.blocks.length} bloques · Fuente #{selectedPublication.source_draft_id}</p>
-                <p className="mt-1 break-all font-mono text-xs text-muted-foreground">{selectedPublication.content_digest}</p>
+                <p className="mt-1 text-sm text-muted-foreground">{blockCountLabel(selectedPublication.blocks.length)}</p>
+                <Collapsible key={selectedPublication.id} className="mt-1">
+                  <CollapsibleTrigger className="text-xs font-medium text-muted-foreground underline underline-offset-4 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">
+                    Ver detalles técnicos
+                  </CollapsibleTrigger>
+                  <CollapsiblePanel>
+                    <dl className="mt-2 space-y-1 text-xs text-muted-foreground">
+                      <div><dt className="inline">Borrador de origen: </dt><dd className="inline">#{selectedPublication.source_draft_id}</dd></div>
+                      <div><dt>Huella del contenido</dt><dd className="break-all font-mono">{selectedPublication.content_digest}</dd></div>
+                    </dl>
+                  </CollapsiblePanel>
+                </Collapsible>
                 <ul className="mt-4 flex max-h-56 flex-col gap-2 overflow-y-auto">
                   {selectedPublication.blocks.map((block) => <li key={block.id} className="rounded-md bg-muted/40 p-3 text-sm">
                     <p className="font-semibold">{block.subject_code} · {block.group_code}</p>
-                    <p>{block.weekday} {block.start_time.slice(0, 5)}–{block.end_time.slice(0, 5)} · {block.classroom_code}</p>
+                    <p>{publishedBlockWhen(block)} · {block.classroom_code}</p>
                     <p className="text-muted-foreground">{block.assignments.map((item) => item.teacher_name).join(' → ')}</p>
                   </li>)}
                 </ul>

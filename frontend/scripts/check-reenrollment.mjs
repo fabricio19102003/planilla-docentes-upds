@@ -59,7 +59,7 @@ test('Registro must choose the observation reason: nothing is preselected and th
   const sheet = readFileSync(resolve(import.meta.dirname, '../src/components/reenrollment/RequestSheet.tsx'), 'utf8')
   assert.match(sheet, /useState<ObservationReason \| ''>\(''\)/)
   assert.match(sheet, /<Select value=\{reason \|\| null\}/)
-  assert.match(sheet, /<SelectValue placeholder="Elegí el motivo" \/>/)
+  assert.match(sheet, /<SelectValue placeholder="Elige el motivo" \/>/)
   assert.match(sheet, /disabled=\{handle\.isPending \|\| !observationReady\(reason, message\)\}/)
 })
 
@@ -132,10 +132,10 @@ test('payment status maps to a badge', () => {
 test('the completion block reason repeats what the API would answer', () => {
   assert.equal(paymentBlockReason(undefined), null)
   assert.equal(paymentBlockReason({ status: 'al_dia', reasons: [] }), null)
-  assert.equal(paymentBlockReason({ status: 'sin_configurar', reasons: ['Importá el reporte del portal de pagos antes de completar rematrículas'] }),
-    'Importá el reporte del portal de pagos antes de completar rematrículas')
+  assert.equal(paymentBlockReason({ status: 'sin_configurar', reasons: ['Importa el reporte del portal de pagos antes de completar rematrículas'] }),
+    'Importa el reporte del portal de pagos antes de completar rematrículas')
   assert.equal(paymentBlockReason({ status: 'sin_configurar', reasons: [] }),
-    'Configurá el período de pago de la ventana antes de completar rematrículas')
+    'Configura el período de pago de la ventana antes de completar rematrículas')
   assert.equal(
     paymentBlockReason({ status: 'no_al_dia', reasons: ['Cuota 1 de P-2027 sin pagar', '2 cuota(s) vencida(s) en P-2026'] }),
     'No se puede completar: Cuota 1 de P-2027 sin pagar; 2 cuota(s) vencida(s) en P-2026',
@@ -159,7 +159,7 @@ test('the payment period is typed as a year and a period number, both or none', 
 })
 
 test('the payment period reads as the portal shows it', () => {
-  assert.equal(paymentPeriodLabel({ year: 2026, period: 2 }), 'Año 2026 · Periodo 2')
+  assert.equal(paymentPeriodLabel({ year: 2026, period: 2 }), 'Año 2026 · Período 2')
   assert.equal(paymentPeriodLabel({ year: null, period: null }), 'Sin período de pago')
   assert.equal(paymentPeriodLabel(undefined), 'Sin período de pago')
 })
@@ -198,7 +198,7 @@ test('the student reads their payment state, what is missing and when the report
   assert.deepEqual(studentPaymentCopy({ ...base, status: 'al_dia', reasons: [] }),
     { tone: 'ok', title: 'Tus pagos están al día', reasons: [], updated })
   assert.deepEqual(studentPaymentCopy({ ...base, status: 'no_al_dia', reasons: ['Cuota 1 de P-2027 sin pagar'] }),
-    { tone: 'bad', title: 'Tenés pagos pendientes', reasons: ['Cuota 1 de P-2027 sin pagar'], updated })
+    { tone: 'bad', title: 'Tienes pagos pendientes', reasons: ['Cuota 1 de P-2027 sin pagar'], updated })
   assert.deepEqual(studentPaymentCopy({ status: 'sin_configurar', reasons: [], manual_review: [], last_import_at: null }), {
     tone: 'neutral', title: 'Registro todavía no controla tus pagos en esta rematrícula', reasons: [],
     updated: 'Todavía no se importó ningún reporte de pagos',
@@ -282,7 +282,7 @@ test('a card is blocked from Realizada by pending migration documents or payment
 test('a card with subjects still without a group cannot be completed', () => {
   const base = { is_foreign: false, migration_regularizado: null, payment: alDia }
   assert.equal(boardCompleteBlock({ ...base, unscheduled_count: 0 }), null)
-  assert.equal(boardCompleteBlock({ ...base, unscheduled_count: 2 }), 'Asigná grupo a las materias de recursado')
+  assert.equal(boardCompleteBlock({ ...base, unscheduled_count: 2 }), 'Asigna grupo a las materias de recursado')
   // Documents and payment keep their own reasons first.
   assert.match(boardCompleteBlock({ ...base, payment: debt, unscheduled_count: 2 }), /^No se puede completar/)
 })

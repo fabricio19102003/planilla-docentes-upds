@@ -1100,7 +1100,7 @@ async def apply_designation_load(
     except loader_service.LoaderInputError as exc:
         raise HTTPException(400, detail=str(exc)) from exc
     except loader_service.LoaderBlocked as exc:
-        message = ("La designación cambió desde la vista previa. Generá una nueva vista previa."
+        message = ("La designación cambió desde la vista previa. Genera una nueva vista previa."
                    if exc.code == "stale_preview" else "La designación no se puede cargar.")
         raise HTTPException(409, detail={
             "code": exc.code, "message": message, "blockers": exc.preview["blockers"],
@@ -1177,7 +1177,7 @@ def apply_designation_change(
             "message": "El cambio de docente no se puede aplicar.",
             "blockers": [{
                 "code": "concurrent_change", "designation_id": None, "dates": [],
-                "message": "Otro cambio modificó estas designaciones al mismo tiempo. Generá una nueva vista previa.",
+                "message": "Otro cambio modificó estas designaciones al mismo tiempo. Genera una nueva vista previa.",
             }],
         }) from exc
     except Exception:
@@ -1230,7 +1230,7 @@ def undo_designation_change(
             "blockers": [{
                 "code": "concurrent_change", "designation_id": None, "dates": [],
                 "message": "No se puede deshacer: otra persona modificó estas clases al mismo tiempo. "
-                           "Actualizá el historial e intentá de nuevo.",
+                           "Actualiza el historial e intenta de nuevo.",
             }],
         }) from exc
     except Exception:

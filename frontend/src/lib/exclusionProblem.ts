@@ -10,10 +10,10 @@ export function exclusionProblem(rows: ExclusionRowShape[]): string | null {
   for (let index = 0; index < rows.length; index += 1) {
     const row = rows[index]
     if (row.scope === 'semester' && (!row.selectedSemesters || row.selectedSemesters.length === 0)) {
-      return `Exclusión #${index + 1}: seleccioná al menos un semestre o cambiá el alcance.`
+      return `Exclusión #${index + 1}: selecciona al menos un semestre o cambia el alcance.`
     }
     if (row.scope === 'subject' && (!row.subjectSelections || row.subjectSelections.length === 0)) {
-      return `Exclusión #${index + 1}: seleccioná al menos una materia/grupo o cambiá el alcance.`
+      return `Exclusión #${index + 1}: selecciona al menos una materia/grupo o cambia el alcance.`
     }
   }
   return null

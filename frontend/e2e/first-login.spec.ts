@@ -121,5 +121,5 @@ test('staff: the forced password change lands on the portal, not on the form aga
   await expect(page).toHaveURL('/portal', { timeout: 10_000 })
   await page.waitForTimeout(1000)
   await expect(page).toHaveURL('/portal')
-  await expect(page.getByRole('heading', { name: 'Debés cambiar tu contraseña' })).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: 'Debes cambiar tu contraseña' })).toHaveCount(0)
 })

@@ -100,7 +100,7 @@ def _billing_message(publication: Any, user: Any) -> str:
     detail = " de prácticas" if planilla_type == "practice" else ""
     return (
         f"Hola {name}. Tu detalle de honorarios{detail} de {month} {year} "
-        "ya está disponible en UPDS Cobija. Ingresá al portal para revisarlo."
+        "ya está disponible en UPDS Cobija. Ingresa al portal para revisarlo."
     )
 
 

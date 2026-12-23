@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { FileUp, GraduationCap, KeyRound } from 'lucide-react'
+import { ArrowDownUp, ChevronDown, FileUp, GraduationCap, KeyRound } from 'lucide-react'
 
 import { useStudents } from '@/api/hooks/useAcademicRecords'
 import { useIssueTemporaryPasswords } from '@/api/hooks/useReenrollment'
@@ -16,6 +16,7 @@ import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Menu, MenuItem, MenuPopup, MenuTrigger } from '@/components/ui/menu'
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { cn } from '@/lib/utils'
@@ -52,6 +53,8 @@ const COLUMNS: { label: string; sort?: StudentSort; className?: string }[] = [
   { label: 'Materias cursadas', sort: 'records', className: 'text-right' },
 ]
 
+const SORT_ITEMS = COLUMNS.flatMap((column) => (column.sort ? [{ value: column.sort, label: column.label }] : []))
+
 export function StudentsPage() {
   const [filters, setFilters] = useState<StudentFilters>({ search: '', status: '', nationality: 'all', page: 1 })
   const students = useStudents(filters)
@@ -73,6 +76,10 @@ export function StudentsPage() {
     return next
   })
 
+  const generateKeys = () => issue.mutate([...selected], { onSuccess: (issued) => { setCredentials(issued); setSelected(new Set()) } })
+  const keysLabel = selected.size === 0 ? 'Generar claves temporales' : `Generar claves temporales (${selected.size})`
+  const keysReason = keyGenerationBlockReason(selected.size)
+
   // The list scrolls inside its own card from `lg`, under a heading that stays put; on a phone the page scrolls as before.
   return (
     <div className={cn('space-y-5', VIEWPORT_PAGE, 'lg:gap-3 short:gap-3')}>
@@ -82,21 +89,34 @@ export function StudentsPage() {
         description="Datos personales e historial académico importados del sistema académico."
         actions={(
           <>
+            {/* On a phone the two buttons stacked took 90 px before the filters: one menu holds both. */}
+            <Menu>
+              <MenuTrigger render={<Button variant="outline" className="md:hidden" />}>Acciones<ChevronDown aria-hidden="true" /></MenuTrigger>
+              <MenuPopup align="end" className="min-w-64">
+                <MenuItem
+                  disabled={selected.size === 0 || selected.size > 100 || issue.isPending}
+                  onClick={generateKeys}
+                ><KeyRound aria-hidden="true" />{keysLabel}</MenuItem>
+                <MenuItem render={<Link to="/academic-history-import" />}><FileUp aria-hidden="true" />Importar historial</MenuItem>
+                {keysReason && <p className="px-2 pb-1.5 pt-0.5 text-xs text-muted-foreground">{keysReason}</p>}
+              </MenuPopup>
+            </Menu>
             <Button
+              className="max-md:hidden"
               disabled={selected.size === 0 || selected.size > 100 || issue.isPending}
               aria-describedby={keyGenerationBlockReason(selected.size) ? 'keys-block-reason' : undefined}
-              onClick={() => issue.mutate([...selected], { onSuccess: (issued) => { setCredentials(issued); setSelected(new Set()) } })}
+              onClick={generateKeys}
             >
               <KeyRound aria-hidden="true" />
-              {selected.size === 0 ? 'Generar claves temporales' : `Generar claves temporales (${selected.size})`}
+              {keysLabel}
             </Button>
-            <Button variant="outline" render={<Link to="/academic-history-import" />}><FileUp aria-hidden="true" />Importar historial</Button>
-            <DisabledReason id="keys-block-reason" className="basis-full sm:justify-end">{keyGenerationBlockReason(selected.size)}</DisabledReason>
+            <Button variant="outline" className="max-md:hidden" render={<Link to="/academic-history-import" />}><FileUp aria-hidden="true" />Importar historial</Button>
+            <DisabledReason id="keys-block-reason" className="basis-full max-md:hidden sm:justify-end">{keyGenerationBlockReason(selected.size)}</DisabledReason>
           </>
         )}
       />
       {selected.size > 100 && (
-        <Alert variant="warning" role="status"><AlertTitle>Podés generar hasta 100 claves por vez; quitá {selected.size - 100} de la selección.</AlertTitle></Alert>
+        <Alert variant="warning" role="status"><AlertTitle>Puedes generar hasta 100 claves por vez; quita {selected.size - 100} de la selección.</AlertTitle></Alert>
       )}
       {issue.isError && (
         <Alert variant="error" role="alert"><AlertTitle>{apiErrorMessage(issue.error, 'No se pudieron generar las claves.')}</AlertTitle></Alert>
@@ -145,7 +165,7 @@ export function StudentsPage() {
         <EmptyState illustration="empty-search"
           icon={GraduationCap}
           title={hasFilters ? 'Ningún estudiante coincide con estos filtros' : 'Todavía no hay estudiantes'}
-          description={hasFilters ? 'Probá con otro nombre, documento o filtro.' : 'Importá el CSV de una gestión desde el sistema académico.'}
+          description={hasFilters ? 'Prueba con otro nombre, documento o filtro.' : 'Importa el CSV de una gestión desde el sistema académico.'}
         />
       ) : (
         <TicketsViewport
@@ -160,7 +180,35 @@ export function StudentsPage() {
             </div>
           )}
         >
-          <TicketsTable className="min-w-[820px]">
+          {/* A phone gets a two-line row per student instead of a 820 px table that cuts its columns. */}
+          <ul aria-label="Estudiantes" className="divide-y md:hidden">
+            <li className="flex items-center gap-3 bg-muted/40 px-3 py-2 text-sm text-muted-foreground">
+              <Checkbox aria-label="Seleccionar la página" checked={pageSelected} disabled={pageIds.length === 0} onCheckedChange={(on) => toggle(pageIds, Boolean(on))} />
+              <span className="min-w-0 flex-1 truncate" aria-hidden="true">Página</span>
+              {/* The table headings sort on a desktop; here one selector and one button do the same. */}
+              <Select value={effectiveSortOf(filters, DEFAULT_STUDENT_SORT).sort} items={SORT_ITEMS} onValueChange={(value) => value && sortBy(value as StudentSort)}>
+                <SelectTrigger aria-label="Ordenar por" className="w-36"><SelectValue /></SelectTrigger>
+                <SelectPopup>
+                  {SORT_ITEMS.map((item) => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}
+                </SelectPopup>
+              </Select>
+              <Button size="icon" variant="outline" aria-label="Invertir el orden" onClick={() => sortBy(effectiveSortOf(filters, DEFAULT_STUDENT_SORT).sort)}><ArrowDownUp aria-hidden="true" /></Button>
+            </li>
+            {students.isLoading && <li role="status" className="px-3 py-8 text-center text-sm text-muted-foreground">Cargando estudiantes…</li>}
+            {students.data?.items.map((student) => (
+              <li key={student.id} data-state={selected.has(student.id) ? 'selected' : undefined} className="flex items-start gap-3 px-3 py-2.5 data-[state=selected]:bg-muted/50">
+                <Checkbox className="mt-0.5" aria-label={`Seleccionar a ${student.full_name}`} checked={selected.has(student.id)} onCheckedChange={(on) => toggle([student.id], Boolean(on))} />
+                <div className="min-w-0 flex-1">
+                  <p className="flex items-center gap-2">
+                    <Link to={`/students/${student.id}`} className="min-w-0 truncate text-sm font-medium text-foreground underline-offset-4 hover:underline">{student.full_name}</Link>
+                    {student.is_foreign && <Badge variant="warning" size="sm">Extranjero</Badge>}
+                  </p>
+                  <p className="truncate text-xs text-muted-foreground">{`${student.document_number} · ${student.legacy_enrollment_status ?? '—'} · ${student.last_term ?? '—'}`}</p>
+                </div>
+              </li>
+            ))}
+          </ul>
+          <TicketsTable className="min-w-[820px] max-md:hidden">
             <TableHeader>
               <TableRow className="hover:bg-transparent">
                 <TableHead className={cn('w-10 px-3', STICKY_HEAD)}>

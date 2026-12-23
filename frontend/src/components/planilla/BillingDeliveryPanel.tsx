@@ -50,7 +50,7 @@ export function BillingDeliveryPanel({ billing, isBillingPublished, month, year 
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <AlertTitle className="tabular-nums">{selectedTeachers.size} docente(s) seleccionado(s)</AlertTitle>
-              <AlertDescription>Elegí cómo enviar la facturación a la selección</AlertDescription>
+              <AlertDescription>Elige cómo enviar la facturación a la selección</AlertDescription>
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <Button
@@ -114,7 +114,7 @@ export function BillingDeliveryPanel({ billing, isBillingPublished, month, year 
                 <li key={item.teacher_ci} className="py-1.5 tabular-nums">{item.teacher_ci} · {item.phone_masked ?? 'sin número verificado'} · {item.channel}</li>
               ))}
             </ul>
-            {!hasSafeWhatsAppPreview && <p className={cn('text-sm font-medium', TONE_TEXT.warning)}>La preparación o la capacidad cambió/no está disponible. No podés confirmar este envío.</p>}
+            {!hasSafeWhatsAppPreview && <p className={cn('text-sm font-medium', TONE_TEXT.warning)}>La preparación o la capacidad cambió/no está disponible. No puedes confirmar este envío.</p>}
             <div className="flex flex-wrap gap-2">
               <Button
                 type="button"

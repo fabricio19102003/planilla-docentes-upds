@@ -100,12 +100,12 @@ function ClassroomBody({ data, blockIds, actions, onDone, onClose }: Omit<Classr
               </label>
             ))}
           </div>
-          {chosen && chosen.problems.length > 0 && <p className="text-sm text-muted-foreground">Elegí un aula libre para continuar.</p>}
+          {chosen && chosen.problems.length > 0 && <p className="text-sm text-muted-foreground">Elige un aula libre para continuar.</p>}
           {error && <p role="alert" className="rounded-md border border-destructive/32 bg-destructive/4 p-3 text-sm text-destructive-foreground">{error}</p>}
           <div className="flex justify-end gap-2">
             <Button type="button" variant="outline" onClick={onClose}>Cancelar</Button>
             <Button type="button" disabled={!chosen || chosen.problems.length > 0 || busy} onClick={() => void submit()}>
-              {busy ? 'Guardando…' : chosen ? `Asignar ${chosen.room.code}` : 'Elegí un aula'}
+              {busy ? 'Guardando…' : chosen ? `Asignar ${chosen.room.code}` : 'Elige un aula'}
             </Button>
           </div>
         </div>

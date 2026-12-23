@@ -148,8 +148,8 @@ function minutes(time: string): number {
 }
 
 function ownProblem(block: BlockForm): string | null {
-  if (!weekday(block.weekday)) return 'Elegí el día.'
-  if (!block.start_time || !block.end_time) return 'Indicá la hora de inicio y de fin.'
+  if (!weekday(block.weekday)) return 'Elige el día.'
+  if (!block.start_time || !block.end_time) return 'Indica la hora de inicio y de fin.'
   if (minutes(block.start_time) >= minutes(block.end_time)) return BLOCK_ORDER
   return null
 }
@@ -221,8 +221,8 @@ export function staffCourseFormProblem(form: StaffCourseForm, mode: 'create' | '
   const base = courseFormProblem(form, mode)
   if (base) return base
   const { classes_start_on: start, classes_end_on: end } = form
-  if (Boolean(start) !== Boolean(end)) return 'Indicá las dos fechas de clases (inicio y fin).'
-  if (!start && form.blocks.length > 0) return 'Indicá las fechas de clases para cargar el horario semanal'
+  if (Boolean(start) !== Boolean(end)) return 'Indica las dos fechas de clases (inicio y fin).'
+  if (!start && form.blocks.length > 0) return 'Indica las fechas de clases para cargar el horario semanal'
   if (start && end) {
     if (end < start) return 'La fecha de fin de las clases debe ser igual o posterior a la de inicio'
     if (start < form.enrollment_starts_on) return 'Las clases no pueden empezar antes de que abra la inscripción'

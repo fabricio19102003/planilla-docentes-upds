@@ -199,7 +199,7 @@ test.describe('Docente', () => {
 
   test('without a service worker registration (development) the control says it is not available', async ({ page }) => {
     await openTeacher(page, '/portal/notifications', {}, { registration: false })
-    await expect(page.getByText('Las notificaciones no están disponibles en la versión de desarrollo.')).toBeVisible()
+    await expect(page.getByText('Las notificaciones no están disponibles por ahora. Inténtalo más tarde.')).toBeVisible()
     await expect(page.getByRole('button', { name: 'Activar notificaciones' })).toHaveCount(0)
   })
 

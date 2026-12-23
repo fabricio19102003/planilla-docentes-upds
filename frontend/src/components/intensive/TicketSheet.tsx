@@ -191,7 +191,7 @@ export function TicketSheet({ ticketId, onClose }: { ticketId: number | null; on
                     <div>
                       <Label htmlFor="ticket-observation-reason">Motivo</Label>
                       <Select value={reason || null} items={TICKET_OBSERVATION_REASONS} onValueChange={(value) => setReason((value ?? '') as TicketObservationReason | '')}>
-                        <SelectTrigger id="ticket-observation-reason"><SelectValue placeholder="Elegí el motivo" /></SelectTrigger>
+                        <SelectTrigger id="ticket-observation-reason"><SelectValue placeholder="Elige el motivo" /></SelectTrigger>
                         <SelectPopup>
                           {TICKET_OBSERVATION_REASONS.map((item) => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}
                         </SelectPopup>
@@ -200,7 +200,7 @@ export function TicketSheet({ ticketId, onClose }: { ticketId: number | null; on
                     <div>
                       <Label htmlFor="ticket-observation-message">Mensaje para el estudiante</Label>
                       <Textarea id="ticket-observation-message" value={message} onChange={(event) => setMessage(event.target.value)}
-                        placeholder="Ej: Presentá en Registro tu comprobante de pago." />
+                        placeholder="Ej: Presenta en Registro tu comprobante de pago." />
                     </div>
                   </div>
                 </Section>

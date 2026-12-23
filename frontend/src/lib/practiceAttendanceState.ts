@@ -65,6 +65,6 @@ export function practiceRange(startDate: string, endDate: string): PracticeRange
 /** Which of «Mes/Año» and «Desde/Hasta» counts; null when only the month is in play. */
 export function rangeHint(range: PracticeRange): string | null {
   if (range.active) return 'Se usa el rango Desde–Hasta; Mes y Año no se aplican.'
-  if (range.incomplete) return 'Complete Desde y Hasta: el rango reemplaza a Mes y Año y solo se aplica con las dos fechas.'
+  if (range.incomplete) return 'Completa Desde y Hasta: el rango reemplaza a Mes y Año y solo se aplica con las dos fechas.'
   return null
 }

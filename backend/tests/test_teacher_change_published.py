@@ -336,7 +336,7 @@ def test_future_publication_blocks_and_names_it(client, db_session):
     assert blocker["designation_id"] is None
     assert blocker["message"] == (
         "El horario publicado de Publication Program tiene una publicación vigente desde el 1 de abril de 2027, "
-        "posterior a la fecha del cambio. Elegí una fecha desde esa publicación o publicá la corrección antes."
+        "posterior a la fecha del cambio. Elige una fecha desde esa publicación o publica la corrección antes."
     )
 
     # From the date the later publication is in force, that one is the effective publication and is cut.

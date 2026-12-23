@@ -152,7 +152,7 @@ function toNumber(value: string): number {
 export function settingsProblem(form: SettingsForm): string | null {
   const rates: [string, string][] = [['teoría', form.theory_hourly_rate], ['práctica', form.practice_hourly_rate]]
   for (const [name, value] of rates) {
-    if (!value.trim()) return `Indicá la tarifa por hora de ${name}.`
+    if (!value.trim()) return `Indica la tarifa por hora de ${name}.`
     if (!DECIMAL.test(value.trim()) || toNumber(value) <= 0) return `La tarifa por hora de ${name} debe ser un número mayor a 0.`
     if (decimals(value) > 2) return `La tarifa por hora de ${name} admite hasta 2 decimales.`
   }
@@ -218,13 +218,13 @@ export function courseFormFrom(course: AdminIntensiveCourse): CourseForm {
 export function courseFormProblem(form: CourseForm, mode: 'create' | 'edit'): string | null {
   if (mode === 'create') {
     if (!isValidTerm(form.term_code.trim())) return 'El período va como VER/AAAA o INV/AAAA (ej: VER/2027).'
-    if (!form.subject_code) return 'Elegí la materia.'
+    if (!form.subject_code) return 'Elige la materia.'
   }
-  if (!form.teacher_ci) return 'Elegí el docente.'
+  if (!form.teacher_ci) return 'Elige el docente.'
   if (!WHOLE.test(form.capacity.trim()) || Number(form.capacity) < 1 || Number(form.capacity) > MAX_CAPACITY) {
     return `Los cupos son un entero entre 1 y ${MAX_CAPACITY}.`
   }
-  if (!form.enrollment_starts_on || !form.enrollment_ends_on) return 'Indicá las fechas de inscripción.'
+  if (!form.enrollment_starts_on || !form.enrollment_ends_on) return 'Indica las fechas de inscripción.'
   if (form.enrollment_ends_on < form.enrollment_starts_on) return 'La fecha de fin debe ser igual o posterior a la de inicio'
   const hours = [form.theory_hours.trim(), form.practice_hours.trim()]
   const required = mode === 'edit'

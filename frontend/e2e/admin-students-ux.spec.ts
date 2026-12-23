@@ -81,15 +81,28 @@ const listItem = (id: number, name: string) => ({
   id, document_number: String(1000 + id), full_name: name, nationality: 'Bolivia', is_foreign: false, legacy_enrollment_status: 'Regular', last_term: 'I/2026', record_count: 5,
 })
 
-test('M-10 «Generar claves temporales» says to mark students first and explains nothing once one is marked', async ({ page }) => {
+test('M-10 «Generar claves temporales» says to mark students first and explains nothing once one is marked', async ({ page }, testInfo) => {
   await authenticateAdmin(page)
   await page.route((url) => url.pathname === `${REGISTROS}/students`, (route) => route.fulfill({
     json: { items: [listItem(1, 'Lucía Vargas Rojas'), listItem(2, 'Carlos Flores Rivero')], total: 2, page: 1, page_size: 25 },
   }))
   await page.goto('/students')
+  const reasonText = 'Marca al menos un estudiante en la tabla para generar sus claves temporales.'
+  if (testInfo.project.name === 'mobile-chromium') {
+    // On a phone the action is a menu item (wave 3 B-7) and the reason is the line under it.
+    await page.getByRole('button', { name: 'Acciones' }).click()
+    await expect(page.getByRole('menuitem', { name: 'Generar claves temporales' })).toBeDisabled()
+    await expect(page.getByRole('menu').getByText(reasonText)).toBeVisible()
+    await page.keyboard.press('Escape')
+    await page.getByRole('checkbox', { name: 'Seleccionar a Lucía Vargas Rojas' }).click()
+    await page.getByRole('button', { name: 'Acciones' }).click()
+    await expect(page.getByRole('menuitem', { name: 'Generar claves temporales (1)' })).toBeEnabled()
+    await expect(page.getByText(reasonText)).toHaveCount(0)
+    return
+  }
   const keys = page.getByRole('button', { name: 'Generar claves temporales' })
   await expect(keys).toBeDisabled()
-  const reason = page.getByRole('status').filter({ hasText: 'Marca al menos un estudiante en la tabla para generar sus claves temporales.' })
+  const reason = page.getByRole('status').filter({ hasText: reasonText })
   await expect(reason).toBeVisible()
   await expect(keys).toHaveAccessibleDescription(/Marca al menos un estudiante/)
   await page.getByRole('checkbox', { name: 'Seleccionar a Lucía Vargas Rojas' }).click()

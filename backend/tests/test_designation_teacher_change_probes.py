@@ -157,7 +157,7 @@ def test_apply_race_on_unique_key_returns_409(client, seeded, monkeypatch):
     assert response.status_code == 409, response.text
     assert response.json()["detail"]["blockers"] == [{
         "code": "concurrent_change", "designation_id": None, "dates": [],
-        "message": "Otro cambio modificó estas designaciones al mismo tiempo. Generá una nueva vista previa.",
+        "message": "Otro cambio modificó estas designaciones al mismo tiempo. Genera una nueva vista previa.",
     }]
     # The route rolls the transaction back; in this harness that also discards the fixture rows,
     # so persistence is not asserted here (the refused-apply tests cover "nothing is written").

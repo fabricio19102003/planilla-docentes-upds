@@ -9,6 +9,9 @@ import type {
 } from '@/api/types'
 import type { PlannerContext, PreviewProblem, Slot } from '@/lib/schedulePlannerBulk'
 
+/** Text the planner shows with every ISO date («2026-11-21») as dd/mm/yyyy; stored names are not touched. */
+export const isoDatesAsDmy = (text: string) => text.replace(/\b(\d{4})-(\d{2})-(\d{2})\b/g, '$3/$2/$1')
+
 // Height of one 30-minute drop cell (h-12); blocks are positioned against it.
 export const CELL_HEIGHT_PX = 48
 

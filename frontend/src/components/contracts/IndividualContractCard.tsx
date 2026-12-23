@@ -105,7 +105,7 @@ export function IndividualContractCard({ teachers, department, academicPeriod }:
           <div>
             <CardTitle id="individual-contract-heading" className="text-base">Contrato Individual con Fechas</CardTitle>
             <CardDescription>
-              Emití el contrato de un docente eligiendo inicio, fin y fecha de firma. Los campos vacíos usan las
+              Emite el contrato de un docente eligiendo inicio, fin y fecha de firma. Los campos vacíos usan las
               fechas de sus designaciones. La emisión en lote siempre usa las designaciones.
             </CardDescription>
           </div>
@@ -140,7 +140,7 @@ export function IndividualContractCard({ teachers, department, academicPeriod }:
                   />
                 }
               >
-                <span className="truncate">{selectedTeacher ? teacherOptionLabel(selectedTeacher) : 'Elegí un docente'}</span>
+                <span className="truncate">{selectedTeacher ? teacherOptionLabel(selectedTeacher) : 'Elige un docente'}</span>
                 <ChevronsUpDown className="opacity-50" aria-hidden="true" />
               </ComboboxTrigger>
               <ComboboxPopup className="w-(--anchor-width) min-w-72">

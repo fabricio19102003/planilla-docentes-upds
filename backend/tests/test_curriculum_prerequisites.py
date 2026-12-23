@@ -147,7 +147,7 @@ def test_extra_columns_are_ignored_and_a_missing_column_refuses_the_file(client,
 
 def test_an_unreadable_empty_or_unknown_plan_upload_is_refused(client, world):
     broken = _preview(client, world["plan"], b"PK\x03\x04 not really a workbook", "x.xlsx")
-    assert (broken.status_code, broken.json()["detail"]) == (422, "No se pudo leer el archivo; usá un CSV o un XLSX")
+    assert (broken.status_code, broken.json()["detail"]) == (422, "No se pudo leer el archivo; usa un CSV o un XLSX")
     empty = _preview(client, world["plan"], b"")
     assert (empty.status_code, empty.json()["detail"]) == (400, "El archivo está vacío")
     unknown = client.post(f"{BASE}/999999/prerequisites/preview", files={"file": ("a.csv", _csv([]))})
@@ -197,7 +197,7 @@ def test_a_refused_apply_leaves_the_previous_set_unchanged(client, db_session, w
     assert (refused.status_code, refused.json()["detail"]) == (
         422, "El archivo tiene 1 fila(s) con errores; no se cargó nada")
     assert (stale.status_code, stale.json()["detail"]) == (
-        409, "El archivo cambió desde la vista previa; volvé a revisarlo")
+        409, "El archivo cambió desde la vista previa; vuelve a revisarlo")
     assert _listed(client, world["plan"]) == before
     assert db_session.query(ActivityLog).filter(ActivityLog.action == "apply_curriculum_prerequisites").count() == 1
 

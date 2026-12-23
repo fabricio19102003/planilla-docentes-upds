@@ -220,7 +220,7 @@ def get_teacher(
     if current_user.role == "docente" and current_user.teacher_ci != ci:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Solo podés ver tu propio perfil de docente",
+            detail="Solo puedes ver tu propio perfil de docente",
         )
     try:
         teacher = db.query(Teacher).filter(Teacher.ci == ci).first()
@@ -638,7 +638,7 @@ def update_designation_contract_dates(
     raise HTTPException(
         status_code=status.HTTP_410_GONE,
         detail=(
-            "Las fechas de contrato ya no son editables. Emití el contrato inmutable desde "
+            "Las fechas de contrato ya no son editables. Emite el contrato inmutable desde "
             "Contratos; las fechas históricas existentes se conservan sin cambios."
         ),
     )
@@ -765,7 +765,7 @@ async def retired_teacher_list_upload(
         status_code=status.HTTP_410_GONE,
         detail=(
             "La carga directa fue retirada porque podía sobrescribir datos y confundir "
-            "NOMBRE con Nombre del Banco. Usá Cargas > Lista de Docentes > "
+            "NOMBRE con Nombre del Banco. Usa Cargas > Lista de Docentes > "
             "Generar vista previa y luego Confirmar e importar."
         ),
     )

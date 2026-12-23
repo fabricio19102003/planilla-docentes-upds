@@ -206,7 +206,7 @@ export function SettingsPage() {
       <Card>
         <CardHeader className="border-b">
           <CardTitle className="text-base">Valores Editables</CardTitle>
-          <CardDescription>Modificá solo los campos que necesités actualizar</CardDescription>
+          <CardDescription>Modifica solo los campos que necesites actualizar</CardDescription>
         </CardHeader>
 
         {isLoading ? (
@@ -360,7 +360,7 @@ export function SettingsPage() {
                 <div>
                   <h4 id="settings-permissions-heading" className="text-sm font-semibold text-foreground">Permisos de Mi Perfil docente</h4>
                   <p className="mt-1 text-xs leading-5 text-muted-foreground">
-                    Definí qué puede autogestionar un docente desde su portal. El backend mantiene el bloqueo aunque alguien intente llamar la API directamente.
+                    Define qué puede autogestionar un docente desde su portal. El backend mantiene el bloqueo aunque alguien intente llamar la API directamente.
                   </p>
                 </div>
               </div>

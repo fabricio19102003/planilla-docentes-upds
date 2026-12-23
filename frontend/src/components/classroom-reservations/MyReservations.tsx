@@ -5,6 +5,7 @@ import {
   useMyClassroomReservations,
   type ClassroomReservation,
 } from '@/api/hooks/useClassroomReservations'
+import { reservationToasts } from '@/components/classroom-reservations/reservation-toasts'
 import { ConfirmAlertDialog } from '@/components/shared/ConfirmAlertDialog'
 import { EmptyState } from '@/components/shared/EmptyState'
 import { Alert, AlertTitle } from '@/components/ui/alert'
@@ -12,7 +13,6 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
-import { toastManager } from '@/components/ui/toast'
 import { formatDateInBolivia } from '@/lib/boliviaDates'
 import { apiErrorMessage } from '@/lib/userCredentials'
 
@@ -34,7 +34,7 @@ export function MyReservations() {
     if (!target) return
     cancel.mutate(target.id, {
       onSuccess: () => {
-        toastManager.add({ type: 'success', title: 'Reserva cancelada', description: `${target.classroom.name} · ${formatDateInBolivia(target.date)}` })
+        reservationToasts.add({ type: 'success', title: 'Reserva cancelada', description: `${target.classroom.name} · ${formatDateInBolivia(target.date)}` })
         close()
       },
     })
@@ -49,7 +49,7 @@ export function MyReservations() {
       <CardContent className="space-y-3">
         {mine.isLoading && <Skeleton className="h-16 w-full rounded-lg" />}
         {mine.isError && <Alert variant="error" role="alert"><AlertTitle>{apiErrorMessage(mine.error, 'No se pudieron cargar tus reservas.')}</AlertTitle></Alert>}
-        {mine.data?.length === 0 && <EmptyState title="Sin reservas" description="Cuando reserves un aula aparecerá acá." />}
+        {mine.data?.length === 0 && <EmptyState title="Sin reservas" description="Cuando reserves un aula aparecerá aquí." />}
         {mine.data && mine.data.length > 0 && (
           <ul className="divide-y rounded-lg border">
             {mine.data.map((reservation) => (
@@ -80,7 +80,7 @@ export function MyReservations() {
           consequence: 'El aula quedará libre para otros docentes.',
           warning: cancel.isError ? apiErrorMessage(cancel.error, 'No se pudo cancelar la reserva.') : null,
         } : null}
-        description="Confirmá que querés cancelar esta reserva."
+        description="Confirma que quieres cancelar esta reserva."
         cancelLabel="Conservar reserva"
         pending={cancel.isPending}
         onConfirm={confirm}

@@ -39,7 +39,7 @@ export function reasonLabel(reason: string) {
 
 /** Why the reason and note cannot be sent, or null: a reason is required and the note only with "otro". */
 export function reasonError(reason: string, note: string) {
-  if (!REASON_OPTIONS.some((option) => option.value === reason)) return 'Elegí un motivo para poder aplicar el cambio.'
+  if (!REASON_OPTIONS.some((option) => option.value === reason)) return 'Elige un motivo para poder aplicar el cambio.'
   const text = note.trim()
   if (reason === 'otro' && !text) return 'La nota es obligatoria con «Otro».'
   if (text.length > NOTE_MAX) return `La nota admite hasta ${NOTE_MAX} caracteres.`
@@ -171,18 +171,18 @@ const CHECK_KIND: Record<string, string> = {
 }
 
 const BLOCKER_HINT: Record<string, string> = {
-  incoming_clash: 'Elegí «Solo una» para dejar afuera la designación que choca, o liberá ese horario del docente entrante en el Planificador.',
-  incoming_has_designation: 'Elegí «Solo una» para dejar afuera la designación que el entrante ya tiene.',
-  payroll_approved: 'Elegí una fecha de cambio posterior al último mes con planilla aprobada o facturación publicada.',
-  billing_published: 'Elegí una fecha de cambio posterior al último mes con planilla aprobada o facturación publicada.',
-  future_publication: 'Hay un horario publicado que empieza después de esa fecha: revisalo en el Planificador o elegí una fecha posterior a su inicio.',
-  outgoing_attendance_after_change: 'Elegí como fecha del cambio el día siguiente a la última clase que dio el docente saliente.',
-  before_contract_start: 'Elegí una fecha dentro del contrato de la designación, o dejala afuera con «Solo una».',
-  after_contract_end: 'Elegí una fecha dentro del contrato de la designación, o dejala afuera con «Solo una».',
-  before_assignment_start: 'Elegí una fecha posterior al inicio de esa clase en el horario publicado.',
-  same_teacher: 'Elegí un docente entrante distinto del saliente.',
+  incoming_clash: 'Elige «Solo una» para dejar afuera la designación que choca, o libera ese horario del docente entrante en el Planificador.',
+  incoming_has_designation: 'Elige «Solo una» para dejar afuera la designación que el entrante ya tiene.',
+  payroll_approved: 'Elige una fecha de cambio posterior al último mes con planilla aprobada o facturación publicada.',
+  billing_published: 'Elige una fecha de cambio posterior al último mes con planilla aprobada o facturación publicada.',
+  future_publication: 'Hay un horario publicado que empieza después de esa fecha: revísalo en el Planificador o elige una fecha posterior a su inicio.',
+  outgoing_attendance_after_change: 'Elige como fecha del cambio el día siguiente a la última clase que dio el docente saliente.',
+  before_contract_start: 'Elige una fecha dentro del contrato de la designación, o déjala afuera con «Solo una».',
+  after_contract_end: 'Elige una fecha dentro del contrato de la designación, o déjala afuera con «Solo una».',
+  before_assignment_start: 'Elige una fecha posterior al inicio de esa clase en el horario publicado.',
+  same_teacher: 'Elige un docente entrante distinto del saliente.',
 }
-const GENERIC_HINT = 'Revisá el motivo de cada bloqueo y corregí los datos del cambio.'
+const GENERIC_HINT = 'Revisa el motivo de cada bloqueo y corrige los datos del cambio.'
 
 /** What the admin can do about the blockers of a preview, one sentence per kind of problem. */
 export function blockerHints(blockers: Pick<DesignationChangeBlocker, 'code'>[]) {
@@ -368,16 +368,16 @@ export function consequenceText(input: {
 
 export const PLANILLA_LABEL = { regular: 'teoría', practice: 'práctica' } as const
 
-/** The payrolls to rebuild as one sentence ("Regenerá la planilla de teoría de diciembre 2026."), '' when there are none. */
+/** The payrolls to rebuild as one sentence ("Regenera la planilla de teoría de diciembre 2026."), '' when there are none. */
 export function regenerateSentence(items: Array<Pick<DesignationChangeRegeneration, 'planilla' | 'month' | 'year'>>) {
   if (!items.length) return ''
   const names = items.map((item) => `la planilla de ${PLANILLA_LABEL[item.planilla]} de ${monthLabel(`${item.year}-${String(item.month).padStart(2, '0')}-01`)}`)
-  return `Regenerá ${joinList(names)}.`
+  return `Regenera ${joinList(names)}.`
 }
 
 /** The undo rule in plain words, with the month and date of this change. */
 export function undoHelp(incomingName: string, effectiveFrom: string) {
-  return `Podés deshacerlo hasta que se apruebe la planilla de ${monthLabel(effectiveFrom)} o se publique su facturación, y mientras ${incomingName} no tenga asistencia registrada desde el ${formatDmy(effectiveFrom)}. Si ya no se puede, vas a ver el motivo.`
+  return `Puedes deshacerlo hasta que se apruebe la planilla de ${monthLabel(effectiveFrom)} o se publique su facturación, y mientras ${incomingName} no tenga asistencia registrada desde el ${formatDmy(effectiveFrom)}. Si ya no se puede, vas a ver el motivo.`
 }
 
 /** Why the server refused an undo: its reasons only, since the dialog title already says it failed. */

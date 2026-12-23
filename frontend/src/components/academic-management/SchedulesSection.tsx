@@ -50,7 +50,7 @@ function printSchedule() {
 
 const errorText = (error: unknown) => {
   const detail = (error as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail
-  return typeof detail === 'string' ? detail : 'No se pudo cargar el horario. Intente nuevamente.'
+  return typeof detail === 'string' ? detail : 'No se pudo cargar el horario. Intenta nuevamente.'
 }
 
 export function SchedulesSection() {
@@ -94,7 +94,7 @@ export function SchedulesSection() {
   const subjects = useMemo(() => [...new Set(blocks.map((block) => block.subject_name))].sort(), [blocks])
   const periodDrafts = (drafts.data ?? []).filter((item) => item.academic_period === period && item.status !== 'archived')
   const needsDraft = source === 'draft' && !draftId
-  const draftItems = [{ value: null, label: 'Seleccione un borrador' }, ...periodDrafts.map((item) => ({ value: String(item.id), label: item.name }))]
+  const draftItems = [{ value: null, label: 'Selecciona un borrador' }, ...periodDrafts.map((item) => ({ value: String(item.id), label: item.name }))]
   const semesterItems = [
     { value: ALL, label: 'Todos los semestres' },
     ...semesters.filter((item) => item.semester !== null).map((item) => ({ value: String(item.semester), label: `${semesterLabel(item.semester)} · ${item.groups.length}` })),
@@ -106,7 +106,7 @@ export function SchedulesSection() {
     try {
       await download.mutateAsync(filters)
     } catch {
-      setDownloadError('No se pudo generar el Excel. Revise los filtros e intente nuevamente.')
+      setDownloadError('No se pudo generar el Excel. Revisa los filtros e intenta nuevamente.')
     }
   }
 
@@ -167,7 +167,7 @@ export function SchedulesSection() {
           <div className="w-72 max-w-full">
             <Label htmlFor="schedule-room" className="sr-only">Aula</Label>
             <Select value={roomCode || null} items={rooms} disabled={!rooms.length} onValueChange={(value) => setRoomCode(value ?? '')}>
-              <SelectTrigger id="schedule-room"><SelectValue placeholder="Seleccione un aula" /></SelectTrigger>
+              <SelectTrigger id="schedule-room"><SelectValue placeholder="Selecciona un aula" /></SelectTrigger>
               <SelectPopup>
                 {rooms.map((item) => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}
               </SelectPopup>
@@ -231,7 +231,7 @@ export function SchedulesSection() {
         </div>
       )}
       {downloadError && <p role="alert" className="rounded-md border border-destructive/32 bg-destructive/4 p-3 text-sm text-destructive-foreground">{downloadError}</p>}
-      {needsDraft && <p role="status" className="rounded-md border bg-muted/40 p-3 text-sm text-muted-foreground">Seleccione un borrador para ver sus bloques.</p>}
+      {needsDraft && <p role="status" className="rounded-md border bg-muted/40 p-3 text-sm text-muted-foreground">Selecciona un borrador para ver sus bloques.</p>}
       {view.isFetching && !needsDraft && <p role="status" className="rounded-md border bg-muted/40 p-3 text-sm text-muted-foreground">{view.isLoading ? 'Cargando horario…' : 'Actualizando horario…'}</p>}
       {view.isError && (
         <div role="alert" className="flex items-center justify-between gap-2 rounded-md border border-destructive/32 bg-destructive/4 p-3 text-sm text-destructive-foreground">
@@ -240,8 +240,8 @@ export function SchedulesSection() {
         </div>
       )}
       {view.data && !view.isError && !schedules.length && <p className="rounded-xl border bg-card px-4 py-10 text-center text-muted-foreground">No hay clases para este filtro.</p>}
-      {viewBy === 'teacher' && view.data && !teacherCi && <p role="status" className="rounded-xl border bg-card px-4 py-10 text-center text-muted-foreground">Elija un docente para ver su horario.</p>}
-      {viewBy === 'room' && view.data && !roomCode && <p role="status" className="rounded-xl border bg-card px-4 py-10 text-center text-muted-foreground">Elija un aula para ver su horario.</p>}
+      {viewBy === 'teacher' && view.data && !teacherCi && <p role="status" className="rounded-xl border bg-card px-4 py-10 text-center text-muted-foreground">Elige un docente para ver su horario.</p>}
+      {viewBy === 'room' && view.data && !roomCode && <p role="status" className="rounded-xl border bg-card px-4 py-10 text-center text-muted-foreground">Elige un aula para ver su horario.</p>}
 
       {subjects.length > 0 && (
         <div className="flex flex-wrap gap-2" aria-label="Materias del horario">

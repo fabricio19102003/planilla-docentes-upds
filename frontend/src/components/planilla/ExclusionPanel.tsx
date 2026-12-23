@@ -75,7 +75,7 @@ export function ExclusionPanel({ exclusions }: ExclusionPanelProps) {
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <p className="text-sm font-semibold text-foreground">Agregar exclusión</p>
-                <p className="text-xs text-muted-foreground">Completá los datos y confirmá para enviarla a la lista.</p>
+                <p className="text-xs text-muted-foreground">Completa los datos y confirma para enviarla a la lista.</p>
               </div>
               <Button type="submit" size="sm" disabled={!canAddExclusion}>
                 <Plus />

@@ -222,7 +222,7 @@ class TeacherProfileImportService:
         actual_digest = confirmation_digest(raw_bytes, academic_period)
         if not hmac.compare_digest(actual_digest, expected_digest):
             raise TeacherProfileImportError(
-                ["El archivo o el período cambiaron después de la vista previa. Generá una nueva vista previa."]
+                ["El archivo o el período cambiaron después de la vista previa. Genera una nueva vista previa."]
             )
         rows, scope, policy = self._parse(raw_bytes, academic_period)
         # Serialize the conflict check and fill-empty writes for these exact

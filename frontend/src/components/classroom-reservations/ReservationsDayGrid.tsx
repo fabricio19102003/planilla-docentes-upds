@@ -60,7 +60,7 @@ export function ReservationsDayGrid({ rooms: unordered, reservations, label, foc
   }, [focus])
 
   return (
-    <div ref={container} className="max-h-[calc(100dvh-14rem)] min-h-96 overflow-auto rounded-xl border bg-card" role="region" aria-label={label} tabIndex={0}>
+    <div ref={container} data-scroll-shadow className="max-h-[calc(100dvh-14rem)] min-h-96 overflow-auto rounded-xl border bg-card" role="region" aria-label={label} tabIndex={0}>
       <div className="grid" style={{ gridTemplateColumns: `${TIME_COLUMN} repeat(${rooms.length}, minmax(${ROOM_COLUMN}, 1fr))`, minWidth: `calc(${TIME_COLUMN} + ${rooms.length} * ${ROOM_COLUMN})` }}>
         <div data-time-column className="sticky left-0 top-0 z-30 border-b bg-muted" style={{ gridRow: 'span 2' }} />
         {groups.map((group) => (

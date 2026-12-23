@@ -95,7 +95,7 @@ export function DesignationBootstrapFields({
             aria-invalid={Boolean(fieldErrors.programIdentity)}
             aria-describedby={fieldErrors.programIdentity ? 'bootstrap-program-error' : 'bootstrap-program-description'}
           >
-            <SelectValue placeholder="Seleccione un programa" />
+            <SelectValue placeholder="Selecciona un programa" />
           </SelectTrigger>
           <SelectPopup>
             {programItems.map((item) => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}
@@ -103,7 +103,7 @@ export function DesignationBootstrapFields({
         </Select>
         <p id="bootstrap-program-description" className="text-xs text-muted-foreground">El catálogo, los grupos y las ofertas deben estar preparados para II/2026.</p>
         {fieldErrors.programIdentity && <p id="bootstrap-program-error" role="alert" className="text-sm text-destructive-foreground">{fieldErrors.programIdentity}</p>}
-        {!activePrograms.length && <p role="alert" className="text-sm text-destructive-foreground">No hay programas activos. Registre o active uno en Gestión académica antes de importar.</p>}
+        {!activePrograms.length && <p role="alert" className="text-sm text-destructive-foreground">No hay programas activos. Registra o active uno en Gestión académica antes de importar.</p>}
       </div>
 
       <div className="grid gap-4 md:grid-cols-2">

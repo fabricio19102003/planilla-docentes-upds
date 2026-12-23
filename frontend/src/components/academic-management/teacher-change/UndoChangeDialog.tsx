@@ -1,10 +1,11 @@
 import { CheckCircle2, Undo2 } from 'lucide-react'
+import { useRef } from 'react'
 
 import { useUndoTeacherChange } from '@/api/hooks/useTeacherChange'
 import type { DesignationChangeHistoryItem } from '@/api/types'
 import { Alert, AlertDescription } from '@/components/ui/alert'
+import { AlertDialog, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogPanel, AlertDialogPopup, AlertDialogTitle } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogDescription, DialogFooter, DialogHeader, DialogPanel, DialogPopup, DialogTitle } from '@/components/ui/dialog'
 import { regenerateSentence, undoRefusalText } from '@/lib/teacherChangeState'
 
 /** Confirms an undo; a refusal from the server (409 with blockers) stays visible in the dialog. */
@@ -23,6 +24,7 @@ export function UndoChangeDialog({
   onUndone?: (item: DesignationChangeHistoryItem) => void
 }) {
   const undo = useUndoTeacherChange()
+  const cancelRef = useRef<HTMLButtonElement>(null)
   const close = (next: boolean) => {
     if (!next) undo.reset()
     onOpenChange(next)
@@ -30,15 +32,15 @@ export function UndoChangeDialog({
   const done = undo.data
   const sentence = done ? regenerateSentence(done.regenerate) : ''
   return (
-    <Dialog open={open} onOpenChange={close}>
-      <DialogPopup>
-        <DialogHeader>
-          <DialogTitle>¿Deshacer el cambio #{changeId}?</DialogTitle>
-          <DialogDescription>
+    <AlertDialog open={open} onOpenChange={close}>
+      <AlertDialogPopup initialFocus={cancelRef}>
+        <AlertDialogHeader>
+          <AlertDialogTitle>¿Deshacer el cambio #{changeId}?</AlertDialogTitle>
+          <AlertDialogDescription>
             {summary}. Se restauran las designaciones del docente saliente, se quitan las del entrante y los bloques publicados vuelven a su nombre.
-          </DialogDescription>
-        </DialogHeader>
-        <DialogPanel className="flex flex-col gap-3 text-sm text-muted-foreground">
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogPanel className="flex flex-col gap-3 text-sm text-muted-foreground">
           {done && (
             <Alert variant="success" role="status">
               <CheckCircle2 aria-hidden="true" />
@@ -50,9 +52,9 @@ export function UndoChangeDialog({
               <AlertDescription className="text-destructive-foreground">{undoRefusalText(undo.error, 'No se pudo deshacer el cambio.')}</AlertDescription>
             </Alert>
           )}
-        </DialogPanel>
-        <DialogFooter>
-          <Button type="button" variant="outline" onClick={() => close(false)}>{done ? 'Cerrar' : 'Cancelar'}</Button>
+        </AlertDialogPanel>
+        <AlertDialogFooter>
+          <Button ref={cancelRef} type="button" variant="outline" onClick={() => close(false)}>{done ? 'Cerrar' : 'Cancelar'}</Button>
           {!done && (
             <Button
               type="button"
@@ -63,8 +65,8 @@ export function UndoChangeDialog({
               <Undo2 aria-hidden="true" />Deshacer cambio
             </Button>
           )}
-        </DialogFooter>
-      </DialogPopup>
-    </Dialog>
+        </AlertDialogFooter>
+      </AlertDialogPopup>
+    </AlertDialog>
   )
 }

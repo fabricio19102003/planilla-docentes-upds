@@ -69,7 +69,7 @@ export function useBlockDrag({
     onError(null)
     try {
       await bulk.moveBlocks(changed)
-      onAnnounce('Bloque movido. Podés deshacerlo desde el aviso.')
+      onAnnounce('Bloque movido. Puedes deshacerlo desde el aviso.')
     } catch (caught) { onError(plannerErrorMessage(caught)) }
   }
 
@@ -103,7 +103,7 @@ export function useBlockDrag({
       }
       lastPreviewRef.current = null
       setDraggingIds(ids)
-      onAnnounce('Moviendo el bloque. Soltalo en el horario nuevo; sin mouse, usá “Mover o cambiar horario” del menú del bloque.')
+      onAnnounce('Moviendo el bloque. Suéltalo en el horario nuevo; sin mouse, usa “Mover o cambiar horario” del menú del bloque.')
       return true
     },
 

@@ -23,7 +23,7 @@ import { assignmentForReferenceDate } from '@/lib/schedulePlannerState'
 import { UNDO_TOAST_MS } from './plannerUi'
 import type { PlannerData } from './plannerUi'
 
-const NO_DRAFT = 'Elegí un borrador para continuar.'
+const NO_DRAFT = 'Elige un borrador para continuar.'
 
 /**
  * Every bulk change goes through here: one request (all or nothing), then a toast that says what happened

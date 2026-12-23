@@ -109,9 +109,9 @@ test('S8 a group tile is selectable unless it is the current group, full or with
 })
 
 test('S8 the change needs another group and a reason of 5 to 500 characters once trimmed', () => {
-  assert.equal(mainGroupChangeProblem({ groupId: null, currentGroupId: 21, reason: 'Sin cupos en el grupo' }), 'Elegí el grupo nuevo')
+  assert.equal(mainGroupChangeProblem({ groupId: null, currentGroupId: 21, reason: 'Sin cupos en el grupo' }), 'Elige el grupo nuevo')
   assert.equal(mainGroupChangeProblem({ groupId: 21, currentGroupId: 21, reason: 'Sin cupos en el grupo' }), 'La solicitud ya está en ese grupo')
-  assert.equal(mainGroupChangeProblem({ groupId: 22, currentGroupId: 21, reason: '   ' }), 'Escribí el motivo del cambio')
+  assert.equal(mainGroupChangeProblem({ groupId: 22, currentGroupId: 21, reason: '   ' }), 'Escribe el motivo del cambio')
   assert.equal(mainGroupChangeProblem({ groupId: 22, currentGroupId: 21, reason: ' abc ' }), 'El motivo debe tener al menos 5 caracteres')
   assert.equal(mainGroupChangeProblem({ groupId: 22, currentGroupId: 21, reason: 'x'.repeat(501) }), 'El motivo no puede superar los 500 caracteres')
   assert.equal(mainGroupChangeProblem({ groupId: 22, currentGroupId: 21, reason: ' abcde ' }), null)

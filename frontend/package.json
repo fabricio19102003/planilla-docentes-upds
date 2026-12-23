@@ -66,6 +66,7 @@
     "test:reenrollment-design": "node --experimental-strip-types --test scripts/check-reenrollment-design.mjs",
     "test:reenrollment": "node --experimental-strip-types --test scripts/check-reenrollment.mjs",
     "test:ux-wave2-est": "node --experimental-strip-types --test scripts/check-ux-wave2-est.mjs",
+    "test:ux-wave3-est": "node --experimental-strip-types --test scripts/check-ux-wave3-est.mjs",
     "test:qa-feedback-staff": "node --experimental-strip-types --test scripts/check-qa-feedback-staff.mjs",
     "test:migration-review": "node --experimental-strip-types --test scripts/check-migration-review.mjs",
     "test:student-i18n": "node --experimental-strip-types --test scripts/check-student-i18n.mjs",
@@ -108,8 +109,11 @@
     "test:classroom-reservations": "node --experimental-strip-types --test scripts/check-classroom-reservations.mjs",
     "test:classroom-reservations-admin": "node --experimental-strip-types --test scripts/check-classroom-reservations-admin.mjs",
     "test:ux-wave1-fin": "node --experimental-strip-types --test scripts/check-ux-wave1-fin.mjs",
+    "test:ux-wave3-fin": "node --experimental-strip-types --test scripts/check-ux-wave3-fin.mjs",
     "test:practice-attendance": "node --experimental-strip-types --test scripts/check-practice-attendance.mjs",
     "test:ux-wave2-aca": "node --experimental-strip-types --test scripts/check-ux-wave2-aca.mjs",
+    "test:staff-copy": "node --experimental-strip-types --test scripts/check-staff-copy.mjs",
+    "test:ux-wave3-aca": "node --experimental-strip-types --test scripts/check-ux-wave3-aca.mjs",
     "test:reenrollment-request-link": "node --experimental-strip-types --test scripts/check-reenrollment-request-link.mjs"
   },
   "dependencies": {

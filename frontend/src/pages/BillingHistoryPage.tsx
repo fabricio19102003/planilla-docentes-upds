@@ -348,7 +348,7 @@ export function BillingHistoryPage() {
           </AlertTitle>
           {is400 && (
             <AlertDescription>
-              Contactá al administrador para que vincule tu cuenta con tu registro de docente.
+              Contacta al administrador para que vincule tu cuenta con tu registro de docente.
             </AlertDescription>
           )}
         </Alert>
@@ -400,7 +400,7 @@ export function BillingHistoryPage() {
           </Card>
         ) : (
           <>
-            <p className="text-xs text-muted-foreground">Activá el botón del mes para ver el detalle</p>
+            <p className="text-xs text-muted-foreground">Activa el botón del mes para ver el detalle</p>
             <div data-testid="history-mobile-list" className="space-y-3 sm:hidden">
               {history.map((billing) => {
                 const key = `${billing.planilla_type ?? 'regular'}-${billing.year}-${billing.month}`

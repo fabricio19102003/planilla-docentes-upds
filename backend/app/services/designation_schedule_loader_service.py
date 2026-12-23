@@ -54,7 +54,7 @@ BLOCKER_MESSAGES = {
     "invalid_weekday": "El día del horario no es de lunes a sábado.",
     "duplicate_assignment": "Otro docente ya dicta este mismo bloque en las mismas fechas.",
     "unknown_teacher": "El docente de la designación no existe.",
-    "draft_exists": "Ya hay un borrador activo con este nombre: archívelo o elija otra fecha.",
+    "draft_exists": "Ya hay un borrador activo con este nombre: archívalo o elige otra fecha.",
 }
 
 
@@ -148,7 +148,7 @@ def _program(db: Session, program_id: int | None) -> AcademicProgram:
         return program
     programs = query.order_by(AcademicProgram.id).all()
     if len(programs) != 1:
-        raise LoaderInputError("Seleccione el programa académico.")
+        raise LoaderInputError("Selecciona el programa académico.")
     return programs[0]
 
 

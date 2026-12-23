@@ -497,7 +497,7 @@ export function SchedulePage() {
         <Alert variant="error">
           <AlertCircle aria-hidden="true" />
           <AlertTitle>No se pudo cargar el horario</AlertTitle>
-          <AlertDescription>Revisá tu conexión e intentá de nuevo.</AlertDescription>
+          <AlertDescription>Revisa tu conexión e intenta de nuevo.</AlertDescription>
           <AlertAction>
             <Button type="button" variant="outline" size="sm" onClick={() => void refetch()} disabled={isFetching}>
               {isFetching ? 'Reintentando...' : 'Reintentar'}

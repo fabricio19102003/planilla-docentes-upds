@@ -1,4 +1,4 @@
-import { BookOpen, CheckCircle2, ClipboardList, Info, Snowflake, Sun } from 'lucide-react'
+import { BookOpen, CheckCircle2, Info, Snowflake, Sun } from 'lucide-react'
 import { useState } from 'react'
 
 import { useIntensiveEnrollment, useStudentIntensiveCourses } from '@/api/hooks/useStudentPortal'
@@ -103,6 +103,30 @@ export function StudentIntensivePage() {
   const { courses, enrollments } = view.data
   const feedback = change.isSuccess && change.variables ? enrollmentFeedback(change.variables.action, t) : null
 
+  const mine = (
+    <section className="cc-section" aria-labelledby="cc-enrolled-title">
+      <div className="cc-section-head">
+        <h2 id="cc-enrolled-title" className="cc-section-title">{t('courses.mine')}</h2>
+        <span className="cc-count" aria-label={t('courses.mineCount', { n: enrollments.length })}>{enrollments.length}</span>
+      </div>
+      {enrollments.length === 0
+        ? <p className="cc-none">{t('courses.noneText')}</p>
+        : <TicketGrid items={enrollments} onCancel={(item) => request(item, 'cancel')} />}
+    </section>
+  )
+  const available = (
+    <section className="cc-section" aria-labelledby="cc-available-title">
+      <div className="cc-section-head">
+        <h2 id="cc-available-title" className="cc-section-title">{t('courses.available')}</h2>
+        <span className="cc-count" aria-label={t('courses.availableCount', { n: courses.length })}>{courses.length}</span>
+        <p className="cc-section-note">{t('courses.availableNote')}</p>
+      </div>
+      {courses.length === 0
+        ? <div className="cc-empty"><EmptyState illustration="empty-box" icon={BookOpen} className="py-8" title={t('courses.noAvailTitle')} description={t('courses.noAvailText')} /></div>
+        : <CourseGrid courses={courses} onAction={request} />}
+    </section>
+  )
+
   return (
     <div className="cc-page">
       {header}
@@ -116,26 +140,8 @@ export function StudentIntensivePage() {
 
       <LimitSummary view={view.data} />
 
-      <section className="cc-section" aria-labelledby="cc-enrolled-title">
-        <div className="cc-section-head">
-          <h2 id="cc-enrolled-title" className="cc-section-title">{t('courses.mine')}</h2>
-          <span className="cc-count" aria-label={t('courses.mineCount', { n: enrollments.length })}>{enrollments.length}</span>
-        </div>
-        {enrollments.length === 0
-          ? <div className="cc-empty"><EmptyState illustration="empty-inbox" icon={ClipboardList} className="py-8" title={t('courses.noneTitle')} description={t('courses.noneText')} /></div>
-          : <TicketGrid items={enrollments} onCancel={(item) => request(item, 'cancel')} />}
-      </section>
-
-      <section className="cc-section" aria-labelledby="cc-available-title">
-        <div className="cc-section-head">
-          <h2 id="cc-available-title" className="cc-section-title">{t('courses.available')}</h2>
-          <span className="cc-count" aria-label={t('courses.availableCount', { n: courses.length })}>{courses.length}</span>
-          <p className="cc-section-note">{t('courses.availableNote')}</p>
-        </div>
-        {courses.length === 0
-          ? <div className="cc-empty"><EmptyState illustration="empty-box" icon={BookOpen} className="py-8" title={t('courses.noAvailTitle')} description={t('courses.noAvailText')} /></div>
-          : <CourseGrid courses={courses} onAction={request} />}
-      </section>
+      {/* With nothing enrolled the courses to choose from come first: they are what the student came to see. */}
+      {enrollments.length === 0 ? <>{available}{mine}</> : <>{mine}{available}</>}
 
       <StudentConfirmDialog
         summary={confirm ? enrollmentConfirmSummary(confirm.course, confirm.action, t) : null}

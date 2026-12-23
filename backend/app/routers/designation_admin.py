@@ -33,7 +33,7 @@ def _http_error(exc: Exception) -> HTTPException:
     if isinstance(exc, service.DesignationInvalid):
         return HTTPException(
             status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail={"message": "Revisá los datos de la designación.", "errors": exc.errors},
+            detail={"message": "Revisa los datos de la designación.", "errors": exc.errors},
         )
     assert isinstance(exc, service.DesignationBlocked)
     return HTTPException(status.HTTP_409_CONFLICT, detail={
@@ -99,7 +99,7 @@ async def apply_rooms(
     except LoaderInputError as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
     except room_import.StalePreview as exc:
-        raise HTTPException(status.HTTP_409_CONFLICT, detail="La vista previa cambió; volvé a generarla.") from exc
+        raise HTTPException(status.HTTP_409_CONFLICT, detail="La vista previa cambió; vuelve a generarla.") from exc
     except Exception:
         db.rollback()
         raise

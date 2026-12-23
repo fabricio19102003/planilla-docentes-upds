@@ -19,6 +19,8 @@ import {
 import { useTeachers, useCreateTeacher, useBulkDeleteTeachers, useSetTeachersStatus, useProfessionSuggestions, type TeacherSortKey } from '@/api/hooks/useTeachers'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { TableCard } from '@/components/shared/TableCard'
+import { TeacherMobileCards } from '@/components/teachers/TeacherMobileCards'
+import { Card, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { EmptyState } from '@/components/shared/EmptyState'
 import { PaginationFooter } from '@/components/shared/PaginationFooter'
 import { ConfirmAlertDialog, type ConfirmAlertSummary } from '@/components/shared/ConfirmAlertDialog'
@@ -40,7 +42,9 @@ import {
 } from '@/components/ui/select'
 
 import type { Teacher } from '@/api/types'
+import { useIsMobile } from '@/hooks/use-media-query'
 import { describeApiError } from '@/lib/apiError'
+import { CHECKBOX_HIT_AREA } from '@/lib/touchTarget'
 import { focusIssue, firstIssue, issueFor, issuesSummary, teacherFormIssues, type FieldIssue } from '@/lib/formValidation'
 import {
   TEACHER_STATUS_OPTIONS,
@@ -142,7 +146,7 @@ function CreateTeacherDialog({ open, onClose }: { open: boolean; onClose: () => 
             </div>
             <div className="flex flex-col gap-1">
               <DialogTitle>Nuevo Docente</DialogTitle>
-              <DialogDescription>Completá los datos del docente</DialogDescription>
+              <DialogDescription>Completa los datos del docente</DialogDescription>
             </div>
           </div>
         </DialogHeader>
@@ -386,6 +390,13 @@ const TABLE_HEADERS: Array<{ label: string; sort?: TeacherSortKey }> = [
   { label: 'Tipo', sort: 'type' },
   { label: 'Detalle' },
 ]
+const SORT_ITEMS: Array<{ value: string; label: string; key: TeacherSortKey; direction: 'asc' | 'desc' }> = [
+  { value: 'full_name:asc', label: 'Nombre (A–Z)', key: 'full_name', direction: 'asc' },
+  { value: 'full_name:desc', label: 'Nombre (Z–A)', key: 'full_name', direction: 'desc' },
+  { value: 'ci:asc', label: 'C.I.', key: 'ci', direction: 'asc' },
+  { value: 'profession:asc', label: 'Profesión', key: 'profession', direction: 'asc' },
+  { value: 'type:asc', label: 'Tipo', key: 'type', direction: 'asc' },
+]
 const SKELETON_ROWS = 6
 const PER_PAGE = 25
 const ALL_TYPES = 'all'
@@ -410,11 +421,12 @@ function toDialogSummary(summary: TeacherActionSummary, typedCount?: number): Co
     consequence: summary.consequence,
     typedConfirmation: typedCount === undefined
       ? undefined
-      : { label: `Escribí ${typedCount} para confirmar`, expected: String(typedCount) },
+      : { label: `Escribe ${typedCount} para confirmar`, expected: String(typedCount) },
   }
 }
 
 export function TeachersPage() {
+  const isMobile = useIsMobile()
   const [search, setSearch] = useState('')
   const [debouncedSearch, setDebouncedSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState<TeacherStatusFilter>('active')
@@ -489,7 +501,7 @@ export function TeachersPage() {
           tone: kept.length || result.errors.length ? 'warning' : 'success',
           title: `${result.deleted} docente(s) eliminado(s).`,
           lines: [
-            ...(kept.length ? ['No se eliminaron porque tienen historial; podés darlos de baja:', ...kept] : []),
+            ...(kept.length ? ['No se eliminaron porque tienen historial; puedes darlos de baja:', ...kept] : []),
             ...result.errors,
           ],
         })
@@ -501,7 +513,7 @@ export function TeachersPage() {
           tone: result.errors.length ? 'warning' : 'success',
           title: `${result.updated} docente(s) ${deactivate ? 'dados de baja' : 'reactivados'}`,
           lines: [
-            ...(deactivate ? ['Su historial no cambió; podés reactivarlos desde el filtro «De baja».'] : []),
+            ...(deactivate ? ['Su historial no cambió; puedes reactivarlos desde el filtro «De baja».'] : []),
             ...result.errors,
           ],
         })
@@ -520,11 +532,57 @@ export function TeachersPage() {
     return null
   })()
 
+  const emptyTitle = debouncedSearch
+    ? `No se encontraron docentes para "${debouncedSearch}"`
+    : statusFilter === 'inactive'
+      ? 'No hay docentes de baja'
+      : 'No hay docentes registrados aún'
+  const emptyDescription = debouncedSearch
+    ? 'Prueba con otro nombre o C.I.'
+    : statusFilter === 'inactive'
+      ? 'Los docentes que des de baja aparecen aquí.'
+      : 'Crea el primer docente con el botón Nuevo Docente.'
+
+  const selectPage = (checked: boolean) => {
+    setSelected(new Map(checked
+      ? (data?.items ?? []).map((t) => [t.ci, { full_name: t.full_name, active: t.is_active !== false }] as const)
+      : []))
+  }
+
+  const selectionBar = (
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-sm font-medium text-foreground">
+              {selected.size} docente{selected.size !== 1 ? 's' : ''} seleccionado{selected.size !== 1 ? 's' : ''}
+            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button variant="outline" size="sm" onClick={() => setSelected(new Map())}>
+                Deseleccionar
+              </Button>
+              {activeSelected.length > 0 && (
+                <Button size="sm" onClick={() => setPendingAction('baja')}>
+                  <UserMinus aria-hidden="true" />
+                  Dar de baja
+                </Button>
+              )}
+              {inactiveSelected.length > 0 && (
+                <Button size="sm" onClick={() => setPendingAction('reactivar')}>
+                  <UserCheck aria-hidden="true" />
+                  Reactivar
+                </Button>
+              )}
+              <Button variant="destructive-outline" size="sm" onClick={() => setPendingAction('eliminar')}>
+                <Trash2 aria-hidden="true" />
+                Eliminar definitivamente
+              </Button>
+            </div>
+          </div>
+  )
+
   return (
     <div className="space-y-6">
       <PageHeader
         title="Docentes"
-        description="Buscá, creá y administrá el padrón de docentes de la sede."
+        description="Busca, crea y administra el padrón de docentes de la sede."
         actions={
           <Button onClick={() => setCreateOpen(true)}>
             <Plus aria-hidden="true" />
@@ -537,7 +595,7 @@ export function TeachersPage() {
         <Alert variant="error">
           <AlertCircle aria-hidden="true" />
           <AlertTitle>No se pudo cargar el listado de docentes</AlertTitle>
-          <AlertDescription>Revisá tu conexión e intentá nuevamente.</AlertDescription>
+          <AlertDescription>Revisa tu conexión e intenta nuevamente.</AlertDescription>
           <AlertAction>
             <Button variant="outline" size="sm" onClick={() => void refetch()}>
               Reintentar
@@ -615,140 +673,162 @@ export function TeachersPage() {
         </Field>
       </div>
 
-      <TableCard
-        title="Listado de Docentes"
-        description={data ? `${data.total} docente${data.total !== 1 ? 's' : ''}` : undefined}
-        footer={totalPages > 1 ? <PaginationFooter page={page} totalPages={totalPages} onPageChange={setPage} label="Páginas de docentes" /> : undefined}
-      >
-        <TableHeader>
-          {selected.size > 0 && (
-            <TableRow className="bg-primary/5 hover:bg-primary/5">
-              <TableCell colSpan={TABLE_HEADERS.length + 1} className="px-4 py-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-sm font-medium text-foreground">
-                    {selected.size} docente{selected.size !== 1 ? 's' : ''} seleccionado{selected.size !== 1 ? 's' : ''}
-                  </span>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Button variant="outline" size="sm" onClick={() => setSelected(new Map())}>
-                      Deseleccionar
-                    </Button>
-                    {activeSelected.length > 0 && (
-                      <Button size="sm" onClick={() => setPendingAction('baja')}>
-                        <UserMinus aria-hidden="true" />
-                        Dar de baja
-                      </Button>
-                    )}
-                    {inactiveSelected.length > 0 && (
-                      <Button size="sm" onClick={() => setPendingAction('reactivar')}>
-                        <UserCheck aria-hidden="true" />
-                        Reactivar
-                      </Button>
-                    )}
-                    <Button variant="destructive-outline" size="sm" onClick={() => setPendingAction('eliminar')}>
-                      <Trash2 aria-hidden="true" />
-                      Eliminar definitivamente
-                    </Button>
-                  </div>
-                </div>
-              </TableCell>
-            </TableRow>
-          )}
-          <TableRow className="bg-muted/40 hover:bg-muted/40">
-            <TableHead className="w-10 px-4">
+      {isMobile ? (
+        <Card className="gap-0 overflow-hidden">
+          <CardHeader className="border-b pb-4">
+            <CardTitle className="text-base">Listado de Docentes</CardTitle>
+            {data && <CardDescription>{`${data.total} docente${data.total !== 1 ? 's' : ''}`}</CardDescription>}
+          </CardHeader>
+          <Field className="border-b px-4 py-3">
+            <FieldLabel htmlFor="teacher-sort">Ordenar por</FieldLabel>
+            <Select
+              value={`${sort.key}:${sort.direction}`}
+              items={SORT_ITEMS}
+              onValueChange={(value) => {
+                const choice = SORT_ITEMS.find((item) => item.value === value)
+                if (!choice) return
+                setSort({ key: choice.key, direction: choice.direction })
+                setPage(1)
+              }}
+            >
+              <SelectTrigger id="teacher-sort"><SelectValue /></SelectTrigger>
+              <SelectPopup>
+                {SORT_ITEMS.map((item) => (
+                  <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>
+                ))}
+              </SelectPopup>
+            </Select>
+          </Field>
+          {selected.size > 0 && <div className="border-b bg-primary/5 px-4 py-3">{selectionBar}</div>}
+          {!isLoading && !!data?.items.length && (
+            <div className="flex items-center gap-3 border-b px-4 py-3 text-sm font-medium text-foreground">
               <Checkbox
+                className={CHECKBOX_HIT_AREA}
                 aria-label="Seleccionar todos los docentes de la página"
                 checked={allOnPageSelected}
-                onCheckedChange={(checked) => {
-                  setSelected(new Map(checked
-                    ? (data?.items ?? []).map((t) => [t.ci, { full_name: t.full_name, active: t.is_active !== false }] as const)
-                    : []))
-                }}
+                onCheckedChange={selectPage}
               />
-            </TableHead>
-            {TABLE_HEADERS.map((header) => {
-              const sorted = header.sort !== undefined && sort.key === header.sort
-              const Icon = !sorted ? ChevronsUpDown : sort.direction === 'asc' ? ArrowUp : ArrowDown
-              return (
-                <TableHead
-                  key={header.label}
-                  className="h-10 px-4 text-xs font-medium uppercase tracking-wider"
-                  aria-sort={header.sort === undefined ? undefined : !sorted ? 'none' : sort.direction === 'asc' ? 'ascending' : 'descending'}
-                >
-                  {header.sort ? (
-                    <button
-                      type="button"
-                      onClick={() => changeSort(header.sort!)}
-                      className="inline-flex items-center gap-1 uppercase outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-                    >
-                      {header.label}
-                      <Icon aria-hidden="true" className="size-3.5" />
-                    </button>
-                  ) : header.label}
-                </TableHead>
-              )
-            })}
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {isLoading ? (
-            Array.from({ length: SKELETON_ROWS }, (_, rowIndex) => (
-              <TableRow key={rowIndex}>
-                {Array.from({ length: TABLE_HEADERS.length + 1 }, (_, cellIndex) => (
-                  <TableCell key={cellIndex} className="px-4 py-3">
-                    <Skeleton className="h-4 w-full max-w-32" />
-                  </TableCell>
-                ))}
-              </TableRow>
-            ))
-          ) : !data?.items.length ? (
-            <TableRow className="hover:bg-transparent">
-              <TableCell colSpan={TABLE_HEADERS.length + 1} className="p-0 whitespace-normal">
-                <EmptyState
-                  illustration="empty-search"
-                  title={
-                    debouncedSearch
-                      ? `No se encontraron docentes para "${debouncedSearch}"`
-                      : statusFilter === 'inactive'
-                        ? 'No hay docentes de baja'
-                        : 'No hay docentes registrados aún'
-                  }
-                  description={debouncedSearch ? 'Probá con otro nombre o C.I.' : statusFilter === 'inactive' ? 'Los docentes que des de baja aparecen acá.' : 'Creá el primer docente con el botón Nuevo Docente.'}
-                />
-              </TableCell>
-            </TableRow>
+              <span aria-hidden="true" className="cursor-pointer" onClick={() => selectPage(!allOnPageSelected)}>
+                Seleccionar todos los docentes de la página
+              </span>
+            </div>
+          )}
+          {!isLoading && !data?.items.length ? (
+            <EmptyState illustration="empty-search" title={emptyTitle} description={emptyDescription} />
           ) : (
-            data.items.map((teacher: Teacher) => (
-              <TableRow key={teacher.ci} data-state={selected.has(teacher.ci) ? 'selected' : undefined}>
-                <TableCell className="w-10 px-4 py-3">
-                  <Checkbox
-                    aria-label={`Seleccionar a ${teacher.full_name}`}
-                    checked={selected.has(teacher.ci)}
-                    onCheckedChange={(checked) => toggleTeacher(teacher, Boolean(checked))}
+            <TeacherMobileCards items={data?.items ?? []} loading={isLoading} selected={new Set(selected.keys())} onToggle={toggleTeacher} />
+          )}
+          {totalPages > 1 && (
+            <div className="border-t px-4 py-3">
+              <PaginationFooter page={page} totalPages={totalPages} onPageChange={setPage} label="Páginas de docentes" />
+            </div>
+          )}
+        </Card>
+      ) : (
+        <TableCard
+          title="Listado de Docentes"
+          description={data ? `${data.total} docente${data.total !== 1 ? 's' : ''}` : undefined}
+          footer={totalPages > 1 ? <PaginationFooter page={page} totalPages={totalPages} onPageChange={setPage} label="Páginas de docentes" /> : undefined}
+        >
+          <TableHeader>
+            {selected.size > 0 && (
+              <TableRow className="bg-primary/5 hover:bg-primary/5">
+                <TableCell colSpan={TABLE_HEADERS.length + 1} className="px-4 py-3">
+                  {selectionBar}
+                </TableCell>
+              </TableRow>
+            )}
+            <TableRow className="bg-muted/40 hover:bg-muted/40">
+              <TableHead className="w-10 px-4">
+                <Checkbox
+                  className={CHECKBOX_HIT_AREA}
+                  aria-label="Seleccionar todos los docentes de la página"
+                  checked={allOnPageSelected}
+                  onCheckedChange={selectPage}
+                />
+              </TableHead>
+              {TABLE_HEADERS.map((header) => {
+                const sorted = header.sort !== undefined && sort.key === header.sort
+                const Icon = !sorted ? ChevronsUpDown : sort.direction === 'asc' ? ArrowUp : ArrowDown
+                return (
+                  <TableHead
+                    key={header.label}
+                    className="h-10 px-4 text-xs font-medium uppercase tracking-wider"
+                    aria-sort={header.sort === undefined ? undefined : !sorted ? 'none' : sort.direction === 'asc' ? 'ascending' : 'descending'}
+                  >
+                    {header.sort ? (
+                      <button
+                        type="button"
+                        onClick={() => changeSort(header.sort!)}
+                        className="inline-flex items-center gap-1 uppercase outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                      >
+                        {header.label}
+                        <Icon aria-hidden="true" className="size-3.5" />
+                      </button>
+                    ) : header.label}
+                  </TableHead>
+                )
+              })}
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {isLoading ? (
+              Array.from({ length: SKELETON_ROWS }, (_, rowIndex) => (
+                <TableRow key={rowIndex}>
+                  {Array.from({ length: TABLE_HEADERS.length + 1 }, (_, cellIndex) => (
+                    <TableCell key={cellIndex} className="px-4 py-3">
+                      <Skeleton className="h-4 w-full max-w-32" />
+                    </TableCell>
+                  ))}
+                </TableRow>
+              ))
+            ) : !data?.items.length ? (
+              <TableRow className="hover:bg-transparent">
+                <TableCell colSpan={TABLE_HEADERS.length + 1} className="p-0 whitespace-normal">
+                  <EmptyState
+                    illustration="empty-search"
+                    title={
+                      emptyTitle
+                    }
+                    description={emptyDescription}
                   />
                 </TableCell>
-                <TableCell className="px-4 py-3 font-medium text-foreground">
-                  <span className="flex items-center gap-3">
-                    <PersonAvatar name={teacher.full_name} colorKey={teacher.ci} size="sm" />
-                    <Link to={`/teachers/${teacher.ci}`} className="rounded-sm outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring">
-                      {teacher.full_name}
-                    </Link>
-                    {teacher.is_active === false && <StatusBadge tone="warning">De baja</StatusBadge>}
-                  </span>
-                </TableCell>
-                <TableCell className="px-4 py-3 text-muted-foreground tabular-nums">{teacher.ci}</TableCell>
-                <TableCell className="px-4 py-3 text-muted-foreground">{teacher.email ?? '—'}</TableCell>
-                <TableCell className="px-4 py-3 text-muted-foreground">{teacher.profession ?? '—'}</TableCell>
-                <TableCell className="px-4 py-3"><TeacherTypeBadge type={teacher.external_permanent} label={teacherTypeLabel(teacher.external_permanent)} /></TableCell>
-                <TableCell className="px-4 py-3">
-                  <Button variant="link" size="sm" className="px-0 text-primary" render={<Link to={`/teachers/${teacher.ci}`} />}>
-                    Ver más →
-                  </Button>
-                </TableCell>
               </TableRow>
-            ))
-          )}
-        </TableBody>
-      </TableCard>
+            ) : (
+              data.items.map((teacher: Teacher) => (
+                <TableRow key={teacher.ci} data-state={selected.has(teacher.ci) ? 'selected' : undefined}>
+                  <TableCell className="w-10 px-4 py-3">
+                    <Checkbox
+                      className={CHECKBOX_HIT_AREA}
+                      aria-label={`Seleccionar a ${teacher.full_name}`}
+                      checked={selected.has(teacher.ci)}
+                      onCheckedChange={(checked) => toggleTeacher(teacher, Boolean(checked))}
+                    />
+                  </TableCell>
+                  <TableCell className="px-4 py-3 font-medium text-foreground">
+                    <span className="flex items-center gap-3">
+                      <PersonAvatar name={teacher.full_name} colorKey={teacher.ci} size="sm" />
+                      <Link to={`/teachers/${teacher.ci}`} className="rounded-sm outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring">
+                        {teacher.full_name}
+                      </Link>
+                      {teacher.is_active === false && <StatusBadge tone="warning">De baja</StatusBadge>}
+                    </span>
+                  </TableCell>
+                  <TableCell className="px-4 py-3 text-muted-foreground tabular-nums">{teacher.ci}</TableCell>
+                  <TableCell className="px-4 py-3 text-muted-foreground">{teacher.email ?? '—'}</TableCell>
+                  <TableCell className="px-4 py-3 text-muted-foreground">{teacher.profession ?? '—'}</TableCell>
+                  <TableCell className="px-4 py-3"><TeacherTypeBadge type={teacher.external_permanent} label={teacherTypeLabel(teacher.external_permanent)} /></TableCell>
+                  <TableCell className="px-4 py-3">
+                    <Button variant="link" size="sm" className="px-0 text-primary" render={<Link to={`/teachers/${teacher.ci}`} />}>
+                      Ver más →
+                    </Button>
+                  </TableCell>
+                </TableRow>
+              ))
+            )}
+          </TableBody>
+        </TableCard>
+      )}
 
       <CreateTeacherDialog open={createOpen} onClose={() => setCreateOpen(false)} />
 

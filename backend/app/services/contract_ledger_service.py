@@ -127,7 +127,7 @@ def academic_period_bounds(academic_period: str) -> tuple[date, date]:
     if match is None:
         raise ContractIssuanceError(
             f"El período académico {academic_period!r} no permite determinar fechas. "
-            "Usá el formato I/AAAA o II/AAAA."
+            "Usa el formato I/AAAA o II/AAAA."
         )
     semester, year_text = match.groups()
     year = int(year_text)
@@ -1026,7 +1026,7 @@ def issue_contract(
         if replay is not None:
             return replay
         raise ContractIssuanceError(
-            "Otra emisión modificó simultáneamente el historial; reintentá para emitir la nueva versión del contrato."
+            "Otra emisión modificó simultáneamente el historial; reintenta para emitir la nueva versión del contrato."
         )
     db.refresh(document)
     return document

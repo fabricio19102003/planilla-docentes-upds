@@ -550,6 +550,8 @@ export interface RawAttendance {
   practice: RawSection<RawPracticeSummary, RawPracticeRecord> & {
     /** The published practice payroll ignored attendance (discount_mode=full). */
     paid_without_attendance_discount: boolean
+    /** The published practice payroll discounted attendance, so a class nobody marked was discounted in it. */
+    unregistered_discounted?: boolean
   }
   /** Newest first. */
   months: RawAttendanceMonth[]
@@ -600,7 +602,7 @@ export interface AttendanceView {
   provisional: boolean
   corte: { start: string; end: string } | null
   theory: AttendanceSection<RawTheorySummary, TheoryRow>
-  practice: AttendanceSection<RawPracticeSummary, PracticeRow> & { paidWithoutAttendanceDiscount: boolean }
+  practice: AttendanceSection<RawPracticeSummary, PracticeRow> & { paidWithoutAttendanceDiscount: boolean; unregisteredDiscounted: boolean }
   months: AttendanceMonthOption[]
 }
 
@@ -643,6 +645,7 @@ export function normalizeAttendance(raw: RawAttendance): AttendanceView {
       processed: raw.practice.processed,
       provisional: raw.practice.provisional,
       paidWithoutAttendanceDiscount: raw.practice.paid_without_attendance_discount === true,
+      unregisteredDiscounted: raw.practice.unregistered_discounted === true,
       summary: raw.practice.summary,
       records: raw.practice.records.map((record, index) => ({
         key: `${record.date}-${record.start}-${record.group}-${index}`,
@@ -668,6 +671,10 @@ export function normalizeAttendance(raw: RawAttendance): AttendanceView {
 export const NO_ATTENDANCE_MESSAGE = 'Todavía no hay asistencia registrada para este mes'
 export const PAID_IN_FULL_NOTICE = 'Este mes se pagó completo, sin descontar asistencia'
 
+export const UNREGISTERED_EXPLANATION = '«Sin registrar» significa que administración todavía no marcó esa clase; no cuenta como falta.'
+export const UNREGISTERED_DISCOUNTED_EXPLANATION =
+  '«Sin registrar» significa que administración no marcó esa clase. Se descontó de tu pago de este mes.'
+
 export type AttendanceSectionState = 'hidden' | 'records'
 
 /** A section only exists for a teacher who has records of that type this month; otherwise it is not shown at all. */
@@ -684,7 +691,8 @@ export function showProvisionalNotice(view: Pick<AttendanceView, 'provisional' |
   return view.provisional && attendanceSections(view).length > 0
 }
 
-export function attendanceStatusLabel(status: string, lateMinutes: number): { label: string; tone: PortalTone } {
+/** `discounted`: the month was paid with attendance discount, so a class nobody marked was discounted in that payment. */
+export function attendanceStatusLabel(status: string, lateMinutes: number, discounted = false): { label: string; tone: PortalTone } {
   switch (status) {
     case 'ATTENDED':
       return { label: 'Asistió', tone: 'success' }
@@ -697,7 +705,7 @@ export function attendanceStatusLabel(status: string, lateMinutes: number): { la
     case 'ABSENT':
       return { label: 'Falta', tone: 'destructive' }
     case 'UNREGISTERED':
-      return { label: 'Sin registrar', tone: 'neutral' }
+      return discounted ? { label: 'Sin registrar · descontada', tone: 'warning' } : { label: 'Sin registrar', tone: 'neutral' }
     default:
       return { label: status, tone: 'neutral' }
   }
@@ -720,7 +728,7 @@ export function theorySummaryItems(summary: RawTheorySummary): SummaryItem[] {
 }
 
 /** `provisional`: the hours are what is registered so far, not what the published payroll pays. */
-export function practiceSummaryItems(summary: RawPracticeSummary, provisional: boolean): SummaryItem[] {
+export function practiceSummaryItems(summary: RawPracticeSummary, provisional: boolean, discounted = false): SummaryItem[] {
   const items: SummaryItem[] = [
     { label: 'Programadas', value: String(summary.scheduled) },
     { label: 'Asistidas', value: String(summary.attended) },
@@ -728,7 +736,9 @@ export function practiceSummaryItems(summary: RawPracticeSummary, provisional: b
     { label: 'Justificadas', value: String(summary.justified) },
   ]
   if (summary.absent > 0 || summary.unregistered === 0) items.push({ label: 'Faltas', value: String(summary.absent) })
-  if (summary.unregistered > 0) items.push({ label: 'Sin registrar', value: String(summary.unregistered) })
+  if (summary.unregistered > 0) {
+    items.push({ label: discounted ? 'Sin registrar (descontadas)' : 'Sin registrar', value: String(summary.unregistered) })
+  }
   items.push({ label: provisional ? 'Horas según lo registrado' : 'Horas pagadas', value: formatHours(summary.paid_hours) })
   return items
 }

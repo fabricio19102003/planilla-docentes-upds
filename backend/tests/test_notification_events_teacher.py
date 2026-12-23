@@ -47,7 +47,7 @@ def test_publishing_the_billing_notifies_each_docente_with_their_net_amount_and_
     assert (notice.notification_type, notice.title, notice.url) == (
         "billing_published", "Facturación Mayo 2026 publicada", "/portal/planilla")
     assert notice.message == (
-        "El monto a facturar para Mayo 2026 ya está disponible: Bs 560.00. Revisá tu portal para ver el detalle.")
+        "El monto a facturar para Mayo 2026 ya está disponible: Bs 560.00. Revisa tu portal para ver el detalle.")
     assert (notice.reference_month, notice.reference_year, notice.is_read) == (5, 2026, False)
     assert teacher_notifications(db_session, absent) == []
 
@@ -64,7 +64,7 @@ def test_publishing_the_practice_billing_notifies_with_the_practice_amount(clien
         "practice_billing_published", "Facturación de prácticas Mayo 2026 publicada", "/portal/planilla")
     assert notice.message == (
         "El monto a facturar por prácticas para Mayo 2026 ya está disponible: Bs 400.00. "
-        "Revisá tu portal para ver el detalle.")
+        "Revisa tu portal para ver el detalle.")
 
 
 def test_a_refused_second_publication_creates_no_notification(client, db_session, silent_email):
@@ -103,15 +103,15 @@ def test_issuing_a_new_contract_notifies_the_teacher_once_and_a_new_version_noti
     [notice] = teacher_notifications(db_session, user)
     assert (notice.notification_type, notice.title, notice.url, notice.is_read) == (
         "contract_issued", "Se emitió tu contrato", "/portal", False)
-    assert notice.message == "Se emitió la versión 1 de tu contrato del período I/2026. Consultá con Administración."
+    assert notice.message == "Se emitió la versión 1 de tu contrato del período I/2026. Consulta con Administración."
 
     state["theory"] = [_source(theory, activity="theory", hours=2, effective_from=date(2026, 3, 16))]
     second = _issue(db_session)
 
     assert second.id != first.id
     assert [n.message for n in teacher_notifications(db_session, user)] == [
-        "Se emitió la versión 1 de tu contrato del período I/2026. Consultá con Administración.",
-        "Se emitió la versión 2 de tu contrato del período I/2026. Consultá con Administración.",
+        "Se emitió la versión 1 de tu contrato del período I/2026. Consulta con Administración.",
+        "Se emitió la versión 2 de tu contrato del período I/2026. Consulta con Administración.",
     ]
 
 

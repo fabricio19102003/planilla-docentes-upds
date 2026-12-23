@@ -10,13 +10,14 @@ import { DayAgenda } from '@/components/classroom-reservations/DayAgenda'
 import { DurationStepper } from '@/components/classroom-reservations/DurationStepper'
 import { MyReservations } from '@/components/classroom-reservations/MyReservations'
 import { ReservationSummary } from '@/components/classroom-reservations/ReservationSummary'
+import { reservationToasts } from '@/components/classroom-reservations/reservation-toasts'
 import { RoomPicker } from '@/components/classroom-reservations/RoomPicker'
 import { StartTimeGrid } from '@/components/classroom-reservations/StartTimeGrid'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { Calendar } from '@/components/ui/calendar'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
-import { toastManager } from '@/components/ui/toast'
+import { ToastProvider } from '@/components/ui/toast'
 import { getTodayInBolivia } from '@/lib/boliviaDates'
 import {
   formatDuration,
@@ -33,6 +34,14 @@ import { apiErrorMessage } from '@/lib/userCredentials'
 const DEFAULT_PERIODS = 2
 
 export function ClassroomReservationPage() {
+  return (
+    <ToastProvider position="top-center" toastManager={reservationToasts}>
+      <ReservationBoard />
+    </ToastProvider>
+  )
+}
+
+function ReservationBoard() {
   const today = getTodayInBolivia()
   const [date, setDate] = useState(() => nextBookableDate(today))
   const [classroomId, setClassroomId] = useState<number | null>(null)
@@ -79,7 +88,7 @@ export function ClassroomReservationPage() {
       setStart(time)
       return
     }
-    setHint(`A las ${time} no hay lugar para ${periods} ${periods === 1 ? 'período' : 'períodos'}. Probá otra hora o reducí la duración.`)
+    setHint(`A las ${time} no hay lugar para ${periods} ${periods === 1 ? 'período' : 'períodos'}. Prueba otra hora o reduce la duración.`)
   }
 
   const submit = () => {
@@ -88,7 +97,7 @@ export function ClassroomReservationPage() {
       { classroom_id: entry.classroom.id, date, start_time: start, periods },
       {
         onSuccess: (reservation) => {
-          toastManager.add({
+          reservationToasts.add({
             type: 'success',
             title: 'Reserva confirmada',
             description: `${reservation.classroom.name} · ${formatLongDate(reservation.date)} · ${reservation.start_time} – ${reservation.end_time}`,
@@ -103,7 +112,7 @@ export function ClassroomReservationPage() {
     <div>
       <PageHeader
         title="Reservar aula"
-        description="Elegí el espacio, el día y el horario. La reserva queda confirmada al instante."
+        description="Elige el espacio, el día y el horario. La reserva queda confirmada al instante."
       />
 
       <div className="grid gap-4 xl:grid-cols-[minmax(0,24rem)_minmax(0,1fr)_19rem] xl:grid-rows-[auto_1fr] xl:items-start">
@@ -131,7 +140,7 @@ export function ClassroomReservationPage() {
               classNames={{ caption_label: 'capitalize' }}
               labels={{
                 labelDayButton: (day, modifiers) =>
-                  `${formatLongDate(toDateKey(day))}${modifiers.mine ? ' (tenés una reserva)' : ''}${modifiers.today ? ' (hoy)' : ''}`,
+                  `${formatLongDate(toDateKey(day))}${modifiers.mine ? ' (tienes una reserva)' : ''}${modifiers.today ? ' (hoy)' : ''}`,
               }}
             />
             <p className="flex items-center justify-center gap-1.5 text-xs text-muted-foreground">
@@ -162,12 +171,12 @@ export function ClassroomReservationPage() {
           <CardHeader>
             <CardTitle>{entry ? `${entry.classroom.name} · ${formatLongDate(date)}` : 'Agenda del día'}</CardTitle>
             <CardDescription>
-              Tocá una hora libre en la agenda para empezar ahí, o elegila en «Hora de inicio». Ajustá la duración en el panel.
+              Toca una hora libre en la agenda para empezar ahí, o elígela en «Hora de inicio». Ajusta la duración en el panel.
             </CardDescription>
           </CardHeader>
           <CardContent>
             {day.isLoading && <Skeleton className="h-96 w-full rounded-lg" />}
-            {!day.isLoading && !entry && <p className="rounded-lg border border-dashed p-8 text-center text-sm text-muted-foreground">Elegí un aula o laboratorio para ver su agenda.</p>}
+            {!day.isLoading && !entry && <p className="rounded-lg border border-dashed p-8 text-center text-sm text-muted-foreground">Elige un aula o laboratorio para ver su agenda.</p>}
             {data && entry && (
               <DayAgenda
                 busy={entry.busy}
@@ -191,7 +200,7 @@ export function ClassroomReservationPage() {
               <p className="text-sm font-medium">Hora de inicio</p>
               {entry
                 ? <StartTimeGrid options={options} start={start} end={endTime} onSelect={pickStart} />
-                : <p className="text-sm text-muted-foreground">Elegí un aula para ver las horas.</p>}
+                : <p className="text-sm text-muted-foreground">Elige un aula para ver las horas.</p>}
             </div>
             <ReservationSummary
               rows={[

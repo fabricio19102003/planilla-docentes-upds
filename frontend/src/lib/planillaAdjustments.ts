@@ -28,15 +28,15 @@ export function checkAdjustment(rawAmount: string, rawReason: string): Adjustmen
   const text = rawAmount.trim()
   const amount = Number(text)
   let valid: number | null = null
-  if (!text) errors.amount = 'Ingresá el monto del ajuste.'
+  if (!text) errors.amount = 'Ingresa el monto del ajuste.'
   else if (!Number.isFinite(amount)) errors.amount = 'El monto del ajuste no es válido.'
   else if (amount < 0) errors.amount = 'El ajuste no puede ser negativo; el mínimo es Bs 0,00.'
   else if (amount > MAX_ADJUSTMENT) errors.amount = 'El monto del ajuste es demasiado grande.'
-  else if ((text.split('.')[1] ?? '').length > 2) errors.amount = 'Usá como máximo dos decimales.'
+  else if ((text.split('.')[1] ?? '').length > 2) errors.amount = 'Usa como máximo dos decimales.'
   else valid = amount === 0 ? 0 : amount
 
   const reason = rawReason.trim()
-  if (!reason) errors.reason = 'Escribí el motivo del ajuste.'
+  if (!reason) errors.reason = 'Escribe el motivo del ajuste.'
   else if (reason.length > MAX_REASON_LENGTH) errors.reason = `El motivo no puede superar ${MAX_REASON_LENGTH} caracteres.`
 
   return { amount: errors.amount || errors.reason ? null : valid, errors }

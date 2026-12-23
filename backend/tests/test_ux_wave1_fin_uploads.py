@@ -4,8 +4,8 @@ from __future__ import annotations
 import app.routers.biometric as biometric_router
 
 EXPECTED = (
-    "No se pudo procesar el archivo biométrico. Subí el .xls exportado del reloj biométrico del mes 11/2026 "
-    "y revisá que no esté dañado."
+    "No se pudo procesar el archivo biométrico. Sube el .xls exportado del reloj biométrico del mes 11/2026 "
+    "y revisa que no esté dañado."
 )
 
 

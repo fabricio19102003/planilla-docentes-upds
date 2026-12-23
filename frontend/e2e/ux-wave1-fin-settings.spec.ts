@@ -73,7 +73,7 @@ test('a small change confirms without the rate warning and a server refusal show
   await page.getByRole('button', { name: 'Guardar Cambios' }).click()
   const dialog = page.getByRole('alertdialog', { name: 'Confirmar cambios de configuración' })
   await expect(dialog.getByText('Bs 70,00 → Bs 75,00')).toBeVisible()
-  await expect(dialog.getByText('Revisá que no sea un error de tipeo.', { exact: false })).toHaveCount(0)
+  await expect(dialog.getByText('Revisa que no sea un error de tipeo.', { exact: false })).toHaveCount(0)
   await dialog.getByRole('button', { name: 'Guardar cambios' }).click()
 
   await expect.poll(() => puts).toEqual([{ hourly_rate: 75 }])

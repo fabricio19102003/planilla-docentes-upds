@@ -54,6 +54,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { formatDateInBolivia as formatDate, formatShortDateInBolivia as formatShortDate, getTodayInBolivia } from '@/lib/boliviaDates'
 import { planillaRowNote } from '@/lib/closedDesignation'
+import { CHECKBOX_HIT_AREA, ROW_ICON_BUTTON } from '@/lib/touchTarget'
 import { getHistoricalPaymentState, getVisiblePlanillaDetail } from '@/lib/planillaHistory'
 import { cn } from '@/lib/utils'
 import { describeApiError } from '@/lib/apiError'
@@ -206,7 +207,7 @@ function hydrateExclusionRows(excludedDays: ExcludedDay[]): ExclusionRow[] {
 }
 
 function getPlanillaErrorMessage(error: unknown): string {
-  const fallback = 'Error al generar la planilla. Verificá que la asistencia esté procesada para el período seleccionado.'
+  const fallback = 'Error al generar la planilla. Verifica que la asistencia esté procesada para el período seleccionado.'
   if (!error || typeof error !== 'object') return fallback
   const response = (error as { response?: { data?: { detail?: unknown } } }).response
   const detail = response?.data?.detail
@@ -416,7 +417,7 @@ export function PracticaPlanillaContent({ month, year, setMonth, setYear }: Prac
           setEmailConfirmOpen(false)
         },
         onError: (error: unknown) => {
-          setEmailSendError(describeApiError(error, 'Verificá la configuración de email e intentá nuevamente.'))
+          setEmailSendError(describeApiError(error, 'Verifica la configuración de email e intenta nuevamente.'))
           setEmailSendResult(null)
           setEmailConfirmOpen(false)
         },
@@ -580,7 +581,7 @@ export function PracticaPlanillaContent({ month, year, setMonth, setYear }: Prac
           )}
           {publicationGap && (
             <span className="mt-1 block font-medium tabular-nums">
-              Diferencia con la planilla: {publicationGap}. Revisá si la planilla se regeneró después de publicar.
+              Diferencia con la planilla: {publicationGap}. Revisa si la planilla se regeneró después de publicar.
             </span>
           )}
         </>
@@ -588,21 +589,21 @@ export function PracticaPlanillaContent({ month, year, setMonth, setYear }: Prac
     })
   } else {
     if (!planillaStatus) {
-      publicationNotices.push({ key: 'missing', variant: 'warning', content: 'Generá y aprobá la planilla antes de publicar.' })
+      publicationNotices.push({ key: 'missing', variant: 'warning', content: 'Genera y aprueba la planilla antes de publicar.' })
     } else if (planillaStatus.status !== 'approved') {
       publicationNotices.push({
         key: 'not-approved',
         variant: 'warning',
         content: planillaStatus.status === 'rejected'
-          ? 'La planilla fue rechazada. Regenerá con los ajustes necesarios.'
-          : 'Aprobá la planilla antes de publicar para docentes.',
+          ? 'La planilla fue rechazada. Regenera con los ajustes necesarios.'
+          : 'Aprueba la planilla antes de publicar para docentes.',
       })
     }
     if (exclusionsEdited) {
       publicationNotices.push({
         key: 'exclusions',
         variant: 'warning',
-        content: 'Regenerá la planilla para aplicar los cambios de exclusiones antes de publicar.',
+        content: 'Regenera la planilla para aplicar los cambios de exclusiones antes de publicar.',
       })
     }
   }
@@ -613,7 +614,7 @@ export function PracticaPlanillaContent({ month, year, setMonth, setYear }: Prac
       <Card>
         <CardHeader>
           <CardTitle className="text-lg">Generar Planilla de Prácticas</CardTitle>
-          <CardDescription>Seleccioná el período y generá la planilla de haberes docentes asistenciales</CardDescription>
+          <CardDescription>Selecciona el período y genera la planilla de haberes docentes asistenciales</CardDescription>
         </CardHeader>
         <CardPanel className="space-y-5">
           <div className="flex flex-wrap items-center gap-4">
@@ -715,7 +716,7 @@ export function PracticaPlanillaContent({ month, year, setMonth, setYear }: Prac
                 ? 'Se aplican descuentos por ausencias registradas'
                 : effectiveDiscountMode === 'full'
                   ? 'Todos los docentes cobran el 100% de sus horas asignadas (sin descuentos)'
-                  : 'Elegí el modo de cálculo para este período.'}
+                  : 'Elige el modo de cálculo para este período.'}
             </p>
             {effectiveDiscountMode === 'full' && (
               <Alert variant="warning">
@@ -768,7 +769,7 @@ export function PracticaPlanillaContent({ month, year, setMonth, setYear }: Prac
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
                       <p className="text-sm font-semibold text-foreground">Agregar exclusión</p>
-                      <p className="text-xs text-muted-foreground">Completá los datos y confirmá para enviarla a la lista.</p>
+                      <p className="text-xs text-muted-foreground">Completa los datos y confirma para enviarla a la lista.</p>
                     </div>
                     <Button type="submit" size="sm" disabled={!canAddExclusion}>
                       <Plus />
@@ -1244,7 +1245,7 @@ export function PracticaPlanillaContent({ month, year, setMonth, setYear }: Prac
                 </>
               )}
               {planillaStatus.status === 'approved' && !isBillingPublished && <StatusBadge tone="success">Lista para publicar</StatusBadge>}
-              {planillaStatus.status === 'rejected' && <StatusBadge tone="destructive">Regenerá la planilla</StatusBadge>}
+              {planillaStatus.status === 'rejected' && <StatusBadge tone="destructive">Regenera la planilla</StatusBadge>}
             </CardAction>
           </CardHeader>
         </Card>
@@ -1275,7 +1276,7 @@ export function PracticaPlanillaContent({ month, year, setMonth, setYear }: Prac
               <Button
                 onClick={() => requestConfirm('publish')}
                 disabled={publishBilling.isPending || planillaStatus?.status !== 'approved' || exclusionsEdited || !canUseSelectedSnapshot || detailError}
-                title={!canUseSelectedSnapshot ? 'Regeneración requerida antes de publicar' : detailError ? 'No se pudo cargar el detalle de la planilla' : exclusionsEdited ? 'Regenerá la planilla para aplicar los cambios de exclusiones antes de publicar' : planillaStatus?.status !== 'approved' ? 'La planilla debe estar aprobada antes de publicar' : undefined}
+                title={!canUseSelectedSnapshot ? 'Regeneración requerida antes de publicar' : detailError ? 'No se pudo cargar el detalle de la planilla' : exclusionsEdited ? 'Regenera la planilla para aplicar los cambios de exclusiones antes de publicar' : planillaStatus?.status !== 'approved' ? 'La planilla debe estar aprobada antes de publicar' : undefined}
               >
                 <Send />
                 {publishBilling.isPending ? 'Publicando...' : 'Publicar para Docentes'}
@@ -1371,7 +1372,7 @@ export function PracticaPlanillaContent({ month, year, setMonth, setYear }: Prac
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
                       <AlertTitle className="tabular-nums">{selectedTeachers.size} docente(s) seleccionado(s)</AlertTitle>
-                      <AlertDescription>Elegí cómo enviar la facturación a la selección</AlertDescription>
+                      <AlertDescription>Elige cómo enviar la facturación a la selección</AlertDescription>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
                       <Button
@@ -1445,6 +1446,7 @@ export function PracticaPlanillaContent({ month, year, setMonth, setYear }: Prac
                           <div className="flex items-center gap-3">
                             {isBillingPublished && (
                               <Checkbox
+                                className={CHECKBOX_HIT_AREA}
                                 checked={selectedTeachers.has(teacher.teacher_ci)}
                                 onCheckedChange={() => toggleTeacherSelection(teacher.teacher_ci)}
                                 aria-label={`Seleccionar ${teacher.teacher_name}`}
@@ -1499,7 +1501,8 @@ export function PracticaPlanillaContent({ month, year, setMonth, setYear }: Prac
                                 )}
                                 <Button
                                   variant="ghost"
-                                  size="icon-xs"
+                                  size="icon-sm"
+                                  className={ROW_ICON_BUTTON}
                                   title="Ajustar monto"
                                   aria-label={`Ajustar monto de ${teacher.teacher_name}`}
                                   onClick={() => setEditingOverride(teacher.teacher_ci)}
@@ -1509,7 +1512,8 @@ export function PracticaPlanillaContent({ month, year, setMonth, setYear }: Prac
                                 {paymentOverrides[teacher.teacher_ci] != null && (
                                   <Button
                                     variant="ghost"
-                                    size="icon-xs"
+                                    size="icon-sm"
+                                  className={ROW_ICON_BUTTON}
                                     title="Quitar ajuste"
                                     aria-label={`Quitar ajuste de ${teacher.teacher_name}`}
                                     onClick={() => {
@@ -1626,13 +1630,13 @@ export function PracticaPlanillaContent({ month, year, setMonth, setYear }: Prac
           ) : effectiveDiscountMode === null ? (
             <EmptyState
               icon={Calculator}
-              title="Elegí el modo de cálculo para ver la vista previa."
+              title="Elige el modo de cálculo para ver la vista previa."
             />
           ) : (
             <EmptyState illustration="empty-document"
               icon={FileSpreadsheet}
               title={`No hay datos para ${MONTH_NAMES[month]} ${year}.`}
-              description="Generá la planilla para ver el detalle."
+              description="Genera la planilla para ver el detalle."
             />
           )}
         </CardPanel>

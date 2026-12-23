@@ -31,13 +31,13 @@ export function CredentialsDialog({ credentials, onClose }: { credentials: Tempo
             </div>
             <div className="flex flex-col gap-1">
               <DialogTitle>{single ? 'Clave temporal generada' : `${credentials.length} claves temporales generadas`}</DialogTitle>
-              <DialogDescription>Entregala en persona. El estudiante entra con su número de documento y la cambia la primera vez.</DialogDescription>
+              <DialogDescription>Entrégala en persona. El estudiante entra con su número de documento y la cambia la primera vez.</DialogDescription>
             </div>
           </div>
         </DialogHeader>
         <DialogPanel className="space-y-4">
           <Alert variant="warning">
-            <AlertDescription>Esta es la única vez que se muestra. Si se pierde, generá una nueva: la anterior deja de funcionar.</AlertDescription>
+            <AlertDescription>Esta es la única vez que se muestra. Si se pierde, genera una nueva: la anterior deja de funcionar.</AlertDescription>
           </Alert>
           {single ? (
             <div className="rounded-lg border p-4">

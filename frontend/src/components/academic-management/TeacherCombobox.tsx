@@ -54,7 +54,7 @@ export function TeacherCombobox({
   const [picked, setPicked] = useState<TeacherOption | null>(null)
   const selected = teachers.find((teacher) => teacher.ci === value)
     ?? (value && picked?.ci === value ? picked : null)
-  const label = selected ? `${selected.full_name} · ${selected.ci}` : value || 'Seleccione un docente'
+  const label = selected ? `${selected.full_name} · ${selected.ci}` : value || 'Selecciona un docente'
   return (
     <Combobox
       items={teachers}

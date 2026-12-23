@@ -18,7 +18,7 @@ ADMIN = "/api/admin/intensive-courses"
 PORTAL = "/api/student-portal/intensive-courses"
 TODAY = date(2026, 12, 10)
 CONFIRM = {"decision": "confirm"}  # closing below the default minimum of 5 needs a decision
-NOT_CONFIGURED = "Configurá las tarifas de cursos intensivos antes de abrir un curso"
+NOT_CONFIGURED = "Configura las tarifas de cursos intensivos antes de abrir un curso"
 
 
 @pytest.fixture(autouse=True)
@@ -257,7 +257,7 @@ def test_a_subject_outside_the_plan_needs_explicit_hours(client, db_session, con
 
     missing = client.post(ADMIN, json=_payload(subject_code="EXT 0001"))
     assert (missing.status_code, missing.json()["detail"]) == (
-        422, "La materia EXT 0001 no está en el plan de estudios; indicá las horas")
+        422, "La materia EXT 0001 no está en el plan de estudios; indica las horas")
     assert _create(client, subject_code="EXT 0001", theory_hours=8, practice_hours=0)["theory_hours"] == 8
 
 

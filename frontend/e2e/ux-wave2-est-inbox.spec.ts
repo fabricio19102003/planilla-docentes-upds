@@ -309,6 +309,9 @@ test('A-2 «Limpiar» and a change of filter drop the selection', async ({ page 
   await expect(page.getByRole('region', { name: 'Selección de solicitudes' })).toHaveCount(0)
 
   await page.getByRole('checkbox', { name: 'Seleccionar a Estudiante 01 Mamani' }).check()
+  // Below 1280 px the filters sit behind «Filtros» (wave 3 M-14).
+  const folded = page.getByRole('button', { name: /^Filtros/ })
+  if (await folded.isVisible()) await folded.click()
   await page.getByRole('combobox', { name: 'Semestre', exact: true }).click()
   await page.getByRole('option', { name: 'Semestre 3' }).click()
   await expect(page.getByRole('region', { name: 'Selección de solicitudes' })).toHaveCount(0)
@@ -380,7 +383,7 @@ test('A-4 the missing-groups reason of the footer is a button that takes you to 
   await page.goto('/reenrollment')
   await page.getByRole('button', { name: /^#41 / }).click()
   const dialog = page.getByRole('dialog')
-  await expect(dialog.getByRole('status').filter({ hasText: 'Asigná grupo a las 1 materia(s)' })).toBeVisible()
+  await expect(dialog.getByRole('status').filter({ hasText: 'Asigna grupo a las 1 materia(s)' })).toBeVisible()
   const section = dialog.getByRole('region', { name: 'Materias y grupos' })
   await expect(section).not.toBeInViewport({ ratio: 0.5 })
 

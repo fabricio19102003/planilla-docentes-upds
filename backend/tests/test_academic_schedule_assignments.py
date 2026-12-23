@@ -103,7 +103,7 @@ def test_initial_assignment_replacement_cutover_and_history(client, db_session):
         json={"teacher_ci": "ASSIGN-1", "effective_from": "2026-02-01", "effective_to": None},
     )
     assert same_start.status_code == 409
-    assert "corrija o elimine" in same_start.json()["detail"]
+    assert "corrige o elimina" in same_start.json()["detail"]
     assert db_session.query(ActivityLog).filter(
         ActivityLog.action == "replace_academic_schedule_assignment"
     ).count() == 1
@@ -302,7 +302,7 @@ def test_moving_a_block_refuses_when_the_teacher_is_not_available_in_the_new_slo
     assert refused.status_code == 409, refused.text
     assert refused.json()["detail"] == (
         "No se puede mover Derecho I · A al martes 08:00–09:00 conservando a Docente Sin Martes: no tiene "
-        "disponibilidad en ese horario. Elegí otro horario o cambiá primero el docente del bloque."
+        "disponibilidad en ese horario. Elige otro horario o cambia primero el docente del bloque."
     )
     assert _stored(client, draft, block) == ("monday", "08:00:00", "09:00:00", room_a["id"])
     assert _history(client, draft, block) == history
@@ -331,7 +331,7 @@ def test_moving_a_block_refuses_when_the_teacher_would_clash_and_names_the_other
     assert refused.status_code == 409, refused.text
     assert refused.json()["detail"] == (
         "No se puede mover Derecho I · A al martes 08:00–09:00 conservando a Docente Ocupado: ya da "
-        "Derecho I · B (martes 08:30–09:30) en ese horario. Elegí otro horario o cambiá primero el "
+        "Derecho I · B (martes 08:30–09:30) en ese horario. Elige otro horario o cambia primero el "
         "docente del bloque."
     )
     assert _stored(client, draft, block) == ("monday", "08:00:00", "09:00:00", room_a["id"])
@@ -390,6 +390,6 @@ def test_changing_subject_group_or_activity_of_a_block_with_assignments_is_still
         assert refused.status_code == 409, refused.text
         assert refused.json()["detail"] == (
             "Para cambiar la materia, el grupo o el tipo de actividad de un bloque con docente, "
-            "quitá primero sus asignaciones."
+            "quita primero sus asignaciones."
         )
     assert _stored(client, draft, block) == ("monday", "08:00:00", "09:00:00", room_a["id"])

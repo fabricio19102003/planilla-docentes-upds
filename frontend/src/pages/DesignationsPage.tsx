@@ -72,10 +72,10 @@ function HowItWorks() {
       </PopoverTrigger>
       <PopoverPopup align="end" className="max-w-md">
         <ul className="list-disc space-y-1 pl-5 text-sm text-muted-foreground">
-          <li><strong className="text-foreground">Nueva designación</strong>: asigná una materia a un docente con su horario y sus horas.</li>
-          <li><strong className="text-foreground">Importar archivo</strong>: cargá el Excel del semestre; antes de guardar ves qué filas son nuevas y cuáles cambian.</li>
-          <li><strong className="text-foreground">Importar aulas</strong>: cargá el Excel para asignar el aula de cada clase de teoría; solo sirve para marcar el aula como ocupada.</li>
-          <li><strong className="text-foreground">Editar</strong>: corregí materia, horario, horas o fechas mientras ese mes no esté pagado.</li>
+          <li><strong className="text-foreground">Nueva designación</strong>: asigna una materia a un docente con su horario y sus horas.</li>
+          <li><strong className="text-foreground">Importar archivo</strong>: carga el Excel del semestre; antes de guardar ves qué filas son nuevas y cuáles cambian.</li>
+          <li><strong className="text-foreground">Importar aulas</strong>: carga el Excel para asignar el aula de cada clase de teoría; solo sirve para marcar el aula como ocupada.</li>
+          <li><strong className="text-foreground">Editar</strong>: corrige materia, horario, horas o fechas mientras ese mes no esté pagado.</li>
           <li><strong className="text-foreground">Finalizar</strong>: el docente deja la materia; se le paga hasta el día que elijas y queda en el historial.</li>
           <li><strong className="text-foreground">Eliminar</strong>: solo para designaciones cargadas por error, que nadie usó todavía.</li>
           <li>Si una planilla ya está <strong className="text-foreground">aprobada</strong> o la facturación <strong className="text-foreground">publicada</strong>, los datos de ese mes no se pueden cambiar.</li>
@@ -251,7 +251,7 @@ export function DesignationsPage() {
         <EmptyState
           illustration="empty-search"
           title={`No hay designaciones${currentPeriod ? ` en ${currentPeriod}` : ''} con estos filtros`}
-          description="Creá una designación o importá el Excel del semestre."
+          description="Crea una designación o importa el Excel del semestre."
           action={filterCount > 0 ? <Button variant="outline" onClick={clearFilters}><X aria-hidden="true" />Limpiar filtros</Button> : undefined}
         />
       ) : isMobile ? (
@@ -300,7 +300,7 @@ export function DesignationsPage() {
         <DialogPopup className="sm:max-w-4xl">
           <DialogHeader>
             <DialogTitle>Importar aulas</DialogTitle>
-            <DialogDescription>Cargá el Excel de designaciones para asignar el aula de cada clase de teoría. Antes de aplicar ves qué cambia.</DialogDescription>
+            <DialogDescription>Carga el Excel de designaciones para asignar el aula de cada clase de teoría. Antes de aplicar ves qué cambia.</DialogDescription>
           </DialogHeader>
           <DialogPanel>
             <DesignationRoomImportWizard onApplied={() => setRoomsOpen(false)} />
@@ -311,7 +311,7 @@ export function DesignationsPage() {
         <DialogPopup className="sm:max-w-3xl">
           <DialogHeader>
             <DialogTitle>Importar designaciones</DialogTitle>
-            <DialogDescription>Cargá el Excel del semestre. Antes de guardar vas a ver qué filas son nuevas, cuáles cambian y cuáles quedan igual.</DialogDescription>
+            <DialogDescription>Carga el Excel del semestre. Antes de guardar vas a ver qué filas son nuevas, cuáles cambian y cuáles quedan igual.</DialogDescription>
           </DialogHeader>
           <DialogPanel>
             <DesignationImportWizard periods={list.data?.periods ?? []} />

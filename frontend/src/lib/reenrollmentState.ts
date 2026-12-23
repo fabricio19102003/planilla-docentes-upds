@@ -111,7 +111,7 @@ export interface PaymentSummary {
   /** Paid amounts per plantilla and in total (sent by the API with every status). */
   paid?: PaidSummary
   /** "Cuota 1 de {plantilla} sin pagar", "{n} cuota(s) vencida(s) en {plantilla} ({año}/{periodo})"; when not
-   *  controlled yet, what is missing ("Importá el reporte del portal de pagos…"). */
+   *  controlled yet, what is missing ("Importa el reporte del portal de pagos…"). */
   reasons: string[]
   manual_review: ManualReviewCuota[]
   /** When the last report was imported (UTC, no zone suffix); null before the first import. */
@@ -489,7 +489,7 @@ export function paymentBadge(status: PaymentStatusValue) {
 /** Why staff cannot mark the request as done yet, as the API says it; null when payment allows it. */
 export function paymentBlockReason(payment: Pick<PaymentSummary, 'status' | 'reasons'> | undefined): string | null {
   if (!payment || payment.status === 'al_dia') return null
-  if (payment.status === 'sin_configurar') return payment.reasons[0] ?? 'Configurá el período de pago de la ventana antes de completar rematrículas'
+  if (payment.status === 'sin_configurar') return payment.reasons[0] ?? 'Configura el período de pago de la ventana antes de completar rematrículas'
   return `No se puede completar: ${payment.reasons.join('; ')}`
 }
 
@@ -505,7 +505,7 @@ export interface StudentPaymentCopy {
 export function studentPaymentCopy(payment: PaymentSummary): StudentPaymentCopy {
   const updated = lastImportLabel(payment.last_import_at)
   if (payment.status === 'al_dia') return { tone: 'ok', title: 'Tus pagos están al día', reasons: [], updated }
-  if (payment.status === 'no_al_dia') return { tone: 'bad', title: 'Tenés pagos pendientes', reasons: payment.reasons, updated }
+  if (payment.status === 'no_al_dia') return { tone: 'bad', title: 'Tienes pagos pendientes', reasons: payment.reasons, updated }
   return { tone: 'neutral', title: 'Registro todavía no controla tus pagos en esta rematrícula', reasons: [], updated }
 }
 
@@ -526,7 +526,7 @@ export function paymentPeriodPayload(yearText: string, periodText: string): Paym
 /** "Año 2026 · Periodo 2", as the payment portal names its columns. */
 export function paymentPeriodLabel(config: PaymentConfig | undefined): string {
   if (!config || config.year === null || config.period === null) return 'Sin período de pago'
-  return `Año ${config.year} · Periodo ${config.period}`
+  return `Año ${config.year} · Período ${config.period}`
 }
 
 const importTimeFormatter = new Intl.DateTimeFormat('es-BO', {
@@ -733,10 +733,10 @@ export const MAIN_GROUP_REASON_MAX = 500
 export function mainGroupChangeProblem({ groupId, currentGroupId, reason }: {
   groupId: number | null; currentGroupId: number | null; reason: string
 }): string | null {
-  if (groupId === null) return 'Elegí el grupo nuevo'
+  if (groupId === null) return 'Elige el grupo nuevo'
   if (groupId === currentGroupId) return 'La solicitud ya está en ese grupo'
   const text = reason.trim()
-  if (text.length === 0) return 'Escribí el motivo del cambio'
+  if (text.length === 0) return 'Escribe el motivo del cambio'
   if (text.length < MAIN_GROUP_REASON_MIN) return `El motivo debe tener al menos ${MAIN_GROUP_REASON_MIN} caracteres`
   if (text.length > MAIN_GROUP_REASON_MAX) return `El motivo no puede superar los ${MAIN_GROUP_REASON_MAX} caracteres`
   return null
@@ -762,7 +762,7 @@ export function mainGroupChangeSummary({ studentName, status, from, to, reason, 
   const assigned = items.filter((item) => item.group)
   const warnings = [
     assigned.length > 0 ? `Si el horario de estas materias choca con el nuevo grupo, vuelven a «Por asignar»: ${itemsLabel(assigned)}.` : null,
-    status === 'realizada' ? 'La solicitud ya está realizada: registrá también el cambio en el sistema académico.' : null,
+    status === 'realizada' ? 'La solicitud ya está realizada: registra también el cambio en el sistema académico.' : null,
   ].filter((warning) => warning !== null)
   return {
     title: 'Cambiar el grupo principal',

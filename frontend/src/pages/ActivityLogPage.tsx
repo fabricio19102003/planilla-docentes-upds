@@ -25,12 +25,14 @@ import type { Tone } from '@/components/shared/tones'
 import { Alert, AlertAction, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Card, CardHeader, CardPanel, CardTitle } from '@/components/ui/card'
+import { Checkbox } from '@/components/ui/checkbox'
 import { Field, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { Progress, ProgressIndicator, ProgressTrack } from '@/components/ui/progress'
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { ACTIVITY_SHORTCUTS, activityLogFilters } from '@/lib/activityLog'
 import { ACTIVITY_CATEGORY_LABELS, resolveActivityCategoryLabel } from '@/lib/displayFormat'
 
 // ------------------------------------------------------------------
@@ -176,10 +178,10 @@ function ActivityRow({ entry }: { entry: ActivityLogEntry }) {
 // ------------------------------------------------------------------
 
 export function ActivityLogPage() {
-  const [filters, setFilters] = useState<ActivityLogFilters>({
-    page: 1,
-    per_page: 50,
-  })
+  const [filters, setFilters] = useState<ActivityLogFilters>(() =>
+    activityLogFilters({ ci: '', category: '', startDate: '', endDate: '', showStudentPortal: false }),
+  )
+  const [showStudentPortal, setShowStudentPortal] = useState(false)
   const [localCi, setLocalCi] = useState('')
   const [localCategory, setLocalCategory] = useState('')
   const [localStatus, setLocalStatus] = useState('')
@@ -191,16 +193,28 @@ export function ActivityLogPage() {
 
   const totalPages = logsData ? Math.ceil(logsData.total / (filters.per_page ?? 50)) : 1
 
-  function applyFilters() {
-    setFilters((prev) => ({
-      ...prev,
-      page: 1,
-      user_ci: localCi || undefined,
-      category: localCategory || undefined,
-      status: undefined, // status filter applied client side for now
-      start_date: localStartDate || undefined,
-      end_date: localEndDate || undefined,
-    }))
+  // The status filter is applied client side; the shortcuts and the portal box apply at once, the rest with «Filtrar».
+  function applyFilters(overrides: { category?: string; showStudentPortal?: boolean } = {}) {
+    setFilters(
+      activityLogFilters({
+        ci: localCi,
+        category: overrides.category ?? localCategory,
+        startDate: localStartDate,
+        endDate: localEndDate,
+        showStudentPortal: overrides.showStudentPortal ?? showStudentPortal,
+      }),
+    )
+  }
+
+  function toggleShortcut(category: string) {
+    const next = localCategory === category ? '' : category
+    setLocalCategory(next)
+    applyFilters({ category: next })
+  }
+
+  function toggleStudentPortal(checked: boolean) {
+    setShowStudentPortal(checked)
+    applyFilters({ showStudentPortal: checked })
   }
 
   function clearFilters() {
@@ -209,7 +223,8 @@ export function ActivityLogPage() {
     setLocalStatus('')
     setLocalStartDate('')
     setLocalEndDate('')
-    setFilters({ page: 1, per_page: 50 })
+    setShowStudentPortal(false)
+    setFilters(activityLogFilters({ ci: '', category: '', startDate: '', endDate: '', showStudentPortal: false }))
   }
 
   // Find most active category
@@ -225,7 +240,7 @@ export function ActivityLogPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Registro de Actividad"
+        title="Registro de actividad"
         description="Auditoría completa de acciones realizadas en el sistema"
       />
 
@@ -336,7 +351,7 @@ export function ActivityLogPage() {
 
           {/* Action buttons */}
           <div className="flex gap-2">
-            <Button onClick={applyFilters}>
+            <Button onClick={() => applyFilters()}>
               <Filter aria-hidden="true" />
               Filtrar
             </Button>
@@ -346,13 +361,34 @@ export function ActivityLogPage() {
             </Button>
           </div>
         </div>
+
+        <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-3 border-t pt-4">
+          <div role="group" aria-label="Atajos de filtro" className="flex flex-wrap items-center gap-2">
+            <span aria-hidden="true" className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Atajos</span>
+            {ACTIVITY_SHORTCUTS.map((shortcut) => (
+              <Button
+                key={shortcut.category}
+                size="sm"
+                variant={localCategory === shortcut.category ? 'default' : 'outline'}
+                aria-pressed={localCategory === shortcut.category}
+                onClick={() => toggleShortcut(shortcut.category)}
+              >
+                {shortcut.label}
+              </Button>
+            ))}
+          </div>
+          <label className="flex cursor-pointer items-center gap-2 text-sm text-foreground">
+            <Checkbox checked={showStudentPortal} onCheckedChange={(checked) => toggleStudentPortal(Boolean(checked))} />
+            Incluir actividad del portal estudiantil
+          </label>
+        </div>
       </Card>
 
       {logsError && (
         <Alert variant="error">
           <AlertCircle aria-hidden="true" />
           <AlertTitle>No se pudo cargar el registro de actividad</AlertTitle>
-          <AlertDescription>Revisá tu conexión e intentá nuevamente.</AlertDescription>
+          <AlertDescription>Revisa tu conexión e intenta nuevamente.</AlertDescription>
           <AlertAction>
             <Button variant="outline" size="sm" onClick={() => void refetch()}>
               Reintentar

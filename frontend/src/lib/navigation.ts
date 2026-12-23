@@ -61,8 +61,8 @@ export const adminNav: AdminNavEntry[] = [
     label: 'Cierre mensual',
     icon: 'calendarCheck',
     children: [
-      { to: '/upload', label: 'Subir biométrico', icon: 'upload' },
-      { to: '/attendance', label: 'Asistencia teóricas', icon: 'attendance' },
+      { to: '/upload', label: 'Carga de datos', icon: 'upload' },
+      { to: '/attendance', label: 'Asistencia teórica', icon: 'attendance' },
       { to: '/practice-attendance', label: 'Asistencia prácticas', icon: 'attendance' },
       { to: '/observations', label: 'Observaciones', icon: 'observations' },
       { to: '/attendance-audit', label: 'Auditoría de asistencia', icon: 'audit' },
@@ -89,6 +89,8 @@ export const adminNav: AdminNavEntry[] = [
       { to: '/schedule-planner', label: 'Planificador de horarios', icon: 'schedule' },
       { to: '/classroom-reservations', label: 'Reservas de aulas', icon: 'classroom' },
       { to: '/examenes', label: 'Exámenes', icon: 'exams' },
+      { to: '/group-opening', label: 'Apertura de grupos', icon: 'school' },
+      { to: '/curriculum', label: 'Malla curricular', icon: 'curriculum' },
     ],
   },
   {
@@ -98,9 +100,7 @@ export const adminNav: AdminNavEntry[] = [
       { to: '/students', label: 'Estudiantes', icon: 'students' },
       { to: '/reenrollment', label: 'Rematrícula', icon: 'requests' },
       { to: '/intensive-courses', label: 'Cursos intensivos', icon: 'schedule' },
-      { to: '/group-opening', label: 'Apertura de grupos', icon: 'school' },
       { to: '/migration-documents', label: 'Documentos migratorios', icon: 'contracts' },
-      { to: '/curriculum', label: 'Malla curricular', icon: 'curriculum' },
       { to: '/academic-history-import', label: 'Importar historial', icon: 'upload' },
     ],
   },
@@ -120,7 +120,7 @@ export const adminNav: AdminNavEntry[] = [
 export const adminQuickAccess: NavItemDef[] = [
   { to: '/', label: 'Dashboard', icon: 'dashboard', exact: true },
   { to: '/planilla', label: 'Planilla', icon: 'planilla' },
-  { to: '/attendance', label: 'Asistencia teóricas', icon: 'attendance' },
+  { to: '/attendance', label: 'Asistencia teórica', icon: 'attendance' },
   { to: '/chat', label: 'Mensajes', icon: 'messages' },
   { to: '/examenes', label: 'Exámenes', icon: 'exams' },
 ]

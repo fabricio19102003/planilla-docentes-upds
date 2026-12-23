@@ -78,7 +78,7 @@ function NewRequestDialog({ open, onClose }: { open: boolean; onClose: () => voi
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!form.request_type) {
-      setError('Seleccioná un tipo de solicitud.')
+      setError('Selecciona un tipo de solicitud.')
       return
     }
     setError(null)
@@ -92,7 +92,7 @@ function NewRequestDialog({ open, onClose }: { open: boolean; onClose: () => voi
       setForm({ month: currentMonth, year: currentYear, request_type: '', message: '' })
       onClose()
     } catch (err: unknown) {
-      setError(getRequestErrorMessage(err, 'No se pudo enviar la solicitud. Intentá de nuevo.'))
+      setError(getRequestErrorMessage(err, 'No se pudo enviar la solicitud. Intenta de nuevo.'))
     }
   }
 
@@ -157,7 +157,7 @@ function NewRequestDialog({ open, onClose }: { open: boolean; onClose: () => voi
                   aria-invalid={Boolean(error)}
                   aria-describedby={error ? 'request-form-error' : undefined}
                 >
-                  <SelectValue placeholder="Seleccioná un tipo..." />
+                  <SelectValue placeholder="Selecciona un tipo..." />
                 </SelectTrigger>
                 <SelectPopup>
                   {Object.entries(REQUEST_TYPE_LABELS).map(([value, label]) => (
@@ -175,7 +175,7 @@ function NewRequestDialog({ open, onClose }: { open: boolean; onClose: () => voi
                 id="request-message"
                 value={form.message}
                 onChange={(e) => setForm((f) => ({ ...f, message: e.target.value }))}
-                placeholder="Describí tu solicitud o dejá un mensaje para el administrador..."
+                placeholder="Describe tu solicitud o deja un mensaje para el administrador..."
                 rows={3}
                 aria-invalid={Boolean(error)}
                 aria-describedby={error ? 'request-form-error' : undefined}
@@ -294,7 +294,7 @@ export function MyRequestsPage() {
   if (isLoading) {
     return (
       <div className="max-w-3xl">
-        <PageHeader title="Mis Solicitudes" description="Pedí detalles biométricos, resúmenes de horas o de horario." />
+        <PageHeader title="Mis Solicitudes" description="Pide detalles biométricos, resúmenes de horas o de horario." />
         <div role="status" aria-busy="true" className="space-y-3">
           <span className="sr-only">Cargando solicitudes</span>
           {[0, 1, 2].map((i) => (
@@ -308,7 +308,7 @@ export function MyRequestsPage() {
   if (error) {
     return (
       <div className="max-w-3xl">
-        <PageHeader title="Mis Solicitudes" description="Pedí detalles biométricos, resúmenes de horas o de horario." />
+        <PageHeader title="Mis Solicitudes" description="Pide detalles biométricos, resúmenes de horas o de horario." />
         <Alert variant="error">
           <AlertCircle aria-hidden="true" />
           <AlertTitle>No se pudieron cargar tus solicitudes</AlertTitle>
@@ -349,8 +349,8 @@ export function MyRequestsPage() {
         <Card>
           <EmptyState illustration="empty-inbox"
             icon={MessageSquare}
-            title="No tenés solicitudes todavía"
-            description="Podés pedir detalles biométricos, resúmenes de horas o detalle de horario."
+            title="No tienes solicitudes todavía"
+            description="Puedes pedir detalles biométricos, resúmenes de horas o detalle de horario."
             action={
               <Button onClick={() => setCreateOpen(true)} className="gap-2">
                 <PlusCircle size={16} aria-hidden="true" />

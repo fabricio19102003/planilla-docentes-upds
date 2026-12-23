@@ -305,7 +305,7 @@ test('the confirmation of Generar never shows the total of the previous mode: it
 
   await expect(page.getByRole('button', { name: 'Generar Planilla' })).toBeEnabled({ timeout: 10_000 })
   await page.getByRole('button', { name: 'Generar Planilla' }).click()
-  const dialog = page.getByRole('dialog', { name: /Generar planilla de Teóricas/ })
+  const dialog = page.getByRole('alertdialog', { name: /Generar planilla de Teóricas/ })
   await expect(dialog).toContainText('Sin descuentos')
   await expect(dialog).toContainText('120.000,00')
   await expect(dialog).not.toContainText('100.000,00')
@@ -332,7 +332,7 @@ test('mode A to B to A quickly: Generar shows the total of A, never the one of B
   await page.waitForTimeout(3500)
   await expect(page.getByRole('button', { name: 'Generar Planilla' })).toBeEnabled()
   await page.getByRole('button', { name: 'Generar Planilla' }).click()
-  const dialog = page.getByRole('dialog', { name: /Generar planilla de Teóricas/ })
+  const dialog = page.getByRole('alertdialog', { name: /Generar planilla de Teóricas/ })
   await expect(dialog).toContainText('Con descuentos')
   await expect(dialog).toContainText('100.000,00')
   await expect(dialog).not.toContainText('120.000,00')
@@ -436,7 +436,7 @@ test('the approval actions sit in a bar over the detail that stays in view while
   }
 
   await approve.click()
-  await page.getByRole('dialog', { name: /Aprobar planilla de Teóricas/ }).getByRole('button', { name: 'Aprobar' }).click()
+  await page.getByRole('alertdialog', { name: /Aprobar planilla de Teóricas/ }).getByRole('button', { name: 'Aprobar' }).click()
   await expect.poll(() => calls.approve).toEqual(['POST'])
 })
 
@@ -445,7 +445,7 @@ test('an approved planilla offers publishing from the same bar, and a published 
 
   await expect(page.getByRole('button', { name: 'Aprobar', exact: true })).toHaveCount(0)
   await page.getByRole('button', { name: 'Publicar para Docentes' }).click()
-  await page.getByRole('dialog', { name: /Publicar planilla de Teóricas/ }).getByRole('button', { name: 'Publicar', exact: true }).click()
+  await page.getByRole('alertdialog', { name: /Publicar planilla de Teóricas/ }).getByRole('button', { name: 'Publicar', exact: true }).click()
   await expect.poll(() => calls.publish).toEqual(['POST'])
 })
 

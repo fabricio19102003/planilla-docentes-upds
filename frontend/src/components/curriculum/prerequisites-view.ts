@@ -43,7 +43,7 @@ export function canApplyPrerequisites(preview: PrerequisitePreview | null): bool
 /** What the preview says about the file, in one sentence. */
 export function previewSummary(preview: PrerequisitePreview): string {
   if (preview.error_count > 0) {
-    return `${preview.error_count} fila(s) con errores de ${preview.rows}. Corregí el archivo y volvé a revisarlo: no se carga nada hasta que todas las filas sean válidas.`
+    return `${preview.error_count} fila(s) con errores de ${preview.rows}. Corrige el archivo y vuelve a revisarlo: no se carga nada hasta que todas las filas sean válidas.`
   }
   const replaces = preview.current > 0 ? ` Reemplaza las ${preview.current} que hay hoy.` : ''
   return `${preview.valid_rows} correlatividad(es) válidas de ${preview.rows} fila(s).${replaces}`

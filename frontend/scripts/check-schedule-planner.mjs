@@ -281,7 +281,7 @@ test('block mutations refresh the clash report', () => {
 test('planner copy uses voseo and no usted forms', () => {
   assert.doesNotMatch(page, /\b(Organice|Revise|Seleccione|Arrastre|Complete|Defina|Escriba|Elija|Indique|Use|Presione|Intente)\b/)
   assert.doesNotMatch(page, /Puede corregirlo/)
-  assert.equal(blockTimeError('', ''), 'Indicá la hora de inicio y de fin.')
+  assert.equal(blockTimeError('', ''), 'Indica la hora de inicio y de fin.')
 })
 
 // ---------------------------------------------------------------------------------------------
@@ -692,10 +692,10 @@ test('undo toasts say what was undone in their own words', () => {
   assert.doesNotMatch(read(`${plannerFolder}/useBulkActions.ts`), /Deshiciste/)
 })
 
-test('an undo that fails says "corregilo a mano" once, whoever wrote it', () => {
+test('an undo that fails says "corrígelo a mano" once, whoever wrote it', () => {
   const own = undoFailureMessage(new Error('Hay un choque.'))
-  assert.equal(own, 'Hay un choque. El cambio sigue aplicado: revisá el horario y corregilo a mano.')
-  const server = { response: { status: 409, data: { detail: 'No se puede deshacer el cambio en Anatomía Humana I: el docente de ese bloque se modificó después. Revisá el historial del bloque y corregilo a mano.' } } }
+  assert.equal(own, 'Hay un choque. El cambio sigue aplicado: revisa el horario y corrígelo a mano.')
+  const server = { response: { status: 409, data: { detail: 'No se puede deshacer el cambio en Anatomía Humana I: el docente de ese bloque se modificó después. Revisa el historial del bloque y corrígelo a mano.' } } }
   const text = undoFailureMessage(server)
   assert.equal(text.match(/a mano/g).length, 1)
   assert.match(text, /El cambio sigue aplicado\.$/)
@@ -711,7 +711,7 @@ test('a refused resize says the duration did not change; a refused drop says it 
   assert.equal(resize.ok, false)
   assert.match(moveRefusal([resize], blocks), /^No se cambió la duración\. /)
   assert.doesNotMatch(moveRefusal([resize], blocks), /No se movió/)
-  assert.match(moveRefusal([resize], blocks), /Probá con otro horario/)
+  assert.match(moveRefusal([resize], blocks), /Prueba con otro horario/)
 })
 
 test('copy to another group on the same day defaults to the first classroom that is free in that slot', () => {
@@ -726,7 +726,7 @@ test('copy to another group on the same day defaults to the first classroom that
 })
 
 test('the dialogs say what they cannot check: another-group room, and the teacher availability on moves', () => {
-  assert.match(read(`${plannerFolder}/CopyBlocksDialog.tsx`), /Elegí un aula libre/)
+  assert.match(read(`${plannerFolder}/CopyBlocksDialog.tsx`), /Elige un aula libre/)
   assert.match(read(`${plannerFolder}/CopyBlocksDialog.tsx`), /firstFreeClassroom/)
   assert.match(read(`${plannerFolder}/MovePreviewStatus.tsx`), /Sin choques de horario\. Al guardar se revisa la disponibilidad del docente\./)
   assert.match(read(`${plannerFolder}/MoveBlocksDialog.tsx`), /Sin choques de horario\. Al guardar se revisa la disponibilidad del docente\./)
@@ -841,7 +841,7 @@ test('server refusals are shown verbatim, including the body of a rejected all-o
   assert.equal(plannerErrorMessage({ response: { data: { detail: 'Un borrador archivado no se puede modificar.' } } }), 'Un borrador archivado no se puede modificar.')
   assert.equal(plannerErrorMessage({ response: { data: { detail: [{ msg: 'A' }, { msg: 'B' }] } } }), 'A B')
   assert.equal(plannerErrorMessage(new Error('boom')), 'boom')
-  assert.equal(plannerErrorMessage({}), 'No se pudo completar la operación. Revisá los datos e intentá de nuevo.')
+  assert.equal(plannerErrorMessage({}), 'No se pudo completar la operación. Revisa los datos e intenta de nuevo.')
 })
 
 test('the planner reference date travels with every batch so the server knows which teachers are current', () => {
@@ -897,7 +897,7 @@ test('a refused drop says why and what to do; a resize says the paid hours stay'
   const refused = previewMove(moving, slot('monday', '08:00', '09:30'), ctxOf([first, moving]))
   assert.equal(
     moveRefusal([refused]),
-    'No se movió. El grupo M-1 ya tiene Anatomía Humana I (teoría) el lunes de 07:00 a 08:30. Probá con otro horario o usá “Mover o cambiar horario” del menú del bloque.',
+    'No se movió. El grupo M-1 ya tiene Anatomía Humana I (teoría) el lunes de 07:00 a 08:30. Prueba con otro horario o usa “Mover o cambiar horario” del menú del bloque.',
   )
   const resized = previewMove(first, slot('monday', '07:00', '08:45'), ctxOf([first]))
   assert.equal(moveNote([resized], [first]), 'Las horas que se pagan siguen en 2.')
@@ -983,14 +983,14 @@ test('replace review names problems that are not clashes as "No se puede" with t
   const blocks = [mk(1), mk(2, { start: '09:00', end: '10:00' })]
   const result = {
     items: [
-      { block_id: 1, ok: false, problems: [{ code: 'no_current_teacher', message: 'Este bloque no tiene docente el 01/12/2026: asigná uno en vez de reemplazar.' }], replaced_assignment_id: null, created_assignment_id: null },
+      { block_id: 1, ok: false, problems: [{ code: 'no_current_teacher', message: 'Este bloque no tiene docente el 01/12/2026: asigna uno en vez de reemplazar.' }], replaced_assignment_id: null, created_assignment_id: null },
       { block_id: 2, ok: false, problems: [{ code: 'block_taken', message: 'Otra persona ya cambió este bloque.' }], replaced_assignment_id: null, created_assignment_id: null },
     ],
     load: { teacher_ci: 'T-L', hours_before: 0, hours_after: 0, threshold: 40 },
   }
   const rows = buildReplaceReview(result, blocks, { toTeacherCi: 'T-L', effectiveFrom: '2026-12-01', assignmentsByBlock: {} })
   assert.deepEqual(rows.map((row) => [row.blockId, row.status]), [[1, 'blocked'], [2, 'clash']])
-  assert.deepEqual(rows[0].messages, ['Este bloque no tiene docente el 01/12/2026: asigná uno en vez de reemplazar.'])
+  assert.deepEqual(rows[0].messages, ['Este bloque no tiene docente el 01/12/2026: asigna uno en vez de reemplazar.'])
   assert.equal(reviewCounts(rows).blocked, 1)
   assert.match(read('src/components/schedule-planner/BulkReplaceDialog.tsx'), /blocked: \{ tone: 'warning', text: 'No se puede' \}/)
   assert.match(read('src/api/types.ts'), /kind: 'create' \| 'update' \| 'delete' \| 'delete_assignment'/)
@@ -1003,9 +1003,9 @@ test('draft form: every missing field is named once, with whitespace counting as
 })
 
 test('draft form: one message lists all the missing fields', () => {
-  assert.equal(draftFormProblem({ program_id: '', academic_period: '', name: '' }), 'Completá programa, período académico y nombre antes de guardar.')
-  assert.equal(draftFormProblem({ program_id: '', academic_period: 'II/2026', name: 'Base' }), 'Completá programa antes de guardar.')
-  assert.equal(draftFormProblem({ program_id: '3', academic_period: '', name: '' }), 'Completá período académico y nombre antes de guardar.')
+  assert.equal(draftFormProblem({ program_id: '', academic_period: '', name: '' }), 'Completa programa, período académico y nombre antes de guardar.')
+  assert.equal(draftFormProblem({ program_id: '', academic_period: 'II/2026', name: 'Base' }), 'Completa programa antes de guardar.')
+  assert.equal(draftFormProblem({ program_id: '3', academic_period: '', name: '' }), 'Completa período académico y nombre antes de guardar.')
   assert.equal(draftFormProblem({ program_id: '3', academic_period: 'II/2026', name: 'Base' }), null)
 })
 

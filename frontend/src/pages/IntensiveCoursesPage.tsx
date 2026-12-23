@@ -55,7 +55,7 @@ export function IntensiveCoursesPage() {
       <PageHeader
         className={cn(fixedList && 'lg:mb-0')}
         title="Cursos intensivos"
-        description="Cursos de verano e invierno para recursar o completar materias pendientes. Abrí el curso, los estudiantes se inscriben desde su portal y al cerrar la inscripción el precio queda fijo."
+        description="Cursos de verano e invierno para recursar o completar materias pendientes. Abre el curso, los estudiantes se inscriben desde su portal y al cerrar la inscripción el precio queda fijo."
         actions={(
           <Button disabled={!configured} onClick={() => setDialog({ mode: 'create' })}>
             <CalendarPlus aria-hidden="true" />Abrir curso
@@ -63,7 +63,7 @@ export function IntensiveCoursesPage() {
         )}
       />
       {settings.data && !configured && (
-        <Alert variant="warning"><AlertTitle>Configurá los montos de cursos intensivos para poder abrir un curso.</AlertTitle></Alert>
+        <Alert variant="warning"><AlertTitle>Configura los montos de cursos intensivos para poder abrir un curso.</AlertTitle></Alert>
       )}
       <Tabs value={tab} onValueChange={(value) => setTab(value as 'courses' | 'tickets')} className={cn(fixedList && 'lg:min-h-0 lg:flex-1')}>
         <TabsList>
@@ -89,7 +89,7 @@ export function IntensiveCoursesPage() {
 
         {courses.isError && <Alert variant="error" role="alert"><AlertTitle>{apiErrorMessage(courses.error, 'No se pudieron cargar los cursos.')}</AlertTitle></Alert>}
         {courses.data && list.length === 0 ? (
-          <EmptyState illustration="empty-search" icon={Sun} title="No hay cursos intensivos con estos filtros" description="Abrí un curso de verano o invierno para que los estudiantes puedan inscribirse desde su portal." />
+          <EmptyState illustration="empty-search" icon={Sun} title="No hay cursos intensivos con estos filtros" description="Abre un curso de verano o invierno para que los estudiantes puedan inscribirse desde su portal." />
         ) : (
           <TableCard tableClassName="min-w-[760px]">
             <TableHeader>

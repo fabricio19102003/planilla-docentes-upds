@@ -1,4 +1,4 @@
-import { CalendarPlus, ChevronDown, Download, Inbox as InboxIcon, LayoutGrid, Table as TableIcon } from 'lucide-react'
+import { CalendarPlus, ChevronDown, Download, ListFilter, Inbox as InboxIcon, LayoutGrid, Table as TableIcon } from 'lucide-react'
 import { useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 
@@ -40,7 +40,7 @@ import {
   withInboxFilter,
   type RequestStatusValue,
 } from '@/lib/reenrollmentState'
-import { VIEW_STORAGE_KEY, assigneeLabel, parseView, type InboxView } from '@/lib/reenrollmentBoard'
+import { VIEW_STORAGE_KEY, activeFilterCount, assigneeLabel, parseView, type InboxView } from '@/lib/reenrollmentBoard'
 import { ariaSort, effectiveSort, nextSort, toggleIds, type InboxSort } from '@/lib/reenrollmentBulk'
 import { inboxRegularizadoBadge } from '@/lib/migrationDocumentsState'
 import { apiErrorMessage } from '@/lib/userCredentials'
@@ -58,6 +58,10 @@ const STATUS_ITEMS = [
 const SEMESTER_ITEMS = [
   { value: ALL, label: 'Todos' },
   ...Array.from({ length: 10 }, (_, i) => ({ value: String(i + 1), label: `Semestre ${i + 1}` })),
+]
+const CANCELLED_ITEMS = [
+  { value: 'hide', label: 'Ocultar' },
+  { value: 'show', label: 'Mostrar' },
 ]
 const FOREIGN_ITEMS = [
   { value: 'all', label: 'Todas' },
@@ -225,6 +229,9 @@ export function ReenrollmentPage() {
   const [windowId, setWindowId] = useState<number | undefined>()
   const [filters, setFilters] = useState<InboxFilters>({ status: 'pendiente', semester: '', search: '', foreign: 'all', page: 1, assignee: '', group: '' })
   const [tab, setTab] = useState<'requests' | 'setup'>('requests')
+  // Below xl the filters fold behind one button; the board keeps «Anulada» (usually empty) out until asked for.
+  const [filtersOpen, setFiltersOpen] = useState(false)
+  const [showCancelled, setShowCancelled] = useState(false)
   const [openRequest, setOpenRequest] = useState<{ id: number; observe: boolean } | null>(null)
   // The top-bar search and the student file open a request with ?request=<id> (?solicitud=<id> still works); a new id in the link opens that request's sheet.
   const [searchParams, setSearchParams] = useSearchParams()
@@ -269,6 +276,7 @@ export function ReenrollmentPage() {
     { value: 'none', label: 'Sin asignar' },
     ...(staff.data?.filter((member) => member.id !== user?.id).map((member) => ({ value: String(member.id), label: member.full_name })) ?? []),
   ]
+  const filterCount = activeFilterCount(filters, view)
   const total = inbox.data?.total ?? 0
   const pages = Math.max(1, Math.ceil(total / INBOX_PAGE_SIZE))
 
@@ -276,7 +284,7 @@ export function ReenrollmentPage() {
   const fixedList = activeId !== undefined && tab === 'requests'
   return (
     <div className={cn('space-y-5', fixedList && [VIEWPORT_PAGE, 'lg:gap-1 short:gap-1'])}>
-      <PageHeader className="lg:sr-only" title="Rematrícula" description="Solicitudes enviadas desde el portal del estudiante. Registralas en el sistema académico y marcalas como realizadas, u observalas con un mensaje para el estudiante." />
+      <PageHeader className="max-lg:[&_p]:hidden lg:sr-only" title="Rematrícula" description="Solicitudes enviadas desde el portal del estudiante. Regístralas en el sistema académico y márcalas como realizadas, u obsérvalas con un mensaje para el estudiante." />
       {windows.isError && <Alert variant="error" role="alert"><AlertTitle>No se pudieron cargar las ventanas de rematrícula.</AlertTitle></Alert>}
       {windows.data && <WindowsCard windows={list} selectedId={activeId} onSelect={selectWindow} />}
 
@@ -311,7 +319,13 @@ export function ReenrollmentPage() {
           <TabsContent value="requests" className={cn('space-y-3 pt-3', VIEWPORT_TAB, 'lg:gap-1 lg:pt-0')}>
           <div className="space-y-3 lg:space-y-0">
           <MetricsPanel windowId={activeId} className="lg:rounded-b-none lg:border-b-0 lg:before:hidden" />
-          <div className="grid grid-cols-1 gap-3 rounded-lg border p-3 sm:grid-cols-2 lg:grid-cols-3 lg:rounded-t-none xl:grid-cols-6 xl:gap-x-2 xl:gap-y-1 xl:px-2 xl:pb-1 xl:pt-1 xl:[&_label]:mb-0.5 xl:[&_label]:text-[0.6875rem] xl:[&_label]:leading-3" role="search">
+          <div className="rounded-lg border lg:rounded-t-none">
+          <Button variant="ghost" className="w-full justify-between rounded-lg px-3 xl:hidden" aria-expanded={filtersOpen} aria-controls="inbox-filters"
+            onClick={() => setFiltersOpen((open) => !open)}>
+            <span className="flex items-center gap-2"><ListFilter aria-hidden="true" />Filtros{filterCount > 0 && ` (${filterCount})`}</span>
+            <ChevronDown aria-hidden="true" className={cn('transition-transform duration-200 motion-reduce:transition-none', filtersOpen && 'rotate-180')} />
+          </Button>
+          <div id="inbox-filters" className={cn('grid grid-cols-1 gap-3 p-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 xl:gap-x-2 xl:gap-y-1 xl:px-2 xl:pb-1 xl:pt-1 xl:[&_label]:mb-0.5 xl:[&_label]:text-[0.6875rem] xl:[&_label]:leading-3', !filtersOpen && 'max-xl:hidden', filtersOpen && 'max-xl:border-t')} role="search">
             {view === 'table' && <div>
               <Label htmlFor="inbox-status">Estado</Label>
               <Select value={filters.status || ALL} items={STATUS_ITEMS}
@@ -319,6 +333,15 @@ export function ReenrollmentPage() {
                 <SelectTrigger id="inbox-status"><SelectValue /></SelectTrigger>
                 <SelectPopup>
                   {STATUS_ITEMS.map((item) => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}
+                </SelectPopup>
+              </Select>
+            </div>}
+            {view === 'board' && <div>
+              <Label htmlFor="inbox-cancelled">Anuladas</Label>
+              <Select value={showCancelled ? 'show' : 'hide'} items={CANCELLED_ITEMS} onValueChange={(value) => setShowCancelled(value === 'show')}>
+                <SelectTrigger id="inbox-cancelled"><SelectValue /></SelectTrigger>
+                <SelectPopup>
+                  {CANCELLED_ITEMS.map((item) => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}
                 </SelectPopup>
               </Select>
             </div>}
@@ -368,12 +391,13 @@ export function ReenrollmentPage() {
             </div>
           </div>
           </div>
+          </div>
 
           {view === 'table' && <BulkAssignBar selected={selected} onSelectionChange={setSelected} onClear={() => setSelected(new Set())} />}
-          {view === 'board' && <RequestBoard windowId={activeId} filters={filters} onOpen={(id, observe = false) => setOpenRequest({ id, observe })} />}
+          {view === 'board' && <RequestBoard windowId={activeId} filters={filters} showCancelled={showCancelled} onOpen={(id, observe = false) => setOpenRequest({ id, observe })} />}
           {view === 'table' && inbox.isError && <Alert variant="error" role="alert"><AlertTitle>{apiErrorMessage(inbox.error, 'No se pudieron cargar las solicitudes.')}</AlertTitle></Alert>}
           {view === 'table' && (inbox.data && total === 0 ? (
-            <EmptyState illustration="empty-inbox" icon={InboxIcon} title="No hay solicitudes con estos filtros" description="Las solicitudes aparecen acá apenas el estudiante las envía desde su portal." />
+            <EmptyState illustration="empty-inbox" icon={InboxIcon} title="No hay solicitudes con estos filtros" description="Las solicitudes aparecen aquí apenas el estudiante las envía desde su portal." />
           ) : (
             <TicketsViewport
               label="Solicitudes de rematrícula"

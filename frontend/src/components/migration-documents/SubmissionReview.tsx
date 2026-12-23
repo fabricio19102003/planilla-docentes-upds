@@ -42,7 +42,7 @@ function ReviewForm({ item, mode, onClose }: { item: StaffSubmission; mode: 'app
         <div>
           <Label htmlFor={`expiry-${item.id}`}>Vencimiento (opcional)</Label>
           <Input id={`expiry-${item.id}`} type="date" className="w-48" value={expiresOn} onChange={(event) => setExpiresOn(event.target.value)} />
-          <p className="mt-1 text-xs text-muted-foreground">Dejalo vacío si el documento no vence.</p>
+          <p className="mt-1 text-xs text-muted-foreground">Déjalo vacío si el documento no vence.</p>
         </div>
       ) : (
         <div>
