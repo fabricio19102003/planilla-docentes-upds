@@ -5,20 +5,23 @@ from datetime import date, timedelta
 from typing import Any, Optional
 
 from fastapi import HTTPException
-from sqlalchemy import and_, case, func, or_
+from sqlalchemy import and_, case, func, or_, select
 from sqlalchemy.orm import Session, joinedload
 
 from app.models.academic_management import AcademicProgram
 from app.models.academic_records import CurriculumPlan, CurriculumSubject, Student, StudentSubjectRecord
-from app.models.migration_documents import StudentMigrationSubmission as Submission
+from app.models.migration_documents import StudentMigrationSubmission as Submission, StudentMigrationTicket as Ticket
 from app.models.student_portal import ReenrollmentRequest
 from app.models.user import User
-from app.services import migration_documents, reenrollment, reenrollment_payments
+from app.services import (
+    app_settings_service, migration_documents, migration_tickets, migration_verifications, reenrollment,
+    reenrollment_payments,
+)
 from app.services import reenrollment_eligibility as eligibility
 from app.services.academic_records_queries import term_sort_key
 from app.services.migration_submissions import payload
 
-STATUSES = ("en_revision", "rechazado", "aprobado", "por_vencer", "vencido")
+STATUSES = ("en_revision", "rechazado", "aprobado", "por_vencer", "vencido", "con_ticket")
 DEFAULT_PAGE_SIZE = 25
 MAX_PAGE_SIZE = 100
 EXPIRING_DAYS = 30
@@ -28,7 +31,8 @@ SETTLED_REQUESTS = ("realizada", "anulada")
 
 
 def _conditions(today: date) -> dict[str, Any]:
-    """The SQL condition of each filter: approved documents split into vigentes, por vencer and vencidos."""
+    """The SQL condition of each filter: approved documents split into vigentes, por vencer and vencidos; in review
+    with an open ticket is also its own filter."""
     limit = today + timedelta(days=EXPIRING_DAYS)
     approved = Submission.status == "aprobado"
     return {
@@ -37,6 +41,8 @@ def _conditions(today: date) -> dict[str, Any]:
         "aprobado": and_(approved, or_(Submission.expires_on.is_(None), Submission.expires_on > limit)),
         "por_vencer": and_(approved, Submission.expires_on >= today, Submission.expires_on <= limit),
         "vencido": and_(approved, Submission.expires_on < today),
+        "con_ticket": and_(Submission.status == "en_revision", Submission.id.in_(
+            select(Ticket.submission_id).where(Ticket.status == migration_tickets.OPEN))),
     }
 
 
@@ -56,7 +62,7 @@ def counts(db: Session, today: date) -> dict[str, int]:
 
 
 def _ordering(status: str) -> list[Any]:
-    if status == "en_revision":
+    if status in ("en_revision", "con_ticket"):
         return [Submission.created_at.asc(), Submission.id.asc()]
     if status == "por_vencer":
         return [Submission.expires_on.asc(), Submission.id.asc()]
@@ -120,6 +126,7 @@ def _page_context(db: Session, rows: list[Submission], today: date) -> dict[str,
     if window is not None and students:
         requests = {r.student_id: r for r in db.query(ReenrollmentRequest).filter(
             ReenrollmentRequest.window_id == window.id, ReenrollmentRequest.student_id.in_([s.id for s in students]))}
+    ids = [item.id for item in rows]
     reviewers = {item.reviewed_by for item in rows if item.reviewed_by is not None}
     history: dict[int, list[Submission]] = {}
     if students:
@@ -127,6 +134,8 @@ def _page_context(db: Session, rows: list[Submission], today: date) -> dict[str,
             history.setdefault(other.student_id, []).append(other)
     return {
         "window": window, "requests": requests, "history": history,
+        "tickets": migration_tickets.open_by_submission(db, ids),
+        "verifications": migration_verifications.latest_active(db, ids),
         "regularizado": migration_documents.statuses(db, students, today) if students else {},
         "payments": reenrollment_payments.status_for_students(db, window, students) if students else {},
         "careers": _careers(db, students),
@@ -152,7 +161,9 @@ def _row(item: Submission, today: date, context: dict[str, Any]) -> dict[str, An
     return {
         **{key: fields[key] for key in (
             "id", "status", "alternative", "alternative_label", "original_name", "content_type", "size_bytes",
-            "rejection_reason", "expires_on", "created_at", "reviewed_at")},
+            "rejection_reason", "expires_on", "issued_on", "decision_source", "created_at", "reviewed_at")},
+        "ticket": migration_tickets.payload(context["tickets"].get(item.id)),
+        "verification": migration_verifications.payload(context["verifications"].get(item.id)),
         "effective_status": effective_status(item, today),
         "reviewed_by_name": context["reviewers"].get(item.reviewed_by),
         "waiting_since": item.created_at,
@@ -181,5 +192,6 @@ def review_queue(db: Session, status: str, search: Optional[str], page: int, pag
     return {
         "items": [_row(item, today, context) for item in rows], "total": total, "page": page,
         "page_size": page_size, "counts": counts(db, today),
+        "proof_validity_days": app_settings_service.get_migration_proof_validity_days(db),
     }
 

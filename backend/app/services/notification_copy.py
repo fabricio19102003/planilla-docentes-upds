@@ -66,6 +66,10 @@ MIGRATION_APPROVED_TITLE = "Tu documento migratorio fue aprobado"
 MIGRATION_APPROVED = "Registro aprobó tu documento migratorio."
 MIGRATION_REJECTED_TITLE = "Tu documento migratorio fue rechazado"
 MIGRATION_REJECTED = "Registro rechazó tu documento migratorio. Motivo: {reason}"
+MIGRATION_AUTO_APPROVED = "Tu documento migratorio quedó aprobado."
+MIGRATION_AUTO_REJECTED = "Tu documento migratorio no fue aceptado. Motivo: {reason}"
+MIGRATION_REOPENED_TITLE = "Tu documento migratorio volvió a revisión"
+MIGRATION_REOPENED = "Tu documento migratorio está nuevamente en revisión. Te avisaremos cuando haya una respuesta."
 INTENSIVE_COMPLETED_TITLE = "Tu inscripción al curso intensivo fue realizada"
 INTENSIVE_COMPLETED = "Registro realizó tu inscripción al curso intensivo de {subject}."
 INTENSIVE_CONFIRMED_TITLE = "Tu curso intensivo fue confirmado"
@@ -108,6 +112,10 @@ STUDENT_PAIRS: list[tuple[str, str]] = [
     (MIGRATION_APPROVED, "O Registro aprovou seu documento migratório."),
     (MIGRATION_REJECTED_TITLE, "Seu documento migratório foi rejeitado"),
     (MIGRATION_REJECTED, "O Registro rejeitou seu documento migratório. Motivo: {reason}"),
+    (MIGRATION_AUTO_APPROVED, "Seu documento migratório foi aprovado."),
+    (MIGRATION_AUTO_REJECTED, "Seu documento migratório não foi aceito. Motivo: {reason}"),
+    (MIGRATION_REOPENED_TITLE, "Seu documento migratório voltou para análise"),
+    (MIGRATION_REOPENED, "Seu documento migratório está novamente em análise. Avisaremos quando houver uma resposta."),
     (INTENSIVE_COMPLETED_TITLE, "Sua inscrição no curso intensivo foi realizada"),
     (INTENSIVE_COMPLETED, "O Registro realizou sua inscrição no curso intensivo de {subject}."),
     (INTENSIVE_CONFIRMED_TITLE, "Seu curso intensivo foi confirmado"),

@@ -186,12 +186,13 @@ def _pay(engine, mode):
         ]
 
 
-def test_the_revision_is_the_single_head_on_top_of_the_teacher_active_revision():
+def test_the_revision_is_on_top_of_the_teacher_active_revision_in_the_single_head():
     backend = Path(__file__).parents[1]
     config = Config(str(backend / "alembic.ini"))
     config.set_main_option("script_location", str(backend / "alembic"))
     script = ScriptDirectory.from_config(config)
-    assert script.get_heads() == [REVISION]
+    (head,) = script.get_heads()  # later revisions move the head; this one stays in its history
+    assert REVISION in {item.revision for item in script.walk_revisions(base="base", head=head)}
     assert script.get_revision(REVISION).down_revision == PREDECESSOR
 
 
