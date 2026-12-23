@@ -120,10 +120,13 @@ test('FileUploader can show coss Progress', () => {
   assert.match(code, /progress\?:/)
 })
 
-test('ConfirmActionDialog keeps importing ui/dialog', () => {
+test('ConfirmActionDialog is an alert dialog (ui/alert-dialog through ConfirmAlertDialog) that opens on Cancelar', () => {
   const code = read('components/shared/ConfirmActionDialog.tsx')
-  assert.match(code, /@\/components\/ui\/dialog/)
   assert.match(code, /export function ConfirmActionDialog/)
+  assert.match(code, /ConfirmAlertDialog/)
+  const alert = read('components/shared/ConfirmAlertDialog.tsx')
+  assert.match(alert, /@\/components\/ui\/alert-dialog/)
+  assert.match(alert, /initialFocus=\{cancelRef\}/)
 })
 
 test('legacy utility classes used by pages stay in index.css', () => {

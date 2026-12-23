@@ -241,7 +241,7 @@ test('a new course starts with a minimum of 5 and blocks one row at a time', asy
   await expect(dialog.getByLabel('Inicio del bloque 1')).toHaveCount(0)
   await dialog.getByRole('button', { name: 'Agregar bloque' }).click()
   await expect(dialog.getByLabel('Inicio del bloque 1')).toBeVisible()
-  await expect(dialog.getByRole('alert')).toContainText('Elegí el día')
+  await expect(dialog.getByRole('alert')).toContainText('Elige el día')
   await dialog.getByRole('button', { name: 'Quitar bloque 1' }).click()
   await expect(dialog.getByLabel('Inicio del bloque 1')).toHaveCount(0)
 })
@@ -355,7 +355,7 @@ test('the server reason of a rejected realizar is shown in the sheet', async ({ 
   await page.getByRole('tab', { name: 'Solicitudes' }).click()
   await page.getByRole('button', { name: 'Abrir solicitud de Valeria Mamani Quispe' }).click()
   // the payment changes between loading the ticket and pressing the button
-  await page.route('**/api/admin/intensive-courses/enrollments/41/complete', (route) => route.fulfill({ status: 409, json: { detail: 'El curso sigue abierto: cerrá la inscripción para fijar el precio final' } }))
+  await page.route('**/api/admin/intensive-courses/enrollments/41/complete', (route) => route.fulfill({ status: 409, json: { detail: 'El curso sigue abierto: cierra la inscripción para fijar el precio final' } }))
   const ticket = page.getByRole('dialog')
   await ticket.getByRole('button', { name: 'Marcar como realizada' }).click()
   await expect(ticket.getByRole('alert').filter({ hasText: 'El curso sigue abierto' })).toBeVisible()

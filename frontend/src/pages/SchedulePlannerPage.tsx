@@ -243,7 +243,7 @@ export function SchedulePlannerPage() {
     if (blockDrag.onDragStart(event)) return
     const source = event.operation.source?.data as OfferingDragData | undefined
     setDragLabel(source?.label ?? null)
-    setAnnouncement(source?.label ? `Moviendo ${source.label}. Usá las flechas para elegir una celda y presioná Enter para soltar.` : '')
+    setAnnouncement(source?.label ? `Moviendo ${source.label}. Usa las flechas para elegir una celda y presiona Enter para soltar.` : '')
   }
 
   const handleDragEnd = (event: DragEndEvent) => {
@@ -253,7 +253,7 @@ export function SchedulePlannerPage() {
     setDragLabel(null)
     if (!event.canceled && source && target) {
       openBlockForm(source.offeringId, source.activityType, target)
-      setAnnouncement(`${source.label} seleccionado para ${target.weekday} a las ${target.start_time}. Completá los datos del bloque.`)
+      setAnnouncement(`${source.label} seleccionado para ${target.weekday} a las ${target.start_time}. Completa los datos del bloque.`)
     } else {
       setAnnouncement('Movimiento cancelado.')
     }
@@ -281,7 +281,7 @@ export function SchedulePlannerPage() {
         <PageHeader
           breadcrumb={<span className="flex items-center gap-2 font-medium text-info-foreground"><CalendarDays size={17} aria-hidden="true" />Gestión académica</span>}
           title="Planificador de horarios"
-          description="Organizá borradores semanales de lunes a sábado, entre 06:00 y 23:30, con clases de cualquier duración."
+          description="Organiza borradores semanales de lunes a sábado, entre 06:00 y 23:30, con clases de cualquier duración."
           className="mb-0"
           actions={
             <PlannerHeaderActions
@@ -300,7 +300,7 @@ export function SchedulePlannerPage() {
           <TriangleAlert aria-hidden="true" />
           <AlertTitle>Publicar afecta la planilla</AlertTitle>
           <AlertDescription className="text-xs">
-            Publicar un borrador cambia lo que se paga desde su fecha efectiva: sus bloques reemplazan a las designaciones de la misma materia, grupo y semestre en la planilla y la asistencia. Revisá la vista previa antes de publicar; la teoría se bloquea si cambiaría lo que pagan las designaciones.
+            Publicar un borrador cambia lo que se paga desde su fecha efectiva: sus bloques reemplazan a las designaciones de la misma materia, grupo y semestre en la planilla y la asistencia. Revisa la vista previa antes de publicar; la teoría se bloquea si cambiaría lo que pagan las designaciones.
           </AlertDescription>
         </Alert>
 
@@ -440,7 +440,7 @@ export function SchedulePlannerPage() {
                 </div>
               ) : !blocks.isLoading && (
                 <div className="rounded-xl border border-dashed bg-card">
-                  <EmptyState illustration="empty-calendar" title="Elegí un borrador para ver la semana." description="Elegí uno en el panel lateral o cree un borrador nuevo." />
+                  <EmptyState illustration="empty-calendar" title="Elige un borrador para ver la semana." description="Elige uno en el panel lateral o crea un borrador nuevo." />
                 </div>
               )}
             </section>

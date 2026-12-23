@@ -117,7 +117,7 @@ function CourseFormBody({ target, onClose }: { target: CourseDialogTarget; onClo
             <Select value={form.subject_code || null} items={subjectItems} disabled={editing}
               onValueChange={(value) => set({ subject_code: value ?? '' })}>
               <SelectTrigger id="course-subject">
-                <SelectValue placeholder={plan.isLoading ? 'Cargando materias…' : 'Elegí la materia'} />
+                <SelectValue placeholder={plan.isLoading ? 'Cargando materias…' : 'Elige la materia'} />
               </SelectTrigger>
               <SelectPopup>
                 {subjectItems.map((item) => <SelectItem key={item.value} value={item.value} disabled={item.disabled}>{item.label}</SelectItem>)}
@@ -130,7 +130,7 @@ function CourseFormBody({ target, onClose }: { target: CourseDialogTarget; onClo
           <Label htmlFor="course-teacher">Docente</Label>
           <Select value={form.teacher_ci || null} items={teacherItems} onValueChange={(value) => set({ teacher_ci: value ?? '' })}>
             <SelectTrigger id="course-teacher">
-              <SelectValue placeholder={teachers.isLoading ? 'Cargando docentes…' : 'Elegí el docente'} />
+              <SelectValue placeholder={teachers.isLoading ? 'Cargando docentes…' : 'Elige el docente'} />
             </SelectTrigger>
             <SelectPopup>
               {teacherItems.map((item) => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}
@@ -173,7 +173,7 @@ function CourseFormBody({ target, onClose }: { target: CourseDialogTarget; onClo
             <Input id="course-plantilla" value={form.payment_plantilla} placeholder="Ej: CURSO DE VERANO 2027" onChange={(event) => set({ payment_plantilla: event.target.value })} />
             <p className="mt-1 text-xs text-muted-foreground">
               {!editing && form.payment_plantilla !== '' && form.payment_plantilla === suggestPaymentPlantilla(form.term_code)
-                ? 'Sugerida a partir del período; editá el nombre si la plantilla del portal de pagos se llama distinto.'
+                ? 'Sugerida a partir del período; edita el nombre si la plantilla del portal de pagos se llama distinto.'
                 : 'Nombre exacto de la plantilla en el portal de pagos'}
             </p>
           </div>
@@ -182,7 +182,7 @@ function CourseFormBody({ target, onClose }: { target: CourseDialogTarget; onClo
           {hours('course-theory', 'Horas de teoría', 'theory_hours', slot?.theory_hours)}
           {hours('course-practice', 'Horas de práctica', 'practice_hours', slot?.practice_hours)}
         </div>
-        {!editing && <p className="text-xs text-muted-foreground">Dejá las horas vacías para usar las de la malla curricular (HT y HP de la materia). Con ellas se calcula el pago docente y el precio.</p>}
+        {!editing && <p className="text-xs text-muted-foreground">Deja las horas vacías para usar las de la malla curricular (HT y HP de la materia). Con ellas se calcula el pago docente y el precio.</p>}
         {save.isError && <Alert variant="error" role="alert"><AlertTitle>{apiErrorMessage(save.error, 'No se pudo guardar el curso.')}</AlertTitle></Alert>}
       </DialogPanel>
       <DialogFooter>

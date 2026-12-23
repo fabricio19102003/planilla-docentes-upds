@@ -97,7 +97,7 @@ export function NotificationsPage() {
           <AlertDescription className="text-destructive-foreground">
             {getNotificationErrorMessage(
               markRead.error ?? markAllRead.error,
-              'No se pudo actualizar la notificación. Intentá de nuevo.',
+              'No se pudo actualizar la notificación. Intenta de nuevo.',
             )}
           </AlertDescription>
         </Alert>
@@ -113,7 +113,7 @@ export function NotificationsPage() {
       {/* Notifications list */}
       {!notifications?.length ? (
         <Card>
-          <EmptyState illustration="empty-inbox" icon={Bell} title="No tenés notificaciones" />
+          <EmptyState illustration="empty-inbox" icon={Bell} title="No tienes notificaciones" />
         </Card>
       ) : (
         <div className="space-y-2">

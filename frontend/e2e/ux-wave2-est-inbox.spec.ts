@@ -383,7 +383,7 @@ test('A-4 the missing-groups reason of the footer is a button that takes you to 
   await page.goto('/reenrollment')
   await page.getByRole('button', { name: /^#41 / }).click()
   const dialog = page.getByRole('dialog')
-  await expect(dialog.getByRole('status').filter({ hasText: 'Asigná grupo a las 1 materia(s)' })).toBeVisible()
+  await expect(dialog.getByRole('status').filter({ hasText: 'Asigna grupo a las 1 materia(s)' })).toBeVisible()
   const section = dialog.getByRole('region', { name: 'Materias y grupos' })
   await expect(section).not.toBeInViewport({ ratio: 0.5 })
 

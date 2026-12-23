@@ -167,7 +167,7 @@ export function RequestSheet({ requestId, onClose, startObserving = false }: {
   const planReview = planReviewNotice(data?.snapshot.plans?.semester)
   const blockReason = completeBlockReason(data?.migration)
   const paymentReason = paymentBlockReason(data?.payment)
-  const scheduleReason = data && data.unscheduled_count > 0 ? `Asigná grupo a las ${data.unscheduled_count} materia(s) de recursado o pendientes` : null
+  const scheduleReason = data && data.unscheduled_count > 0 ? `Asigna grupo a las ${data.unscheduled_count} materia(s) de recursado o pendientes` : null
   const regularizado = data ? regularizadoBadge(data.migration) : null
   const band = STATUS_BAND[data?.status ?? 'anulada']
   const BandIcon = band.icon
@@ -270,7 +270,7 @@ export function RequestSheet({ requestId, onClose, startObserving = false }: {
                     )}
                   {blockReason && (
                     <Alert variant="warning">
-                      <AlertDescription>{blockReason}. Registralos desde el detalle del estudiante antes de marcarla como realizada.</AlertDescription>
+                      <AlertDescription>{blockReason}. Regístralos desde el detalle del estudiante antes de marcarla como realizada.</AlertDescription>
                     </Alert>
                   )}
                   <SubmissionReview studentId={data.student.id} />
@@ -284,7 +284,7 @@ export function RequestSheet({ requestId, onClose, startObserving = false }: {
                   </li>
                 </ul>
                 {data.items.some((item) => item.kind === 'recursado') && (
-                  <p className="flex items-start gap-1.5 text-xs text-muted-foreground"><Info aria-hidden className="mt-0.5 size-3.5 shrink-0" />Verificá en caja el pago de las materias de recursado antes de marcarla como realizada.</p>
+                  <p className="flex items-start gap-1.5 text-xs text-muted-foreground"><Info aria-hidden className="mt-0.5 size-3.5 shrink-0" />Verifica en caja el pago de las materias de recursado antes de marcarla como realizada.</p>
                 )}
                 <RecursadoScheduling request={data} />
               </Section>
@@ -317,7 +317,7 @@ export function RequestSheet({ requestId, onClose, startObserving = false }: {
                     <div>
                       <Label htmlFor="observation-reason">Motivo</Label>
                       <Select value={reason || null} items={OBSERVATION_REASONS} onValueChange={(value) => setReason((value ?? '') as ObservationReason | '')}>
-                        <SelectTrigger id="observation-reason"><SelectValue placeholder="Elegí el motivo" /></SelectTrigger>
+                        <SelectTrigger id="observation-reason"><SelectValue placeholder="Elige el motivo" /></SelectTrigger>
                         <SelectPopup>
                           {OBSERVATION_REASONS.map((r) => <SelectItem key={r.value} value={r.value}>{r.label}</SelectItem>)}
                         </SelectPopup>
@@ -326,7 +326,7 @@ export function RequestSheet({ requestId, onClose, startObserving = false }: {
                     <div>
                       <Label htmlFor="observation-message">Mensaje para el estudiante</Label>
                       <Textarea id="observation-message" value={message} onChange={(event) => setMessage(event.target.value)}
-                        placeholder="Ej: Presentá en Registro tu carnet de extranjero vigente." />
+                        placeholder="Ej: Presenta en Registro tu carnet de extranjero vigente." />
                     </div>
                   </div>
                 </Section>

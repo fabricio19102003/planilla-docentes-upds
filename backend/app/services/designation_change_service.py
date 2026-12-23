@@ -235,7 +235,7 @@ def _designation_blockers(db: Session, plan: _Plan) -> list[DesignationChangeBlo
             blockers.append(DesignationChangeBlocker(
                 code="outgoing_attendance_after_change", designation_id=item.id, dates=dates,
                 message=(f"{label}: el docente saliente tiene asistencia registrada desde la fecha del cambio "
-                         f"({', '.join(_date_es(d) for d in dates)}). Revisá la fecha del cambio."),
+                         f"({', '.join(_date_es(d) for d in dates)}). Revisa la fecha del cambio."),
             ))
     return blockers
 
@@ -292,7 +292,7 @@ def _published_blockers(db: Session, plan: _Plan) -> list[DesignationChangeBlock
                 code="outgoing_attendance_after_change", designation_id=item.id, dates=dates,
                 message=(f"{_label(item)}: {_name(plan, plan.outgoing_ci)} tiene asistencia registrada en el horario "
                          f"publicado desde la fecha del cambio ({', '.join(_date_es(d) for d in dates)}). "
-                         "Revisá la fecha del cambio."),
+                         "Revisa la fecha del cambio."),
             ))
     blockers.extend(_future_publication_blockers(plan))
     return blockers
@@ -319,8 +319,8 @@ def _future_publication_blockers(plan: _Plan) -> list[DesignationChangeBlocker]:
         blockers.append(DesignationChangeBlocker(
             code="future_publication",
             message=(f"El horario publicado de {first.program.name} tiene una publicación vigente desde el "
-                     f"{_date_es(first.effective_from)}, posterior a la fecha del cambio. Elegí una fecha desde "
-                     "esa publicación o publicá la corrección antes."),
+                     f"{_date_es(first.effective_from)}, posterior a la fecha del cambio. Elige una fecha desde "
+                     "esa publicación o publica la corrección antes."),
         ))
     return blockers
 
@@ -434,7 +434,7 @@ def _payroll_checks(
             blockers.append(DesignationChangeBlocker(
                 code="payroll_approved",
                 message=(f"La planilla de {PLANILLA_LABEL[kind]} {month}/{year} ya está aprobada "
-                         "y cubre la fecha del cambio. Rechazala o elegí una fecha posterior."),
+                         "y cubre la fecha del cambio. Recházala o elige una fecha posterior."),
             ))
         elif event == "regenerate":
             regenerate.append(DesignationChangeRegeneration(planilla=kind, month=month, year=year, status=status))
@@ -704,7 +704,7 @@ def _undo_blockers(db: Session, change: TeacherChange) -> list[DesignationChange
             blockers.append(DesignationChangeBlocker(
                 code="payroll_approved",
                 message=(f"No se puede deshacer: la planilla de {PLANILLA_LABEL[kind]} de {_month_label(month, year)} "
-                         "ya está aprobada. Rechazala para poder deshacer el cambio."),
+                         "ya está aprobada. Recházala para poder deshacer el cambio."),
             ))
         elif event == "billing":
             blockers.append(DesignationChangeBlocker(
@@ -770,7 +770,7 @@ def _changed_since(
             or touched_assignments & ({item["id"] for item in other.ended_assignments} | set(other.created_assignment_ids))
         ):
             return ("No se puede deshacer: hay un cambio posterior sobre las mismas clases. "
-                    "Deshacé primero ese cambio.")
+                    "Deshaz primero ese cambio.")
     designation_by_id = {item.id: item for item in designations}
     assignment_by_id = {item.id: item for item in assignments}
     intact = (

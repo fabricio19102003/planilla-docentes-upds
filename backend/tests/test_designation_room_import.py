@@ -18,7 +18,7 @@ PREVIEW = "/api/admin/designations/rooms/preview"
 APPLY = "/api/admin/designations/rooms/apply"
 PERIOD = "II/2026"
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-STALE = "La vista previa cambió; volvé a generarla."
+STALE = "La vista previa cambió; vuelve a generarla."
 HEADER = ["N°", None, "MATERIAS", "SEMESTRE", "M-04", "AULA", "HORARIO", "CARGA HORARIA", "MES", "SEMANA", "REAL"]
 
 

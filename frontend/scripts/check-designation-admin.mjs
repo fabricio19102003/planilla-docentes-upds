@@ -89,13 +89,13 @@ test('an item becomes an editable form and back into the API payload', () => {
 test('the form explains every missing or wrong value in plain words', () => {
   const empty = emptyDesignationForm('II/2026')
   assert.deepEqual(formErrors(empty), [
-    'Elegí un docente.',
-    'Escribí la materia.',
-    'Elegí el semestre.',
-    'Escribí el grupo.',
-    'Bloque 1: elegí el día.',
-    'Bloque 1: completá la hora de inicio y de fin.',
-    'Indicá las horas mensuales.',
+    'Elige un docente.',
+    'Escribe la materia.',
+    'Elige el semestre.',
+    'Escribe el grupo.',
+    'Bloque 1: elige el día.',
+    'Bloque 1: completa la hora de inicio y de fin.',
+    'Indica las horas mensuales.',
   ])
   const form = { ...itemToForm(item), slots: [{ dia: 'lunes', hora_inicio: '10:00', hora_fin: '09:00' }], contractEndDate: '2026-08-01' }
   assert.deepEqual(formErrors(form), [
@@ -118,8 +118,8 @@ test('import rows are summarized by what will happen', () => {
 test('server answers become a title and a list of reasons', () => {
   const response = (detail) => ({ response: { data: { detail } } })
   assert.deepEqual(errorDetails(response('Docente no encontrado'), 'x'), { title: 'Docente no encontrado', items: [] })
-  assert.deepEqual(errorDetails(response({ message: 'Revisá los datos de la designación.', errors: ['Falta la materia.'] }), 'x'),
-    { title: 'Revisá los datos de la designación.', items: ['Falta la materia.'] })
+  assert.deepEqual(errorDetails(response({ message: 'Revisa los datos de la designación.', errors: ['Falta la materia.'] }), 'x'),
+    { title: 'Revisa los datos de la designación.', items: ['Falta la materia.'] })
   assert.deepEqual(errorDetails(response({ message: 'No se puede guardar porque ya se pagó con estos datos.',
     blockers: [{ code: 'payroll_approved', message: 'La planilla de teoría 9/2026 ya está aprobada.' }] }), 'x'),
   { title: 'No se puede guardar porque ya se pagó con estos datos.', items: ['La planilla de teoría 9/2026 ya está aprobada.'] })
@@ -129,7 +129,7 @@ test('server answers become a title and a list of reasons', () => {
 test('payroll months to regenerate are named in plain words', () => {
   assert.equal(regenerateText([]), '')
   assert.equal(regenerateText([{ planilla: 'regular', month: 10, year: 2026 }, { planilla: 'practice', month: 11, year: 2026 }]),
-    'Regenerá la planilla de teoría 10/2026, práctica 11/2026 para que tome el cambio.')
+    'Regenera la planilla de teoría 10/2026, práctica 11/2026 para que tome el cambio.')
 })
 
 test('page, route, menu entry and hooks are wired to the admin designations API', () => {

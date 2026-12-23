@@ -452,6 +452,6 @@ test('a range is used only when both ends are given, and then it replaces the mo
 
 test('the filters say which of month and range is in charge', () => {
   assert.equal(rangeHint(practiceRange('', '')), null)
-  assert.equal(rangeHint(practiceRange('2026-11-02', '')), 'Complete Desde y Hasta: el rango reemplaza a Mes y Año y solo se aplica con las dos fechas.')
+  assert.equal(rangeHint(practiceRange('2026-11-02', '')), 'Completa Desde y Hasta: el rango reemplaza a Mes y Año y solo se aplica con las dos fechas.')
   assert.equal(rangeHint(practiceRange('2026-11-02', '2026-11-20')), 'Se usa el rango Desde–Hasta; Mes y Año no se aplican.')
 })

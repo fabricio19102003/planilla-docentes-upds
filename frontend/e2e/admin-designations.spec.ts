@@ -25,7 +25,7 @@ const used = designation({
     edit: { allowed: false, reason: 'La planilla de práctica 9/2026 ya está aprobada.' },
     edit_dates: { allowed: false, reason: 'La planilla de práctica 9/2026 ya está aprobada.' },
     finalize: allowed,
-    delete: { allowed: false, reason: 'Tiene asistencia registrada; usá Finalizar.' },
+    delete: { allowed: false, reason: 'Tiene asistencia registrada; usa Finalizar.' },
   },
 })
 
@@ -58,7 +58,7 @@ test('admin finds, creates and safely removes designations', async ({ page }, te
   await page.getByRole('button', { name: 'Nueva designación' }).click()
   const dialog = page.getByRole('dialog', { name: 'Nueva designación' })
   await dialog.getByRole('button', { name: 'Crear designación' }).click()
-  await expect(dialog.getByText('Elegí un docente.')).toBeVisible()
+  await expect(dialog.getByText('Elige un docente.')).toBeVisible()
 
   await dialog.locator('#designation-teacher').click()
   await page.getByRole('option', { name: /ANA DOCENTE/ }).click()
@@ -85,7 +85,7 @@ test('admin finds, creates and safely removes designations', async ({ page }, te
   // Wave 3 (FIN H25): a delete the server refuses is disabled with its reason instead of opening a dialog that says no.
   const blocked = page.getByRole('button', { name: 'Eliminar PRACTICA CLINICA M-1' })
   await expect(blocked).toBeDisabled()
-  await expect(blocked).toHaveAccessibleDescription('Tiene asistencia registrada; usá Finalizar.')
+  await expect(blocked).toHaveAccessibleDescription('Tiene asistencia registrada; usa Finalizar.')
   await page.getByRole('row', { name: /PRACTICA CLINICA/ }).getByRole('button', { name: 'Finalizar' }).click()
   await expect(page.getByRole('dialog', { name: 'Finalizar designación' })).toBeVisible()
   await page.screenshot({ path: testInfo.outputPath('designations-finalize.png'), fullPage: true })

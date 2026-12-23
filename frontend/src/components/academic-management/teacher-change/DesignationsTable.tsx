@@ -115,12 +115,12 @@ export function DesignationsTable({
       </div>
       {counts && counts.blockers > 0 && (
         <p role="status" className="text-sm text-destructive-foreground">
-          <b>Qué hacer:</b> hay designaciones con bloqueo, así que el cambio no se puede aplicar así. Elegí «Solo una» y dejá afuera la que bloquea, o liberá ese horario en el Planificador.
+          <b>Qué hacer:</b> hay designaciones con bloqueo, así que el cambio no se puede aplicar así. Elige «Solo una» y deja afuera la que bloquea, o libera ese horario en el Planificador.
         </p>
       )}
       <p className="text-xs text-muted-foreground">
         {scope === 'all'
-          ? `Se cambian todas. Elegí una fila para cambiar solo esa designación; la verificación es contra el horario de ${incomingName || 'el docente entrante'}.`
+          ? `Se cambian todas. Elige una fila para cambiar solo esa designación; la verificación es contra el horario de ${incomingName || 'el docente entrante'}.`
           : 'Solo cambia la designación elegida. Las demás quedan como están.'}
       </p>
 

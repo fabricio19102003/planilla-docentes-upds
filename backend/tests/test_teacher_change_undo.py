@@ -129,7 +129,7 @@ def test_approved_payroll_from_the_change_date_blocks_the_undo_until_it_is_rejec
     blocker = _refused(client, seeded, applied["change_id"], "payroll_approved")
     assert blocker["message"] == (
         "No se puede deshacer: la planilla de teoría de mayo 2026 ya está aprobada. "
-        "Rechazala para poder deshacer el cambio."
+        "Recházala para poder deshacer el cambio."
     )
     listed = _history(client, LEGACY_PERIOD)[0]
     assert (listed["can_undo"], listed["undo_blocked_reason"]) == (False, blocker["message"])
@@ -282,7 +282,7 @@ def test_a_later_change_on_the_created_designation_must_be_undone_first(client, 
         client, first["created_designation_ids"][0], incoming_teacher_ci="CHG-T3", effective_from="2026-06-01")
     blocker = _refused(client, seeded, first["change_id"], "changed_since")
     assert blocker["message"] == (
-        "No se puede deshacer: hay un cambio posterior sobre las mismas clases. Deshacé primero ese cambio."
+        "No se puede deshacer: hay un cambio posterior sobre las mismas clases. Deshaz primero ese cambio."
     )
     assert _undo(client, second["change_id"]).status_code == 200
     assert _undo(client, first["change_id"]).status_code == 200

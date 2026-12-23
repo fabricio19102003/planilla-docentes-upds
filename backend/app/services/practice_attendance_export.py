@@ -216,7 +216,7 @@ def generate_practice_attendance_pdf(
         alignment=TA_CENTER, spaceAfter=2 * mm,
     )
     elements.append(Paragraph(
-        f"Control de Asistencia — Practicas Internas",
+        f"Control de Asistencia — Prácticas Internas",
         report_title_style,
     ))
 
@@ -400,7 +400,7 @@ def generate_practice_attendance_excel(
     ws = wb.active
 
     date_range = _date_range_str(month, year, start_date, end_date)
-    ws.title = "Asistencia Practicas"
+    ws.title = "Asistencia Prácticas"
 
     thin_border = Border(
         left=Side(style="thin"), right=Side(style="thin"),
@@ -414,7 +414,7 @@ def generate_practice_attendance_excel(
     ws["A1"].font = header_font
 
     ws.merge_cells("A2:L2")
-    ws["A2"] = f"Control de Asistencia — Practicas Internas — {date_range}"
+    ws["A2"] = f"Control de Asistencia — Prácticas Internas — {date_range}"
     ws["A2"].font = subtitle_font
 
     # Headers row 4

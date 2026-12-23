@@ -1,8 +1,9 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 
 import { useDeleteDesignation, useFinalizeDesignation } from '@/api/hooks/useDesignationAdmin'
 import type { DesignationAdminItem, DesignationAdminMutation } from '@/api/types'
 import { DesignationProblems } from '@/components/designations/DesignationProblems'
+import { AlertDialog, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogPanel, AlertDialogPopup, AlertDialogTitle } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogDescription, DialogFooter, DialogHeader, DialogPanel, DialogPopup, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
@@ -33,7 +34,7 @@ export function FinalizeDesignationDialog({ item, onClose, onDone }: {
 
   const confirm = () => {
     if (!endDate) {
-      setProblems({ title: 'Elegí el último día que dicta la materia.', items: [] })
+      setProblems({ title: 'Elige el último día que dicta la materia.', items: [] })
       return
     }
     finalize.mutate({ id: item.id, endDate }, {
@@ -51,7 +52,7 @@ export function FinalizeDesignationDialog({ item, onClose, onDone }: {
         </DialogHeader>
         <DialogPanel className="flex flex-col gap-4">
           <p className="text-sm text-muted-foreground">
-            Usalo cuando el docente deja de dictar la materia. Se le paga hasta el día que elijas (inclusive) y la
+            Úsalo cuando el docente deja de dictar la materia. Se le paga hasta el día que elijas (inclusive) y la
             designación queda guardada en el historial.
           </p>
           <div>
@@ -65,7 +66,7 @@ export function FinalizeDesignationDialog({ item, onClose, onDone }: {
               onChange={(event) => { setEndDate(event.target.value); setProblems(null) }}
             />
             {item.contract_end_date && (
-              <p className="mt-1 text-xs text-muted-foreground">Hoy termina el {formatDate(item.contract_end_date)}; solo podés adelantar el fin.</p>
+              <p className="mt-1 text-xs text-muted-foreground">Hoy termina el {formatDate(item.contract_end_date)}; solo puedes adelantar el fin.</p>
             )}
           </div>
           <DesignationProblems problems={problems} />
@@ -89,6 +90,7 @@ export function DeleteDesignationDialog({ item, onClose, onDone, onFinalizeInste
 }) {
   const [problems, setProblems] = useState<ProblemDetails | null>(null)
   const remove = useDeleteDesignation()
+  const cancelRef = useRef<HTMLButtonElement>(null)
   const allowed = item.actions.delete.allowed
   const canFinalize = item.actions.finalize.allowed
 
@@ -98,28 +100,28 @@ export function DeleteDesignationDialog({ item, onClose, onDone, onFinalizeInste
   })
 
   return (
-    <Dialog open onOpenChange={(open) => { if (!open) onClose() }}>
-      <DialogPopup>
-        <DialogHeader>
-          <DialogTitle>{allowed ? '¿Eliminar esta designación?' : 'Esta designación no se puede eliminar'}</DialogTitle>
-          <DialogDescription>{describe(item)}</DialogDescription>
-        </DialogHeader>
-        <DialogPanel className="flex flex-col gap-3 text-sm">
+    <AlertDialog open onOpenChange={(open) => { if (!open) onClose() }}>
+      <AlertDialogPopup initialFocus={cancelRef}>
+        <AlertDialogHeader>
+          <AlertDialogTitle>{allowed ? '¿Eliminar esta designación?' : 'Esta designación no se puede eliminar'}</AlertDialogTitle>
+          <AlertDialogDescription>{describe(item)}</AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogPanel className="flex flex-col gap-3 text-sm">
           {allowed ? (
-            <p>Se borra por completo. Usalo solo si se cargó por error: nadie registró asistencia, no tiene contrato y no entró en ninguna planilla.</p>
+            <p>Se borra por completo. Úsalo solo si se cargó por error: nadie registró asistencia, no tiene contrato y no entró en ninguna planilla.</p>
           ) : (
             <>
               <p className="font-medium">{item.actions.delete.reason}</p>
               <p className="text-muted-foreground">
                 Eliminar es solo para designaciones cargadas por error. Como esta ya se usó, para que deje de pagarse
-                finalizala en la fecha en que el docente dejó la materia.
+                finalízala en la fecha en que el docente dejó la materia.
               </p>
             </>
           )}
           <DesignationProblems problems={problems} />
-        </DialogPanel>
-        <DialogFooter>
-          <Button type="button" variant="outline" onClick={onClose}>{allowed ? 'Cancelar' : 'Cerrar'}</Button>
+        </AlertDialogPanel>
+        <AlertDialogFooter>
+          <Button ref={cancelRef} type="button" variant="outline" onClick={onClose}>{allowed ? 'Cancelar' : 'Cerrar'}</Button>
           {allowed ? (
             <Button type="button" variant="destructive" onClick={confirm} disabled={remove.isPending}>
               {remove.isPending ? 'Eliminando…' : 'Eliminar'}
@@ -127,8 +129,8 @@ export function DeleteDesignationDialog({ item, onClose, onDone, onFinalizeInste
           ) : canFinalize && (
             <Button type="button" onClick={() => onFinalizeInstead(item)}>Finalizar en su lugar</Button>
           )}
-        </DialogFooter>
-      </DialogPopup>
-    </Dialog>
+        </AlertDialogFooter>
+      </AlertDialogPopup>
+    </AlertDialog>
   )
 }

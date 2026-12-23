@@ -321,7 +321,7 @@ def test_a_paid_cuota_is_never_reverted_and_a_later_other_state_is_an_alert(clie
      [{"row": 3, "message": "Cuota inválida"}]),
     (xlsx([], header=["Plantilla"]), "Al reporte le falta la columna «Año»",
      None),
-    (b"no es un xlsx", "No se pudo leer el archivo: subí el reporte como Excel (.xlsx)", []),
+    (b"no es un xlsx", "No se pudo leer el archivo: sube el reporte como Excel (.xlsx)", []),
 ], ids=["invalid-amount", "invalid-installment", "missing-year-column", "not-an-xlsx"])
 def test_an_invalid_file_is_refused_with_its_reasons_and_writes_nothing(client, db_session, world, content, message,
                                                                          errors):

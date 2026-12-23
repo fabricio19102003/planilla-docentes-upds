@@ -116,7 +116,7 @@ export function StudentsPage() {
         )}
       />
       {selected.size > 100 && (
-        <Alert variant="warning" role="status"><AlertTitle>Podés generar hasta 100 claves por vez; quitá {selected.size - 100} de la selección.</AlertTitle></Alert>
+        <Alert variant="warning" role="status"><AlertTitle>Puedes generar hasta 100 claves por vez; quita {selected.size - 100} de la selección.</AlertTitle></Alert>
       )}
       {issue.isError && (
         <Alert variant="error" role="alert"><AlertTitle>{apiErrorMessage(issue.error, 'No se pudieron generar las claves.')}</AlertTitle></Alert>
@@ -165,7 +165,7 @@ export function StudentsPage() {
         <EmptyState illustration="empty-search"
           icon={GraduationCap}
           title={hasFilters ? 'Ningún estudiante coincide con estos filtros' : 'Todavía no hay estudiantes'}
-          description={hasFilters ? 'Probá con otro nombre, documento o filtro.' : 'Importá el CSV de una gestión desde el sistema académico.'}
+          description={hasFilters ? 'Prueba con otro nombre, documento o filtro.' : 'Importa el CSV de una gestión desde el sistema académico.'}
         />
       ) : (
         <TicketsViewport

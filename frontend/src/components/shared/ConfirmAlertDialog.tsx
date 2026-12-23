@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState, type RefObject } from 'react'
 
 import { Button } from '@/components/ui/button'
 import { Field, FieldLabel } from '@/components/ui/field'
@@ -37,7 +37,7 @@ export interface ConfirmAlertDialogProps {
 }
 
 /**
- * AlertDialog confirmation for irreversible or payroll-changing actions (S11).
+ * AlertDialog confirmation for irreversible or payroll-changing actions (S11): `role="alertdialog"`, focus on «Cancelar».
  * It does not close itself on confirm: clear `summary` when the action settles.
  *
  * @example
@@ -52,11 +52,13 @@ export interface ConfirmAlertDialogProps {
 export function ConfirmAlertDialog({
   summary,
   pending = false,
-  description = 'Revisá el resumen antes de continuar.',
+  description = 'Revisa el resumen antes de continuar.',
   cancelLabel = 'Cancelar',
   onConfirm,
   onCancel,
 }: ConfirmAlertDialogProps) {
+  // Focus opens on the safe action, so Enter or Space never confirms by accident.
+  const cancelRef = useRef<HTMLButtonElement>(null)
   return (
     <AlertDialog
       open={summary !== null}
@@ -64,13 +66,14 @@ export function ConfirmAlertDialog({
         if (!open && !pending) onCancel()
       }}
     >
-      <AlertDialogPopup className="max-w-md">
+      <AlertDialogPopup className="max-w-md" initialFocus={cancelRef}>
         {summary && (
           <ConfirmBody
             summary={summary}
             pending={pending}
             description={description}
             cancelLabel={cancelLabel}
+            cancelRef={cancelRef}
             onConfirm={onConfirm}
             onCancel={onCancel}
           />
@@ -86,10 +89,12 @@ function ConfirmBody({
   pending,
   description,
   cancelLabel,
+  cancelRef,
   onConfirm,
   onCancel,
 }: Required<Pick<ConfirmAlertDialogProps, 'pending' | 'description' | 'cancelLabel' | 'onConfirm' | 'onCancel'>> & {
   summary: ConfirmAlertSummary
+  cancelRef: RefObject<HTMLButtonElement | null>
 }) {
   const [typed, setTyped] = useState('')
   const destructive = summary.tone === 'destructive'
@@ -126,7 +131,7 @@ function ConfirmBody({
       </div>
 
       <AlertDialogFooter>
-        <Button type="button" variant="outline" onClick={onCancel} disabled={pending}>
+        <Button ref={cancelRef} type="button" variant="outline" onClick={onCancel} disabled={pending}>
           {cancelLabel}
         </Button>
         <Button

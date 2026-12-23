@@ -54,7 +54,7 @@ export function buildBajaSummary(teachers: TeacherRef[], deactivate: boolean): T
       names,
       warning: null,
       consequence: 'Dejan de aparecer en el listado de activos y no se les podrán crear designaciones ni contratos nuevos. '
-        + 'Sus designaciones, contratos, asistencia y pagos no cambian. Podés reactivarlos cuando quieras.',
+        + 'Sus designaciones, contratos, asistencia y pagos no cambian. Puedes reactivarlos cuando quieras.',
     }
   }
   return {
@@ -77,7 +77,7 @@ export function buildDeleteSummary(teachers: TeacherRef[]): TeacherActionSummary
     rows: [{ label: 'Docentes seleccionados', value: String(count) }],
     names: teachers.map((teacher) => teacher.full_name),
     warning: 'Solo se eliminan los docentes sin designaciones, contratos, asistencia ni pagos; también se borra su cuenta de usuario. '
-      + 'A los demás no se les hace nada: usá dar de baja para conservar su historial.',
+      + 'A los demás no se les hace nada: usa dar de baja para conservar su historial.',
     consequence: 'No se puede deshacer.',
   }
 }

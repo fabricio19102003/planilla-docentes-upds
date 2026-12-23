@@ -103,6 +103,19 @@ export function AlertDialogHeader({
   );
 }
 
+export function AlertDialogPanel({
+  className,
+  ...props
+}: React.ComponentProps<"div">): React.ReactElement {
+  return (
+    <div
+      className={cn("px-6 pb-6", className)}
+      data-slot="alert-dialog-panel"
+      {...props}
+    />
+  );
+}
+
 export function AlertDialogFooter({
   className,
   variant = "default",

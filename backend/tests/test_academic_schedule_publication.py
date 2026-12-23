@@ -541,7 +541,7 @@ def test_preview_blocks_theory_that_changes_designation_paid_hours(client, db_se
     assert preview["can_publish"] is False
     assert {"category": "theory_hours_mismatch", "count": 1,
             "message": "1 grupo(s) de teoría cambiarían sus horas pagadas respecto de la designación vigente. "
-                       "Corrija los bloques antes de publicar."} in preview["blockers"]
+                       "Corrige los bloques antes de publicar."} in preview["blockers"]
     rejected = _publish(client, draft["id"], preview)
     assert rejected.status_code == 409
     assert any(item["category"] == "theory_hours_mismatch" for item in rejected.json()["detail"]["blockers"])

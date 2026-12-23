@@ -170,7 +170,7 @@ def validate_attendance_coverage(
             "La cobertura de prácticas está incompleta o contiene datos incoherentes "
             f"(faltantes={missing_count}, duplicados={duplicate_count}, "
             f"sobrantes={unexpected_count}, inválidos={invalid_count}). "
-            "Generá o corregí la asistencia de prácticas antes de generar la planilla",
+            "Genera o corrige la asistencia de prácticas antes de generar la planilla",
             missing_count=missing_count,
             duplicate_count=duplicate_count,
             unexpected_count=unexpected_count,

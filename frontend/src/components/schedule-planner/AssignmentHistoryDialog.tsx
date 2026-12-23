@@ -1,5 +1,6 @@
 import type { AcademicScheduleAssignment, AcademicScheduleBlock } from '@/api/types'
 import { Dialog, DialogDescription, DialogHeader, DialogPanel, DialogPopup, DialogTitle } from '@/components/ui/dialog'
+import { formatDmy } from '@/lib/schedulePlannerBulk'
 
 export function AssignmentHistoryDialog({
   open,
@@ -32,7 +33,7 @@ export function AssignmentHistoryDialog({
             <ol className="flex flex-col gap-2">
               {history.map((assignment) => <li key={assignment.id} className="rounded-md border p-3 text-sm">
                 <p className="font-semibold text-foreground">{assignment.teacher_name}</p>
-                <p className="text-muted-foreground">{assignment.effective_from} — {assignment.effective_to ?? 'Sin fecha final'}</p>
+                <p className="text-muted-foreground">{formatDmy(assignment.effective_from)} — {assignment.effective_to ? formatDmy(assignment.effective_to) : 'Sin fecha final'}</p>
               </li>)}
             </ol>
           )}

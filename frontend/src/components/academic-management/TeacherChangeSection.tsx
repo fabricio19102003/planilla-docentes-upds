@@ -154,7 +154,7 @@ export function TeacherChangeSection() {
       <CardHeader>
         <CardTitle className="flex items-center gap-2"><ArrowRightLeft className="size-5" aria-hidden="true" />Cambiar docente</CardTitle>
         <CardDescription>
-          Partí de las designaciones activas del docente saliente: ves de entrada cuáles chocan con el horario del entrante.
+          Parte de las designaciones activas del docente saliente: ves de entrada cuáles chocan con el horario del entrante.
           Aplicar es una sola operación: se pagan las designaciones y se reasigna el horario publicado desde la fecha del cambio.
         </CardDescription>
       </CardHeader>
@@ -225,7 +225,7 @@ export function TeacherChangeSection() {
                     <Label htmlFor="teacher-change-date">Fecha del cambio</Label>
                     <Input id="teacher-change-date" type="date" value={effectiveFrom} onChange={(event) => setEffectiveFrom(event.target.value)} aria-describedby="teacher-change-date-help" />
                     <p id="teacher-change-date-help" className="mt-1 text-xs text-muted-foreground">
-                      {effectiveFrom ? `${outgoingLabel} cobra hasta el ${formatDmy(outgoingUntil(effectiveFrom))}; ${incomingLabel} desde el ${formatDmy(effectiveFrom)}.` : 'Elegí la fecha desde la que enseña el docente entrante.'}
+                      {effectiveFrom ? `${outgoingLabel} cobra hasta el ${formatDmy(outgoingUntil(effectiveFrom))}; ${incomingLabel} desde el ${formatDmy(effectiveFrom)}.` : 'Elige la fecha desde la que enseña el docente entrante.'}
                     </p>
                   </div>
                   <div>
@@ -236,7 +236,7 @@ export function TeacherChangeSection() {
                         aria-invalid={reason === '' ? undefined : reasonProblem !== null}
                         aria-describedby="teacher-change-reason-help"
                       >
-                        <SelectValue placeholder="Elegí un motivo…" />
+                        <SelectValue placeholder="Elige un motivo…" />
                       </SelectTrigger>
                       <SelectPopup>
                         {REASON_OPTIONS.map((option) => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}
@@ -261,7 +261,7 @@ export function TeacherChangeSection() {
                 </div>
 
                 {!outgoingCi ? (
-                  <p className="text-sm text-muted-foreground">Elegí al docente saliente para ver sus designaciones activas.</p>
+                  <p className="text-sm text-muted-foreground">Elige al docente saliente para ver sus designaciones activas.</p>
                 ) : designations.isError ? (
                   <p role="alert" className="text-sm text-destructive-foreground">No se pudieron cargar las designaciones del docente.</p>
                 ) : designations.isLoading ? (

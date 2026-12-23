@@ -179,7 +179,7 @@ export function AttendancePage() {
       <PageHeader
         title="Asistencia teórica"
         meta={<MonthPeriodLabel month={month} year={year} />}
-        description="Procesá el reporte biométrico y revisá los registros de asistencia del mes."
+        description="Procesa el reporte biométrico y revisa los registros de asistencia del mes."
       />
 
       {/* Controls */}
@@ -224,7 +224,7 @@ export function AttendancePage() {
                 onValueChange={(v) => setSelectedUploadId(v ? Number(v) : null)}
               >
                 <SelectTrigger>
-                  <SelectValue placeholder="Seleccioná un upload" />
+                  <SelectValue placeholder="Selecciona un upload" />
                 </SelectTrigger>
                 <SelectPopup>
                   {uploadItems.map((item) => (
@@ -320,7 +320,7 @@ export function AttendancePage() {
             <Alert variant="error">
               <XCircle />
               <AlertDescription>
-                Error al procesar. Verificá que el upload corresponda al mes seleccionado.
+                Error al procesar. Verifica que el upload corresponda al mes seleccionado.
               </AlertDescription>
             </Alert>
           )}
@@ -353,7 +353,7 @@ export function AttendancePage() {
         <Card>
           <EmptyState
             icon={ClipboardCheck}
-            title="Seleccioná un mes y procesá la asistencia para ver los resultados"
+            title="Selecciona un mes y procesa la asistencia para ver los resultados"
             description="Asegurate de haber subido el reporte biométrico primero"
           />
         </Card>

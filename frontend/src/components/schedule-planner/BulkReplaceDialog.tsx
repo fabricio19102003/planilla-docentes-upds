@@ -130,7 +130,7 @@ function ReplaceBody({ data, blockIds, actions, onDone, onClose }: Omit<BulkRepl
       <DialogHeader>
         <DialogTitle>Reemplazar docente</DialogTitle>
         <DialogDescription>
-          Cambiá al docente en varios bloques a la vez desde una fecha. Los cambios se aplican solo a este borrador y se pueden deshacer.
+          Cambia al docente en varios bloques a la vez desde una fecha. Los cambios se aplican solo a este borrador y se pueden deshacer.
         </DialogDescription>
       </DialogHeader>
       <DialogPanel>
@@ -179,17 +179,17 @@ function ReplaceBody({ data, blockIds, actions, onDone, onClose }: Omit<BulkRepl
           </div>
           <div className="min-w-0">
             <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
-              <h3 className="font-semibold">Revisá antes de confirmar</h3>
+              <h3 className="font-semibold">Revisa antes de confirmar</h3>
               {rows.length > 0 && (
                 <p className="text-xs text-muted-foreground" aria-live="polite">
                   {counts.ok} sin problemas · {counts.clash} con choque · {counts.availability} fuera de disponibilidad{counts.same ? ` · ${counts.same} ya lo da` : ''}
                 </p>
               )}
             </div>
-            {!toCi && <p className="rounded-md border border-dashed p-4 text-sm text-muted-foreground">Elegí al docente entrante para ver qué pasa en cada bloque.</p>}
-            {toCi && !ids.length && <p className="rounded-md border border-dashed p-4 text-sm text-muted-foreground">No hay bloques para reemplazar en esa fecha. Cambiá la fecha o el docente a reemplazar.</p>}
+            {!toCi && <p className="rounded-md border border-dashed p-4 text-sm text-muted-foreground">Elige al docente entrante para ver qué pasa en cada bloque.</p>}
+            {toCi && !ids.length && <p className="rounded-md border border-dashed p-4 text-sm text-muted-foreground">No hay bloques para reemplazar en esa fecha. Cambia la fecha o el docente a reemplazar.</p>}
             {toCi && ids.length > 0 && review.isLoading && <p role="status" className="p-4 text-sm text-muted-foreground">Revisando cada bloque…</p>}
-            {review.isError && <p role="alert" className="rounded-md border border-destructive/32 bg-destructive/4 p-3 text-sm text-destructive-foreground">{plannerErrorMessage(review.error)} No se pudo revisar los bloques; probá de nuevo.</p>}
+            {review.isError && <p role="alert" className="rounded-md border border-destructive/32 bg-destructive/4 p-3 text-sm text-destructive-foreground">{plannerErrorMessage(review.error)} No se pudo revisar los bloques; prueba de nuevo.</p>}
             {rows.length > 0 && (
               <ul className="max-h-96 divide-y overflow-auto rounded-lg border">
                 {rows.map((row) => {
@@ -209,7 +209,7 @@ function ReplaceBody({ data, blockIds, actions, onDone, onClose }: Omit<BulkRepl
                         <span className="col-start-2 flex flex-col items-start gap-1 sm:col-start-auto">
                           <StatusBadge tone={badge.tone}>{badge.text}</StatusBadge>
                           {row.messages.map((message) => <span key={message} className="text-xs text-muted-foreground">{message}</span>)}
-                          {row.status !== 'ok' && row.status !== 'same' && row.status !== 'missing' && !checkedIds.includes(row.blockId) && <span className="text-xs text-muted-foreground">Si no lo marcás, sigue con su docente actual.</span>}
+                          {row.status !== 'ok' && row.status !== 'same' && row.status !== 'missing' && !checkedIds.includes(row.blockId) && <span className="text-xs text-muted-foreground">Si no lo marcas, sigue con su docente actual.</span>}
                         </span>
                       </label>
                     </li>
@@ -222,9 +222,9 @@ function ReplaceBody({ data, blockIds, actions, onDone, onClose }: Omit<BulkRepl
             )}
           </div>
         </div>
-        {error && <p role="alert" className="mt-4 rounded-md border border-destructive/32 bg-destructive/4 p-3 text-sm text-destructive-foreground">{error} No se cambió nada: revisá la lista y probá de nuevo.</p>}
+        {error && <p role="alert" className="mt-4 rounded-md border border-destructive/32 bg-destructive/4 p-3 text-sm text-destructive-foreground">{error} No se cambió nada: revisa la lista y prueba de nuevo.</p>}
         <div className="mt-4 flex flex-wrap items-center justify-end gap-2">
-          {toCi && ids.length > 0 && checkedIds.length === 0 && !review.isLoading && <span className="mr-auto text-xs text-muted-foreground">Marcá al menos un bloque para continuar.</span>}
+          {toCi && ids.length > 0 && checkedIds.length === 0 && !review.isLoading && <span className="mr-auto text-xs text-muted-foreground">Marca al menos un bloque para continuar.</span>}
           <Button type="button" variant="outline" onClick={onClose}>Cancelar</Button>
           <Button type="button" disabled={!canApply} onClick={() => void apply()}>
             {busy ? 'Reemplazando…' : checkedIds.length > 0 ? `Reemplazar en ${checkedIds.length} ${checkedIds.length === 1 ? 'bloque' : 'bloques'}` : 'Reemplazar'}

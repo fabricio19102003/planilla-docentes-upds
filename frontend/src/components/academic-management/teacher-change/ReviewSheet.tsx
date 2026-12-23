@@ -125,7 +125,7 @@ function Checks({ context }: { context: ReviewContext }) {
       {warnings.length > 0 ? (
         <Alert variant="warning">
           <TriangleAlert aria-hidden="true" />
-          <AlertTitle>Avisos · podés aplicar igual ({preview.warnings.length})</AlertTitle>
+          <AlertTitle>Avisos · puedes aplicar igual ({preview.warnings.length})</AlertTitle>
           <AlertDescription><CheckGroups groups={warnings} tone="warning" /></AlertDescription>
         </Alert>
       ) : (
@@ -218,7 +218,7 @@ function ReviewStep({ context }: { context: ReviewContext }) {
                 </li>
               ))}
             </ul>
-            <p className="text-xs text-muted-foreground">Después de aplicar, regenerala desde Planilla para que refleje el cambio.</p>
+            <p className="text-xs text-muted-foreground">Después de aplicar, regenérala desde Planilla para que refleje el cambio.</p>
           </>
         )}
       </Section>
@@ -251,7 +251,7 @@ function ConfirmStep({ context, error }: { context: ReviewContext; error: unknow
       {warnings > 0 && (
         <Alert variant="warning" role="status">
           <TriangleAlert aria-hidden="true" />
-          <AlertDescription>Aplicás con {plural(warnings, 'aviso', 'avisos')}.</AlertDescription>
+          <AlertDescription>Aplicas con {plural(warnings, 'aviso', 'avisos')}.</AlertDescription>
         </Alert>
       )}
       <Alert variant="info" role="status">
@@ -295,7 +295,7 @@ function SheetSteps({ context, applying, error, onApply }: { context: ReviewCont
         <span className={`text-sm ${step === 'review' && !canApply ? 'text-destructive-foreground' : 'text-muted-foreground'}`} id="review-why">
           {step === 'confirm'
             ? 'Esta acción se aplica de inmediato.'
-            : canApply ? 'Podés pasar a la confirmación.' : `No se puede aplicar: ${problems.join(' · ')}. Cerrá el panel y corregilo en la tabla.`}
+            : canApply ? 'Puedes pasar a la confirmación.' : `No se puede aplicar: ${problems.join(' · ')}. Cierra el panel y corrígelo en la tabla.`}
         </span>
         {step === 'review' ? (
           <Button type="button" disabled={!canApply} aria-describedby="review-why" onClick={() => go('confirm')}>Continuar a confirmación</Button>

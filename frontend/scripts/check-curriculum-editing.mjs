@@ -12,7 +12,7 @@ test('a new subject form starts in the chosen semester', () => {
 test('the form explains what is wrong before saving', () => {
   const form = { ...emptySlotForm(3), name: 'Bioética', code: 'BIO 0300', theory_hours: '2', credits: '2' }
   assert.equal(slotFormProblem(form), null)
-  assert.equal(slotFormProblem({ ...form, name: '  ' }), 'Escribí el nombre de la materia.')
+  assert.equal(slotFormProblem({ ...form, name: '  ' }), 'Escribe el nombre de la materia.')
   assert.equal(slotFormProblem({ ...form, code: 'bio-300' }), 'La sigla va con 3 letras, un espacio y 4 números (ej: BIO 0300).')
   assert.equal(slotFormProblem({ ...form, code: '' }), 'Una materia que no es electiva necesita sigla.')
   assert.equal(slotFormProblem({ ...form, code: '', is_elective: true }), null)

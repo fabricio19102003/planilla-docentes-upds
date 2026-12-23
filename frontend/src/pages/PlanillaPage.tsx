@@ -281,7 +281,7 @@ export function PlanillaPage() {
       <PageHeader
         title="Planilla de Pagos"
         meta={<MonthPeriodLabel month={month} year={year} />}
-        description="Generá, aprobá y publicá la planilla de haberes docentes."
+        description="Genera, aprueba y publica la planilla de haberes docentes."
         actions={(
           <div className="flex items-end gap-3">
             <div className="flex flex-col gap-1.5">

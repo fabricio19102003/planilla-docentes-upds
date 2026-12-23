@@ -12,7 +12,7 @@ import { ReserveOnBehalf } from '@/components/classroom-reservations/ReserveOnBe
 import { ConfirmAlertDialog } from '@/components/shared/ConfirmAlertDialog'
 import { EmptyState } from '@/components/shared/EmptyState'
 import { PageHeader } from '@/components/shared/PageHeader'
-import { ScrollShadow } from '@/components/shared/ScrollShadow'
+import { ScrollEdgeFades } from '@/components/shared/ScrollEdges'
 import { Alert, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -21,6 +21,7 @@ import { SegmentedControl, SegmentedControlItem } from '@/components/ui/segmente
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { toastManager } from '@/components/ui/toast'
+import { useScrollEdges } from '@/hooks/use-scroll-edges'
 import { formatDateInBolivia, getTodayInBolivia } from '@/lib/boliviaDates'
 import { nextBookableDate } from '@/lib/classroomReservationDay'
 import {
@@ -48,6 +49,7 @@ export function ClassroomReservationsAdminPage() {
   const [building, setBuilding] = useState('all')
   const [focus, setFocus] = useState<{ roomId: number; tick: number } | null>(null)
   const [cancelling, setCancelling] = useState<ClassroomReservation | null>(null)
+  const { ref: gridRef, edges: gridEdges, box: gridBox } = useScrollEdges('[data-scroll-shadow]')
   const day = useAdminClassroomReservations(date, date)
   const cancel = useAdminCancelClassroomReservation()
 
@@ -133,7 +135,10 @@ export function ClassroomReservationsAdminPage() {
                 <li className="flex items-center gap-1.5"><span className="size-2.5 rounded-sm bg-primary/40" />Aula</li>
                 <li className="flex items-center gap-1.5"><span className="size-2.5 rounded-sm bg-info/60" />Laboratorio</li>
               </ul>
-              <ScrollShadow><ReservationsDayGrid rooms={rooms} reservations={reservations} label={`Reservas del ${heading}`} focus={focus} /></ScrollShadow>
+              <div ref={gridRef} className="relative">
+                <ReservationsDayGrid rooms={rooms} reservations={reservations} label={`Reservas del ${heading}`} focus={focus} />
+                <ScrollEdgeFades edges={gridEdges} box={gridBox} tone="shadow" />
+              </div>
               <section aria-labelledby="day-reservations-heading" className="space-y-3">
                 <h3 id="day-reservations-heading" className="text-sm font-semibold">Lista del día</h3>
                 <DayReservationsList reservations={reservations} onCancel={setCancelling} />
@@ -157,7 +162,7 @@ export function ClassroomReservationsAdminPage() {
           consequence: 'El aula queda libre y el docente deja de tenerla reservada. Queda registrado en la auditoría.',
           warning: cancel.isError ? apiErrorMessage(cancel.error, 'No se pudo cancelar la reserva.') : null,
         } : null}
-        description="Confirme que desea cancelar esta reserva."
+        description="¿Seguro que quieres cancelar esta reserva?"
         cancelLabel="Conservar reserva"
         pending={cancel.isPending}
         onConfirm={confirmCancel}

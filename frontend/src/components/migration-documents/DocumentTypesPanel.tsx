@@ -111,7 +111,7 @@ export function DocumentTypesPanel() {
       </Card>
       {types.isError && <Alert variant="error" role="alert"><AlertTitle>{apiErrorMessage(types.error, 'No se pudo cargar la lista de documentos.')}</AlertTitle></Alert>}
       {types.isSuccess && list.length === 0 && (
-        <EmptyState illustration="empty-document" icon={FileText} title="Todavía no definiste documentos" description="Es opcional: los estudiantes se regularizan subiendo su documento y Registro lo aprueba. Agregá documentos acá solo si querés registrarlos a mano." />
+        <EmptyState illustration="empty-document" icon={FileText} title="Todavía no definiste documentos" description="Es opcional: los estudiantes se regularizan subiendo su documento y Registro lo aprueba. Agrega documentos aquí solo si quieres registrarlos a mano." />
       )}
       {list.length > 0 && (
         <TableCard tableClassName="min-w-[760px]" footer={<p className="text-sm text-muted-foreground">El orden de esta lista es el que se usa al nombrar los documentos pendientes.</p>}>

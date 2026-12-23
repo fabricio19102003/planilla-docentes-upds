@@ -140,7 +140,7 @@ export function DesignationRoomImportWizard({ onApplied }: { onApplied?: () => v
   const previewRooms = useDesignationRoomPreview()
   const applyRooms = useApplyDesignationRooms()
   const failure = previewRooms.error ?? applyRooms.error
-  const problem = failure ? roomImportError(failure, 'Verificá el archivo e intentá de nuevo.') : null
+  const problem = failure ? roomImportError(failure, 'Verifica el archivo e intenta de nuevo.') : null
 
   const reset = () => { setPreview(null); previewRooms.reset(); applyRooms.reset() }
 
@@ -172,7 +172,7 @@ export function DesignationRoomImportWizard({ onApplied }: { onApplied?: () => v
       <section className="flex flex-col gap-3">
         <FileUploader
           accept=".xlsx"
-          label="Seleccioná el Excel de designaciones"
+          label="Selecciona el Excel de designaciones"
           description="Hoja DOCENTES TEORICOS con la columna AULA. Se usa el período activo."
           onFileSelect={(selected) => { setFile(selected); reset() }}
           progress={previewRooms.isPending ? progress : null}

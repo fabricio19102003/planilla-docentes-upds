@@ -316,7 +316,7 @@ def _lock_schedule_draft(
         db.rollback()
         raise HTTPException(
             409,
-            detail="El programa del borrador cambió durante la operación. Vuelva a intentarlo.",
+            detail="El programa del borrador cambió durante la operación. Vuelve a intentarlo.",
         )
     return draft
 
@@ -589,7 +589,7 @@ def _ensure_block_identity_kept(
             409,
             detail=(
                 "Para cambiar la materia, el grupo o el tipo de actividad de un bloque con docente, "
-                "quitá primero sus asignaciones."
+                "quita primero sus asignaciones."
             ),
         )
 
@@ -621,7 +621,7 @@ def _ensure_block_edit_keeps_teachers(
             f"No se puede mover {_block_title(block)} al {moved_to} "
             f"conservando a {assignment.teacher.full_name}:"
         )
-        advice = "Elegí otro horario o cambiá primero el docente del bloque."
+        advice = "Elige otro horario o cambia primero el docente del bloque."
         if not _teacher_covers_slot(db, draft.academic_period, assignment.teacher_ci, new_slot):
             raise BlockEditRefused(409, detail=f"{prefix} no tiene disponibilidad en ese horario. {advice}")
         clash = _find_teacher_clash(
@@ -948,7 +948,7 @@ def replace_schedule_assignment(
     if same_start:
         raise HTTPException(
             409,
-            detail="La fecha de reemplazo debe ser posterior al inicio de la asignación vigente; corrija o elimine explícitamente la fila iniciada ese día.",
+            detail="La fecha de reemplazo debe ser posterior al inicio de la asignación vigente; corrige o elimina explícitamente la fila iniciada ese día.",
         )
     previous_day = cutover - timedelta(days=1)
     prior = db.query(AcademicScheduleAssignment).filter(

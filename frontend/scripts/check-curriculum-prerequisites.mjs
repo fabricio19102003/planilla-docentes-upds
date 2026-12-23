@@ -24,7 +24,7 @@ test('the preview summary tells what will happen', () => {
   assert.equal(previewSummary(preview({ current: 12 })), '3 correlatividad(es) válidas de 3 fila(s). Reemplaza las 12 que hay hoy.')
   assert.equal(
     previewSummary(preview({ valid_rows: 1, error_count: 2 })),
-    '2 fila(s) con errores de 3. Corregí el archivo y volvé a revisarlo: no se carga nada hasta que todas las filas sean válidas.',
+    '2 fila(s) con errores de 3. Corrige el archivo y vuelve a revisarlo: no se carga nada hasta que todas las filas sean válidas.',
   )
 })
 

@@ -55,7 +55,7 @@ export function DayAgenda({ busy, dayStart, dayEnd, selection, hint, onPick }: D
           </div>
           <div
             role="group"
-            aria-label="Agenda del día. Tocá una hora libre para empezar ahí."
+            aria-label="Agenda del día. Toca una hora libre para empezar ahí."
             className="relative h-full cursor-pointer rounded-lg border bg-muted/20"
             onClick={(event) => {
               const rect = event.currentTarget.getBoundingClientRect()

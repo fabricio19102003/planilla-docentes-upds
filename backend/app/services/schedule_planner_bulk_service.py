@@ -95,7 +95,7 @@ def _replace_one(
     if any(row.effective_from == cutover for row in rows):
         return [_problem(
             "same_start_date", label,
-            "ya hay un docente asignado que empieza ese mismo día. Elegí una fecha posterior.",
+            "ya hay un docente asignado que empieza ese mismo día. Elige una fecha posterior.",
         )], None, None
     previous_day = cutover - timedelta(days=1)
     prior = next((
@@ -116,7 +116,7 @@ def _replace_one(
         problems.append(_problem(
             "teacher_unavailable", label,
             f"{teacher.full_name} no tiene disponibilidad en ese horario. "
-            "Dejá este bloque sin marcar o cargá su disponibilidad primero.",
+            "Deja este bloque sin marcar o carga su disponibilidad primero.",
         ))
     clash = core._find_teacher_clash(db, draft.id, slot, teacher.ci, cutover, prior.effective_to, {prior.id})
     if clash is not None:
@@ -203,7 +203,7 @@ def bulk_replace(
         return body
     except IntegrityError as exc:
         db.rollback()
-        raise HTTPException(409, detail="No se pudo reemplazar a los docentes. Probá de nuevo.") from exc
+        raise HTTPException(409, detail="No se pudo reemplazar a los docentes. Prueba de nuevo.") from exc
 
 
 def bulk_revert(
@@ -250,7 +250,7 @@ def bulk_revert(
                 db.rollback()
                 raise _rejected(
                     f"No se puede deshacer el cambio en {label}: el docente de ese bloque se modificó "
-                    "después. Revisá el historial del bloque y corregilo a mano."
+                    "después. Revisa el historial del bloque y corrígelo a mano."
                 )
             restored_to = created.effective_to
             db.delete(created)
@@ -263,7 +263,7 @@ def bulk_revert(
                 db.rollback()
                 raise _rejected(
                     f"No se puede deshacer el cambio en {label}: {prior.teacher.full_name} ya da "
-                    f"{core._block_label(clash)} en ese horario. Resolvé ese choque primero."
+                    f"{core._block_label(clash)} en ese horario. Resuelve ese choque primero."
                 )
             prior.effective_to = restored_to
             db.flush()
@@ -275,7 +275,7 @@ def bulk_revert(
         db.commit()
     except IntegrityError as exc:
         db.rollback()
-        raise HTTPException(409, detail="No se pudo deshacer el reemplazo. Probá de nuevo.") from exc
+        raise HTTPException(409, detail="No se pudo deshacer el reemplazo. Prueba de nuevo.") from exc
     return {"deleted_assignment_ids": sorted(ids), "restored_assignment_ids": sorted(restored)}
 
 
@@ -341,7 +341,7 @@ def _batch_delete_blocks(
             item["block_id"] = block_id
             _fail(item, (
                 f"{core._block_label(blocks[block_id])}: tiene docentes asignados. "
-                "Quitá primero sus asignaciones para poder eliminarlo."
+                "Quita primero sus asignaciones para poder eliminarlo."
             ))
         else:
             db.expire(blocks[block_id], ["assignments"])
@@ -495,6 +495,6 @@ def batch_blocks(
         db.commit()
     except IntegrityError as exc:
         db.rollback()
-        raise HTTPException(409, detail="No se pudieron guardar los cambios del horario. Probá de nuevo.") from exc
+        raise HTTPException(409, detail="No se pudieron guardar los cambios del horario. Prueba de nuevo.") from exc
     saved = core._schedule_block_query(db).filter(Block.id.in_(touched)).order_by(Block.id).all()
     return {"items": items, "blocks": saved}

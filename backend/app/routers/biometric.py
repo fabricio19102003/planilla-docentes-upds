@@ -155,8 +155,8 @@ def upload_biometric(
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=(
-                f"No se pudo procesar el archivo biométrico. Subí el .xls exportado del reloj biométrico "
-                f"del mes {month:02d}/{year} y revisá que no esté dañado."
+                f"No se pudo procesar el archivo biométrico. Sube el .xls exportado del reloj biométrico "
+                f"del mes {month:02d}/{year} y revisa que no esté dañado."
             ),
         ) from exc
     finally:

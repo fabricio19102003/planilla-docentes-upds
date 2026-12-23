@@ -157,7 +157,7 @@ export function RequestBoard({ windowId, filters, showCancelled = true, onOpen }
   const move = (row: InboxRow, action: 'complete' | 'reopen', done: string) => {
     handle.mutate({ id: row.id, action }, {
       onSuccess: () => { toastManager.add({ type: 'success', title: done }); setAnnouncement(done) },
-      onError: (error) => refuse('No se pudo mover la solicitud', apiErrorMessage(error, 'Intentá de nuevo.')),
+      onError: (error) => refuse('No se pudo mover la solicitud', apiErrorMessage(error, 'Intenta de nuevo.')),
     })
   }
 

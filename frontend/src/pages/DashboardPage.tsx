@@ -136,7 +136,7 @@ export function DashboardPage() {
       <Alert variant="error">
         <AlertTriangle />
         <AlertTitle>Error al cargar el dashboard</AlertTitle>
-        <AlertDescription>Verificá que el servidor esté en línea</AlertDescription>
+        <AlertDescription>Verifica que el servidor esté en línea</AlertDescription>
         <AlertAction>
           <Button variant="outline" size="sm" onClick={() => refetch()} loading={isFetching}>
             Reintentar

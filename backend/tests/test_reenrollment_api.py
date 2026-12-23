@@ -258,7 +258,7 @@ def test_staff_observe_and_complete_requests_and_the_student_sees_it(client, db_
     assert (resubmitted["status"], resubmitted["observation_message"]) == ("pendiente", None)
 
     unscheduled = client.post(f"{ADMIN}/requests/{request_id}/complete")
-    assert (unscheduled.status_code, unscheduled.json()["detail"]) == (409, "Asigná grupo a: LIN 0130 Inglés Técnico I")
+    assert (unscheduled.status_code, unscheduled.json()["detail"]) == (409, "Asigna grupo a: LIN 0130 Inglés Técnico I")
     _assign(client, request_id, "LIN 0130", world["groups"]["S1-M-01"])
     done = client.post(f"{ADMIN}/requests/{request_id}/complete")
     assert (done.status_code, done.json()["status"]) == (200, "realizada")

@@ -18,6 +18,7 @@ import { draftChoices, draftStatusTone, filterOfferings, offeringSections, workl
 import { cn } from '@/lib/utils'
 
 import { OfferingCard } from './OfferingCard'
+import { isoDatesAsDmy } from './plannerUi'
 import { WorkloadBar } from './WorkloadBar'
 
 /** Left column: draft and reference date pickers, the activities to drag into the grid and the weekly load per teacher. */
@@ -50,7 +51,7 @@ export function PlannerSidePanel({
   onAddOffering: (offeringId: number, activityType: ScheduleActivityType) => void
   workload: { isLoading: boolean; isError: boolean; data: ScheduleWorkloadResponse | undefined }
 }) {
-  const draftItems = draftChoices(drafts)
+  const draftItems = draftChoices(drafts).map((item) => ({ ...item, label: isoDatesAsDmy(item.label) }))
   const [search, setSearch] = useState('')
   const [semester, setSemester] = useState('all')
   const semesters = [...new Set(offerings.map((offering) => offering.semester))].sort((a, b) => a - b)
@@ -63,7 +64,7 @@ export function PlannerSidePanel({
       <div className="rounded-xl border bg-card p-4">
         <Label htmlFor="schedule-draft">Borrador activo</Label>
         <Select value={draftId === null ? null : String(draftId)} items={draftItems} onValueChange={(value) => onSelectDraft(value ? Number(value) : null)}>
-          <SelectTrigger id="schedule-draft" className="mt-2"><SelectValue placeholder="Elegí un borrador" /></SelectTrigger>
+          <SelectTrigger id="schedule-draft" className="mt-2"><SelectValue placeholder="Elige un borrador" /></SelectTrigger>
           <SelectPopup>
             {draftItems.map((item) => (
               <SelectItem key={item.value} value={item.value}>
@@ -104,7 +105,7 @@ export function PlannerSidePanel({
         <TabsContent value="activities">
           <section aria-labelledby="activities-title" className="rounded-xl border bg-muted/40 p-4">
             <h2 id="activities-title" className="font-semibold text-foreground">Actividades disponibles</h2>
-            <p className="mb-3 mt-1 text-xs text-muted-foreground">Arrastrá una actividad o usá “Agregar al horario”.</p>
+            <p className="mb-3 mt-1 text-xs text-muted-foreground">Arrastra una actividad o usa “Agregar al horario”.</p>
             {offerings.length > 0 && (
               <div className="mb-3 flex flex-col gap-2">
                 <Input type="search" aria-label="Buscar actividad" placeholder="Buscar por código o materia" value={search} onChange={(event) => setSearch(event.target.value)} />
@@ -132,7 +133,7 @@ export function PlannerSidePanel({
               ))}
               {selectedDraft && !offerings.length && <EmptyState illustration="empty-box" className="py-4 md:py-4" title="Sin ofertas" description="No hay ofertas activas para este programa y período." />}
               {selectedDraft && offerings.length > 0 && !visible.length && <p role="status" className="py-4 text-center text-sm text-muted-foreground">Ninguna actividad coincide con la búsqueda.</p>}
-              {!selectedDraft && <EmptyState illustration="empty-calendar" className="py-4 md:py-4" title="Sin borrador" description="Elegí o creá un borrador para comenzar." />}
+              {!selectedDraft && <EmptyState illustration="empty-calendar" className="py-4 md:py-4" title="Sin borrador" description="Elige o crea un borrador para comenzar." />}
             </div>
           </section>
         </TabsContent>

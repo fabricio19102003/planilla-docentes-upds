@@ -25,13 +25,13 @@ const bs = (value) => value.toLocaleString('es-BO', { minimumFractionDigits: 2, 
 test('missing start date blocks generation with the date reason', () => {
   const guard = getGenerationGuard({ startDate: '', endDate: '2026-10-20', mode: 'attendance' })
   assert.equal(guard.canGenerate, false)
-  assert.deepEqual(guard.reasons, ['Completá las fechas de corte'])
+  assert.deepEqual(guard.reasons, ['Completa las fechas de corte'])
 })
 
 test('missing end date blocks generation with the date reason', () => {
   const guard = getGenerationGuard({ startDate: '2026-09-21', endDate: '', mode: 'full' })
   assert.equal(guard.canGenerate, false)
-  assert.deepEqual(guard.reasons, ['Completá las fechas de corte'])
+  assert.deepEqual(guard.reasons, ['Completa las fechas de corte'])
 })
 
 test('start after end blocks generation', () => {
@@ -49,13 +49,13 @@ test('start equal to end is allowed', () => {
 test('no mode blocks generation with the mode reason', () => {
   const guard = getGenerationGuard({ startDate: '2026-09-21', endDate: '2026-10-20', mode: null })
   assert.equal(guard.canGenerate, false)
-  assert.deepEqual(guard.reasons, ['Elegí el modo de cálculo'])
+  assert.deepEqual(guard.reasons, ['Elige el modo de cálculo'])
 })
 
 test('missing dates and mode report both reasons, dates first', () => {
   const guard = getGenerationGuard({ startDate: '', endDate: '', mode: null })
   assert.equal(guard.canGenerate, false)
-  assert.deepEqual(guard.reasons, ['Completá las fechas de corte', 'Elegí el modo de cálculo'])
+  assert.deepEqual(guard.reasons, ['Completa las fechas de corte', 'Elige el modo de cálculo'])
 })
 
 test('a loading stored-planilla status blocks generation', () => {
@@ -166,9 +166,12 @@ test('reject is a destructive-toned confirmation', () => {
   assert.equal(summary.confirmLabel, 'Rechazar')
 })
 
-test('confirm dialog is built on the shadcn dialog primitives', () => {
-  assert.match(dialog, /@\/components\/ui\/dialog/)
+test('confirm dialog is built on the shadcn alert dialog primitives (S5: role alertdialog, focus on Cancelar)', () => {
   assert.match(dialog, /export function ConfirmActionDialog/)
+  assert.match(dialog, /ConfirmAlertDialog/)
+  const alert = readFileSync(new URL('../src/components/shared/ConfirmAlertDialog.tsx', import.meta.url), 'utf8')
+  assert.match(alert, /@\/components\/ui\/alert-dialog/)
+  assert.match(alert, /initialFocus=\{cancelRef\}/)
 })
 
 for (const [name, source] of [['PlanillaPage', theoryPage], ['PracticaPlanillaContent', practicePage]]) {

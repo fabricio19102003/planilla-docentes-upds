@@ -61,7 +61,7 @@ test('by teacher shows one weekly grid with every class of that person, whatever
   await page.goto('/academic-management')
 
   await page.getByRole('button', { name: 'Docente', exact: true }).click()
-  await expect(page.getByText('Elija un docente para ver su horario.')).toBeVisible()
+  await expect(page.getByText('Elige un docente para ver su horario.')).toBeVisible()
   await page.getByRole('combobox', { name: 'Docente', exact: true }).click()
   await page.getByRole('option', { name: /Luis Rojas/ }).click()
 

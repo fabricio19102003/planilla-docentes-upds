@@ -56,7 +56,7 @@ SessionLocal = sessionmaker(
 )
 
 
-BUSY = "El servicio está ocupado; intente de nuevo en unos segundos."
+BUSY = "El servicio está ocupado; intenta de nuevo en unos segundos."
 _session_slots: Optional[anyio.Semaphore] = None
 
 

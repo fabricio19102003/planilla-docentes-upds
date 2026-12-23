@@ -5,6 +5,8 @@ group is capped, and every row carries only what the staff screens already show 
 """
 from __future__ import annotations
 
+import re
+
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
@@ -14,10 +16,13 @@ from app.models.teacher import Teacher
 from app.services import app_settings_service
 from app.services.teacher_workload_service import active_period_effective_date, effective_workloads
 from app.utils.academic_semester import semester_number
+from app.utils.helpers import normalize_group_code
 
 RESULT_LIMIT = 5
 _WORKLOAD_SCAN_LIMIT = 10
 _LIKE_ESCAPE = "\\"
+# «M-1», «m1», «M 1», «M-01»: a shift letter and a number, however it is typed.
+_GROUP_CODE_TERM = re.compile(r"^\s*[MTN]\s*[-–]?\s*\d+\s*$", re.IGNORECASE)
 
 
 def _contains(term: str) -> str:
@@ -41,11 +46,15 @@ def _teachers(db: Session, pattern: str) -> list[dict]:
 
 def _subjects_and_groups(db: Session, term: str, academic_period: str) -> tuple[list[dict], list[dict]]:
     normalized_query = term.casefold()
+    # A group typed as a code finds the group whatever the notation stored («M-1» finds M-01); other terms are not normalised,
+    # because «G.E.» would swallow every word with «ge» in it.
+    group_code = normalize_group_code(term) if _GROUP_CODE_TERM.match(term) else None
     matching = [
         item for item in effective_workloads(
             db, academic_period=academic_period, target_date=active_period_effective_date(academic_period),
         )
         if normalized_query in item.subject.casefold() or normalized_query in item.group_code.casefold()
+        or (group_code is not None and normalize_group_code(item.group_code) == group_code)
     ][:_WORKLOAD_SCAN_LIMIT]
 
     seen_subjects: set[str] = set()
@@ -55,14 +64,16 @@ def _subjects_and_groups(db: Session, term: str, academic_period: str) -> tuple[
             seen_subjects.add(workload.subject)
             subjects.append({"subject": workload.subject, "semester": workload.semester})
 
-    # A group code repeats across semesters; the semester is what opens the right schedule.
+    # A group code repeats across semesters; the semester is what opens the right schedule. Every group is shown in the
+    # notation of schedules and designations (the normalised «M-1»), so «M-01» and «M-1» are one row in any semester; the
+    # stored code is not touched, and the schedule view normalises the code it receives.
     seen_groups: set[tuple[str, int | None]] = set()
     groups = []
     for workload in matching:
-        key = (workload.group_code, semester_number(workload.semester))
+        key = (normalize_group_code(workload.group_code), semester_number(workload.semester))
         if key not in seen_groups:
             seen_groups.add(key)
-            groups.append({"group_code": workload.group_code, "semester": key[1]})
+            groups.append({"group_code": key[0], "semester": key[1]})
     return subjects[:RESULT_LIMIT], groups[:RESULT_LIMIT]
 
 

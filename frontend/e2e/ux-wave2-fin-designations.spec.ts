@@ -251,5 +251,5 @@ test('the previous actions still work from the paged list', async ({ page }) => 
   await page.goto('/designations')
 
   await page.getByRole('button', { name: 'Eliminar MATERIA 01 M-1' }).click()
-  await expect(page.getByRole('dialog')).toBeVisible()
+  await expect(page.getByRole('alertdialog')).toBeVisible()
 })

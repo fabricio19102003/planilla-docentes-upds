@@ -20,5 +20,5 @@ export function draftFormProblem(form: DraftFormValues): string | null {
   const labels = draftMissingFields(form).map((field) => FIELD_LABELS[field])
   if (!labels.length) return null
   const list = labels.length === 1 ? labels[0] : `${labels.slice(0, -1).join(', ')} y ${labels[labels.length - 1]}`
-  return `Completá ${list} antes de guardar.`
+  return `Completa ${list} antes de guardar.`
 }

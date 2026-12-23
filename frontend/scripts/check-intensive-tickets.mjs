@@ -115,7 +115,7 @@ test('S1 the course form validates dates, blocks, minimum and keeps the previous
   assert.match(staffCourseFormProblem({ ...form, classes_start_on: '' }, 'create') ?? '', /fechas de clases/i)
   assert.match(staffCourseFormProblem({ ...form, classes_end_on: '' }, 'create') ?? '', /fechas de clases/i)
   assert.equal(staffCourseFormProblem({ ...form, classes_start_on: '', classes_end_on: '', blocks: [] }, 'create'), null)
-  assert.equal(staffCourseFormProblem({ ...form, classes_start_on: '', classes_end_on: '' }, 'create'), 'Indicá las fechas de clases para cargar el horario semanal')
+  assert.equal(staffCourseFormProblem({ ...form, classes_start_on: '', classes_end_on: '' }, 'create'), 'Indica las fechas de clases para cargar el horario semanal')
   assert.equal(staffCourseFormProblem({ ...form, classes_end_on: '2027-01-24' }, 'create'), 'La fecha de fin de las clases debe ser igual o posterior a la de inicio')
   assert.equal(staffCourseFormProblem({ ...form, classes_start_on: '2027-01-09', classes_end_on: '2027-02-01' }, 'create'), 'Las clases no pueden empezar antes de que abra la inscripción')
   assert.equal(staffCourseFormProblem({ ...form, classes_start_on: '2027-01-10' }, 'create'), null)
@@ -212,7 +212,7 @@ test('S4 the payment badge tells pagado, pendiente and sin control and shows the
 test('S4 realizar is blocked with a reason until the course is closed and the payment is paid', () => {
   assert.equal(completeBlockReason(ticket(), 'closed'), null)
   assert.equal(completeBlockReason(ticket(), undefined), null)
-  assert.equal(completeBlockReason(ticket(), 'open'), 'El curso sigue abierto: cerrá la inscripción para fijar el precio final')
+  assert.equal(completeBlockReason(ticket(), 'open'), 'El curso sigue abierto: cierra la inscripción para fijar el precio final')
   assert.equal(completeBlockReason(ticket(), 'cancelled'), 'El curso fue cancelado')
   assert.match(completeBlockReason(ticket({ payment: { status: 'pendiente', amount: 1600, plantilla: 'X' } }), 'closed') ?? '', /Falta el pago/)
   assert.match(completeBlockReason(ticket({ payment: { status: 'sin_control', amount: null, plantilla: null } }), 'closed') ?? '', /Sin control de pagos/)

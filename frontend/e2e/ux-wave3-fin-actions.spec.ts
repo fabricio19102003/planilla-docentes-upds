@@ -4,7 +4,7 @@ import type { Page } from '@playwright/test'
 import { adminUser, authenticateAdmin } from './support/admin'
 
 const allowed = { allowed: true, reason: null }
-const USED_REASON = 'Tiene asistencia registrada; usá Finalizar.'
+const USED_REASON = 'Tiene asistencia registrada; usa Finalizar.'
 const MIN_TARGET = 32
 
 function designation(overrides: Record<string, unknown> = {}) {
@@ -69,7 +69,7 @@ test('a designation that can be deleted still opens the confirmation and only th
   await expect(open).toBeEnabled()
   await expect(page.getByRole('button', { name: 'Finalizar' }).first()).toBeEnabled()
   await open.click()
-  await expect(page.getByRole('dialog', { name: '¿Eliminar esta designación?' })).toBeVisible()
+  await expect(page.getByRole('alertdialog', { name: '¿Eliminar esta designación?' })).toBeVisible()
 })
 
 test('FIN H25: the delete icon of the table is a comfortable target', async ({ page }, testInfo) => {

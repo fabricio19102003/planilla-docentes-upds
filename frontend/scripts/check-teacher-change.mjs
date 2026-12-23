@@ -91,8 +91,8 @@ test('reason is required, the note only with "otro", and the note is at most 500
   ])
   assert.equal(reasonLabel('reasignacion'), 'Reasignación')
   assert.equal(reasonLabel('zzz'), 'zzz')
-  assert.equal(reasonError('', ''), 'Elegí un motivo para poder aplicar el cambio.')
-  assert.equal(reasonError('inventado', ''), 'Elegí un motivo para poder aplicar el cambio.')
+  assert.equal(reasonError('', ''), 'Elige un motivo para poder aplicar el cambio.')
+  assert.equal(reasonError('inventado', ''), 'Elige un motivo para poder aplicar el cambio.')
   assert.equal(reasonError('otro', '  '), 'La nota es obligatoria con «Otro».')
   assert.equal(reasonError('renuncia', ''), null)
   assert.equal(reasonError('otro', 'Choque con otra carrera.'), null)
@@ -286,7 +286,7 @@ test('review is blocked by server blockers and by a missing reason, warnings onl
   assert.deepEqual(reviewProblems({ ...clean, blockers: [{}, {}], can_apply: false }, 'La nota es obligatoria con «Otro».'), {
     canApply: false, problems: ['2 bloqueos sin resolver', 'La nota es obligatoria con «Otro».'], warnings: 2,
   })
-  assert.equal(reviewProblems(clean, 'Elegí un motivo para poder aplicar el cambio.').canApply, false)
+  assert.equal(reviewProblems(clean, 'Elige un motivo para poder aplicar el cambio.').canApply, false)
 })
 
 test('history labels, filters and undo text come from the server fields', () => {
@@ -348,28 +348,28 @@ test('plain-language texts say what changes, for whom and when it can be undone'
   assert.equal(joinList(['a', 'b', 'c']), 'a, b y c')
   assert.equal(
     undoHelp('Dra. Fernández', '2026-12-01'),
-    'Podés deshacerlo hasta que se apruebe la planilla de diciembre 2026 o se publique su facturación, y mientras Dra. Fernández no tenga asistencia registrada desde el 01/12/2026. Si ya no se puede, vas a ver el motivo.',
+    'Puedes deshacerlo hasta que se apruebe la planilla de diciembre 2026 o se publique su facturación, y mientras Dra. Fernández no tenga asistencia registrada desde el 01/12/2026. Si ya no se puede, vas a ver el motivo.',
   )
 })
 
 test('after an undo the admin is told which payrolls to regenerate, or nothing when there are none', () => {
   const item = (planilla, month, year) => ({ planilla, month, year, status: 'generated' })
   assert.equal(regenerateSentence([]), '')
-  assert.equal(regenerateSentence([item('regular', 12, 2026)]), 'Regenerá la planilla de teoría de diciembre 2026.')
+  assert.equal(regenerateSentence([item('regular', 12, 2026)]), 'Regenera la planilla de teoría de diciembre 2026.')
   assert.equal(
     regenerateSentence([item('regular', 12, 2026), item('practice', 1, 2027)]),
-    'Regenerá la planilla de teoría de diciembre 2026 y la planilla de práctica de enero 2027.',
+    'Regenera la planilla de teoría de diciembre 2026 y la planilla de práctica de enero 2027.',
   )
   assert.equal(
     regenerateSentence([item('regular', 11, 2026), item('regular', 12, 2026), item('practice', 12, 2026)]),
-    'Regenerá la planilla de teoría de noviembre 2026, la planilla de teoría de diciembre 2026 y la planilla de práctica de diciembre 2026.',
+    'Regenera la planilla de teoría de noviembre 2026, la planilla de teoría de diciembre 2026 y la planilla de práctica de diciembre 2026.',
   )
   const dialog = read(`${partsDir}/UndoChangeDialog.tsx`)
   const applied = read(`${partsDir}/AppliedResult.tsx`)
   assert.match(dialog, /regenerateSentence\(/)
   assert.match(applied, /regenerateSentence\(/)
-  assert.ok(!dialog.includes('Después regenerá las planillas afectadas'))
-  assert.ok(!applied.includes('Regenerá las planillas afectadas'))
+  assert.ok(!dialog.includes('Después regenera las planillas afectadas'))
+  assert.ok(!applied.includes('Regenera las planillas afectadas'))
 })
 
 test('screens speak plainly: no internal codes or ids reach the user', () => {
@@ -396,19 +396,19 @@ test('error text also reads a message and blockers sent without the detail wrapp
 test('blocker advice depends on what blocks the change, said once per kind', () => {
   const b = (code) => ({ code, message: 'x', designation_id: null, dates: [] })
   assert.deepEqual(blockerHints([b('incoming_clash'), b('incoming_clash')]), [
-    'Elegí «Solo una» para dejar afuera la designación que choca, o liberá ese horario del docente entrante en el Planificador.',
+    'Elige «Solo una» para dejar afuera la designación que choca, o libera ese horario del docente entrante en el Planificador.',
   ])
   assert.deepEqual(blockerHints([b('payroll_approved'), b('billing_published')]), [
-    'Elegí una fecha de cambio posterior al último mes con planilla aprobada o facturación publicada.',
+    'Elige una fecha de cambio posterior al último mes con planilla aprobada o facturación publicada.',
   ])
   assert.deepEqual(blockerHints([b('future_publication')]), [
-    'Hay un horario publicado que empieza después de esa fecha: revisalo en el Planificador o elegí una fecha posterior a su inicio.',
+    'Hay un horario publicado que empieza después de esa fecha: revísalo en el Planificador o elige una fecha posterior a su inicio.',
   ])
   assert.deepEqual(blockerHints([b('outgoing_attendance_after_change')]), [
-    'Elegí como fecha del cambio el día siguiente a la última clase que dio el docente saliente.',
+    'Elige como fecha del cambio el día siguiente a la última clase que dio el docente saliente.',
   ])
-  assert.deepEqual(blockerHints([b('same_teacher')]), ['Elegí un docente entrante distinto del saliente.'])
-  assert.deepEqual(blockerHints([b('something_new')]), ['Revisá el motivo de cada bloqueo y corregí los datos del cambio.'])
+  assert.deepEqual(blockerHints([b('same_teacher')]), ['Elige un docente entrante distinto del saliente.'])
+  assert.deepEqual(blockerHints([b('something_new')]), ['Revisa el motivo de cada bloqueo y corrige los datos del cambio.'])
   assert.deepEqual(blockerHints([]), [])
 })
 

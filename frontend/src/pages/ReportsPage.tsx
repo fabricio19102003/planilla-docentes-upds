@@ -233,7 +233,7 @@ function AttendancePreview({ data }: { data: any }) {
       </TableCard>
       {data.total_records > 50 && (
         <p className="text-center text-xs text-muted-foreground">
-          Mostrando 50 de {data.total_records} registros — generá el PDF para ver todos
+          Mostrando 50 de {data.total_records} registros — genera el PDF para ver todos
         </p>
       )}
     </div>
@@ -325,7 +325,7 @@ function RosterPreview({ data }: { data: any }) {
       </TableCard>
       {data.total_teachers > 50 && (
         <p className="text-center text-xs text-muted-foreground">
-          Mostrando 50 de {data.total_teachers} docentes — generá el PDF para ver todos
+          Mostrando 50 de {data.total_teachers} docentes — genera el PDF para ver todos
         </p>
       )}
     </div>
@@ -619,14 +619,14 @@ export function ReportsPage() {
       <PageHeader
         title="Reportes"
         meta={<MonthPeriodLabel month={month} year={year} />}
-        description="Generá reportes PDF financieros, de asistencia y comparativos"
+        description="Genera reportes PDF financieros, de asistencia y comparativos"
       />
 
       {/* Report Type Selector */}
       <Card>
         <CardHeader>
           <CardTitle className="text-base">Tipo de Reporte</CardTitle>
-          <CardDescription>Seleccioná el tipo de análisis que necesitás</CardDescription>
+          <CardDescription>Selecciona el tipo de análisis que necesitas</CardDescription>
         </CardHeader>
         <CardPanel>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -795,7 +795,7 @@ export function ReportsPage() {
             <Alert variant="error" className="mt-4">
               <AlertCircle />
               <AlertDescription>
-                Error al generar el reporte. Verificá que haya datos para el período seleccionado.
+                Error al generar el reporte. Verifica que haya datos para el período seleccionado.
               </AlertDescription>
             </Alert>
           )}
@@ -841,7 +841,7 @@ export function ReportsPage() {
                 <AlertCircle />
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <AlertDescription>
-                    No se pudo cargar la vista previa. Verificá que haya datos para el período seleccionado.
+                    No se pudo cargar la vista previa. Verifica que haya datos para el período seleccionado.
                   </AlertDescription>
                   <Button
                     variant="outline"
@@ -889,7 +889,7 @@ export function ReportsPage() {
           <EmptyState illustration="empty-document"
             icon={History}
             title="No hay reportes generados aún"
-            description="Usá los filtros de arriba para crear uno."
+            description="Usa los filtros de arriba para crear uno."
           />
         </Card>
       ) : (

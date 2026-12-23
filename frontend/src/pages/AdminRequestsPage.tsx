@@ -382,7 +382,7 @@ function RespondDialog({
                 id="admin-request-observation"
                 value={adminResponse}
                 onChange={(e) => setAdminResponse(e.target.value)}
-                placeholder="Agregá una observación sobre la resolución..."
+                placeholder="Agrega una observación sobre la resolución..."
                 rows={3}
               />
             </Field>
@@ -487,7 +487,7 @@ export function AdminRequestsPage() {
       <Alert variant="error">
         <AlertCircle aria-hidden="true" />
         <AlertTitle>No se pudieron cargar las solicitudes</AlertTitle>
-        <AlertDescription>Revisá tu conexión e intentá nuevamente.</AlertDescription>
+        <AlertDescription>Revisa tu conexión e intenta nuevamente.</AlertDescription>
         <AlertAction>
           <Button variant="outline" size="sm" onClick={() => void refetch()}>
             Reintentar

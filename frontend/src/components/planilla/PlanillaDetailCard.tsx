@@ -147,13 +147,13 @@ export function PlanillaDetailCard({ month, year, detail, detailLoading, detailE
         ) : effectiveDiscountMode === null ? (
           <EmptyState
             icon={Calculator}
-            title="Elegí el modo de cálculo para ver la vista previa."
+            title="Elige el modo de cálculo para ver la vista previa."
           />
         ) : (
           <EmptyState illustration="empty-document"
             icon={FileSpreadsheet}
             title={`No hay datos para ${MONTH_NAMES[month]} ${year}.`}
-            description="Generá la planilla para ver el detalle."
+            description="Genera la planilla para ver el detalle."
           />
         )}
       </CardPanel>

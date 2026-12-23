@@ -240,7 +240,7 @@ export function ActivityLogPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Registro de Actividad"
+        title="Registro de actividad"
         description="Auditoría completa de acciones realizadas en el sistema"
       />
 
@@ -388,7 +388,7 @@ export function ActivityLogPage() {
         <Alert variant="error">
           <AlertCircle aria-hidden="true" />
           <AlertTitle>No se pudo cargar el registro de actividad</AlertTitle>
-          <AlertDescription>Revisá tu conexión e intentá nuevamente.</AlertDescription>
+          <AlertDescription>Revisa tu conexión e intenta nuevamente.</AlertDescription>
           <AlertAction>
             <Button variant="outline" size="sm" onClick={() => void refetch()}>
               Reintentar

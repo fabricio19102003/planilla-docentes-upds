@@ -103,10 +103,10 @@ test('a rate that changes by more than 20 % raises a warning with before and aft
   assert.deepEqual(rateChangeWarnings({ ...base, hourly_rate: '84' }, seededSettings), [])
   assert.deepEqual(rateChangeWarnings({ ...base, hourly_rate: '56' }, seededSettings), [])
   assert.deepEqual(rateChangeWarnings({ ...base, hourly_rate: '7000' }, seededSettings), [
-    'La tarifa por hora (teoría) pasa de Bs 70,00 a Bs 7.000,00 (+9.900 %). Revisá que no sea un error de tipeo.',
+    'La tarifa por hora (teoría) pasa de Bs 70,00 a Bs 7.000,00 (+9.900 %). Revisa que no sea un error de tipeo.',
   ])
   assert.deepEqual(rateChangeWarnings({ ...base, practice_hourly_rate: '30' }, seededSettings), [
-    'La tarifa por hora (prácticas) pasa de Bs 50,00 a Bs 30,00 (−40 %). Revisá que no sea un error de tipeo.',
+    'La tarifa por hora (prácticas) pasa de Bs 50,00 a Bs 30,00 (−40 %). Revisa que no sea un error de tipeo.',
   ])
   assert.equal(rateChangeWarnings({ ...base, hourly_rate: '84.01', practice_hourly_rate: '70' }, seededSettings).length, 2)
   assert.deepEqual(rateChangeWarnings({ ...base, hourly_rate: '' }, seededSettings), [])

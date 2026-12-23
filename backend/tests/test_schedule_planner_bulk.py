@@ -216,7 +216,7 @@ def test_bulk_replace_one_bad_block_rejects_the_whole_apply_but_dry_run_marks_on
         "code": "teacher_unavailable",
         "message": (
             "Derecho I · B (martes 08:00–09:00): Docente Reemplazo no tiene disponibilidad en ese "
-            "horario. Dejá este bloque sin marcar o cargá su disponibilidad primero."
+            "horario. Deja este bloque sin marcar o carga su disponibilidad primero."
         ),
     }]
     # The review shows the load of what would be applied: only the good block counts here.
@@ -247,7 +247,7 @@ def test_bulk_replace_reports_same_teacher_missing_teacher_same_start_and_unknow
         "code": "same_start_date",
         "message": (
             "Derecho I · A (lunes 09:00–10:00): ya hay un docente asignado que empieza ese mismo día. "
-            "Elegí una fecha posterior."
+            "Elige una fecha posterior."
         ),
     }]
     unknown = _replace(client, draft, [first["id"], 999999], dry_run=True).json()
@@ -321,7 +321,7 @@ def test_bulk_revert_refuses_when_the_block_changed_afterwards_and_changes_nothi
     assert response.status_code == 409, response.text
     assert response.json()["detail"] == (
         "No se puede deshacer el cambio en Derecho I · A (lunes 08:00–09:00): el docente de ese "
-        "bloque se modificó después. Revisá el historial del bloque y corregilo a mano."
+        "bloque se modificó después. Revisa el historial del bloque y corrígelo a mano."
     )
     assert _intervals(client, draft) == snapshot
 
@@ -538,7 +538,7 @@ def test_batch_deletes_free_blocks_and_keeps_refusing_blocks_with_assignment_his
         ("delete", 0, free["id"], True), ("delete", 1, first["id"], False),
     ]
     assert items[1]["message"] == (
-        "Derecho I · A (lunes 08:00–09:00): tiene docentes asignados. Quitá primero sus asignaciones "
+        "Derecho I · A (lunes 08:00–09:00): tiene docentes asignados. Quita primero sus asignaciones "
         "para poder eliminarlo."
     )
     assert _blocks(client, draft) == before
@@ -562,7 +562,7 @@ def test_batch_update_that_moves_a_block_with_teacher_to_a_slot_without_availabi
     assert response.status_code == 409, response.text
     assert response.json()["detail"]["items"][0]["message"] == (
         "No se puede mover Derecho I · A al martes 08:00–09:00 conservando a Docente Inicial: no tiene "
-        "disponibilidad en ese horario. Elegí otro horario o cambiá primero el docente del bloque."
+        "disponibilidad en ese horario. Elige otro horario o cambia primero el docente del bloque."
     )
     assert _blocks(client, draft) == before
 

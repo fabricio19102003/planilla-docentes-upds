@@ -144,14 +144,14 @@ function MoveBody({ data, blockIds, actions, onDone, onClose }: Omit<MoveBlocksD
           )}
           <div aria-live="polite" className="rounded-lg bg-muted p-3 text-sm">
             {changed.length === 0 && problems.length === 0 ? (
-              <p className="text-muted-foreground">{single ? 'Cambiá el día o la hora para poder mover el bloque.' : 'Movés los bloques con los botones de arriba.'}</p>
+              <p className="text-muted-foreground">{single ? 'Cambia el día o la hora para poder mover el bloque.' : 'Mueves los bloques con los botones de arriba.'}</p>
             ) : problems.length === 0 ? (
               <p className="flex items-center gap-1.5 font-medium text-success-foreground"><Check size={16} aria-hidden="true" />Sin choques de horario. Al guardar se revisa la disponibilidad del docente.</p>
             ) : (
               <div className="text-destructive-foreground">
                 <p className="flex items-center gap-1.5 font-medium"><TriangleAlert size={16} aria-hidden="true" />{problems.length === 1 ? 'Ese horario no se puede usar:' : 'Ese horario no se puede usar, por estos motivos:'}</p>
                 <ul className="mt-1 list-disc pl-6">{problems.map((message) => <li key={message}>{message}</li>)}</ul>
-                <p className="mt-2 text-foreground">Elegí otro horario para continuar.</p>
+                <p className="mt-2 text-foreground">Elige otro horario para continuar.</p>
               </div>
             )}
           </div>

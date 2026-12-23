@@ -25,7 +25,7 @@ def staff_handoff(
     current_user: User = Depends(get_current_user),
 ):
     if current_user.role not in STAFF_ROLES:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="No tenés acceso al sistema de exámenes.")
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="No tienes acceso al sistema de exámenes.")
     result = exams_sso_service.staff_handoff(current_user, hints)
     log_activity(
         db, action="exams_sso_handoff", category="integrations",

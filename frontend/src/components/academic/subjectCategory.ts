@@ -44,10 +44,10 @@ export function pickerSubject(code: string, name: string, category: SubjectCateg
     : { value: code, label: `${base} — ${UNCLASSIFIED_LABEL} (no se puede abrir)`, disabled: true }
 }
 
-export const CLASSIFY_HINT = 'Las materias sin clasificar no se pueden abrir como curso intensivo. Clasificalas como troncal o complementaria en Gestión académica → Asignaturas.'
+export const CLASSIFY_HINT = 'Las materias sin clasificar no se pueden abrir como curso intensivo. Clasifícalas como troncal o complementaria en Gestión académica → Asignaturas.'
 
 /** Why the course cannot be opened for the chosen subject, or null when it can (or nothing is chosen yet). */
 export function unclassifiedProblem(code: string, categories: ReadonlyMap<string, SubjectCategory | null>): string | null {
   if (!code || !categories.has(code) || categories.get(code)) return null
-  return `La materia ${code} no tiene categoría. Clasificala como troncal o complementaria en Gestión académica antes de abrir el curso.`
+  return `La materia ${code} no tiene categoría. Clasifícala como troncal o complementaria en Gestión académica antes de abrir el curso.`
 }

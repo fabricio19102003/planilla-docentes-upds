@@ -49,7 +49,7 @@ export function BackupPage() {
     <div className="space-y-6">
       <PageHeader
         title="Respaldo de Base de Datos"
-        description="Consultá y descargá los respaldos del sistema"
+        description="Consulta y descarga los respaldos del sistema"
       />
 
       <Alert variant="info">
@@ -58,7 +58,7 @@ export function BackupPage() {
         <AlertDescription>
           La base de datos se respalda todos los días de forma automática, cifrada y con una copia fuera del
           servidor. Ya no se crean respaldos desde esta pantalla. Los archivos que aparecen abajo son respaldos
-          anteriores que podés descargar o eliminar.
+          anteriores que puedes descargar o eliminar.
         </AlertDescription>
       </Alert>
 
@@ -66,7 +66,7 @@ export function BackupPage() {
         <Alert variant="error">
           <AlertCircle aria-hidden="true" />
           <AlertTitle>No se pudieron cargar los respaldos</AlertTitle>
-          <AlertDescription>Revisá tu conexión e intentá nuevamente.</AlertDescription>
+          <AlertDescription>Revisa tu conexión e intenta nuevamente.</AlertDescription>
           <AlertAction>
             <Button variant="outline" size="sm" onClick={() => void refetch()}>
               Reintentar

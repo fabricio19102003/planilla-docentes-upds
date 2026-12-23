@@ -20,7 +20,7 @@ TEACHER_CHAT_URL = "/portal/chat"
 CHAT_TITLE = "Nuevo mensaje de Registro"
 CHAT_ATTACHMENT = "Registro te envió un archivo adjunto."
 CONTRACT_TITLE = "Se emitió tu contrato"
-CONTRACT_MESSAGE = "Se emitió la versión {version} de tu contrato del período {period}. Consultá con Administración."
+CONTRACT_MESSAGE = "Se emitió la versión {version} de tu contrato del período {period}. Consulta con Administración."
 
 
 def money(amount: Decimal | float | int) -> str:
@@ -34,7 +34,7 @@ def billing_title(month_name: str, year: int, practice: bool) -> str:
 def billing_message(month_name: str, year: int, amount: Decimal | float | int, practice: bool) -> str:
     what = "por prácticas " if practice else ""
     return (f"El monto a facturar {what}para {month_name} {year} ya está disponible: {money(amount)}. "
-            f"Revisá tu portal para ver el detalle.")
+            f"Revisa tu portal para ver el detalle.")
 
 
 def contract_message(version: int, period: str) -> str:

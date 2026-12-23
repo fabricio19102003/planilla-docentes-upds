@@ -76,7 +76,7 @@ export function deactivationSummary({ resource, label, usage, usageState }: {
       if (usage.published_blocks + usage.draft_blocks + usage.active_offerings + usage.active_groups > 0) warning = `${label} tiene ${text}.`
     } else if (usageState === 'error') {
       rows.push({ label: 'Uso', value: 'No se pudo consultar el uso' })
-      warning = 'No se pudo consultar si el registro está en uso. Revise antes de continuar.'
+      warning = 'No se pudo consultar si el registro está en uso. Revisa antes de continuar.'
     } else {
       rows.push({ label: 'Uso', value: 'Consultando uso…' })
     }

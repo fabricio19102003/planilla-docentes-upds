@@ -244,7 +244,7 @@ def save_document(db: Session, student_id: int, type_id: int, expires_on: Option
     if doc_type.requires_expiry and expires_on is None:
         raise HTTPException(status_code=422, detail=EXPIRY_REQUIRED)
     if not doc_type.requires_expiry and expires_on is not None:
-        raise HTTPException(status_code=422, detail="Este documento no tiene vencimiento; dejá la fecha vacía")
+        raise HTTPException(status_code=422, detail="Este documento no tiene vencimiento; deja la fecha vacía")
     document = _find(db, student.id, doc_type.id)
     before = document_payload(document)
     if document is None:
@@ -258,7 +258,7 @@ def save_document(db: Session, student_id: int, type_id: int, expires_on: Option
         db.flush()
     except IntegrityError as exc:  # the same document saved twice at once
         db.rollback()
-        raise HTTPException(status_code=409, detail="El documento ya se está registrando; recargá la página") from exc
+        raise HTTPException(status_code=409, detail="El documento ya se está registrando; recarga la página") from exc
     return student, before, document_payload(document)
 
 

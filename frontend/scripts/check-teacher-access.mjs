@@ -14,7 +14,7 @@ test('the confirmation shows how many teachers are affected and says the CSV com
   assert.deepEqual(summary.rows, [{ label: 'Docentes afectados', value: '32' }])
   assert.match(summary.consequence, /clave temporal distinta/)
   assert.match(summary.consequence, /compartida deja de funcionar/)
-  assert.match(summary.consequence, /descargalo ahora/)
+  assert.match(summary.consequence, /descárgalo ahora/)
   assert.match(summary.consequence, /no se puede volver a descargar/)
   assert.match(summary.warning, /claves del CSV anterior dejan de servir/)
 })
@@ -22,7 +22,7 @@ test('the confirmation shows how many teachers are affected and says the CSV com
 test('the done message names the file and the count with the right plural', () => {
   assert.match(resetDoneMessage(1), /^Se descargó el CSV con la clave de 1 docente\./)
   assert.match(resetDoneMessage(32), /^Se descargó el CSV con las claves de 32 docentes\./)
-  assert.match(resetDoneMessage(32), /Guardalo ahora/)
+  assert.match(resetDoneMessage(32), /Guárdalo ahora/)
 })
 
 test('the hooks call the admin endpoints and keep the CSV out of the query cache', () => {

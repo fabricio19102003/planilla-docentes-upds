@@ -240,7 +240,7 @@ def schedule_blocks(
 ) -> list[ViewBlock]:
     if source == "draft":
         if draft_id is None:
-            raise HTTPException(422, detail="Seleccione el borrador que desea consultar.")
+            raise HTTPException(422, detail="Selecciona el borrador que quieres consultar.")
         return _draft_blocks(db, draft_id, academic_period, reference)
     return _current_blocks(db, academic_period, reference)
 

@@ -97,7 +97,7 @@ def validate_attendance_coverage(
             "La cobertura regular está incompleta o contiene datos incoherentes "
             f"(faltantes={missing_count}, duplicados={duplicate_count}, "
             f"sobrantes={unexpected_count}, inválidos={invalid_count}). "
-            "Reprocesá la asistencia antes de generar la planilla",
+            "Reprocesa la asistencia antes de generar la planilla",
             code="regular_attendance_coverage",
             sample=issues[:10],
         )

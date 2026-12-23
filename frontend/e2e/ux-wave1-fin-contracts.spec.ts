@@ -73,7 +73,7 @@ test('emitting contracts shows what will happen first and only then issues', asy
 
   await panel.getByRole('button', { name: 'Emitir o Recuperar Contratos' }).click()
 
-  const confirm = page.getByRole('dialog', { name: 'Emitir contratos del período II/2026' })
+  const confirm = page.getByRole('alertdialog', { name: 'Emitir contratos del período II/2026' })
   await expect(confirm.getByText('A emitir (nuevos)')).toBeVisible()
   await expect(confirm.getByText('Se recuperan (ya emitidos)')).toBeVisible()
   await expect(confirm.getByText('Omitidos (sin carga o de baja)')).toBeVisible()
@@ -94,7 +94,7 @@ test('cancelling the confirmation issues nothing', async ({ page }) => {
   await page.getByRole('button', { name: 'Emitir contratos' }).click()
   const panel = page.getByRole('dialog', { name: 'Emitir contratos' })
   await panel.getByRole('button', { name: 'Emitir o Recuperar Contratos' }).click()
-  await page.getByRole('dialog', { name: 'Emitir contratos del período II/2026' }).getByRole('button', { name: 'Cancelar' }).click()
+  await page.getByRole('alertdialog', { name: 'Emitir contratos del período II/2026' }).getByRole('button', { name: 'Cancelar' }).click()
   expect(calls.batch).toEqual([])
 })
 
@@ -107,7 +107,7 @@ test('with no contract to issue or recover the panel explains why instead of ask
   await panel.getByRole('button', { name: 'Emitir o Recuperar Contratos' }).click()
 
   await expect(panel.getByText('No hay contratos para emitir ni recuperar')).toBeVisible()
-  await expect(page.getByRole('dialog', { name: 'Emitir contratos del período II/2026' })).toHaveCount(0)
+  await expect(page.getByRole('alertdialog', { name: 'Emitir contratos del período II/2026' })).toHaveCount(0)
   expect(calls.batch).toEqual([])
 })
 
@@ -149,7 +149,7 @@ test('the «todos los docentes» text claims no count that the server preview co
   await expect(scope).toContainText('de baja')
 
   await panel.getByRole('button', { name: 'Emitir o Recuperar Contratos' }).click()
-  const confirm = page.getByRole('dialog', { name: 'Emitir contratos del período II/2026' })
+  const confirm = page.getByRole('alertdialog', { name: 'Emitir contratos del período II/2026' })
   await expect(confirm.getByText('Docentes considerados')).toBeVisible()
   await expect(confirm.getByText('3', { exact: true }).first()).toBeVisible()
 })

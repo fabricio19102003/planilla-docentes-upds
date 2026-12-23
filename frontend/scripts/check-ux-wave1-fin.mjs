@@ -16,8 +16,8 @@ test('detailMessage renders the three shapes of a FastAPI detail as plain text',
     'Cada ajuste manual necesita un motivo.',
   )
   assert.equal(
-    detailMessage({ message: 'Revisá los datos de la designación.', errors: ['El docente está dado de baja.'] }),
-    'Revisá los datos de la designación. El docente está dado de baja.',
+    detailMessage({ message: 'Revisa los datos de la designación.', errors: ['El docente está dado de baja.'] }),
+    'Revisa los datos de la designación. El docente está dado de baja.',
   )
 })
 
@@ -99,7 +99,7 @@ test('the baja summary is reversible and not destructive', () => {
   assert.equal(summary.tone, 'default')
   assert.equal(summary.title, 'Dar de baja a 2 docentes')
   assert.equal(summary.confirmLabel, 'Dar de baja')
-  assert.match(summary.consequence, /Podés reactivarlos/)
+  assert.match(summary.consequence, /Puedes reactivarlos/)
   assert.match(summary.consequence, /designaciones, contratos, asistencia y pagos/)
   const back = buildBajaSummary(teachers.slice(0, 1), false)
   assert.equal(back.title, 'Reactivar a 1 docente')
@@ -120,8 +120,8 @@ import { formErrors, formFieldIssues } from '../src/lib/designationAdminState.ts
 test('a teacher without CI and name has two required issues, each on its own field', () => {
   const issues = teacherFormIssues({ ci: ' ', full_name: '' })
   assert.deepEqual(issues, [
-    { id: 'teacher-ci', message: 'Ingresá el CI del docente.', kind: 'required' },
-    { id: 'teacher-full-name', message: 'Ingresá el nombre completo del docente.', kind: 'required' },
+    { id: 'teacher-ci', message: 'Ingresa el CI del docente.', kind: 'required' },
+    { id: 'teacher-full-name', message: 'Ingresa el nombre completo del docente.', kind: 'required' },
   ])
   assert.equal(firstIssue(issues)?.id, 'teacher-ci')
   assert.deepEqual(teacherFormIssues({ ci: '123', full_name: 'Ana' }), [])
@@ -174,12 +174,12 @@ test('an adjustment needs a non-negative amount with at most two decimals and a 
   assert.deepEqual(checkAdjustment('  120.5 ', '  motivo  '), { amount: 120.5, errors: {} })
   assert.equal(checkAdjustment('-5', 'x').errors.amount, 'El ajuste no puede ser negativo; el mínimo es Bs 0,00.')
   assert.equal(checkAdjustment('-5', 'x').amount, null)
-  assert.equal(checkAdjustment('', 'x').errors.amount, 'Ingresá el monto del ajuste.')
+  assert.equal(checkAdjustment('', 'x').errors.amount, 'Ingresa el monto del ajuste.')
   assert.equal(checkAdjustment('abc', 'x').errors.amount, 'El monto del ajuste no es válido.')
   assert.equal(checkAdjustment('1e400', 'x').errors.amount, 'El monto del ajuste no es válido.')
   assert.equal(checkAdjustment('10000000000', 'x').errors.amount, 'El monto del ajuste es demasiado grande.')
-  assert.equal(checkAdjustment('10.123', 'x').errors.amount, 'Usá como máximo dos decimales.')
-  assert.equal(checkAdjustment('10', '   ').errors.reason, 'Escribí el motivo del ajuste.')
+  assert.equal(checkAdjustment('10.123', 'x').errors.amount, 'Usa como máximo dos decimales.')
+  assert.equal(checkAdjustment('10', '   ').errors.reason, 'Escribe el motivo del ajuste.')
   assert.equal(checkAdjustment('10', 'x'.repeat(201)).errors.reason, 'El motivo no puede superar 200 caracteres.')
   assert.equal(checkAdjustment('10', 'x'.repeat(200)).errors.reason, undefined)
 })
@@ -277,11 +277,11 @@ test('an exclusion that matches nothing is reported as text, never with a browse
   assert.equal(exclusionProblem([{ scope: 'global' }]), null)
   assert.equal(
     exclusionProblem([{ scope: 'global' }, { scope: 'semester', selectedSemesters: [] }]),
-    'Exclusión #2: seleccioná al menos un semestre o cambiá el alcance.',
+    'Exclusión #2: selecciona al menos un semestre o cambia el alcance.',
   )
   assert.equal(
     exclusionProblem([{ scope: 'subject', subjectSelections: undefined }]),
-    'Exclusión #1: seleccioná al menos una materia/grupo o cambiá el alcance.',
+    'Exclusión #1: selecciona al menos una materia/grupo o cambia el alcance.',
   )
   assert.equal(exclusionProblem([{ scope: 'semester', selectedSemesters: ['I'] }, { scope: 'subject', subjectSelections: ['a'] }]), null)
 })

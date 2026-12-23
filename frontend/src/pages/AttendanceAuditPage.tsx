@@ -362,7 +362,7 @@ export function AttendanceAuditPage() {
         <CardHeader className="border-b pb-4">
           <CardTitle className="text-base">Reporte de Auditoría Masivo</CardTitle>
           <p className="text-sm text-muted-foreground">
-            Generá un reporte PDF con la auditoría de múltiples docentes
+            Genera un reporte PDF con la auditoría de múltiples docentes
           </p>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -447,7 +447,7 @@ export function AttendanceAuditPage() {
         <Card>
           <EmptyState
             icon={ShieldCheck}
-            title="Seleccioná un docente para ver la auditoría"
+            title="Selecciona un docente para ver la auditoría"
             description="Vas a ver el horario asignado, los registros biométricos y el detalle del procesamiento"
           />
         </Card>
@@ -462,7 +462,7 @@ export function AttendanceAuditPage() {
           <AlertTriangle />
           <AlertTitle>No se pudo cargar la auditoría.</AlertTitle>
           <AlertDescription>
-            Verificá que el docente tenga datos procesados para el período seleccionado.
+            Verifica que el docente tenga datos procesados para el período seleccionado.
           </AlertDescription>
           <AlertAction>
             <Button variant="outline" size="sm" onClick={() => refetch()} loading={isFetching}>

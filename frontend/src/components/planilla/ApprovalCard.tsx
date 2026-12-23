@@ -89,7 +89,7 @@ export function ApprovalCard({ selectedHistoryState, planillaStatus, published, 
                 />
               )}
               {planillaStatus.status === 'approved' && !published && <StatusBadge tone="success">Lista para publicar</StatusBadge>}
-              {planillaStatus.status === 'rejected' && <StatusBadge tone="destructive">Regenerá la planilla</StatusBadge>}
+              {planillaStatus.status === 'rejected' && <StatusBadge tone="destructive">Regenera la planilla</StatusBadge>}
             </CardAction>
           </CardHeader>
         </Card>

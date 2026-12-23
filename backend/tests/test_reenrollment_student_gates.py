@@ -201,7 +201,7 @@ def test_completing_is_refused_while_a_subject_has_no_group(client, db_session, 
 
     refused = client.post(f"{ADMIN}/requests/{request_id}/complete")
 
-    assert (refused.status_code, refused.json()["detail"]) == (409, "Asigná grupo a: CBC 0200 Caso Básico Clínico II")
+    assert (refused.status_code, refused.json()["detail"]) == (409, "Asigna grupo a: CBC 0200 Caso Básico Clínico II")
     assert db_session.query(ReenrollmentRequest).one().status == "pendiente"
     _assign(client, request_id, "CBC 0200", world["cbc"])
     done = client.post(f"{ADMIN}/requests/{request_id}/complete")

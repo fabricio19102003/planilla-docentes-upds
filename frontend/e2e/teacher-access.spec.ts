@@ -43,7 +43,7 @@ test('admin confirms the count, downloads the CSV once and is told to keep it', 
   const dialog = page.getByRole('alertdialog')
   await expect(dialog.getByText('Docentes afectados')).toBeVisible()
   await expect(dialog.getByText('2', { exact: true })).toBeVisible()
-  await expect(dialog.getByText(/descargalo ahora, no se puede volver a descargar/)).toBeVisible()
+  await expect(dialog.getByText(/descárgalo ahora, no se puede volver a descargar/)).toBeVisible()
   expect(calls.reset).toBe(0)
 
   const downloadPromise = page.waitForEvent('download')

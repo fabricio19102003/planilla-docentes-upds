@@ -25,7 +25,7 @@ from app.services import subject_categories
 from app.services import reenrollment_eligibility as eligibility
 from app.services.reenrollment import bolivia_today
 
-NOT_CONFIGURED = "Configurá las tarifas de cursos intensivos antes de abrir un curso"
+NOT_CONFIGURED = "Configura las tarifas de cursos intensivos antes de abrir un curso"
 NOT_FOUND = "Curso intensivo no encontrado"
 NOT_OPEN = "La inscripción al curso intensivo no está abierta"
 CLOSED = "El curso intensivo está cerrado"
@@ -389,7 +389,7 @@ def create_course(db: Session, data: dict[str, Any], actor: User) -> IntensiveCo
                      if s.subject_id == subject.id), None)
         if slot is None:
             raise HTTPException(
-                status_code=422, detail=f"La materia {subject.code} no está en el plan de estudios; indicá las horas")
+                status_code=422, detail=f"La materia {subject.code} no está en el plan de estudios; indica las horas")
         theory = slot.theory_hours if theory is None else theory
         practice = slot.practice_hours if practice is None else practice
     _check_hours(theory, practice)
