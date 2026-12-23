@@ -5,6 +5,7 @@ import {
   useMyClassroomReservations,
   type ClassroomReservation,
 } from '@/api/hooks/useClassroomReservations'
+import { reservationToasts } from '@/components/classroom-reservations/reservation-toasts'
 import { ConfirmAlertDialog } from '@/components/shared/ConfirmAlertDialog'
 import { EmptyState } from '@/components/shared/EmptyState'
 import { Alert, AlertTitle } from '@/components/ui/alert'
@@ -12,7 +13,6 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
-import { toastManager } from '@/components/ui/toast'
 import { formatDateInBolivia } from '@/lib/boliviaDates'
 import { apiErrorMessage } from '@/lib/userCredentials'
 
@@ -34,7 +34,7 @@ export function MyReservations() {
     if (!target) return
     cancel.mutate(target.id, {
       onSuccess: () => {
-        toastManager.add({ type: 'success', title: 'Reserva cancelada', description: `${target.classroom.name} · ${formatDateInBolivia(target.date)}` })
+        reservationToasts.add({ type: 'success', title: 'Reserva cancelada', description: `${target.classroom.name} · ${formatDateInBolivia(target.date)}` })
         close()
       },
     })

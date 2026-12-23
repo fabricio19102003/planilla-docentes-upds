@@ -81,6 +81,7 @@ import {
   SidebarRail,
   useSidebar,
 } from '@/components/ui/sidebar'
+import { Tooltip, TooltipPopup, TooltipTrigger } from '@/components/ui/tooltip'
 import { CHAT_ADMIN_PATH, CHAT_PORTAL_PATH } from '@/lib/chat'
 import {
   getSearchSections,
@@ -283,26 +284,36 @@ function QuickAccess({ iconMode }: { iconMode: boolean }) {
   }
 
   return (
-    <div className="grid grid-cols-2 gap-1.5 px-3">
+    <div className="flex gap-1.5 px-3">
       {adminQuickAccess.map((item) => {
         const Icon = navIcons[item.icon]
         const active = isPathActive(pathname, item)
         return (
-          <NavLink
-            key={item.to}
-            to={item.to}
-            end={item.exact}
-            onClick={closeMobile}
-            className={cn(
-              'relative flex flex-col gap-1.5 rounded-lg bg-sidebar-accent/70 p-2.5 [&:last-child:nth-child(odd)]:col-span-2 text-xs leading-tight text-sidebar-foreground outline-hidden ring-sidebar-ring hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2',
-              active &&
-                'bg-sidebar-primary text-sidebar-primary-foreground shadow-md shadow-black/20 hover:bg-sidebar-primary hover:text-sidebar-primary-foreground',
-            )}
-          >
-            <Icon className="size-[18px]" />
-            <span>{item.label}</span>
-            {item.to === CHAT_ADMIN_PATH && <ChatUnreadPill className="absolute right-2 top-2" />}
-          </NavLink>
+          <Tooltip key={item.to}>
+            <TooltipTrigger
+              render={(
+                <NavLink
+                  to={item.to}
+                  end={item.exact}
+                  onClick={closeMobile}
+                  className={cn(
+                    'relative grid h-9 min-w-0 flex-1 place-items-center rounded-lg bg-sidebar-accent/70 text-sidebar-foreground outline-hidden ring-sidebar-ring hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2',
+                    active &&
+                      'bg-sidebar-primary text-sidebar-primary-foreground shadow-md shadow-black/20 hover:bg-sidebar-primary hover:text-sidebar-primary-foreground',
+                  )}
+                />
+              )}
+            >
+              <Icon className="size-[18px]" />
+              <span className="sr-only">{item.label}</span>
+              {item.to === CHAT_ADMIN_PATH && unread > 0 && (
+                <span className="pointer-events-none absolute right-0.5 top-0.5 flex">
+                  <UnreadDot label={unreadText(unread)} className="ring-2 ring-sidebar" />
+                </span>
+              )}
+            </TooltipTrigger>
+            <TooltipPopup side="bottom">{item.label}</TooltipPopup>
+          </Tooltip>
         )
       })}
     </div>
