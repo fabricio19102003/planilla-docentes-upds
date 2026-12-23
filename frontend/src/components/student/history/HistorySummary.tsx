@@ -47,7 +47,7 @@ export function HistorySummary({ history, periodAverage }: { history: StudentDet
             <InfoTip content={t('history.avg.tip')} label={t('history.avg.tipLabel')} />
           </span>
           {average === null
-            ? <span className="sp-figure sp-hist-avg-empty" data-size="xl">—</span>
+            ? <span className="sp-hist-avg-none">{t('history.avg.empty')}</span>
             : <DisplayFigure value={average} decimals={averageDecimals(average)} size="xl" />}
           <span className="sp-hist-avg-sub">{t('history.avg.sub')}</span>
         </div>

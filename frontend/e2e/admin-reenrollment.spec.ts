@@ -150,9 +150,17 @@ async function shot(page: Page, name: string, dark = false) {
   await page.screenshot({ path: `${dir}/${device}-${name}-${dark ? 'dark' : 'light'}.png` })
 }
 
+/** Below 1280 px the filters sit behind «Filtros» (wave 3 M-14): open them when they are folded. */
+async function openFilters(page: Page) {
+  await page.getByRole('button', { name: 'Exportar Excel' }).waitFor()
+  const folded = page.getByRole('button', { name: /^Filtros/ })
+  if (await folded.isVisible()) await folded.click()
+}
+
 test('the Grupo filter lists the window groups and narrows the board, the table and the export', async ({ page }) => {
   const requests = await mockAdmin(page)
   await page.goto('/reenrollment')
+  await openFilters(page)
 
   const group = page.getByRole('combobox', { name: 'Grupo', exact: true })
   await expect(group).toContainText('Todos los grupos')
@@ -174,6 +182,7 @@ test('the Grupo filter lists the window groups and narrows the board, the table 
 test('changing the window clears the group filter', async ({ page }) => {
   await mockAdmin(page)
   await page.goto('/reenrollment')
+  await openFilters(page)
   const group = page.getByRole('combobox', { name: 'Grupo', exact: true })
   await group.click()
   await page.getByRole('option', { name: 'Sem. 3 · M-01 · Mañana' }).click()
@@ -240,6 +249,7 @@ test('the filters and the sheet fit a phone without horizontal scroll', async ({
   test.skip(testInfo.project.name !== 'mobile-chromium', 'Phone layout')
   await mockAdmin(page)
   await page.goto('/reenrollment')
+  await openFilters(page)
   await page.getByRole('combobox', { name: 'Grupo', exact: true }).scrollIntoViewIfNeeded()
   await expect(page.getByRole('combobox', { name: 'Grupo', exact: true })).toBeVisible()
   await shot(page, 'filters-mobile')
@@ -364,6 +374,7 @@ test('on a phone the page scrolls and the list is not a nested scroll', async ({
 test('with a semester chosen the Grupo filter lists only its groups, and changing the semester clears a group that no longer matches', async ({ page }) => {
   const requests = await mockAdmin(page)
   await page.goto('/reenrollment')
+  await openFilters(page)
   const semester = page.getByRole('combobox', { name: 'Semestre', exact: true })
   const group = page.getByRole('combobox', { name: 'Grupo', exact: true })
 

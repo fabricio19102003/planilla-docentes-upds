@@ -261,6 +261,32 @@ export function importCountRows(counts: ImportCounts) {
   return COUNT_LABELS.map(([key, label]) => ({ label, value: counts[key] }))
 }
 
+/** The counters that have something to say: the zeros are left out so the figure that matters is not lost among them. */
+export function visibleCountRows(counts: ImportCounts) {
+  return importCountRows(counts).filter(({ value }) => value !== 0)
+}
+
+const rowsOf = (count: number) => (count === 1 ? '1 fila' : `${count} filas`)
+
+/** The one line that tops the preview: what is wrong with the file and what to do; null when every row is valid. */
+export function importHeadline(counts: Pick<ImportCounts, 'rows' | 'valid_rows' | 'error_rows'>): string | null {
+  if (counts.error_rows > 0 && counts.valid_rows === 0) {
+    return `${rowsOf(counts.error_rows)} con error: corrige el archivo y vuelve a cargarlo`
+  }
+  if (counts.error_rows > 0) {
+    const valid = counts.valid_rows === 1 ? 'la fila válida sí' : `las ${counts.valid_rows} filas válidas sí`
+    return `${rowsOf(counts.error_rows)} con error no se importan; ${valid}`
+  }
+  return counts.rows === 0 ? 'El archivo no tiene filas para importar' : null
+}
+
+/** The column names of a «Faltan columnas: a, b» server message; null for any other message. */
+export function missingColumnsFrom(message: string): string[] | null {
+  const match = /^Faltan columnas:\s*(.+)$/s.exec(message.trim())
+  const names = match ? match[1].split(',').map((name) => name.trim()).filter(Boolean) : []
+  return names.length > 0 ? names : null
+}
+
 /** Why «Importar» is off for a previewed file, or null when it has rows to import. */
 export function importBlockReason(counts: Pick<ImportCounts, 'valid_rows' | 'error_rows'>): string | null {
   if (counts.valid_rows > 0) return null

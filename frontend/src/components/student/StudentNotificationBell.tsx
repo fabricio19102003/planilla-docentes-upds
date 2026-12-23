@@ -16,7 +16,7 @@ export function StudentNotificationBell() {
       variant="outline"
       size="icon"
       aria-label={unread > 0 ? t('notifications.bell.unread', { count: unread }) : t('notifications.bell')}
-      className="spn-bell border-brand-foreground/30 bg-brand-foreground/10 text-brand-foreground hover:bg-brand-foreground/20 hover:text-brand-foreground"
+      className="spn-bell pointer-coarse:size-11 border-brand-foreground/30 bg-brand-foreground/10 text-brand-foreground hover:bg-brand-foreground/20 hover:text-brand-foreground"
     >
       <Bell aria-hidden="true" />
       {unread > 0 && <span aria-hidden="true" className="spn-badge">{unread > 9 ? '9+' : unread}</span>}
