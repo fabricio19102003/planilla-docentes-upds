@@ -1,13 +1,15 @@
 import { CircleCheck, FileText, FileUp } from 'lucide-react'
-import { useRef, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 
 import { useStudentMigrationSubmissions, useUploadMigrationSubmission } from '@/api/hooks/useStudentMigrationSubmissions'
 import { Eyebrow, Sheet } from '@/components/student'
+import { useNow } from '@/components/student/use-now'
 import { RichText } from '@/i18n/student/RichText'
 import { useStudentT } from '@/i18n/student/useStudentLanguage'
 import { Alert, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
-import { canUpload, uploadHint, uploadPercent, type SubmissionAlternative } from '@/lib/migrationSubmissions'
+import { getTodayInBolivia } from '@/lib/boliviaDates'
+import { canUpload, hasApproved, uploadHint, uploadPercent, type SubmissionAlternative } from '@/lib/migrationSubmissions'
 import { apiErrorMessage } from '@/lib/userCredentials'
 import '@/styles/student/gates.css'
 import { AlternativePicker } from './AlternativePicker'
@@ -30,27 +32,33 @@ function UploadSuccess() {
   )
 }
 
-function UploadForm({ onDone }: { onDone: () => void }) {
+/** Mounted for one upload: the consent starts unchecked every time. */
+function UploadForm({ consentVersion, onDone }: { consentVersion: string; onDone: (id: number) => void }) {
   const t = useStudentT()
+  const hintId = useId()
+  const [consent, setConsent] = useState(false)
   const upload = useUploadMigrationSubmission()
   const [alternative, setAlternative] = useState<SubmissionAlternative | null>(null)
   const [file, setFile] = useState<File | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
   const [percent, setPercent] = useState<number | null>(null)
   const abort = useRef<AbortController | null>(null)
-  const ready = alternative !== null && file !== null && problem === null
-  const hint = uploadHint({ alternative, file, problem }, t)
+  const ready = alternative !== null && file !== null && problem === null && consent
+  const hint = uploadHint({ alternative, file, problem, consent }, t)
   const phase = upload.isPending ? 'uploading' : upload.isError ? 'error' : upload.isSuccess ? 'success' : 'idle'
   const failure = upload.isError ? apiErrorMessage(upload.error, t('msc.uploadError')) : null
 
   // Sends the queued file; also what the row's retry button does.
   const send = () => {
-    if (!alternative || !file || upload.isPending) return
+    if (!ready || upload.isPending) return
     abort.current?.abort()
     const controller = new AbortController()
     abort.current = controller
     setPercent(null)
-    upload.mutate({ alternative, file, signal: controller.signal, onProgress: (loaded, total) => setPercent(uploadPercent(loaded, total)) }, { onSuccess: onDone })
+    upload.mutate(
+      { alternative, file, consentVersion, signal: controller.signal, onProgress: (loaded, total) => setPercent(uploadPercent(loaded, total)) },
+      { onSuccess: (sent) => onDone(sent.id) },
+    )
   }
 
   return (
@@ -58,7 +66,7 @@ function UploadForm({ onDone }: { onDone: () => void }) {
       className="gt-form"
       onSubmit={(event) => {
         event.preventDefault()
-        if (ready) send()
+        send()
       }}
     >
       <AlternativePicker value={alternative} onChange={setAlternative} disabled={upload.isPending} />
@@ -68,9 +76,15 @@ function UploadForm({ onDone }: { onDone: () => void }) {
         onRetry={send}
         onProblem={setProblem} />
       {failure && <p className="gt-sr" role="alert">{failure}</p>}
+      <label className="gt-consent">
+        <input type="checkbox" checked={consent} disabled={upload.isPending} onChange={(event) => setConsent(event.target.checked)} />
+        <span>{t('msc.consent')}</span>
+      </label>
       <div>
-        <Button type="submit" loading={upload.isPending} disabled={!ready}><FileUp aria-hidden="true" />{t('msc.submit')}</Button>
-        {hint && !upload.isPending && <p className="gt-form-hint">{hint}</p>}
+        <Button type="submit" loading={upload.isPending} disabled={!ready} aria-describedby={hint ? hintId : undefined}>
+          <FileUp aria-hidden="true" />{t('msc.submit')}
+        </Button>
+        {hint && !upload.isPending && <p id={hintId} className="gt-form-hint">{hint}</p>}
       </div>
     </form>
   )
@@ -83,12 +97,14 @@ function UploadForm({ onDone }: { onDone: () => void }) {
 export function MigrationSubmissionCard({ compact = false, embedded = false }: { compact?: boolean; embedded?: boolean }) {
   const t = useStudentT()
   const query = useStudentMigrationSubmissions()
-  const [justSent, setJustSent] = useState(false)
-  const [retrying, setRetrying] = useState(false)
+  const [sentId, setSentId] = useState<number | null>(null)
+  const today = getTodayInBolivia(useNow())
   const form = useRef<HTMLDivElement>(null)
   const items = query.data?.items ?? []
-  const approved = items.some((item) => item.status === 'aprobado')
-  const showForm = query.isSuccess && !approved && canUpload(items) && (!justSent || retrying)
+  const approved = hasApproved(items, today)
+  // The confirmation lasts while that document waits; the list may not include it yet right after sending.
+  const justSent = sentId !== null && (items.find((item) => item.id === sentId)?.status ?? 'en_revision') === 'en_revision'
+  const showForm = query.isSuccess && !approved && canUpload(items) && !justSent
 
   return (
     <section aria-labelledby={embedded ? undefined : 'migration-submission-title'} aria-label={embedded ? t('msc.title') : undefined} className="gt-card">
@@ -108,12 +124,12 @@ export function MigrationSubmissionCard({ compact = false, embedded = false }: {
           <p className="gt-approved" role="status"><CircleCheck aria-hidden="true" />{t('msc.approved')}</p>
         )}
         {query.isError && <Alert variant="error" role="alert"><AlertTitle>{apiErrorMessage(query.error, t('msc.loadError'))}</AlertTitle></Alert>}
-        <div aria-live="polite">{justSent && !retrying && !approved && <UploadSuccess />}</div>
+        <div aria-live="polite">{justSent && <UploadSuccess />}</div>
         {items.length > 0 && (
-          <SubmissionTimeline items={items} onRetry={() => { setRetrying(true); setJustSent(false); window.setTimeout(() => form.current?.scrollIntoView({ block: 'nearest' }), 0) }} />
+          <SubmissionTimeline items={items} today={today} onRetry={() => form.current?.scrollIntoView({ block: 'nearest' })} />
         )}
         <div ref={form}>
-          {showForm && <UploadForm onDone={() => { setJustSent(true); setRetrying(false) }} />}
+          {showForm && <UploadForm consentVersion={query.data.consent_version} onDone={setSentId} />}
         </div>
         {query.isSuccess && !approved && !canUpload(items) && !justSent && (
           <p className="gt-wait">{t('msc.wait')}</p>

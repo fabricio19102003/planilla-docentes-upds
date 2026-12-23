@@ -7,12 +7,12 @@ import { alternativeLabel, formatSize, submissionTimeline, type MigrationSubmiss
 
 const ICONS = { ok: CircleCheck, warn: Hourglass, bad: FileX2 } as const
 
-/** The student's documents newest first, each with its status; a rejected one offers to upload again. */
-export function SubmissionTimeline({ items, onRetry }: { items: MigrationSubmission[]; onRetry: () => void }) {
+/** The student's documents newest first, each with its status; a rejected or expired one offers to upload again. */
+export function SubmissionTimeline({ items, today, onRetry }: { items: MigrationSubmission[]; today: string; onRetry: () => void }) {
   const t = useStudentT()
   return (
     <ol className="gt-timeline" aria-label={t('tl.label')}>
-      {submissionTimeline(items, t).map(({ item, tone, title, text, retry }) => {
+      {submissionTimeline(items, today, t).map(({ item, tone, title, text, retry }) => {
         const Icon = ICONS[tone]
         return (
           <li key={item.id} className="gt-tl-item" data-tone={tone}>

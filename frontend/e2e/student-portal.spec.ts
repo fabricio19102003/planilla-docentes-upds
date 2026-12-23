@@ -838,6 +838,12 @@ const sentSubmission = {
 }
 const visaPdf = { name: 'visto.pdf', mimeType: 'application/pdf', buffer: Buffer.alloc(2048, 1) }
 
+const consentVersion = '2099-07'
+const acceptConsent = (page: Page) => page.getByRole('checkbox', { name: es['msc.consent'] }).check()
+/** The multipart body carries the consent version the listing gave. */
+const expectConsentSent = (route: Route) =>
+  expect(route.request().postDataBuffer()?.toString('latin1')).toContain(`name="consent_version"\r\n\r\n${consentVersion}\r\n`)
+
 /** Student home with the upload card. `onPost` answers the upload; every POST is counted in `posts`. */
 async function openMigrationUpload(page: Page, onPost: (route: Route, posts: number) => Promise<void> | void) {
   await mockStudent(page, migrationHome)
@@ -845,10 +851,11 @@ async function openMigrationUpload(page: Page, onPost: (route: Route, posts: num
   await page.route((url) => url.pathname === submissionsPath, async (route) => {
     if (route.request().method() === 'POST') {
       state.posts += 1
+      expectConsentSent(route)
       await onPost(route, state.posts)
       return
     }
-    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ alternatives: [], max_bytes: 10485760, items: [] }) })
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ alternatives: [], max_bytes: 10485760, consent_version: consentVersion, items: [] }) })
   })
   await page.goto('/estudiante')
   await page.locator('.gt-alt-input').first().check()
@@ -872,6 +879,7 @@ test('migration upload: choosing a file queues it, nothing is sent until the sub
   await page.waitForTimeout(300)
   expect(state.posts, 'no request on add').toBe(0)
 
+  await acceptConsent(page)
   await page.getByRole('button', { name: es['msc.submit'] }).click()
   await expect(row.getByRole('progressbar')).toBeVisible()
   await expect(row).toContainText(es['upl.uploading'])
@@ -925,6 +933,7 @@ test('migration upload: drop and paste queue one file; remove clears it and lets
     document.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }))
   })
   await expect(row).toContainText('captura.webp')
+  await acceptConsent(page)
   await expect(page.getByRole('button', { name: es['msc.submit'] })).toBeEnabled()
 })
 
@@ -947,6 +956,7 @@ test('migration upload: a failed upload shows the error, retry sends it again an
       ? route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ detail: 'Servidor ocupado' }) })
       : fulfilSent(route))
   await queueInput(page).setInputFiles(visaPdf)
+  await acceptConsent(page)
   await page.getByRole('button', { name: es['msc.submit'] }).click()
 
   const row = page.locator('.gt-upload li')
@@ -964,6 +974,7 @@ test('migration upload: remove cancels an upload in flight', async ({ page }) =>
     await route.abort().catch(() => undefined)
   })
   await queueInput(page).setInputFiles(visaPdf)
+  await acceptConsent(page)
   await page.getByRole('button', { name: es['msc.submit'] }).click()
   const row = page.locator('.gt-upload li')
   await expect(row).toContainText(es['upl.uploading'])

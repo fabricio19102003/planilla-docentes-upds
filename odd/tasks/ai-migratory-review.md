@@ -20,7 +20,7 @@ Mandatory working agreement: AGENTS.md at the repository root.
 - [x] T1 [L3] AGENTS.md: mandatory engineering methodology. Route: inline.
 - [x] T2 [S1-S9, S11] Backend: migration, models, rules, services, API, translations, tests. Route: worker.
 - [ ] T3 [S1, S2, S6, S7, S8] Staff UI: ticket panel and filter, reopen, settings, constancia expiry. Route: worker, parallel with T4.
-- [ ] T4 [S8, S9, S10] Student UI: consent, limit message, expired approval. Route: worker, parallel with T3.
+- [x] T4 [S8, S9, S10] Student UI: consent, limit message, expired approval. Route: worker, parallel with T3.
 - [ ] T5 [S0-S11] Independent verification, PostgreSQL migration round trip, full suites, native review. No push, PR or deploy without the user.
 
 ## Log
@@ -28,3 +28,4 @@ Mandatory working agreement: AGENTS.md at the repository root.
 - L2 (user): «1. si los casos dudosos abren ticket para que sea revisado por registro 2. ok eso lo define por registro que puede ser que por deffault que sea 90 pero que pueda ser editable 3. correcto debe de coincidir con el nombre del estudiante 4. si autorizo, estaba pensando en algun modelo de gemini pero tu que me recomiendas.»
 - L3 (user, after the proposal «¿Arranco con la base?»): «ok dale metele. por cierto quiero que quede como metodologia de trabajo obligatoria para el proyecto el trabajar utilizando simepre las mejores practicas de la ingenieria de software, sin codigo spagetti, teniendo muy encuenta el performance, mejores practicas de base de datos, codigo escalable, seguridad, mejoras de rendimiento, etc.»
 - L4 (T2 worker + parent diff review): S1-S9, S11 backend covered. Full backend suite 3338 passed, 124 skipped; PostgreSQL 16 upgrade/downgrade/upgrade with backfill, both partial unique indexes and checks OK; migratory tests on PostgreSQL 123 passed. Decisions accepted: with an open ticket later active results are only stored; automatic rejection reasons are one message per line (UI must keep line breaks); created_at is set in UTC by the application. RED for the rules was a collection error, not one failure per rule. Backend and student UI must be deployed together (consent field).
+- L5 (T4 worker + parent): S8 message, S9, S10 student UI covered; expired-approval bug reproduced RED and fixed; polling 30 s only while in review and visible. Checks: migration-submissions 30, student-i18n 15, student-home 30, editorial 61, components 26, pages 19; tsc clean; Playwright 189 passed, 57 skipped (before the parent's small fix). Parent fixed the step badge of an expired document and the doubled period after a reason. PENDING FOR PHASE 2, before automatic decisions go live: `enab.mig.approvedText`, `enab.mig.rejectedText` and `home.hero.migRejected` still say Registro decided.
