@@ -13,8 +13,15 @@ import {
   SHORTCUT_LEGEND,
   ZOOM_STEPS,
   addMonths,
+  SETTINGS_LIMITS,
+  approvalDates,
   approvalEffect,
   boliviaDay,
+  decidedBy,
+  proofExpiry,
+  readFields,
+  settingProblem,
+  ticketTitle,
   boliviaTime,
   approvedToast,
   decisionProblem,
@@ -46,9 +53,9 @@ const raw = (path) => readFileSync(resolve(root, path), 'utf8')
 
 // ---- S9 pure helpers -------------------------------------------------------------------------------------------------
 
-test('the queue filters are the five statuses of the API, in the order of the counters', () => {
-  assert.deepEqual(QUEUE_FILTERS.map((filter) => filter.value), ['en_revision', 'rechazado', 'aprobado', 'por_vencer', 'vencido'])
-  assert.deepEqual(QUEUE_FILTERS.map((filter) => filter.label), ['En revisión', 'Rechazados', 'Aprobados', 'Por vencer', 'Vencidos'])
+test('the queue filters are the six filters of the API, «Con ticket» next to «En revisión»', () => {
+  assert.deepEqual(QUEUE_FILTERS.map((filter) => filter.value), ['en_revision', 'con_ticket', 'rechazado', 'aprobado', 'por_vencer', 'vencido'])
+  assert.deepEqual(QUEUE_FILTERS.map((filter) => filter.label), ['En revisión', 'Con ticket', 'Rechazados', 'Aprobados', 'Por vencer', 'Vencidos'])
   assert.equal(QUEUE_ENDPOINT, '/admin/migration-documents/review-queue')
 })
 
@@ -295,6 +302,84 @@ test('the pager reads «1–50 de 120»', () => {
   assert.deepEqual(pageRange(1, 50, 0), { from: 0, to: 0, pages: 1 })
 })
 
+// ---- ai-migratory-review S1, S2, S6, S8: tickets, proof validity, decision source and settings -----------------------
+
+test('S1: «Con ticket» has its own empty state and the ticket says where it comes from', () => {
+  assert.deepEqual(emptyQueueMessage('con_ticket', { search: '', reviewedCount: 0 }), { title: 'Sin tickets', text: 'Ningún documento en revisión tiene un ticket abierto.' })
+  assert.equal(emptyQueueMessage('con_ticket', { search: 'ana', reviewedCount: 0 }).text, 'Ningún documento de «Con ticket» coincide con «ana».')
+  assert.equal(ticketTitle('verificacion'), 'Necesita que lo revise una persona')
+  assert.equal(ticketTitle('reapertura'), 'Registro reabrió la revisión')
+})
+
+test('S1/S5: the data read is shown next to the registered data; missing and uncertain values are said', () => {
+  const item = { alternative: 'constancia_tramite', student: { full_name: 'Valeria Quispe Mamani' } }
+  const extracted = { document_type: 'constancia_tramite', holder_name: '<b>Valeria</b> Quispe', issued_on: '2026-12-01', expires_on: null, uncertain: ['holder_name'] }
+  assert.deepEqual(readFields(item, extracted), [
+    { label: 'Tipo', read: 'Hoja de entrada a trámite', registered: 'Hoja de entrada a trámite', uncertain: false },
+    { label: 'Titular', read: '<b>Valeria</b> Quispe', registered: 'Valeria Quispe Mamani', uncertain: true },
+    { label: 'Emisión', read: '01/12/2026', registered: null, uncertain: false },
+    { label: 'Vencimiento', read: null, registered: null, uncertain: false },
+  ])
+  const nothing = readFields(item, { document_type: 'otro', holder_name: null, issued_on: null, expires_on: null })
+  assert.equal(nothing[0].read, 'Otro documento')
+  assert.equal(nothing[1].read, null)
+  assert.equal(readFields(item, {})[0].read, null)
+})
+
+test('S2: a proof expires the issue date plus the configured days, or the upload date without it', () => {
+  assert.deepEqual(proofExpiry({ issuedOn: '2026-12-01', uploadedOn: '2026-12-10', validityDays: 90 }), { expiresOn: '2027-03-01', fromUpload: false })
+  assert.deepEqual(proofExpiry({ issuedOn: '', uploadedOn: '2026-12-10', validityDays: 30 }), { expiresOn: '2027-01-09', fromUpload: true })
+  assert.deepEqual(proofExpiry({ issuedOn: '2028-02-28', uploadedOn: '2028-03-01', validityDays: 1 }), { expiresOn: '2028-02-29', fromUpload: false })
+})
+
+test('S2: approving a constancia needs no expiry; a future issue date or an already expired result is refused', () => {
+  const today = '2026-12-14'
+  const proof = { issuedOn: '', uploadedOn: '2026-12-10', validityDays: 90 }
+  const base = { mode: 'approve', expiry: null, reason: '', today, previewBlocked: false, proof }
+  assert.equal(decisionProblem(base), null)
+  assert.equal(decisionProblem({ ...base, proof: { ...proof, issuedOn: '2026-12-15' } }), 'La fecha de emisión no puede ser futura.')
+  assert.equal(decisionProblem({ ...base, proof: { ...proof, issuedOn: '2026-12-14' } }), null, 'issued today is allowed')
+  assert.equal(decisionProblem({ ...base, proof: { ...proof, issuedOn: '2026-09-15' } }), null, 'expiring today is still valid')
+  assert.equal(decisionProblem({ ...base, proof: { ...proof, issuedOn: '2026-09-14' } }), 'La constancia ya venció según la vigencia configurada; indica la fecha de vencimiento.')
+  assert.equal(decisionProblem({ ...base, proof: { ...proof, issuedOn: '2026-09-14' }, expiry: { kind: 'date', date: '2027-01-01' } }), null, 'an explicit expiry wins')
+  assert.equal(decisionProblem({ ...base, expiry: { kind: 'date', date: '2026-12-13' } }), 'La fecha de vencimiento no puede ser anterior a hoy (14/12/2026).')
+  assert.equal(decisionProblem({ ...base, previewBlocked: true }), APPROVAL_FIRST_STEP)
+})
+
+test('S2: the dates sent are the explicit expiry and, only for a constancia, the issue date', () => {
+  const today = '2026-12-14'
+  assert.deepEqual(approvalDates({ alternative: 'constancia_tramite', expiry: null, issuedOn: '2026-12-01', today }), { expiresOn: null, issuedOn: '2026-12-01' })
+  assert.deepEqual(approvalDates({ alternative: 'constancia_tramite', expiry: { kind: 'months', months: 6 }, issuedOn: '', today }), { expiresOn: '2027-06-14', issuedOn: null })
+  assert.deepEqual(approvalDates({ alternative: 'visto_fronterizo', expiry: { kind: 'none' }, issuedOn: '2026-12-01', today }), { expiresOn: null, issuedOn: null })
+})
+
+test('S6: a decision says whether Registro or the automatic verification took it', () => {
+  assert.equal(decidedBy({ decision_source: 'registro', reviewed_by_name: 'Rosa Registro' }), 'Registro (Rosa Registro)')
+  assert.equal(decidedBy({ decision_source: 'registro', reviewed_by_name: null }), 'Registro')
+  assert.equal(decidedBy({ decision_source: 'automatica', reviewed_by_name: null }), 'la verificación automática')
+})
+
+test('S2/S8: the settings accept whole numbers inside their ranges', () => {
+  assert.deepEqual(SETTINGS_LIMITS, { proof_validity_days: [1, 365], daily_upload_limit: [1, 20] })
+  for (const value of ['1', '90', '365']) assert.equal(settingProblem('proof_validity_days', value), null, value)
+  for (const value of ['1', '20']) assert.equal(settingProblem('daily_upload_limit', value), null, value)
+  for (const value of ['', '0', '366', '1.5', '-3', 'abc']) assert.equal(settingProblem('proof_validity_days', value), 'Escribe un número entero entre 1 y 365.', value)
+  assert.equal(settingProblem('daily_upload_limit', '21'), 'Escribe un número entero entre 1 y 20.')
+})
+
+test('S7/S8: reopen and settings go through the API, inside shared dialogs, and the extracted text is never HTML', () => {
+  const hooks = raw('src/api/hooks/useMigrationDocuments.ts')
+  assert.match(hooks, /\/reopen`, \{ reason:/)
+  assert.match(hooks, /\.put<ReviewSettings>\(`\$\{root\}\/settings`/)
+  assert.match(raw('src/components/migration-documents/ReopenDialog.tsx'), /@\/components\/ui\/alert-dialog/)
+  assert.match(raw('src/components/migration-documents/ReviewSettingsDialog.tsx'), /@\/components\/ui\/dialog/)
+  assert.match(raw('src/components/migration-documents/ReviewWorkspace.tsx'), /\[role="alertdialog"\]/, 'shortcuts stay quiet inside the reopen dialog')
+  for (const name of ['TicketPanel', 'ReopenDialog', 'ReviewSettingsDialog']) {
+    const source = raw(`src/components/migration-documents/${name}.tsx`)
+    assert.doesNotMatch(source, /dangerouslySetInnerHTML|<select\b/, name)
+  }
+})
+
 // ---- structural contract: what the page, the hooks and the components must keep ------------------------------------------
 
 test('the page splits «Documentos subidos» (default) and «Tipos de documento» with the shared Tabs', () => {
@@ -388,7 +473,7 @@ test('the decision panel has the context chips, the checklist, the explicit expi
     'Verificar antes de decidir', 'El nombre y el número coinciden con el registro', 'Se lee completo, sin cortes ni reflejos',
     'Está vigente y es del tipo elegido', 'Ayuda de revisión: no se guarda ni bloquea la decisión.', 'Sin vencimiento', '6 meses', '1 año',
     'Fecha de vencimiento del documento', 'Mensaje que verá el estudiante', 'Las plantillas se pueden editar.',
-    'No se puede deshacer desde esta pantalla.', 'Saltar sin decidir', 'Aprobar y siguiente', 'Rechazar y siguiente', 'Elige aprobar o rechazar',
+    'Si te equivocas, puedes reabrir la revisión después.', 'Saltar sin decidir', 'Aprobar y siguiente', 'Rechazar y siguiente', 'Elige aprobar o rechazar',
     'Contexto del estudiante', 'Rematrícula', 'Pagos',
   ]) assert.ok(copy.includes(text), text)
   assert.match(panel, /Mínimo \{MIN_REASON_LENGTH\} caracteres/, 'the minimum is the backend one (5)')

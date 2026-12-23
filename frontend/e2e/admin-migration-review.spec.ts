@@ -17,6 +17,7 @@ function day(offset: number): string {
   const base = new Date(Date.now() + offset * 86_400_000)
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/La_Paz', year: 'numeric', month: '2-digit', day: '2-digit' }).format(base)
 }
+const addDays = (iso: string, days: number) => new Date(Date.parse(`${iso}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10)
 const dmy = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`
 /** Naive UTC like the API sends it («2026-12-14T10:30:00», no offset). */
 const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString().slice(0, 19)
@@ -27,17 +28,23 @@ type Status = 'en_revision' | 'aprobado' | 'rechazado'
 interface Doc {
   id: number; name: string; document: string; nationality: string; semester: number; alternative: string; label: string
   file: string; type: string; status: Status; waiting: number; expires: string | null; reviewed: string | null; reason: string | null
-  request: string | null; blocked: boolean; payment: string; previous?: { id: number; status: Status; created_at: string; rejection_reason: string | null }[]
+  request: string | null; blocked: boolean; payment: string; source?: 'registro' | 'automatica' | null; issued?: string | null
+  ticket?: Record<string, unknown> | null; verification?: Record<string, unknown> | null; previous?: { id: number; status: Status; created_at: string; rejection_reason: string | null }[]
 }
 
 const TARDE = 'Tarjeta vecinal fronteriza (visto fronterizo)'
 const MERCOSUR = 'Residencia MERCOSUR (documento MERCOSUR)'
+/** Text read from a file is untrusted: markup in it must show as text. */
+const HOSTILE_NAME = 'Valeria <img src=x alt=inyectado> Quispe'
+const AUTOMATIC_REASON = 'El documento está vencido.\nEl documento está a nombre de otra persona.'
 const makeDocs = (): Doc[] => [
   { id: 101, name: 'Ana Carolina Ferreira Souza', document: 'FX512093', nationality: 'Brasil', semester: 3, alternative: 'visto_fronterizo', label: TARDE, file: 'tarjeta-ferreira.pdf', type: 'application/pdf', status: 'en_revision', waiting: 3 * 1440 + 30, expires: null, reviewed: null, reason: null, request: null, blocked: true, payment: 'al_dia', previous: [{ id: 90, status: 'rechazado', created_at: '2026-11-20T10:00:00', rejection_reason: 'Foto cortada' }] },
   { id: 102, name: 'Joao Pedro Almeida Lima', document: 'GH204417', nationality: 'Brasil', semester: 5, alternative: 'documento_mercosur', label: MERCOSUR, file: 'IMG_4421.png', type: 'image/png', status: 'en_revision', waiting: 305, expires: null, reviewed: null, reason: null, request: 'pendiente', blocked: false, payment: 'al_dia' },
-  { id: 103, name: 'Valeria Quispe Mamani', document: 'PE 70451288', nationality: 'Perú', semester: 1, alternative: 'constancia_tramite', label: 'Hoja de entrada a trámite (constancia)', file: 'constancia.png', type: 'image/png', status: 'en_revision', waiting: 40, expires: null, reviewed: null, reason: null, request: 'observada', blocked: false, payment: 'sin_configurar' },
+  { id: 103, name: 'Valeria Quispe Mamani', document: 'PE 70451288', nationality: 'Perú', semester: 1, alternative: 'constancia_tramite', label: 'Hoja de entrada a trámite (constancia)', file: 'constancia.png', type: 'image/png', status: 'en_revision', waiting: 40, expires: null, reviewed: null, reason: null, request: 'observada', blocked: false, payment: 'sin_configurar',
+    ticket: { id: 7, origin: 'verificacion', reasons: [{ code: 'nombre_dudoso', label: 'El nombre no coincide del todo con el del estudiante' }, { code: 'emision_incierta', label: 'Fecha de emisión dudosa' }], note: null, opened_at: '2026-12-10T02:00:00' },
+    verification: { outcome: 'ticket', reasons: [], created_at: '2026-12-10T02:00:00', extracted: { document_type: 'constancia_tramite', holder_name: HOSTILE_NAME, issued_on: '2026-12-01', expires_on: null, legible: true, blurry: false, damaged: false, uncertain: ['issued_on'] } } },
   { id: 104, name: 'Mateo Gutiérrez Rojas', document: 'CE E-4821937', nationality: 'Colombia', semester: 7, alternative: 'visto_fronterizo', label: TARDE, file: 'carnet.png', type: 'image/png', status: 'en_revision', waiting: 5, expires: null, reviewed: null, reason: null, request: null, blocked: false, payment: 'no_al_dia' },
-  { id: 201, name: 'Sofía Mendoza Paredes', document: 'PE 71230954', nationality: 'Perú', semester: 3, alternative: 'constancia_tramite', label: 'Hoja de entrada a trámite (constancia)', file: 'hoja.png', type: 'image/png', status: 'rechazado', waiting: 6000, expires: null, reviewed: `${day(-4)}T08:48:00`, reason: 'La foto está cortada: no se ve la fecha de emisión.', request: null, blocked: false, payment: 'al_dia' },
+  { id: 201, name: 'Sofía Mendoza Paredes', document: 'PE 71230954', nationality: 'Perú', semester: 3, alternative: 'constancia_tramite', label: 'Hoja de entrada a trámite (constancia)', file: 'hoja.png', type: 'image/png', status: 'rechazado', waiting: 6000, expires: null, reviewed: `${day(-4)}T08:48:00`, reason: AUTOMATIC_REASON, request: null, blocked: false, payment: 'al_dia', source: 'automatica' },
   { id: 301, name: 'Gabriel Souza Machado', document: 'FX200145', nationality: 'Brasil', semester: 6, alternative: 'documento_mercosur', label: MERCOSUR, file: 'mercosur.png', type: 'image/png', status: 'aprobado', waiting: 9000, expires: day(400), reviewed: `${day(-30)}T09:00:00`, reason: null, request: 'pendiente', blocked: false, payment: 'al_dia' },
   { id: 302, name: 'Isabella Cardoso Pinto', document: 'FV690228', nationality: 'Brasil', semester: 2, alternative: 'visto_fronterizo', label: TARDE, file: 'tarjeta-isabella.png', type: 'image/png', status: 'aprobado', waiting: 9000, expires: day(6), reviewed: `${day(-100)}T09:00:00`, reason: null, request: 'pendiente', blocked: false, payment: 'al_dia' },
   { id: 303, name: 'Carlos Eduardo Pereira', document: 'FU551730', nationality: 'Brasil', semester: 9, alternative: 'constancia_tramite', label: 'Hoja de entrada a trámite (constancia)', file: 'constancia-carlos.png', type: 'image/png', status: 'aprobado', waiting: 9000, expires: day(-4), reviewed: `${day(-200)}T09:00:00`, reason: null, request: 'pendiente', blocked: true, payment: 'al_dia' },
@@ -53,7 +60,9 @@ function effective(doc: Doc): string {
 const item = (doc: Doc) => ({
   id: doc.id, status: doc.status, effective_status: effective(doc), alternative: doc.alternative, alternative_label: doc.label, original_name: doc.file,
   content_type: doc.type, size_bytes: 2_202_009, rejection_reason: doc.reason, expires_on: doc.expires, created_at: minutesAgo(doc.waiting),
-  reviewed_at: doc.reviewed, reviewed_by_name: doc.reviewed ? 'Rosa Registro' : null, waiting_since: minutesAgo(doc.waiting),
+  issued_on: doc.issued ?? null, decision_source: doc.status === 'en_revision' ? null : doc.source ?? 'registro',
+  ticket: doc.ticket ?? null, verification: doc.verification ?? null,
+  reviewed_at: doc.reviewed, reviewed_by_name: doc.reviewed && doc.source !== 'automatica' ? 'Rosa Registro' : null, waiting_since: minutesAgo(doc.waiting),
   student: { id: doc.id + 1000, full_name: doc.name, document_number: doc.document, nationality: doc.nationality, career: 'Medicina', semester: doc.semester },
   reenrollment: { request_status: doc.request, blocked_by_migration: doc.blocked }, payment: { status: doc.payment }, previous_submissions: doc.previous ?? [],
 })
@@ -62,11 +71,13 @@ const SCAN = (name: string) => `<svg xmlns="http://www.w3.org/2000/svg" width="8
 const PDF = '%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 200]>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF'
 
 interface Calls { method: string; path: string; search: URLSearchParams; body: Record<string, unknown> | null }
-interface Options { failFiles?: Set<number>; queueDelayMs?: number; queueError?: boolean; empty?: boolean }
+interface Options { failFiles?: Set<number>; queueDelayMs?: number; queueError?: boolean; empty?: boolean; reopenConflicts?: number; settingsError?: string }
 
 async function mockApi(page: Page, options: Options = {}) {
   const docs = options.empty ? [] : makeDocs()
   const calls: Calls[] = []
+  const settings = { proof_validity_days: 90, daily_upload_limit: 5 }
+  let conflicts = options.reopenConflicts ?? 0
   await authenticateAdmin(page)
   await page.route((url) => url.pathname.startsWith(ROOT), async (route) => {
     const request = route.request()
@@ -82,11 +93,30 @@ async function mockApi(page: Page, options: Options = {}) {
       if (options.queueError) return json({ detail: 'No hay conexión con el servidor' }, 500)
       const status = url.searchParams.get('status') ?? 'en_revision'
       const term = (url.searchParams.get('search') ?? '').toLowerCase()
+      const matches = (doc: Doc, key: string) => (key === 'con_ticket' ? doc.status === 'en_revision' && !!doc.ticket : effective(doc) === key)
       const rows = docs
-        .filter((doc) => effective(doc) === status && (!term || doc.name.toLowerCase().includes(term) || doc.document.toLowerCase().includes(term)))
+        .filter((doc) => matches(doc, status) && (!term || doc.name.toLowerCase().includes(term) || doc.document.toLowerCase().includes(term)))
         .sort((a, b) => b.waiting - a.waiting)
-      const counts = Object.fromEntries(['en_revision', 'rechazado', 'aprobado', 'por_vencer', 'vencido'].map((key) => [key, docs.filter((doc) => effective(doc) === key).length]))
-      return json({ items: rows.map(item), total: rows.length, page: 1, page_size: 50, counts })
+      const counts = Object.fromEntries(['en_revision', 'rechazado', 'aprobado', 'por_vencer', 'vencido', 'con_ticket'].map((key) => [key, docs.filter((doc) => matches(doc, key)).length]))
+      return json({ items: rows.map(item), total: rows.length, page: 1, page_size: 50, counts, proof_validity_days: settings.proof_validity_days })
+    }
+    if (path === '/settings') {
+      if (method === 'GET') return json(settings)
+      if (options.settingsError) return json({ detail: options.settingsError }, 422)
+      Object.assign(settings, body)
+      return json(settings)
+    }
+    const reopen = /^\/submissions\/(\d+)\/reopen$/.exec(path)
+    if (reopen && method === 'POST') {
+      const doc = docs.find((candidate) => candidate.id === Number(reopen[1]))
+      if (!doc) return json({ detail: 'No existe' }, 404)
+      if (conflicts > 0) {
+        conflicts -= 1
+        return json({ detail: 'El estudiante ya tiene otro documento en revisión' }, 409)
+      }
+      Object.assign(doc, { status: 'en_revision', reason: null, reviewed: null, expires: null, source: null,
+        ticket: { id: 8, origin: 'reapertura', reasons: [], note: String(body?.reason), opened_at: new Date().toISOString().slice(0, 19) } })
+      return json({ id: doc.id, status: doc.status })
     }
     const file = /^\/submissions\/(\d+)\/file$/.exec(path)
     if (file) {
@@ -100,9 +130,12 @@ async function mockApi(page: Page, options: Options = {}) {
     if (decision && method === 'POST') {
       const doc = docs.find((candidate) => candidate.id === Number(decision[1]))
       if (!doc) return json({ detail: 'No existe' }, 404)
-      if (decision[2] === 'approve') Object.assign(doc, { status: 'aprobado', expires: (body?.expires_on as string | null) ?? null, reviewed: new Date().toISOString().slice(0, 19) })
-      else Object.assign(doc, { status: 'rechazado', reason: body?.reason, reviewed: new Date().toISOString().slice(0, 19) })
-      return json({ id: doc.id, status: doc.status })
+      if (decision[2] === 'approve') {
+        const issued = (body?.issued_on as string | undefined) ?? null
+        const computed = doc.alternative === 'constancia_tramite' ? addDays(issued ?? dayOf(doc.waiting), settings.proof_validity_days) : null
+        Object.assign(doc, { status: 'aprobado', issued, ticket: null, expires: (body?.expires_on as string | null) ?? computed, reviewed: new Date().toISOString().slice(0, 19) })
+      } else Object.assign(doc, { status: 'rechazado', ticket: null, reason: body?.reason, reviewed: new Date().toISOString().slice(0, 19) })
+      return json({ id: doc.id, status: doc.status, expires_on: doc.expires })
     }
     if (path === '/types') return json([{ id: 1, name: 'Pasaporte', requires_expiry: true, active: true, position: 1 }])
     return json({ detail: `Unmocked E2E request: ${method} ${url.pathname}` }, 404)
@@ -151,7 +184,7 @@ test('the page opens on «Documentos subidos» with the queue oldest first and t
   await expect(page.getByText('Orden: Más antiguos primero')).toBeVisible()
 
   const counters = page.getByRole('list', { name: 'Filtrar por estado' })
-  await expect(counters.getByRole('button')).toHaveText(['4En revisión', '1Rechazados', '1Aprobados', '1Por vencer', '1Vencidos'])
+  await expect(counters.getByRole('button')).toHaveText(['4En revisión', '1Con ticket', '1Rechazados', '1Aprobados', '1Por vencer', '1Vencidos'])
   await expect(counter(page, /En revisión/)).toHaveAttribute('aria-pressed', 'true')
   await shot(page, 'queue')
   await shot(page, 'queue', true)
@@ -215,7 +248,7 @@ test('approving with an explicit expiry sends the date, advances to the next doc
   await decision(page).getByRole('button', { name: /^6 meses/ }).click()
   await expect(decision(page).getByRole('button', { name: /^6 meses/ })).toHaveAttribute('aria-pressed', 'true')
   await expect(approve).toBeEnabled()
-  await expect(page.getByText('No se puede deshacer desde esta pantalla.')).toBeVisible()
+  await expect(page.getByText('Si te equivocas, puedes reabrir la revisión después.')).toBeVisible()
   await shot(page, 'approve')
   await shot(page, 'approve', true)
   await approve.click()
@@ -437,7 +470,7 @@ test('the other statuses: rejected shows the reason, expiring and expired approv
   await expect(rows(page)).toHaveCount(1)
   await expect(rows(page).first()).toContainText('Rechazado')
   await expect(page.getByText('Motivo enviado al estudiante')).toBeVisible()
-  await expect(page.getByText('La foto está cortada: no se ve la fecha de emisión.').first()).toBeVisible()
+  await expect(page.getByText('El documento está vencido.').first()).toBeVisible()
   await expect(page.getByRole('button', { name: /^Aprobar/ })).toHaveCount(0)
 
   await counter(page, /Por vencer/).click()
@@ -533,4 +566,169 @@ test('on a phone the queue leads to the detail and back, with the decision reach
   await expect(rows(page)).toHaveCount(3)
   await expect(page.getByRole('tab', { name: 'Documentos subidos' })).toBeVisible()
   await expect(page.getByRole('img', { name: /Valeria/ })).toBeHidden()
+})
+
+// ai-migratory-review S1, S2, S6, S7, S8: tickets, proof expiry, reopening and settings, on desktop and phone.
+
+const isPhone = () => test.info().project.name === 'mobile-chromium'
+
+async function openSized(page: Page, options: Options = {}) {
+  await page.setViewportSize(isPhone() ? { width: 390, height: 844 } : { width: 1440, height: 900 })
+  return open(page, options)
+}
+
+const noSideScroll = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)
+const settingsButton = (page: Page) => page.getByRole('button', { name: 'Configuración de la revisión' })
+
+test('«Con ticket» filters the documents a person must look at and the detail says why, with the data read as plain text', async ({ page }) => {
+  await openSized(page)
+  await expect(counter(page, /Con ticket/)).toContainText('1')
+  await counter(page, /Con ticket/).click()
+  await expect(rows(page)).toHaveCount(1)
+  await expect(rows(page).first()).toContainText('Valeria Quispe Mamani')
+  await expect(rows(page).first().getByText('Con ticket')).toBeVisible()
+  await rows(page).first().click()
+
+  const ticket = page.getByRole('region', { name: 'Necesita que lo revise una persona' })
+  await expect(ticket.getByRole('list', { name: 'Motivos del ticket' }).getByRole('listitem')).toHaveText([
+    'El nombre no coincide del todo con el del estudiante', 'Fecha de emisión dudosa',
+  ])
+  await expect(ticket).toContainText('Abierto el 09/12/2026 a las 22:00')
+  const read = ticket.getByRole('group', { name: 'Datos leídos del documento' })
+  await expect(read).toContainText(HOSTILE_NAME)
+  await expect(read).toContainText('Registrado: Valeria Quispe Mamani')
+  await expect(read).toContainText('01/12/2026')
+  await expect(read).toContainText('Dudoso')
+  await expect(read).toContainText('No se leyó')
+  await expect(page.getByRole('img', { name: 'inyectado' })).toHaveCount(0)
+  expect(await noSideScroll(page)).toBe(true)
+  await ticket.scrollIntoViewIfNeeded()
+  await shot(page, 'ticket')
+  await shot(page, 'ticket', true)
+})
+
+test('a constancia is approved from its issue date, or from the upload date, and never without expiry', async ({ page }) => {
+  const calls = await openSized(page)
+  await rows(page).nth(2).click()
+  await expect(page.getByRole('img', { name: /Valeria/ })).toBeVisible()
+  await decision(page).getByRole('button', { name: /^Aprobar/ }).first().click()
+  await expect(page.getByRole('button', { name: 'Sin vencimiento' })).toHaveCount(0)
+  const approve = page.getByRole('button', { name: /^Aprobar y siguiente/ })
+  await expect(approve).toBeEnabled()
+  await expect(page.getByText(`Sin fecha de emisión, los 90 días cuentan desde la fecha de subida: vence el ${dmy(addDays(dayOf(40), 90))}.`)).toBeVisible()
+
+  const issue = page.getByLabel('Fecha de emisión (opcional)')
+  await issue.fill(day(1))
+  await expect(page.getByRole('alert').filter({ hasText: 'La fecha de emisión no puede ser futura.' })).toBeVisible()
+  await expect(approve).toBeDisabled()
+  await issue.fill(day(-91))
+  await expect(page.getByRole('alert').filter({ hasText: 'La constancia ya venció según la vigencia configurada' })).toBeVisible()
+  await expect(approve).toBeDisabled()
+  const expiry = page.getByLabel('Fecha de vencimiento del documento')
+  await expiry.fill(day(20))
+  await expect(page.getByText('Se usará la fecha de vencimiento que elegiste.')).toBeVisible()
+  await expect(approve).toBeEnabled()
+  await page.getByRole('button', { name: 'Calculado' }).click()
+  await expect(expiry).toHaveValue('')
+  await issue.fill(day(-10))
+  await expect(page.getByText(`Vence el ${dmy(day(80))}: emisión más 90 días.`)).toBeVisible()
+  await shot(page, 'constancia')
+  await approve.click()
+
+  await expect(page.getByText(`Valeria Quispe Mamani aprobado, vence ${dmy(day(80))}`)).toBeVisible()
+  expect(calls.find((call) => call.path.endsWith('/submissions/103/approve'))?.body).toEqual({ expires_on: null, issued_on: day(-10) })
+})
+
+test('a decided document says who decided it and can be reopened with a reason; the server refusal is shown', async ({ page }) => {
+  const calls = await openSized(page, { reopenConflicts: 1 })
+  await counter(page, /Rechazados/).click()
+  await rows(page).first().click()
+  await expect(decision(page)).toContainText('Decidió la verificación automática.')
+  await expect(decision(page).getByText('El documento está vencido.')).toHaveCSS('white-space', 'pre-line')
+  await decision(page).getByRole('button', { name: 'Reabrir revisión' }).click()
+
+  const dialog = page.getByRole('alertdialog', { name: 'Reabrir revisión' })
+  await expect(dialog).toContainText('El estudiante pierde la habilitación hasta que haya una nueva decisión. Una rematrícula ya realizada no cambia.')
+  const reason = dialog.getByLabel('Motivo de la reapertura')
+  await expect(reason).toBeFocused()
+  const confirm = dialog.getByRole('button', { name: 'Reabrir revisión' })
+  await expect(confirm).toBeDisabled()
+  await reason.fill('abcd')
+  await expect(dialog.getByRole('alert')).toHaveText('El motivo debe tener al menos 5 caracteres.')
+  await reason.fill('x'.repeat(501))
+  await expect(dialog.getByRole('alert')).toHaveText('El motivo no puede superar los 500 caracteres.')
+  await expect(confirm).toBeDisabled()
+  await reason.fill('  El rechazo fue un error  ')
+  await shot(page, 'reopen')
+  await shot(page, 'reopen', true)
+  await confirm.click()
+  await expect(dialog.getByRole('alert')).toHaveText('El estudiante ya tiene otro documento en revisión')
+  // the review shortcuts stay quiet inside the dialog
+  await dialog.getByRole('button', { name: 'Cancelar' }).focus()
+  await page.keyboard.press('/')
+  await expect(dialog).toBeVisible()
+  await expect(page.locator('input[type="search"]')).not.toBeFocused()
+
+  await confirm.click()
+  await expect(dialog).toHaveCount(0)
+  await expect(page.getByText('Revisión de Sofía Mendoza Paredes reabierta')).toBeVisible()
+  expect(calls.filter((call) => call.path.endsWith('/submissions/201/reopen')).map((call) => call.body)).toEqual([
+    { reason: 'El rechazo fue un error' }, { reason: 'El rechazo fue un error' },
+  ])
+  await expect(counter(page, /Con ticket/)).toContainText('2')
+  await counter(page, /Con ticket/).click()
+  await rows(page).filter({ hasText: 'Sofía Mendoza Paredes' }).click()
+  const ticket = page.getByRole('region', { name: 'Registro reabrió la revisión' })
+  await expect(ticket).toContainText('Nota: El rechazo fue un error')
+})
+
+test('an approved document can be reopened too', async ({ page }) => {
+  await openSized(page)
+  await counter(page, /Aprobados/).click()
+  await rows(page).first().click()
+  await expect(decision(page)).toContainText('Decidió Registro (Rosa Registro).')
+  await decision(page).getByRole('button', { name: 'Reabrir revisión' }).click()
+  const dialog = page.getByRole('alertdialog', { name: 'Reabrir revisión' })
+  await dialog.getByRole('button', { name: 'Cancelar' }).click()
+  await expect(dialog).toHaveCount(0)
+})
+
+test('the settings dialog edits the validity days and the daily limit within their ranges', async ({ page }) => {
+  const calls = await openSized(page)
+  await settingsButton(page).click()
+  const dialog = page.getByRole('dialog', { name: 'Configuración de la revisión' })
+  const days = dialog.getByLabel('Días de vigencia de la constancia')
+  const limit = dialog.getByLabel('Envíos por estudiante en 24 horas')
+  await expect(days).toHaveValue('90')
+  await expect(limit).toHaveValue('5')
+  const save = dialog.getByRole('button', { name: 'Guardar' })
+  await days.fill('366')
+  await limit.fill('0')
+  await expect(dialog.getByRole('alert')).toHaveText(['Escribe un número entero entre 1 y 365.', 'Escribe un número entero entre 1 y 20.'])
+  await expect(save).toBeDisabled()
+  await days.fill('30')
+  await limit.fill('3')
+  expect(await noSideScroll(page)).toBe(true)
+  await shot(page, 'settings')
+  await shot(page, 'settings', true)
+  await save.click()
+  await expect(dialog).toHaveCount(0)
+  await expect(page.getByText('Configuración guardada')).toBeVisible()
+  expect(calls.find((call) => call.method === 'PUT' && call.path.endsWith('/settings'))?.body).toEqual({ proof_validity_days: 30, daily_upload_limit: 3 })
+
+  // the queue was read again, so the constancia is computed with the new days
+  await rows(page).nth(2).click()
+  await expect(page.getByRole('img', { name: /Valeria/ })).toBeVisible()
+  await decision(page).getByRole('button', { name: /^Aprobar/ }).first().click()
+  await expect(page.getByText(`los 30 días cuentan desde la fecha de subida: vence el ${dmy(addDays(dayOf(40), 30))}.`)).toBeVisible()
+})
+
+test('the settings dialog shows the server error and keeps what was typed', async ({ page }) => {
+  await openSized(page, { settingsError: 'Los días de vigencia deben ser un número entre 1 y 365' })
+  await settingsButton(page).click()
+  const dialog = page.getByRole('dialog', { name: 'Configuración de la revisión' })
+  await dialog.getByLabel('Días de vigencia de la constancia').fill('45')
+  await dialog.getByRole('button', { name: 'Guardar' }).click()
+  await expect(dialog.getByRole('alert')).toHaveText('Los días de vigencia deben ser un número entre 1 y 365')
+  await expect(dialog.getByLabel('Días de vigencia de la constancia')).toHaveValue('45')
 })
