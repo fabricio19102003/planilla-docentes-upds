@@ -1,11 +1,11 @@
-"""Staff review queue of the migration documents students upload: filters, counters and the student's context (S9)."""
+"""Staff review queue of the identity documents students upload: filters, counters and the student's context (S9)."""
 from __future__ import annotations
 
 from datetime import date, timedelta
 from typing import Any, Optional
 
 from fastapi import HTTPException
-from sqlalchemy import and_, case, func, or_, select
+from sqlalchemy import and_, case, func, or_, select, true
 from sqlalchemy.orm import Session, joinedload
 
 from app.models.academic_management import AcademicProgram
@@ -19,13 +19,15 @@ from app.services import (
 )
 from app.services import reenrollment_eligibility as eligibility
 from app.services.academic_records_queries import term_sort_key
-from app.services.migration_submissions import payload
+from app.services.migration_submissions import ALTERNATIVES_BY_KIND, payload
 
 STATUSES = ("en_revision", "rechazado", "aprobado", "por_vencer", "vencido", "con_ticket")
 DEFAULT_PAGE_SIZE = 25
 MAX_PAGE_SIZE = 100
 EXPIRING_DAYS = 30
 UNKNOWN_STATUS = "Estado desconocido"
+ALL_KINDS = "all"
+UNKNOWN_KIND = "Tipo de documento desconocido"
 # A request that is done or cancelled is no longer stopped by a missing document.
 SETTLED_REQUESTS = ("realizada", "anulada")
 
@@ -54,10 +56,18 @@ def effective_status(item: Submission, today: date) -> str:
     return "por_vencer" if item.expires_on <= today + timedelta(days=EXPIRING_DAYS) else "aprobado"
 
 
-def counts(db: Session, today: date) -> dict[str, int]:
+def _kind_condition(kind: str):
+    if kind == ALL_KINDS:
+        return true()
+    if kind not in ALTERNATIVES_BY_KIND:
+        raise HTTPException(status_code=422, detail=UNKNOWN_KIND)
+    return Submission.alternative.in_(ALTERNATIVES_BY_KIND[kind])
+
+
+def counts(db: Session, today: date, kind: str = ALL_KINDS) -> dict[str, int]:
     conditions = _conditions(today)
     columns = [func.coalesce(func.sum(case((conditions[status], 1), else_=0)), 0) for status in STATUSES]
-    row = db.query(*columns).select_from(Submission).one()
+    row = db.query(*columns).select_from(Submission).filter(_kind_condition(kind)).one()
     return {status: int(value) for status, value in zip(STATUSES, row)}
 
 
@@ -161,7 +171,8 @@ def _row(item: Submission, today: date, context: dict[str, Any]) -> dict[str, An
     return {
         **{key: fields[key] for key in (
             "id", "status", "alternative", "alternative_label", "original_name", "content_type", "size_bytes",
-            "rejection_reason", "expires_on", "issued_on", "decision_source", "created_at", "reviewed_at")},
+            "rejection_reason", "expires_on", "issued_on", "decision_source", "created_at", "reviewed_at",
+            "document_kind", "has_back", "back_original_name", "back_content_type", "back_size_bytes")},
         "ticket": migration_tickets.payload(context["tickets"].get(item.id)),
         "verification": migration_verifications.payload(context["verifications"].get(item.id)),
         "effective_status": effective_status(item, today),
@@ -180,10 +191,11 @@ def _row(item: Submission, today: date, context: dict[str, Any]) -> dict[str, An
 
 
 def review_queue(db: Session, status: str, search: Optional[str], page: int, page_size: int,
-                 today: date) -> dict[str, Any]:
+                 today: date, kind: str = ALL_KINDS) -> dict[str, Any]:
     if status not in STATUSES:
         raise HTTPException(status_code=422, detail=UNKNOWN_STATUS)
-    query = db.query(Submission).join(Student, Student.id == Submission.student_id).filter(_conditions(today)[status])
+    query = (db.query(Submission).join(Student, Student.id == Submission.student_id)
+             .filter(_conditions(today)[status], _kind_condition(kind)))
     if search and search.strip():
         query = query.filter(_matches(search.strip()))
     total = query.count()
@@ -191,7 +203,7 @@ def review_queue(db: Session, status: str, search: Optional[str], page: int, pag
     context = _page_context(db, rows, today)
     return {
         "items": [_row(item, today, context) for item in rows], "total": total, "page": page,
-        "page_size": page_size, "counts": counts(db, today),
+        "page_size": page_size, "counts": counts(db, today, kind),
         "proof_validity_days": app_settings_service.get_migration_proof_validity_days(db),
     }
 

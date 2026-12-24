@@ -1,7 +1,11 @@
-"""Files foreign students upload as proof of their migration situation, and the decisions on them (S6)."""
+"""The identity document students upload, and the decisions on it (S6; enrollment-order S1).
+
+Foreign students present a migratory document (one file), nationals the cédula de identidad (front and back).
+"""
 from __future__ import annotations
 
 import uuid
+from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any, Optional
@@ -13,7 +17,7 @@ from sqlalchemy.orm import Session, lazyload
 from app.config import settings
 from app.models.academic_records import Student
 from app.models.migration_documents import (
-    SUBMISSION_ALTERNATIVES, SUBMISSION_STATUSES, StudentMigrationSubmission,
+    CEDULA_ALTERNATIVE, MIGRATORY_ALTERNATIVES, SUBMISSION_STATUSES, StudentMigrationSubmission,
 )
 from app.models.user import User
 from app.services import (
@@ -22,8 +26,12 @@ from app.services import (
 
 STORAGE_DIR = "migration-submissions"
 CATEGORY = "migration_documents"
+MIGRATORY_KIND, CEDULA_KIND = "migratorio", "cedula"
+ALTERNATIVES_BY_KIND = {MIGRATORY_KIND: MIGRATORY_ALTERNATIVES, CEDULA_KIND: (CEDULA_ALTERNATIVE,)}
 # The accepted texts of each version are recorded in docs/legal/declaracion-documentos-migratorios.md.
-CONSENT_VERSION = "2026-12.2"
+CONSENT_VERSIONS = {MIGRATORY_KIND: "2026-12.2", CEDULA_KIND: "cedula-2026-12"}
+# How the activity log names the document of each kind.
+DOCUMENT_NOUNS = {MIGRATORY_KIND: "un documento migratorio", CEDULA_KIND: "la cédula de identidad"}
 UPLOAD_WINDOW = timedelta(hours=24)
 MAX_BYTES = 10 * 1024 * 1024
 MIN_REASON, MAX_REASON = 5, 500
@@ -32,10 +40,16 @@ ALTERNATIVE_LABELS = {
     "documento_mercosur": "Residencia MERCOSUR (documento MERCOSUR)",
     "constancia_tramite": ("Hoja de entrada a trámite (constancia de inicio del trámite de visto fronterizo "
                            "o residencia MERCOSUR)"),
+    CEDULA_ALTERNATIVE: "Cédula de identidad",
 }
 EXTENSIONS = {"application/pdf": "pdf", "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp"}
 
-NOT_FOREIGN = "Solo los estudiantes extranjeros presentan documentos migratorios"
+NOT_FOREIGN = "Solo los estudiantes extranjeros presentan documentos migratorios; sube tu cédula de identidad"
+NOT_NATIONAL = "La cédula de identidad es solo para estudiantes nacionales; sube tu documento migratorio"
+BACK_REQUIRED = "Falta el reverso de tu cédula de identidad; sube el anverso y el reverso"
+BACK_NOT_ALLOWED = "Este documento se sube en un solo archivo"
+FRONT_ERROR = "Anverso: {reason}"
+BACK_ERROR = "Reverso: {reason}"
 BAD_ALTERNATIVE = "Elige una de las alternativas: visto fronterizo, documento MERCOSUR o constancia de trámite"
 BAD_FILE = "El archivo debe ser un PDF o una foto JPG, PNG o WebP válida"
 EMPTY_FILE = "El archivo está vacío"
@@ -66,6 +80,31 @@ _NOTICES = {
     ("rechazado", "automatica"): (notification_copy.MIGRATION_REJECTED_TITLE,
                                   notification_copy.MIGRATION_AUTO_REJECTED, "migration_document_rejected"),
 }
+# The cédula is only decided by Registro.
+_CEDULA_NOTICES = {
+    ("aprobado", "registro"): (notification_copy.CEDULA_APPROVED_TITLE, notification_copy.CEDULA_APPROVED,
+                               "migration_document_approved"),
+    ("rechazado", "registro"): (notification_copy.CEDULA_REJECTED_TITLE, notification_copy.CEDULA_REJECTED,
+                                "migration_document_rejected"),
+}
+_NOTICES_BY_KIND = {MIGRATORY_KIND: _NOTICES, CEDULA_KIND: _CEDULA_NOTICES}
+_REOPENED = {
+    MIGRATORY_KIND: (notification_copy.MIGRATION_REOPENED_TITLE, notification_copy.MIGRATION_REOPENED),
+    CEDULA_KIND: (notification_copy.CEDULA_REOPENED_TITLE, notification_copy.CEDULA_REOPENED),
+}
+
+
+def kind_for(student: Student) -> str:
+    """The kind of identity document the student has to present."""
+    return MIGRATORY_KIND if student.is_foreign else CEDULA_KIND
+
+
+def kind_of(item: StudentMigrationSubmission) -> str:
+    return CEDULA_KIND if item.alternative == CEDULA_ALTERNATIVE else MIGRATORY_KIND
+
+
+def noun(item: StudentMigrationSubmission) -> str:
+    return DOCUMENT_NOUNS[kind_of(item)]
 
 
 def detect_content_type(content: bytes) -> Optional[str]:
@@ -90,6 +129,9 @@ def payload(item: StudentMigrationSubmission) -> dict[str, Any]:
         "id": item.id, "student_id": item.student_id, "alternative": item.alternative,
         "alternative_label": ALTERNATIVE_LABELS[item.alternative], "original_name": item.original_name,
         "content_type": item.content_type, "size_bytes": item.size_bytes, "status": item.status,
+        "document_kind": kind_of(item), "has_back": item.back_file_path is not None,
+        "back_original_name": item.back_original_name, "back_content_type": item.back_content_type,
+        "back_size_bytes": item.back_size_bytes,
         "rejection_reason": item.rejection_reason, "expires_on": item.expires_on,
         "issued_on": item.issued_on, "decision_source": item.decision_source,
         "reviewed_at": item.reviewed_at, "created_at": item.created_at,
@@ -126,51 +168,85 @@ def _check_upload_limit(db: Session, student_id: int, now: datetime) -> None:
         raise HTTPException(status_code=429, detail=UPLOAD_LIMIT.format(limit=limit))
 
 
+@dataclass(frozen=True)
+class _File:
+    """An uploaded file that passed the size and type checks."""
+
+    content: bytes
+    content_type: str
+    original_name: str
+
+
+def _read(upload: UploadFile, error: str = "{reason}") -> _File:
+    content = upload.file.read(MAX_BYTES + 1)
+    content_type = detect_content_type(content)
+    reason = (TOO_LARGE if len(content) > MAX_BYTES else EMPTY_FILE if not content
+              else BAD_FILE if content_type is None else None)
+    if reason is not None:
+        raise HTTPException(status_code=422, detail=error.format(reason=reason))
+    original = Path((upload.filename or "").replace("\\", "/")).name[:255] or "documento"
+    return _File(content, content_type, original)
+
+
+def _check_alternative(student: Student, alternative: str) -> str:
+    """The student's kind of document, refusing an alternative of the other one."""
+    kind = kind_for(student)
+    if alternative not in ALTERNATIVES_BY_KIND[kind]:
+        detail = (NOT_FOREIGN if kind == CEDULA_KIND
+                  else NOT_NATIONAL if alternative == CEDULA_ALTERNATIVE else BAD_ALTERNATIVE)
+        raise HTTPException(status_code=422, detail=detail)
+    return kind
+
+
 def create(db: Session, student: Student, alternative: str, upload: UploadFile, consent_version: str,
-           now: datetime) -> StudentMigrationSubmission:
-    """``now`` is naive UTC: it dates the upload, the consent and the 24-hour limit."""
-    if not student.is_foreign:
-        raise HTTPException(status_code=403, detail=NOT_FOREIGN)
-    if alternative not in SUBMISSION_ALTERNATIVES:
-        raise HTTPException(status_code=422, detail=BAD_ALTERNATIVE)
-    if consent_version != CONSENT_VERSION:
+           now: datetime, back: Optional[UploadFile] = None) -> StudentMigrationSubmission:
+    """``now`` is naive UTC: it dates the upload, the consent and the 24-hour limit. ``back`` is the cédula's."""
+    kind = _check_alternative(student, alternative)
+    if consent_version != CONSENT_VERSIONS[kind]:
         raise HTTPException(status_code=422, detail=CONSENT_REQUIRED)
+    if (back is None) == (kind == CEDULA_KIND):
+        raise HTTPException(status_code=422, detail=BACK_REQUIRED if back is None else BACK_NOT_ALLOWED)
     if _in_review(db, student.id):
         raise HTTPException(status_code=409, detail=PENDING_EXISTS)
     _check_upload_limit(db, student.id, now)
-    content = upload.file.read(MAX_BYTES + 1)
-    if len(content) > MAX_BYTES:
-        raise HTTPException(status_code=422, detail=TOO_LARGE)
-    if not content:
-        raise HTTPException(status_code=422, detail=EMPTY_FILE)
-    content_type = detect_content_type(content)
-    if content_type is None:
-        raise HTTPException(status_code=422, detail=BAD_FILE)
-    relative = f"{STORAGE_DIR}/{student.id}/{uuid.uuid4()}.{EXTENSIONS[content_type]}"
-    target = Path(settings.UPLOAD_DIR) / relative
-    target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_bytes(content)
-    original = Path((upload.filename or "").replace("\\", "/")).name[:255] or "documento"
-    item = StudentMigrationSubmission(
-        student_id=student.id, alternative=alternative, file_path=relative, original_name=original,
-        content_type=content_type, size_bytes=len(content), status="en_revision",
-        consent_version=consent_version, consented_at=now, created_at=now)
-    db.add(item)
+    # Every file is checked before the first one is stored.
+    files = ([("", _read(upload))] if back is None
+             else [("", _read(upload, FRONT_ERROR)), ("back_", _read(back, BACK_ERROR))])
+    paths: list[str] = []
     try:
+        stored: dict[str, Any] = {}
+        for prefix, file in files:
+            relative = f"{STORAGE_DIR}/{student.id}/{uuid.uuid4()}.{EXTENSIONS[file.content_type]}"
+            target = Path(settings.UPLOAD_DIR) / relative
+            target.parent.mkdir(parents=True, exist_ok=True)
+            paths.append(relative)
+            target.write_bytes(file.content)
+            stored.update({
+                f"{prefix}file_path": relative, f"{prefix}original_name": file.original_name,
+                f"{prefix}content_type": file.content_type, f"{prefix}size_bytes": len(file.content)})
+        item = StudentMigrationSubmission(
+            student_id=student.id, alternative=alternative, status="en_revision",
+            consent_version=consent_version, consented_at=now, created_at=now, **stored)
+        db.add(item)
         db.flush()
     except IntegrityError as exc:  # two uploads at once: the partial unique index keeps one in review
-        target.unlink(missing_ok=True)
+        discard_files(paths)
         db.rollback()
         raise HTTPException(status_code=409, detail=PENDING_EXISTS) from exc
     except Exception:
-        target.unlink(missing_ok=True)
+        discard_files(paths)
         raise
     return item
 
 
-def discard_file(relative: str) -> None:
-    """Remove a stored file whose row was not committed."""
-    (Path(settings.UPLOAD_DIR) / relative).unlink(missing_ok=True)
+def stored_paths(item: StudentMigrationSubmission) -> list[str]:
+    return [path for path in (item.file_path, item.back_file_path) if path is not None]
+
+
+def discard_files(relatives: list[str]) -> None:
+    """Remove stored files whose row was not committed."""
+    for relative in relatives:
+        (Path(settings.UPLOAD_DIR) / relative).unlink(missing_ok=True)
 
 
 def get(db: Session, submission_id: int, student_id: Optional[int] = None) -> StudentMigrationSubmission:
@@ -180,13 +256,17 @@ def get(db: Session, submission_id: int, student_id: Optional[int] = None) -> St
     return item
 
 
-def stored_file(item: StudentMigrationSubmission) -> Path:
-    """The file on disk; refuses anything that resolves outside the storage directory."""
+def stored_file(item: StudentMigrationSubmission, side: str = "front") -> tuple[Path, str]:
+    """The file of one side on disk and its type; refuses anything that resolves outside the storage directory."""
+    relative, content_type = ((item.back_file_path, item.back_content_type) if side == "back"
+                              else (item.file_path, item.content_type))
+    if relative is None:
+        raise HTTPException(status_code=404, detail=NOT_FOUND)
     base = _base_dir().resolve()
-    path = (Path(settings.UPLOAD_DIR) / item.file_path).resolve()
+    path = (Path(settings.UPLOAD_DIR) / relative).resolve()
     if base not in path.parents or not path.is_file():
         raise HTTPException(status_code=404, detail=NOT_FOUND)
-    return path
+    return path, content_type
 
 
 def list_pending_or_all(db: Session, status: Optional[str] = None,
@@ -239,7 +319,7 @@ def apply_decision(db: Session, item: StudentMigrationSubmission, status: str, *
     item.reviewed_by, item.reviewed_at = reviewer_id, datetime.utcnow()
     migration_tickets.resolve(db, item.id, reviewer_id)
     db.flush()
-    title, message, notification_type = _NOTICES[status, source]
+    title, message, notification_type = _NOTICES_BY_KIND[kind_of(item)][status, source]
     push_notifications.notify_student(
         db, item.student_id, title=title, message=message.format(reason=reason),
         notification_type=notification_type, url=notification_copy.STUDENT_REENROLLMENT_URL)
@@ -288,9 +368,9 @@ def reopen(db: Session, submission_id: int, reason: str,
         db.rollback()
         raise HTTPException(status_code=409, detail=OTHER_IN_REVIEW) from exc
     migration_tickets.open_ticket(db, item.id, origin="reapertura", reasons=[], note=reason, opened_by=reviewer.id)
+    title, message = _REOPENED[kind_of(item)]
     push_notifications.notify_student(
-        db, item.student_id, title=notification_copy.MIGRATION_REOPENED_TITLE,
-        message=notification_copy.MIGRATION_REOPENED, notification_type="migration_document_reopened",
+        db, item.student_id, title=title, message=message, notification_type="migration_document_reopened",
         url=notification_copy.STUDENT_REENROLLMENT_URL)
     return item, previous
 

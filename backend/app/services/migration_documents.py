@@ -10,7 +10,9 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.models.academic_records import Student
-from app.models.migration_documents import MigrationDocumentType, StudentMigrationDocument, StudentMigrationSubmission
+from app.models.migration_documents import (
+    MIGRATORY_ALTERNATIVES, MigrationDocumentType, StudentMigrationDocument, StudentMigrationSubmission,
+)
 from app.models.user import User
 from app.services import migration_submissions
 
@@ -134,6 +136,11 @@ def _document_state(doc_type: MigrationDocumentType, document: Optional[StudentM
     }
 
 
+def valid_approval(status: str, expires_on: Optional[date], today: date) -> bool:
+    """An approved upload that has not expired; one that expires today is still valid."""
+    return status == "aprobado" and (expires_on is None or expires_on >= today)
+
+
 def _build_status(student: Student, active_types: list[MigrationDocumentType],
                   documents: dict[int, StudentMigrationDocument], today: date,
                   submissions: Optional[list[StudentMigrationSubmission]] = None) -> dict[str, Any]:
@@ -144,8 +151,7 @@ def _build_status(student: Student, active_types: list[MigrationDocumentType],
     rows = [_document_state(t, documents.get(t.id), today) for t in active_types]
     # Legacy rule: every active staff-recorded type present and unexpired (needs at least one type configured).
     legacy_ok = bool(rows) and all(row["state"] == "present" for row in rows)
-    submission_ok = any(item.status == "aprobado" and (item.expires_on is None or item.expires_on >= today)
-                        for item in submissions)
+    submission_ok = any(valid_approval(item.status, item.expires_on, today) for item in submissions)
     return {
         "applies": True,
         "regularizado": submission_ok or legacy_ok,
@@ -175,7 +181,9 @@ def statuses(db: Session, students: Iterable[Student], today: date) -> dict[int,
             ):
                 by_student.setdefault(document.student_id, {})[document.document_type_id] = document
         for item in (
-            db.query(StudentMigrationSubmission).filter(StudentMigrationSubmission.student_id.in_(foreign_ids))
+            db.query(StudentMigrationSubmission).filter(
+                StudentMigrationSubmission.student_id.in_(foreign_ids),
+                StudentMigrationSubmission.alternative.in_(MIGRATORY_ALTERNATIVES))
             .order_by(StudentMigrationSubmission.created_at.desc(), StudentMigrationSubmission.id.desc())
         ):
             submissions.setdefault(item.student_id, []).append(item)
