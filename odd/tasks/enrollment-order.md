@@ -36,9 +36,9 @@ Production has no windows, submissions, intensive courses or imported cuotas (20
 
 ## Tasks
 - [x] T1 [S1, S21-S23] Document for everyone, backend. Migration a1c3e5f7b9d2. Worktree eo-document, worker A.
-- [ ] T2 [S2-S6, S21] Prices, mapping, joint import, financial tickets, backend. Migration b2d4f6a8c0e3. Worktree eo-payments, worker B, parallel with T1.
-- [ ] T3 [S7-S13] Intensive courses, backend. Migration c3e5a7b9d1f4. After T1 and T2.
-- [ ] T4 [S14-S20] Re-enrollment, backend. Migration d4f6b8c0e2a5. After T1 and T2.
+- [x] T2 [S2-S6, S21] Prices, mapping, joint import, financial tickets, backend. Migration b2d4f6a8c0e3. Worktree eo-payments, worker B, parallel with T1.
+- [ ] T3 [S7-S13] Intensive courses, backend. Migration c3e5a7b9d1f4. Worktree eo-intensive, worker C.
+- [ ] T4 [S14-S20] Re-enrollment, backend. Migration d4f6b8c0e2a5. Worktree eo-reenrollment, worker D, parallel with T3; the parent rechains it after T3.
 - [ ] T5 [S1, S9, S12, S14-S17, S22] Student screens.
 - [ ] T6 [S2-S5, S7-S11, S13, S15, S20, S22] Registro screens.
 - [ ] T7 [all] Independent verification on a production-like database, QA environment refreshed with cases, supervised operator prepared.
@@ -55,3 +55,9 @@ Delivery: chained PRs, one per task, only when the user asks.
 - L8 (user): «1. correcto me parece coherente tu propocision 2. en caso no se abra el curso que se cree un ticket para que registro lo revise con finanzas y que se le avise al estudiante mediante su portal de pago 3. correcto lo asumes bien claro que el precio puede ser configurable 4. exacto los mismos documentos para no repetir dos veces la subida 5. no es necesario mantener un cupo maximo.» (1: request, pay, enrolled when validated; only paid count.)
 - L9 (user): «ok metamosle a la implementacion de todo lo pediente, no tengas miendo de las fechas. llegaremos bien». Gemini is not part of this: it still lacks the paid plan, the key and the notice to the student.
 - L10 (T1 worker + parent diff review): S1 backend and legal text covered. Full suite 3407 passed, 129 skipped; PostgreSQL 16 round trip with rows of every status; 239 related tests on PostgreSQL. Contract: POST/GET /api/student-portal/migration-submissions with `file`, `file_back`, `document_kind`, `document_status`; files with `?side=front|back`; queue `kind`; student_documents.status/statuses. A national sending a migratory document now gets 422 (was 403). Downgrade refuses while a cédula exists. Students with empty nationality count as foreign. docs/procesos pending for T5/T6.
+- L11 (T2 worker + parent): S2-S6 backend and the pure check of S18 covered; the parent removed the last hard-coded prices (reenrollment_eligibility decides the category, `reenrollment_plans.with_prices` adds amounts). Merged with T1, migrations chained a1c3e5f7b9d2 -> b2d4f6a8c0e3: full suite 3529 passed, 133 skipped. 28.000 rows in nine files: preview or confirm 1,8-4,8 s, 41-56 statements. Contracts:
+  - `GET/PATCH /api/admin/payments/concepts`, `GET/PUT /api/admin/payments/plantillas`, `POST /api/admin/payments/cuts/preview|confirm` (409 `{message, preview}` when the state changed), `/api/admin/financial-tickets` (list, detail, resolve, assignee).
+  - `payment_effects.apply(db, batch, now)`: T3 and T4 add one explicit call each that returns counts. `batch.periods[].is_complete`, `batch.files[].plantillas`.
+  - `financial_tickets.open_ticket(db, *, kind, now, request=None, enrollment=None, period=None, expected=None, assigned=None)`, `resolve_by_report`, `payment_plan_check.expected_concepts|describe|check`, `reenrollment_payments.latest_complete_cut|paid_by|first_cuotas_paid_by`. `cuotas_by_document` leaves out intensive plantillas.
+  - The student view and quote carry `charges` and `first_payment`; the screens must show `first_payment` (it includes the carnet universitario), not `due`.
+- L12 (production, read only, 2026-12-24): no student without nationality; 282 nationals, 2.949 foreign.
