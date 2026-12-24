@@ -5,7 +5,8 @@ import { downloadApiBlob } from '@/lib/download'
 import { BOARD_PAGE_SIZE, nextBoardPage } from '@/lib/reenrollmentBoard'
 import type { BulkAssignResult } from '@/lib/reenrollmentBulk'
 import type { StudentDetail } from '@/lib/academicRecordsState'
-import type { MigrationStatus } from '@/lib/migrationDocumentsState'
+import type { IdentityDocument, MigrationStatus } from '@/lib/migrationDocumentsState'
+import type { OpenTicket } from '@/lib/financialTickets'
 import {
   exportPath,
   inboxQueryParams,
@@ -28,8 +29,9 @@ import {
   type WindowGroup,
   type WindowMetrics,
   type UnassignedElective,
+  type ObservationReason,
 } from '@/lib/reenrollmentState'
-import { waitingQueryParams, type StaffObservationReason, type WaitingList } from '@/lib/reenrollmentWaiting'
+import { waitingQueryParams, type WaitingList } from '@/lib/reenrollmentWaiting'
 
 const records = '/admin/academic-records'
 const root = '/admin/reenrollment'
@@ -178,6 +180,8 @@ export function useInbox(windowId: number | undefined, filters: InboxFilters, en
 
 export type RequestDetail = ReenrollmentRequest & StudentDetail & {
   migration: MigrationStatus
+  document: IdentityDocument
+  open_financial_ticket: OpenTicket | null
   payment: PaymentSummary
   assignee: Assignee | null
 }
@@ -194,7 +198,7 @@ export function useHandleRequest() {
   const invalidate = useInvalidate([...key])
   return useMutation({
     mutationFn: async ({ id, action, reason, message }: {
-      id: number; action: 'complete' | 'observe' | 'reopen'; reason?: StaffObservationReason; message?: string
+      id: number; action: 'complete' | 'observe' | 'reopen'; reason?: ObservationReason; message?: string
     }) => (await api.post<ReenrollmentRequest>(`${root}/requests/${id}/${action}`,
       action === 'observe' ? { reason, message } : undefined)).data,
     onSuccess: invalidate,

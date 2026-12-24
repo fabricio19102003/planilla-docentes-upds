@@ -64,8 +64,8 @@ _PAIRS: list[tuple[str, str]] = [
     # re-enrollment
     (reenrollment.NO_PAYMENT_CONTROL,
      "O Registro ainda não carregou o controle de pagamentos. Tente novamente mais tarde."),
-    (reenrollment.NOT_AL_DIA, "Para enviar sua rematrícula, você precisa estar em dia no portal de pagamentos: {reason}"),
-    (reenrollment.NO_MIGRATION, "Para enviar sua rematrícula, você precisa ter um documento migratório aprovado."),
+    (reenrollment.NOT_AL_DIA, "Para reenviar sua solicitação, você precisa estar em dia no portal de pagamentos: {reason}"),
+    (reenrollment.NO_MIGRATION, "Para reenviar sua solicitação, você precisa ter um documento migratório aprovado."),
     (reenrollment.NOT_OPEN, "A rematrícula não está aberta"),
     (reenrollment.ALREADY_DONE, "Sua rematrícula já foi concluída"),
     (reenrollment.NO_HISTORY, "Não encontramos seu histórico; procure o Registro"),
@@ -78,7 +78,7 @@ _PAIRS: list[tuple[str, str]] = [
     (reenrollment.GROUP_NOT_READY, "A turma {code} ainda não está habilitada para a rematrícula"),
     (reenrollment.REQUEST_LOCKED,
      "Sua solicitação está em revisão pelo Registro: você não pode alterar a turma nem as disciplinas. "
-     "Se precisar alterá-la, cancele-a e envie uma nova."),
+     "Se precisar alterá-la, cancele-a e escolha novamente."),
     (reenrollment.SUBJECT_NOT_OFFERED, "A disciplina {code} não está entre as que você pode escolher"),
     (reenrollment.CHOICE_EMPTY, "Escolha pelo menos uma disciplina regular ou a refazer"),
     (reenrollment.TOO_MANY_SUBJECTS,
@@ -99,7 +99,7 @@ _PAIRS: list[tuple[str, str]] = [
     # additional charges
     (payment_concepts.LABELS["carnet_universitario"], "Carteirinha universitária"),
     (payment_concepts.LABELS["rotacion"], "Rodízio"),
-    (reenrollment.OBSERVATION_LABELS["documentos_migracion"], "Documentos migratórios"),
+    (reenrollment.OBSERVATION_LABELS["documentos_migracion"], "Documento de identidade"),
     (reenrollment.OBSERVATION_LABELS["pago_pendiente"], "Pagamento pendente"),
     (reenrollment.OBSERVATION_LABELS["otro"], "Outro"),
     # payment reasons

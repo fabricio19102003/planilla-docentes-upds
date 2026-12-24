@@ -101,7 +101,7 @@ test('the staff login, the sidebar brand and the dashboard title say «UPDS Cobi
 
 test('the student portal copy names UPDS Cobija in Spanish and Portuguese', () => {
   for (const dict of [es, ptBR]) {
-    for (const key of ['money.estimate.note', 'money.due.sourceComputed', 'receipt.header', 'verify.identity', 'push.ios', 'login.eyebrow']) {
+    for (const key of ['money.estimate.note', 'receipt.header', 'verify.identity', 'push.ios', 'login.eyebrow']) {
       for (const pattern of RETIRED) assert.doesNotMatch(dict[key], pattern, key)
     }
   }
@@ -114,5 +114,5 @@ test('the student portal copy names UPDS Cobija in Spanish and Portuguese', () =
   assert.match(es['push.ios'], new RegExp(`abre ${NAME} desde ahí`))
   assert.match(ptBR['push.ios'], /abra a UPDS Cobija por lá/)
   assert.match(es['money.estimate.note'], /^Estimación de UPDS Cobija según/)
-  assert.match(ptBR['money.due.sourceComputed'], /^Calculado pela UPDS Cobija com/)
+  assert.match(ptBR['money.estimate.note'], /^Estimativa da UPDS Cobija segundo/)
 })

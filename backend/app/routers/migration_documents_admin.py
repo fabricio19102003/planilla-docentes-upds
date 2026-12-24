@@ -14,7 +14,7 @@ from app.models.user import User
 from app.services import migration_documents as service
 from app.services import migration_review_queue as review_queue
 from app.services import migration_submissions as submissions
-from app.services import reenrollment
+from app.services import reenrollment, student_documents
 from app.services.activity_logger import log_activity
 from app.utils.auth import require_admin
 
@@ -55,7 +55,9 @@ def _logged(document: Optional[dict[str, Any]]) -> Optional[dict[str, Any]]:
 
 
 def student_status(db: Session, student) -> dict[str, Any]:
-    return {"student_id": student.id, **service.status(db, student, reenrollment.bolivia_today())}
+    today = reenrollment.bolivia_today()
+    return {"student_id": student.id, **service.status(db, student, today),
+            "document": student_documents.summary(db, student, today)}
 
 
 @router.get("/types")

@@ -102,13 +102,50 @@ test('S9 M-7 the empty required-documents text points to the portal upload inste
   assert.doesNotMatch(NO_REQUIRED_DOCUMENTS_TEXT, /activos/)
 })
 
-test('S9 M-7 the student card mounts the submission review under the required documents', async () => {
+test('S9 M-7 the student card mounts the submission review next to the required documents', async () => {
   const { readFileSync } = await import('node:fs')
   const { resolve } = await import('node:path')
-  const card = readFileSync(resolve(import.meta.dirname, '../src/components/students/MigrationDocumentsCard.tsx'), 'utf8')
+  const read = (name) => readFileSync(resolve(import.meta.dirname, `../src/components/students/${name}.tsx`), 'utf8')
+  const card = read('IdentityDocumentCard')
   assert.match(card, /import \{ SubmissionReview \} from '@\/components\/migration-documents\/SubmissionReview'/)
   assert.match(card, /<SubmissionReview studentId=\{studentId\} \/>/)
-  assert.match(card, /\{NO_REQUIRED_DOCUMENTS_TEXT\}/)
+  const required = read('MigrationDocumentsCard')
+  assert.match(required, /\{NO_REQUIRED_DOCUMENTS_TEXT\}/)
   // the previous behaviour stays: the required documents list and its editing actions
-  assert.match(card, /<DocumentItem key=\{row\.type_id\}/)
+  assert.match(required, /<DocumentItem key=\{row\.type_id\}/)
+})
+
+test('S1 a national is blocked until the cédula is approved, in the words of the server', async () => {
+  const { identityBlockReason } = await import('../src/lib/migrationDocumentsState.ts')
+  const cedula = (status) => ({ kind: 'cedula', status, expires_on: null, submission_id: status === 'sin_documento' ? null : 4 })
+  for (const status of ['sin_documento', 'en_revision', 'rechazado', 'vencido']) {
+    assert.equal(identityBlockReason(cedula(status)), 'No se puede completar: falta aprobar la cédula de identidad del estudiante', status)
+  }
+  assert.equal(identityBlockReason(cedula('aprobado')), null)
+  // Foreign students keep their own reason, from the migration status.
+  assert.equal(identityBlockReason({ kind: 'migratorio', status: 'sin_documento', expires_on: null, submission_id: null }), null)
+  assert.equal(identityBlockReason(undefined), null)
+})
+
+test('S1 the document reads by kind and status', async () => {
+  const { identityBadge, identityKindLabel } = await import('../src/lib/migrationDocumentsState.ts')
+  assert.equal(identityKindLabel('cedula'), 'Cédula de identidad')
+  assert.equal(identityKindLabel('migratorio'), 'Documento migratorio')
+  assert.deepEqual(['sin_documento', 'en_revision', 'aprobado', 'rechazado', 'vencido'].map(identityBadge), [
+    { label: 'Sin documento', variant: 'outline' }, { label: 'En revisión', variant: 'warning' }, { label: 'Aprobado', variant: 'success' },
+    { label: 'Rechazado', variant: 'error' }, { label: 'Vencido', variant: 'warning' },
+  ])
+})
+
+test('S1 the student card shows the document of any student and keeps the required types for foreign ones', async () => {
+  const { readFileSync } = await import('node:fs')
+  const { resolve } = await import('node:path')
+  const read = (path) => readFileSync(resolve(import.meta.dirname, path), 'utf8')
+  const page = read('../src/pages/StudentDetailPage.tsx')
+  assert.match(page, /<IdentityDocumentCard studentId=\{student\.id\}/)
+  assert.doesNotMatch(page, /is_foreign && <IdentityDocumentCard/)
+  const card = read('../src/components/students/IdentityDocumentCard.tsx')
+  assert.match(card, />\s*Documento de identidad/)
+  assert.match(card, /\{isForeign && <RequiredDocuments studentId=\{studentId\} \/>\}/)
+  assert.match(card, /reviewQueuePath\(/)
 })

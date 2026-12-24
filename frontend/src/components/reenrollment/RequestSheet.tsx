@@ -2,6 +2,7 @@ import {
   ArrowRight, ArrowRightLeft, BookOpen, CreditCard, Download, FileCheck2, History, Hourglass, IdCard, Info, Phone, Users, Wallet,
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 
 import {
   useAddNote, useAssignRequest, useDownloadRequestReceipt, useHandleRequest, useRequestDetail, useRequestEvents, useStaff,
@@ -15,14 +16,13 @@ import { Label } from '@/components/ui/label'
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Sheet, SheetDescription, SheetFooter, SheetHeader, SheetPanel, SheetPopup, SheetTitle } from '@/components/ui/sheet'
 import { Textarea } from '@/components/ui/textarea'
-import { completeBlockReason, documentBadge, formatExpiry, regularizadoBadge } from '@/lib/migrationDocumentsState'
+import { financialTicketPath, kindLabel, openTicketBlockReason } from '@/lib/financialTickets'
+import { completeBlockReason, documentBadge, formatExpiry, identityBadge, identityBlockReason, regularizadoBadge } from '@/lib/migrationDocumentsState'
 import {
   formatBs, formatImportTime, groupCodeShift, lastImportLabel, mainGroupChangeOf, manualReviewText, paymentBadge, paymentBlockReason, paymentTone, planReviewNotice, requestStatus,
-  type Assignee, type SheetTone,
+  OBSERVATION_REASONS, observationBlockReason, observationReady, type Assignee, type ObservationReason, type SheetTone,
 } from '@/lib/reenrollmentState'
-import {
-  STAFF_OBSERVATION_REASONS, observationBlockReason, observationHint, observationReady, type StaffObservationReason,
-} from '@/lib/reenrollmentWaiting'
+import { observationHint } from '@/lib/reenrollmentWaiting'
 import { apiErrorMessage } from '@/lib/userCredentials'
 import { cn } from '@/lib/utils'
 
@@ -61,6 +61,7 @@ function goToSection(id: string, focusId = id) {
 /** Where each reason that blocks «Marcar como realizada» is solved. */
 const BLOCK_TARGETS = {
   migration: { id: 'request-migration', label: 'Ir a documentos migratorios' },
+  identity: { id: 'request-identity', label: 'Ir a revisar la cédula' },
   payment: { id: 'request-payment', label: 'Ir a pago' },
   schedule: { id: 'request-groups', label: 'Ir a asignar grupos' },
 } as const
@@ -167,12 +168,15 @@ export function RequestSheet({ requestId, onClose, startObserving = false }: {
   const handle = useHandleRequest()
   const receipt = useDownloadRequestReceipt()
   const [observing, setObserving] = useState(startObserving)
-  const [reason, setReason] = useState<StaffObservationReason | ''>('')
+  const [reason, setReason] = useState<ObservationReason | ''>('')
   const [message, setMessage] = useState('')
   const data = detail.data
   const waiting = (data?.status as string | undefined) === 'por_pagar'
   const planReview = planReviewNotice(data?.snapshot.plans?.semester)
   const blockReason = completeBlockReason(data?.migration)
+  const identityReason = identityBlockReason(data?.document)
+  const ticket = data?.open_financial_ticket
+  const ticketReason = openTicketBlockReason(ticket)
   const paymentReason = paymentBlockReason(data?.payment)
   const scheduleReason = data && data.unscheduled_count > 0 ? `Asigna grupo a las ${data.unscheduled_count} materia(s) de recursado o pendientes` : null
   const regularizado = data ? regularizadoBadge(data.migration) : null
@@ -192,8 +196,12 @@ export function RequestSheet({ requestId, onClose, startObserving = false }: {
     )
   }
 
-  const footerReason = data && data.status === 'pendiente' && !observing ? (blockReason ?? paymentReason ?? scheduleReason) : null
-  const footerTarget = blockReason ? BLOCK_TARGETS.migration : paymentReason ? BLOCK_TARGETS.payment : BLOCK_TARGETS.schedule
+  // In the order the server checks them; the first one is the one shown.
+  const completeReason = blockReason ?? identityReason ?? ticketReason ?? paymentReason ?? scheduleReason
+  const footerReason = data && data.status === 'pendiente' && !observing ? completeReason : null
+  const footerTarget = blockReason ? BLOCK_TARGETS.migration : identityReason ? BLOCK_TARGETS.identity : paymentReason ? BLOCK_TARGETS.payment : BLOCK_TARGETS.schedule
+  // The ticket is solved on its own page; every other block in a section of this sheet.
+  const ticketPath = ticket && !blockReason && !identityReason ? financialTicketPath(ticket.id) : null
   const observeReason = observing ? observationBlockReason(reason, message) : null
 
   return (
@@ -257,6 +265,14 @@ export function RequestSheet({ requestId, onClose, startObserving = false }: {
                 {data.payment.reasons.length > 0 && (
                   <ul className="list-disc space-y-0.5 pl-5 text-sm">{data.payment.reasons.map((reason) => <li key={reason}>{reason}</li>)}</ul>
                 )}
+                {ticket && (
+                  <Alert variant="warning">
+                    <AlertDescription>
+                      <span>Ticket financiero abierto: {kindLabel(ticket.kind)}. Hay que cerrarlo antes de marcar la solicitud como realizada.</span>
+                      <Link to={financialTicketPath(ticket.id)} className="font-medium text-info-foreground underline underline-offset-4">Abrir el ticket</Link>
+                    </AlertDescription>
+                  </Alert>
+                )}
                 {data.payment.status === 'sin_configurar' && paymentReason && (
                   <Alert variant="warning"><AlertDescription>{paymentReason}.</AlertDescription></Alert>
                 )}
@@ -291,6 +307,7 @@ export function RequestSheet({ requestId, onClose, startObserving = false }: {
               )}
               {!data.student.is_foreign && (
                 <Section id="request-identity" title="Cédula de identidad" icon={IdCard} tone="violet">
+                  {data.document && <p><Badge variant={identityBadge(data.document.status).variant} size="sm">{identityBadge(data.document.status).label}</Badge></p>}
                   <p className="text-sm text-muted-foreground">Para marcar la rematrícula como realizada, la cédula tiene que estar aprobada.</p>
                   <SubmissionReview studentId={data.student.id} />
                 </Section>
@@ -340,10 +357,10 @@ export function RequestSheet({ requestId, onClose, startObserving = false }: {
                   <div className="space-y-3">
                     <div>
                       <Label htmlFor="observation-reason">Motivo</Label>
-                      <Select value={reason || null} items={STAFF_OBSERVATION_REASONS} onValueChange={(value) => setReason((value ?? '') as StaffObservationReason | '')}>
+                      <Select value={reason || null} items={OBSERVATION_REASONS} onValueChange={(value) => setReason((value ?? '') as ObservationReason | '')}>
                         <SelectTrigger id="observation-reason"><SelectValue placeholder="Elige el motivo" /></SelectTrigger>
                         <SelectPopup>
-                          {STAFF_OBSERVATION_REASONS.map((r) => <SelectItem key={r.value} value={r.value}>{r.label}</SelectItem>)}
+                          {OBSERVATION_REASONS.map((r) => <SelectItem key={r.value} value={r.value}>{r.label}</SelectItem>)}
                         </SelectPopup>
                       </Select>
                       {observationHint(reason) && <p className="mt-1 text-xs text-muted-foreground">{observationHint(reason)}</p>}
@@ -367,7 +384,9 @@ export function RequestSheet({ requestId, onClose, startObserving = false }: {
                 <p id="complete-block-reason" role="status" className="flex items-start gap-1.5 text-sm text-warning-foreground">
                   <Info aria-hidden className="mt-0.5 size-4 shrink-0" />{footerReason}
                 </p>
-                <Button type="button" size="xs" variant="outline" onClick={() => goToSection(footerTarget.id)}>{footerTarget.label}</Button>
+                {ticketPath
+                  ? <Button size="xs" variant="outline" render={<Link to={ticketPath} />}>Ver ticket</Button>
+                  : <Button type="button" size="xs" variant="outline" onClick={() => goToSection(footerTarget.id)}>{footerTarget.label}</Button>}
               </div>
             )}
             <DisabledReason id="observe-block-reason" className="sm:mr-auto sm:max-w-md">{observeReason}</DisabledReason>
@@ -380,7 +399,7 @@ export function RequestSheet({ requestId, onClose, startObserving = false }: {
               <>
                 <Button variant="outline" onClick={() => { setReason(''); setObserving(true) }}>Observar</Button>
                 <Button
-                  disabled={handle.isPending || blockReason !== null || paymentReason !== null || scheduleReason !== null}
+                  disabled={handle.isPending || completeReason !== null}
                   aria-describedby={footerReason ? 'complete-block-reason' : undefined}
                   onClick={() => act('complete')}
                 >

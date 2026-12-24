@@ -5,11 +5,9 @@ import {
   useSaveStudentDocument,
   useStudentMigrationDocuments,
 } from '@/api/hooks/useMigrationDocuments'
-import { SubmissionReview } from '@/components/migration-documents/SubmissionReview'
 import { Alert, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
@@ -88,35 +86,24 @@ function DocumentItem({ studentId, row }: { studentId: number; row: StudentDocum
   )
 }
 
-/** Migration documents of a foreign student: what is presented, missing or expired, and the overall status. */
-export function MigrationDocumentsCard({ studentId }: { studentId: number }) {
+/** What Registro records for a foreign student: each required document and the overall status. */
+export function RequiredDocuments({ studentId }: { studentId: number }) {
   const query = useStudentMigrationDocuments(studentId)
   const data = query.data
   const badge = data ? regularizadoBadge(data) : null
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex flex-wrap items-center gap-2 text-base">
-          Documentos migratorios {badge && <Badge variant={badge.variant}>{badge.label}</Badge>}
-        </CardTitle>
-        <CardDescription>Un estudiante extranjero está regularizado cuando presentó todos los documentos requeridos y ninguno está vencido.</CardDescription>
-      </CardHeader>
-      <CardContent>
-        {query.isError && <Alert variant="error" role="alert"><AlertTitle>{apiErrorMessage(query.error, 'No se pudieron cargar los documentos.')}</AlertTitle></Alert>}
-        {!data && !query.isError && <p role="status" className="text-sm text-muted-foreground">Cargando documentos…</p>}
-        {data && data.documents.length === 0 && <p className="text-sm text-muted-foreground">{NO_REQUIRED_DOCUMENTS_TEXT}</p>}
-        {data && data.documents.length > 0 && (
-          <ul className="divide-y rounded-lg border">
-            {data.documents.map((row) => <DocumentItem key={row.type_id} studentId={studentId} row={row} />)}
-          </ul>
-        )}
-        {data && (
-          <section aria-labelledby="student-submissions-title" className="mt-4 space-y-2">
-            <h3 id="student-submissions-title" className="text-sm font-semibold">Documentos subidos por el estudiante</h3>
-            <SubmissionReview studentId={studentId} />
-          </section>
-        )}
-      </CardContent>
-    </Card>
+    <section aria-labelledby="student-required-title" className="space-y-2">
+      <h3 id="student-required-title" className="flex flex-wrap items-center gap-2 text-sm font-semibold">
+        Documentos migratorios requeridos {badge && <Badge variant={badge.variant} size="sm">{badge.label}</Badge>}
+      </h3>
+      <p className="text-sm text-muted-foreground">Un estudiante extranjero está regularizado con un documento subido y aprobado, o cuando presentó todos los requeridos y ninguno está vencido.</p>
+      {!data && !query.isError && <p role="status" className="text-sm text-muted-foreground">Cargando documentos…</p>}
+      {data && data.documents.length === 0 && <p className="text-sm text-muted-foreground">{NO_REQUIRED_DOCUMENTS_TEXT}</p>}
+      {data && data.documents.length > 0 && (
+        <ul className="divide-y rounded-lg border">
+          {data.documents.map((row) => <DocumentItem key={row.type_id} studentId={studentId} row={row} />)}
+        </ul>
+      )}
+    </section>
   )
 }

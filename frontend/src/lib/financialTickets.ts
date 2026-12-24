@@ -49,6 +49,19 @@ export interface FinancialTicketPage {
   counters: FinancialCounters
 }
 
+// ── Blocking a re-enrollment ─────────────────────────────────────────────────
+
+export interface OpenTicket { id: number; kind: FinancialTicketKind }
+
+export function financialTicketPath(id: number): string {
+  return `/financial-tickets?ticket=${id}`
+}
+
+/** Why a request with an open ticket cannot be completed, as the API says it. */
+export function openTicketBlockReason(ticket: OpenTicket | null | undefined): string | null {
+  return ticket ? 'No se puede completar: hay un ticket financiero abierto' : null
+}
+
 // ── Words ────────────────────────────────────────────────────────────────────
 
 const KINDS: Record<FinancialTicketKind, { label: string; help: string }> = {

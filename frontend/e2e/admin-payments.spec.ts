@@ -23,7 +23,7 @@ const plantillas = () => [
 const preview = (digest: string, unmapped: string[], over: Record<string, unknown> = {}) => ({
   digest, files: [{ name: 'sin-beca.xlsx', rows: 1220 }, { name: 'desafio.xlsx', rows: 410 }], rows: 1630, new: 1500, updated: 130, newly_paid: 87,
   alerts: [], alerts_count: 0, unknown_documents: ['99999999'], unknown_documents_count: 1,
-  periods: [{ ...PERIOD, is_complete: unmapped.length === 0, unmapped_plantillas: unmapped, missing_plantillas: [{ plantilla: 'MEDICINA REPROBADA1', concept: 'reprobada_1' }] }],
+  periods: [{ ...PERIOD, is_complete: unmapped.length === 0, unmapped_plantillas: unmapped, unmapped_suggestions: Object.fromEntries(unmapped.map((name) => [name, name === 'MEDICINAROT' ? 'rotacion' : null])), missing_plantillas: [{ plantilla: 'MEDICINA REPROBADA1', concept: 'reprobada_1' }] }],
   effects: { rematriculas_enviadas: 40, cupos_liberados: 3, intensivo_anulados: 2, intensivo_inscritos: 1, intensivo_sin_inscripcion: 1, plan_distinto_abiertos: 4, cobro_faltante_resueltos: 2 },
   ...over,
 })
@@ -211,4 +211,17 @@ test('the payments screen fits its width without horizontal page scroll', async 
   await page.getByRole('button', { name: 'Ver qué pasará' }).click()
   await expect(page.getByRole('region', { name: 'Efectos del corte' })).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1)
+})
+
+test('the preview suggests a concept by name and saves it only when the person accepts it', async ({ page }) => {
+  const calls = await mockPayments(page)
+  await page.goto('/payments')
+  await chooseFiles(page)
+  await page.getByRole('button', { name: 'Ver qué pasará' }).click()
+  await expect(page.getByText('Sugerencia por el nombre, sin guardar')).toBeVisible()
+  expect(calls.some((call) => call.method === 'PUT')).toBe(false)
+  await reviewShots(page, 'payments-preview-suggestion', { fullPage: true })
+  await page.getByRole('button', { name: 'Usar «Rotación»' }).click()
+  await expect.poll(() => calls.find((call) => call.method === 'PUT')?.body).toContain('"concept":"rotacion"')
+  await expect(page.getByRole('region', { name: 'Año 2027 · Período 1: corte completo' })).toBeVisible()
 })

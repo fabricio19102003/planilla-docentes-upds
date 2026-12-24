@@ -2,14 +2,14 @@
 
 ## Para qué sirve
 
-El sistema académico anterior sigue siendo el registro oficial; UPDS Cobija lo complementa. Con esta guía vas a cargar la malla curricular y el historial de los estudiantes, entregarles una cuenta del portal, abrir la ventana de rematrícula, procesar las solicitudes que llegan cuando el pago ya está validado (marcarlas como realizadas u observarlas), abrir cursos de verano e invierno, calcular cuántos grupos conviene abrir y controlar los documentos migratorios de los estudiantes extranjeros. UPDS Cobija **no cobra nada**: los montos que ves son informativos y el pago se hace en el portal de pagos o en caja. UPDS Cobija controla el pago importando el reporte del portal de pagos (paso 6).
+El sistema académico anterior sigue siendo el registro oficial; UPDS Cobija lo complementa. Con esta guía vas a cargar la malla curricular y el historial de los estudiantes, entregarles una cuenta del portal, abrir la ventana de rematrícula, definir los precios del período, procesar las solicitudes que llegan cuando el pago ya está validado, abrir cursos de verano e invierno y calcular cuántos grupos conviene abrir. La rematrícula y los cursos intensivos siguen el mismo orden: **documento → elección → pago → ticket**. UPDS Cobija **no cobra nada**: el pago se hace en el portal de pagos o en caja, y UPDS Cobija se entera importando sus reportes.
 
 ## Antes de empezar
 
 - **Rol:** solo administradores. Todas las pantallas de este grupo y sus APIs son exclusivas de admin.
 - **Dónde está en el menú:** grupo **Gestión estudiantil** de la barra lateral, con estos ítems:
-  **Estudiantes**, **Rematrícula**, **Cursos intensivos**, **Apertura de grupos**, **Documentos migratorios**, **Malla curricular** e **Importar historial**.
-- **Orden recomendado para cada gestión:** **Malla curricular** (y correlatividades) → ofertas → grupos con cupo en **Gestión académica** → horario publicado en el **Planificador de horarios** → **Importar historial** → **Estudiantes** (claves del portal) → **Documentos migratorios** → **Rematrícula** (ventana, electivas, plantillas de pago) → **Apertura de grupos**.
+  **Estudiantes**, **Rematrícula**, **Cursos intensivos**, **Pagos**, **Tickets financieros**, **Documentos de identidad** e **Importar historial**. **Malla curricular** y **Apertura de grupos** están en el grupo **Académico**.
+- **Orden recomendado para cada gestión:** **Malla curricular** (y correlatividades) → ofertas → grupos con cupo en **Gestión académica** → horario publicado en el **Planificador de horarios** → **Importar historial** → **Estudiantes** (claves del portal) → **Pagos** (precios y plantillas) → **Rematrícula** (ventana y electivas) → documentos, reportes y tickets → **Apertura de grupos**.
 - **Grupos listos:** el estudiante solo ve, y solo puede elegir, los grupos *listos*: activos, del período de la ventana, con **capacidad cargada** y con al menos un bloque en el **horario publicado** (vigente o el próximo). Los grupos se cargan en **Docentes y académico → Gestión académica** y el horario se publica en el **Planificador de horarios**, no acá. Sin ningún grupo listo no se puede crear la ventana.
 - **Qué ven los estudiantes:** entran por `/estudiante/login` con su número de documento. Su portal tiene: **Inicio**, **Historial académico**, **Rematrícula**, **Mi horario**, **Cursos de verano e invierno** y **Cambiar contraseña**. Es una sesión independiente de la de admin/docente. El **Inicio** sigue los mismos pasos que la página de rematrícula: su mensaje y su botón principal dicen el paso pendiente (documento, elección, pago, el estado de la solicitud o, si ya está realizada, «Ver mi horario»). El promedio grande del Inicio es el del período que define la beca.
 - **Idioma del portal del estudiante:** está en español neutro (con «tú»). Al lado del ícono del perfil (y en la pantalla de ingreso) hay un selector con la bandera de España (**Español**) y la de Brasil (**Português**); la elección queda guardada en ese navegador y también traduce los mensajes que envía UPDS Cobija. Los nombres de materias y plantillas se muestran tal como están cargados.
@@ -60,7 +60,9 @@ Podés importar el mismo archivo, o uno más nuevo, las veces que haga falta: lo
 
 1. Abrí **Gestión estudiantil → Estudiantes**.
 2. Buscá por **nombre o documento**, o filtrá por **Estado de inscripción** y **Nacionalidad** (**Bolivianos** / **Extranjeros**). Los extranjeros llevan la insignia *Extranjero*.
-3. Tocá el nombre para abrir el detalle (título **Detalle de estudiante**). Ahí ves **Datos personales**, la tarjeta **Portal del estudiante**, **Documentos migratorios** (solo extranjeros) y el **Historial académico** agrupado por período, con grupo, docente, estado y nota. Las materias que no están en la malla llevan la insignia *Fuera de malla*; los cursos de verano/invierno, *Curso intensivo*.
+3. Tocá el nombre para abrir el detalle (título **Detalle de estudiante**). Ahí ves **Datos personales**, la tarjeta **Portal del estudiante**, **Documento de identidad** (ver abajo) y el **Historial académico** agrupado por período, con grupo, docente, estado y nota. Las materias que no están en la malla llevan la insignia *Fuera de malla*; los cursos de verano/invierno, *Curso intensivo*.
+
+La tarjeta **Documento de identidad** vale para todos: muestra el estado (*Sin documento*, *En revisión*, *Aprobado*, *Rechazado* o *Vencido*), los archivos subidos (anverso y reverso si es una cédula), los botones para aprobar o rechazar y **Abrir en la revisión de documentos**. En los extranjeros incluye además **Documentos migratorios requeridos**, lo que Registro anota a mano.
 
 ### 4. Crear la cuenta del portal y entregar la clave temporal
 
@@ -81,194 +83,150 @@ Podés importar el mismo archivo, o uno más nuevo, las veces que haga falta: lo
 - **Generar nueva clave temporal** pide confirmación: la clave actual deja de funcionar y se cierran sus sesiones abiertas.
 - **Deshabilitar cuenta** / **Habilitar cuenta** cierra o permite el ingreso; deshabilitar también cierra las sesiones abiertas.
 
-### 5. Abrir la ventana de rematrícula
+## Lanzar la rematrícula
 
-1. Abrí **Gestión estudiantil → Rematrícula**. Arriba está **Ventanas de rematrícula**.
-2. Tocá **Nueva ventana** y completá **Período a rematricular** (por ejemplo `I/2027`; formatos válidos: `I/AAAA`, `II/AAAA`, `INV/AAAA`, `VER/AAAA`), **Desde** y **Hasta**. Tocá **Guardar**. Las fechas se interpretan en hora de Bolivia.
-3. La ventana aparece con su estado: *Programada*, *Abierta* o *Cerrada*, y los conteos de solicitudes pendientes, observadas, realizadas y anuladas.
-4. Para corregir fechas usá **Cambiar fechas** (el período no se puede cambiar).
-5. Con la ventana seleccionada, revisá la tarjeta de grupos: **Grupos sin habilitar** lista los grupos del período que el estudiante no va a ver y el motivo (*Sin cupo definido*, *Sin horario publicado* o *Inactivo*). **Electivas sin materia** lista los espacios de electiva sin materia asignada.
-6. En **Electivas de la malla** asigná a cada espacio de electiva la materia que se dicta esa gestión. El estudiante la ve como parte de su semestre y sus bloques cuentan para los choques de horario y para **Mi horario**. Un espacio *Sin asignar* se sigue mostrando solo con el nombre de la electiva. Una misma materia no puede ocupar dos espacios de electiva de la misma ventana.
-7. En la tarjeta de pagos revisá el **período de pago**: el **Año** y el **Periodo** son las columnas del reporte del portal de pagos y se completan solos con la gestión de la ventana (I/2027 → Año 2027, Periodo 1; II/2026 → Año 2026, Periodo 2). Cambialos y tocá **Guardar período** solo si Finanzas numera distinto. Sin período no se puede completar ninguna rematrícula.
+Hacelo en este orden, antes de que abra la ventana.
 
-8. **Plazos**: la ventana trae **días de reserva** (3 por defecto, 1 a 30) y **días para pagar después del cierre** (5 por defecto, 0 a 60). Se cambian junto con las fechas. La **fecha límite de pago** es **Hasta** más los días para pagar.
+### 5. Definir los precios del período
 
-#### El orden: documento → elección → pago → solicitud
+En **Pagos → Precios** elegí **Año** y **Período** (las columnas del reporte; I/2027 es 2027 y 1). Un período nuevo empieza copiando el anterior; con **Editar** cambiás el monto por cuota, las cuotas y si **Se cobra en este período**. Planes, cotizaciones, comprobantes y exportaciones leen estos valores, y cada solicitud guarda los montos con los que se hizo.
 
-1. **Documento.** El extranjero sube su documento migratorio y el nacional su **cédula de identidad** (anverso y reverso). Para elegir basta con que esté subido: *En revisión* o *Aprobado*.
-2. **Elección.** El estudiante elige su grupo y sus materias. La solicitud queda **Esperando pago**, con su plan, sus montos y su lugar reservado. Registro no la ve en el tablero, la tabla, los indicadores, el Excel ni la búsqueda global.
-3. **Pago.** Paga en el portal de pagos; UPDS Cobija se entera cuando Finanzas importa el reporte.
-4. **Solicitud.** La solicitud pasa sola a *Pendiente* y llega a Registro cuando: el pago es válido (al día y Cuota 1 pagada dentro del plazo), el plan coincide o Registro cerró su ticket financiero, y el documento lo permite (extranjero: *Aprobado*; nacional: subido y no rechazado). Se revisa al importar un corte, al decidir un documento, al resolver un ticket y al elegir. Quien ya había pagado lo correcto se envía en el momento.
+| Concepto (valores iniciales) | Cuota | A quién |
+|------------------------------|-------|---------|
+| Sin beca | 1650 Bs × 5 | Según el plan |
+| Beca Desafío (promedio de 61 o más) / Diferenciado 20% | 1320 Bs × 5 | Según el plan |
+| Beca Fundador (promedio mayor a 64) / Diferenciado 50% | 825 Bs × 5 | Según el plan |
+| 1, 2 o 3 materias reprobadas | 240, 480 o 720 Bs × 5 | Según el plan |
+| Carnet universitario | 250 Bs × 1 | A todos |
+| Rotación | 400 Bs × 1 | Solo a quien Finanzas suscriba |
 
-Mientras no tenga pagada la Cuota 1 de algún concepto que su elección espera (una plantilla sin concepto asignado también cuenta), puede cambiar o anular libremente mientras la ventana esté abierta; cada cambio recalcula el plan. Después ya no. Elegir se cierra con la ventana; pagar y validar, no.
+Las becas exigen **no haber reprobado nunca una materia**; el promedio es el del último período regular con notas finales. Sin beca, quien toma hasta la mitad de las materias de su semestre va a Diferenciado 50% y hasta el 75%, a Diferenciado 20%.
 
-#### La reserva del lugar
+### 6. Asignar las plantillas
 
-- La reserva dura los días de reserva desde que elige. Un plazo que nace de la elección del estudiante **nunca pasa la fecha límite de pago**.
-- El plazo **se detiene** mientras haya un ticket financiero abierto o el documento esté *En revisión* (un documento rechazado no lo detiene). Al terminar la pausa **vuelve a correr completo**, aunque pase la fecha límite, y un pago hecho dentro de ese plazo vale.
-- Cambiar la elección no alarga el plazo: si corría un plazo reiniciado, conserva su fecha.
-- El lugar solo se libera con un **corte completo** confirmado **después** del último día de pago y sin pago válido en plazo: la solicitud queda *Anulada*, el estudiante recibe el aviso y puede volver a elegir si la ventana sigue abierta. Los cortes parciales nunca liberan. La vista previa del corte muestra cuántos lugares se liberarían.
-- Cuentan las **fechas de pago** del reporte (hora de Bolivia), no la fecha en que se importa.
-- Si paga después de perder el lugar, se abre un ticket **Pago fuera de plazo**. Si vuelve a elegir dentro de la ventana, el ticket se cierra solo y ese pago se usa.
+Finanzas usa una plantilla por concepto y los nombres varían. En **Pagos → Plantillas** indicá el concepto de cada una (también podés **Agregar plantilla** antes de que llegue en un reporte). La pantalla **sugiere** un concepto por el nombre, pero no guarda nada hasta que lo aceptás. Se compara por concepto, nunca por monto. Las plantillas de cursos intensivos no llevan concepto.
 
-#### El plan y los tickets financieros
+### 7. Abrir la ventana
 
-Con al menos un corte completo del período, UPDS Cobija compara lo que la elección espera (plan, reprobadas y cargos para todos) con las plantillas del estudiante. Un plan distinto (o dos planes de semestre) abre **Plan distinto**; un cargo que falta, **Cobro faltante**. El estudiante solo ve que Finanzas está revisando y que no pague todavía. El ticket se cierra solo con un corte completo que coincida, o cuando el estudiante cambia su elección; Registro también puede cerrarlo con un motivo aunque sigan sin coincidir (no se vuelve a abrir por la misma situación). Antes del primer corte completo no se abren tickets y, si las plantillas ya están asignadas a conceptos, solo se envía lo que ya coincide. **Rotación** no se compara, pero hay que pagarla si está asignada.
+1. En **Rematrícula → Ventanas de rematrícula** tocá **Nueva ventana**: **Período a rematricular** (`I/2027`, `II/2027`, `INV/2027` o `VER/2027`), **Desde** y **Hasta**, en hora de Bolivia. Después solo se cambian las fechas (**Cambiar fechas**).
+2. Revisá los **plazos**: **días de reserva** (3; de 1 a 30) y **días para pagar tras el cierre** (5; de 0 a 60). La **fecha límite de pago** es **Hasta** más esos días.
+3. En **Configuración del período** revisá **Grupos sin habilitar** (sin cupo, sin horario publicado o inactivos), asigná la materia de cada espacio en **Electivas de la malla** (una materia no puede ocupar dos) y confirmá el **período de pago** (**Año** y **Período**). Sin período no se completa ninguna rematrícula.
 
-En el portal el estudiante ve el paso en que está, el plazo de su reserva (o que está detenido), la fecha límite, el primer pago y, cuando la solicitud ya llegó a Registro, su estado. Una solicitud observada muestra el motivo. Con la rematrícula **realizada** ve su grupo, materias, horario y comprobante.
+## Durante la rematrícula
 
-### 6. Procesar las solicitudes
+### 8. Qué hace el estudiante
 
-La página de **Rematrícula** tiene dos pestañas: **Solicitudes** (el trabajo diario) y **Configuración del período** (grupos listos, electivas y control de pagos). A Registro solo llegan las solicitudes con el pago validado; las demás están en **Esperando pago** (estudiante, grupo, plan, primer pago, fin del plazo y motivo de pausa), con su contador.
+1. **Documento.** El extranjero sube su documento migratorio y el nacional su **cédula de identidad** (anverso y reverso). Para elegir basta *En revisión* o *Aprobado*.
+2. **Elección** de grupo y materias. La solicitud queda **Esperando pago**, con su plan, sus montos y su lugar reservado. Registro no la ve en el tablero, la tabla, los indicadores, el Excel ni la búsqueda global.
+3. **Pago** en el portal de pagos.
+4. **Solicitud.** Pasa sola a *Pendiente* cuando el pago es válido (al día y Cuota 1 pagada en plazo), el plan coincide o Registro cerró su ticket financiero, y el documento lo permite (extranjero: *Aprobado*; nacional: subido y no rechazado). Se revisa al importar un corte, al decidir un documento, al cerrar un ticket y al elegir.
 
-1. En **Rematrícula** elegí la ventana (tocá su fila). En la pestaña **Solicitudes** ves primero **Cómo va la rematrícula**: pendientes, observadas, realizadas, anuladas, pendientes sin asignar, la **mediana de atención** (desde el último envío del estudiante hasta que Registro la marcó como realizada u observada), las realizadas por día, las pendientes por estado de pago, las solicitudes por semestre y la carga abierta de cada responsable.
-2. Trabajá las solicitudes como tickets. Elegí la vista con **Tablero** o **Tabla** (UPDS Cobija recuerda tu elección en ese navegador):
-   - **Tablero**: una columna por estado (*Pendiente*, *Observada*, *Realizada*, *Anulada*) con su cantidad. Cada tarjeta muestra el número, el estudiante, el semestre y el grupo, el pago, las insignias y el responsable. Cada columna carga de a 30; tocá **Ver más** para seguir. Arrastrá una tarjeta desde su asa (⋮⋮), o con el teclado (Espacio para levantarla, flechas, Espacio para soltarla):
-     - a *Realizada*: la marca como realizada, con los mismos controles de pago y documentos migratorios; si no se puede, ves el motivo y la tarjeta vuelve a su lugar;
-     - a *Observada*: abre el detalle con el formulario de observación;
-     - a *Pendiente*: la reabre;
-     - a *Anulada*: no se puede, solo el estudiante anula su solicitud.
-   - **Tabla**: la bandeja con filtro de **Estado** (empieza en *Pendientes*) y paginada de a 25.
-   - En las dos vistas filtrás por **Semestre**, **Nacionalidad**, **Responsable** (*Todos*, *Mías*, *Sin asignar* o una persona) y **Buscar** (nombre o documento).
-3. Tocá una solicitud para abrir el detalle. Revisá:
-   - **Documentos migratorios** (solo extranjeros), con la insignia *Regularizado* / *No regularizado*.
-   - **Materias y grupos**: el grupo del semestre y cada materia *Recursado* o *Pendiente* con su grupo o *Por asignar*. En **Materias de recursado y pendientes** elegí el grupo de cada una: la lista muestra los grupos de esa materia en el período, con cupo libre y si chocan con el horario del estudiante. Al asignar, UPDS Cobija verifica que el grupo esté habilitado, tenga cupo, no choque con el grupo del semestre ni con otra materia asignada y que el estudiante tenga aprobadas las correlativas. La tarjeta del tablero muestra **Horario por asignar (n)** mientras falte alguna. Si el estudiante corrige su solicitud, los grupos asignados se mantienen; si eligió otro grupo del semestre que choca con alguno, o ese grupo ya no está habilitado, esa materia vuelve a *Por asignar*. Si anuló la solicitud y la vuelve a enviar, todas vuelven a *Por asignar*.
-   - **Beca y montos (informativo)**: categoría, promedio del último período, cuota × cuotas y costo del recursado.
-   - **Contacto** del estudiante.
-   - **Pago**: *Al día*, *Con pagos pendientes* (con los motivos) o *Pagos sin controlar* (falta el período o todavía no se importó ningún reporte), y las cuotas anuladas que quedan para **revisión manual**.
-   - **Responsable**: tocá **Tomar** para asignártela, elegí otra persona en **Asignar a** (solo usuarios administrativos activos) o tocá **Quitar**.
-   - **Historial y notas internas**: envíos y reenvíos del estudiante, anulaciones, observaciones, realizaciones, reaperturas, asignaciones y notas, con quién y cuándo. Escribí una **Nota interna** (hasta 2000 caracteres) y tocá **Agregar nota**: la ve solo el personal de Registro, nunca el estudiante.
-4. Importá el reporte del portal de pagos (ver abajo). Registrá la rematrícula en el sistema académico anterior y volvé a UPDS Cobija. Para **Marcar como realizada** hace falta el documento **aprobado** (también la cédula de los nacionales), ningún ticket financiero abierto, el pago *Al día*, las correlativas y un grupo en cada materia.
-   - Desde el detalle también podés **Descargar comprobante (PDF)**.
-   - Con **Exportar Excel** descargás la bandeja con los filtros aplicados (en el tablero, todos los estados), una fila por solicitud, incluidos el estado de pago y el **Responsable**.
-5. Si hay algo para corregir, tocá **Observar**, elegí el **Motivo** (**Documentos de migración**, **Pago pendiente**, **Cambio de materias** u **Otro**; no viene ninguno elegido de antemano), escribí el **Mensaje para el estudiante** (mínimo 5 caracteres) y tocá **Enviar observación**. El estudiante ve el motivo y el mensaje en su portal; con **Cambio de materias** puede cambiar grupo y materias mientras la ventana siga abierta: se vuelve a comparar el plan y, si todo coincide y está pagado, regresa a *Pendiente*; si no, espera en **Esperando pago** sin perder el lugar al guardar. Con los demás motivos solo puede reenviar lo mismo.
-6. Para deshacer una solicitud ya realizada u observada, tocá **Reabrir como pendiente**. Una solicitud *Anulada* por el estudiante no se puede procesar: solo él puede volver a enviarla.
-7. Cuando una solicitud pasa a *Observada* o *Realizada*, el estudiante ve un aviso en el **Inicio** de su portal. No se envían correos ni WhatsApp.
+Hasta que paga la Cuota 1 de algo que su elección espera (una plantilla sin concepto también cuenta) puede cambiar o anular mientras la ventana esté abierta; cada cambio recalcula el plan. Una solicitud ya enviada no se cambia, pero puede anularse dentro de la ventana. Elegir se cierra con la ventana; pagar y validar, no.
 
-**Importar el reporte del portal de pagos** (varias veces durante la ventana):
+**La reserva del lugar:**
 
-1. Descargá del portal de pagos el reporte de cuotas en Excel (.xlsx). El reporte debe traer las columnas `Plantilla`, `Año`, `Periodo`, `Documento de Identidad`, `Monto`, `Código Cuota`, `Cuota`, `Estado Pago Nombre` y `Fecha Pago`; las demás se ignoran. Podés importar un archivo por plantilla (sin beca, becas, descuentos, recursados, rotación): cada importación suma sus cuotas a las anteriores.
-2. En **Rematrícula** › **Configuración del período**, tarjeta de pagos, elegí el archivo en **Reporte del portal de pagos (.xlsx)** y tocá **Importar reporte**.
-3. Si alguna fila es inválida no se importa nada, y se listan las **Filas con errores** con su número de fila.
-4. Si el archivo es válido, ves cuántas cuotas son nuevas, actualizadas y pagadas, las alertas y los documentos que no corresponden a ningún estudiante. **Últimas importaciones** muestra quién importó cada reporte y cuándo.
+- Dura los días de reserva y **nunca pasa la fecha límite**. Cambiar la elección no la alarga.
+- **Se detiene** con un ticket financiero abierto o, en extranjeros, con el documento *En revisión*. Al terminar la pausa vuelve a correr completa, aunque pase la fecha límite.
+- Solo la libera un **corte completo** cuyos archivos se exportaron **después** del último día de pago y sin pago válido: la solicitud queda *Anulada*, el estudiante recibe el aviso y puede volver a elegir si la ventana sigue abierta. Cuenta la **Fecha Pago** (hora de Bolivia), no la de importación.
+- Un pago posterior a la liberación abre **Pago fuera de plazo**; si vuelve a elegir, el ticket se cierra solo y ese pago se usa.
 
-Reimportar el mismo reporte no duplica nada: cada cuota se reconoce por su **Código Cuota**. Una cuota que alguna vez figuró *PAGADO* queda pagada para siempre. Si un reporte posterior la muestra con otro estado, ese estado se registra y aparece como alerta.
+### 9. Revisar los documentos (todos los días)
 
-**Cuándo está al día un estudiante:** cuando en **cada plantilla del período de pago** en la que tiene cuotas vigentes (colegiatura, becas o descuentos, recursados y rotación) la **Cuota 1** figuró *PAGADO*, y ninguna cuota de un período anterior está *VENCIDO* sin haberse pagado nunca. Una plantilla anulada completa (por ejemplo, cuando el estudiante pasó a otra categoría) no cuenta. Las cuotas *ANULADO* que nunca se pagaron, en una plantilla que sigue vigente, no bloquean ni cuentan como pago: quedan para revisión manual.
+1. En **Documentos de identidad → Documentos subidos** revisá los *En revisión* (también se puede desde la ficha del estudiante o la solicitud).
+2. **Aprobar** (podés indicar el vencimiento; en la cédula es opcional) o **Rechazar** con un **Motivo** (5 a 500 caracteres). El estudiante recibe el resultado y, si fue rechazado, puede subir otro.
+3. **Reabrir revisión** devuelve a *En revisión* un documento ya decidido, con motivo. Una rematrícula realizada no cambia.
 
-**Becas y montos (informativos):**
+El extranjero sube **una** de estas alternativas: **Tarjeta vecinal fronteriza**, **Residencia MERCOSUR** o **Hoja de entrada a trámite** (sin vencimiento indicado, vence 90 días después de su emisión o de la subida). Fotos o PDF de hasta 10 MB (PDF, JPG, PNG o WEBP), hasta 5 envíos en 24 horas. Antes de enviar, el estudiante autoriza el uso de sus datos (textos en `docs/legal/declaracion-documentos-migratorios.md`). El filtro **Con ticket** muestra los que necesitan atención; el botón de configuración cambia los días de la constancia (1 a 365) y los envíos diarios (1 a 20).
 
-| Categoría | Condición | Cuota |
-|-----------|-----------|-------|
-| Beca Fundador | promedio mayor a 64 | 825 Bs × 5 cuotas |
-| Beca Desafío | promedio mayor a 61 | 1320 Bs × 5 cuotas |
-| Sin beca | el resto | 1650 Bs × 5 cuotas |
+**Documentos requeridos de extranjeros** (la forma anotada por Registro, que sigue valiendo): en **Documentos de identidad → Tipos de documento** definí la lista (**Tiene vencimiento**, orden, **Desactivar**); en la ficha del estudiante usá **Registrar**, **Editar** o **Quitar**. Queda *Regularizado* con un documento subido y aprobado, o con todos los requeridos vigentes.
 
-Las dos becas exigen **no haber reprobado nunca una materia**; el promedio es el del último período regular con notas finales. El **recursado** cuesta 1200 Bs por materia elegida y se cobran como máximo 3.
+### 10. Importar los reportes (cada vez que Finanzas los exporta)
 
-### 7. Abrir cursos de verano e invierno
+1. Descargá del portal de pagos **un archivo por plantilla** (.xlsx) con las columnas `Plantilla`, `Año`, `Periodo`, `Documento de Identidad`, `Monto`, `Código Cuota`, `Cuota`, `Estado Pago Nombre` y `Fecha Pago`, y anotá qué día los exportaste.
+2. En **Pagos → Importar** subilos **juntos** (hasta 20, 10 MB cada uno) y poné la **Fecha en que exportaste los archivos**. Con una fecha equivocada se puede liberar el lugar de quien sí pagó.
+3. **Ver qué pasará** no guarda nada: muestra filas, pagos nuevos, documentos desconocidos, plantillas sin concepto (con su sugerencia) o faltantes, y los efectos (enviadas, lugares liberados, tickets, cursos).
+4. **Confirmar importación**. Todo o nada; si algo cambió desde la vista previa, la vuelve a mostrar.
 
-El orden es **documento → solicitud → pago → ticket**: nadie queda inscrito sin pagar.
+El corte es **completo** si trae todas las plantillas necesarias del período. Uno **parcial** guarda pagos y puede enviar solicitudes, pero no libera lugares ni abre tickets financieros. Reimportar no duplica (manda el **Código Cuota**) y una cuota que figuró *PAGADO* queda pagada aunque después aparezca distinta (se muestra como alerta).
 
-1. Abrí **Gestión estudiantil → Cursos intensivos**.
-2. **Primero configurá los montos** del curso intensivo: tarifas por hora de teoría y de práctica, el **precio por materia** (1650 Bs por defecto), las fechas de inscripción de la temporada y los **días de pago** después del cierre (3 por defecto). Las fechas y los días solo completan los cursos nuevos.
-3. Abrí el curso con **Período** (`VER/2027` verano o `INV/2027` invierno), **Materia**, **Docente**, fechas de inscripción, **plazo de pago** (editable), horas (vacías = las de la malla) y la **plantilla** del portal de pagos que lo cobra. El precio se copia al curso y solo se puede cambiar mientras nadie haya pagado.
-   Cada curso tiene **su propia plantilla**, sin importar la temporada: se rechaza la que ya usa otro curso (sin distinguir mayúsculas, acentos ni espacios) o la que está asignada a un concepto de pago, y una plantilla de un curso tampoco se puede asignar a un concepto.
-4. Sin plantilla el curso se puede crear, pero **nadie puede pagarlo**: la ficha lo advierte y no se puede confirmar con solicitudes pendientes.
-5. No hay cupo máximo. Si los inscritos superan el aula más chica del curso, la ficha lo advierte, pero no bloquea nada.
+**Al día** = la **Cuota 1** pagada en cada plantilla vigente del período y ninguna cuota de un período anterior *VENCIDO* sin pagar. Las plantillas anuladas completas no cuentan; las cuotas *ANULADO* sueltas quedan para revisión manual.
 
-**Cuántos inscritos hacen falta:** pago docente (horas × tarifa) ÷ precio, redondeado hacia arriba, sin margen. Ejemplo: 51 h de teoría a 80 Bs y 34 h de práctica a 60 Bs = 6.120 Bs → 4 inscritos. Solo cuentan los que pagaron. El estudiante ve «Faltan N inscritos para abrir el curso»; cuando se cubre, «Curso confirmado» y todos los que tienen una solicitud activa reciben el aviso, una sola vez. Si después baja la cantidad, el curso sigue confirmado y Registro ve los que faltan.
+### 11. Resolver los tickets financieros (todos los días)
 
-**Qué hace el estudiante:**
-
-1. Sube su documento de identidad (cédula o documento migratorio). Con el documento *en revisión* o *aprobado* ya puede solicitar el curso (materia reprobada y nunca aprobada, o solo retirada; una troncal o dos complementarias por temporada, contando las solicitudes sin pagar). Queda **Por pagar**.
-2. El portal le pide pagar cuando el documento está **aprobado**. Mientras no haya pagado puede cancelar la solicitud.
-3. Cuando el reporte del portal de pagos muestra la **Cuota 1** pagada dentro del plazo (decide la **Fecha Pago**, hora de Bolivia) y el documento está aprobado, queda **inscrito** solo: recibe el aviso y aparece el ticket *Pendiente* para Registro. El pago puede llegar antes o después del documento o de la solicitud.
-
-**Pagos fuera de plazo y solicitudes sin pagar:**
-
-- Solo **anula** las solicitudes sin pago a tiempo (y avisa al estudiante) un corte que incluya la plantilla del curso y cuya **fecha del reporte** (el día en que se exportaron los archivos) sea posterior al último día de pago. Sin fecha del reporte no se anula nada. Los pagos a tiempo inscriben con cualquier corte.
-- Un pago con fecha posterior al plazo no inscribe: abre un ticket financiero **pago fuera de plazo**.
-- Las cuotas de un curso intensivo nunca cuentan para la rematrícula.
-- **Ningún pago queda sin revisar:** una **Cuota 1** pagada de la plantilla de un curso por un estudiante sin inscripción activa (la canceló antes de que se importara el pago, se la anuló el plazo o Registro, o nunca la solicitó) abre un ticket **pago sin inscripción**, uno por estudiante y curso. Si el estudiante vuelve a solicitar el curso, el ticket se cierra solo y ese pago se usa. En un curso cancelado o que no se abrió el ticket es **curso no abierto**. Un pago de un documento que no es de ningún estudiante solo aparece entre los documentos no reconocidos del corte.
-
-**Cerrar el curso** (después del plazo de pago; antes solo para confirmar un curso que ya cubre su costo):
-
-- **Confirmar**: se dicta, aunque falten inscritos. Las solicitudes pagadas a tiempo que aún no se reportaron o no tienen el documento aprobado siguen en camino.
-- **No se abre**: se anulan todas las solicitudes, cada pago recibido abre un ticket **curso no abierto** para revisarlo con Finanzas y todos los estudiantes reciben el aviso. Si el pago aparece en un corte posterior, el ticket se abre entonces.
-
-**Anular una solicitud o inscripción:** Registro puede anularla indicando el motivo (de 5 a 500 caracteres). Si no hay pago, el estudiante recibe el aviso con el motivo. Si ya está **pagada**, se abre un ticket **pago sin inscripción** y el estudiante solo ve que Registro revisará su pago con Finanzas; el motivo queda en el historial interno.
-
-#### Tickets financieros
-
-Son las situaciones que Registro resuelve con Finanzas. Cada una tiene un origen (una rematrícula o un curso intensivo), se puede asignar a un responsable y se cierra sola cuando deja de aplicar o a mano con un motivo. El estudiante nunca ve las notas internas.
+Con al menos un corte completo se compara lo que la elección espera (plan, reprobadas y cargos para todos; **Rotación** no se compara, pero hay que pagarla) con las plantillas del estudiante. El estudiante solo ve que Finanzas está revisando; nunca las notas internas.
 
 | Ticket | Cuándo se abre |
 |--------|----------------|
-| **Plan distinto** | Las plantillas del estudiante no coinciden con su elección de rematrícula |
+| **Plan distinto** | Las plantillas no coinciden con la elección (o tiene dos planes de semestre) |
 | **Cobro faltante** | Falta un cargo que se esperaba |
-| **Pago fuera de plazo** | El pago llegó con fecha posterior al plazo |
-| **Curso no abierto** | Hay un pago de un curso intensivo cancelado o que no se abrió |
-| **Pago sin inscripción** | Hay un pago de un curso intensivo sin inscripción activa, o Registro anuló una inscripción pagada |
+| **Pago fuera de plazo** | El pago tiene fecha posterior al plazo |
+| **Curso no abierto** | Hay un pago de un curso cancelado o que no se abrió |
+| **Pago sin inscripción** | Hay un pago de un curso sin inscripción activa, o Registro anuló una pagada |
 
-### 8. Calcular la apertura de grupos
+En **Tickets financieros** abrí cada uno, **tomalo** o asignalo, arreglá con Finanzas y esperá el siguiente corte completo (se cierra solo cuando coincide) o cerralo con **Cerrar ticket** y un motivo (5 a 500 caracteres), aunque sigan sin coincidir: no se reabre por lo mismo.
 
-1. Abrí **Gestión estudiantil → Apertura de grupos**.
-2. En **Parámetros** elegí la **Ventana de rematrícula**. Si querés, cambiá **Estudiantes por grupo** (entre 1 y 200; 40 por defecto) y tocá **Guardar**.
-3. Leé la tabla por **Semestre** y **Turno**: **Solicitudes** (pendientes y realizadas), **Recursantes**, **Grupos sugeridos** (solicitudes ÷ tamaño de grupo, redondeado hacia arriba), **Grupos creados**, **Capacidad** y **Diferencia** (faltan, sobran o correcto). El pie muestra el total de grupos por abrir y de más.
-4. Los grupos que falten se crean en **Gestión académica**. Los recursantes se muestran solo para informar: no suman a los grupos sugeridos.
+### 12. Atender la lista de espera y las solicitudes
 
-### 9. Controlar documentos migratorios
+**Rematrícula** tiene tres pestañas: **Solicitudes** (ya pagadas), **Esperando pago** (estudiante, grupo, plan, primer pago, fin de la reserva y motivo de pausa; solo lectura) y **Configuración del período**.
 
-**Definir la lista de documentos** (una vez, y cuando cambie la exigencia):
+1. En **Solicitudes**, **Cómo va la rematrícula** resume estados, pendientes sin asignar, mediana de atención, realizadas por día, semestres y carga por responsable.
+2. Usá **Tablero** o **Tabla** (25 por página; el tablero carga de a 30). Filtrá por **Semestre**, **Nacionalidad**, **Responsable** o **Buscar**. En el tablero podés arrastrar (o con Espacio y flechas) a *Realizada*, *Observada* o *Pendiente*; a *Anulada* solo la lleva el estudiante. Con **Exportar Excel** bajás lo filtrado.
+3. Al abrir una solicitud revisá **Pago**, el documento (**Documentos migratorios** o **Cédula de identidad**), **Materias y grupos**, montos, contacto e **Historial y notas internas** (las notas no llegan al estudiante). **Tomar** o **Asignar a** define el responsable.
+4. En **Materias de recursado y pendientes** asigná el grupo de cada materia: UPDS Cobija verifica que esté habilitado, tenga cupo, no choque y las correlativas. **Cambiar grupo** mueve el grupo principal con un motivo que el estudiante lee.
+5. Registrá la rematrícula en el sistema académico anterior y tocá **Marcar como realizada**: pide documento aprobado (también la cédula), ningún ticket abierto, pago *Al día*, correlativas y grupo en cada materia. Si algo falta, el botón queda deshabilitado, dice qué es y lleva a resolverlo. El estudiante recibe el comprobante (**Descargar comprobante (PDF)**) y su horario.
+6. **Observar** pide **Motivo** y **Mensaje para el estudiante** (mínimo 5 caracteres). Con **Cambio de materias** el estudiante puede cambiar grupo y materias mientras la ventana siga abierta, sin perder el lugar al guardar; si coincide y está pagado vuelve a *Pendiente*, si no espera en **Esperando pago**. Con **Documento de identidad**, **Pago pendiente** u **Otro** solo puede reenviar lo mismo. **Reabrir como pendiente** deshace una realizada u observada.
 
-1. Abrí **Gestión estudiantil → Documentos migratorios**.
-2. En **Nuevo documento** escribí el **Nombre del documento**, marcá **Tiene vencimiento** si corresponde y tocá **Agregar documento**.
-3. En la tabla podés **Renombrar**, cambiar **Tiene vencimiento**, subir/bajar el orden, **Desactivar** (deja de exigirse pero conserva lo registrado) o **Reactivar**.
+## Cursos intensivos, de la apertura al cierre
 
-**Registrar lo que presentó un estudiante extranjero:**
+### 13. Abrir, seguir y cerrar un curso
 
-1. Abrí el detalle del estudiante (**Estudiantes** → su nombre). La tarjeta **Documentos migratorios** solo aparece para extranjeros.
-2. En cada documento tocá **Registrar** (o **Editar**), completá **Vence el** si tiene vencimiento y **Notas (opcional)**, y **Guardar**. **Quitar** elimina el registro.
-3. Esta forma de registro sigue valiendo: el estudiante queda *Regularizado* cuando presentó todos los documentos activos y ninguno está vencido (un documento que vence hoy sigue vigente). Si no hay documentos activos, esta forma no regulariza a nadie: el estudiante tiene que subir su documento.
+1. En **Cursos intensivos** tocá **Configurar montos**: tarifas por hora de teoría y práctica, **precio por materia** (1650 Bs), fechas de inscripción de la temporada y **días de pago** (3). Las fechas y los días solo completan los cursos nuevos.
+2. **Abrir curso**: **Período** (`VER/2027` o `INV/2027`), materia, docente, fechas, **plazo de pago** (editable), horas (vacías = las de la malla) y **plantilla**. El precio se copia al curso y solo cambia mientras nadie haya pagado.
+3. Cada curso necesita **su propia plantilla** (ni la de otro curso ni la de un concepto). Sin plantilla nadie puede pagarlo.
+4. **Inscritos necesarios** = pago docente (horas × tarifa) ÷ precio, hacia arriba. Ejemplo: 51 h de teoría a 80 Bs y 34 h de práctica a 60 Bs = 6.120 Bs → 4. Solo cuentan los pagados. El estudiante ve «Faltan N inscritos para abrir el curso» y, al cubrirse, «Curso confirmado» (sigue confirmado aunque después baje). No hay cupo máximo; la ficha avisa si superan el aula más chica.
+5. El estudiante con documento *En revisión* o *Aprobado* solicita el curso (una troncal o dos complementarias, contando las sin pagar) y queda **Por pagar**; se le pide pagar cuando el documento está aprobado. Con la **Cuota 1** pagada en plazo queda **inscrito** solo y aparece en **Solicitudes** para Registro.
+6. **Cerrar** (después del plazo de pago; antes solo para confirmar un curso que ya cubre su costo): **Confirmar curso** (se dicta aunque falten; los pagos a tiempo aún no reportados siguen en camino) o **No abrir** (se anulan las solicitudes, cada pago abre **Curso no abierto** y todos reciben el aviso).
+7. Las solicitudes sin pago a tiempo las anula un corte que traiga la plantilla del curso y exportado después del último día de pago.
 
-**Documento subido por el estudiante** (la forma habitual): antes de enviarlo, el estudiante autoriza el uso de sus datos y declara que el documento es auténtico y suyo (textos en `docs/legal/declaracion-documentos-migratorios.md`), y puede enviar hasta 5 documentos en 24 horas (el límite se configura). El estudiante extranjero sube desde su portal una foto o un PDF (hasta 10 MB; PDF, JPG, PNG o WEBP) de **una** de estas alternativas:
+**Anular** (con motivo) una solicitud sin pagar avisa al estudiante; una inscripción pagada abre **Pago sin inscripción**. Las cuotas de un curso nunca cuentan para la rematrícula, y ningún pago de un estudiante queda sin revisar: sin inscripción activa abre un ticket, que se cierra solo si vuelve a solicitar el curso.
 
-- **Tarjeta vecinal fronteriza** (visto fronterizo);
-- **Residencia MERCOSUR** (documento MERCOSUR);
-- **Hoja de entrada a trámite**: la constancia de que inició el trámite de cualquiera de los dos documentos anteriores.
+## Cerrar la planificación
 
-1. En **Documentos migratorios**, sección **Documentos subidos por estudiantes** (primero los que están *En revisión*), o en el detalle del ticket de rematrícula, abrí el archivo.
-2. Tocá **Aprobar** (podés indicar **Vence el**) o **Rechazar** con un **Motivo** (5 a 500 caracteres). El estudiante ve el resultado y, si fue rechazado, el motivo y puede subir otro.
-3. Con un documento **aprobado** y sin vencer, el estudiante queda *Regularizado* y su solicitud pagada se envía a Registro. Mientras tenga uno *En revisión* no puede subir otro.
-4. Una **Hoja de entrada a trámite** aprobada sin **Vence el** vence sola: 90 días después de su fecha de emisión o, si no la indicás, de la fecha en que se subió. Si con esa cuenta ya venció, tenés que indicar el vencimiento.
-5. Si te equivocaste, **Reabrir revisión** devuelve un documento aprobado o rechazado a *En revisión* con un motivo obligatorio. El estudiante pierde la habilitación hasta la nueva decisión; una rematrícula ya realizada no cambia.
-6. El filtro **Con ticket** muestra los documentos en revisión que necesitan atención especial, con el motivo. El ticket se cierra al aprobar o rechazar.
-7. El botón de configuración, junto al buscador de la bandeja, cambia los días de vigencia de la constancia (1 a 365) y los envíos permitidos en 24 horas (1 a 20). Los documentos ya aprobados no cambian.
+### 14. Calcular la apertura de grupos
+
+1. En **Apertura de grupos** elegí la **Ventana de rematrícula** y, si querés, **Estudiantes por grupo** (1 a 200; 40) y **Guardar**.
+2. Por semestre y turno ves **Solicitudes** (pendientes y realizadas), **Recursantes** (informativo), **Grupos sugeridos**, **creados**, **Capacidad** y **Diferencia**. Los grupos que falten se crean en **Gestión académica**.
 
 ## Reglas y bloqueos
+
+Qué significa cada mensaje y qué hacer.
 
 | Situación | Qué pasa | Qué hacer |
 |-----------|----------|-----------|
 | El estudiante elige sin haber subido su documento (o lo tiene rechazado) | «Para elegir tu grupo primero tienes que subir tu documento de identidad» | Que suba el documento migratorio o la cédula |
-| El estudiante cambia o anula después de pagar | «Ya registramos tu pago: no puedes cambiar ni anular tu elección» | Registro lo resuelve: ticket financiero u observación **Cambio de materias** |
-| Reenvía una solicitud observada sin estar al día | «Para enviar tu rematrícula tienes que estar al día en el portal de pagos: …» | Que regularice el pago |
-| Registro intenta mover una solicitud que espera pago | «La solicitud todavía espera el pago del estudiante» | Esperá a que se valide; está en **Esperando pago** |
-| La elegida perdió su lugar | «La solicitud perdió su cupo por falta de pago» | El estudiante vuelve a elegir si la ventana está abierta |
-| **Marcar como realizada** a un nacional sin cédula aprobada | «No se puede completar: falta aprobar la cédula de identidad del estudiante» | Aprobala en **Documentos migratorios** |
-| **Marcar como realizada** con un ticket financiero abierto | «No se puede completar: hay un ticket financiero abierto» | Resolvé el ticket |
+| El estudiante cambia o anula después de pagar | «Ya registramos tu pago: no puedes cambiar ni anular tu elección» | Ticket financiero u observación **Cambio de materias** |
+| Cambia grupo o materias de una solicitud ya enviada | «Tu solicitud está en revisión por Registro: no puedes cambiar el grupo ni las materias. Si necesitas cambiarla, anúlala y vuelve a elegir.» | Observá con **Cambio de materias** |
+| Reenvía una solicitud observada sin estar al día | «Para reenviar tu solicitud tienes que estar al día en el portal de pagos: …» | Que regularice el pago e importá el reporte |
+| Un extranjero la reenvía sin documento aprobado | «Para reenviar tu solicitud tienes que tener aprobado un documento migratorio.» | Revisá su documento |
+| En el portal: «Registro está revisando tu situación de pagos con Finanzas. No pagues todavía; te avisaremos.» | Tiene un ticket **Plan distinto** o **Cobro faltante** | Resolvé el ticket |
+| Registro intenta mover una solicitud que espera pago | «La solicitud todavía espera el pago del estudiante» | Está en **Esperando pago** |
+| La solicitud perdió su lugar | «La solicitud perdió su cupo por falta de pago» | El estudiante vuelve a elegir si la ventana está abierta |
+| **Marcar como realizada** a un nacional sin cédula aprobada | «No se puede completar: falta aprobar la cédula de identidad del estudiante» | **Ir a revisar la cédula** |
+| **Marcar como realizada** con un ticket financiero abierto | «No se puede completar: hay un ticket financiero abierto» | **Ver ticket** y cerralo |
 | El estudiante sube otro documento mientras uno está en revisión | «Ya tienes un documento en revisión» | Aprobá o rechazá el que está en revisión |
-| **Marcar como realizada** con materias de recursado o pendientes sin grupo | «Asigná grupo a: CBC 0200 Caso Básico Clínico II» | Asigná el grupo de cada materia en **Materias de recursado y pendientes** |
-| Intentás **Marcar como realizada** la rematrícula de un extranjero no regularizado | El botón está deshabilitado y, si se fuerza, la API responde «Documentos migratorios pendientes: Visa de estudiante, Carnet de extranjero (vencido el 15/10/2026)» | Registrá o renová los documentos en el detalle del estudiante y volvé a marcar la solicitud |
+| **Marcar como realizada** con materias sin grupo | «Asigna grupo a: CBC 0200 Caso Básico Clínico II» | **Materias de recursado y pendientes** |
+| **Marcar como realizada** a un extranjero no regularizado | «Documentos migratorios pendientes: Visa de estudiante, Carnet de extranjero (vencido el 15/10/2026)» | Aprobá su documento subido, o registrá los requeridos en su ficha |
+| Confirmás un corte que cambió desde la vista previa | «Los datos cambiaron desde la vista previa: revísala de nuevo antes de confirmar» | Revisá la nueva vista y confirmá |
+| Asignás un concepto a una plantilla de un curso | «La plantilla es de un curso intensivo: no necesita concepto» | No hace falta |
 | Creás una ventana para un período sin grupos listos | «No hay grupos listos para I/2027: cada grupo necesita cupo y horario publicado» | Cargá la capacidad de los grupos y publicá el horario del período |
-| **Marcar como realizada** sin período de pago en la ventana | «Configurá el período de pago de la ventana antes de completar rematrículas» | Completá el **Año** y el **Periodo** y guardá |
-| **Marcar como realizada** antes de importar ningún reporte | «Importá el reporte del portal de pagos antes de completar rematrículas» | Importá el reporte de pagos |
-| **Marcar como realizada** a un estudiante que no está al día | «No se puede completar: Cuota 1 de MEDICINAROT sin pagar; 2 cuota(s) vencida(s) en MED SIN BECA (2026/1)» o «Sin cuotas del período 2027/1 en el reporte de pagos» | Importá un reporte más reciente o pedile que regularice el pago |
+| **Marcar como realizada** sin período de pago en la ventana | «Configura el período de pago de la ventana antes de completar rematrículas» | Completá el **Año** y el **Período** y guardá |
+| **Marcar como realizada** antes de importar ningún reporte | «Importa el reporte del portal de pagos antes de completar rematrículas» | Importá el reporte de pagos |
+| **Marcar como realizada** a un estudiante que no está al día | «No se puede completar: Cuota 1 de MEDICINAROT sin pagar; 2 cuota(s) vencida(s) en MED SIN BECA (2026/1)» o «Sin cuotas del período 2027/1 en el reporte de pagos» | Importá reportes más recientes o pedile que regularice el pago |
 | El estudiante elige un grupo que no está listo | «El grupo X todavía no está habilitado para la rematrícula» | Cargá el cupo o publicá el horario del grupo |
 | El estudiante elige grupos que se superponen | «Choque de horario: A (grupo) y B (grupo) el lunes de 08:00 a 10:00» | Que elija otro grupo para una de las materias |
 | El estudiante elige una materia sin las correlativas aprobadas | «X requiere aprobar Y, Z» | No puede cursarla esta gestión |
 | El estudiante anula fuera de la ventana o una solicitud realizada | «Solo puedes anular una solicitud pendiente u observada mientras la rematrícula está abierta» | Si hace falta un cambio, observá o reabrí la solicitud |
-| Procesás una solicitud que el estudiante anuló | «La solicitud fue anulada por el estudiante» | Esperá a que la vuelva a enviar |
+| Procesás una solicitud que el estudiante anuló | «La solicitud fue anulada por el estudiante» | Esperá a que vuelva a elegir |
 | Asignás una materia a una electiva y ya está en otra electiva de la misma ventana | «La materia X ya está asignada a Electiva Y en esta ventana» | Quitala de la otra electiva o elegí otra materia |
 | El archivo de correlatividades tiene un ciclo | «Fila N: crea un ciclo de requisitos: A → B → A»; no se carga nada | Quitá la fila que cierra el ciclo |
 | El archivo de correlatividades solo tiene el encabezado | «El archivo no tiene filas de prerrequisitos» | Agregá las filas; las correlatividades cargadas no se tocan |
@@ -278,8 +236,8 @@ Son las situaciones que Registro resuelve con Finanzas. Cada una tiene un origen
 | **Observar** con un mensaje corto | El botón **Enviar observación** queda deshabilitado | Escribí al menos 5 caracteres |
 | Marcar una solicitud con el estado en el que ya está | «La solicitud ya está en ese estado» | Recargá la bandeja; la solicitud ya fue procesada |
 | **Reabrir** una solicitud que ya está pendiente | «La solicitud ya está pendiente» | No hace falta; recargá la bandeja |
-| El estudiante envía su solicitud y el grupo se llenó | «El grupo X ya no tiene cupos» | Pedile que elija otro grupo, o ampliá la capacidad en **Gestión académica** |
-| El estudiante intenta enviar con la ventana cerrada | «La rematrícula no está abierta» | Revisá las fechas de la ventana |
+| El estudiante elige y el grupo se llenó | «El grupo X ya no tiene cupos» | Pedile que elija otro grupo, o ampliá la capacidad en **Gestión académica** |
+| El estudiante intenta elegir con la ventana cerrada | «La rematrícula no está abierta» | Revisá las fechas de la ventana |
 | El estudiante ya tiene la rematrícula realizada | «Tu rematrícula ya fue realizada»; el portal queda bloqueado | Si hubo un error, usá **Reabrir como pendiente** |
 | El estudiante no tiene historial importado | «No encontramos tu historial; acércate a Registro» | Importá su gestión en **Importar historial** |
 | Una solicitud observada recupera su lugar y el grupo ya se llenó | Al reabrirla o volver a marcarla se revalidan los cupos y puede dar «El grupo X ya no tiene cupos» | Ampliá el cupo o pedile otro grupo |
@@ -296,7 +254,7 @@ Son las situaciones que Registro resuelve con Finanzas. Cada una tiene un origen
 | Seleccionás más de 100 estudiantes para generar claves | **Generar claves temporales** queda deshabilitado: «Podés generar hasta 100 claves por vez» | Quitá estudiantes de la selección y repetí por tandas |
 | Agregás un documento migratorio con nombre repetido | «Ya existe un documento con ese nombre» | Usá otro nombre o reactivá el existente |
 | Registrás un documento con vencimiento sin fecha | «La fecha de vencimiento es obligatoria para este documento» | Completá **Vence el** |
-| Registrás documentos de un estudiante que no es extranjero | «El estudiante no es extranjero» | No corresponde; la tarjeta solo aparece para extranjeros |
+| Registrás documentos requeridos de un estudiante que no es extranjero | «El estudiante no es extranjero» | No corresponde: un nacional sube su cédula |
 | Reimportás un CSV que cambió entre la vista previa y la confirmación | La importación se rechaza (409) | Volvé a elegir el archivo y generá otra vista previa |
 
 ## Preguntas frecuentes

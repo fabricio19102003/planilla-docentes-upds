@@ -2,7 +2,7 @@ import { Link, useParams } from 'react-router-dom'
 import { ArrowLeft } from 'lucide-react'
 
 import { useStudent } from '@/api/hooks/useAcademicRecords'
-import { MigrationDocumentsCard } from '@/components/students/MigrationDocumentsCard'
+import { IdentityDocumentCard } from '@/components/students/IdentityDocumentCard'
 import { PortalAccountCard } from '@/components/students/PortalAccountCard'
 import { StudentHistory } from '@/components/students/StudentHistory'
 import { StudentSummaryStrip } from '@/components/students/StudentSummaryStrip'
@@ -94,7 +94,7 @@ export function StudentDetailPage() {
       <StudentSummaryStrip detail={detail.data} />
       <PersonalData student={student} />
       <PortalAccountCard studentId={student.id} account={detail.data.account ?? null} />
-      {student.is_foreign && <MigrationDocumentsCard studentId={student.id} />}
+      <IdentityDocumentCard studentId={student.id} documentNumber={student.document_number} isForeign={student.is_foreign} />
 
       <StudentHistory history={history} foldOlder />
     </div>

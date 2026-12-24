@@ -1,5 +1,11 @@
 {
   "assignee": null,
+  "document": {
+    "expires_on": null,
+    "kind": "cedula",
+    "status": "aprobado",
+    "submission_id": 1
+  },
   "group_change": null,
   "handled_at": null,
   "history": [
@@ -82,6 +88,7 @@
   "observation_label": null,
   "observation_message": null,
   "observation_reason": null,
+  "open_financial_ticket": null,
   "payment": {
     "last_import_at": "<datetime>",
     "manual_review": [],

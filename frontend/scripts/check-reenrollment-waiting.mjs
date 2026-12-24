@@ -4,8 +4,9 @@ import test from 'node:test'
 
 import { eventTitle, metricTiles } from '../src/lib/reenrollmentBoard.ts'
 import {
-  STAFF_OBSERVATION_REASONS, addDays, firstPaymentText, observationHint, seatTermView, waitingQueryParams, windowDaysProblem, windowDaysText,
+  addDays, firstPaymentText, observationHint, seatTermView, waitingQueryParams, windowDaysProblem, windowDaysText,
 } from '../src/lib/reenrollmentWaiting.ts'
+import { OBSERVATION_REASONS } from '../src/lib/reenrollmentState.ts'
 
 test('S15 the waiting list sends the window, the search and the page', () => {
   assert.deepEqual(waitingQueryParams(4, '  ', 1), { window_id: 4, page: 1, page_size: 25 })
@@ -39,8 +40,7 @@ test('S16-S17 seat days go from 1 to 30 and payment days from 0 to 60', () => {
 })
 
 test('S20 «Cambio de materias» is a reason and says it unlocks the choice', () => {
-  assert.deepEqual(STAFF_OBSERVATION_REASONS.map((r) => r.value), ['documentos_migracion', 'pago_pendiente', 'otro', 'cambio_materias'])
-  assert.equal(STAFF_OBSERVATION_REASONS.at(-1).label, 'Cambio de materias')
+  assert.deepEqual(OBSERVATION_REASONS.filter((r) => r.value === 'cambio_materias').map((r) => r.label), ['Cambio de materias'])
   assert.match(observationHint('cambio_materias'), /desbloquea la elección/)
   assert.equal(observationHint('otro'), null)
 })

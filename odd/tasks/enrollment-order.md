@@ -31,6 +31,7 @@ Production has no windows, submissions, intensive courses or imported cuotas (20
 - S20 After sending: the student cannot edit. Registro can observe with the new reason «Cambio de materias», which unlocks the choice; saving it goes through S18 and S19 again, keeping the seat.
 
 ### Rules for all
+- S25 Annulling a re-enrollment: the student can cancel only a `por_pagar` choice without a registered payment. Registro can annul a `por_pagar`, `pendiente` or `observada` request with a reason (5..500), whether the window is open or not: the seat is released, open plan tickets close, the student is told in neutral words, and if a Cuota 1 of the choice is paid one `pago_sin_inscripcion` ticket opens for that request. The student cannot choose again with that payment while Registro has it or once Registro closed that ticket; Registro can reopen a request it annulled (group with places, window's rules), which closes the open ticket. A `realizada` request is first reopened as pending, as today.
 - S21 Every state change locks its row; seats are checked under the group locks; no external calls. Cuts of 3.000 students are processed in batches with a fixed number of queries.
 - S22 Staff copy in «tú»; student copy es and pt-BR; light, dark, desktop and mobile. «Cédula de identidad» is the document, «carnet universitario» the charge.
 - S23 docs/procesos/gestion-estudiantil.md and notificaciones.md describe the new flow.
@@ -43,7 +44,8 @@ Production has no windows, submissions, intensive courses or imported cuotas (20
 - [x] T4b [S13, S16, S24] Seams of the merge, silent payments, one plantilla per course, report date in intensive cuts. Worktree enrollment-order.
 - [x] T5 [S1, S9, S12, S14-S17, S22] Student screens.
 - [x] T6 [S2-S5, S7-S11, S13, S15, S20, S22] Registro screens.
-- [ ] T6b [S1, S5, S19] Leftovers of the merge: request detail with the national document and the open ticket, student file card for the cédula, suggestions for unmapped plantillas in the preview, dead code.
+- [x] T6b [S1, S5, S19] Leftovers of the merge: request detail with the national document and the open ticket, student file card for the cédula, suggestions for unmapped plantillas in the preview, dead code.
+- [ ] T6c [S25] Registro annuls and reopens a re-enrollment; the student no longer cancels a paid one.
 - [ ] T7 [all] Independent verification on a production-like database, QA environment refreshed with cases, supervised operator prepared.
 Delivery: chained PRs, one per task, only when the user asks.
 
@@ -73,3 +75,4 @@ Delivery: chained PRs, one per task, only when the user asks.
 - L16 (T4b worker + parent): S24 and the evidence day of intensive cuts covered; none of the 9 failures was a defect. Joint suite 3659 passed, 2 load failures that pass alone; every PostgreSQL-only test passes; chain f7a9c1e3b5d8 -> d4f6b8c0e2a5 and back with rows, no model drift. API: kind `pago_sin_inscripcion`, `source.course_id` (`source.id` null when never requested), effect `intensivo_sin_inscripcion`, annul accepts paid enrollments, 409 for a plantilla of another course or concept. The parent closed the open case (refund and re-request): 409 for the student, `POST …/enrollments/{id}/reopen` restores an enrollment annulled by Registro after paying.
 - L17 (T5 worker + parent): student side of S1, S5, S9, S12-S17, S19, S20, S22 covered. The parent added two server fields instead of guesses: `gates.payment_registered` and `request.seat_released` (translated text or null). Playwright of the student portal 352 passed; the new spec 54 passed and 4 load failures that pass alone.
 - L18 (T6 worker): staff side of S1-S5, S7, S8, S10, S11, S13, S15-S17, S20, S22, S24 covered; new pages /payments and /financial-tickets; the report import moved to «Pagos». After the merge: tsc and lint clean, 109 of 109 check scripts pass. Leftovers in T6b. Screens never ran against the real backend yet: T7.
+- L19 (T6b worker): leftovers done; request detail `document` and `open_financial_ticket`, preview `unmapped_suggestions`, one card «Documento de identidad», dead code removed, both guides rewritten. Backend 3678 passed, 109 checks, Playwright 1141 passed and 2 load failures that pass alone. It reported that a student could still cancel a sent, paid request, against L2 («después, solo a través de Registro»): S25. Registro had no way to annul at all.

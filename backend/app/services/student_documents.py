@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from app.models.academic_records import Student
 from app.models.migration_documents import CEDULA_ALTERNATIVE, StudentMigrationSubmission as Submission
-from app.services import migration_documents
+from app.services import migration_documents, migration_submissions
 
 SIN_DOCUMENTO, EN_REVISION = "sin_documento", "en_revision"
 APROBADO, RECHAZADO, VENCIDO = "aprobado", "rechazado", "vencido"
@@ -53,6 +53,17 @@ def _recorded(migration: dict[str, Any]) -> Optional[DocumentStatus]:
     return None
 
 
+def deciding_upload(uploads: Sequence[tuple[int, str, Optional[date]]], status: str, today: date) -> Optional[int]:
+    """Which of the (id, status, expiry) uploads, newest first, the status comes from; none when no upload says it."""
+    if status == APROBADO:
+        found = (i for i, state, expires_on in uploads if migration_documents.valid_approval(state, expires_on, today))
+    elif status == EN_REVISION:
+        found = (i for i, state, _expiry in uploads if state == EN_REVISION)
+    else:
+        found = (i for i, _state, _expiry in uploads)
+    return next(found, None)
+
+
 def statuses(db: Session, students: Iterable[Student], today: date) -> dict[int, DocumentStatus]:
     """The status of each student with a fixed number of queries, whatever their number."""
     students = list(students)
@@ -77,3 +88,17 @@ def statuses(db: Session, students: Iterable[Student], today: date) -> dict[int,
 
 def status(db: Session, student: Student, today: date) -> DocumentStatus:
     return statuses(db, [student], today)[student.id]
+
+
+def summary(db: Session, student: Student, today: date) -> dict[str, Any]:
+    """The identity document as staff read it, with the upload to review (``None`` when no upload decides it)."""
+    found = status(db, student, today)
+    kind = migration_submissions.kind_for(student)
+    uploads = (
+        db.query(Submission.id, Submission.status, Submission.expires_on)
+        .filter(Submission.student_id == student.id,
+                Submission.alternative.in_(migration_submissions.ALTERNATIVES_BY_KIND[kind]))
+        .order_by(Submission.created_at.desc(), Submission.id.desc()).all()
+    )
+    return {"kind": kind, "status": found.status, "expires_on": found.expires_on,
+            "submission_id": deciding_upload(uploads, found.status, today)}

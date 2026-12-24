@@ -211,7 +211,8 @@ test('S9 M-10 the request sheet footer shows the observe reason and no longer hi
   assert.match(sheet, /<DisabledReason id="observe-block-reason"/)
   assert.match(sheet, /aria-describedby=\{observing \? 'observe-block-reason'/)
   assert.doesNotMatch(sheet, /title=\{blockReason \?\? paymentReason/)
-  // the complete rule and its visible footer reason are unchanged
-  assert.match(sheet, /disabled=\{handle\.isPending \|\| blockReason !== null \|\| paymentReason !== null \|\| scheduleReason !== null\}/)
+  // every reason that blocks completing disables the button: the previous three plus the cédula and the open ticket
+  assert.match(sheet, /const completeReason = blockReason \?\? identityReason \?\? ticketReason \?\? paymentReason \?\? scheduleReason/)
+  assert.match(sheet, /disabled=\{handle\.isPending \|\| completeReason !== null\}/)
   assert.match(sheet, /id="complete-block-reason" role="status"/)
 })

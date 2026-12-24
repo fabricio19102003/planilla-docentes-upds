@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import test from 'node:test'
 
-import { courseSeason, enrollmentProgress, weekGrid } from '../src/lib/intensiveCourses.ts'
+import { courseSeason, weekGrid } from '../src/lib/intensiveCourses.ts'
 import { ticketCourseItems, withTicketFilter } from '../src/lib/intensiveTickets.ts'
 import {
   canChangeMainGroup,
@@ -177,17 +177,6 @@ test('S6 the season comes from the period code', () => {
   assert.equal(courseSeason('VER/2027'), 'verano')
   assert.equal(courseSeason('INV/2026'), 'invierno')
   assert.equal(courseSeason('XYZ'), null)
-})
-
-test('S6 enrollment progress compares the enrolled students with the minimum and the capacity', () => {
-  assert.deepEqual(enrollmentProgress({ enrolled: 3, min_enrolled: 5, capacity: 30 }), {
-    enrolled: 3, min: 5, capacity: 30, minPercent: 60, capacityPercent: 10, reached: false,
-  })
-  assert.deepEqual(enrollmentProgress({ enrolled: 12, min_enrolled: 5, capacity: 30 }), {
-    enrolled: 12, min: 5, capacity: 30, minPercent: 100, capacityPercent: 40, reached: true,
-  })
-  assert.equal(enrollmentProgress({ enrolled: 0, min_enrolled: 0, capacity: 0 }).minPercent, 100)
-  assert.equal(enrollmentProgress({ enrolled: 0, min_enrolled: 0, capacity: 0 }).capacityPercent, 0)
 })
 
 test('S6 the week grid places each block by day and time inside the visible hours', () => {

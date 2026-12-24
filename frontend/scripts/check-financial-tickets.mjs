@@ -98,3 +98,11 @@ test('an expired admin session on /financial-tickets returns to it after login',
   const roots = client.match(/const adminRoots = new Set\(\[([\s\S]*?)\]\)/)?.[1] ?? ''
   assert.match(roots, /'financial-tickets'/)
 })
+
+test('S19 an open financial ticket blocks completing, in the words of the server, and is one link away', async () => {
+  const { financialTicketPath, openTicketBlockReason } = await import('../src/lib/financialTickets.ts')
+  assert.equal(openTicketBlockReason({ id: 7, kind: 'plan_distinto' }), 'No se puede completar: hay un ticket financiero abierto')
+  assert.equal(openTicketBlockReason(null), null)
+  assert.equal(openTicketBlockReason(undefined), null)
+  assert.equal(financialTicketPath(7), '/financial-tickets?ticket=7')
+})

@@ -13,8 +13,6 @@ import {
   exportPath,
   formatBs,
   formatImportTime,
-  importRefusal,
-  importSummary,
   inboxQueryParams,
   lastImportLabel,
   manualReviewText,
@@ -45,9 +43,10 @@ test('request statuses map to Spanish labels and badge variants', () => {
 
 test('observation reasons match the API values', () => {
   assert.deepEqual(OBSERVATION_REASONS.map((r) => [r.value, r.label]), [
-    ['documentos_migracion', 'Documentos de migración'],
+    ['documentos_migracion', 'Documento de identidad'],
     ['pago_pendiente', 'Pago pendiente'],
     ['otro', 'Otro'],
+    ['cambio_materias', 'Cambio de materias'],
   ])
 })
 
@@ -57,7 +56,7 @@ test('Registro must choose the observation reason: nothing is preselected and th
   assert.equal(observationReady('pago_pendiente', 'x'), false)
   assert.equal(observationReady('pago_pendiente', '  Falta  '), true)
   const sheet = readFileSync(resolve(import.meta.dirname, '../src/components/reenrollment/RequestSheet.tsx'), 'utf8')
-  assert.match(sheet, /useState<StaffObservationReason \| ''>\(''\)/)
+  assert.match(sheet, /useState<ObservationReason \| ''>\(''\)/)
   assert.match(sheet, /<Select value=\{reason \|\| null\}/)
   assert.match(sheet, /<SelectValue placeholder="Elige el motivo" \/>/)
   assert.match(sheet, /disabled=\{handle\.isPending \|\| !observationReady\(reason, message\)\}/)
@@ -170,26 +169,6 @@ test('import times come in UTC and are shown in Bolivia time', () => {
   assert.equal(formatImportTime('2026-12-10T02:05:00.123456'), '09/12/2026 22:05')
   assert.equal(lastImportLabel('2026-12-09T16:30:00'), 'Último reporte importado el 09/12/2026 12:30')
   assert.equal(lastImportLabel(null), 'Todavía no se importó ningún reporte de pagos')
-})
-
-test('an import result is summarised in one line', () => {
-  assert.equal(importSummary({ filas_leidas: 40, nuevas: 30, actualizadas: 4, pagadas_nuevas: 12 }),
-    '40 fila(s) leída(s) · 30 nueva(s) · 4 actualizada(s) · 12 pagada(s) nueva(s)')
-})
-
-test('a refused report keeps its message and row errors; other errors are not refusals', () => {
-  const refused = { response: { status: 422, data: { message: 'El reporte tiene filas inválidas: no se importó nada', errors: [
-    { row: 3, message: 'Monto inválido' }, { row: 'x', message: 'ignorada' }, { row: 9, message: 'Estado de pago desconocido' },
-  ] } } }
-  assert.deepEqual(importRefusal(refused), {
-    message: 'El reporte tiene filas inválidas: no se importó nada',
-    errors: [{ row: 3, message: 'Monto inválido' }, { row: 9, message: 'Estado de pago desconocido' }],
-  })
-  assert.deepEqual(importRefusal({ response: { status: 422, data: { message: 'El archivo está vacío', errors: [] } } }),
-    { message: 'El archivo está vacío', errors: [] })
-  assert.equal(importRefusal({ response: { status: 413, data: { detail: 'El archivo supera el límite de 10 MB' } } }), null)
-  assert.equal(importRefusal({ response: { status: 422, data: { detail: [{ msg: 'x' }] } } }), null)
-  assert.equal(importRefusal(new Error('network')), null)
 })
 
 test('the student reads their payment state, what is missing and when the report was imported', () => {

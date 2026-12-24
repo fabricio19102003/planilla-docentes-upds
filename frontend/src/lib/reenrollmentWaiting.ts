@@ -2,8 +2,7 @@
 
 import { formatDateInBolivia } from './boliviaDates.ts'
 import {
-  OBSERVATION_REASONS, formatBs, observationBlockReason as sharedBlockReason, observationReady as sharedReady,
-  type BadgeVariant, type ObservationReason, type PaymentDue, type ReenrollmentWindow,
+  formatBs, type BadgeVariant, type ObservationReason, type PaymentDue, type ReenrollmentWindow,
 } from './reenrollmentState.ts'
 
 export const WAITING_PAGE_SIZE = 25
@@ -81,19 +80,7 @@ export function windowDaysText(seatDays: string, paymentDays: string, endsOn: st
   return `Cada elección reserva el cupo ${days(seatDays)}. ${payment}`
 }
 
-/** What Registro can choose when observing: «Cambio de materias» also lets the student change the choice. */
-export type StaffObservationReason = ObservationReason | 'cambio_materias'
-
-export const STAFF_OBSERVATION_REASONS: { value: StaffObservationReason; label: string }[] = [
-  ...OBSERVATION_REASONS,
-  { value: 'cambio_materias', label: 'Cambio de materias' },
-]
-
-// The shared rules only ask that some reason was chosen; which one does not matter to them.
-export const observationReady = (reason: StaffObservationReason | '', message: string) => sharedReady(reason as ObservationReason | '', message)
-export const observationBlockReason = (reason: StaffObservationReason | '', message: string) => sharedBlockReason(reason as ObservationReason | '', message)
-
-export function observationHint(reason: StaffObservationReason | ''): string | null {
+export function observationHint(reason: ObservationReason | ''): string | null {
   return reason === 'cambio_materias'
     ? 'Esta observación desbloquea la elección: el estudiante puede cambiar sus materias y conserva el cupo.'
     : null

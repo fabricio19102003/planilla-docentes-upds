@@ -1,5 +1,6 @@
 import { ArrowLeft, Check, FileText } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 
 import { useReviewSubmission } from '@/api/hooks/useMigrationDocuments'
 import { useDocumentPreview, useReviewQueue } from '@/api/hooks/useMigrationReviewQueue'
@@ -21,6 +22,7 @@ import {
   documentSides,
   emptyQueueMessage,
   hasOptionalExpiry,
+  queueLinkFromParams,
   nextItemId,
   proofDates,
   rejectedToast,
@@ -62,12 +64,15 @@ function shortcutTarget(target: EventTarget | null) {
 
 /** The review queue: the list, the viewer next to the registered data, and the decision, with keyboard shortcuts and auto-advance. */
 function ReviewBoard({ view, onViewChange: setView }: ReviewWorkspaceProps) {
-  const [status, setStatus] = useState<QueueStatus>('en_revision')
+  // A link from a student file opens the queue on that document.
+  const [params] = useSearchParams()
+  const [link] = useState(() => queueLinkFromParams(params))
+  const [status, setStatus] = useState<QueueStatus>(link.status)
   const [kind, setKind] = useState<KindFilter>('all')
-  const [searchText, setSearchText] = useState('')
-  const [search, setSearch] = useState('')
+  const [searchText, setSearchText] = useState(link.search)
+  const [search, setSearch] = useState(link.search)
   const [page, setPage] = useState(1)
-  const [selectedId, setSelectedId] = useState<number | null>(null)
+  const [selectedId, setSelectedId] = useState<number | null>(link.selectedId)
   const [form, setForm] = useState<Form>(emptyForm(null))
   const [viewer, setViewer] = useState({ itemId: 0, zoom: 100, rotation: 0 })
   // Sides opened outside the page, as «id:side».

@@ -148,7 +148,7 @@ function Result({ item, today, onReopen }: { item: ReviewQueueItem; today: strin
         {item.expires_on ? ` · vencimiento ${formatExpiry(item.expires_on)}` : ' · sin vencimiento'}
       </p>
       <p className="m-0">Decidió {decidedBy(item)}.</p>
-      {expired && <p className="m-0">{expiryText(item.expires_on, today)}: el estudiante ya no queda regularizado con este documento y no puede enviar ni completar su rematrícula hasta subir uno vigente.</p>}
+      {expired && <p className="m-0">{expiryText(item.expires_on, today)}: el estudiante ya no queda regularizado con este documento y su rematrícula no se envía ni se completa hasta que suba uno vigente.</p>}
       {soon && <p className="m-0">{expiryText(item.expires_on, today)}. Conviene avisar al estudiante para que suba el documento renovado.</p>}
       {!expired && !soon && <p className="m-0 text-xs text-muted-foreground">Documento vigente. Nada que hacer.</p>}
       <ReopenButton onReopen={onReopen} />

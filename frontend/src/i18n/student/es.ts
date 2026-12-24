@@ -866,7 +866,6 @@ export const es = {
   "money.plans.reprobadas": "Materias reprobadas ({count})",
   "money.plans.updating": "Actualizando tu plan…",
   "money.plans.error": "No se pudo calcular tu plan.",
-  "money.due.sourceComputed": "Calculado por UPDS Cobija con tu plan y tus materias: la cuota 1 del plan del semestre y la cuota 1 de reprobadas. Se confirma cuando Registro importe el reporte de pagos.",
   "paycard.planPaid": "Pagada",
   "paycard.planPending": "Pendiente",
   "lock.badge": "Solo lectura",

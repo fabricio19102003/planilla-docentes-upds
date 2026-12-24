@@ -3,6 +3,7 @@ import { useState } from 'react'
 
 import { useMapPlantilla, usePlantillas } from '@/api/hooks/usePayments'
 import { ConceptSelect } from '@/components/payments/ConceptSelect'
+import { ConceptSuggestion } from '@/components/payments/ConceptSuggestion'
 import { EmptyState } from '@/components/shared/EmptyState'
 import { TableCard } from '@/components/shared/TableCard'
 import { Alert, AlertTitle } from '@/components/ui/alert'
@@ -12,7 +13,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { conceptLabel, mappingSummary, type PaymentPeriod, type PlantillaItem } from '@/lib/payments'
+import { mappingSummary, type PaymentPeriod, type PlantillaItem } from '@/lib/payments'
 import { apiErrorMessage } from '@/lib/userCredentials'
 
 function Row({ item, period }: { item: PlantillaItem; period: PaymentPeriod }) {
@@ -29,14 +30,7 @@ function Row({ item, period }: { item: PlantillaItem; period: PaymentPeriod }) {
         {item.intensive ? <Badge variant="info">Curso intensivo</Badge> : (
           <div className="flex flex-wrap items-center gap-2">
             <ConceptSelect label={`Concepto de ${item.plantilla}`} value={item.concept} disabled={map.isPending} onChange={save} />
-            {item.concept === null && item.suggestion && (
-              <span className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-                Sugerencia por el nombre, sin guardar:
-                <Button type="button" size="xs" variant="outline" disabled={map.isPending} onClick={() => save(item.suggestion)}>
-                  Usar «{conceptLabel(item.suggestion)}»
-                </Button>
-              </span>
-            )}
+            {item.concept === null && item.suggestion && <ConceptSuggestion concept={item.suggestion} disabled={map.isPending} onAccept={save} />}
             {map.isError && <p role="alert" className="w-full text-xs whitespace-normal text-destructive-foreground">{apiErrorMessage(map.error, 'No se pudo guardar el concepto.')}</p>}
           </div>
         )}

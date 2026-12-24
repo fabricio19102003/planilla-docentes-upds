@@ -280,7 +280,9 @@ test('the student context labels the semester, the re-enrollment request and whe
 
 test('the final-decision warning says what the decision causes for this student', () => {
   const item = (request_status, blocked_by_migration) => ({ student: { full_name: 'Ana Carolina Ferreira' }, reenrollment: { request_status, blocked_by_migration } })
-  assert.equal(approvalEffect(item(null, true), 'approve'), 'Habilita a Ana para enviar su rematrícula.')
+  assert.equal(approvalEffect(item(null, true), 'approve'), 'Habilita la rematrícula de Ana: se envía sola a Registro cuando su pago esté validado.')
+  // A request Registro already has is not sent again.
+  assert.match(approvalEffect(item('pendiente', true), 'approve'), /Quita el aviso «Migración pendiente»/)
   assert.equal(approvalEffect(item('realizada', false), 'approve'), 'Sin efecto en la rematrícula: ya fue realizada.')
   assert.equal(approvalEffect(item('pendiente', false), 'approve'), 'Quita el aviso «Migración pendiente»: Registro podrá marcar su solicitud como realizada.')
   assert.equal(approvalEffect(item(null, false), 'approve'), 'El estudiante queda regularizado con este documento mientras esté vigente.')
@@ -591,4 +593,23 @@ test('S1: the sides of a cédula are named and each has its own file', () => {
   const item = { original_name: 'a.jpg', content_type: 'image/jpeg', size_bytes: 1, back_original_name: 'r.pdf', back_content_type: 'application/pdf', back_size_bytes: 2 }
   assert.deepEqual(sideFile(item, 'back'), { original_name: 'r.pdf', content_type: 'application/pdf', size_bytes: 2 })
   assert.deepEqual(sideFile(item, 'front'), { original_name: 'a.jpg', content_type: 'image/jpeg', size_bytes: 1 })
+})
+
+test('S1 a link to the review opens the queue on that document', async () => {
+  const { queueLinkFromParams, reviewQueuePath } = await import('../src/lib/migrationReviewQueue.ts')
+  const document = (status, expires_on = null, submission_id = 12) => ({ kind: 'cedula', status, expires_on, submission_id })
+  const path = (value) => reviewQueuePath(value, 'I-77 1', '2026-12-24')
+  assert.equal(path(document('en_revision')), '/migration-documents?status=en_revision&search=I-77+1&submission=12')
+  assert.match(path(document('aprobado')), /status=aprobado/)
+  assert.match(path(document('aprobado', '2027-01-23')), /status=por_vencer/)
+  assert.match(path(document('aprobado', '2027-01-24')), /status=aprobado/)
+  assert.match(path(document('rechazado')), /status=rechazado/)
+  assert.match(path(document('vencido', '2026-01-01')), /status=vencido/)
+  // Nothing uploaded decides it: there is nothing to open in the queue.
+  assert.equal(path(document('sin_documento', null, null)), null)
+  assert.equal(path(document('aprobado', null, null)), null)
+
+  assert.deepEqual(queueLinkFromParams(new URLSearchParams('status=vencido&search=I-77+1&submission=12')), { status: 'vencido', search: 'I-77 1', selectedId: 12 })
+  assert.deepEqual(queueLinkFromParams(new URLSearchParams('')), { status: 'en_revision', search: '', selectedId: null })
+  assert.deepEqual(queueLinkFromParams(new URLSearchParams('status=otro&submission=abc')), { status: 'en_revision', search: '', selectedId: null })
 })

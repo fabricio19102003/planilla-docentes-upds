@@ -208,9 +208,11 @@ def _period_reports(db: Session, rows: list[ReportRow]) -> list[dict[str, Any]]:
         is_complete, missing = completeness(
             set(names), seen.get(period, set()), {key: row.concept_code for key, row in mapped.items()},
             payment_concepts.for_period(db, period) if mapped else {})
+        unmapped = sorted(name for key, name in names.items() if key not in mapped)
         reports.append({
-            "year": period[0], "period": period[1], "is_complete": is_complete,
-            "unmapped_plantillas": sorted(name for key, name in names.items() if key not in mapped),
+            "year": period[0], "period": period[1], "is_complete": is_complete, "unmapped_plantillas": unmapped,
+            # A guess by name the person has to accept: nothing is stored from here.
+            "unmapped_suggestions": {name: payment_mapping.suggest(name) for name in unmapped},
             "missing_plantillas": [{"plantilla": mapped[key].plantilla, "concept": mapped[key].concept_code}
                                    for key in missing],
         })

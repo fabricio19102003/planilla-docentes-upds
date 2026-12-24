@@ -2,10 +2,11 @@ import { CircleAlert, CircleCheck, TicketCheck, TicketPlus, TriangleAlert } from
 
 import { useMapPlantilla } from '@/api/hooks/usePayments'
 import { ConceptSelect } from '@/components/payments/ConceptSelect'
+import { ConceptSuggestion } from '@/components/payments/ConceptSuggestion'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import {
-  conceptLabel, destructiveWarning, effectLines, effectTiles, periodCompleteness, type CutPeriod, type CutSummary, type EffectTone,
+  conceptLabel, destructiveWarning, effectLines, effectTiles, periodCompleteness, suggestedConcept, type CutPeriod, type CutSummary, type EffectTone,
 } from '@/lib/payments'
 import { apiErrorMessage } from '@/lib/userCredentials'
 import { cn } from '@/lib/utils'
@@ -56,12 +57,16 @@ function Effects({ summary }: { summary: CutSummary }) {
 /** An unmapped plantilla of the preview, mapped on the spot: the preview is then asked again. */
 function Unmapped({ period, plantilla, onMapped }: { period: CutPeriod; plantilla: string; onMapped?: () => void }) {
   const map = useMapPlantilla()
+  const suggestion = suggestedConcept(period, plantilla)
+  const save = (concept: string | null) => map.mutate({ year: period.year, period: period.period, plantilla, concept }, { onSuccess: onMapped })
   return (
     <li className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
       <span className="min-w-0 text-sm font-medium text-foreground wrap-anywhere">{plantilla}</span>
       {onMapped && (
-        <ConceptSelect label={`Concepto de ${plantilla}`} value={null} disabled={map.isPending}
-          onChange={(concept) => map.mutate({ year: period.year, period: period.period, plantilla, concept }, { onSuccess: onMapped })} />
+        <div className="flex flex-wrap items-center gap-2">
+          <ConceptSelect label={`Concepto de ${plantilla}`} value={null} disabled={map.isPending} onChange={save} />
+          {suggestion && <ConceptSuggestion concept={suggestion} disabled={map.isPending} onAccept={save} />}
+        </div>
       )}
       {map.isError && <p role="alert" className="w-full text-sm text-destructive-foreground">{apiErrorMessage(map.error, 'No se pudo guardar el concepto.')}</p>}
     </li>

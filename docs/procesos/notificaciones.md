@@ -28,15 +28,19 @@ La facturación publicada mantiene además sus avisos por WhatsApp y correo, sin
 | Rematrícula observada | Registro observa la solicitud; incluye el motivo | `/estudiante/rematricula` |
 | Rematrícula realizada | Registro marca la solicitud como realizada (ya se puede bajar el comprobante) | `/estudiante/rematricula` |
 | Cambió tu grupo principal | Registro cambia el grupo principal; incluye el motivo | `/estudiante/rematricula` |
-| Documento migratorio aprobado / rechazado | Registro revisa el documento; el rechazo incluye el motivo | `/estudiante/rematricula` |
+| Documento de identidad aprobado / rechazado | Registro (o la verificación automática, solo para el migratorio) decide el documento migratorio o la cédula; el rechazo incluye el motivo | `/estudiante/rematricula` |
+| Documento de identidad en revisión otra vez | Registro reabre un documento ya decidido | `/estudiante/rematricula` |
 | Inscripción al curso intensivo realizada | Registro marca la inscripción como realizada | `/estudiante/intensivos` |
 | Inscrito en el curso intensivo | El pago llegó a tiempo y el documento está aprobado (al importar un corte, aprobar el documento o solicitar el curso) | `/estudiante/intensivos` |
 | Curso confirmado | La primera vez que los inscritos pagados cubren el pago docente, o cuando Registro lo confirma. A todos los que tienen una solicitud activa, una sola vez | `/estudiante/intensivos` |
 | Solicitud de curso intensivo anulada | El primer corte posterior al plazo sin pago a tiempo, o Registro anula una solicitud sin pagar (con el motivo). Nunca cuando cancela el propio estudiante | `/estudiante/intensivos` |
+| Inscripción al curso intensivo anulada | Registro anula una inscripción ya pagada; solo dice que revisará el pago con Finanzas | `/estudiante/intensivos` |
 | El curso intensivo no se abre | Registro cierra el curso como «no se abre»; a quien pagó se le dice que Registro revisará su pago con Finanzas | `/estudiante/intensivos` |
 | Se abrió la rematrícula | Al llegar la fecha de inicio de la ventana (o al crearla/editarla ya abierta). A **todas las cuentas activas**, una vez por ventana | `/estudiante/rematricula` |
 | Recordatorio de rematrícula | 3 días antes del cierre y el último día, solo a quienes **todavía no eligieron** grupo y materias (una solicitud anulada cuenta como no elegida; quien espera pago ya eligió). También el día de apertura, si coincide | `/estudiante/rematricula` |
 | Recordatorio de curso intensivo | 3 días antes del cierre de la inscripción y el último día, a los estudiantes a quienes el portal ofrece el curso (materia a recursar o pendiente, sin solicitud) | `/estudiante/intensivos` |
+
+En la rematrícula el recorrido normal es: **Guardamos tu elección** → pago → **Validamos tu pago** → **Rematrícula realizada**. Los de plan de pago, lugar liberado y vencimiento solo salen si algo se interpone (ver [Gestión estudiantil](gestion-estudiantil.md)).
 
 Los avisos programados (apertura, recordatorios y vencimiento del plazo de pago) se envían **una sola vez** por ventana, curso o plazo: el sistema anota cada envío (`notification_markers`), así que reiniciar el servicio no los repite. La fecha es la de Bolivia. Si el servicio estuvo apagado justo el día de un recordatorio, ese recordatorio no se envía después.
 

@@ -1,6 +1,6 @@
 // Types and pure helpers of the staff review queue for the migration documents students upload (S9).
 // The API shape lives here, in one place: when the backend renames a field, this module is the only one to change.
-import { formatExpiry } from './migrationDocumentsState.ts'
+import { formatExpiry, type IdentityDocument } from './migrationDocumentsState.ts'
 import type { DecisionSource, SubmissionAlternative, SubmissionStatus } from './migrationSubmissions.ts'
 import { MIN_REASON_LENGTH, reasonProblem } from './migrationSubmissions.ts'
 import type { BadgeVariant, PaymentStatusValue, RequestStatusValue } from './reenrollmentState.ts'
@@ -151,6 +151,29 @@ export function filterLabel(status: QueueStatus): string {
   return QUEUE_FILTERS.find((filter) => filter.value === status)?.label ?? status
 }
 
+// ── Links into the queue ─────────────────────────────────────────────────────
+
+/** Days before the expiry from which an approved document is «por vencer», as the API filters it. */
+const EXPIRING_DAYS = 30
+
+export interface QueueLink { status: QueueStatus; search: string; selectedId: number | null }
+
+/** The review queue opened on the upload that decides a student's status; null when no upload does. */
+export function reviewQueuePath(document: IdentityDocument, documentNumber: string, today: string): string | null {
+  const { status, submission_id: id, expires_on: expiresOn } = document
+  if (id === null || status === 'sin_documento') return null
+  const soon = status === 'aprobado' && expiresOn !== null && daysBetween(today, expiresOn) <= EXPIRING_DAYS
+  const query = new URLSearchParams({ status: soon ? 'por_vencer' : status, search: documentNumber, submission: String(id) })
+  return `/migration-documents?${query}`
+}
+
+/** What a link asks the queue to show; anything unknown keeps the usual start. */
+export function queueLinkFromParams(params: URLSearchParams): QueueLink {
+  const status = QUEUE_FILTERS.find((filter) => filter.value === params.get('status'))?.value ?? 'en_revision'
+  const id = Number(params.get('submission'))
+  return { status, search: params.get('search')?.trim() ?? '', selectedId: Number.isInteger(id) && id > 0 ? id : null }
+}
+
 // ── Status, waiting time and expiry text ────────────────────────────────────────────────────────────────────────────────
 
 export type BadgeIcon = 'clock' | 'x' | 'check' | 'alert'
@@ -236,7 +259,7 @@ export function expiryText(expiresOn: string | null, today: string): string {
   const days = daysBetween(today, expiresOn)
   if (days < 0) return `Vencido hace ${plural(-days, 'día', 'días')}`
   if (days === 0) return 'Vence hoy'
-  if (days <= 30) return `Vence en ${plural(days, 'día', 'días')}`
+  if (days <= EXPIRING_DAYS) return `Vence en ${plural(days, 'día', 'días')}`
   return `Vence ${formatExpiry(expiresOn)}`
 }
 
@@ -324,9 +347,9 @@ export function approvalEffect(item: Pick<ReviewQueueItem, 'student' | 'reenroll
   if (mode === 'reject') return 'El estudiante verá este motivo en su portal y podrá volver a subir el documento.'
   if (item.alternative === 'cedula_identidad') return 'La cédula queda aprobada para su rematrícula y sus cursos intensivos.'
   const { request_status: status, blocked_by_migration: blocked } = item.reenrollment
-  if (blocked) return `Habilita a ${item.student.full_name.split(' ')[0]} para enviar su rematrícula.`
   if (status === 'realizada') return 'Sin efecto en la rematrícula: ya fue realizada.'
   if (status === 'pendiente' || status === 'observada') return 'Quita el aviso «Migración pendiente»: Registro podrá marcar su solicitud como realizada.'
+  if (blocked) return `Habilita la rematrícula de ${item.student.full_name.split(' ')[0]}: se envía sola a Registro cuando su pago esté validado.`
   return 'El estudiante queda regularizado con este documento mientras esté vigente.'
 }
 

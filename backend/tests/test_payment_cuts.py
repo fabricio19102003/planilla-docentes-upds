@@ -117,10 +117,20 @@ def test_the_preview_reports_without_writing_anything(client, db_session, world)
                              {"name": "OTRA.xlsx", "rows": 1}]
     assert body["periods"] == [{
         "year": 2027, "period": 1, "is_complete": False, "unmapped_plantillas": ["OTRA"],
-        "missing_plantillas": [{"plantilla": CARNET, "concept": "carnet_universitario"}]}]
+        "unmapped_suggestions": {"OTRA": None}, "missing_plantillas": [{"plantilla": CARNET, "concept": "carnet_universitario"}]}]
     assert body["effects"] == effects()
     assert len(body["digest"]) == 64
     assert _stored(db_session) == (0, 0, 0)
+
+
+def test_the_preview_suggests_a_concept_for_each_unmapped_plantilla_without_saving_it(client, db_session):
+    files = [report(SIN, "NADIE-1"), report(ROT, "NADIE-2"), report("OTRA", "NADIE-3")]
+
+    period = preview(client, files).json()["periods"][0]
+
+    assert period["unmapped_plantillas"] == [SIN, ROT, "OTRA"]  # the shape old readers know
+    assert period["unmapped_suggestions"] == {SIN: "sin_beca", ROT: "rotacion", "OTRA": None}
+    assert db_session.query(PaymentPlantillaMapping).count() == 0
 
 
 def test_confirming_writes_every_file_as_one_batch(client, db_session):
@@ -252,7 +262,7 @@ def test_intensive_plantillas_need_no_mapping(client, db_session):
     body = preview(client, [*_standard_files(), report(COURSE, "D-1")]).json()
 
     assert body["periods"][0] == {"year": 2027, "period": 1, "is_complete": True, "unmapped_plantillas": [],
-                                  "missing_plantillas": []}
+                                  "unmapped_suggestions": {}, "missing_plantillas": []}
 
 
 def test_the_single_file_import_keeps_its_contract_and_is_a_one_file_cut(client, db_session):

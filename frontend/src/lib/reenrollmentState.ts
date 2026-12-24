@@ -2,7 +2,7 @@
 
 export type BadgeVariant = 'success' | 'error' | 'warning' | 'info' | 'outline'
 export type RequestStatusValue = 'pendiente' | 'realizada' | 'observada' | 'anulada'
-export type ObservationReason = 'documentos_migracion' | 'pago_pendiente' | 'otro'
+export type ObservationReason = 'documentos_migracion' | 'pago_pendiente' | 'otro' | 'cambio_materias'
 
 export interface PortalAccount {
   is_active: boolean
@@ -351,9 +351,10 @@ export interface Inbox {
 export const INBOX_PAGE_SIZE = 25
 
 export const OBSERVATION_REASONS: { value: ObservationReason; label: string }[] = [
-  { value: 'documentos_migracion', label: 'Documentos de migración' },
+  { value: 'documentos_migracion', label: 'Documento de identidad' },
   { value: 'pago_pendiente', label: 'Pago pendiente' },
   { value: 'otro', label: 'Otro' },
+  { value: 'cambio_materias', label: 'Cambio de materias' },
 ]
 
 /** The observe form sends only with a reason chosen by Registro (none is preselected) and a message of 5+ characters. */
@@ -551,44 +552,12 @@ export function lastImportLabel(lastImportAt: string | null): string {
   return lastImportAt ? `Último reporte importado el ${formatImportTime(lastImportAt)}` : 'Todavía no se importó ningún reporte de pagos'
 }
 
-export interface PaymentImportResult {
-  filas_leidas: number
-  nuevas: number
-  actualizadas: number
-  pagadas_nuevas: number
-  alertas: { documento: string; codigo_cuota: string; estado: string }[]
-  documentos_no_reconocidos: string[]
-  imported_at: string
-}
-
 export interface PaymentImportReceipt {
   id: number
   file_name: string | null
   user: string | null
   counts: Record<'filas_leidas' | 'nuevas' | 'actualizadas' | 'pagadas_nuevas' | 'alertas' | 'documentos_no_reconocidos', number>
   imported_at: string
-}
-
-/** One line for the result of an import. */
-export function importSummary(result: Pick<PaymentImportResult, 'filas_leidas' | 'nuevas' | 'actualizadas' | 'pagadas_nuevas'>): string {
-  return `${result.filas_leidas} fila(s) leída(s) · ${result.nuevas} nueva(s) · ${result.actualizadas} actualizada(s) · ${result.pagadas_nuevas} pagada(s) nueva(s)`
-}
-
-export interface ImportRefusal {
-  message: string
-  errors: { row: number; message: string }[]
-}
-
-/** The 422 body of a refused report (`{ message, errors }`), or null when the error is something else. */
-export function importRefusal(error: unknown): ImportRefusal | null {
-  const response = (error as { response?: { status?: number; data?: { message?: unknown; errors?: unknown } } })?.response
-  if (response?.status !== 422 || typeof response.data?.message !== 'string') return null
-  const errors = Array.isArray(response.data.errors) ? response.data.errors : []
-  return {
-    message: response.data.message,
-    errors: errors.filter((item): item is { row: number; message: string } =>
-      typeof item?.row === 'number' && typeof item?.message === 'string'),
-  }
 }
 
 // ── Recursado and pendiente subjects scheduled by Registro ───────────────────

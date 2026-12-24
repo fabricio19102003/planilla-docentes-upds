@@ -33,6 +33,8 @@ export interface PlantillaList extends PaymentPeriod { items: PlantillaItem[] }
 export interface CutPeriod extends PaymentPeriod {
   is_complete: boolean
   unmapped_plantillas: string[]
+  /** Concept guessed from each unmapped name; absent in a cut stored before it was added. */
+  unmapped_suggestions?: Record<string, string | null>
   missing_plantillas: { plantilla: string; concept: string }[]
 }
 
@@ -152,6 +154,10 @@ export function mappingSummary(items: PlantillaItem[]): string {
   const own = items.filter((item) => !item.intensive)
   const missing = own.filter((item) => item.concept === null).length
   return missing === 0 ? 'Todas las plantillas tienen concepto' : `${missing} de ${own.length} plantillas sin concepto`
+}
+
+export function suggestedConcept(period: Pick<CutPeriod, 'unmapped_suggestions'>, plantilla: string): string | null {
+  return period.unmapped_suggestions?.[plantilla] ?? null
 }
 
 // ── Files and date ───────────────────────────────────────────────────────────

@@ -4,7 +4,7 @@ import type { Eligibility, ObservationReason, ReenrollmentPlans, ReenrollmentReq
 
 /** A choice that waits for its payment is only visible to its student. */
 export type StudentRequestStatus = 'por_pagar' | RequestStatusValue
-export type StudentObservationReason = ObservationReason | 'cambio_materias'
+export type StudentObservationReason = ObservationReason
 
 /** A charge every student pays besides the plans (the carnet universitario). */
 export interface ChargeLine {

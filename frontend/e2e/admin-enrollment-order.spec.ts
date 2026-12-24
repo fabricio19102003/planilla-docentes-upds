@@ -123,3 +123,44 @@ test('«Cambio de materias» says it unlocks the choice and travels as its own r
   await sheet.getByRole('button', { name: 'Enviar observación' }).click()
   await expect.poll(() => calls.find((call) => call.path.endsWith('/observe'))?.body).toEqual({ reason: 'cambio_materias', message: 'Cambia la electiva del semestre.' })
 })
+
+// enrollment-order S5, S19: both blocks are explained next to the disabled button, each with the way to solve it.
+const paid = { status: 'al_dia' as const, reasons: [], manual_review: [], last_import_at: '2027-01-08T14:00:00' }
+
+async function openBlocked(page: Page, over: Record<string, unknown>) {
+  await mockOrder(page)
+  await page.route((url) => url.pathname === '/api/admin/reenrollment/requests/41', (route) => {
+    const base = requestDetail(41, { regularizado: true, payment: paid })
+    return route.fulfill({ json: { ...base, student: { ...base.student, is_foreign: false }, migration: { applies: false, regularizado: true, missing: [], expired: [], documents: [] }, ...over } })
+  })
+  await page.goto('/reenrollment')
+  await page.getByRole('button', { name: /^#41 / }).click()
+  return page.getByRole('dialog')
+}
+
+test('a national without an approved cédula cannot be completed and is sent to review it', async ({ page }) => {
+  const sheet = await openBlocked(page, { document: { kind: 'cedula', status: 'en_revision', expires_on: null, submission_id: 12 } })
+  await expect(sheet.getByRole('button', { name: 'Marcar como realizada' })).toBeDisabled()
+  await expect(sheet.getByRole('button', { name: 'Marcar como realizada' })).toHaveAccessibleDescription('No se puede completar: falta aprobar la cédula de identidad del estudiante')
+  await expect(sheet.locator('#request-identity').getByText('En revisión', { exact: true }).first()).toBeVisible()
+  await sheet.getByRole('button', { name: 'Ir a revisar la cédula' }).click()
+  await expect(sheet.locator('#request-identity')).toBeFocused()
+  await reviewShots(page, 'reenrollment-cedula-block')
+})
+
+test('an open financial ticket blocks completing and links to the ticket', async ({ page }) => {
+  const sheet = await openBlocked(page, {
+    document: { kind: 'cedula', status: 'aprobado', expires_on: null, submission_id: 12 }, open_financial_ticket: { id: 77, kind: 'plan_distinto' },
+  })
+  const done = sheet.getByRole('button', { name: 'Marcar como realizada' })
+  await expect(done).toBeDisabled()
+  await expect(done).toHaveAccessibleDescription('No se puede completar: hay un ticket financiero abierto')
+  await expect(sheet.locator('#request-payment')).toContainText('Plan distinto al elegido')
+  await expect(sheet.getByRole('link', { name: 'Ver ticket' })).toHaveAttribute('href', '/financial-tickets?ticket=77')
+  await reviewShots(page, 'reenrollment-ticket-block')
+})
+
+test('with an approved cédula and no ticket the button stays available', async ({ page }) => {
+  const sheet = await openBlocked(page, { document: { kind: 'cedula', status: 'aprobado', expires_on: null, submission_id: 12 } })
+  await expect(sheet.getByRole('button', { name: 'Marcar como realizada' })).toBeEnabled()
+})

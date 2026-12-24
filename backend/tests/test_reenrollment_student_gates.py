@@ -372,7 +372,7 @@ def test_saving_changes_is_refused_when_the_student_stops_being_al_dia(client, d
     response = _send(client, token, main)
 
     assert response.status_code == 409
-    assert response.json()["detail"].startswith("Para enviar tu rematrícula tienes que estar al día")
+    assert response.json()["detail"].startswith("Para reenviar tu solicitud tienes que estar al día")
 
 
 NO_DOCUMENT = "Para elegir tu grupo primero tienes que subir tu documento de identidad"

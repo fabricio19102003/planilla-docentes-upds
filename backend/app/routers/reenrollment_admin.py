@@ -16,7 +16,7 @@ from app.services import academic_records_queries as records_queries
 from app.services import (
     migration_documents, payment_concepts, payment_cuts, reenrollment, reenrollment_electives, reenrollment_export,
     reenrollment_leaderboard, reenrollment_payments, reenrollment_receipt_pdf, reenrollment_tickets,
-    reenrollment_verification, reenrollment_waiting,
+    reenrollment_verification, reenrollment_waiting, student_documents,
 )
 from app.services.payment_portal_report import ReportError
 from app.services.activity_logger import log_activity
@@ -312,10 +312,13 @@ def request_receipt(request_id: int, request: Request, db: Session = Depends(get
 
 def _ticket_detail(db: Session, found):
     detail = records_queries.student_detail(db, found.student)
-    migration = migration_documents.status(db, found.student, reenrollment.bolivia_today())
+    today = reenrollment.bolivia_today()
+    migration = migration_documents.status(db, found.student, today)
     payment = reenrollment_payments.status_for_students(db, found.window, [found.student])[found.student_id]
     return {**reenrollment.serialize_request(found, db), **detail, "migration": migration, "payment": payment,
-            "assignee": reenrollment_tickets.assignee_payload(found)}
+            "assignee": reenrollment_tickets.assignee_payload(found),
+            "document": student_documents.summary(db, found.student, today),
+            "open_financial_ticket": reenrollment.open_financial_ticket(db, found.id)}
 
 
 @router.get("/requests/{request_id}")

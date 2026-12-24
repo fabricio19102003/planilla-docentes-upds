@@ -158,3 +158,14 @@ test('an expired admin session on /payments returns to it after login', () => {
   const roots = client.match(/const adminRoots = new Set\(\[([\s\S]*?)\]\)/)?.[1] ?? ''
   assert.match(roots, /'payments'/)
 })
+
+test('S3 the preview suggests a concept for an unmapped plantilla, only as something to accept', async () => {
+  const { suggestedConcept } = await import('../src/lib/payments.ts')
+  const period = { unmapped_suggestions: { 'MED SIN BECA': 'sin_beca', OTRA: null } }
+  assert.equal(suggestedConcept(period, 'MED SIN BECA'), 'sin_beca')
+  assert.equal(suggestedConcept(period, 'OTRA'), null)
+  assert.equal(suggestedConcept({}, 'MED SIN BECA'), null)
+  const view = readFileSync(new URL('../src/components/payments/CutSummaryView.tsx', import.meta.url), 'utf8')
+  assert.match(view, /<ConceptSuggestion\b/)
+  assert.match(readFileSync(new URL('../src/components/payments/PlantillasPanel.tsx', import.meta.url), 'utf8'), /<ConceptSuggestion\b/)
+})

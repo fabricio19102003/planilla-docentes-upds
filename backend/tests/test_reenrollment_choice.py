@@ -19,7 +19,7 @@ from tests.test_student_accounts import _as
 
 PT = {"Accept-Language": "pt-BR"}
 LOCKED = ("Tu solicitud está en revisión por Registro: no puedes cambiar el grupo ni las materias. "
-          "Si necesitas cambiarla, anúlala y envía una nueva.")
+          "Si necesitas cambiarla, anúlala y vuelve a elegir.")
 
 
 def _view(client, token, headers=None):
@@ -438,7 +438,7 @@ def test_the_lock_message_speaks_portuguese_on_request(client, world, other_main
 
     assert (response.status_code, response.json()["detail"]) == (409, (
         "Sua solicitação está em revisão pelo Registro: você não pode alterar a turma nem as disciplinas. "
-        "Se precisar alterá-la, cancele-a e envie uma nova."))
+        "Se precisar alterá-la, cancele-a e escolha novamente."))
 
 
 def test_cancelling_still_works_while_in_review_and_frees_the_choice(client, db_session, world, other_main):

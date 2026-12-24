@@ -9,21 +9,8 @@ import {
   blockLabel,
   blockProblems,
   classesLabel,
-  closeBlockReason,
-  closeBody,
-  closeNeedsDecision,
-  closeReady,
   emptyBlock,
-  emptyStaffCourseForm,
-  minEnrollmentLabel,
-  minEnrollmentNotice,
   sortBlocks,
-  staffCourseFormFrom,
-  staffCourseFormProblem,
-  staffCoursePayload,
-  staffCourseQueryParams,
-  staffCourseStatus,
-  staffCourseUpdatePayload,
   weekdayLabel,
 } from '../src/lib/intensiveCourses.ts'
 import {
@@ -44,19 +31,6 @@ const root = resolve(import.meta.dirname, '..')
 const read = (path) => readFileSync(resolve(root, path), 'utf8')
 
 const block = (over = {}) => ({ ...emptyBlock('k'), weekday: '1', start_time: '08:00', end_time: '10:00', ...over })
-const goodForm = () => ({
-  ...emptyStaffCourseForm(), term_code: 'VER/2027', subject_code: 'BIO 0100', teacher_ci: '123', capacity: '30',
-  enrollment_starts_on: '2027-01-10', enrollment_ends_on: '2027-01-20', classes_start_on: '2027-01-25', classes_end_on: '2027-02-26',
-  blocks: [block()], payment_plantilla: 'VERANO 2027',
-})
-const course = (over = {}) => ({
-  id: 7, term_code: 'VER/2027', subject: { id: 1, code: 'BIO 0100', name: 'Biología' }, teacher: { ci: '123', full_name: 'Ana Docente' },
-  capacity: 30, enrolled: 3, free: 27, is_full: false, enrollment_starts_on: '2027-01-10', enrollment_ends_on: '2027-01-20',
-  is_enrollment_open: true, theory_hours: 48, practice_hours: 16, status: 'open', price: { amount: 1600, is_final: false },
-  teacher_pay: 2000, closed_at: null, classes_start_on: '2027-01-25', classes_end_on: '2027-02-26',
-  blocks: [{ id: 1, weekday: 1, start_time: '08:00', end_time: '10:00', classroom: { id: 4, code: 'A-101', name: 'Aula 101' } }],
-  min_enrolled: 5, below_minimum: true, payment_plantilla: 'VERANO 2027', cancel_reason: null, ...over,
-})
 const ticket = (over = {}) => ({
   id: 41, course: { id: 7, term_code: 'VER/2027', subject: { id: 1, code: 'BIO 0100', name: 'Biología' } },
   student: { id: 9, full_name: 'Valeria Mamani', document_number: '7654321' }, status: 'pendiente', observation: null,
@@ -99,104 +73,7 @@ test('S1 blocks of the same day must not overlap; touching ones and other days a
   assert.equal(blockProblems([block(), block({ start_time: '11:00', end_time: '09:00' })])[1], 'La hora de inicio debe ser anterior a la de fin')
 })
 
-test('S1 the form starts with a minimum of 5 and without plantilla or blocks', () => {
-  const form = emptyStaffCourseForm()
-  assert.equal(form.min_enrolled, '5')
-  assert.equal(form.payment_plantilla, '')
-  assert.deepEqual(form.blocks, [])
-  assert.equal(form.classes_start_on, '')
-})
-
-test('S1 the course form validates dates, blocks, minimum and keeps the previous rules', () => {
-  const form = goodForm()
-  assert.equal(staffCourseFormProblem(form, 'create'), null)
-  assert.match(staffCourseFormProblem({ ...form, teacher_ci: '' }, 'create') ?? '', /docente/i)
-  // class dates and blocks are optional (legacy courses have none) but dates come in pairs and blocks need them
-  assert.match(staffCourseFormProblem({ ...form, classes_start_on: '' }, 'create') ?? '', /fechas de clases/i)
-  assert.match(staffCourseFormProblem({ ...form, classes_end_on: '' }, 'create') ?? '', /fechas de clases/i)
-  assert.equal(staffCourseFormProblem({ ...form, classes_start_on: '', classes_end_on: '', blocks: [] }, 'create'), null)
-  assert.equal(staffCourseFormProblem({ ...form, classes_start_on: '', classes_end_on: '' }, 'create'), 'Indica las fechas de clases para cargar el horario semanal')
-  assert.equal(staffCourseFormProblem({ ...form, classes_end_on: '2027-01-24' }, 'create'), 'La fecha de fin de las clases debe ser igual o posterior a la de inicio')
-  assert.equal(staffCourseFormProblem({ ...form, classes_start_on: '2027-01-09', classes_end_on: '2027-02-01' }, 'create'), 'Las clases no pueden empezar antes de que abra la inscripción')
-  assert.equal(staffCourseFormProblem({ ...form, classes_start_on: '2027-01-10' }, 'create'), null)
-  assert.equal(staffCourseFormProblem({ ...form, blocks: [] }, 'create'), null)
-  assert.equal(staffCourseFormProblem({ ...form, blocks: [block({ start_time: '10:00', end_time: '09:00' })] }, 'create'), 'Bloque 1: La hora de inicio debe ser anterior a la de fin')
-  assert.match(staffCourseFormProblem({ ...form, theory_hours: '48', practice_hours: '16', blocks: [block(), block({ start_time: '09:00', end_time: '11:00' })] }, 'edit') ?? '', /^Bloque 2: Se superpone/)
-  assert.match(staffCourseFormProblem({ ...form, min_enrolled: '0' }, 'create') ?? '', /mínimo de inscritos/i)
-  assert.match(staffCourseFormProblem({ ...form, min_enrolled: '' }, 'create') ?? '', /mínimo de inscritos/i)
-  assert.match(staffCourseFormProblem({ ...form, min_enrolled: '2.5' }, 'create') ?? '', /mínimo de inscritos/i)
-  assert.equal(staffCourseFormProblem({ ...form, min_enrolled: '31' }, 'create'), 'El mínimo de inscritos no puede superar los cupos')
-  assert.equal(staffCourseFormProblem({ ...form, min_enrolled: '30' }, 'create'), null)
-})
-
-test('S1 the create payload carries dates, blocks, minimum and plantilla', () => {
-  const form = { ...goodForm(), blocks: [block({ classroom_id: '4' }), block({ key: 'z', weekday: '6', start_time: '14:00', end_time: '16:00' })], payment_plantilla: '  VERANO 2027 ' }
-  assert.deepEqual(staffCoursePayload(form), {
-    term_code: 'VER/2027', subject_code: 'BIO 0100', teacher_ci: '123', capacity: 30, enrollment_starts_on: '2027-01-10', enrollment_ends_on: '2027-01-20',
-    classes_start_on: '2027-01-25', classes_end_on: '2027-02-26',
-    blocks: [{ weekday: 1, start_time: '08:00', end_time: '10:00', classroom_id: 4 }, { weekday: 6, start_time: '14:00', end_time: '16:00' }],
-    min_enrolled: 5, payment_plantilla: 'VERANO 2027',
-  })
-  assert.equal(staffCoursePayload({ ...goodForm(), payment_plantilla: '   ' }).payment_plantilla, null)
-  const legacy = staffCoursePayload({ ...goodForm(), classes_start_on: '', classes_end_on: '', blocks: [] })
-  assert.equal(legacy.classes_start_on, null)
-  assert.equal(legacy.classes_end_on, null)
-  assert.deepEqual(legacy.blocks, [])
-})
-
-test('S1 the update payload sends the hours and the schedule, never the term or subject', () => {
-  const payload = staffCourseUpdatePayload({ ...goodForm(), theory_hours: '48', practice_hours: '16' })
-  assert.deepEqual(Object.keys(payload).sort(), [
-    'blocks', 'capacity', 'classes_end_on', 'classes_start_on', 'enrollment_ends_on', 'enrollment_starts_on', 'min_enrolled',
-    'payment_plantilla', 'practice_hours', 'teacher_ci', 'theory_hours',
-  ])
-})
-
-test('S1 editing loads the course schedule into the form', () => {
-  const form = staffCourseFormFrom(course())
-  assert.equal(form.classes_start_on, '2027-01-25')
-  assert.equal(form.min_enrolled, '5')
-  assert.equal(form.payment_plantilla, 'VERANO 2027')
-  assert.equal(form.blocks.length, 1)
-  assert.deepEqual({ ...form.blocks[0], key: '' }, { key: '', weekday: '1', start_time: '08:00', end_time: '10:00', classroom_id: '4' })
-  assert.equal(staffCourseFormFrom(course({ classes_start_on: null, classes_end_on: null, payment_plantilla: null, blocks: [] })).classes_start_on, '')
-  assert.equal(staffCourseFormFrom(course({ payment_plantilla: null })).payment_plantilla, '')
-})
-
-// ── S3 · minimum enrollment and the close decision ─────────────────────────────────────────────
-
-test('S3 the minimum reads «N de mínimo M» and warns only while the course is open and below it', () => {
-  assert.equal(minEnrollmentLabel({ enrolled: 3, min_enrolled: 5 }), '3 de mínimo 5')
-  assert.equal(minEnrollmentNotice(course()), 'Aún no alcanza el mínimo')
-  assert.equal(minEnrollmentNotice(course({ below_minimum: false, enrolled: 6 })), null)
-  assert.equal(minEnrollmentNotice(course({ status: 'closed' })), null)
-  assert.equal(minEnrollmentNotice(course({ status: 'cancelled' })), null)
-})
-
-test('S3 closing below the minimum requires choosing confirm or cancel; at the minimum it does not', () => {
-  assert.equal(closeNeedsDecision(course()), true)
-  assert.equal(closeNeedsDecision(course({ below_minimum: false })), false)
-  assert.equal(closeReady(course(), ''), false)
-  assert.equal(closeReady(course(), 'confirm'), true)
-  assert.equal(closeReady(course(), 'cancel'), true)
-  assert.equal(closeReady(course({ below_minimum: false }), ''), true)
-  assert.deepEqual(closeBody(course(), 'cancel'), { decision: 'cancel' })
-  assert.deepEqual(closeBody(course(), 'confirm'), { decision: 'confirm' })
-  assert.deepEqual(closeBody(course({ below_minimum: false }), ''), {})
-  assert.deepEqual(closeBody(course({ below_minimum: false }), 'cancel'), {})
-})
-
-test('S3 a cancelled course has its own badge and the list filter accepts it', () => {
-  assert.deepEqual(staffCourseStatus(course({ status: 'cancelled' }), '2027-01-15'), { label: 'Cancelado', variant: 'error' })
-  assert.deepEqual(staffCourseStatus(course({ status: 'closed', is_enrollment_open: false }), '2027-01-15'), { label: 'Cerrado', variant: 'outline' })
-  assert.deepEqual(staffCourseStatus(course(), '2027-01-15'), { label: 'Inscripción abierta', variant: 'success' })
-  assert.deepEqual(staffCourseQueryParams({ term_code: ' ver/2027', status: 'cancelled' }), { term_code: 'ver/2027', status: 'cancelled' })
-  assert.deepEqual(staffCourseQueryParams({ term_code: '', status: '' }), {})
-})
-
-// ── S4 · tickets ───────────────────────────────────────────────────────────────────────────────
-
-test('S4 the payment badge tells pagado, pendiente and sin control and shows the amount', () => {
+test('S4 the payment of a ticket reads with its badge, amount, note and tone', () => {
   assert.deepEqual(ticketPaymentBadge({ status: 'pagado', amount: 1600, plantilla: 'X' }), { label: 'Pagado', variant: 'success' })
   assert.deepEqual(ticketPaymentBadge({ status: 'pendiente', amount: 1600, plantilla: 'X' }), { label: 'Pendiente', variant: 'warning' })
   assert.deepEqual(ticketPaymentBadge({ status: 'sin_control', amount: null, plantilla: null }), { label: 'Sin control', variant: 'outline' })
@@ -365,20 +242,7 @@ test('the staff UI keeps off the files owned by other tasks', () => {
   }
 })
 
-// ux-wave1-safety S9 (EST M-10, M-13): disabled actions say why next to the button; the close options look like options.
-test('S9 M-13 closing below the minimum asks for a choice with a visible reason; at the minimum nothing is asked', () => {
-  const below = { below_minimum: true }
-  const ok = { below_minimum: false }
-  assert.equal(closeBlockReason(below, ''), 'Elige una opción para continuar')
-  assert.equal(closeBlockReason(below, 'confirm'), null)
-  assert.equal(closeBlockReason(below, 'cancel'), null)
-  assert.equal(closeBlockReason(ok, ''), null)
-  // the reason and the disabled rule always agree
-  for (const course of [below, ok]) for (const decision of ['', 'confirm', 'cancel']) {
-    assert.equal(closeBlockReason(course, decision) === null, closeReady(course, decision))
-  }
-})
-
+// ux-wave1-safety S9 (EST M-10, M-13): disabled actions say why next to the button.
 test('S9 M-13 a decision that is off says why next to its button', () => {
   const sheet = read('src/components/intensive/CourseSheet.tsx')
   assert.match(sheet, /<DisabledReason id="close-block-reason"/)

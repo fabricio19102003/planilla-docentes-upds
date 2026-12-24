@@ -64,7 +64,7 @@ def test_the_already_requested_intensive_message_does_not_promise_an_enrollment(
 def test_a_nested_reason_is_translated_and_the_plantilla_stays_as_stored():
     message = reenrollment.NOT_AL_DIA.format(reason=f"Cuota 1 de {NEW_PLANTILLA} sin pagar")
     assert student_i18n.translate(message, "pt-BR") == (
-        f"Para enviar sua rematrícula, você precisa estar em dia no portal de pagamentos: "
+        f"Para reenviar sua solicitação, você precisa estar em dia no portal de pagamentos: "
         f"Parcela 1 de {NEW_PLANTILLA} não paga")
 
 
@@ -156,14 +156,20 @@ def test_every_student_message_has_a_portuguese_entry():
         assert student_i18n.translate(message, "es") == message
 
 
+def test_the_document_observation_does_not_call_a_cedula_migratory():
+    label = reenrollment.OBSERVATION_LABELS["documentos_migracion"]
+    assert label == "Documento de identidad"
+    assert student_i18n.translate(label, "pt-BR") == "Documento de identidade"
+
+
 def test_no_voseo_remains_in_the_student_messages():
     for message in _student_messages():
         assert not VOSEO.search(message), message
 
 
 def test_neutral_spanish_wording_of_the_rewritten_messages():
-    assert reenrollment.NOT_AL_DIA.startswith("Para enviar tu rematrícula tienes que estar al día")
-    assert reenrollment.NO_MIGRATION == "Para enviar tu rematrícula tienes que tener aprobado un documento migratorio."
+    assert reenrollment.NOT_AL_DIA.startswith("Para reenviar tu solicitud tienes que estar al día")
+    assert reenrollment.NO_MIGRATION == "Para reenviar tu solicitud tienes que tener aprobado un documento migratorio."
     assert reenrollment.NO_HISTORY == "No encontramos tu historial; acércate a Registro"
     assert student_accounts.MUST_CHANGE_PASSWORD == "Debes cambiar tu contraseña antes de continuar"
     assert migration_submissions.PENDING_EXISTS == "Ya tienes un documento en revisión"
@@ -184,9 +190,9 @@ def test_a_failing_student_request_is_answered_in_portuguese_on_request(client, 
 
     assert portuguese.status_code == spanish.status_code == plain.status_code == 409
     assert portuguese.json()["detail"] == (
-        f"Para enviar sua rematrícula, você precisa estar em dia no portal de pagamentos: "
+        f"Para reenviar sua solicitação, você precisa estar em dia no portal de pagamentos: "
         f"Parcela 1 de {NEW_PLANTILLA} não paga")
-    expected = f"Para enviar tu rematrícula tienes que estar al día en el portal de pagos: Cuota 1 de {NEW_PLANTILLA} sin pagar"
+    expected = f"Para reenviar tu solicitud tienes que estar al día en el portal de pagos: Cuota 1 de {NEW_PLANTILLA} sin pagar"
     assert spanish.json()["detail"] == plain.json()["detail"] == expected
 
 
@@ -206,7 +212,7 @@ def test_a_missing_payment_control_and_a_missing_migration_document_translate(cl
     migration = client.post(f"{PORTAL}/reenrollment/request", headers={**_as(token), **PT},
                             json={"main_group_id": main.id})
     assert migration.json()["detail"] == (
-        "Para enviar sua rematrícula, você precisa ter um documento migratório aprovado.")
+        "Para reenviar sua solicitação, você precisa ter um documento migratório aprovado.")
 
 
 def test_student_auth_errors_follow_the_language_and_keep_status_and_headers(client):

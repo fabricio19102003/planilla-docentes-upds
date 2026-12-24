@@ -868,7 +868,6 @@ export const ptBR = {
   "money.plans.reprobadas": "Disciplinas reprovadas ({count})",
   "money.plans.updating": "Atualizando seu plano…",
   "money.plans.error": "Não foi possível calcular seu plano.",
-  "money.due.sourceComputed": "Calculado pela UPDS Cobija com seu plano e suas disciplinas: a parcela 1 do plano do semestre e a parcela 1 das reprovadas. É confirmado quando o Registro importar o relatório de pagamentos.",
   "paycard.planPaid": "Paga",
   "paycard.planPending": "Pendente",
   "lock.badge": "Somente leitura",
