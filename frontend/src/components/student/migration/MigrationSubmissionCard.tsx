@@ -10,6 +10,7 @@ import { Alert, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { getTodayInBolivia } from '@/lib/boliviaDates'
 import { canUpload, hasApproved, uploadHint, uploadPercent, type SubmissionAlternative } from '@/lib/migrationSubmissions'
+import { CEDULA_ALTERNATIVE, DOCUMENT_COPY, cedulaHint, sideOfError, type DocumentKind, type StudentAlternative } from '@/lib/studentDocument'
 import { apiErrorMessage } from '@/lib/userCredentials'
 import '@/styles/student/gates.css'
 import { AlternativePicker } from './AlternativePicker'
@@ -18,7 +19,7 @@ import { SubmissionTimeline } from './SubmissionTimeline'
 import { UploadTerms, type AcceptedTerms } from './UploadTerms'
 
 /** Animated confirmation shown right after a document reached Registro. */
-function UploadSuccess() {
+function UploadSuccess({ kind }: { kind: DocumentKind }) {
   const t = useStudentT()
   return (
     <div className="gt-success" role="status">
@@ -27,38 +28,74 @@ function UploadSuccess() {
       </span>
       <div>
         <p className="gt-success-title">{t('msc.received')}</p>
-        <p className="gt-success-text">{t('msc.receivedText')}</p>
+        <p className="gt-success-text">{t(DOCUMENT_COPY[kind].received)}</p>
       </div>
     </div>
   )
 }
 
-/** Mounted for one upload: the authorization and the declaration start unchecked every time. */
-function UploadForm({ consentVersion, onDone }: { consentVersion: string; onDone: (id: number) => void }) {
-  const t = useStudentT()
-  const hintId = useId()
-  const [terms, setTerms] = useState<AcceptedTerms>({ consent: false, declaration: false })
-  const upload = useUploadMigrationSubmission()
-  const [alternative, setAlternative] = useState<SubmissionAlternative | null>(null)
+/** One side of the upload: its file and why the chosen one was not taken. */
+function useSide() {
   const [file, setFile] = useState<File | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
+  return { file, problem, setFile, setProblem }
+}
+
+/** Mounted for one upload: the authorization and the declaration start unchecked every time. */
+function UploadForm({ kind, consentVersion, onDone }: { kind: DocumentKind; consentVersion: string; onDone: (id: number) => void }) {
+  const t = useStudentT()
+  const hintId = useId()
+  const cedula = kind === 'cedula'
+  const [terms, setTerms] = useState<AcceptedTerms>({ consent: false, declaration: false })
+  const upload = useUploadMigrationSubmission()
+  const [picked, setPicked] = useState<SubmissionAlternative | null>(null)
+  const alternative: StudentAlternative | null = cedula ? CEDULA_ALTERNATIVE : picked
+  // The migratory document is one file (the front side); the cédula is both sides, sent together.
+  const front = useSide()
+  const back = useSide()
   const [percent, setPercent] = useState<number | null>(null)
   const abort = useRef<AbortController | null>(null)
-  const ready = alternative !== null && file !== null && problem === null && terms.consent && terms.declaration
-  const hint = uploadHint({ alternative, file, problem, ...terms }, t)
-  const phase = upload.isPending ? 'uploading' : upload.isError ? 'error' : upload.isSuccess ? 'success' : 'idle'
+  const sides = cedula ? [front, back] : [front]
+  const ready = alternative !== null && sides.every((side) => side.file !== null && side.problem === null) && terms.consent && terms.declaration
+  const hint = cedula
+    ? cedulaHint({ front: front.file, back: back.file, frontProblem: front.problem, backProblem: back.problem, ...terms }, t)
+    : uploadHint({ alternative: picked, file: front.file, problem: front.problem, ...terms }, t)
+  const uploadPhase = upload.isPending ? 'uploading' : upload.isError ? 'error' : upload.isSuccess ? 'success' : 'idle'
   const failure = upload.isError ? apiErrorMessage(upload.error, t('msc.uploadError')) : null
+  // A refusal that names a side is shown on it; any other one on the first row.
+  const failedSide = cedula ? sideOfError(failure) ?? 'front' : 'front'
 
-  // Sends the queued file; also what the row's retry button does.
+  // Sends the queued files; also what a row's retry button does.
   const send = () => {
-    if (!ready || upload.isPending) return
+    if (!ready || upload.isPending || alternative === null || front.file === null) return
     abort.current?.abort()
     const controller = new AbortController()
     abort.current = controller
     setPercent(null)
     upload.mutate(
-      { alternative, file, consentVersion, signal: controller.signal, onProgress: (loaded, total) => setPercent(uploadPercent(loaded, total)) },
+      {
+        alternative, file: front.file, fileBack: cedula ? back.file ?? undefined : undefined, consentVersion,
+        signal: controller.signal, onProgress: (loaded, total) => setPercent(uploadPercent(loaded, total)),
+      },
       { onSuccess: (sent) => onDone(sent.id) },
+    )
+  }
+
+  const zone = (side: ReturnType<typeof useSide>, name: 'front' | 'back') => {
+    const phase = uploadPhase === 'error' && failedSide !== name ? 'idle' : uploadPhase
+    return (
+      <DropZone file={side.file} percent={percent} problem={side.problem} disabled={upload.isPending}
+        phase={phase}
+        error={failedSide === name ? failure : null}
+        title={cedula ? t(name === 'front' ? 'doc.dropFront' : 'doc.dropBack') : undefined}
+        inputLabel={cedula ? t(name === 'front' ? 'doc.inputFront' : 'doc.inputBack') : undefined}
+        cameraLabel={cedula ? t(name === 'front' ? 'doc.cameraFront' : 'doc.cameraBack') : undefined}
+        // A pasted file goes to the first side still empty.
+        acceptsPaste={name === 'front' || front.file !== null}
+        onFile={(next) => { upload.reset(); side.setFile(next) }}
+        onRemove={() => { abort.current?.abort(); upload.reset(); side.setFile(null); side.setProblem(null) }}
+        onRetry={send}
+        onProblem={side.setProblem} />
     )
   }
 
@@ -70,14 +107,24 @@ function UploadForm({ consentVersion, onDone }: { consentVersion: string; onDone
         send()
       }}
     >
-      <AlternativePicker value={alternative} onChange={setAlternative} disabled={upload.isPending} />
-      <DropZone file={file} phase={phase} percent={percent} error={failure} problem={problem} disabled={upload.isPending}
-        onFile={(next) => { upload.reset(); setFile(next) }}
-        onRemove={() => { abort.current?.abort(); upload.reset(); setFile(null); setProblem(null) }}
-        onRetry={send}
-        onProblem={setProblem} />
+      {cedula ? (
+        <div className="gt-sides">
+          {(['front', 'back'] as const).map((name) => (
+            <fieldset key={name} className="gt-side" data-side={name}>
+              <legend className="gt-legend">{t(name === 'front' ? 'doc.front' : 'doc.back')}</legend>
+              <p className="gt-side-hint">{t(name === 'front' ? 'doc.frontHint' : 'doc.backHint')}</p>
+              {zone(name === 'front' ? front : back, name)}
+            </fieldset>
+          ))}
+        </div>
+      ) : (
+        <>
+          <AlternativePicker value={picked} onChange={setPicked} disabled={upload.isPending} />
+          {zone(front, 'front')}
+        </>
+      )}
       {failure && <p className="gt-sr" role="alert">{failure}</p>}
-      <UploadTerms value={terms} onChange={setTerms} disabled={upload.isPending} />
+      <UploadTerms kind={kind} value={terms} onChange={setTerms} disabled={upload.isPending} />
       <div>
         <Button type="submit" loading={upload.isPending} disabled={!ready} aria-describedby={hint ? hintId : undefined}>
           <FileUp aria-hidden="true" />{t('msc.submit')}
@@ -89,8 +136,9 @@ function UploadForm({ consentVersion, onDone }: { consentVersion: string; onDone
 }
 
 /**
- * Upload and follow the migration document that clears a foreign student for re-enrollment. `embedded` (inside the step
- * line, which already names the step and says its status) drops the card's own heading so the status is not repeated.
+ * Upload and follow the identity document of the student: the migratory one (foreign) or the cédula, front and back
+ * (national). `embedded` (inside the step line, which already names the step and says its status) drops the card's own
+ * heading so the status is not repeated.
  */
 export function MigrationSubmissionCard({ compact = false, embedded = false }: { compact?: boolean; embedded?: boolean }) {
   const t = useStudentT()
@@ -99,35 +147,38 @@ export function MigrationSubmissionCard({ compact = false, embedded = false }: {
   const today = getTodayInBolivia(useNow())
   const form = useRef<HTMLDivElement>(null)
   const items = query.data?.items ?? []
-  const approved = hasApproved(items, today)
+  const kind = query.data?.document_kind ?? 'migratorio'
+  const copy = DOCUMENT_COPY[kind]
+  // A foreign student can also be cleared by documents Registro recorded without an upload.
+  const approved = hasApproved(items, today) || query.data?.document_status?.status === 'aprobado'
   // The confirmation lasts while that document waits; the list may not include it yet right after sending.
   const justSent = sentId !== null && (items.find((item) => item.id === sentId)?.status ?? 'en_revision') === 'en_revision'
   const showForm = query.isSuccess && !approved && canUpload(items) && !justSent
 
   return (
-    <section aria-labelledby={embedded ? undefined : 'migration-submission-title'} aria-label={embedded ? t('msc.title') : undefined} className="gt-card">
+    <section aria-labelledby={embedded ? undefined : 'migration-submission-title'} aria-label={embedded ? t(copy.title) : undefined} className="gt-card">
       <Sheet depth={2} padding={compact ? 'sm' : 'md'}>
         {!embedded && (
           <header className="gt-head">
-            <Eyebrow>{t('migcheck.eyebrow')}</Eyebrow>
-            <h2 id="migration-submission-title" className="sp-title gt-title"><FileText aria-hidden="true" className="size-5" />{t('msc.title')}</h2>
+            <Eyebrow>{t(kind === 'cedula' ? 'enab.document' : 'migcheck.eyebrow')}</Eyebrow>
+            <h2 id="migration-submission-title" className="sp-title gt-title"><FileText aria-hidden="true" className="size-5" />{t(copy.title)}</h2>
           </header>
         )}
-        {!approved && (!embedded || canUpload(items)) && (
+        {query.isSuccess && !approved && (!embedded || canUpload(items)) && (
           <p className="gt-lead">
-            <RichText text={t('msc.lead')} />
+            <RichText text={t(copy.lead)} />
           </p>
         )}
         {approved && (
-          <p className="gt-approved" role="status"><CircleCheck aria-hidden="true" />{t('msc.approved')}</p>
+          <p className="gt-approved" role="status"><CircleCheck aria-hidden="true" />{t(copy.approved)}</p>
         )}
         {query.isError && <Alert variant="error" role="alert"><AlertTitle>{apiErrorMessage(query.error, t('msc.loadError'))}</AlertTitle></Alert>}
-        <div aria-live="polite">{justSent && <UploadSuccess />}</div>
+        <div aria-live="polite">{justSent && <UploadSuccess kind={kind} />}</div>
         {items.length > 0 && (
           <SubmissionTimeline items={items} today={today} onRetry={() => form.current?.scrollIntoView({ block: 'nearest' })} />
         )}
         <div ref={form}>
-          {showForm && <UploadForm consentVersion={query.data.consent_version} onDone={setSentId} />}
+          {showForm && <UploadForm kind={kind} consentVersion={query.data.consent_version} onDone={setSentId} />}
         </div>
         {query.isSuccess && !approved && !canUpload(items) && !justSent && (
           <p className="gt-wait">{t('msc.wait')}</p>

@@ -1,0 +1,313 @@
+import { expect, test, type Page } from '@playwright/test'
+
+import { es } from '../src/i18n/student/es'
+import { ptBR } from '../src/i18n/student/pt-BR'
+import {
+  intensive, listing, mocks, releasedNotification, request, states, view, gates, window as openWindow,
+} from './support/student-enrollment'
+
+// enrollment-order S1, S9, S12, S14-S17, S20, S22: every step and state of the student screens with the mocked API.
+
+interface Portal {
+  data: Record<string, unknown>
+  gets: Record<string, number>
+  posts: { path: string; body: string }[]
+}
+
+async function open(page: Page, path: string, data: Record<string, unknown>, posted: Record<string, { status?: number; body: unknown }> = {}) {
+  const portal: Portal = { data, gets: {}, posts: [] }
+  await page.addInitScript(() => window.localStorage.setItem('student_token', 'e2e-student-token'))
+  await page.route((url) => url.pathname.startsWith('/api/'), async (route) => {
+    const key = new URL(route.request().url()).pathname.replace('/api/student-portal', '')
+    if (route.request().method() === 'POST') {
+      portal.posts.push({ path: key, body: route.request().postDataBuffer()?.toString('latin1') ?? '' })
+      const answer = posted[key] ?? { body: {} }
+      await route.fulfill({ status: answer.status ?? 200, contentType: 'application/json', body: JSON.stringify(answer.body) })
+      return
+    }
+    portal.gets[key] = (portal.gets[key] ?? 0) + 1
+    const found = key in portal.data
+    await route.fulfill({ status: found ? 200 : 404, contentType: 'application/json', body: JSON.stringify(found ? portal.data[key] : { detail: `Unmocked ${key}` }) })
+  })
+  await page.goto(path)
+  return portal
+}
+
+const openState = (page: Page, state: unknown, overrides: Record<string, unknown> = {}, posted = {}) => (
+  open(page, '/estudiante/rematricula', mocks(state, overrides), posted)
+)
+const fits = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)
+const tracker = (page: Page) => page.getByRole('list', { name: es['tracker.label'] })
+const stepOf = (page: Page, index: number) => tracker(page).locator('.gt-step').nth(index)
+const due = (page: Page) => page.locator('.gt-due')
+const payLink = (page: Page) => due(page).getByRole('link', { name: new RegExp(es['paycard.goPay']) })
+const picture = (name: string) => ({ name, mimeType: 'image/jpeg', buffer: Buffer.alloc(2048, 1) })
+
+test('S1 a national uploads the cédula: two labelled sides, each with its own state, sent together', async ({ page }) => {
+  const portal = await openState(page, states.documento, {}, {
+    '/migration-submissions': { status: 201, body: { id: 9, status: 'en_revision' } },
+  })
+  await expect(stepOf(page, 0)).toHaveAttribute('aria-current', 'step')
+  await expect(page.getByText(es['ced.consent'])).toBeVisible()
+  await expect(page.getByText(es['msc.consent'])).toHaveCount(0)
+  const front = page.locator('.gt-side[data-side="front"]')
+  const back = page.locator('.gt-side[data-side="back"]')
+  await expect(front.getByRole('group').or(front)).toContainText(es['doc.front'])
+  await expect(back).toContainText(es['doc.back'])
+  const submit = page.getByRole('button', { name: es['msc.submit'] })
+  await expect(submit).toHaveAccessibleDescription(es['doc.pickFront'])
+
+  await front.locator('.gt-upload input[type=file]').setInputFiles(picture('anverso.jpg'))
+  await expect(front).toContainText('anverso.jpg')
+  await expect(back).not.toContainText('anverso.jpg')
+  await expect(submit).toHaveAccessibleDescription(es['doc.pickBack'])
+  // A wrong file says why on its own side only.
+  await back.locator('.gt-upload input[type=file]').setInputFiles({ name: 'nota.txt', mimeType: 'text/plain', buffer: Buffer.from('x') })
+  await expect(back.getByRole('alert')).toHaveText(es['mig.file.type'])
+  await expect(front.getByRole('alert')).toHaveCount(0)
+  await back.locator('.gt-upload input[type=file]').setInputFiles(picture('reverso.jpg'))
+  await expect(back).toContainText('reverso.jpg')
+
+  for (const key of ['ced.consent', 'msc.declare'] as const) await page.getByRole('checkbox', { name: es[key] }).check()
+  await submit.click()
+  await expect(page.getByText(es['ced.receivedText'])).toBeVisible()
+  expect(portal.posts).toHaveLength(1)
+  const body = portal.posts[0].body
+  for (const part of ['name="file"; filename="anverso.jpg"', 'name="file_back"; filename="reverso.jpg"', 'name="alternative"\r\n\r\ncedula_identidad', 'name="consent_version"\r\n\r\ncedula-2099']) {
+    expect(body).toContain(part)
+  }
+  expect(await fits(page)).toBe(true)
+})
+
+test('S1 a refusal that names a side shows on that side', async ({ page }) => {
+  await openState(page, states.documento, {}, {
+    '/migration-submissions': { status: 422, body: { detail: 'Reverso: El archivo está vacío' } },
+  })
+  const front = page.locator('.gt-side[data-side="front"]')
+  const back = page.locator('.gt-side[data-side="back"]')
+  await front.locator('.gt-upload input[type=file]').setInputFiles(picture('anverso.jpg'))
+  await back.locator('.gt-upload input[type=file]').setInputFiles(picture('reverso.jpg'))
+  for (const key of ['ced.consent', 'msc.declare'] as const) await page.getByRole('checkbox', { name: es[key] }).check()
+  await page.getByRole('button', { name: es['msc.submit'] }).click()
+  await expect(back.locator('.gt-upload li')).toContainText('Reverso: El archivo está vacío')
+  await expect(front.locator('.gt-upload li')).not.toContainText('Reverso')
+})
+
+test('S1 on a touch screen each side also offers the camera; with a mouse it does not', async ({ page }, testInfo) => {
+  await openState(page, states.documento)
+  await expect(page.locator('.gt-side')).toHaveCount(2)
+  const camera = page.locator('.gt-camera')
+  if (testInfo.project.name === 'mobile-chromium') {
+    await expect(camera).toHaveCount(2)
+    await expect(camera.first().locator('input')).toHaveAttribute('capture', 'environment')
+    await camera.first().locator('input').setInputFiles(picture('foto.jpg'))
+    await expect(page.locator('.gt-side[data-side="front"]')).toContainText('foto.jpg')
+    await expect(camera).toHaveCount(1)
+  } else {
+    await expect(camera).toHaveCount(0)
+  }
+})
+
+test('S14/S15 the choice opens with the document in review and says when the seat term starts for a foreign student', async ({ page }) => {
+  const inReview = view({ gates: gates('eleccion', { is_foreign: true, document_status: 'en_revision' }) })
+  await openState(page, inReview, { '/migration-submissions': listing('migratorio') })
+  await expect(stepOf(page, 0)).toContainText(es['enab.mig.review'])
+  await expect(stepOf(page, 1)).toHaveAttribute('aria-current', 'step')
+  await expect(page.locator('.rm-first')).toContainText(es['first.paused'])
+  await page.getByRole('radio', { name: /M-01/ }).check()
+  await page.locator('.rm-sbar').getByRole('button', { name: es['confirm.choose'] }).click()
+  await expect(page.getByRole('alertdialog')).toContainText(es['confirm.choosePaused'])
+})
+
+test('S15/S16 confirming the choice leads to «Por pagar» with amount, last day, lines and the payment portal', async ({ page }) => {
+  const portal = await openState(page, states.eleccion, {}, { '/reenrollment/request': { body: request('por_pagar') } })
+  await page.getByRole('radio', { name: /M-01/ }).check()
+  await page.locator('.rm-sbar').getByRole('button', { name: es['confirm.choose'] }).click()
+  const dialog = page.getByRole('alertdialog')
+  for (const text of ['Plan de pagos', 'Cuota 1 del plan Sin beca', 'Cuota 1 de materias reprobadas', 'Carnet universitario', '2.140 Bs']) await expect(dialog).toContainText(text)
+  portal.data['/reenrollment'] = states.porPagar
+  await dialog.getByRole('button', { name: es['confirm.choose'] }).click()
+
+  await expect(due(page)).toContainText(es['sent.chosen.title'])
+  await expect(due(page).getByRole('heading', { name: es['due.title'] })).toBeVisible()
+  await expect(due(page).locator('.gt-due-amount')).toContainText('2.140 Bs')
+  await expect(due(page)).toContainText('Último día para pagar: 15/01/2027')
+  await expect(due(page).locator('.gt-due-lines li')).toHaveCount(3)
+  await expect(payLink(page)).toHaveAttribute('href', 'https://pagos.upds.edu.bo/')
+  await expect(stepOf(page, 2)).toHaveAttribute('aria-current', 'step')
+  await expect(stepOf(page, 2)).toContainText('Paga 2.140 Bs hasta el 15/01/2027.')
+  expect(await fits(page)).toBe(true)
+})
+
+test('S15 a waiting choice can be changed and cancelled while the server allows it', async ({ page }) => {
+  const portal = await openState(page, states.porPagar, {}, { '/reenrollment/request': { body: request('por_pagar') } })
+  await expect(page.getByRole('main').getByRole('radio')).toHaveCount(0)
+  const change = due(page).getByRole('button', { name: es['due.change'] })
+  await expect(change).toHaveAttribute('aria-expanded', 'false')
+  await change.click()
+  await expect(page.getByRole('radio', { name: /M-01/ })).toBeChecked()
+  await expect(page.getByRole('checkbox', { name: /Lingüística/ })).toBeChecked()
+  await page.getByRole('radio', { name: /T-01/ }).check()
+  await page.locator('.rm-sbar').getByRole('button', { name: es['confirm.save'] }).click()
+  await page.getByRole('alertdialog').getByRole('button', { name: es['confirm.save'] }).click()
+  await expect.poll(() => portal.posts.length).toBe(1)
+  expect(portal.posts[0].body).toContain('"main_group_id":21')
+  await expect(page.getByRole('main').getByRole('radio')).toHaveCount(0)
+
+  await due(page).getByRole('button', { name: es['rm.cancelButton'] }).click()
+  await page.getByRole('alertdialog').getByRole('button', { name: es['rm.cancelButton'] }).click()
+  await expect.poll(() => portal.posts.at(-1)?.path).toBe('/reenrollment/request/cancel')
+})
+
+test('S16 in review the student is told not to pay yet, with no payment link', async ({ page }) => {
+  await openState(page, states.revision)
+  await expect(due(page).getByRole('heading', { name: es['due.hold'] })).toBeVisible()
+  await expect(due(page)).toContainText('Registro está revisando tu situación de pagos')
+  await expect(payLink(page)).toHaveCount(0)
+})
+
+test('S16 a foreign student with the document in review must not pay yet', async ({ page }) => {
+  await openState(page, states.enPausa, { '/migration-submissions': listing('migratorio') })
+  await expect(due(page).getByRole('heading', { name: es['due.hold'] })).toBeVisible()
+  await expect(due(page)).toContainText(es['due.holdDocument'])
+  await expect(due(page)).toContainText(es['due.noDate'])
+  await expect(payLink(page)).toHaveCount(0)
+})
+
+test('S17 with the window closed a waiting choice says until when it can still pay', async ({ page }) => {
+  await openState(page, states.cerradaPorPagar)
+  await expect(due(page)).toContainText('La rematrícula ya cerró, pero puedes pagar hasta el 15/01/2027.')
+  await expect(payLink(page)).toBeVisible()
+  await expect(due(page).getByRole('button')).toHaveCount(0)
+})
+
+test('S15 a registered payment freezes the choice', async ({ page }) => {
+  await openState(page, states.pagoRegistrado)
+  await expect(due(page).getByRole('heading', { name: es['due.paidTitle'] })).toBeVisible()
+  await expect(due(page)).toContainText('Tu elección ya no se puede cambiar.')
+  await expect(due(page).getByRole('button')).toHaveCount(0)
+})
+
+test('S16 a released seat is said plainly and the student can choose again', async ({ page }) => {
+  await openState(page, states.liberado, { '/notifications': [releasedNotification] })
+  const panel = page.getByRole('status', { name: es['next.label'] })
+  await expect(panel).toContainText(es['next.released.title'])
+  await expect(panel).toContainText('Se liberó tu lugar en el grupo M-01')
+  await expect(page.getByRole('radio', { name: /M-01/ })).toBeEnabled()
+})
+
+test('S19 the request is sent by itself once the payment is validated, asking each minute only with the tab visible', async ({ page }) => {
+  await page.clock.install()
+  const portal = await openState(page, states.porPagar)
+  await expect(due(page)).toBeVisible()
+  const gets = () => portal.gets['/reenrollment']
+  const setVisibility = (state: string) => page.evaluate((value) => {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => value })
+    window.dispatchEvent(new Event('visibilitychange'))
+  }, state)
+
+  await setVisibility('hidden')
+  const hidden = gets()
+  await page.clock.fastForward(125_000)
+  await page.waitForTimeout(200)
+  expect(gets()).toBe(hidden)
+
+  portal.data['/reenrollment'] = states.enviada
+  await setVisibility('visible')
+  await page.clock.fastForward(61_000)
+  await expect(due(page)).toHaveCount(0)
+  await expect(page.getByRole('status', { name: es['next.label'] })).toContainText(es['next.review.title'])
+  await expect(page.getByRole('main').getByRole('radio')).toHaveCount(0)
+  await expect(page.locator('.rm-lock')).toBeVisible()
+  await expect(stepOf(page, 3)).toContainText(es['enab.req.sent'])
+
+  const sent = gets()
+  await page.clock.fastForward(125_000)
+  await page.waitForTimeout(200)
+  expect(gets(), 'nothing external left to wait for').toBe(sent)
+})
+
+test('S20 «Cambio de materias» reopens the choice', async ({ page }) => {
+  await openState(page, states.cambioMaterias)
+  const alert = page.getByRole('alert', { name: es['next.label'] })
+  await expect(alert).toContainText('Registro observó tu solicitud: Cambio de materias.')
+  await expect(alert).toContainText('Te falta incluir Lingüística.')
+  await expect(stepOf(page, 1)).toHaveAttribute('aria-current', 'step')
+  await expect(page.getByRole('radio', { name: /M-01/ })).toBeChecked()
+  await expect(page.locator('.rm-sbar').getByRole('button', { name: es['confirm.save'] })).toBeEnabled()
+})
+
+test('S14 a closed window without a choice offers none, and the document can still be uploaded for the courses', async ({ page }) => {
+  await openState(page, view({ window: { ...openWindow, is_open: false }, gates: gates('cerrada', { document_status: 'sin_documento', can_edit: false }) }))
+  await expect(page.getByRole('status', { name: es['next.label'] })).toContainText(es['next.closed.title'])
+  await expect(page.getByRole('main').getByRole('radio')).toHaveCount(0)
+  await expect(page.locator('#documento .gt-sides')).toBeVisible()
+})
+
+test('statuses and steps this version does not know never break the pages', async ({ page }) => {
+  const errors: string[] = []
+  page.on('pageerror', (error) => errors.push(error.message))
+  const unknown = view({ request: request('algo_nuevo'), gates: gates('algo_nuevo', { document_status: 'algo_nuevo' }) })
+  const courses = intensive()
+  courses.enrollments[0].enrollment.status = 'algo_nuevo'
+  const data = mocks(unknown, { '/intensive-courses': courses })
+  await open(page, '/estudiante/rematricula', data)
+  await expect(tracker(page).locator('.gt-step')).toHaveCount(4)
+  for (const path of ['/estudiante', '/estudiante/intensivos']) {
+    await page.goto(path)
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+  }
+  await expect(page.locator('li.ci-ticket')).toContainText(es['request.unknown'])
+  expect(errors).toEqual([])
+})
+
+test('S14/S16 Home follows the same step, with the four steps on the poster', async ({ page }) => {
+  const portal = await open(page, '/estudiante', mocks(states.porPagar))
+  const poster = page.getByRole('list', { name: es['stepper.label'] })
+  await expect(poster.locator('.sp-step')).toHaveCount(4)
+  await expect(poster.locator('.sp-step[data-state="current"]')).toContainText(es['enab.payment'])
+  const hero = page.locator('.sph-hero-copy')
+  await expect(hero).toContainText('Paga 2.140 Bs')
+  await expect(hero.getByRole('link', { name: es['cta.pay'] })).toBeVisible()
+  await expect(page.locator('.sph-intensive-due')).toContainText('Paga 1.650 Bs del curso Anatomía Humana I hasta el 13/01/2099')
+
+  portal.data['/reenrollment'] = states.documento
+  await page.reload()
+  await expect(poster.locator('.sp-step[data-state="current"]')).toContainText(es['enab.document'])
+  await expect(hero.getByRole('link', { name: es['cta.upload'] })).toBeVisible()
+  await expect(page.locator('.gt-sides')).toBeVisible()
+})
+
+test('S9/S12 without a document the courses ask for it, with a link to the upload', async ({ page }) => {
+  await open(page, '/estudiante/intensivos', mocks(states.documento, { '/intensive-courses': intensive('sin_documento') }))
+  const offered = page.locator('section[aria-labelledby="cc-available-title"] li.cc-card')
+  await expect(offered.first()).toContainText('Faltan 3 inscritos para abrir el curso')
+  await expect(offered.nth(1)).toContainText(es['cc.confirmed'])
+  await expect(offered.first().getByRole('button', { name: es['courses.enroll'] })).toBeDisabled()
+  await expect(page.locator('li.ci-ticket')).toContainText(es['ci.pay.holdUpload'])
+  await page.locator('li.ci-ticket').getByRole('link', { name: es['ci.pay.uploadDocument'] }).click()
+  await expect(page).toHaveURL(/\/estudiante\/rematricula#documento$/)
+  await expect(page.locator('#documento .gt-sides')).toBeInViewport()
+})
+
+test('a notice of the new flow has its icon and opens its page', async ({ page }) => {
+  await open(page, '/estudiante/notificaciones', mocks(states.liberado, { '/notifications': [releasedNotification] }))
+  const row = page.locator('.spn-item').first()
+  await expect(row.locator('.spn-chip svg.lucide-calendar-x')).toBeVisible()
+  await row.getByRole('link').click()
+  await expect(page).toHaveURL(/\/estudiante\/rematricula$/)
+})
+
+for (const size of [{ width: 320, height: 640 }, { width: 390, height: 844 }]) {
+  for (const [name, state] of Object.entries(states)) {
+    test(`S22 ${name} does not overflow at ${size.width}px, in Portuguese and dark`, async ({ page }, testInfo) => {
+      test.skip(testInfo.project.name !== 'mobile-chromium', 'Phone layout')
+      await page.setViewportSize(size)
+      await page.emulateMedia({ colorScheme: 'dark' })
+      await page.addInitScript(() => window.localStorage.setItem('sipad.student.lang', 'pt-BR'))
+      await openState(page, state)
+      await expect(tracker(page).or(page.getByRole('list', { name: ptBR['tracker.label'] }))).toBeVisible()
+      expect(await fits(page)).toBe(true)
+    })
+  }
+}

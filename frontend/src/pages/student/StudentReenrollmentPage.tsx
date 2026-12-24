@@ -1,15 +1,19 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { useLocation } from 'react-router-dom'
 
 import { useStudentMigrationSubmissions } from '@/api/hooks/useStudentMigrationSubmissions'
+import { useStudentReleasedSeat } from '@/api/hooks/useStudentNotifications'
 import { useCancelReenrollment, useStudentIntensiveCourses, useStudentMe, useStudentReenrollment, useSubmitReenrollment, type StudentProfile, type StudentReenrollment } from '@/api/hooks/useStudentPortal'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { Eyebrow, Sheet, ThermalLoader } from '@/components/student'
 import { StudentConfirmDialog } from '@/components/student/StudentConfirmDialog'
+import { useNow } from '@/components/student/use-now'
 import { BlockedSubjects } from '@/components/student/reenrollment/BlockedSubjects'
 import { ReceiptTicket } from '@/components/student/reenrollment/ReceiptTicket'
 import { MigrationSubmissionCard } from '@/components/student/migration/MigrationSubmissionCard'
-import { EnablementTracker, RequestLockedNotice } from '@/components/student/reenrollment/EnablementTracker'
+import { EnablementTracker } from '@/components/student/reenrollment/EnablementTracker'
 import { NextActionPanel } from '@/components/student/reenrollment/NextActionPanel'
+import { PaymentStatusCard } from '@/components/student/reenrollment/PaymentStatusCard'
 import { GroupCards } from '@/components/student/reenrollment/GroupCards'
 import { RmSection } from '@/components/student/reenrollment/RmSection'
 import { CompletedView } from '@/components/student/reenrollment/CompletedView'
@@ -21,18 +25,20 @@ import { SubjectChoice } from '@/components/student/reenrollment/SubjectChoice'
 import { SubmitBar } from '@/components/student/reenrollment/SubmitBar'
 import { SummarySheet } from '@/components/student/reenrollment/SummarySheet'
 import { useReenrollmentChoice, type ReenrollmentChoiceState } from '@/components/student/reenrollment/use-reenrollment-choice'
-import { cancelRequestSummary, canCancelRequest, chosenSummary, confirmSubmitSummary, enablementSteps, firstChoiceClash, gatesLockRequest, requestFlow, semesterEstimate, submitKind, type SubmitKind } from '@/components/student/reenrollment/reenrollment-view'
+import { cancelRequestSummary, chosenSummary, confirmSubmitSummary, enablementSteps, firstChoiceClash, requestFlow, semesterEstimate, sentNotice, submitKind, type SubmitKind } from '@/components/student/reenrollment/reenrollment-view'
 import { Alert, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useStudentT } from '@/i18n/student/useStudentLanguage'
-import { formatDateInBolivia } from '@/lib/boliviaDates'
+import { formatDateInBolivia, getTodayInBolivia } from '@/lib/boliviaDates'
 import { choiceProblem } from '@/lib/reenrollmentChoice'
 import { planLines, requestLocked } from '@/lib/reenrollmentPlans'
 import { formatBs } from '@/lib/reenrollmentState'
+import { documentNeeded } from '@/lib/studentDocument'
 import { buildSubmission, shiftLabel, submissionProblem } from '@/lib/studentPortalState'
 import type { StudentCourse } from '@/lib/studentIntensive'
 import { buildReceipt } from '@/lib/studentReceipt'
+import { seatEndsOn } from '@/lib/studentSteps'
 import { apiErrorMessage } from '@/lib/userCredentials'
 import '@/styles/student/reenrollment.css'
 
@@ -43,20 +49,35 @@ interface FormProps {
   courses: StudentCourse[]
   /** The subject choice, its plans and its quote; it lives above the keyed Form with the payment card that reads the same plans. */
   selection: ReenrollmentChoiceState
-  /** The mutation lives above the keyed Form: the refetch after a send remounts this component. */
+  /** The student may change the group and the subjects; otherwise the saved request is read only. */
+  choosing: boolean
+  /** The mutation lives above the keyed Form: the refetch after saving remounts this component. */
   submit: ReturnType<typeof useSubmitReenrollment>
   onSend: (payload: ReturnType<typeof buildSubmission>, kind: SubmitKind) => void
 }
 
-function Form({ view, student, courses, selection, submit, onSend }: FormProps) {
+/** Until when the seat is kept: the term already running, or the one a new choice starts; null while it is stopped. */
+function seatUntil(view: StudentReenrollment, today: string): string | null | undefined {
+  const { gates, request, window } = view
+  if (gates.is_foreign && gates.document_status === 'en_revision') return null
+  if (request?.status === 'por_pagar') return request.seat?.term_ends_on ? formatDateInBolivia(request.seat.term_ends_on) : null
+  if (!window?.seat_days || !window.payment_deadline) return undefined
+  return formatDateInBolivia(seatEndsOn(today, window.seat_days, window.payment_deadline))
+}
+
+function Form({ view, student, courses, selection, choosing, submit, onSend }: FormProps) {
   const t = useStudentT()
   const [confirming, setConfirming] = useState(false)
   const [mainGroup, setMainGroup] = useState<number | null>(view.request?.main_group.id ?? null)
   const { eligibility, request } = view
-  const { choice, plans, shown } = selection
+  const { choice, plans, shown, firstPayment } = selection
+  const today = getTodayInBolivia(useNow())
   // While Registro reviews the request the group and the subjects are read-only: the way to change them is to cancel it.
   const reviewing = requestLocked(request)
-  const locked = !view.window?.is_open || request?.status === 'realizada' || reviewing
+  const locked = !choosing || !view.window?.is_open || reviewing
+  const saved = request && request.status !== 'anulada' ? request : null
+  const observed = saved?.status === 'observada'
+  const kept = choosing ? seatUntil(view, today) : undefined
   const receipt = buildReceipt({
     eligibility: { ...shown, target_semester: eligibility.target_semester }, choice, plans,
     termCode: view.window?.term_code, studentName: student?.full_name, documentNumber: student?.document_number,
@@ -76,15 +97,15 @@ function Form({ view, student, courses, selection, submit, onSend }: FormProps) 
   const extraCount = choice.recursado.length + shown.pending.length
 
   return (
-    <form className="rm-form" onSubmit={(event) => {
+    <form id="rm-choice" className="rm-form" onSubmit={(event) => {
       event.preventDefault()
       if (mainGroup !== null && !problem) setConfirming(true)
     }}>
       <div className="rm-grid">
         <div className="rm-main">
           {reviewing && <ReviewLockNotice />}
-          {/* While Registro reviews the request nothing can change: the student reads what was sent instead of a form to fill. */}
-          {reviewing && request ? <ReviewSummary request={request} mainGroups={view.main_groups} /> : (
+          {/* While nothing can change the student reads what was saved instead of a form to fill. */}
+          {!choosing && saved ? <ReviewSummary request={saved} mainGroups={view.main_groups} title={saved.status === 'por_pagar' ? t('rm.review.choice') : undefined} /> : (
             <>
               <RmSection fieldset id="rm-group" title={t('rm.groupTitle', { n: eligibility.target_semester ?? '' })}
                 description={t('rm.groupDesc')} disabled={locked}>
@@ -100,7 +121,8 @@ function Form({ view, student, courses, selection, submit, onSend }: FormProps) 
           )}
         </div>
         <aside className="rm-side" aria-label={t('sum.aside')}>
-          <SummarySheet plans={plans} updating={selection.updating} error={selection.error}>
+          <SummarySheet plans={plans} updating={selection.updating} error={selection.error}
+            firstPayment={choosing ? firstPayment : null} seatUntil={kept}>
             <ReceiptTicket receipt={receipt} />
           </SummarySheet>
         </aside>
@@ -121,16 +143,17 @@ function Form({ view, student, courses, selection, submit, onSend }: FormProps) 
         </div>
       )}
       {!locked && (
-        <SubmitBar state={request ? t('sbar.request', { status: requestFlow(request.status, t).label.toLowerCase() }) : t('sbar.new')}
+        <SubmitBar state={!saved ? t('sbar.new') : observed ? t('sbar.request', { status: requestFlow(saved.status, t).label.toLowerCase() }) : t('sbar.changing')}
           summary={chosenSummary(view.main_groups.find((group) => group.id === mainGroup), extraCount, t)}
-          total={plans ? formatBs(estimate.total) : '—'} problem={problem ?? clash} loading={submit.isPending}
-          label={t(request && request.status !== 'anulada' ? 'confirm.save' : 'confirm.send')} />
+          total={firstPayment ? formatBs(firstPayment.amount) : '—'} problem={problem ?? clash} loading={submit.isPending}
+          label={t(saved ? 'confirm.save' : 'confirm.choose')} />
       )}
       <StudentConfirmDialog
         summary={confirming ? confirmSubmitSummary({
           kind, semester: eligibility.target_semester,
           groupLabel: mainOption ? `${mainOption.code} · ${shiftLabel(mainOption.shift, t)}` : t('chosen.none'),
           extras: extraLines, total: formatBs(estimate.total), plan: planText || null,
+          firstPayment, seatUntil: kept, observed,
         }, t) : null}
         cancelLabel={t('rm.back')}
         onConfirm={() => {
@@ -177,17 +200,18 @@ export function StudentReenrollmentPage() {
   )
 }
 
-function CancelRequest({ view }: { view: StudentReenrollment }) {
+/** The cancel control, offered only while the server allows it. */
+function CancelRequest({ view, prompt = true, onCancelled }: { view: StudentReenrollment; prompt?: boolean; onCancelled: () => void }) {
   const t = useStudentT()
   const cancel = useCancelReenrollment()
   const [confirming, setConfirming] = useState(false)
-  const { request, window } = view
-  if (!request) return null
+  const { request, gates } = view
+  if (!request || request.status === 'anulada') return null
   return (
     <>
-      {canCancelRequest(request.status, window?.is_open ?? false) && (
+      {gates.can_cancel && (
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className="text-sm text-muted-foreground">{t('rm.cancelAsk')}</p>
+          {prompt && <p className="text-sm text-muted-foreground">{t('rm.cancelAsk')}</p>}
           <Button type="button" variant="outline" onClick={() => { cancel.reset(); setConfirming(true) }}>{t('rm.cancelButton')}</Button>
         </div>
       )}
@@ -196,59 +220,91 @@ function CancelRequest({ view }: { view: StudentReenrollment }) {
         summary={confirming ? cancelRequestSummary(request, t) : null}
         pending={cancel.isPending}
         cancelLabel={t('rm.back')}
-        onConfirm={() => cancel.mutate(undefined, { onSettled: () => setConfirming(false) })}
+        onConfirm={() => cancel.mutate(undefined, { onSuccess: onCancelled, onSettled: () => setConfirming(false) })}
         onCancel={() => setConfirming(false)}
       />
     </>
   )
 }
 
+/** The page reached with «#documento» (from the courses) goes to the document step. */
+function useDocumentAnchor() {
+  const { hash } = useLocation()
+  useEffect(() => {
+    if (hash === '#documento') document.getElementById('documento')?.scrollIntoView({ block: 'start' })
+  }, [hash])
+}
+
 function ReenrollmentContent({ view, student }: { view: StudentReenrollment; student: StudentProfile | undefined }) {
   const t = useStudentT()
   const { window, request, eligibility, payment, gates } = view
+  const saved = request && request.status !== 'anulada' ? request : null
+  const waiting = saved?.status === 'por_pagar'
+  const done = request?.status === 'realizada'
+  const [editing, setEditing] = useState(false)
+  // A first choice while the window is open, a waiting one the student opens, or the change Registro asked for.
+  const changing = gates.can_edit === true && (
+    saved === null || (waiting && editing) || (saved.status === 'observada' && saved.observation_reason === 'cambio_materias')
+  )
   const submit = useSubmitReenrollment()
-  const selection = useReenrollmentChoice(view, student?.id)
+  const selection = useReenrollmentChoice(view, student?.id, changing)
   const blocked = eligibility.blocked ?? []
   const intensive = useStudentIntensiveCourses(blocked.length > 0)
   const [sent, setSent] = useState<SubmitKind | null>(null)
   const send = (payload: ReturnType<typeof buildSubmission>, kind: SubmitKind) => {
     setSent(null)
-    // The choice is kept only until the request is sent: from then on the request holds it.
-    submit.mutate(payload, { onSuccess: () => { setSent(kind); selection.clearStored() } })
+    // The choice is kept in the browser only until it is saved: from then on the request holds it.
+    submit.mutate(payload, {
+      onSuccess: (result) => {
+        setSent(result.status === 'pendiente' ? 'enviada' : kind)
+        setEditing(false)
+        selection.clearStored()
+      },
+    })
   }
-  const submissions = useStudentMigrationSubmissions(gates.is_foreign)
+  const toggleEdit = () => {
+    submit.reset()
+    selection.reset()
+    setEditing((value) => !value)
+  }
+  // The form opens below the card: bring the student to it.
+  useEffect(() => {
+    if (editing) document.getElementById('rm-choice')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }, [editing])
+  useDocumentAnchor()
+  const released = useStudentReleasedSeat(request?.status === 'anulada' ? `${request.id}:${request.submitted_at}` : null)
+  const submissions = useStudentMigrationSubmissions()
   const enablement = enablementSteps(
     { ...view, windowEnds: window?.is_open ? formatDateInBolivia(window.ends_on) : undefined }, submissions.data?.items, t,
   )
-  const gateLocked = gatesLockRequest(enablement, { window, request })
-  const requestStep = enablement.steps.at(-1)
-  const done = request?.status === 'realizada'
   const panel = {
     window, windowEnds: window ? formatDateInBolivia(window.ends_on) : undefined,
-    paymentStatus: payment?.status, paymentReasons: payment?.reasons,
+    paymentStatus: payment?.status, paymentReasons: payment?.reasons, released: released.data,
   }
   return (
     <>
-      {/* One status block: the request status, the next action and the status line. An observed request leads the page. */}
-      {request && (
+      {/* One block leads the page: what to pay while the choice waits, otherwise the request status and the next step. */}
+      {waiting && (
+        <PaymentStatusCard view={view} notice={sent ? sentNotice(sent, t) : null} editing={editing} onToggleEdit={toggleEdit}>
+          <CancelRequest view={view} prompt={false} onCancelled={() => setEditing(false)} />
+        </PaymentStatusCard>
+      )}
+      {request && !waiting && (
         <NextActionPanel {...panel} request={request} justSent={sent} onDismissSent={() => setSent(null)}>
-          <StatusFlow request={request} window={window} />
+          {request.status !== 'anulada' && <StatusFlow request={request} window={window} />}
         </NextActionPanel>
       )}
-      {request && !done && <GroupChangeNotice change={request.group_change} />}
-      {window && !done && (
-        <EnablementTracker enablement={enablement} payment={payment}
-          quote={{ plans: selection.plans, due: selection.quoteDue, updating: selection.updating, error: selection.error }} />
-      )}
-      {!window && gates.is_foreign && !done && <MigrationSubmissionCard />}
-      {/* While the window is open the tracker's request step says what to do and until when; the panel would repeat it. */}
-      {!request && !gateLocked && !window?.is_open && <NextActionPanel {...panel} request={null} />}
-      <CancelRequest view={view} />
+      {!request && !window?.is_open && <NextActionPanel {...panel} request={null} />}
+      {!waiting && view.financial_message && <Alert variant="warning" role="status"><AlertTitle>{view.financial_message}</AlertTitle></Alert>}
+      {saved && !done && <GroupChangeNotice change={saved.group_change} />}
+      {window && !done && <EnablementTracker enablement={enablement} />}
+      {/* Without a window, and after completing, the document is still needed for the courses. */}
+      {((!window && !done) || (done && documentNeeded(gates.document_status))) && <div id="documento"><MigrationSubmissionCard /></div>}
+      {!waiting && <CancelRequest view={view} onCancelled={() => setEditing(false)} />}
       {eligibility.target_semester === null
         ? <Alert variant="warning"><AlertTitle>{t('sub.noHistory')}</AlertTitle></Alert>
         : done && request ? <CompletedView request={request} mainGroups={view.main_groups} payment={payment} />
-        : gateLocked && requestStep ? <RequestLockedNotice step={requestStep} />
-        : window && <Form key={request?.submitted_at ?? 'new'} view={view} student={student} courses={intensive.data?.courses ?? []} selection={selection} submit={submit} onSend={send} />}
+        : window && (changing || saved) && <Form key={request?.submitted_at ?? 'new'} view={view} student={student} courses={intensive.data?.courses ?? []} selection={selection} choosing={changing} submit={submit} onSend={send} />}
     </>
   )
 }

@@ -30,9 +30,9 @@ const { blockedSubjectsView } = await import('../src/components/student/reenroll
 const { groupChangeNotice } = await import('../src/components/student/reenrollment/group-change.ts')
 
 const course = (over = {}) => ({
-  id: 3, term_code: 'VER/2027', subject: { id: 9, code: 'MED 330', name: 'Bioquímica' }, capacity: 30, enrolled: 12, free: 18,
-  is_full: false, enrollment_starts_on: '2027-01-05', enrollment_ends_on: '2027-01-20', is_enrollment_open: true,
-  theory_hours: 40, practice_hours: 20, status: 'open', price: { amount: 450, is_final: false }, teacher_name: 'Docente A',
+  id: 3, term_code: 'VER/2027', subject: { id: 9, code: 'MED 330', name: 'Bioquímica' }, price: 1650, required_enrolled: 4, paid_enrolled: 1,
+  missing_enrolled: 3, is_covered: false, enrollment_starts_on: '2027-01-05', enrollment_ends_on: '2027-01-20', payment_ends_on: '2027-01-23',
+  is_enrollment_open: true, theory_hours: 40, practice_hours: 20, status: 'open', teacher_name: 'Docente A',
   classes_start_on: '2027-01-25', classes_end_on: '2027-02-20', blocks: [], ...over,
 })
 
@@ -76,8 +76,8 @@ test('S3: every confirmation of the student portal uses the shared dialog; the o
 })
 
 test('S3: the summaries carry tone, icon, title, description, what changes and what happens next, in both languages', () => {
-  const send = confirmSubmitSummary({ kind: 'enviada', semester: 4, groupLabel: 'M-01 · Mañana', extras: [], total: '8.250 Bs', plan: null })
-  assert.deepEqual([send.tone, send.icon, send.title, send.confirmLabel], ['primary', 'send', 'Enviar solicitud', 'Enviar solicitud'])
+  const send = confirmSubmitSummary({ kind: 'elegida', semester: 4, groupLabel: 'M-01 · Mañana', extras: [], total: '8.250 Bs', plan: null })
+  assert.deepEqual([send.tone, send.icon, send.title, send.confirmLabel], ['primary', 'send', 'Confirmar elección', 'Confirmar elección'])
   assert.equal(send.description, es['rm.confirmDesc'])
   assert.ok(send.rows.length >= 4 && send.consequence.length > 0)
   const save = confirmSubmitSummary({ kind: 'guardada', semester: 4, groupLabel: 'M-01', extras: [], total: '1 Bs' })
@@ -91,25 +91,22 @@ test('S3: the summaries carry tone, icon, title, description, what changes and w
 
   const enroll = enrollmentConfirmSummary(course(), 'enroll')
   assert.deepEqual([enroll.tone, enroll.icon, enroll.title, enroll.confirmLabel], ['primary', 'enroll', 'Solicitar inscripción', 'Enviar solicitud'])
-  assert.deepEqual(enroll.rows.map((row) => row.label), ['Materia', 'Período', 'Clases', 'Precio'])
+  assert.deepEqual(enroll.rows.map((row) => row.label), ['Materia', 'Período', 'Clases', 'Precio', 'Último día para pagar'])
   assert.equal(enroll.rows[0].value, 'MED 330 · Bioquímica')
   const out = enrollmentConfirmSummary(course(), 'cancel')
-  assert.deepEqual([out.tone, out.icon, out.title, out.confirmLabel], ['danger', 'cancel', 'Cancelar inscripción', 'Cancelar inscripción'])
+  assert.deepEqual([out.tone, out.icon, out.title, out.confirmLabel], ['danger', 'cancel', 'Cancelar solicitud', 'Cancelar solicitud'])
   assert.equal(enrollmentConfirmSummary(course(), 'enroll', pt).confirmLabel, ptBR['courses.enrollConfirm'])
   assert.notEqual(enrollmentConfirmSummary(course(), 'enroll', pt).consequence, enroll.consequence)
 })
 
 // S4 ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-test('S4: after sending the enrollment the student reads an info message, never «Quedaste inscrito»', () => {
-  const sent = enrollmentFeedback('enroll')
-  assert.deepEqual(sent, {
-    tone: 'info',
-    text: 'Enviaste tu solicitud de inscripción. Registro la revisará y te avisaremos cuando la confirme.',
-  })
-  assert.equal(enrollmentFeedback('enroll', pt).text, ptBR['courses.requestSent'])
-  assert.match(ptBR['courses.requestSent'], /solicitação de inscrição/)
-  assert.deepEqual(enrollmentFeedback('cancel'), { tone: 'success', text: 'Cancelaste tu inscripción.' })
+test('S4/S12: after sending the request the student reads that it is to be paid; «enrolled» only once the payment is in', () => {
+  const sent = enrollmentFeedback('enroll', 'por_pagar')
+  assert.deepEqual(sent, { tone: 'info', text: 'Guardamos tu solicitud: ahora te falta pagar.' })
+  assert.equal(enrollmentFeedback('enroll', 'por_pagar', pt).text, ptBR['courses.requestSent'])
+  assert.deepEqual(enrollmentFeedback('enroll', 'pendiente'), { tone: 'success', text: 'Validamos tu pago: tu inscripción está confirmada.' })
+  assert.deepEqual(enrollmentFeedback('cancel', undefined), { tone: 'success', text: 'Cancelaste tu solicitud.' })
   const page = raw('src/pages/student/StudentIntensivePage.tsx')
   assert.match(page, /enrollmentFeedback\(/)
   assert.doesNotMatch(page, /enrolledOk/)
@@ -125,17 +122,14 @@ test('S4: no student source or dictionary promises the enrollment before Registr
   assert.ok(!('courses.enrolledOk' in es) && !('courses.enrolledOk' in ptBR), 'the green «enrolled» message is gone from both dictionaries')
 })
 
-test('S4: the dialog, the ticket and the review copy say «Registro revisará» and keep «En revisión» until realizada', () => {
-  assert.match(es['courses.enrollConsequence'], /Registro revisará tu solicitud/)
-  assert.match(es['courses.enrollConsequence'], /te avisaremos cuando la confirme/)
-  assert.match(es['ci.hint.pendiente'], /Registro (está revisando|revisará)/)
-  assert.doesNotMatch(es['ci.hint.pendiente'], /completó tu inscripción\. La completa/)
+test('S4/S12: the dialog and the ticket say the order: pay once the document is approved, confirmed when the payment is validated', () => {
+  assert.match(es['courses.enrollConsequence'], /Por pagar/)
+  assert.match(es['courses.enrollConsequence'], /documento esté aprobado/)
+  assert.match(es['courses.enrollConsequence'], /se confirma cuando validemos tu pago/)
   assert.equal(es['request.pendiente'], 'En revisión')
-  const view = ticketView({ ...course(), enrollment: { id: 70, status: 'pendiente', observation: null, payment: { status: 'pendiente', amount: 450 }, enrolled_at: '2027-01-06T12:00:00Z' } })
-  assert.equal(view.label, 'En revisión')
-  assert.equal(view.hint, es['ci.hint.pendiente'])
-  assert.equal(es['ci.ticket.enrolledOn'], 'Solicitud enviada el {date}')
-  assert.match(ptBR['ci.ticket.enrolledOn'], /Solicitação enviada em \{date\}/)
+  const view = ticketView({ ...course(), enrollment: { id: 70, status: 'por_pagar', observation: null, payment: { status: 'pendiente', amount: 1650 }, enrolled_at: '2027-01-06T12:00:00Z', can_cancel: true } }, { documentStatus: 'aprobado', today: '2027-01-10' })
+  assert.equal(view.label, 'Por pagar')
+  assert.equal(view.hint, es['ci.hint.por_pagar'])
 })
 
 // S5 ──────────────────────────────────────────────────────────────────────────────────────────────────────────

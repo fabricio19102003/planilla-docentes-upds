@@ -29,10 +29,14 @@ import {
   uploadQueueState,
 } from '../src/lib/migrationSubmissions.ts'
 import { enablementSteps } from '../src/components/student/reenrollment/reenrollment-view.ts'
+import { DOCUMENT_COPY, cedulaHint, documentLabel, documentNeeded, documentTimeline, sideOfError } from '../src/lib/studentDocument.ts'
+import { loadStudentDictionary, makeTranslator } from '../src/i18n/student/core.ts'
 import { es } from '../src/i18n/student/es.ts'
 import { ptBR } from '../src/i18n/student/pt-BR.ts'
 
 const TODAY = '2026-12-10'
+await loadStudentDictionary('pt-BR')
+const pt = makeTranslator('pt-BR')
 
 test('the three alternatives keep the user wording', () => {
   assert.deepEqual(ALTERNATIVES, ['visto_fronterizo', 'documento_mercosur', 'constancia_tramite'])
@@ -334,6 +338,7 @@ test('the submissions are polled every 30 s only while one is in review', () => 
   assert.equal(reviewRefetchInterval([{ status: 'rechazado' }, { status: 'en_revision' }]), 30_000)
   assert.equal(reviewRefetchInterval([{ status: 'aprobado' }]), false)
   assert.equal(reviewRefetchInterval([]), false)
+  assert.match(raw('src/api/hooks/useStudentMigrationSubmissions.ts'), /STUDENT_REFETCH_MS/, 'the student portal asks each minute')
   assert.equal(reviewRefetchInterval(undefined), false)
 })
 
@@ -351,10 +356,21 @@ test('S9, S12 the authorization and the declaration are two unchecked boxes with
   assert.match(es['msc.declare'], /^Declaro que el documento es mío, auténtico.*académicas, civiles y penales/)
   assert.match(ptBR['msc.consent'], /^Autorizo a Universidad Privada Domingo Savio \(UPDS\) .*Registro pode analisá-los\.$/)
   assert.match(ptBR['msc.declare'], /^Declaro que o documento é meu, autêntico.*acadêmicas, cíveis e penais/)
-  // The staff-facing legal document is the record of each version: it carries the same words the student reads.
+  // The staff-facing legal document is the record of each version: each kind carries the words of its own section.
   const legal = raw('../docs/legal/declaracion-documentos-migratorios.md')
-  for (const messages of [es, ptBR]) for (const [key, text] of Object.entries(messages)) {
-    if (/^msc\.(consent|declare|terms\.(?!open).*)$/.test(key)) assert.ok(legal.includes(text), `${key} is not in the legal document`)
+  const part = (text, from, to) => text.slice(text.indexOf(from), to ? text.indexOf(to) : undefined)
+  const migratory = legal.slice(0, legal.indexOf('## Cédula de identidad'))
+  const cedula = part(legal, '## Cédula de identidad', '## Puntos para asesoría legal')
+  const sections = {
+    migratorio: { es: part(migratory, '## Español', '## Portugués'), 'pt-BR': part(migratory, '## Portugués') },
+    cedula: { es: part(cedula, '### Español', '### Portugués'), 'pt-BR': part(cedula, '### Portugués') },
+  }
+  for (const kind of ['migratorio', 'cedula']) {
+    const { consent, declare, details } = DOCUMENT_COPY[kind]
+    assert.equal(details.length, 4, `${kind}: liability, outcome, law, data`)
+    for (const [lang, messages] of [['es', es], ['pt-BR', ptBR]]) {
+      for (const key of [consent, declare, ...details]) assert.ok(sections[kind][lang].includes(messages[key]), `${kind} ${lang} ${key} is not in its legal section`)
+    }
   }
   const card = raw('src/components/student/migration/MigrationSubmissionCard.tsx')
   assert.match(card, /<UploadTerms/)
@@ -377,18 +393,77 @@ test('a failed upload shows its message in the error colour', () => {
 })
 
 test('the enablement step says an expired approval expired, and keeps the reason of a newer rejection', () => {
-  const view = { gates: { is_foreign: true, migration_regularizado: false }, request: null }
+  const view = (status) => ({ gates: { is_foreign: true, document_status: status, step: 'documento' }, request: null })
   const expired = { id: 1, status: 'aprobado', expires_on: '2020-03-05', rejection_reason: null }
-  const step = enablementSteps(view, [expired]).steps[0]
+  const step = enablementSteps(view('vencido'), [expired]).steps[0]
   assert.equal(step.status, 'Vencido')
-  assert.match(step.text, /^Tu documento venció el 05\/03\/2020\. Sube una foto/)
+  assert.match(step.text, /^Tu documento venció el 05\/03\/2020\. Súbelo de nuevo/)
   const rejected = { id: 2, status: 'rechazado', expires_on: null, rejection_reason: 'La imagen se ve borrosa.' }
-  const newer = enablementSteps(view, [expired, rejected]).steps[0]
+  const newer = enablementSteps(view('rechazado'), [expired, rejected]).steps[0]
   assert.equal(newer.status, 'Rechazado')
-  assert.equal(newer.text, 'Registro rechazó tu documento: La imagen se ve borrosa. Vuelve a subirlo.')
+  assert.equal(newer.text, 'Registro rechazó tu documento: La imagen se ve borrosa. Súbelo de nuevo.')
 })
 
 test('a rejection reason never doubles the period of the sentence around it', () => {
   assert.equal(rejectionReason({ rejection_reason: ' Se ve borrosa. ' }), 'Se ve borrosa')
   assert.equal(rejectionReason({ rejection_reason: null }), 'sin motivo')
+})
+
+// ---- enrollment-order S1: nationals upload their cédula de identidad, front and back. ----
+
+test('S1 each kind of document has its own title, lead, consent and declaration', () => {
+  assert.equal(es[DOCUMENT_COPY.cedula.title], 'Tu cédula de identidad')
+  assert.equal(es[DOCUMENT_COPY.migratorio.title], 'Tu documento migratorio')
+  assert.match(es[DOCUMENT_COPY.cedula.lead], /anverso y el reverso/)
+  assert.match(es[DOCUMENT_COPY.cedula.consent], /verificar mi identidad/)
+  assert.doesNotMatch(es[DOCUMENT_COPY.cedula.consent], /migratori/)
+  assert.match(es[DOCUMENT_COPY.migratorio.consent], /situación migratoria/)
+})
+
+test('S1 a server error names the side it is about, in both languages', () => {
+  assert.equal(sideOfError('Anverso: El archivo está vacío'), 'front')
+  assert.equal(sideOfError('Reverso: El archivo supera el tamaño máximo de 10 MB'), 'back')
+  assert.equal(sideOfError('Frente: O arquivo está vazio'), 'front')
+  assert.equal(sideOfError('Verso: O arquivo está vazio'), 'back')
+  assert.equal(sideOfError('Alcanzaste el máximo de 5 envíos en 24 horas.'), null)
+  assert.equal(sideOfError(null), null)
+})
+
+test('S1 the cédula form asks for one thing at a time: front, back, then both boxes', () => {
+  const hint = (over) => cedulaHint({ front: {}, back: {}, frontProblem: null, backProblem: null, consent: true, declaration: true, ...over })
+  assert.equal(hint({ front: null, back: null, consent: false }), 'Elige la foto o el PDF del anverso.')
+  assert.equal(hint({ back: null }), 'Elige la foto o el PDF del reverso.')
+  assert.equal(hint({ backProblem: 'muy grande' }), null)
+  assert.equal(hint({ consent: false }), 'Marca la casilla que autoriza el uso de tu documento.')
+  assert.equal(hint({ declaration: false }), 'Marca la casilla que declara que tu documento es auténtico.')
+  assert.equal(hint({}), null)
+})
+
+test('S1 the upload is needed without a document or when it was rejected or expired', () => {
+  for (const status of ['sin_documento', 'rechazado', 'vencido']) assert.equal(documentNeeded(status), true)
+  for (const status of ['en_revision', 'aprobado', undefined, 'otro']) assert.equal(documentNeeded(status), false)
+})
+
+test('S1 the cédula reads by its name in the list of documents', () => {
+  assert.equal(documentLabel('cedula_identidad'), 'Cédula de identidad')
+  assert.equal(documentLabel('cedula_identidad', pt), 'Cédula de identidade')
+  assert.equal(documentLabel('visto_fronterizo'), es['mig.alt.visto_fronterizo.label'])
+  assert.equal(documentLabel('algo_nuevo'), 'Archivo')
+  const [entry] = documentTimeline([{ id: 1, alternative: 'cedula_identidad', status: 'rechazado', rejection_reason: 'Borrosa', expires_on: null, created_at: '2026-12-01T10:00:00' }], TODAY)
+  assert.deepEqual([entry.item.alternative, entry.title, entry.retry], ['cedula_identidad', 'Rechazado', true])
+})
+
+test('S1 the card sends both sides together under one button, with a camera button for phones', () => {
+  const hook = raw('src/api/hooks/useStudentMigrationSubmissions.ts')
+  assert.match(hook, /form\.append\('file_back', input\.fileBack\)/)
+  assert.match(hook, /side=/)
+  const card = raw('src/components/student/migration/MigrationSubmissionCard.tsx')
+  assert.match(card, /document_kind/)
+  assert.match(card, /doc\.front/)
+  assert.match(card, /doc\.back/)
+  const zone = raw('src/components/student/migration/DropZone.tsx')
+  assert.match(zone, /capture="environment"/)
+  assert.match(zone, /useFinePointer\(/)
+  assert.equal(es['doc.front'], 'Anverso')
+  assert.equal(es['doc.back'], 'Reverso')
 })

@@ -14,9 +14,10 @@ const REASON_PT = 'Em um curso de inverno ou verão você pode cursar uma discip
   + 'Você já está inscrito na troncal MRF 0100 Anatomía Humana I em VER/2099: não pode adicionar outra disciplina.'
 
 const course = (id: number, code: string, name: string, over: Record<string, unknown> = {}) => ({
-  id, term_code: 'VER/2099', subject: { id, code, name, category: 'troncal' }, capacity: 30, enrolled: 12, free: 18, is_full: false,
-  enrollment_starts_on: '2099-01-05', enrollment_ends_on: '2099-01-20', is_enrollment_open: true, theory_hours: 40, practice_hours: 20,
-  status: 'open', price: { amount: 450, is_final: false }, teacher_name: 'Docente A', limit_blocked: false, limit_reason: null, ...over,
+  id, term_code: 'VER/2099', subject: { id, code, name, category: 'troncal' }, price: 1650, required_enrolled: 4, paid_enrolled: 1,
+  missing_enrolled: 3, is_covered: false, enrollment_starts_on: '2099-01-05', enrollment_ends_on: '2099-01-20', payment_ends_on: '2099-01-23',
+  is_enrollment_open: true, theory_hours: 40, practice_hours: 20, status: 'open', teacher_name: 'Docente A', limit_blocked: false,
+  limit_reason: null, ...over,
 })
 
 const held = {
@@ -25,6 +26,7 @@ const held = {
 }
 
 const view = (language: 'es' | 'pt-BR') => ({
+  document_status: 'aprobado',
   courses: [
     course(1, 'MRF 0110', 'Embriología Humana I', { limit_blocked: true, limit_reason: language === 'es' ? REASON : REASON_PT }),
     course(2, 'MRF 0120', 'Histología y Biología Celular I', { term_code: 'INV/2099' }),
@@ -57,13 +59,13 @@ test('the page states the limit, a blocked course explains why and the others st
   await expect(summary).toContainText('Llevas: Verano 2099: Anatomía Humana I (troncal).')
 
   const blocked = page.getByRole('listitem').filter({ hasText: 'Embriología Humana I' })
-  await expect(blocked.getByRole('button', { name: 'Inscribirme' })).toBeDisabled()
+  await expect(blocked.getByRole('button', { name: 'Solicitar inscripción' })).toBeDisabled()
   await expect(blocked.getByText(REASON)).toBeVisible()
   const open = page.getByRole('listitem').filter({ hasText: 'Histología y Biología Celular I' })
-  await expect(open.getByRole('button', { name: 'Inscribirme' })).toBeEnabled()
+  await expect(open.getByRole('button', { name: 'Solicitar inscripción' })).toBeEnabled()
   // The course the student already holds shows its ticket, never a blocked enroll button.
   const mine = page.getByRole('listitem').filter({ hasText: 'MRF 0100' }).first()
-  await expect(mine.getByRole('button', { name: 'Inscribirme' })).toHaveCount(0)
+  await expect(mine.getByRole('button', { name: 'Solicitar inscripción' })).toHaveCount(0)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
 })
 

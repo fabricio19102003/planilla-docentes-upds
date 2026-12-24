@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { PAYMENTS_URL, buildSubmission, groupLabel, sendGateProblem, shiftLabel, submissionProblem } from '../src/lib/studentPortalState.ts'
+import { PAYMENTS_URL, buildSubmission, groupLabel, shiftLabel, submissionProblem } from '../src/lib/studentPortalState.ts'
+import { notificationKind } from '../src/lib/studentNotifications.ts'
 import {
   MAX_SUBJECTS, choiceCounts, choiceFromRequest, choiceLimitProblem, choiceProblem, choiceStorageKey, clearStoredChoice, defaultChoice,
   defaultIsCapped, exceedsLimit, isDefaultChoice, normalizeChoice, readStoredChoice, sameChoice, toggleSubject, writeStoredChoice,
 } from '../src/lib/reenrollmentChoice.ts'
 import {
-  canDownloadReceipt, dueSummary, planLines, planReview, plansLimitNote, plansTotal, receiptDownloadRequest, receiptFilename, requestLocked,
+  canDownloadReceipt, planLines, planReview, plansLimitNote, plansTotal, receiptDownloadRequest, receiptFilename, requestLocked,
 } from '../src/lib/reenrollmentPlans.ts'
 import { loadStudentDictionary, makeTranslator } from '../src/i18n/student/core.ts'
 
@@ -36,16 +37,7 @@ test('the submission carries the main group and, when the student chose, the reg
   )
 })
 
-test('payment and the migration document stop the student from sending, with the words the server answers', () => {
-  assert.equal(sendGateProblem({}), null)
-  assert.equal(sendGateProblem({ payment: { status: 'al_dia', reasons: [] }, gates: { is_foreign: false, migration_regularizado: null } }), null)
-  assert.equal(sendGateProblem({ payment: { status: 'sin_configurar', reasons: ['x'] } }),
-    'Registro todavía no cargó el control de pagos. Vuelve a intentar más tarde.')
-  assert.equal(sendGateProblem({ payment: { status: 'no_al_dia', reasons: ['Cuota 1 de MED sin pagar', 'otra'] } }),
-    'Para enviar tu rematrícula debes estar al día en el portal de pagos: Cuota 1 de MED sin pagar')
-  assert.equal(sendGateProblem({ payment: { status: 'al_dia', reasons: [] }, gates: { is_foreign: true, migration_regularizado: false } }),
-    'Para enviar tu rematrícula debes tener aprobado un documento migratorio.')
-  assert.equal(sendGateProblem({ gates: { is_foreign: true, migration_regularizado: true } }), null)
+test('the payment portal is the official one', () => {
   assert.equal(PAYMENTS_URL, 'https://pagos.upds.edu.bo/')
 })
 
@@ -61,12 +53,10 @@ test('groups show shift and free places', () => {
   assert.equal(groupLabel({ ...group, capacity: null, free: null }), 'M-01 · Mañana')
 })
 
-test('the form explains what is missing before sending', () => {
+test('S15 the form explains what is missing before confirming the choice; the payment never stops it', () => {
   const view = { window: { is_open: true }, eligibility, main_groups: [{ id: 7 }], request: null }
   assert.equal(submissionProblem(view, null), 'Elige el grupo de tu semestre.')
-  const debt = { status: 'no_al_dia', reasons: ['Cuota 1 de MED sin pagar'] }
-  assert.match(submissionProblem({ ...view, payment: debt }, 7), /^Para enviar tu rematrícula debes estar al día/)
-  assert.match(submissionProblem({ ...view, payment: debt }, null), /^Para enviar tu rematrícula debes estar al día/, 'payment comes before the group')
+  assert.equal(submissionProblem({ ...view, payment: { status: 'no_al_dia', reasons: ['Cuota 1 sin pagar'] } }, 7), null)
   assert.equal(submissionProblem(view, 7), null)
   assert.equal(submissionProblem({ ...view, window: { is_open: false } }, 7), 'La rematrícula no está abierta.')
   assert.equal(submissionProblem({ ...view, request: { status: 'realizada' } }, 7), 'Tu rematrícula ya fue realizada.')
@@ -242,23 +232,6 @@ test('S9 the note says how many reprobadas are charged only when more were chose
   assert.equal(plansLimitNote(null), null)
 })
 
-test('S7 «te falta pagar» is the quote amount, else the server one, else the cuota 1 of the plans; never 0 while not al día', () => {
-  const serverDue = { amount: 1560, source: 'report', lines: [{ label: 'MED SIN BECA · Cuota 1', amount: 1560 }] }
-  const quoteDue = { amount: 2040, source: 'computed', lines: [{ label: 'Beca Desafío · Cuota 1', amount: 1320 }, { label: 'Reprobadas · Cuota 1', amount: 720 }] }
-  const owing = { status: 'no_al_dia', due: serverDue }
-  assert.deepEqual(dueSummary(owing, plans), { amount: 1560, source: 'report', lines: serverDue.lines })
-  assert.deepEqual(dueSummary(owing, plans, quoteDue), quoteDue, 'the quote follows the current subject choice')
-  assert.deepEqual(dueSummary({ status: 'al_dia', due: { amount: 0, source: 'report', lines: [] } }, plans, quoteDue), { amount: 0, source: 'report', lines: [] }, 'al día owes nothing, whatever the quote says')
-  const computed = dueSummary({ status: 'no_al_dia', due: { amount: 0, source: 'computed', lines: [] } }, plans)
-  assert.deepEqual(computed, {
-    amount: 2040, source: 'computed',
-    lines: [{ label: 'Beca Desafío (20%)', amount: 1320 }, { label: 'Materias reprobadas (4)', amount: 720 }],
-  })
-  assert.equal(dueSummary({ status: 'sin_configurar' }, plans).amount, 2040, 'an old server without due still shows the amount')
-  assert.equal(dueSummary({ status: 'no_al_dia', paid: { plantillas: [], totals: { monto_total: 900, monto_pagado: 400, monto_pendiente: 500 } } }, null).amount, 500)
-  assert.equal(dueSummary({ status: 'al_dia' }, plans).amount, 0)
-})
-
 test('S6 a request is locked when the API says so, and by status (pendiente, observada) on a server that does not say', () => {
   assert.equal(requestLocked(null), false)
   assert.equal(requestLocked({ status: 'pendiente', locked: true }), true)
@@ -268,6 +241,7 @@ test('S6 a request is locked when the API says so, and by status (pendiente, obs
   assert.equal(requestLocked({ status: 'observada' }), true)
   assert.equal(requestLocked({ status: 'anulada' }), false)
   assert.equal(requestLocked({ status: 'realizada' }), false)
+  assert.equal(requestLocked({ status: 'por_pagar' }), false, 'a waiting choice can still change')
 })
 
 test('S3 the receipt is only fetched by GET once the request is realizada, in the student language; the POST quote PDF is gone', () => {
@@ -313,4 +287,13 @@ test('S8 only a plan flagged for review is highlighted: beca, sin beca, plans st
   for (const semester of [sinBeca, beca, old]) assert.equal(planReview({ semester, reprobadas: null }), null)
   assert.equal(planReview(null), null)
   assert.equal(planReview(undefined), null)
+})
+
+test('S22: each notice of the new flow has its own icon; unknown types keep the bell', () => {
+  const kinds = (types) => types.map(notificationKind)
+  assert.deepEqual(kinds(['reenrollment_choice_saved', 'reenrollment_plan_review', 'reenrollment_plan_ready', 'reenrollment_request_sent', 'reenrollment_seat_released', 'reenrollment_term_ending']),
+    ['saved', 'review', 'payment', 'sent', 'released', 'deadline'])
+  assert.deepEqual(kinds(['intensive_course_confirmed', 'intensive_enrollment_paid', 'intensive_request_expired', 'intensive_request_annulled', 'intensive_course_cancelled']),
+    ['confirmed', 'sent', 'released', 'released', 'released'])
+  assert.deepEqual(kinds(['migration_document_approved', 'reenrollment_observed', 'algo_nuevo', '', undefined]), ['document', 'observed', 'general', 'general', 'general'])
 })

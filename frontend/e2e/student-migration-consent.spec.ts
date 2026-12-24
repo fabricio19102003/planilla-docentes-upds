@@ -2,15 +2,21 @@ import { expect, test, type Page, type Route } from '@playwright/test'
 
 import { es } from '../src/i18n/student/es'
 import { ptBR } from '../src/i18n/student/pt-BR'
-import { mockStudent, reenrollment } from './support/student-reenrollment'
+import { firstPayment, mockStudent, reenrollment, request } from './support/student-reenrollment'
 
 // ai-migratory-review S8, S9, S10: consent, upload limit, expired approval and a decision that arrives by itself.
 
 const SUBMISSIONS = '/api/student-portal/migration-submissions'
 /** Not the current version on purpose: the form must send back whatever the listing says. */
 const CONSENT_VERSION = '2099-07'
-const PENDING_GATES = { ...reenrollment, gates: { is_foreign: true, migration_regularizado: false } }
-const CLEARED_GATES = { ...reenrollment, gates: { is_foreign: true, migration_regularizado: true } }
+const foreignGates = (over: Record<string, unknown>) => ({ is_foreign: true, migration_regularizado: false, can_edit: true, can_cancel: true, ...over })
+const PENDING_GATES = { ...reenrollment, gates: foreignGates({ document_status: 'sin_documento', step: 'documento', can_edit: false }) }
+// A saved choice of a foreign student: the payment waits for the document (S14, S16).
+const waitingChoice = (termEndsOn: string | null) => request({
+  status: 'por_pagar', locked: false, seat: { term_ends_on: termEndsOn, paused: termEndsOn === null, payment_deadline: '2027-01-30', first_payment: firstPayment },
+})
+const IN_REVIEW = { ...reenrollment, request: waitingChoice(null), gates: foreignGates({ document_status: 'en_revision', step: 'documento' }) }
+const APPROVED = { ...reenrollment, request: waitingChoice('2027-01-15'), gates: foreignGates({ document_status: 'aprobado', step: 'pago', migration_regularizado: true }) }
 const visaPdf = { name: 'visto.pdf', mimeType: 'application/pdf', buffer: Buffer.alloc(2048, 1) }
 
 const submission = (over: Record<string, unknown> = {}) => ({
@@ -21,7 +27,7 @@ const submission = (over: Record<string, unknown> = {}) => ({
 
 interface Portal {
   items: ReturnType<typeof submission>[]
-  view: typeof reenrollment
+  view: Record<string, unknown>
   gets: number
   posts: string[]
 }
@@ -31,8 +37,8 @@ async function json(route: Route, status: number, body: unknown) {
 }
 
 /** A foreign student whose documents and gates the test changes as it goes. */
-async function openPortal(page: Page, options: { items?: ReturnType<typeof submission>[]; path?: string; post?: (route: Route, portal: Portal) => Promise<void> } = {}) {
-  const portal: Portal = { items: options.items ?? [], view: PENDING_GATES, gets: 0, posts: [] }
+async function openPortal(page: Page, options: { items?: ReturnType<typeof submission>[]; view?: Record<string, unknown>; path?: string; post?: (route: Route, portal: Portal) => Promise<void> } = {}) {
+  const portal: Portal = { items: options.items ?? [], view: options.view ?? PENDING_GATES, gets: 0, posts: [] }
   await mockStudent(page, {
     '/api/student-portal/schedule': { status: { code: 'ok', message: null }, effective_from: null, entries: [], unscheduled: [] },
     '/api/student-portal/history': { history: [] },
@@ -145,15 +151,18 @@ test('the upload limit shows the server message and keeps the chosen file', asyn
 
 test('an approval that arrives while the student waits unlocks the next step without reloading', async ({ page }) => {
   await page.clock.install()
-  const portal = await openPortal(page, { items: [submission()] })
+  const portal = await openPortal(page, { items: [submission()], view: IN_REVIEW })
   await expect(page.getByText(es['msc.wait'])).toBeVisible()
-  await expect(page.locator('.rm-form')).toHaveCount(0)
+  const due = page.locator('.gt-due')
+  await expect(due).toContainText(es['due.hold'])
+  await expect(due.getByRole('link', { name: new RegExp(es['paycard.goPay']) })).toHaveCount(0)
 
   const before = portal.gets
   portal.items = [submission({ status: 'aprobado', decision_source: 'registro' })]
-  portal.view = CLEARED_GATES
-  await page.clock.fastForward(31_000)
-  await expect(page.locator('.rm-form')).toBeVisible()
+  portal.view = APPROVED
+  await page.clock.fastForward(61_000)
+  await expect(due.getByRole('heading', { name: es['due.title'] })).toBeVisible()
+  await expect(due.getByRole('link', { name: new RegExp(es['paycard.goPay']) })).toBeVisible()
   expect(portal.gets).toBe(before + 1)
 
   await page.clock.fastForward(61_000)
@@ -182,7 +191,7 @@ test('a rejection that arrives shows its lines and asks for the consent again; a
 
   portal.items = [submission({ status: 'rechazado', rejection_reason: 'La imagen se ve borrosa.\nEl documento está vencido.', decision_source: 'registro' })]
   await setVisibility('visible')
-  await page.clock.fastForward(31_000)
+  await page.clock.fastForward(61_000)
   const reason = page.locator('.gt-tl-text')
   await expect(reason).toContainText('El documento está vencido.')
   expect(await reason.innerText()).toContain('borrosa.\nEl documento')

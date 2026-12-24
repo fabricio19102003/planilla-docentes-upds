@@ -1,14 +1,14 @@
 // Pure helpers behind the student Inicio: today's next class (in Bolivia time) and small display rules.
 
 import { tEs, type Translate } from '../i18n/student/core.ts'
-import { enablementSteps, type EnablementView, type RequestStatus, type SubmissionLike } from '../components/student/reenrollment/reenrollment-view.ts'
-import { requestStatusView } from '../components/student/status.ts'
+import type { SubmissionLike } from '../components/student/reenrollment/reenrollment-view.ts'
 import { formatDateInBolivia } from './boliviaDates.ts'
 import { formatExpiry } from './migrationDocumentsState.ts'
 import { latestSubmission, rejectionReason } from './migrationSubmissions.ts'
-import type { ObservationReason } from './reenrollmentState.ts'
 import type { PeriodAverage } from './studentHistorySummary.ts'
 import type { ScheduleEntry } from './studentScheduleState.ts'
+import type { StudentGates } from './studentReenrollmentTypes.ts'
+import { waitingPayment, type WaitingPaymentInput } from './studentSteps.ts'
 
 const BOLIVIA_TIME_ZONE = 'America/La_Paz'
 
@@ -93,9 +93,11 @@ export function showTodaySheet(view: { entries: unknown[] } | null | undefined):
   return !view || view.entries.length > 0
 }
 
-export interface HomeHeroInput extends EnablementView {
+export interface HomeHeroInput {
   window: { is_open: boolean; term_code: string; ends_on: string } | null | undefined
-  request: { status: RequestStatus; observation_reason?: ObservationReason | null; observation_label?: string | null } | null
+  request: (NonNullable<WaitingPaymentInput['request']> & { observation_reason?: string | null; observation_label?: string | null }) | null
+  gates?: StudentGates
+  financial_message?: string | null
 }
 
 export interface HomeHero {
@@ -107,18 +109,46 @@ export interface HomeHero {
 const REENROLL = '/estudiante/rematricula'
 const SCHEDULE = '/estudiante/horario'
 
+/** A waiting choice: what to pay and until when, or why not yet. */
+function waitingHero(input: HomeHeroInput, term: string, t: Translate): HomeHero {
+  const gates = input.gates ?? { is_foreign: false }
+  const due = waitingPayment({ window: input.window ?? null, request: input.request, gates, financial_message: input.financial_message ?? null }, t)
+  const view = (key: 'cta.upload' | 'cta.pay' | 'cta.view') => ({ label: t(key), to: REENROLL })
+  if (gates.step === 'revision_pago') return { lead: t('home.hero.hold', { term }), cta: view('cta.view') }
+  if (gates.step === 'documento') {
+    return gates.is_foreign && gates.document_status === 'en_revision'
+      ? { lead: t('home.hero.holdDocument', { term }), cta: view('cta.view') }
+      : { lead: t('home.hero.uploadAgain', { term }), cta: view('cta.upload') }
+  }
+  if (due?.tone === 'paid') return { lead: t('home.hero.paid', { term }), cta: view('cta.view') }
+  const lead = due?.amount && due.lastDay
+    ? t('home.hero.due', { term, amount: due.amount, date: due.lastDay })
+    : t('home.hero.dueOpen', { term })
+  return { lead, cta: view('cta.pay') }
+}
+
+/** No document that lets the student choose: missing, rejected with its reason, or expired. */
+function documentHero(gates: StudentGates, submissions: SubmissionLike[], term: string, t: Translate): HomeHero {
+  const cta = { label: t('cta.upload'), to: REENROLL }
+  const latest = latestSubmission(submissions)
+  if (gates.document_status === 'rechazado') {
+    return { lead: t('home.hero.docRejected', { term, reason: rejectionReason(latest ?? {}, t) }), cta }
+  }
+  const missing = t(gates.is_foreign ? 'home.hero.migMissing' : 'home.hero.cedMissing', { term })
+  const expiredOn = gates.document_status === 'vencido' ? latest?.expires_on : null
+  return { lead: expiredOn ? `${t('mig.status.expired', { date: formatExpiry(expiredOn) })} ${missing}` : missing, cta }
+}
+
 /**
- * Hero lead and main button of Home from the same enablement steps as the re-enrollment page (migration document,
- * payment, request), so Home never offers «Solicitar rematrícula» while a previous step is missing.
+ * Hero lead and main button of Home from the same `gates.step` as the re-enrollment page, so Home never asks for a step
+ * that is not the next one.
  */
 export function homeHero(input: HomeHeroInput, submissions: SubmissionLike[] = [], t: Translate = tEs): HomeHero {
-  const { window, request } = input
+  const { window, request, gates } = input
   const term = window?.term_code ?? ''
   const view = (label: string, to = REENROLL) => ({ label, to })
   if (request?.status === 'realizada') return { lead: t('home.hero.done', { term }), cta: view(t('cta.schedule'), SCHEDULE) }
   if (!window) return { lead: t('home.noWindow'), cta: view(t('cta.view')) }
-  const state = t(window.is_open ? 'home.open' : 'home.closed')
-  const closes = window.is_open ? t('home.closes', { date: formatDateInBolivia(window.ends_on) }) : ''
   if (request?.status === 'observada') {
     // «Otro» tells nothing: without a label the lead just says the request has an observation.
     const lead = request.observation_label && request.observation_reason !== 'otro'
@@ -126,31 +156,11 @@ export function homeHero(input: HomeHeroInput, submissions: SubmissionLike[] = [
       : t('home.hero.observedNoLabel', { term })
     return { lead, cta: view(t(window.is_open ? 'cta.fix' : 'cta.view')) }
   }
-  if (request?.status === 'pendiente') {
-    // Same name as the re-enrollment page (shared status helper).
-    const status = requestStatusView(request.status, t).label.toLowerCase()
-    return { lead: t('home.sent', { term, state, status, closes }), cta: view(t(window.is_open ? 'cta.edit' : 'cta.view')) }
-  }
-  if (!window.is_open) return { lead: t('home.hero.closedNone', { term }), cta: view(t('cta.view')) }
+  if (request?.status === 'pendiente') return { lead: t('home.hero.sent', { term }), cta: view(t(window.is_open ? 'cta.edit' : 'cta.view')) }
+  if (request?.status === 'por_pagar') return waitingHero(input, term, t)
+  if (request && request.status !== 'anulada') return { lead: t('home.hero.unknown', { term }), cta: view(t('cta.view')) }
 
-  // Open window and no live request (none or cancelled): the first step still missing decides.
-  const enablement = enablementSteps(input, submissions, t)
-  const step = enablement.steps.find((item) => item.state === 'current')
-  if (step?.key === 'migration') {
-    if (submissions.some((item) => item.status === 'en_revision')) return { lead: t('home.hero.migReview', { term }), cta: view(t('cta.view')) }
-    const latest = latestSubmission(submissions)
-    if (latest?.status === 'rechazado') {
-      return { lead: t('home.hero.migRejected', { term, reason: rejectionReason(latest, t) }), cta: view(t('cta.upload')) }
-    }
-    const missing = t('home.hero.migMissing', { term })
-    // Not cleared with an approval that has an expiry date: it expired.
-    const lead = latest?.expires_on ? `${t('mig.status.expired', { date: formatExpiry(latest.expires_on) })} ${missing}` : missing
-    return { lead, cta: view(t('cta.upload')) }
-  }
-  if (step?.key === 'payment') {
-    return input.payment?.status === 'no_al_dia'
-      ? { lead: t('home.hero.payPending', { term }), cta: view(t('cta.pay')) }
-      : { lead: t('home.hero.payUnknown', { term }), cta: view(t('cta.view')) }
-  }
+  if (gates?.step === 'documento') return documentHero(gates, submissions, term, t)
+  if (!window.is_open || gates?.step === 'cerrada') return { lead: t('home.hero.closedNone', { term }), cta: view(t('cta.view')) }
   return { lead: t('home.hero.choose', { term, date: formatDateInBolivia(window.ends_on) }), cta: view(t('cta.choose')) }
 }
