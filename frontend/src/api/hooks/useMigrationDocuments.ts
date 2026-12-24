@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { api } from '@/api/client'
 import type { MigrationDocumentType, MigrationStatus } from '@/lib/migrationDocumentsState'
-import type { DecisionSource, ReviewSettings } from '@/lib/migrationReviewQueue'
+import type { ReviewSettings } from '@/lib/migrationReviewQueue'
 import type { MigrationSubmission, StaffSubmission, SubmissionStatus } from '@/lib/migrationSubmissions'
 
 const root = '/admin/migration-documents'
@@ -87,7 +87,7 @@ export function useStaffSubmissions(filter: { status?: SubmissionStatus; student
   return useQuery({
     queryKey: [...key, 'submissions', filter.status ?? 'all', filter.studentId ?? 'all'],
     queryFn: async () =>
-      (await api.get<(StaffSubmission & { decision_source: DecisionSource | null })[]>(`${root}/submissions`, {
+      (await api.get<StaffSubmission[]>(`${root}/submissions`, {
         params: { status: filter.status, student_id: filter.studentId },
       })).data,
   })

@@ -1,7 +1,7 @@
 // Types and pure helpers of the staff review queue for the migration documents students upload (S9).
 // The API shape lives here, in one place: when the backend renames a field, this module is the only one to change.
 import { formatExpiry } from './migrationDocumentsState.ts'
-import type { SubmissionAlternative, SubmissionStatus } from './migrationSubmissions.ts'
+import type { DecisionSource, SubmissionAlternative, SubmissionStatus } from './migrationSubmissions.ts'
 import { MIN_REASON_LENGTH, reasonProblem } from './migrationSubmissions.ts'
 import type { BadgeVariant, PaymentStatusValue, RequestStatusValue } from './reenrollmentState.ts'
 
@@ -15,8 +15,6 @@ export type EffectiveStatus = 'en_revision' | 'rechazado' | 'aprobado' | 'por_ve
 
 /** Status filter and counter keys: «con ticket» is the part of «en revisión» with an open ticket. */
 export type QueueStatus = EffectiveStatus | 'con_ticket'
-
-export type DecisionSource = 'registro' | 'automatica'
 
 export interface ReasonLabel {
   code: string

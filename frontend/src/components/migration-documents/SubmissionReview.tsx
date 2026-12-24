@@ -9,7 +9,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { formatExpiry } from '@/lib/migrationDocumentsState'
-import { decidedBy, isProof, type DecisionSource } from '@/lib/migrationReviewQueue'
+import { decidedBy, isProof } from '@/lib/migrationReviewQueue'
 import {
   MAX_REASON_LENGTH,
   formatSize,
@@ -74,9 +74,8 @@ function ReviewForm({ item, mode, onClose }: { item: StaffSubmission; mode: 'app
   )
 }
 
-type ListedSubmission = StaffSubmission & { decision_source: DecisionSource | null }
 
-function SubmissionItem({ item, showStudent }: { item: ListedSubmission; showStudent: boolean }) {
+function SubmissionItem({ item, showStudent }: { item: StaffSubmission; showStudent: boolean }) {
   const [mode, setMode] = useState<Mode>(null)
   const [fileError, setFileError] = useState<string | null>(null)
   const badge = submissionBadge(item.status)

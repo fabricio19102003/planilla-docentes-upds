@@ -185,15 +185,19 @@ Las dos becas exigen **no haber reprobado nunca una materia**; el promedio es el
 2. En cada documento tocá **Registrar** (o **Editar**), completá **Vence el** si tiene vencimiento y **Notas (opcional)**, y **Guardar**. **Quitar** elimina el registro.
 3. Esta forma de registro sigue valiendo: el estudiante queda *Regularizado* cuando presentó todos los documentos activos y ninguno está vencido (un documento que vence hoy sigue vigente). Si no hay documentos activos, esta forma no regulariza a nadie: el estudiante tiene que subir su documento.
 
-**Documento subido por el estudiante** (la forma habitual): el estudiante extranjero sube desde su portal una foto o un PDF (hasta 10 MB; PDF, JPG, PNG o WEBP) de **una** de estas alternativas:
+**Documento subido por el estudiante** (la forma habitual): antes de enviarlo, el estudiante acepta el uso de sus datos, y puede enviar hasta 5 documentos en 24 horas (el límite se configura). El estudiante extranjero sube desde su portal una foto o un PDF (hasta 10 MB; PDF, JPG, PNG o WEBP) de **una** de estas alternativas:
 
 - **Tarjeta vecinal fronteriza** (visto fronterizo);
 - **Residencia MERCOSUR** (documento MERCOSUR);
 - **Hoja de entrada a trámite**: la constancia de que inició el trámite de cualquiera de los dos documentos anteriores.
 
 1. En **Documentos migratorios**, sección **Documentos subidos por estudiantes** (primero los que están *En revisión*), o en el detalle del ticket de rematrícula, abrí el archivo.
-2. Tocá **Aprobar** (podés indicar **Vence el**, por ejemplo para una constancia de trámite) o **Rechazar** con un **Motivo** (5 a 500 caracteres). El estudiante ve el resultado y, si fue rechazado, el motivo y puede subir otro.
+2. Tocá **Aprobar** (podés indicar **Vence el**) o **Rechazar** con un **Motivo** (5 a 500 caracteres). El estudiante ve el resultado y, si fue rechazado, el motivo y puede subir otro.
 3. Con un documento **aprobado** y sin vencer, el estudiante queda *Regularizado* y puede enviar su rematrícula. Mientras tenga uno *En revisión* no puede subir otro.
+4. Una **Hoja de entrada a trámite** aprobada sin **Vence el** vence sola: 90 días después de su fecha de emisión o, si no la indicás, de la fecha en que se subió. Si con esa cuenta ya venció, tenés que indicar el vencimiento.
+5. Si te equivocaste, **Reabrir revisión** devuelve un documento aprobado o rechazado a *En revisión* con un motivo obligatorio. El estudiante pierde la habilitación hasta la nueva decisión; una rematrícula ya realizada no cambia.
+6. El filtro **Con ticket** muestra los documentos en revisión que necesitan atención especial, con el motivo. El ticket se cierra al aprobar o rechazar.
+7. El botón de configuración, junto al buscador de la bandeja, cambia los días de vigencia de la constancia (1 a 365) y los envíos permitidos en 24 horas (1 a 20). Los documentos ya aprobados no cambian.
 
 ## Reglas y bloqueos
 

@@ -5,6 +5,8 @@ import { formatExpiry } from './migrationDocumentsState.ts'
 export type SubmissionAlternative = 'visto_fronterizo' | 'documento_mercosur' | 'constancia_tramite'
 export type SubmissionStatus = 'en_revision' | 'aprobado' | 'rechazado'
 
+export type DecisionSource = 'registro' | 'automatica'
+
 export interface MigrationSubmission {
   id: number
   student_id: number
@@ -18,7 +20,7 @@ export interface MigrationSubmission {
   expires_on: string | null
   issued_on: string | null
   /** Null while in review; «automatica» when the rules decided without Registro. */
-  decision_source: 'registro' | 'automatica' | null
+  decision_source: DecisionSource | null
   reviewed_at: string | null
   created_at: string
 }
@@ -104,6 +106,11 @@ export function submissionBadge(status: SubmissionStatus) {
 /** An approval whose last valid day is before `today` no longer counts. */
 function isExpired(item: Pick<MigrationSubmission, 'status' | 'expires_on'>, today: string): boolean {
   return item.status === 'aprobado' && !hasApproved([item], today)
+}
+
+/** The newest document: the one that says where the student stands when they are not cleared. */
+export function latestSubmission<T extends { id?: number }>(items: T[]): T | undefined {
+  return [...items].sort((a, b) => (b.id ?? 0) - (a.id ?? 0))[0]
 }
 
 /** The reason inside a sentence that already ends it; automatic reasons come one per line, each with its period. */

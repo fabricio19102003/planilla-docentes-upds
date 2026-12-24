@@ -107,6 +107,15 @@ def test_a_setting_out_of_range_is_refused_and_nothing_changes(client, db_sessio
     assert _logs(db_session, "update_migration_review_settings") == []
 
 
+@pytest.mark.parametrize("value", [True, "60", 45.0, 45.5, None])
+def test_the_settings_only_accept_whole_numbers(client, db_session, value):
+    for body in ({"proof_validity_days": value, "daily_upload_limit": 5},
+                 {"proof_validity_days": 90, "daily_upload_limit": value}):
+        assert client.put(SETTINGS, json=body).status_code == 422
+    assert client.get(SETTINGS).json() == {"proof_validity_days": 90, "daily_upload_limit": 5}
+    assert _logs(db_session, "update_migration_review_settings") == []
+
+
 def test_the_settings_and_the_reopening_are_admin_only(client, db_session):
     token = _student_token(client, _foreign(db_session, "ACC-9"))
     authorization = client.headers.pop("Authorization")

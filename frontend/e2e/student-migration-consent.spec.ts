@@ -95,7 +95,7 @@ for (const path of ['/estudiante', '/estudiante/rematricula']) {
     const portal = await openPortal(page, { path, items: [submission({ status: 'aprobado', expires_on: '2020-03-05', decision_source: 'registro' })] })
     await expect(page.locator('.gt-tl-item')).toBeVisible()
     await expect(page.getByText(es['msc.approved'])).toHaveCount(0)
-    await expect(page.getByText(es['mig.status.expired'].replace('{date}', '05/03/2020'))).toBeVisible()
+    await expect(page.locator('.gt-tl-text')).toHaveText(es['mig.status.expired'].replace('{date}', '05/03/2020'))
     await expect(page.locator('.gt-tl-title')).toContainText(es['mig.badge.vencido'])
     await chooseDocument(page)
     await consentBox(page).check()
