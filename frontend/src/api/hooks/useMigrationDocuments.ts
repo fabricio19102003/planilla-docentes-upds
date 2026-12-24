@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { api } from '@/api/client'
 import type { MigrationDocumentType, MigrationStatus } from '@/lib/migrationDocumentsState'
-import type { ReviewSettings } from '@/lib/migrationReviewQueue'
+import type { DocumentSide, ReviewSettings } from '@/lib/migrationReviewQueue'
 import type { MigrationSubmission, StaffSubmission, SubmissionStatus } from '@/lib/migrationSubmissions'
 
 const root = '/admin/migration-documents'
@@ -129,14 +129,14 @@ export function useSaveReviewSettings() {
   })
 }
 
-/** The file needs the staff token, so it is fetched with it and shown from an object URL. */
-export async function fetchStaffSubmissionFile(id: number): Promise<Blob> {
-  return (await api.get<Blob>(`${root}/submissions/${id}/file`, { responseType: 'blob' })).data
+/** The file needs the staff token, so it is fetched with it and shown from an object URL. A cédula has two sides. */
+export async function fetchStaffSubmissionFile(id: number, side: DocumentSide = 'front'): Promise<Blob> {
+  return (await api.get<Blob>(`${root}/submissions/${id}/file`, { responseType: 'blob', ...(side === 'back' ? { params: { side } } : {}) })).data
 }
 
 /** Opens or downloads the file from a temporary object URL. */
-export async function openStaffSubmissionFile(id: number, download = false, name = 'documento-migratorio'): Promise<void> {
-  const url = URL.createObjectURL(await fetchStaffSubmissionFile(id))
+export async function openStaffSubmissionFile(id: number, download = false, name = 'documento-identidad', side: DocumentSide = 'front'): Promise<void> {
+  const url = URL.createObjectURL(await fetchStaffSubmissionFile(id, side))
   if (download) {
     const link = document.createElement('a')
     link.href = url

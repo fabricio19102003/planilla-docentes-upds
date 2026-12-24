@@ -6,16 +6,19 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { SegmentedControl, SegmentedControlItem } from '@/components/ui/segmented-control'
 import { Skeleton } from '@/components/ui/skeleton'
 import { EffectiveBadge } from '@/components/migration-documents/ReviewBadges'
 import {
   ALTERNATIVE_SHORT,
+  KIND_FILTERS,
   QUEUE_FILTERS,
   NO_SUBMISSIONS,
   emptyQueueMessage,
   initials,
   pageRange,
   rowAge,
+  type KindFilter,
   type QueueStatus,
   type ReviewQueueItem,
   type ReviewQueueResponse,
@@ -27,6 +30,8 @@ import { cn } from '@/lib/utils'
 export interface ReviewQueuePaneProps {
   status: QueueStatus
   onStatusChange: (status: QueueStatus) => void
+  kind: KindFilter
+  onKindChange: (kind: KindFilter) => void
   searchText: string
   onSearchChange: (text: string) => void
   searchRef: Ref<HTMLInputElement>
@@ -111,12 +116,12 @@ function Skeletons() {
 
 /** The queue column: counters that filter by status, search, the list (oldest first in review) and its states. */
 export function ReviewQueuePane({
-  status, onStatusChange, searchText, onSearchChange, searchRef, data, isPending, error, onRetry, selectedId, onSelect, page, onPage, reviewedCount, onOpenSettings, today, now, className,
+  status, onStatusChange, kind, onKindChange, searchText, onSearchChange, searchRef, data, isPending, error, onRetry, selectedId, onSelect, page, onPage, reviewedCount, onOpenSettings, today, now, className,
 }: ReviewQueuePaneProps) {
   const items = data?.items ?? []
   const searching = searchText.trim() !== ''
   const counts = data?.counts
-  const nothingUploaded = !!counts && Object.values(counts).every((value) => value === 0) && !searching
+  const nothingUploaded = !!counts && kind === 'all' && Object.values(counts).every((value) => value === 0) && !searching
   const failed = !!error && !data
   const range = data ? pageRange(data.page, data.page_size, data.total) : null
   const countText = isPending && !data ? 'Cargando documentos…' : failed ? 'No se pudo cargar' : `${data?.total ?? 0} ${data?.total === 1 ? 'documento' : 'documentos'}${searching ? ` para «${searchText.trim()}»` : ''}`
@@ -126,6 +131,14 @@ export function ReviewQueuePane({
     <section aria-labelledby="queue-heading" className={cn('flex min-h-0 min-w-0 flex-col overflow-hidden rounded-2xl border bg-card shadow-xs/5', className)}>
       <header className="shrink-0 border-b px-3.5 py-3">
         <h3 id="queue-heading" className="sr-only">Bandeja de documentos</h3>
+        <SegmentedControl aria-label="Tipo de documento" size="sm" className="mb-2 w-full">
+          {KIND_FILTERS.map((filter) => (
+            <SegmentedControlItem key={filter.value} className="flex-1" aria-pressed={kind === filter.value}
+              data-pressed={kind === filter.value ? '' : undefined} onClick={() => onKindChange(filter.value)}>
+              {filter.label}
+            </SegmentedControlItem>
+          ))}
+        </SegmentedControl>
         <Counters status={status} counts={counts} onStatusChange={onStatusChange} />
         <div className="flex items-center gap-1">
           <label className="relative block min-w-0 flex-1">

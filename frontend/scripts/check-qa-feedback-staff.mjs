@@ -323,7 +323,8 @@ test('S6 the course sheet has a season band, stat chips, tinted section cards an
   assert.match(sheet, /<Section title="Horario" icon=\{CalendarDays\}/)
   assert.match(sheet, /<Section title=\{`Inscripciones \(/)
   assert.match(sheet, /<Section title="Pagos" icon=\{/)
-  assert.match(sheet, /<Section title="Cierre de inscripción" icon=\{/)
+  assert.match(sheet, /<Section title="Apertura" icon=\{/)
+  assert.match(sheet, /<Section title="Inscripción" icon=\{/)
   assert.match(sheet, /<WeekGrid\b/)
   assert.match(sheet, /<CountUp\b/)
   assert.match(sheet, /SectionHeader/)
@@ -340,7 +341,7 @@ test('S6 the course sheet has a season band, stat chips, tinted section cards an
 
 test('S6 the course sheet keeps every behaviour and anchor it had', () => {
   const sheet = read('src/components/intensive/CourseSheet.tsx')
-  for (const text of ['Editar curso', 'Cerrar inscripción', 'Curso cancelado', 'Inscripción cerrada: el precio quedó fijo.', 'Todavía no hay estudiantes inscritos.',
+  for (const text of ['Editar curso', 'Confirmar curso', 'No abrir', 'El curso no se abrió', 'Todavía no hay inscripciones pagadas.',
     'Sin control de pagos', 'Por definir', 'Plantilla de pago', 'Pago docente', 'Precio por estudiante']) {
     assert.ok(sheet.includes(text), text)
   }
@@ -348,7 +349,7 @@ test('S6 the course sheet keeps every behaviour and anchor it had', () => {
   assert.match(sheet, /<TicketRow\b/)
   assert.match(sheet, /<TicketSheet\b/)
   assert.match(sheet, /<CloseCourseDialog\b/)
-  assert.match(sheet, /minEnrollmentNotice\(/)
+  assert.match(sheet, /openingView\(/)
   assert.match(sheet, /classesLabel\(/)
   assert.match(sheet, /useCourseTickets\(/)
 })

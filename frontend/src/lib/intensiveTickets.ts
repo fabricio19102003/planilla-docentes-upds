@@ -1,9 +1,10 @@
 // Staff side of intensive enrollment tickets: types, payment and action rules, and the cross-course filters.
 
 import type { StaffCourseStatus } from './intensiveCourses.ts'
-import { formatBs, type Assignee, type BadgeVariant, type RequestEvent, type RequestStatusValue, type SheetTone } from './reenrollmentState.ts'
+import { formatBs, requestStatus, type Assignee, type BadgeVariant, type RequestEvent, type RequestStatusValue, type SheetTone } from './reenrollmentState.ts'
 
-export type TicketStatus = RequestStatusValue
+/** `por_pagar` is a request waiting for its payment: not an enrollment yet. */
+export type TicketStatus = RequestStatusValue | 'por_pagar'
 export type TicketPaymentStatus = 'pagado' | 'pendiente' | 'sin_control'
 export type TicketObservationReason = 'documentos' | 'pago_pendiente' | 'otro'
 
@@ -39,6 +40,10 @@ export interface Ticket {
 export interface TicketDetail extends Ticket { events: RequestEvent[] }
 
 export interface TicketPage { items: Ticket[]; total: number; page: number; page_size: number }
+
+export function ticketStatusView(status: TicketStatus): { label: string; variant: BadgeVariant } {
+  return status === 'por_pagar' ? { label: 'Esperando pago', variant: 'info' } : requestStatus(status)
+}
 
 // ── Payment ──────────────────────────────────────────────────────────────────
 
@@ -92,10 +97,19 @@ export function observationBlockReason(reason: TicketObservationReason | '', mes
 export function completeBlockReason(ticket: Pick<Ticket, 'status' | 'payment'>, courseStatus: StaffCourseStatus | undefined): string | null {
   if (ticket.status !== 'pendiente') return null
   if (courseStatus === 'cancelled') return 'El curso fue cancelado'
-  if (courseStatus === 'open') return 'El curso sigue abierto: cierra la inscripción para fijar el precio final'
+  if (courseStatus === 'open') return 'El curso sigue abierto: confírmalo antes de marcar la inscripción como realizada'
   if (ticket.payment.status === 'sin_control') return 'Sin control de pagos: indica la plantilla del curso e importa el reporte de pagos'
   if (ticket.payment.status === 'pendiente') return 'Falta el pago: no figura en el reporte importado de la plantilla del curso'
   return null
+}
+
+/**
+ * Whether «Reabrir» is offered: an observed or completed ticket, and an annulled one that Registro handled and is paid
+ * (the server reopens it and its financial ticket closes by itself).
+ */
+export function canReopen(ticket: Pick<Ticket, 'status' | 'handled_at' | 'payment'>): boolean {
+  if (ticket.status === 'anulada') return ticket.handled_at !== null && ticket.payment.status === 'pagado'
+  return ticket.status === 'observada' || ticket.status === 'realizada'
 }
 
 export function reopenBlockReason(ticket: Pick<Ticket, 'status'>, courseStatus: StaffCourseStatus | undefined): string | null {

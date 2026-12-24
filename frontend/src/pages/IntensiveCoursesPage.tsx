@@ -1,11 +1,13 @@
 import { CalendarPlus, Sun } from 'lucide-react'
 import { useState } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
 
 import { useIntensiveCourses, useIntensiveSettings } from '@/api/hooks/useIntensiveCourses'
 import { CourseDialog, type CourseDialogTarget } from '@/components/intensive/CourseDialog'
 import { CourseSheet } from '@/components/intensive/CourseSheet'
 import { SettingsCard } from '@/components/intensive/SettingsCard'
 import { TermFilterSelect } from '@/components/intensive/TermFilterSelect'
+import { TicketSheet } from '@/components/intensive/TicketSheet'
 import { TicketsPanel } from '@/components/intensive/TicketsPanel'
 import { VIEWPORT_PAGE, VIEWPORT_TAB } from '@/components/reenrollment/TicketsViewport'
 import { EmptyState } from '@/components/shared/EmptyState'
@@ -20,8 +22,9 @@ import { TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/compon
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useIntensiveTerm } from '@/hooks/useIntensiveTerm'
 import { formatShortDateInBolivia, getTodayInBolivia } from '@/lib/boliviaDates'
-import { minEnrollmentLabel, minEnrollmentNotice, staffCourseStatus, type StaffCourseFilters, type StaffCourseStatus } from '@/lib/intensiveCourses'
-import { priceLabel, seatsLabel } from '@/lib/intensiveCoursesState'
+import type { StaffCourseFilters, StaffCourseStatus } from '@/lib/intensiveCourses'
+import { courseStatusView, openingView, roomWarning } from '@/lib/intensiveStaff'
+import { formatBs } from '@/lib/reenrollmentState'
 import { apiErrorMessage } from '@/lib/userCredentials'
 import { cn } from '@/lib/utils'
 
@@ -30,7 +33,7 @@ const STATUS_ITEMS = [
   { value: ALL, label: 'Todos' },
   { value: 'open', label: 'Abiertos' },
   { value: 'closed', label: 'Cerrados' },
-  { value: 'cancelled', label: 'Cancelados' },
+  { value: 'cancelled', label: 'No abiertos' },
 ]
 
 export function IntensiveCoursesPage() {
@@ -43,7 +46,20 @@ export function IntensiveCoursesPage() {
   const allCourses = useIntensiveCourses({ term_code: '', status: '' })
   const [dialog, setDialog] = useState<CourseDialogTarget | null>(null)
   const [tab, setTab] = useState<'courses' | 'tickets'>('courses')
-  const [openCourse, setOpenCourse] = useState<number | null>(null)
+  // A financial ticket links to its enrollment with ?enrollment=<id>, or to its course with ?course=<id>.
+  const [searchParams, setSearchParams] = useSearchParams()
+  const linked = Number(searchParams.get('enrollment')) || null
+  const [picked, setPicked] = useState<number | null>(null)
+  const openCourse = picked ?? (Number(searchParams.get('course')) || null)
+  const dropParam = (name: string) => {
+    if (searchParams.has(name)) setSearchParams((current) => {
+      const next = new URLSearchParams(current)
+      next.delete(name)
+      return next
+    }, { replace: true })
+  }
+  const closeCourse = () => { setPicked(null); dropParam('course') }
+  const closeLinked = () => dropParam('enrollment')
   const today = getTodayInBolivia()
   const configured = settings.data?.is_configured === true
   const list = courses.data ?? []
@@ -55,11 +71,14 @@ export function IntensiveCoursesPage() {
       <PageHeader
         className={cn(fixedList && 'lg:mb-0')}
         title="Cursos intensivos"
-        description="Cursos de verano e invierno para recursar o completar materias pendientes. Abre el curso, los estudiantes se inscriben desde su portal y al cerrar la inscripción el precio queda fijo."
+        description="Cursos de verano e invierno. Abre el curso; los estudiantes lo piden y quedan inscritos al pagar. Se confirma cuando los inscritos cubren el pago docente."
         actions={(
-          <Button disabled={!configured} onClick={() => setDialog({ mode: 'create' })}>
-            <CalendarPlus aria-hidden="true" />Abrir curso
-          </Button>
+          <>
+            <Button variant="outline" render={<Link to="/payments" />}>Pagos</Button>
+            <Button disabled={!configured} onClick={() => setDialog({ mode: 'create' })}>
+              <CalendarPlus aria-hidden="true" />Abrir curso
+            </Button>
+          </>
         )}
       />
       {settings.data && !configured && (
@@ -87,17 +106,17 @@ export function IntensiveCoursesPage() {
           </div>
         </div>
 
-        {courses.isError && <Alert variant="error" role="alert"><AlertTitle>{apiErrorMessage(courses.error, 'No se pudieron cargar los cursos.')}</AlertTitle></Alert>}
+        {courses.isError && <Alert variant="error"><AlertTitle>{apiErrorMessage(courses.error, 'No se pudieron cargar los cursos.')}</AlertTitle></Alert>}
         {courses.data && list.length === 0 ? (
-          <EmptyState illustration="empty-search" icon={Sun} title="No hay cursos intensivos con estos filtros" description="Abre un curso de verano o invierno para que los estudiantes puedan inscribirse desde su portal." />
+          <EmptyState illustration="empty-search" icon={Sun} title="No hay cursos intensivos con estos filtros" description="Abre un curso de verano o invierno para que los estudiantes puedan pedirlo desde su portal." />
         ) : (
-          <TableCard tableClassName="min-w-[760px]">
+          <TableCard tableClassName="min-w-[860px]">
             <TableHeader>
               <TableRow className="bg-muted/40 hover:bg-muted/40">
                 <TableHead className="px-4">Materia</TableHead>
                 <TableHead className="px-4">Docente</TableHead>
                 <TableHead className="px-4">Período</TableHead>
-                <TableHead className="px-4">Inscritos</TableHead>
+                <TableHead className="px-4">Inscritos para abrir</TableHead>
                 <TableHead className="px-4">Precio</TableHead>
                 <TableHead className="px-4">Estado</TableHead>
               </TableRow>
@@ -105,21 +124,31 @@ export function IntensiveCoursesPage() {
             <TableBody>
               {!courses.data && !courses.isError && <TableRow><TableCell colSpan={6} role="status" className="px-4 py-10 text-center text-muted-foreground">Cargando cursos…</TableCell></TableRow>}
               {list.map((course) => {
-                const status = staffCourseStatus(course, today)
-                const notice = minEnrollmentNotice(course)
+                const status = courseStatusView(course, today)
+                const opening = openingView(course)
+                const room = roomWarning(course)
                 return (
-                  <TableRow key={course.id} className="cursor-pointer" onClick={() => setOpenCourse(course.id)}>
+                  <TableRow key={course.id} className="cursor-pointer" onClick={() => setPicked(course.id)}>
                     <TableCell className="px-4 py-3">
-                      <button type="button" className="text-left font-medium text-foreground underline-offset-4 hover:underline" onClick={() => setOpenCourse(course.id)}>{course.subject.name}</button>
+                      <button type="button" className="text-left font-medium text-foreground underline-offset-4 hover:underline" onClick={() => setPicked(course.id)}>{course.subject.name}</button>
                       <p className="text-xs text-muted-foreground">{course.subject.code}</p>
                     </TableCell>
                     <TableCell className="px-4 py-3">{course.teacher.full_name}</TableCell>
                     <TableCell className="px-4 py-3">{course.term_code}</TableCell>
-                    <TableCell className="px-4 py-3 tabular-nums">{seatsLabel(course)}{course.is_full && <Badge variant="warning" size="sm" className="ml-2">Lleno</Badge>}
-                      <p className={notice ? 'text-xs text-warning-foreground' : 'text-xs text-muted-foreground'}>{minEnrollmentLabel(course)}{notice && ` · ${notice}`}</p>
-                      <p className="text-xs text-muted-foreground">Inscripción {formatShortDateInBolivia(course.enrollment_starts_on)} al {formatShortDateInBolivia(course.enrollment_ends_on)}</p>
+                    <TableCell className="px-4 py-3 whitespace-normal">
+                      <p className={cn('font-medium', opening.variant === 'success' ? 'text-success-foreground' : opening.variant === 'error' ? 'text-destructive-foreground' : 'text-warning-foreground')}>{opening.label}</p>
+                      <p className="text-xs tabular-nums text-muted-foreground">
+                        {course.paid_enrolled} de {course.required_enrolled} pagados{course.requested > 0 && ` · ${course.requested} esperando pago`}
+                      </p>
+                      <p className="text-xs text-muted-foreground">Inscripción {formatShortDateInBolivia(course.enrollment_starts_on)} al {formatShortDateInBolivia(course.enrollment_ends_on)} · paga hasta {formatShortDateInBolivia(course.payment_ends_on)}</p>
+                      {(room || course.payment_warning) && (
+                        <p className="mt-1 flex flex-wrap gap-1">
+                          {room && <Badge variant="warning" size="sm" title={room}>Supera el aula</Badge>}
+                          {course.payment_warning && course.status !== 'cancelled' && <Badge variant="warning" size="sm" title={course.payment_warning}>Sin plantilla de pago</Badge>}
+                        </p>
+                      )}
                     </TableCell>
-                    <TableCell className="px-4 py-3">{priceLabel(course.price)}</TableCell>
+                    <TableCell className="px-4 py-3 tabular-nums">{formatBs(course.price)}</TableCell>
                     <TableCell className="px-4 py-3"><Badge variant={status.variant}>{status.label}</Badge></TableCell>
                   </TableRow>
                 )
@@ -133,8 +162,9 @@ export function IntensiveCoursesPage() {
         </TabsContent>
       </Tabs>
 
-      <CourseSheet courseId={openCourse} onClose={() => setOpenCourse(null)} onEdit={(course) => setDialog({ mode: 'edit', course })} />
+      <CourseSheet courseId={openCourse} onClose={closeCourse} onEdit={(course) => setDialog({ mode: 'edit', course })} />
       <CourseDialog target={dialog} onClose={() => setDialog(null)} />
+      <TicketSheet ticketId={linked} onClose={closeLinked} />
     </div>
   )
 }

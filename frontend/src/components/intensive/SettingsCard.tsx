@@ -4,36 +4,26 @@ import { useState } from 'react'
 import { useIntensiveSettings, useSaveIntensiveSettings } from '@/api/hooks/useIntensiveCourses'
 import { ConfirmAlertDialog } from '@/components/shared/ConfirmAlertDialog'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import {
-  settingsFormFrom,
-  settingsPayload,
-  settingsProblem,
-  settingsSummary,
-  type IntensiveSettings,
-  type SettingsForm,
-} from '@/lib/intensiveCoursesState'
+import { formatDateInBolivia } from '@/lib/boliviaDates'
+import { settingsFormFrom, settingsPayload, settingsProblem, settingsSummary, type SettingsForm, type StaffSettings } from '@/lib/intensiveStaff'
 import { formatBs } from '@/lib/reenrollmentState'
 import { apiErrorMessage } from '@/lib/userCredentials'
 
-const FIELDS: { field: keyof SettingsForm; label: string; hint: string; inputMode: 'decimal' | 'numeric' }[] = [
-  { field: 'theory_hourly_rate', label: 'Tarifa por hora de teoría (Bs)', hint: 'Pago al docente por hora teórica.', inputMode: 'decimal' },
-  { field: 'practice_hourly_rate', label: 'Tarifa por hora de práctica (Bs)', hint: 'Pago al docente por hora práctica.', inputMode: 'decimal' },
-  { field: 'margin_factor', label: 'Factor de margen', hint: '1 o más. Con 1.10 el precio cubre el pago docente más un 10 %.', inputMode: 'decimal' },
-  { field: 'min_price', label: 'Precio mínimo (Bs)', hint: 'Ningún estudiante paga menos.', inputMode: 'numeric' },
-  { field: 'max_price', label: 'Precio máximo (Bs)', hint: 'Ningún estudiante paga más.', inputMode: 'numeric' },
+const FIELDS: { field: keyof SettingsForm; label: string; hint: string; type: 'decimal' | 'numeric' | 'date' }[] = [
+  { field: 'price', label: 'Precio por materia (Bs)', hint: 'Lo que paga cada estudiante. Se copia a cada curso nuevo.', type: 'decimal' },
+  { field: 'theory_hourly_rate', label: 'Tarifa por hora de teoría (Bs)', hint: 'Pago al docente por hora teórica.', type: 'decimal' },
+  { field: 'practice_hourly_rate', label: 'Tarifa por hora de práctica (Bs)', hint: 'Pago al docente por hora práctica.', type: 'decimal' },
+  { field: 'enrollment_starts_on', label: 'Inscripciones desde', hint: 'Se propone al abrir un curso.', type: 'date' },
+  { field: 'enrollment_ends_on', label: 'Inscripciones hasta', hint: 'Deja las dos fechas vacías para elegirlas en cada curso.', type: 'date' },
+  { field: 'payment_days', label: 'Días para pagar tras el cierre', hint: 'Días después del fin de inscripciones en que el pago todavía vale.', type: 'numeric' },
 ]
 
-function rate(value: number | null): string {
-  return value === null ? 'Sin configurar' : formatBs(value)
-}
-
-function SettingsFormBody({ settings, onDone }: { settings: IntensiveSettings; onDone: () => void }) {
+function SettingsFormBody({ settings, onDone }: { settings: StaffSettings; onDone: () => void }) {
   const [form, setForm] = useState(() => settingsFormFrom(settings))
   const [confirming, setConfirming] = useState(false)
   const save = useSaveIntensiveSettings()
@@ -42,17 +32,17 @@ function SettingsFormBody({ settings, onDone }: { settings: IntensiveSettings; o
   return (
     <form className="space-y-4 rounded-lg border p-4" onSubmit={(event) => { event.preventDefault(); if (!problem) setConfirming(true) }}>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        {FIELDS.map(({ field, label, hint, inputMode }) => (
+        {FIELDS.map(({ field, label, hint, type }) => (
           <div key={field}>
             <Label htmlFor={`intensive-${field}`}>{label}</Label>
-            <Input id={`intensive-${field}`} inputMode={inputMode} value={form[field]}
+            <Input id={`intensive-${field}`} type={type === 'date' ? 'date' : 'text'} inputMode={type === 'date' ? undefined : type} value={form[field]}
               onChange={(event) => { save.reset(); setForm((current) => ({ ...current, [field]: event.target.value })) }} />
             <p className="mt-1 text-xs text-muted-foreground">{hint}</p>
           </div>
         ))}
       </div>
       {problem && <p className="text-sm text-muted-foreground">{problem}</p>}
-      {save.isError && <Alert variant="error" role="alert"><AlertTitle>{apiErrorMessage(save.error, 'No se pudieron guardar los montos.')}</AlertTitle></Alert>}
+      {save.isError && <Alert variant="error"><AlertTitle>{apiErrorMessage(save.error, 'No se pudieron guardar los montos.')}</AlertTitle></Alert>}
       <div className="flex gap-2">
         <Button type="submit" disabled={problem !== null || save.isPending}>Guardar montos</Button>
         <Button type="button" variant="outline" onClick={onDone}>Cancelar</Button>
@@ -61,12 +51,12 @@ function SettingsFormBody({ settings, onDone }: { settings: IntensiveSettings; o
         summary={confirming ? {
           title: 'Guardar montos de cursos intensivos', confirmLabel: 'Guardar',
           rows: [
+            { label: 'Precio por materia', value: formatBs(settingsPayload(form).price) },
             { label: 'Hora de teoría', value: formatBs(settingsPayload(form).theory_hourly_rate) },
             { label: 'Hora de práctica', value: formatBs(settingsPayload(form).practice_hourly_rate) },
-            { label: 'Factor de margen', value: String(settingsPayload(form).margin_factor) },
-            { label: 'Precio mínimo / máximo', value: `${formatBs(settingsPayload(form).min_price)} / ${formatBs(settingsPayload(form).max_price)}` },
+            { label: 'Días para pagar', value: form.payment_days },
           ],
-          consequence: 'Cambia el precio estimado de los cursos abiertos. Los cursos con inscripción cerrada conservan su precio fijo.',
+          consequence: 'El precio y las fechas valen para los cursos nuevos. Las tarifas cambian cuántos inscritos necesita cada curso abierto.',
         } : null}
         pending={save.isPending}
         onConfirm={() => save.mutate(settingsPayload(form), { onSuccess: onDone, onSettled: () => setConfirming(false) })}
@@ -74,6 +64,12 @@ function SettingsFormBody({ settings, onDone }: { settings: IntensiveSettings; o
       />
     </form>
   )
+}
+
+function enrollmentDates(settings: StaffSettings): string {
+  return settings.enrollment_starts_on && settings.enrollment_ends_on
+    ? `${formatDateInBolivia(settings.enrollment_starts_on)} al ${formatDateInBolivia(settings.enrollment_ends_on)}`
+    : 'Se eligen en cada curso'
 }
 
 /**
@@ -85,12 +81,13 @@ export function SettingsCard() {
   const [editing, setEditing] = useState(false)
   const [open, setOpen] = useState(false)
   const data = settings.data
+  const rate = (value: number | null) => (value === null ? 'Sin configurar' : formatBs(value))
 
   return (
     <Card>
       <Collapsible open={open || editing} onOpenChange={setOpen}>
         <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 p-4 py-2.5">
-          <CollapsibleTrigger className="group/settings flex min-w-0 flex-1 items-center gap-2.5 rounded-md text-left outline-none focus-visible:ring-2 focus-visible:ring-info/40">
+          <CollapsibleTrigger className="group/settings flex min-w-0 flex-1 basis-64 items-center gap-2.5 rounded-md text-left outline-none focus-visible:ring-2 focus-visible:ring-info/40">
             <ChevronDown aria-hidden className="size-4 shrink-0 text-muted-foreground transition-transform duration-200 motion-reduce:transition-none group-data-[panel-open]/settings:rotate-180" />
             <span className="min-w-0">
               <CardTitle className="text-base">Montos de cursos intensivos</CardTitle>
@@ -104,9 +101,9 @@ export function SettingsCard() {
         <CollapsiblePanel>
           <CardContent className="space-y-3 p-4 pt-0">
             <p className="text-sm text-muted-foreground">
-              El precio por estudiante es el pago al docente (horas × tarifa) por el factor de margen, dividido entre los inscritos, entre el mínimo y el máximo. Son tarifas propias, independientes de la planilla. Es informativo: no se cobra en UPDS Cobija.
+              El precio por materia es fijo. Un curso se abre cuando los inscritos que pagaron cubren el pago al docente (horas × tarifa). Las tarifas son propias, independientes de la planilla.
             </p>
-            {settings.isError && <Alert variant="error" role="alert"><AlertTitle>{apiErrorMessage(settings.error, 'No se pudieron cargar los montos.')}</AlertTitle></Alert>}
+            {settings.isError && <Alert variant="error"><AlertTitle>{apiErrorMessage(settings.error, 'No se pudieron cargar los montos.')}</AlertTitle></Alert>}
             {!data && !settings.isError && <p role="status" className="text-sm text-muted-foreground">Cargando montos…</p>}
             {data && !data.is_configured && (
               <Alert variant="warning">
@@ -117,11 +114,11 @@ export function SettingsCard() {
             {data && editing && <SettingsFormBody settings={data} onDone={() => setEditing(false)} />}
             {data && !editing && (
               <dl className="grid gap-2 text-sm sm:grid-cols-2 lg:grid-cols-5">
-                <div><dt className="text-muted-foreground">Hora de teoría</dt><dd className="font-medium">{data.theory_hourly_rate === null ? <Badge variant="warning" size="sm">{rate(null)}</Badge> : rate(data.theory_hourly_rate)}</dd></div>
-                <div><dt className="text-muted-foreground">Hora de práctica</dt><dd className="font-medium">{data.practice_hourly_rate === null ? <Badge variant="warning" size="sm">{rate(null)}</Badge> : rate(data.practice_hourly_rate)}</dd></div>
-                <div><dt className="text-muted-foreground">Factor de margen</dt><dd className="font-medium">{data.margin_factor}</dd></div>
-                <div><dt className="text-muted-foreground">Precio mínimo</dt><dd className="font-medium">{formatBs(data.min_price)}</dd></div>
-                <div><dt className="text-muted-foreground">Precio máximo</dt><dd className="font-medium">{formatBs(data.max_price)}</dd></div>
+                <div><dt className="text-muted-foreground">Precio por materia</dt><dd className="font-medium">{formatBs(data.price)}</dd></div>
+                <div><dt className="text-muted-foreground">Hora de teoría</dt><dd className="font-medium">{rate(data.theory_hourly_rate)}</dd></div>
+                <div><dt className="text-muted-foreground">Hora de práctica</dt><dd className="font-medium">{rate(data.practice_hourly_rate)}</dd></div>
+                <div><dt className="text-muted-foreground">Inscripciones</dt><dd className="font-medium">{enrollmentDates(data)}</dd></div>
+                <div><dt className="text-muted-foreground">Días para pagar</dt><dd className="font-medium">{data.payment_days}</dd></div>
               </dl>
             )}
           </CardContent>

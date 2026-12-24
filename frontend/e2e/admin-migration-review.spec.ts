@@ -3,6 +3,7 @@ import process from 'node:process'
 import { expect, test, type Page } from '@playwright/test'
 
 import { authenticateAdmin } from './support/admin'
+import { reviewShots } from './support/shots'
 
 // qa-feedback-dec14 S9: the review queue of the documents students upload (design A «Bandeja de revisión»).
 
@@ -50,6 +51,8 @@ const makeDocs = (): Doc[] => [
   { id: 303, name: 'Carlos Eduardo Pereira', document: 'FU551730', nationality: 'Brasil', semester: 9, alternative: 'constancia_tramite', label: 'Hoja de entrada a trámite (constancia)', file: 'constancia-carlos.png', type: 'image/png', status: 'aprobado', waiting: 9000, expires: day(-4), reviewed: `${day(-200)}T09:00:00`, reason: null, request: 'pendiente', blocked: true, payment: 'al_dia' },
 ]
 
+const cedulaDoc = (): Doc => ({ id: 401, name: 'Daniela Roca Suárez', document: '5634218', nationality: 'Bolivia', semester: 2, alternative: 'cedula_identidad', label: 'Cédula de identidad', file: 'ci-anverso.png', type: 'image/png', status: 'en_revision', waiting: 9 * 1440, expires: null, reviewed: null, reason: null, request: null, blocked: false, payment: 'al_dia' })
+
 function effective(doc: Doc): string {
   if (doc.status !== 'aprobado') return doc.status
   if (doc.expires && doc.expires < day(0)) return 'vencido'
@@ -63,6 +66,9 @@ const item = (doc: Doc) => ({
   issued_on: doc.issued ?? null, decision_source: doc.status === 'en_revision' ? null : doc.source ?? 'registro',
   ticket: doc.ticket ?? null, verification: doc.verification ?? null,
   reviewed_at: doc.reviewed, reviewed_by_name: doc.reviewed && doc.source !== 'automatica' ? 'Rosa Registro' : null, waiting_since: minutesAgo(doc.waiting),
+  ...(doc.alternative === 'cedula_identidad'
+    ? { document_kind: 'cedula', has_back: true, back_original_name: 'ci-reverso.png', back_content_type: 'image/png', back_size_bytes: 1_100_000 }
+    : { document_kind: 'migratorio', has_back: false, back_original_name: null, back_content_type: null, back_size_bytes: null }),
   student: { id: doc.id + 1000, full_name: doc.name, document_number: doc.document, nationality: doc.nationality, career: 'Medicina', semester: doc.semester },
   reenrollment: { request_status: doc.request, blocked_by_migration: doc.blocked }, payment: { status: doc.payment }, previous_submissions: doc.previous ?? [],
 })
@@ -71,10 +77,11 @@ const SCAN = (name: string) => `<svg xmlns="http://www.w3.org/2000/svg" width="8
 const PDF = '%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 200]>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF'
 
 interface Calls { method: string; path: string; search: URLSearchParams; body: Record<string, unknown> | null }
-interface Options { failFiles?: Set<number>; queueDelayMs?: number; queueError?: boolean; empty?: boolean; reopenConflicts?: number; settingsError?: string }
+interface Options { cedula?: boolean; failFiles?: Set<number>; queueDelayMs?: number; queueError?: boolean; empty?: boolean; reopenConflicts?: number; settingsError?: string }
 
 async function mockApi(page: Page, options: Options = {}) {
   const docs = options.empty ? [] : makeDocs()
+  if (options.cedula) docs.unshift(cedulaDoc())
   const calls: Calls[] = []
   const settings = { proof_validity_days: 90, daily_upload_limit: 5 }
   let conflicts = options.reopenConflicts ?? 0
@@ -124,7 +131,7 @@ async function mockApi(page: Page, options: Options = {}) {
       if (!doc || options.failFiles?.has(doc.id)) return json({ detail: 'No se encontró el archivo' }, 404)
       return doc.type === 'application/pdf'
         ? route.fulfill({ status: 200, contentType: 'application/pdf', body: PDF })
-        : route.fulfill({ status: 200, contentType: 'image/svg+xml', body: SCAN(doc.name) })
+        : route.fulfill({ status: 200, contentType: 'image/svg+xml', body: SCAN(url.searchParams.get('side') === 'back' ? `REVERSO ${doc.name}` : doc.name) })
     }
     const decision = /^\/submissions\/(\d+)\/(approve|reject)$/.exec(path)
     if (decision && method === 'POST') {
@@ -531,7 +538,7 @@ test('an unreachable server shows a retryable error; a slow one shows the loadin
   const none = await page.context().newPage()
   await open(none, { empty: true })
   await expect(none.getByText('Todavía no hay documentos subidos')).toBeVisible()
-  await expect(none.getByText('Los estudiantes extranjeros suben una foto o PDF desde su portal')).toBeVisible()
+  await expect(none.getByText('Los estudiantes suben su documento migratorio o su cédula desde el portal')).toBeVisible()
 })
 
 test('on a phone the queue leads to the detail and back, with the decision reachable and no horizontal scroll', async ({ page }, testInfo) => {
@@ -743,4 +750,56 @@ test('shortcuts stay quiet behind an open dialog, even after a click on its back
   await page.keyboard.press('/')
   await expect(page.locator('input[type="search"]').first()).not.toBeFocused()
   await expect(page.getByRole('alertdialog', { name: 'Reabrir revisión' })).toBeVisible()
+})
+
+// ── enrollment-order S1 · the national «cédula de identidad» in the same queue ──────────────────
+
+test('the page is about identity documents and the queue filters by kind', async ({ page }, testInfo) => {
+  const calls = await mockApi(page, { cedula: true })
+  await page.goto('/migration-documents')
+  await expect(page.getByRole('heading', { name: 'Documentos de identidad' }).first()).toBeVisible()
+  if (testInfo.project.name === 'desktop-chromium') await expect(page.getByText('cédula de identidad de nacionales')).toBeVisible()
+  await page.getByRole('button', { name: 'Cédulas' }).click()
+  await expect.poll(() => calls.some((call) => call.path.endsWith('/review-queue') && call.search.get('kind') === 'cedula')).toBe(true)
+  await page.getByRole('button', { name: 'Todos' }).click()
+  await expect(page.getByRole('button', { name: 'Migratorios' })).toBeVisible()
+})
+
+test('a cédula shows its two sides side by side or one at a time and is approved without an expiry', async ({ page }) => {
+  desktopOnly(test.info())
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const calls = await mockApi(page, { cedula: true })
+  await page.goto('/migration-documents')
+  const viewer = page.getByRole('region', { name: 'Vista del documento', exact: true })
+  await expect(viewer.getByRole('img', { name: 'Cédula de identidad de Daniela Roca Suárez (anverso)' })).toBeVisible()
+  await expect(viewer.getByRole('img', { name: 'Cédula de identidad de Daniela Roca Suárez (reverso)' })).toBeVisible()
+  expect(calls.some((call) => call.path.endsWith('/401/file') && call.search.get('side') === 'back')).toBe(true)
+  await reviewShots(page, 'documents-cedula')
+  await viewer.getByRole('button', { name: 'Ver reverso' }).click()
+  await expect(viewer.getByRole('img')).toHaveCount(1)
+  await expect(viewer.getByText('ci-reverso.png')).toBeVisible()
+  await viewer.getByRole('button', { name: 'Ver ambos lados' }).click()
+  await expect(viewer.getByRole('img')).toHaveCount(2)
+
+  const panel = page.getByRole('complementary', { name: 'Decisión de revisión' })
+  const choice = panel.getByRole('group', { name: 'Aprobar o rechazar' })
+  await choice.getByRole('button', { name: /Rechazar/ }).click()
+  await expect(panel.getByRole('group', { name: 'Plantillas de motivo' })).toContainText('Falta un lado')
+  await choice.getByRole('button', { name: /Aprobar/ }).click()
+  await expect(panel.getByRole('button', { name: 'Sin vencimiento' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(panel.getByText('La cédula queda aprobada para su rematrícula y sus cursos intensivos.')).toBeVisible()
+  await panel.getByRole('button', { name: /Aprobar y siguiente/ }).click()
+  await expect.poll(() => calls.find((call) => call.path.endsWith('/401/approve'))?.body).toEqual({ expires_on: null })
+})
+
+test('on a phone a cédula shows one side at a time', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'mobile-chromium', 'Phone layout')
+  await mockApi(page, { cedula: true })
+  await page.goto('/migration-documents')
+  await rows(page).first().click()
+  const viewer = page.getByRole('region', { name: 'Vista del documento', exact: true })
+  await expect(viewer.getByRole('img')).toHaveCount(1)
+  await viewer.getByRole('button', { name: 'Ver reverso' }).click()
+  await expect(viewer.getByRole('img', { name: /\(reverso\)/ })).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1)
 })

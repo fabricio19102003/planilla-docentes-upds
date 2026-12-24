@@ -37,6 +37,8 @@ const StudentDetailPage = lazyNamed(() => import('./pages/StudentDetailPage'), '
 const StudentsPage = lazyNamed(() => import('./pages/StudentsPage'), 'StudentsPage')
 const ReenrollmentPage = lazyNamed(() => import('./pages/ReenrollmentPage'), 'ReenrollmentPage')
 const IntensiveCoursesPage = lazyNamed(() => import('./pages/IntensiveCoursesPage'), 'IntensiveCoursesPage')
+const PaymentsSetupPage = lazyNamed(() => import('./pages/PaymentsSetupPage'), 'PaymentsSetupPage')
+const FinancialTicketsPage = lazyNamed(() => import('./pages/FinancialTicketsPage'), 'FinancialTicketsPage')
 const GroupOpeningPage = lazyNamed(() => import('./pages/GroupOpeningPage'), 'GroupOpeningPage')
 const MigrationDocumentsPage = lazyNamed(() => import('./pages/MigrationDocumentsPage'), 'MigrationDocumentsPage')
 const StudentLanguageRoot = lazyNamed(() => import('./i18n/student/StudentLanguageProvider'), 'StudentLanguageRoot')
@@ -159,6 +161,8 @@ function AppRoutes() {
               <Route path="students/:id" element={<StudentDetailPage />} />
               <Route path="reenrollment" element={<ReenrollmentPage />} />
               <Route path="intensive-courses" element={<IntensiveCoursesPage />} />
+              <Route path="payments" element={<PaymentsSetupPage />} />
+              <Route path="financial-tickets" element={<FinancialTicketsPage />} />
               <Route path="group-opening" element={<GroupOpeningPage />} />
               <Route path="migration-documents" element={<MigrationDocumentsPage />} />
               <Route path="curriculum" element={<CurriculumPage />} />

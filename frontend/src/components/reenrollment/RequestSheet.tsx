@@ -1,5 +1,5 @@
 import {
-  ArrowRight, ArrowRightLeft, BookOpen, CreditCard, Download, FileCheck2, History, IdCard, Info, Phone, Users, Wallet,
+  ArrowRight, ArrowRightLeft, BookOpen, CreditCard, Download, FileCheck2, History, Hourglass, IdCard, Info, Phone, Users, Wallet,
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 
@@ -17,9 +17,12 @@ import { Sheet, SheetDescription, SheetFooter, SheetHeader, SheetPanel, SheetPop
 import { Textarea } from '@/components/ui/textarea'
 import { completeBlockReason, documentBadge, formatExpiry, regularizadoBadge } from '@/lib/migrationDocumentsState'
 import {
-  OBSERVATION_REASONS, formatBs, observationBlockReason, observationReady, formatImportTime, groupCodeShift, lastImportLabel, mainGroupChangeOf, manualReviewText, paymentBadge, paymentBlockReason, paymentTone, planReviewNotice, requestStatus,
-  type Assignee, type ObservationReason, type SheetTone,
+  formatBs, formatImportTime, groupCodeShift, lastImportLabel, mainGroupChangeOf, manualReviewText, paymentBadge, paymentBlockReason, paymentTone, planReviewNotice, requestStatus,
+  type Assignee, type SheetTone,
 } from '@/lib/reenrollmentState'
+import {
+  STAFF_OBSERVATION_REASONS, observationBlockReason, observationHint, observationReady, type StaffObservationReason,
+} from '@/lib/reenrollmentWaiting'
 import { apiErrorMessage } from '@/lib/userCredentials'
 import { cn } from '@/lib/utils'
 
@@ -28,6 +31,9 @@ import { SubmissionReview } from '@/components/migration-documents/SubmissionRev
 import { RecursadoScheduling } from './RecursadoScheduling'
 import { SemesterGroups } from './RequestGroups'
 import { AssigneeAvatar, EVENT_ICONS, STATUS_BAND, SectionCard, SectionHeader } from './TicketParts'
+
+/** A request still waiting for its payment: Registro can read it, not work on it. */
+const WAITING_BAND = { header: 'from-info/28 via-info/10 to-card', strip: 'bg-info', pill: 'bg-solid-info text-white', icon: Hourglass }
 
 /** A topic of the sheet: a card with a tinted header and an icon in the colour of its topic. */
 function Section({ title, icon, tone = 'neutral', id, children }: {
@@ -161,15 +167,16 @@ export function RequestSheet({ requestId, onClose, startObserving = false }: {
   const handle = useHandleRequest()
   const receipt = useDownloadRequestReceipt()
   const [observing, setObserving] = useState(startObserving)
-  const [reason, setReason] = useState<ObservationReason | ''>('')
+  const [reason, setReason] = useState<StaffObservationReason | ''>('')
   const [message, setMessage] = useState('')
   const data = detail.data
+  const waiting = (data?.status as string | undefined) === 'por_pagar'
   const planReview = planReviewNotice(data?.snapshot.plans?.semester)
   const blockReason = completeBlockReason(data?.migration)
   const paymentReason = paymentBlockReason(data?.payment)
   const scheduleReason = data && data.unscheduled_count > 0 ? `Asigna grupo a las ${data.unscheduled_count} materia(s) de recursado o pendientes` : null
   const regularizado = data ? regularizadoBadge(data.migration) : null
-  const band = STATUS_BAND[data?.status ?? 'anulada']
+  const band = waiting ? WAITING_BAND : STATUS_BAND[data?.status ?? 'anulada']
   const BandIcon = band.icon
 
   // «Observar» takes you to the form (it is the last card of a long sheet) and puts the focus on its first field.
@@ -197,7 +204,7 @@ export function RequestSheet({ requestId, onClose, startObserving = false }: {
           <div className="flex flex-wrap items-center gap-2 pr-10">
             {data && (
               <span className={cn('inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold uppercase tracking-wide', band.pill)}>
-                <BandIcon aria-hidden className="size-3.5" />{requestStatus(data.status).label}
+                <BandIcon aria-hidden className="size-3.5" />{waiting ? 'Esperando pago' : requestStatus(data.status).label}
               </span>
             )}
             {data && <span className="rounded-md border bg-card/80 px-1.5 py-0.5 font-mono text-xs font-bold text-foreground">#{data.id}</span>}
@@ -217,13 +224,19 @@ export function RequestSheet({ requestId, onClose, startObserving = false }: {
               <li><span className="text-muted-foreground">Plan </span><span className="font-semibold text-foreground">{data.snapshot.plans?.semester.label ?? data.snapshot.scholarship.label}</span></li>
             </ul>
           )}
-          {data && <AssigneeControl requestId={data.id} assignee={data.assignee} />}
+          {data && !waiting && <AssigneeControl requestId={data.id} assignee={data.assignee} />}
         </SheetHeader>
         <SheetPanel className="space-y-5 bg-muted/30">
           {detail.isError && <Alert variant="error" role="alert"><AlertTitle>{apiErrorMessage(detail.error, 'No se pudo cargar la solicitud.')}</AlertTitle></Alert>}
           {!data && !detail.isError && <p role="status" className="text-sm text-muted-foreground">Cargando solicitud…</p>}
           {data && (
             <>
+              {waiting && (
+                <Alert variant="info">
+                  <AlertTitle>El estudiante todavía no pagó</AlertTitle>
+                  <AlertDescription>Puede cambiar su elección. La solicitud llega sola al tablero cuando el pago se valida.</AlertDescription>
+                </Alert>
+              )}
               {data.status === 'observada' && (
                 <Alert variant="error">
                   <AlertTitle>Observada: {data.observation_label}</AlertTitle>
@@ -276,6 +289,12 @@ export function RequestSheet({ requestId, onClose, startObserving = false }: {
                   <SubmissionReview studentId={data.student.id} />
                 </Section>
               )}
+              {!data.student.is_foreign && (
+                <Section id="request-identity" title="Cédula de identidad" icon={IdCard} tone="violet">
+                  <p className="text-sm text-muted-foreground">Para marcar la rematrícula como realizada, la cédula tiene que estar aprobada.</p>
+                  <SubmissionReview studentId={data.student.id} />
+                </Section>
+              )}
               <Section id="request-groups" title="Materias y grupos" icon={BookOpen} tone="info">
                 <ul className="divide-y overflow-hidden rounded-lg border text-sm">
                   <li className="flex justify-between gap-3 bg-info/6 px-3 py-2.5 dark:bg-info/12">
@@ -283,14 +302,17 @@ export function RequestSheet({ requestId, onClose, startObserving = false }: {
                     <span className="font-bold text-info-foreground">{data.main_group.code} · {data.main_group.shift}</span>
                   </li>
                 </ul>
-                {data.items.some((item) => item.kind === 'recursado') && (
-                  <p className="flex items-start gap-1.5 text-xs text-muted-foreground"><Info aria-hidden className="mt-0.5 size-3.5 shrink-0" />Verifica en caja el pago de las materias de recursado antes de marcarla como realizada.</p>
-                )}
-                <RecursadoScheduling request={data} />
+                {waiting ? data.items.length > 0 && (
+                  <ul className="divide-y rounded-lg border text-sm">
+                    {data.items.map((item) => <li key={item.id} className="px-3 py-2">{item.subject_name} <span className="text-muted-foreground">({item.subject_code})</span></li>)}
+                  </ul>
+                ) : <RecursadoScheduling request={data} />}
               </Section>
-              <Section title="Grupos del semestre" icon={Users} tone="cyan">
-                <SemesterGroups request={data} />
-              </Section>
+              {!waiting && (
+                <Section title="Grupos del semestre" icon={Users} tone="cyan">
+                  <SemesterGroups request={data} />
+                </Section>
+              )}
               <Section title="Beca y montos (informativo)" icon={Wallet} tone="primary">
                 <dl className="grid grid-cols-2 gap-x-4 gap-y-2.5 text-sm sm:grid-cols-[auto_1fr_auto_1fr] [&>dt]:text-xs [&>dt]:font-bold [&>dt]:uppercase [&>dt]:tracking-wide [&>dt]:text-muted-foreground [&>dd]:font-semibold [&>dd]:text-foreground">
                   <dt>Categoría</dt><dd>{data.snapshot.scholarship.label}</dd>
@@ -302,9 +324,11 @@ export function RequestSheet({ requestId, onClose, startObserving = false }: {
                   <dt>Recursado</dt>
                   <dd>{data.snapshot.recursado_fee.subjects} materia(s) · {formatBs(data.snapshot.recursado_fee.total)}</dd>
                 </dl>
-                <Button variant="outline" size="sm" disabled={receipt.isPending} onClick={() => receipt.mutate(data.id)}>
-                  <Download aria-hidden="true" />Descargar comprobante (PDF)
-                </Button>
+                {!waiting && (
+                  <Button variant="outline" size="sm" disabled={receipt.isPending} onClick={() => receipt.mutate(data.id)}>
+                    <Download aria-hidden="true" />Descargar comprobante (PDF)
+                  </Button>
+                )}
                 {receipt.isError && <Alert variant="error" role="alert"><AlertTitle>No se pudo descargar el comprobante.</AlertTitle></Alert>}
               </Section>
               <Section title="Contacto" icon={Phone} tone="cyan">
@@ -316,12 +340,13 @@ export function RequestSheet({ requestId, onClose, startObserving = false }: {
                   <div className="space-y-3">
                     <div>
                       <Label htmlFor="observation-reason">Motivo</Label>
-                      <Select value={reason || null} items={OBSERVATION_REASONS} onValueChange={(value) => setReason((value ?? '') as ObservationReason | '')}>
+                      <Select value={reason || null} items={STAFF_OBSERVATION_REASONS} onValueChange={(value) => setReason((value ?? '') as StaffObservationReason | '')}>
                         <SelectTrigger id="observation-reason"><SelectValue placeholder="Elige el motivo" /></SelectTrigger>
                         <SelectPopup>
-                          {OBSERVATION_REASONS.map((r) => <SelectItem key={r.value} value={r.value}>{r.label}</SelectItem>)}
+                          {STAFF_OBSERVATION_REASONS.map((r) => <SelectItem key={r.value} value={r.value}>{r.label}</SelectItem>)}
                         </SelectPopup>
                       </Select>
+                      {observationHint(reason) && <p className="mt-1 text-xs text-muted-foreground">{observationHint(reason)}</p>}
                     </div>
                     <div>
                       <Label htmlFor="observation-message">Mensaje para el estudiante</Label>
@@ -335,7 +360,7 @@ export function RequestSheet({ requestId, onClose, startObserving = false }: {
             </>
           )}
         </SheetPanel>
-        {data && (
+        {data && !waiting && (
           <SheetFooter className="sm:flex-wrap sm:items-center">
             {footerReason && (
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1 sm:mr-auto sm:max-w-md">

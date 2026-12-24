@@ -45,6 +45,13 @@ import {
   turn,
   waitingMinutes,
   waitingText,
+  ALTERNATIVE_SHORT,
+  KIND_FILTERS,
+  SIDE_LABELS,
+  documentSides,
+  hasOptionalExpiry,
+  rejectionTemplates,
+  sideFile,
 } from '../src/lib/migrationReviewQueue.ts'
 import { reasonProblem } from '../src/lib/migrationSubmissions.ts'
 
@@ -442,7 +449,7 @@ test('the viewer keeps one blob URL alive while the document is selected and rev
   const hook = raw('src/api/hooks/useMigrationReviewQueue.ts')
   assert.match(hook, /URL\.createObjectURL\(/)
   assert.match(hook, /return \(\) => \{[\s\S]{0,200}URL\.revokeObjectURL/, 'revoked in the effect cleanup')
-  assert.match(hook, /\[id, slot\]/, 'the URL is rebuilt only when the document or the attempt changes')
+  assert.match(hook, /\[id, side, slot\]/, 'the URL is rebuilt only when the document, its side or the attempt changes')
   assert.match(hook, /setResult\(null\)/, 'a revoked URL is never shown again when the same document is selected back')
   const viewer = raw('src/components/migration-documents/DocumentViewer.tsx')
   assert.doesNotMatch(viewer, /createObjectURL/, 'the viewer only shows the URL the hook owns')
@@ -477,7 +484,7 @@ test('the decision panel has the context chips, the checklist, the explicit expi
     'Contexto del estudiante', 'Rematrícula', 'Pagos',
   ]) assert.ok(copy.includes(text), text)
   assert.match(panel, /Mínimo \{MIN_REASON_LENGTH\} caracteres/, 'the minimum is the backend one (5)')
-  assert.match(panel, /REJECTION_TEMPLATES/)
+  assert.match(panel, /rejectionTemplates\(item\.alternative\)/)
   assert.match(panel, /type="date"/)
   assert.match(panel, /min=\{today\}/, 'the date picker offers no past day')
   assert.match(panel, /role="alert"/)
@@ -546,4 +553,42 @@ test('the components never cut an API timestamp with slice: dates and times go t
   }
   assert.match(raw('src/components/migration-documents/DocumentViewer.tsx'), /boliviaDate\(item\.created_at\)/)
   assert.match(raw('src/components/migration-documents/DecisionPanel.tsx'), /boliviaDate\(item\.reviewed_at\)/)
+})
+
+// ---- enrollment-order S1: the cédula in the same queue -----------------------------------------------------------------
+
+test('S1: the kind filter is sent only when it narrows the queue', () => {
+  assert.deepEqual(KIND_FILTERS.map((filter) => [filter.value, filter.label]), [['all', 'Todos'], ['migratorio', 'Migratorios'], ['cedula', 'Cédulas']])
+  assert.equal('kind' in queueParams({ status: 'en_revision', search: '', page: 1, kind: 'all' }), false)
+  assert.equal(queueParams({ status: 'en_revision', search: '', page: 1, kind: 'cedula' }).kind, 'cedula')
+})
+
+test('S1: the cédula has its own name, rejection templates and effect, and the migratory texts stay', () => {
+  assert.equal(ALTERNATIVE_SHORT.cedula_identidad, 'Cédula de identidad')
+  const cedula = rejectionTemplates('cedula_identidad').map((template) => template.text).join(' ')
+  assert.doesNotMatch(cedula, /migratorio|trámite|tres alternativas/)
+  assert.match(cedula, /cédula/)
+  assert.deepEqual(rejectionTemplates('visto_fronterizo'), REJECTION_TEMPLATES)
+  const item = { alternative: 'cedula_identidad', student: { full_name: 'Ana Pérez' }, reenrollment: { request_status: null, blocked_by_migration: false } }
+  assert.equal(approvalEffect(item, 'approve'), 'La cédula queda aprobada para su rematrícula y sus cursos intensivos.')
+})
+
+test('S1: a cédula is approved without an expiry, computed or chosen; a given date is still checked', () => {
+  const base = { mode: 'approve', expiry: null, reason: '', today: '2026-12-24', previewBlocked: false }
+  assert.equal(decisionProblem({ ...base, optionalExpiry: true }), null)
+  assert.equal(decisionProblem(base), 'Elige cómo vence el documento.')
+  assert.match(decisionProblem({ ...base, optionalExpiry: true, expiry: { kind: 'date', date: '2026-01-01' } }), /anterior a hoy/)
+  assert.equal(decisionProblem({ ...base, optionalExpiry: true, previewBlocked: true }), APPROVAL_FIRST_STEP)
+  assert.equal(hasOptionalExpiry('cedula_identidad'), true)
+  assert.equal(hasOptionalExpiry('documento_mercosur'), false)
+})
+
+test('S1: the sides of a cédula are named and each has its own file', () => {
+  assert.deepEqual(documentSides({ has_back: false }), ['front'])
+  assert.deepEqual(documentSides({ has_back: true }), ['front', 'back'])
+  assert.equal(SIDE_LABELS.front, 'Anverso')
+  assert.equal(SIDE_LABELS.back, 'Reverso')
+  const item = { original_name: 'a.jpg', content_type: 'image/jpeg', size_bytes: 1, back_original_name: 'r.pdf', back_content_type: 'application/pdf', back_size_bytes: 2 }
+  assert.deepEqual(sideFile(item, 'back'), { original_name: 'r.pdf', content_type: 'application/pdf', size_bytes: 2 })
+  assert.deepEqual(sideFile(item, 'front'), { original_name: 'a.jpg', content_type: 'image/jpeg', size_bytes: 1 })
 })

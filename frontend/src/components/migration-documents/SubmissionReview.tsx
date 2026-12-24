@@ -9,7 +9,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { formatExpiry } from '@/lib/migrationDocumentsState'
-import { decidedBy, isProof } from '@/lib/migrationReviewQueue'
+import { SIDE_LABELS, decidedBy, isProof, type DocumentSide } from '@/lib/migrationReviewQueue'
 import {
   MAX_REASON_LENGTH,
   formatSize,
@@ -53,7 +53,7 @@ function ReviewForm({ item, mode, onClose }: { item: StaffSubmission; mode: 'app
             <Label htmlFor={`expiry-${item.id}`}>Vencimiento (opcional)</Label>
             <Input id={`expiry-${item.id}`} type="date" className="w-48" value={expiresOn} onChange={(event) => setExpiresOn(event.target.value)} />
             <p className="mt-1 text-xs text-muted-foreground">
-              {proof ? 'Déjalo vacío para calcularlo desde la fecha de emisión o, sin ella, desde la fecha de subida.' : 'Déjalo vacío si el documento no vence.'}
+              {proof ? 'Déjalo vacío para calcularlo desde la fecha de emisión o, sin ella, desde la fecha de subida.' : 'Déjalo vacío si el documento no vence o no quieres controlar su vencimiento.'}
             </p>
           </div>
         </div>
@@ -79,9 +79,12 @@ function SubmissionItem({ item, showStudent }: { item: StaffSubmission; showStud
   const [mode, setMode] = useState<Mode>(null)
   const [fileError, setFileError] = useState<string | null>(null)
   const badge = submissionBadge(item.status)
-  const open = (download: boolean) => {
+  // A cédula has two files; the list type predates it, so its extra fields are read here.
+  const twoSided = (item as StaffSubmission & { has_back?: boolean }).has_back === true
+  const open = (download: boolean, side: DocumentSide = 'front') => {
     setFileError(null)
-    openStaffSubmissionFile(item.id, download, item.original_name).catch((error) => setFileError(apiErrorMessage(error, 'No se pudo abrir el archivo.')))
+    const name = side === 'front' ? item.original_name : (item as StaffSubmission & { back_original_name?: string }).back_original_name
+    openStaffSubmissionFile(item.id, download, name, side).catch((error) => setFileError(apiErrorMessage(error, 'No se pudo abrir el archivo.')))
   }
   return (
     <li className="rounded-lg border border-border/60 p-3">
@@ -99,8 +102,15 @@ function SubmissionItem({ item, showStudent }: { item: StaffSubmission; showStud
         <Badge variant={badge.variant}>{badge.label}</Badge>
       </div>
       <div className="mt-2 flex flex-wrap gap-2">
-        <Button type="button" size="sm" variant="outline" onClick={() => open(false)}><Eye aria-hidden="true" />Ver</Button>
-        <Button type="button" size="sm" variant="outline" onClick={() => open(true)}><Download aria-hidden="true" />Descargar</Button>
+        {(twoSided ? (['front', 'back'] as const) : (['front'] as const)).map((side) => {
+          const label = twoSided ? ` ${SIDE_LABELS[side].toLowerCase()}` : ''
+          return (
+            <span key={side} className="contents">
+              <Button type="button" size="sm" variant="outline" onClick={() => open(false, side)}><Eye aria-hidden="true" />Ver{label}</Button>
+              <Button type="button" size="sm" variant="outline" onClick={() => open(true, side)}><Download aria-hidden="true" />Descargar{label}</Button>
+            </span>
+          )
+        })}
         {item.status === 'en_revision' && mode === null && (
           <>
             <Button type="button" size="sm" onClick={() => setMode('approve')}>Aprobar</Button>
@@ -129,5 +139,5 @@ export function SubmissionList({ studentId, emptyText }: { studentId?: number; e
 
 /** The documents one student uploaded, with approve and reject actions (mounted in the re-enrollment ticket sheet). */
 export function SubmissionReview({ studentId }: { studentId: number }) {
-  return <SubmissionList studentId={studentId} emptyText="El estudiante todavía no subió documentos migratorios." />
+  return <SubmissionList studentId={studentId} emptyText="El estudiante todavía no subió documentos de identidad." />
 }

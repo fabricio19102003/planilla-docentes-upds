@@ -1,11 +1,10 @@
 import { AssigneeAvatar } from '@/components/reenrollment/TicketParts'
 import { Badge } from '@/components/ui/badge'
-import { ticketPaymentAmount, ticketPaymentBadge, type Ticket } from '@/lib/intensiveTickets'
+import { ticketPaymentAmount, ticketPaymentBadge, ticketStatusView, type Ticket } from '@/lib/intensiveTickets'
 import { assigneeLabel } from '@/lib/reenrollmentBoard'
-import { requestStatus } from '@/lib/reenrollmentState'
 
 export function TicketStatusBadge({ status }: { status: Ticket['status'] }) {
-  const view = requestStatus(status)
+  const view = ticketStatusView(status)
   return <Badge variant={view.variant}>{view.label}</Badge>
 }
 

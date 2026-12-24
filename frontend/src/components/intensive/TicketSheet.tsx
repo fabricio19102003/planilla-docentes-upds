@@ -1,8 +1,8 @@
-import { BookOpen, CalendarClock, CreditCard, ExternalLink, FileCheck2, History, Info } from 'lucide-react'
+import { BookOpen, CalendarClock, CreditCard, ExternalLink, FileCheck2, History, Hourglass, Info } from 'lucide-react'
 import { useState } from 'react'
 
 import { useIntensiveCourse } from '@/api/hooks/useIntensiveCourses'
-import { useAddTicketNote, useAssignTicket, useHandleTicket, useIntensiveStaff, useIntensiveTicket } from '@/api/hooks/useIntensiveTickets'
+import { useAddTicketNote, useAnnulTicket, useAssignTicket, useHandleTicket, useIntensiveStaff, useIntensiveTicket } from '@/api/hooks/useIntensiveTickets'
 import { TicketPaymentCell } from '@/components/intensive/TicketRow'
 import { DisabledReason } from '@/components/shared/DisabledReason'
 import { AssigneeAvatar, EVENT_ICONS, STATUS_BAND, SectionCard, SectionHeader, StatChip } from '@/components/reenrollment/TicketParts'
@@ -14,13 +14,44 @@ import { Sheet, SheetDescription, SheetFooter, SheetHeader, SheetPanel, SheetPop
 import { Textarea } from '@/components/ui/textarea'
 import { useAuth } from '@/context/AuthContext'
 import {
-  TICKET_OBSERVATION_REASONS, completeBlockReason, observationBlockReason, observationReady, reopenBlockReason, ticketPaymentBadge, ticketPaymentNote, ticketPaymentTone,
-  type TicketObservationReason,
+  TICKET_OBSERVATION_REASONS, canReopen, completeBlockReason, observationBlockReason, observationReady, reopenBlockReason, ticketPaymentBadge, ticketPaymentNote, ticketPaymentTone,
+  ticketStatusView, type TicketDetail, type TicketObservationReason,
 } from '@/lib/intensiveTickets'
 import { assigneeLabel, canTake, eventTitle } from '@/lib/reenrollmentBoard'
-import { formatImportTime, requestStatus, type Assignee, type SheetTone } from '@/lib/reenrollmentState'
+import { annulConsequence, annulProblem } from '@/lib/intensiveStaff'
+import { formatImportTime, type Assignee, type SheetTone } from '@/lib/reenrollmentState'
 import { apiErrorMessage } from '@/lib/userCredentials'
 import { cn } from '@/lib/utils'
+
+/** A request still waiting for its payment: it can be annulled, not handled. */
+const WAITING_BAND = { header: 'from-info/28 via-info/10 to-card', strip: 'bg-info', pill: 'bg-solid-info text-white', icon: Hourglass }
+
+/** Annul with a reason, saying first what it does to the money. */
+function AnnulForm({ ticket, onDone }: { ticket: TicketDetail; onDone: () => void }) {
+  const annul = useAnnulTicket()
+  const [reason, setReason] = useState('')
+  const problem = annulProblem(reason)
+  return (
+    <form
+      className="space-y-3"
+      onSubmit={(event) => { event.preventDefault(); if (!problem) annul.mutate({ id: ticket.id, reason: reason.trim() }, { onSuccess: onDone }) }}
+    >
+      <Alert variant="warning" role="note">
+        <AlertDescription>{annulConsequence(ticket)}</AlertDescription>
+      </Alert>
+      <div>
+        <Label htmlFor="annul-reason">Motivo de la anulación</Label>
+        <Textarea id="annul-reason" value={reason} maxLength={500} autoFocus onChange={(event) => { annul.reset(); setReason(event.target.value) }} />
+        <p className="mt-1 text-xs text-muted-foreground">{reason && problem ? problem : 'El estudiante lee este motivo.'}</p>
+      </div>
+      {annul.isError && <Alert variant="error"><AlertTitle>{apiErrorMessage(annul.error, 'No se pudo anular.')}</AlertTitle></Alert>}
+      <div className="flex flex-wrap gap-2">
+        <Button type="button" variant="outline" disabled={annul.isPending} onClick={onDone}>Volver</Button>
+        <Button type="submit" variant="destructive" disabled={problem !== null} loading={annul.isPending}>Anular</Button>
+      </div>
+    </form>
+  )
+}
 
 /** A topic of the sheet: a card with a tinted header and an icon in the colour of its topic. */
 function Section({ title, icon, tone = 'neutral', children }: {
@@ -116,13 +147,15 @@ export function TicketSheet({ ticketId, onClose }: { ticketId: number | null; on
   const [observing, setObserving] = useState(false)
   const [reason, setReason] = useState<TicketObservationReason | ''>('')
   const [message, setMessage] = useState('')
+  const [annulling, setAnnulling] = useState<number | null>(null)
   const data = detail.data
   const course = useIntensiveCourse(data?.course.id ?? null).data
-  const band = STATUS_BAND[data?.status ?? 'anulada']
+  const waiting = data?.status === 'por_pagar'
+  const band = data?.status === 'por_pagar' ? WAITING_BAND : STATUS_BAND[data?.status ?? 'anulada']
   const BandIcon = band.icon
   const completeReason = data ? completeBlockReason(data, course?.status) : null
-  const reopenReason = data ? reopenBlockReason(data, course?.status) : null
-  const footerReason = data && !observing ? (data.status === 'pendiente' ? completeReason : reopenReason) : null
+  const reopenReason = data && canReopen(data) ? reopenBlockReason(data, course?.status) : null
+  const footerReason = data && !observing && !waiting ? (data.status === 'pendiente' ? completeReason : reopenReason) : null
   const observeReason = observing ? observationBlockReason(reason, message) : null
   const payment = data?.payment
   const paymentNote = payment ? ticketPaymentNote(payment) : null
@@ -136,14 +169,14 @@ export function TicketSheet({ ticketId, onClose }: { ticketId: number | null; on
   }
 
   return (
-    <Sheet open={ticketId !== null} onOpenChange={(open) => { if (!open) { setObserving(false); setReason(''); setMessage(''); handle.reset(); onClose() } }}>
+    <Sheet open={ticketId !== null} onOpenChange={(open) => { if (!open) { setObserving(false); setAnnulling(null); setReason(''); setMessage(''); handle.reset(); onClose() } }}>
       <SheetPopup className="sm:max-w-2xl lg:max-w-3xl">
         <SheetHeader data-status={data?.status} className={cn('relative shrink-0 gap-3 border-b bg-linear-to-br pt-7 max-sm:max-h-[48dvh] max-sm:overflow-y-auto', band.header)}>
           <span aria-hidden="true" className={cn('absolute inset-x-0 top-0 h-1.5', band.strip)} />
           <div className="flex flex-wrap items-center gap-2 pr-10">
             {data && (
               <span className={cn('inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold uppercase tracking-wide', band.pill)}>
-                <BandIcon aria-hidden className="size-3.5" />{requestStatus(data.status).label}
+                <BandIcon aria-hidden className="size-3.5" />{ticketStatusView(data.status).label}
               </span>
             )}
             {data && <span className="rounded-md border bg-card/80 px-1.5 py-0.5 font-mono text-xs font-bold text-foreground">#{data.id}</span>}
@@ -156,7 +189,7 @@ export function TicketSheet({ ticketId, onClose }: { ticketId: number | null; on
             <ul aria-label="Datos clave" className="grid grid-cols-2 gap-2 sm:grid-cols-[repeat(auto-fit,minmax(11rem,1fr))]">
               <StatChip icon={BookOpen} label="Curso" value={`${data.course.subject.code} · ${data.course.term_code}`} tone="info" />
               <StatChip icon={CreditCard} label="Pago" value={ticketPaymentBadge(payment).label} tone={ticketPaymentTone(payment.status)} />
-              <StatChip icon={CalendarClock} label="Inscrito" value={formatImportTime(data.enrolled_at)} tone="cyan" />
+              <StatChip icon={CalendarClock} label={waiting ? 'Pedido' : 'Inscrito'} value={formatImportTime(data.enrolled_at)} tone="cyan" />
             </ul>
           )}
           {data && <AssigneeControl ticketId={data.id} assignee={data.assignee} />}
@@ -185,6 +218,11 @@ export function TicketSheet({ ticketId, onClose }: { ticketId: number | null; on
                 )}
               </Section>
               <HistorySection ticketId={data.id} events={data.events} />
+              {annulling === data.id && (
+                <Section title={waiting ? 'Anular solicitud' : 'Anular inscripción'} icon={FileCheck2} tone="destructive">
+                  <AnnulForm ticket={data} onDone={() => setAnnulling(null)} />
+                </Section>
+              )}
               {observing && (
                 <Section title="Observar inscripción" icon={FileCheck2} tone="destructive">
                   <div className="space-y-3">
@@ -217,7 +255,10 @@ export function TicketSheet({ ticketId, onClose }: { ticketId: number | null; on
               </p>
             )}
             <DisabledReason id="observe-block-reason" className="sm:mr-auto sm:max-w-md">{observeReason}</DisabledReason>
-            {observing ? (
+            {data.status !== 'anulada' && !observing && annulling !== data.id && (
+              <Button variant="destructive-outline" onClick={() => setAnnulling(data.id)}>Anular</Button>
+            )}
+            {waiting ? null : observing ? (
               <>
                 <Button variant="outline" onClick={() => setObserving(false)}>Cancelar</Button>
                 <Button disabled={handle.isPending || !observationReady(reason, message)} aria-describedby={observeReason ? 'observe-block-reason' : undefined} onClick={() => act('observe')}>Enviar observación</Button>
@@ -233,7 +274,7 @@ export function TicketSheet({ ticketId, onClose }: { ticketId: number | null; on
                   Marcar como realizada
                 </Button>
               </>
-            ) : (
+            ) : canReopen(data) && (
               <Button variant="outline" disabled={handle.isPending || reopenReason !== null} aria-describedby={footerReason ? 'ticket-block-reason' : undefined} onClick={() => act('reopen')}>Reabrir como pendiente</Button>
             )}
           </SheetFooter>

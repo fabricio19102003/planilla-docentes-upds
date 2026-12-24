@@ -13,10 +13,8 @@ import {
   type Assignee,
   type ElectiveSlot,
   type InboxFilters,
-  type ObservationReason,
   type PaymentConfig,
   type PaymentImportReceipt,
-  type PaymentImportResult,
   type PaymentSummary,
   type PortalAccount,
   type CandidateGroup,
@@ -31,6 +29,7 @@ import {
   type WindowMetrics,
   type UnassignedElective,
 } from '@/lib/reenrollmentState'
+import { waitingQueryParams, type StaffObservationReason, type WaitingList } from '@/lib/reenrollmentWaiting'
 
 const records = '/admin/academic-records'
 const root = '/admin/reenrollment'
@@ -140,7 +139,7 @@ export function useAssignElective(windowId: number) {
 export function useSaveWindow() {
   const invalidate = useInvalidate([...key])
   return useMutation({
-    mutationFn: async (payload: { id?: number; term_code: string; starts_on: string; ends_on: string }) => {
+    mutationFn: async (payload: { id?: number; term_code: string; starts_on: string; ends_on: string; seat_days: number; payment_days: number }) => {
       const { id, term_code, ...dates } = payload
       return id
         ? (await api.put<ReenrollmentWindow>(`${root}/windows/${id}`, dates)).data
@@ -164,20 +163,6 @@ export function usePaymentImports(limit = 5) {
   return useQuery({
     queryKey: [...key, 'payment-imports', limit],
     queryFn: async () => (await api.get<PaymentImportReceipt[]>(`${root}/payments/imports`, { params: { limit } })).data,
-  })
-}
-
-/** Import the payment-portal XLSX report; a refused file answers 422 `{ message, errors }` and writes nothing. */
-export function useImportPayments() {
-  const invalidate = useInvalidate([...key])
-  return useMutation({
-    mutationFn: async (file: File) => {
-      const form = new FormData()
-      form.append('file', file)
-      return (await api.post<PaymentImportResult>(`${root}/payments/import`, form,
-        { headers: { 'Content-Type': 'multipart/form-data' } })).data
-    },
-    onSuccess: invalidate,
   })
 }
 
@@ -209,7 +194,7 @@ export function useHandleRequest() {
   const invalidate = useInvalidate([...key])
   return useMutation({
     mutationFn: async ({ id, action, reason, message }: {
-      id: number; action: 'complete' | 'observe' | 'reopen'; reason?: ObservationReason; message?: string
+      id: number; action: 'complete' | 'observe' | 'reopen'; reason?: StaffObservationReason; message?: string
     }) => (await api.post<ReenrollmentRequest>(`${root}/requests/${id}/${action}`,
       action === 'observe' ? { reason, message } : undefined)).data,
     onSuccess: invalidate,
@@ -336,5 +321,14 @@ export function useChangeMainGroup() {
     mutationFn: async ({ id, groupId, reason }: { id: number; groupId: number; reason: string }) =>
       (await api.put<MainGroupChange>(`${root}/requests/${id}/main-group`, { group_id: groupId, reason })).data,
     onSettled: invalidate,
+  })
+}
+
+/** «Esperando pago»: the chosen requests of a window that have not reached the inbox yet. */
+export function useWaitingList(windowId: number, search: string, page: number) {
+  return useQuery({
+    queryKey: [...key, 'waiting', windowId, search.trim(), page],
+    queryFn: async () => (await api.get<WaitingList>(`${root}/waiting`, { params: waitingQueryParams(windowId, search, page) })).data,
+    placeholderData: (previous) => previous,
   })
 }

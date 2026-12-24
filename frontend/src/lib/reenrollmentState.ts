@@ -33,6 +33,10 @@ export interface ReenrollmentWindow {
   requests?: Record<RequestStatusValue, number>
   /** Only in the staff list of windows. */
   payment_config?: PaymentConfig
+  /** Days a choice reserves its seat and days to pay after the window closes. */
+  seat_days?: number
+  payment_days?: number
+  payment_deadline?: string
 }
 
 export type PaymentStatusValue = 'al_dia' | 'no_al_dia' | 'sin_configurar'
@@ -306,6 +310,7 @@ export interface Assignee {
 
 export type RequestEventKind =
   | 'submitted' | 'resubmitted' | 'cancelled' | 'completed' | 'observed' | 'reopened' | 'assigned' | 'unassigned' | 'note' | 'scheduled'
+  | 'chosen' | 'expired' | 'payment_validated' | 'plan_ticket_opened' | 'plan_ticket_resolved'
 
 /** One entry of a request's history; notes are internal and never reach the student. */
 export interface RequestEvent {
@@ -328,6 +333,8 @@ export interface WindowMetrics {
   pending_unassigned: number
   open_by_assignee: { user_id: number | null; full_name: string | null; pendiente: number; observada: number }[]
   completed_per_day: { date: string; count: number }[]
+  /** Chosen requests that have not reached the inbox yet. */
+  waiting_payment?: number
   /** Hours from submitting to the first staff answer (median); null before any request was handled. */
   median_hours_to_handle: number | null
   by_semester: ({ semester: number } & Record<RequestStatusValue, number>)[]

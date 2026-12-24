@@ -1,0 +1,181 @@
+import { ArrowUpRight, Link2, Scale, TicketCheck, UserRound } from 'lucide-react'
+import { useState } from 'react'
+import { Link } from 'react-router-dom'
+
+import { useAssignFinancialTicket, useFinancialTicket, useResolveFinancialTicket } from '@/api/hooks/useFinancialTickets'
+import { useStaff } from '@/api/hooks/useReenrollment'
+import { AssigneeAvatar, SectionCard, SectionHeader } from '@/components/reenrollment/TicketParts'
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Label } from '@/components/ui/label'
+import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Sheet, SheetDescription, SheetHeader, SheetPanel, SheetPopup, SheetTitle } from '@/components/ui/sheet'
+import { Textarea } from '@/components/ui/textarea'
+import { useAuth } from '@/context/AuthContext'
+import {
+  REASON_MAX, financialStatus, kindHelp, kindLabel, planComparison, resolutionText, resolveConsequence, resolveProblem, ticketSource,
+  type FinancialTicketDetail,
+} from '@/lib/financialTickets'
+import { paymentPeriodName } from '@/lib/payments'
+import { assigneeLabel, canTake } from '@/lib/reenrollmentBoard'
+import { formatImportTime, type SheetTone } from '@/lib/reenrollmentState'
+import { apiErrorMessage } from '@/lib/userCredentials'
+
+function Section({ title, icon, tone = 'neutral', children }: {
+  title: string; icon: React.ComponentProps<typeof SectionHeader>['icon']; tone?: SheetTone; children: React.ReactNode
+}) {
+  return (
+    <section aria-label={title} className="overflow-hidden rounded-xl border bg-card shadow-xs/5">
+      <SectionHeader icon={icon} title={title} tone={tone} />
+      <SectionCard>{children}</SectionCard>
+    </section>
+  )
+}
+
+function Assignee({ ticket }: { ticket: FinancialTicketDetail }) {
+  const { user } = useAuth()
+  const staff = useStaff()
+  const assign = useAssignFinancialTicket()
+  const set = (userId: number | null) => assign.mutate({ id: ticket.id, userId })
+  const items = [{ value: null, label: 'Sin asignar' }, ...(staff.data?.map((member) => ({ value: String(member.id), label: member.full_name })) ?? [])]
+  return (
+    <div className="space-y-2 rounded-xl border bg-card px-3 py-2" role="group" aria-label="Responsable">
+      <div className="flex flex-wrap items-center gap-2">
+        <AssigneeAvatar assignee={ticket.assignee} size="md" />
+        <span className="text-sm font-semibold text-foreground">{assigneeLabel(ticket.assignee)}</span>
+        <span className="flex gap-1">
+          {canTake(ticket.assignee, user?.id) && user && <Button size="sm" variant="outline" disabled={assign.isPending} onClick={() => set(user.id)}>Tomar</Button>}
+          {ticket.assignee && <Button size="sm" variant="ghost" disabled={assign.isPending} onClick={() => set(null)}>Quitar</Button>}
+        </span>
+        <span className="ml-auto flex min-w-48 items-center gap-2 max-sm:ml-0 max-sm:w-full">
+          <Label htmlFor="financial-assignee" className="shrink-0 text-xs text-muted-foreground">Asignar a</Label>
+          <Select value={ticket.assignee ? String(ticket.assignee.id) : null} items={items} disabled={assign.isPending || !staff.data}
+            onValueChange={(value) => set(value ? Number(value) : null)}>
+            <SelectTrigger id="financial-assignee" size="sm" className="min-w-0 flex-1"><SelectValue /></SelectTrigger>
+            <SelectPopup>{items.map((item) => <SelectItem key={item.value ?? 'none'} value={item.value}>{item.label}</SelectItem>)}</SelectPopup>
+          </Select>
+        </span>
+      </div>
+      {assign.isError && <Alert variant="error"><AlertTitle>{apiErrorMessage(assign.error, 'No se pudo cambiar el responsable.')}</AlertTitle></Alert>}
+    </div>
+  )
+}
+
+function Lines({ title, lines, empty }: { title: string; lines: string[]; empty: string }) {
+  return (
+    <div className="rounded-lg border">
+      <h4 className="border-b px-3 py-2 text-xs font-bold uppercase tracking-wide text-muted-foreground">{title}</h4>
+      {lines.length === 0 ? <p className="px-3 py-2 text-sm text-muted-foreground">{empty}</p> : (
+        <ul className="divide-y text-sm">{lines.map((line, index) => <li key={index} className="px-3 py-2 wrap-anywhere">{line}</li>)}</ul>
+      )}
+    </div>
+  )
+}
+
+function ResolveForm({ ticket }: { ticket: FinancialTicketDetail }) {
+  const resolve = useResolveFinancialTicket()
+  const [reason, setReason] = useState('')
+  const problem = resolveProblem(reason)
+  return (
+    <form
+      className="space-y-3"
+      onSubmit={(event) => { event.preventDefault(); if (!problem) resolve.mutate({ id: ticket.id, reason: reason.trim() }) }}
+    >
+      <Alert variant="warning" role="note">
+        <AlertTitle>Qué pasa al cerrarlo</AlertTitle>
+        <AlertDescription>{resolveConsequence(ticket)}</AlertDescription>
+      </Alert>
+      <div>
+        <Label htmlFor="resolve-reason">Motivo</Label>
+        <Textarea id="resolve-reason" value={reason} maxLength={REASON_MAX} aria-describedby="resolve-reason-hint"
+          onChange={(event) => { resolve.reset(); setReason(event.target.value) }} />
+        <p id="resolve-reason-hint" className="mt-1 text-xs text-muted-foreground">
+          {reason && problem ? problem : 'Lo ve solo el personal; queda registrado con tu nombre.'}
+        </p>
+      </div>
+      {resolve.isError && <Alert variant="error"><AlertTitle>{apiErrorMessage(resolve.error, 'No se pudo cerrar el ticket.')}</AlertTitle></Alert>}
+      <Button type="submit" disabled={problem !== null} loading={resolve.isPending}>Cerrar ticket</Button>
+    </form>
+  )
+}
+
+function Body({ ticket }: { ticket: FinancialTicketDetail }) {
+  const source = ticketSource(ticket)
+  const comparison = planComparison(ticket)
+  const compared = comparison.expected.length > 0 || comparison.assigned.length > 0
+  return (
+    <>
+      <p className="text-sm text-muted-foreground">{kindHelp(ticket.kind)}</p>
+      <Section title="Estudiante y origen" icon={Link2} tone="info">
+        <dl className="space-y-2 text-sm">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <dt className="text-muted-foreground">Estudiante</dt>
+            <dd><Link to={`/students/${ticket.student.id}`} className="inline-flex items-center gap-1 font-medium text-foreground underline underline-offset-4">
+              Ver ficha de {ticket.student.full_name}<ArrowUpRight aria-hidden="true" className="size-3.5" />
+            </Link></dd>
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <dt className="text-muted-foreground">{source.label}</dt>
+            <dd>{source.to
+              ? <Link to={source.to} className="inline-flex items-center gap-1 font-medium text-foreground underline underline-offset-4">{source.action}<ArrowUpRight aria-hidden="true" className="size-3.5" /></Link>
+              : <span className="text-muted-foreground">Sin solicitud que abrir</span>}</dd>
+          </div>
+          {ticket.payment_period && (
+            <div className="flex flex-wrap justify-between gap-2"><dt className="text-muted-foreground">Período de pago</dt><dd>{paymentPeriodName(ticket.payment_period)}</dd></div>
+          )}
+        </dl>
+      </Section>
+      {compared && (
+        <Section title="Lo que corresponde y lo que tiene" icon={Scale} tone="violet">
+          {comparison.summary.length > 0 && (
+            <ul className="space-y-1 text-sm font-semibold text-foreground">{comparison.summary.map((line) => <li key={line}>{line}</li>)}</ul>
+          )}
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Lines title="Según su elección" lines={comparison.expected} empty="Sin datos de la elección." />
+            <Lines title="En el portal de pagos" lines={comparison.assigned} empty="No tiene plantillas asignadas." />
+          </div>
+        </Section>
+      )}
+      <Section title="Responsable" icon={UserRound}><Assignee ticket={ticket} /></Section>
+      <Section title={ticket.status === 'abierto' ? 'Cerrar el ticket' : 'Cómo se cerró'} icon={TicketCheck} tone={ticket.status === 'abierto' ? 'warning' : 'success'}>
+        {ticket.status === 'abierto' ? <ResolveForm ticket={ticket} /> : (
+          <div className="space-y-1 text-sm">
+            <p className="font-medium text-foreground">{resolutionText(ticket)}</p>
+            {ticket.reason && <p className="whitespace-pre-wrap rounded-md border bg-muted/60 px-2.5 py-1.5">{ticket.reason}</p>}
+            <p className="text-muted-foreground">
+              {ticket.resolved_at && formatImportTime(ticket.resolved_at)}{ticket.resolved_by && ` · ${ticket.resolved_by.full_name}`}
+            </p>
+          </div>
+        )}
+      </Section>
+    </>
+  )
+}
+
+export function FinancialTicketSheet({ ticketId, onClose }: { ticketId: number | null; onClose: () => void }) {
+  const detail = useFinancialTicket(ticketId)
+  const ticket = detail.data
+  const status = ticket ? financialStatus(ticket.status) : null
+  return (
+    <Sheet open={ticketId !== null} onOpenChange={(open) => { if (!open) onClose() }}>
+      <SheetPopup className="sm:max-w-2xl">
+        <SheetHeader className="shrink-0 gap-2 border-b">
+          <div className="flex flex-wrap items-center gap-2 pr-10">
+            {status && <Badge variant={status.variant}>{status.label}</Badge>}
+            {ticket && <span className="rounded-md border px-1.5 py-0.5 font-mono text-xs font-bold text-foreground">#{ticket.id}</span>}
+          </div>
+          <SheetTitle className="text-xl font-extrabold leading-tight">{ticket ? kindLabel(ticket.kind) : 'Ticket financiero'}</SheetTitle>
+          <SheetDescription className="font-medium text-foreground/75">
+            {ticket && <>{ticket.student.full_name} · {ticket.student.document_number} · abierto el {formatImportTime(ticket.opened_at)}</>}
+          </SheetDescription>
+        </SheetHeader>
+        <SheetPanel className="space-y-4 bg-muted/30">
+          {detail.isError && <Alert variant="error"><AlertTitle>{apiErrorMessage(detail.error, 'No se pudo cargar el ticket.')}</AlertTitle></Alert>}
+          {!ticket && !detail.isError && <p role="status" className="text-sm text-muted-foreground">Cargando ticket…</p>}
+          {ticket && <Body key={ticket.id} ticket={ticket} />}
+        </SheetPanel>
+      </SheetPopup>
+    </Sheet>
+  )
+}

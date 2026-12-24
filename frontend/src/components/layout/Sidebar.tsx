@@ -44,6 +44,7 @@ import { useAuth } from '@/context/AuthContext'
 import { useMyProfile } from '@/api/hooks/useAuth'
 import { useChatUnreadCount, type ChatSide } from '@/api/hooks/useChat'
 import { ChatNavBadge } from '@/components/chat/ChatNavBadge'
+import { OpenTicketsBadge } from '@/components/financial-tickets/OpenTicketsBadge'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import {
   Command,
@@ -143,6 +144,8 @@ const navIcons: Record<NavIconName, LucideIcon> = {
   account: UserRound,
 }
 
+const FINANCIAL_TICKETS_PATH = '/financial-tickets'
+
 const activeItemClass =
   'data-[active=true]:bg-sidebar-primary data-[active=true]:text-sidebar-primary-foreground data-[active=true]:shadow-md data-[active=true]:shadow-black/20 data-[active=true]:hover:bg-sidebar-primary data-[active=true]:hover:text-sidebar-primary-foreground'
 
@@ -219,6 +222,7 @@ function NavItemLink({ item, className }: { item: NavItemDef; className?: string
       )}
       {item.to === CHAT_ADMIN_PATH && <ChatNavBadge side="admin" />}
       {item.to === CHAT_PORTAL_PATH && <ChatNavBadge side="docente" />}
+      {item.to === FINANCIAL_TICKETS_PATH && <OpenTicketsBadge />}
     </SidebarMenuItem>
   )
 }

@@ -13,7 +13,6 @@ import {
   ALTERNATIVE_SHORT,
   CHECKLIST,
   PROOF_EXPIRED,
-  REJECTION_TEMPLATES,
   addMonths,
   approvalEffect,
   boliviaDate,
@@ -21,10 +20,12 @@ import {
   decisionProblem,
   expiryProblem,
   expiryText,
+  hasOptionalExpiry,
   initials,
   issueProblem,
   proofDates,
   proofExpiry,
+  rejectionTemplates,
   requestBadge,
   resolveExpiry,
   semesterLabel,
@@ -189,6 +190,7 @@ function ApproveForm({ item, expiry, onExpiryChange, issuedOn, onIssuedOnChange,
   const sixMonths = addMonths(today, 6)
   const oneYear = addMonths(today, 12)
   const proof = proofDates(item, issuedOn, validityDays)
+  const optional = hasOptionalExpiry(item.alternative)
   const problem = expiry?.kind === 'date' ? expiryProblem(expiry, today) : null
   const issue = proof ? issueProblem(issuedOn, today) : null
   const dateValue = expiry && expiry.kind !== 'none' ? resolveExpiry(expiry, today) ?? '' : ''
@@ -215,7 +217,7 @@ function ApproveForm({ item, expiry, onExpiryChange, issuedOn, onIssuedOnChange,
         <div role="group" aria-label="Atajos de vencimiento" className="mb-2 flex flex-wrap gap-1.5">
           {proof
             ? <Chip pressed={expiry === null} onClick={() => onExpiryChange(null)}>Calculado</Chip>
-            : <Chip pressed={expiry?.kind === 'none'} onClick={() => onExpiryChange({ kind: 'none' })}>Sin vencimiento</Chip>}
+            : <Chip pressed={expiry?.kind === 'none' || (expiry === null && optional)} onClick={() => onExpiryChange({ kind: 'none' })}>Sin vencimiento</Chip>}
           <Chip pressed={expiry?.kind === 'months' && expiry.months === 6} onClick={() => onExpiryChange({ kind: 'months', months: 6 })}>6 meses · {formatExpiry(sixMonths)}</Chip>
           <Chip pressed={expiry?.kind === 'months' && expiry.months === 12} onClick={() => onExpiryChange({ kind: 'months', months: 12 })}>1 año · {formatExpiry(oneYear)}</Chip>
         </div>
@@ -232,7 +234,10 @@ function ApproveForm({ item, expiry, onExpiryChange, issuedOn, onIssuedOnChange,
         />
         {proof
           ? <ProofExpiryHint proof={proof} today={today} explicit={expiry !== null} />
-          : <p id="expiry-hint" className="mt-1 text-xs text-muted-foreground">Copia la fecha impresa en el documento. Debe elegirse una opción: aprobar sin vencimiento es una decisión explícita.</p>}
+          : <p id="expiry-hint" className="mt-1 text-xs text-muted-foreground">
+              {optional ? 'El vencimiento de la cédula es opcional: escríbelo si quieres que el sistema avise cuando venza.'
+                : 'Copia la fecha impresa en el documento. Debe elegirse una opción: aprobar sin vencimiento es una decisión explícita.'}
+            </p>}
         <FieldError id="expiry-error" message={problem} />
       </fieldset>
       <Effect item={item} mode="approve" />
@@ -257,7 +262,7 @@ function RejectForm({ item, reason, onReasonChange, reasonRef }: Pick<DecisionPa
       <fieldset className="m-0 min-w-0 border-0 p-0">
         <legend className="mb-1.5 p-0 text-sm font-semibold">Motivo del rechazo</legend>
         <div role="group" aria-label="Plantillas de motivo" className="mb-2 flex flex-wrap gap-1.5">
-          {REJECTION_TEMPLATES.map((template) => (
+          {rejectionTemplates(item.alternative).map((template) => (
             <Chip key={template.id} pressed={false} onClick={() => { onReasonChange(template.text); reasonRef.current?.focus() }}>{template.label}</Chip>
           ))}
         </div>
@@ -291,7 +296,7 @@ export function DecisionPanel(props: DecisionPanelProps) {
   const dateRef = useRef<HTMLInputElement>(null)
   const reasonRef = useRef<HTMLTextAreaElement>(null)
   const inReview = item.status === 'en_revision'
-  const problem = decisionProblem({ mode, expiry: props.expiry, reason: props.reason, today: props.today, previewBlocked, proof: proofDates(item, props.issuedOn, props.validityDays) })
+  const problem = decisionProblem({ mode, expiry: props.expiry, reason: props.reason, today: props.today, previewBlocked, proof: proofDates(item, props.issuedOn, props.validityDays), optionalExpiry: hasOptionalExpiry(item.alternative) })
 
   // Choosing a decision moves the keyboard to its first field, so A / R followed by typing just works.
   useEffect(() => {
