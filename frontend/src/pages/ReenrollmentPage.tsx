@@ -2,13 +2,14 @@ import { CalendarPlus, ChevronDown, Download, ListFilter, Inbox as InboxIcon, La
 import { useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 
-import { useExportRequests, useInbox, useReenrollmentWindows, useSaveWindow, useStaff, useWindowGroups, useWindowReadiness } from '@/api/hooks/useReenrollment'
+import { useExportRequests, useInbox, useReenrollmentWindows, useSaveWindow, useStaff, useWindowGroups, useWindowMetrics, useWindowReadiness } from '@/api/hooks/useReenrollment'
 import { BulkAssignBar } from '@/components/reenrollment/BulkAssignBar'
 import { ElectivesCard } from '@/components/reenrollment/ElectivesCard'
 import { MetricsPanel } from '@/components/reenrollment/MetricsPanel'
 import { PaymentCard } from '@/components/reenrollment/PaymentCard'
 import { RequestBoard } from '@/components/reenrollment/RequestBoard'
 import { RequestSheet } from '@/components/reenrollment/RequestSheet'
+import { WaitingPanel } from '@/components/reenrollment/WaitingPanel'
 import { STICKY_HEAD, TicketsTable, TicketsViewport, VIEWPORT_PAGE, VIEWPORT_TAB } from '@/components/reenrollment/TicketsViewport'
 import { EmptyState } from '@/components/shared/EmptyState'
 import { SortButton } from '@/components/shared/SortButton'
@@ -40,6 +41,7 @@ import {
   withInboxFilter,
   type RequestStatusValue,
 } from '@/lib/reenrollmentState'
+import { DEFAULT_PAYMENT_DAYS, DEFAULT_SEAT_DAYS, windowDaysProblem, windowDaysText } from '@/lib/reenrollmentWaiting'
 import { VIEW_STORAGE_KEY, activeFilterCount, assigneeLabel, parseView, type InboxView } from '@/lib/reenrollmentBoard'
 import { ariaSort, effectiveSort, nextSort, toggleIds, type InboxSort } from '@/lib/reenrollmentBulk'
 import { inboxRegularizadoBadge } from '@/lib/migrationDocumentsState'
@@ -73,15 +75,23 @@ const TABLE_HEADINGS: { label: string; sort?: InboxSort }[] = [
   { label: 'Estudiante', sort: 'student' }, { label: 'Semestre', sort: 'semester' }, { label: 'Grupo' }, { label: 'Recursado' }, { label: 'Beca' },
   { label: 'Estado' }, { label: 'Pago', sort: 'payment' }, { label: 'Responsable' }, { label: 'Enviada', sort: 'submitted' },
 ]
-const EMPTY_FORM = { id: undefined as number | undefined, term_code: '', starts_on: '', ends_on: '' }
+const EMPTY_FORM = {
+  id: undefined as number | undefined, term_code: '', starts_on: '', ends_on: '',
+  seat_days: String(DEFAULT_SEAT_DAYS), payment_days: String(DEFAULT_PAYMENT_DAYS),
+}
 
 function WindowForm({ initial, onDone }: { initial: typeof EMPTY_FORM; onDone: () => void }) {
   const [form, setForm] = useState(initial)
   const save = useSaveWindow()
+  const daysProblem = windowDaysProblem(form.seat_days, form.payment_days)
+  const daysText = windowDaysText(form.seat_days, form.payment_days, form.ends_on)
   return (
     <form
       className="grid gap-3 rounded-lg border p-4 sm:grid-cols-4"
-      onSubmit={(event) => { event.preventDefault(); save.mutate(form, { onSuccess: onDone }) }}
+      onSubmit={(event) => {
+        event.preventDefault()
+        if (!daysProblem) save.mutate({ ...form, seat_days: Number(form.seat_days), payment_days: Number(form.payment_days) }, { onSuccess: onDone })
+      }}
     >
       <div>
         <Label htmlFor="window-term">Período a rematricular</Label>
@@ -96,10 +106,23 @@ function WindowForm({ initial, onDone }: { initial: typeof EMPTY_FORM; onDone: (
         <Label htmlFor="window-end">Hasta</Label>
         <Input id="window-end" type="date" value={form.ends_on} onChange={(event) => setForm((f) => ({ ...f, ends_on: event.target.value }))} />
       </div>
-      <div className="flex items-end gap-2">
-        <Button type="submit" disabled={save.isPending || !form.term_code || !form.starts_on || !form.ends_on}>Guardar</Button>
+      <div className="sm:col-start-1">
+        <Label htmlFor="window-seat-days">Días de reserva del cupo</Label>
+        <Input id="window-seat-days" inputMode="numeric" value={form.seat_days} aria-describedby="window-days-text"
+          onChange={(event) => setForm((f) => ({ ...f, seat_days: event.target.value }))} />
+      </div>
+      <div>
+        <Label htmlFor="window-payment-days">Días para pagar tras el cierre</Label>
+        <Input id="window-payment-days" inputMode="numeric" value={form.payment_days} aria-describedby="window-days-text"
+          onChange={(event) => setForm((f) => ({ ...f, payment_days: event.target.value }))} />
+      </div>
+      <div className="flex items-end gap-2 sm:col-span-2">
+        <Button type="submit" disabled={save.isPending || !form.term_code || !form.starts_on || !form.ends_on || daysProblem !== null}>Guardar</Button>
         <Button type="button" variant="outline" onClick={onDone}>Cancelar</Button>
       </div>
+      <p id="window-days-text" className={cn('text-xs sm:col-span-4', daysProblem ? 'text-destructive-foreground' : 'text-muted-foreground')}>
+        {daysProblem ?? `${daysText} El cupo se libera cuando un reporte completo posterior no muestra el pago.`}
+      </p>
       {save.isError && (
         <Alert variant="error" role="alert" className="sm:col-span-4"><AlertTitle>{apiErrorMessage(save.error, 'No se pudo guardar la ventana.')}</AlertTitle></Alert>
       )}
@@ -141,7 +164,7 @@ function WindowsCard({ windows, selectedId, onSelect }: {
         </CardHeader>
         <CollapsiblePanel>
           <CardContent className="space-y-3 p-4 pt-0">
-            <p className="text-sm text-muted-foreground">Fuera de estas fechas el portal solo muestra el historial y el estado de la solicitud. Los grupos y cupos del período se cargan en Gestión académica.</p>
+            <p className="text-sm text-muted-foreground">Entre estas fechas los estudiantes eligen grupo y materias; el pago se puede hacer hasta el plazo de pago. Los grupos y cupos del período se cargan en Gestión académica.</p>
             {editing && <WindowForm key={editing.id ?? 'new'} initial={editing} onDone={() => setEditing(null)} />}
             {windows.length === 0 && !editing && <p className="text-sm text-muted-foreground">Todavía no abriste ninguna rematrícula.</p>}
             <ul className="divide-y rounded-lg border">
@@ -153,10 +176,13 @@ function WindowsCard({ windows, selectedId, onSelect }: {
                       <p className="flex items-center gap-2 font-medium text-foreground">{window.term_code} <Badge variant={state.variant} size="sm">{state.label}</Badge></p>
                       <p className="text-xs text-muted-foreground">
                         {formatDateInBolivia(window.starts_on)} al {formatDateInBolivia(window.ends_on)}
-                        {window.requests && ` · ${window.requests.pendiente} pendiente(s) · ${window.requests.observada} observada(s) · ${window.requests.realizada} realizada(s) · ${window.requests.anulada} anulada(s)`}
+                        {window.requests && ` · ${(window.requests as Partial<Record<string, number>>).por_pagar ?? 0} esperando pago · ${window.requests.pendiente} pendiente(s) · ${window.requests.observada} observada(s) · ${window.requests.realizada} realizada(s) · ${window.requests.anulada} anulada(s)`}
                       </p>
                     </button>
-                    <Button size="sm" variant="outline" onClick={() => edit({ id: window.id, term_code: window.term_code, starts_on: window.starts_on, ends_on: window.ends_on })}>
+                    <Button size="sm" variant="outline" onClick={() => edit({
+                      id: window.id, term_code: window.term_code, starts_on: window.starts_on, ends_on: window.ends_on,
+                      seat_days: String(window.seat_days ?? DEFAULT_SEAT_DAYS), payment_days: String(window.payment_days ?? DEFAULT_PAYMENT_DAYS),
+                    })}>
                       Cambiar fechas
                     </Button>
                   </li>
@@ -228,7 +254,7 @@ export function ReenrollmentPage() {
   const windows = useReenrollmentWindows()
   const [windowId, setWindowId] = useState<number | undefined>()
   const [filters, setFilters] = useState<InboxFilters>({ status: 'pendiente', semester: '', search: '', foreign: 'all', page: 1, assignee: '', group: '' })
-  const [tab, setTab] = useState<'requests' | 'setup'>('requests')
+  const [tab, setTab] = useState<'requests' | 'waiting' | 'setup'>('requests')
   // Below xl the filters fold behind one button; the board keeps «Anulada» (usually empty) out until asked for.
   const [filtersOpen, setFiltersOpen] = useState(false)
   const [showCancelled, setShowCancelled] = useState(false)
@@ -253,6 +279,7 @@ export function ReenrollmentPage() {
   const windowGroups = useWindowGroups(activeId)
   const groupItems = groupFilterItems(windowGroups.data, filters.semester)
   const inbox = useInbox(activeId, filters, view === 'table')
+  const waiting = useWindowMetrics(activeId).data?.waiting_payment
   const exportRequests = useExportRequests()
   // A group belongs to one window: switching windows drops the group filter.
   const selectWindow = (id: number) => {
@@ -284,16 +311,17 @@ export function ReenrollmentPage() {
   const fixedList = activeId !== undefined && tab === 'requests'
   return (
     <div className={cn('space-y-5', fixedList && [VIEWPORT_PAGE, 'lg:gap-1 short:gap-1'])}>
-      <PageHeader className="max-lg:[&_p]:hidden lg:sr-only" title="Rematrícula" description="Solicitudes enviadas desde el portal del estudiante. Regístralas en el sistema académico y márcalas como realizadas, u obsérvalas con un mensaje para el estudiante." />
+      <PageHeader className="max-lg:[&_p]:hidden lg:sr-only" title="Rematrícula" description="Solicitudes con el pago validado. Regístralas en el sistema académico y márcalas como realizadas, u obsérvalas con un mensaje para el estudiante." />
       {windows.isError && <Alert variant="error" role="alert"><AlertTitle>No se pudieron cargar las ventanas de rematrícula.</AlertTitle></Alert>}
       {windows.data && <WindowsCard windows={list} selectedId={activeId} onSelect={selectWindow} />}
 
       {activeId !== undefined && (
-        <Tabs value={tab} onValueChange={(value) => setTab(value as 'requests' | 'setup')} className={cn(fixedList && 'lg:min-h-0 lg:flex-1', 'lg:gap-1')}>
+        <Tabs value={tab} onValueChange={(value) => setTab(value as 'requests' | 'waiting' | 'setup')} className={cn(fixedList && 'lg:min-h-0 lg:flex-1', 'lg:gap-1')}>
           {/* The daily work (tickets) comes first; the period setup lives in its own tab. The list actions share the tabs' row. */}
           <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
             <TabsList>
               <TabsTrigger value="requests">Solicitudes</TabsTrigger>
+              <TabsTrigger value="waiting">Esperando pago{waiting !== undefined && <Badge variant="outline" size="sm" className="ml-1.5 tabular-nums">{waiting}</Badge>}</TabsTrigger>
               <TabsTrigger value="setup">Configuración del período</TabsTrigger>
             </TabsList>
             {tab === 'requests' && (
@@ -315,6 +343,9 @@ export function ReenrollmentPage() {
             <ReadinessCard windowId={activeId} />
             <ElectivesCard windowId={activeId} />
             {activeWindow && <PaymentCard window={activeWindow} />}
+          </TabsContent>
+          <TabsContent value="waiting" className="pt-4">
+            <WaitingPanel key={activeId} windowId={activeId} onOpen={(id) => setOpenRequest({ id, observe: false })} />
           </TabsContent>
           <TabsContent value="requests" className={cn('space-y-3 pt-3', VIEWPORT_TAB, 'lg:gap-1 lg:pt-0')}>
           <div className="space-y-3 lg:space-y-0">
@@ -397,7 +428,7 @@ export function ReenrollmentPage() {
           {view === 'board' && <RequestBoard windowId={activeId} filters={filters} showCancelled={showCancelled} onOpen={(id, observe = false) => setOpenRequest({ id, observe })} />}
           {view === 'table' && inbox.isError && <Alert variant="error" role="alert"><AlertTitle>{apiErrorMessage(inbox.error, 'No se pudieron cargar las solicitudes.')}</AlertTitle></Alert>}
           {view === 'table' && (inbox.data && total === 0 ? (
-            <EmptyState illustration="empty-inbox" icon={InboxIcon} title="No hay solicitudes con estos filtros" description="Las solicitudes aparecen aquí apenas el estudiante las envía desde su portal." />
+            <EmptyState illustration="empty-inbox" icon={InboxIcon} title="No hay solicitudes con estos filtros" description="Las solicitudes aparecen aquí cuando se valida el pago del estudiante." />
           ) : (
             <TicketsViewport
               label="Solicitudes de rematrícula"

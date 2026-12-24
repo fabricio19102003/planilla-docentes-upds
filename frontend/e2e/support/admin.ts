@@ -16,6 +16,10 @@ export const adminUser = {
 export async function authenticateAdmin(page: Page) {
   await page.addInitScript(() => window.localStorage.setItem('auth_token', 'e2e-admin-token'))
   await page.route('**/api/auth/me', (route) => route.fulfill({ json: adminUser }))
+  // The navigation asks how many financial tickets are open; a spec about tickets overrides this.
+  await page.route((url) => url.pathname === '/api/admin/financial-tickets' && url.searchParams.get('page_size') === '1', (route) => route.fulfill({
+    json: { items: [], total: 0, page: 1, page_size: 1, counters: { abierto: 0, resuelto: 0, sin_responsable: 0, abiertos_por_tipo: {} } },
+  }))
 }
 
 export function teacherDetail(avatarUrl: string | null) {

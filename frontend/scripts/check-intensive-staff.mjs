@@ -1,0 +1,152 @@
+// enrollment-order S7-S13 (staff): fixed price, opening by paid enrollments, dates, close decision and annulment.
+import assert from 'node:assert/strict'
+import test from 'node:test'
+
+import {
+  annulConsequence, annulProblem, closeConsequence, closeOptions, courseFormFrom, courseFormProblem, createPayload, emptyCourseForm,
+  openingView, plantillaProblem, roomWarning, settingsFormFrom, settingsPayload, settingsProblem, settingsSummary, updatePayload, withEnrollmentEnd,
+} from '../src/lib/intensiveStaff.ts'
+import { canReopen, completeBlockReason, ticketStatusView } from '../src/lib/intensiveTickets.ts'
+
+const settings = (over = {}) => ({
+  theory_hourly_rate: 80, practice_hourly_rate: 60, price: 1650, enrollment_starts_on: '2027-01-04', enrollment_ends_on: '2027-01-10',
+  payment_days: 3, is_configured: true, ...over,
+})
+const course = (over = {}) => ({
+  id: 7, term_code: 'VER/2027', subject: { id: 1, code: 'BIO 0100', name: 'Biología' }, teacher: { ci: '123', full_name: 'Ana Docente' },
+  price: 1650, required_enrolled: 4, paid_enrolled: 1, missing_enrolled: 3, is_covered: false, requested: 2,
+  enrollment_starts_on: '2027-01-04', enrollment_ends_on: '2027-01-10', payment_ends_on: '2027-01-13', is_enrollment_open: true,
+  theory_hours: 51, practice_hours: 34, status: 'open', classes_start_on: null, classes_end_on: null, blocks: [], cancel_reason: null,
+  teacher_pay: 6120, final_enrolled: null, room_capacity: null, over_room_capacity: false, covered_at: null, closed_at: null,
+  payment_plantilla: 'CURSO DE VERANO 2027', payment_warning: null, ...over,
+})
+
+test('S7 settings are rates, one fixed price, optional dates and payment days', () => {
+  const form = settingsFormFrom(settings())
+  assert.equal(settingsProblem(form), null)
+  assert.deepEqual(settingsPayload(form), {
+    theory_hourly_rate: 80, practice_hourly_rate: 60, price: 1650, enrollment_starts_on: '2027-01-04', enrollment_ends_on: '2027-01-10', payment_days: 3,
+  })
+  assert.equal(settingsPayload({ ...form, enrollment_starts_on: '', enrollment_ends_on: '' }).enrollment_starts_on, null)
+  assert.equal(settingsProblem({ ...form, price: '0' }), 'El precio por materia debe ser un número mayor a 0, con hasta 2 decimales.')
+  assert.equal(settingsProblem({ ...form, theory_hourly_rate: '' }), 'Indica la tarifa por hora de teoría.')
+  assert.equal(settingsProblem({ ...form, enrollment_ends_on: '' }), 'Indica la fecha de inicio y la de fin de inscripciones, o ninguna.')
+  assert.equal(settingsProblem({ ...form, enrollment_ends_on: '2027-01-01' }), 'La fecha de fin debe ser igual o posterior a la de inicio.')
+  for (const days of ['', '61', '-1']) assert.equal(settingsProblem({ ...form, payment_days: days }), 'Los días para pagar van de 0 a 60.', days)
+})
+
+test('S7 the settings line has no margin, minimum or maximum', () => {
+  assert.equal(settingsSummary(settings()), 'Precio por materia 1.650 Bs · teoría 80 Bs y práctica 60 Bs por hora · 3 días para pagar')
+  assert.match(settingsSummary(settings({ theory_hourly_rate: null })), /^Sin configurar/)
+})
+
+test('S8-S9 the course says how many are missing, in singular too, or that it is confirmed', () => {
+  assert.deepEqual(openingView(course()), { label: 'Faltan 3 inscritos para abrir el curso', variant: 'warning' })
+  assert.deepEqual(openingView(course({ paid_enrolled: 3, missing_enrolled: 1 })), { label: 'Falta 1 inscrito para abrir el curso', variant: 'warning' })
+  assert.deepEqual(openingView(course({ paid_enrolled: 4, missing_enrolled: 0, is_covered: true })), { label: 'Curso confirmado', variant: 'success' })
+  assert.deepEqual(openingView(course({ is_covered: true, missing_enrolled: 1 })), { label: 'Curso confirmado', variant: 'success' })
+  assert.deepEqual(openingView(course({ status: 'cancelled' })), { label: 'No se abrió', variant: 'error' })
+})
+
+test('S10 more enrolled than the smallest room is a warning and nothing else', () => {
+  assert.equal(roomWarning(course()), null)
+  assert.equal(roomWarning(course({ paid_enrolled: 31, room_capacity: 30, over_room_capacity: true })),
+    'Hay 31 inscritos y el aula más pequeña del horario tiene 30 lugares.')
+})
+
+test('S11 a new course starts with the settings dates and the payment deadline follows the end', () => {
+  const form = emptyCourseForm(settings())
+  assert.deepEqual([form.enrollment_starts_on, form.enrollment_ends_on, form.payment_ends_on], ['2027-01-04', '2027-01-10', '2027-01-13'])
+  assert.equal(withEnrollmentEnd(form, '2027-01-12', 3).payment_ends_on, '2027-01-15')
+  assert.equal(withEnrollmentEnd({ ...form, payment_ends_on: '2027-01-20' }, '2027-01-12', 3).payment_ends_on, '2027-01-20')
+  assert.equal(emptyCourseForm(settings({ enrollment_starts_on: null, enrollment_ends_on: null })).payment_ends_on, '')
+})
+
+test('S7 the course form has no capacity, minimum or margin, and the price only changes on an existing one', () => {
+  const form = { ...emptyCourseForm(settings()), term_code: 'VER/2027', subject_code: 'BIO 0100', teacher_ci: '123', payment_plantilla: ' VERANO ' }
+  assert.equal(courseFormProblem(form, 'create'), null)
+  assert.deepEqual(createPayload(form), {
+    term_code: 'VER/2027', subject_code: 'BIO 0100', teacher_ci: '123', enrollment_starts_on: '2027-01-04', enrollment_ends_on: '2027-01-10',
+    payment_ends_on: '2027-01-13', classes_start_on: null, classes_end_on: null, blocks: [], payment_plantilla: 'VERANO',
+  })
+  const edit = courseFormFrom(course())
+  assert.equal(edit.price, '1650')
+  assert.equal(courseFormProblem(edit, 'edit'), null)
+  const updated = updatePayload(edit)
+  assert.equal(updated.price, 1650)
+  for (const gone of ['capacity', 'min_enrolled', 'term_code', 'subject_code']) assert.ok(!(gone in updated), gone)
+  assert.equal(courseFormProblem({ ...edit, price: '' }, 'edit'), 'El precio debe ser un número mayor a 0, con hasta 2 decimales.')
+  assert.equal(courseFormProblem({ ...form, payment_ends_on: '2027-01-09' }, 'create'), 'El plazo de pago no puede terminar antes que la inscripción.')
+  assert.equal(courseFormProblem({ ...form, enrollment_ends_on: '2027-01-01' }, 'create'), 'La fecha de fin debe ser igual o posterior a la de inicio')
+})
+
+test('S13 after the payment deadline both decisions are open', () => {
+  const options = closeOptions(course(), '2027-01-14')
+  assert.deepEqual([options.confirm.allowed, options.confirm.early, options.not_open.allowed], [true, false, true])
+})
+
+test('S13 before the deadline only a covered course can be confirmed', () => {
+  const early = closeOptions(course(), '2027-01-13')
+  assert.equal(early.confirm.allowed, false)
+  assert.match(early.confirm.reason, /13\/01\/2027/)
+  assert.equal(early.not_open.allowed, false)
+  const covered = closeOptions(course({ paid_enrolled: 4, missing_enrolled: 0 }), '2027-01-11')
+  assert.deepEqual([covered.confirm.allowed, covered.confirm.early, covered.not_open.allowed], [true, true, false])
+})
+
+test('S13 confirming needs a plantilla while requests wait for payment', () => {
+  const options = closeOptions(course({ payment_plantilla: null }), '2027-01-14')
+  assert.equal(options.confirm.allowed, false)
+  assert.match(options.confirm.reason, /plantilla/)
+  assert.equal(options.not_open.allowed, true)
+})
+
+test('S13 each decision says its consequence before accepting it', () => {
+  const confirm = closeConsequence(course(), 'confirm').join(' ')
+  assert.match(confirm, /con 1 inscrito pagado/)
+  assert.match(confirm, /faltan 3/)
+  assert.match(confirm, /2 solicitudes sin pagar/)
+  const not = closeConsequence(course({ paid_enrolled: 3 }), 'not_open').join(' ')
+  assert.match(not, /3 tickets financieros «Curso no abierto»/)
+  assert.match(not, /2 solicitudes sin pagar se anulan/)
+  assert.match(not, /aviso/)
+})
+
+test('S24 annulling asks for a reason and, with a payment, says the ticket, the notice and the block', () => {
+  assert.equal(annulProblem('abc'), 'El motivo debe tener entre 5 y 500 caracteres.')
+  assert.equal(annulProblem('Pidió la baja'), null)
+  for (const ticket of [{ status: 'pendiente', payment: { status: 'pagado' } }, { status: 'por_pagar', payment: { status: 'pagado' } }]) {
+    const text = annulConsequence(ticket)
+    assert.match(text, /ticket financiero «Pago sin inscripción»/)
+    assert.match(text, /aviso/)
+    assert.match(text, /no podrá volver a pedir este curso por su cuenta/)
+  }
+  const unpaid = annulConsequence({ status: 'por_pagar', payment: { status: 'pendiente' } })
+  assert.doesNotMatch(unpaid, /ticket financiero|volver a pedir/)
+})
+
+test('S24 a refused plantilla is a 409 that names it, and nothing else is shown beside that field', () => {
+  const refused = (status, detail) => plantillaProblem({ response: { status, data: { detail } } })
+  assert.equal(refused(409, 'La plantilla «X» ya la usa otro curso'), 'La plantilla «X» ya la usa otro curso')
+  assert.equal(refused(409, 'No se puede cambiar el precio: ya hay estudiantes que pagaron'), null)
+  assert.equal(refused(422, 'La plantilla puede tener hasta 80 caracteres'), null)
+  assert.equal(plantillaProblem(null), null)
+})
+
+test('S12 a request waiting for payment is not an enrollment yet', () => {
+  assert.deepEqual(ticketStatusView('por_pagar'), { label: 'Esperando pago', variant: 'info' })
+  assert.equal(ticketStatusView('pendiente').label, 'Pendiente')
+  assert.equal(completeBlockReason({ status: 'pendiente', payment: { status: 'pagado' } }, 'open'),
+    'El curso sigue abierto: confírmalo antes de marcar la inscripción como realizada')
+})
+
+test('S24 an annulled enrollment can be reopened only when Registro annulled it and it is paid', () => {
+  const ticket = (status, handled, payment) => ({ status, handled_at: handled ? '2027-01-12T10:00:00' : null, payment: { status: payment } })
+  assert.equal(canReopen(ticket('anulada', true, 'pagado')), true)
+  assert.equal(canReopen(ticket('anulada', false, 'pagado')), false)
+  assert.equal(canReopen(ticket('anulada', true, 'pendiente')), false)
+  assert.equal(canReopen(ticket('observada', true, 'pendiente')), true)
+  assert.equal(canReopen(ticket('realizada', true, 'pagado')), true)
+  assert.equal(canReopen(ticket('pendiente', false, 'pagado')), false)
+  assert.equal(canReopen(ticket('por_pagar', false, 'pendiente')), false)
+})

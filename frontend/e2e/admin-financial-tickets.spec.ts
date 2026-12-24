@@ -1,0 +1,142 @@
+import { expect, test, type Page } from '@playwright/test'
+
+import { authenticateAdmin } from './support/admin'
+import { reviewShots } from './support/shots'
+
+// enrollment-order S5, S24: the financial tickets Registro resolves with Finanzas.
+
+test.describe.configure({ timeout: 60_000 })
+
+const staff = [{ id: 1, full_name: 'E2E Admin' }, { id: 2, full_name: 'Rosa Registro' }]
+const ticket = (id: number, kind: string, name: string, source: Record<string, unknown>, over: Record<string, unknown> = {}) => ({
+  id, kind, status: 'abierto', source, term_code: source.type === 'rematricula' ? 'I/2027' : 'VER/2027',
+  student: { id: 100 + id, full_name: name, document_number: String(7000000 + id) }, assignee: null as unknown,
+  opened_at: '2027-01-12T14:00:00', resolved_at: null as string | null, resolved_via: null as string | null, ...over,
+})
+const makeTickets = () => [
+  ticket(1, 'plan_distinto', 'Lucía Vargas Rojas', { type: 'rematricula', id: 12 }),
+  ticket(2, 'pago_sin_inscripcion', 'Carlos Flores Rivero', { type: 'intensivo', id: null, course_id: 7 }),
+  ticket(3, 'curso_no_abierto', 'Marta Ríos Cruz', { type: 'intensivo', id: 9, course_id: 7 }, { assignee: staff[1] }),
+]
+const facts: Record<number, Record<string, unknown>> = {
+  1: {
+    expected: [{ concept: 'sin_beca', label: 'Sin beca', amount: 1650, cuotas: 5 }, { concept: 'carnet_universitario', label: 'Carnet universitario', amount: 250, cuotas: 1 }],
+    assigned: [{ concept: 'beca_desafio', plantilla: 'MED Beca DESAFIO', amount: 1320, cuotas: 5 }],
+    payment_period: { year: 2027, period: 1 },
+  },
+}
+
+interface Calls { method: string; path: string; search: URLSearchParams; body: unknown }
+
+async function mockTickets(page: Page) {
+  const calls: Calls[] = []
+  const tickets = makeTickets()
+  const detail = (id: number) => ({ expected: [], assigned: [], payment_period: null, reason: null, resolved_by: null, ...facts[id], ...tickets.find((item) => item.id === id) })
+  await authenticateAdmin(page)
+  await page.route((url) => url.pathname.startsWith('/api/admin/financial-tickets') || url.pathname.startsWith('/api/admin/reenrollment'), async (route) => {
+    const request = route.request()
+    const url = new URL(request.url())
+    const method = request.method()
+    const body = request.postDataJSON() as Record<string, unknown> | null
+    calls.push({ method, path: url.pathname, search: url.searchParams, body })
+    const json = (data: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(data) })
+    if (url.pathname === '/api/admin/reenrollment/staff') return json(staff)
+    const path = url.pathname.replace('/api/admin/financial-tickets', '')
+    const action = /^\/(\d+)\/(resolve|assignee)$/.exec(path)
+    if (action) {
+      const found = tickets.find((item) => item.id === Number(action[1]))!
+      if (action[2] === 'assignee') found.assignee = staff.find((member) => member.id === body?.user_id) ?? null
+      else {
+        Object.assign(found, { status: 'resuelto', resolved_via: 'registro', resolved_at: '2027-01-15T10:00:00' })
+        facts[found.id] = { ...facts[found.id], reason: body?.reason, resolved_by: staff[0] }
+      }
+      return json(detail(found.id))
+    }
+    const one = /^\/(\d+)$/.exec(path)
+    if (one) return json(detail(Number(one[1])))
+    const open = tickets.filter((item) => item.status === 'abierto')
+    const counters = {
+      abierto: open.length, resuelto: tickets.length - open.length, sin_responsable: open.filter((item) => !item.assignee).length,
+      abiertos_por_tipo: Object.fromEntries(open.map((item) => [item.kind, open.filter((other) => other.kind === item.kind).length])),
+    }
+    const status = url.searchParams.get('status')
+    const kind = url.searchParams.get('kind')
+    const rows = tickets.filter((item) => (!status || item.status === status) && (!kind || item.kind === kind))
+    const size = Number(url.searchParams.get('page_size') ?? 25)
+    // two per page so the pagination is reachable with three tickets
+    const perPage = size === 25 ? 2 : size
+    const number = Number(url.searchParams.get('page') ?? 1)
+    return json({ items: rows.slice((number - 1) * perPage, number * perPage), total: rows.length, page: number, page_size: perPage, counters })
+  })
+  return calls
+}
+
+test('the navigation shows how many tickets are open and the list filters, counts and paginates', async ({ page }, testInfo) => {
+  const calls = await mockTickets(page)
+  await page.goto('/financial-tickets')
+  if (testInfo.project.name === 'desktop-chromium') {
+    const sidebar = page.getByRole('complementary', { name: 'Navegación principal' })
+    await expect(sidebar.getByText('3 tickets financieros abiertos')).toBeAttached()
+    // the whole number is on screen, not cut off by the accordion panel
+    await expect(sidebar.locator('[data-sidebar="menu-badge"]').filter({ hasText: 'tickets' })).toBeInViewport({ ratio: 1 })
+  }
+  const counters = page.getByRole('list', { name: 'Contadores de tickets' })
+  await expect(counters.getByRole('button', { name: /^Abiertos/ })).toContainText('3')
+  await expect(counters.getByRole('button', { name: /^Sin responsable/ })).toContainText('2')
+  await expect(counters.getByRole('button', { name: /^Pago sin inscripción/ })).toContainText('1')
+  await expect(page.getByText('Página 1 de 2')).toBeVisible()
+  await reviewShots(page, 'tickets-list', { fullPage: true })
+  await page.getByRole('button', { name: 'Siguiente' }).click()
+  await expect.poll(() => calls.some((call) => call.search.get('page') === '2')).toBe(true)
+  await expect(page.getByRole('row', { name: /Marta Ríos Cruz/ })).toContainText('Curso no abierto')
+
+  await counters.getByRole('button', { name: /^Pago sin inscripción/ }).click()
+  await expect.poll(() => calls.some((call) => call.search.get('kind') === 'pago_sin_inscripcion' && call.search.get('page') === '1' && call.search.get('status') === 'abierto')).toBe(true)
+  await page.getByLabel('Estudiante', { exact: true }).fill('Flores')
+  await expect.poll(() => calls.some((call) => call.search.get('search') === 'Flores')).toBe(true)
+  await page.getByRole('combobox', { name: 'Origen' }).click()
+  await page.getByRole('option', { name: 'Cursos intensivos' }).click()
+  await expect.poll(() => calls.some((call) => call.search.get('source') === 'intensivo')).toBe(true)
+})
+
+test('a ticket compares what was chosen with what is subscribed and is closed with a reason', async ({ page }) => {
+  const calls = await mockTickets(page)
+  await page.goto('/financial-tickets')
+  await page.getByRole('button', { name: 'Abrir ticket de Lucía Vargas Rojas' }).click()
+  const sheet = page.getByRole('dialog')
+  await expect(sheet.getByRole('heading', { name: 'Plan distinto al elegido' })).toBeVisible()
+  await expect(sheet).toContainText('Está suscrito a un plan que no eligió: Beca Desafío.')
+  await expect(sheet).toContainText('No tiene ninguna plantilla de: Sin beca y Carnet universitario.')
+  await expect(sheet).toContainText('Sin beca: 1.650 Bs × 5 cuotas')
+  await expect(sheet).toContainText('«MED Beca DESAFIO» cobra Beca Desafío: 1.320 Bs × 5 cuotas')
+  await expect(sheet.getByRole('link', { name: 'Ver ficha de Lucía Vargas Rojas' })).toHaveAttribute('href', '/students/101')
+  await expect(sheet.getByRole('link', { name: 'Ver solicitud' })).toHaveAttribute('href', '/reenrollment?request=12')
+  await reviewShots(page, 'ticket-detail')
+
+  await sheet.getByRole('button', { name: 'Tomar' }).click()
+  await expect.poll(() => calls.find((call) => call.method === 'PUT')?.body).toEqual({ user_id: 1 })
+
+  const close = sheet.getByRole('button', { name: 'Cerrar ticket' })
+  await expect(close).toBeDisabled()
+  await expect(sheet.getByRole('note')).toContainText('se envía a Registro')
+  await sheet.getByLabel('Motivo').fill('abc')
+  await expect(close).toBeDisabled()
+  await sheet.getByLabel('Motivo').fill('Finanzas confirmó la suscripción correcta')
+  await close.click()
+  await expect.poll(() => calls.find((call) => call.method === 'POST')?.body).toEqual({ reason: 'Finanzas confirmó la suscripción correcta' })
+  await expect(sheet).toContainText('Lo cerró Registro')
+  await expect(sheet).toContainText('Finanzas confirmó la suscripción correcta')
+  await reviewShots(page, 'ticket-resolved')
+})
+
+test('a payment without an enrollment links to the course, and ?ticket opens its detail', async ({ page }) => {
+  await mockTickets(page)
+  await page.goto('/financial-tickets?ticket=2')
+  const sheet = page.getByRole('dialog')
+  await expect(sheet.getByRole('heading', { name: 'Pago sin inscripción' })).toBeVisible()
+  await expect(sheet.getByRole('link', { name: 'Ver curso' })).toHaveAttribute('href', '/intensive-courses?course=7')
+  await expect(sheet.getByRole('note')).toContainText('devolución')
+  await page.keyboard.press('Escape')
+  await expect(page).not.toHaveURL(/ticket=/)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1)
+})

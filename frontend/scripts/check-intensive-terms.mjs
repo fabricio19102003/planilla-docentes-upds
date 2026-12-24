@@ -5,9 +5,7 @@ import {
   buildTermCode,
   intensiveTermFilterItems,
   parseTermCode,
-  suggestPaymentPlantilla,
   termYearOptions,
-  withTermAndPlantilla,
 } from '../src/lib/intensiveTerms.ts'
 
 const course = (term_code) => ({ term_code })
@@ -40,21 +38,4 @@ test('the form builds the code from season and year, and reads it back', () => {
 test('the year selector goes from last year to two years ahead', () => {
   assert.deepEqual(termYearOptions(2026, null), [2025, 2026, 2027, 2028])
   assert.deepEqual(termYearOptions(2026, 2031), [2025, 2026, 2027, 2028, 2031], 'an existing course keeps its year')
-})
-
-test('the payment template is suggested from the period', () => {
-  assert.equal(suggestPaymentPlantilla('VER/2027'), 'CURSO DE VERANO 2027')
-  assert.equal(suggestPaymentPlantilla('INV/2026'), 'CURSO DE INVIERNO 2026')
-  assert.equal(suggestPaymentPlantilla(''), '')
-})
-
-test('changing the period updates the template only while the staff did not edit it', () => {
-  const form = { term_code: '', payment_plantilla: '' }
-  const first = withTermAndPlantilla(form, 'VER/2027')
-  assert.deepEqual(first, { term_code: 'VER/2027', payment_plantilla: 'CURSO DE VERANO 2027' })
-  const second = withTermAndPlantilla(first, 'INV/2027')
-  assert.equal(second.payment_plantilla, 'CURSO DE INVIERNO 2027')
-  const edited = withTermAndPlantilla({ ...second, payment_plantilla: 'MI PLANTILLA' }, 'VER/2028')
-  assert.equal(edited.payment_plantilla, 'MI PLANTILLA')
-  assert.equal(edited.term_code, 'VER/2028')
 })

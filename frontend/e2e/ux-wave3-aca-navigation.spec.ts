@@ -23,7 +23,7 @@ test.describe('sidebar grouping (M11)', () => {
 
     await sections(page).getByRole('button', { name: /^Estudiantes/ }).click()
     const students = sections(page).getByRole('link')
-    await expect(students.filter({ hasText: /^(Estudiantes|Rematrícula|Cursos intensivos|Documentos migratorios|Importar historial)$/ })).toHaveCount(5)
+    await expect(students.filter({ hasText: /^(Estudiantes|Rematrícula|Cursos intensivos|Pagos|Tickets financieros|Documentos de identidad|Importar historial)$/ })).toHaveCount(7)
     await expect(academic).toHaveAttribute('aria-expanded', 'false')
   })
 

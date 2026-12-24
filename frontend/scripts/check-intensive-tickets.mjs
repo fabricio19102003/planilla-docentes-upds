@@ -212,7 +212,7 @@ test('S4 the payment badge tells pagado, pendiente and sin control and shows the
 test('S4 realizar is blocked with a reason until the course is closed and the payment is paid', () => {
   assert.equal(completeBlockReason(ticket(), 'closed'), null)
   assert.equal(completeBlockReason(ticket(), undefined), null)
-  assert.equal(completeBlockReason(ticket(), 'open'), 'El curso sigue abierto: cierra la inscripción para fijar el precio final')
+  assert.equal(completeBlockReason(ticket(), 'open'), 'El curso sigue abierto: confírmalo antes de marcar la inscripción como realizada')
   assert.equal(completeBlockReason(ticket(), 'cancelled'), 'El curso fue cancelado')
   assert.match(completeBlockReason(ticket({ payment: { status: 'pendiente', amount: 1600, plantilla: 'X' } }), 'closed') ?? '', /Falta el pago/)
   assert.match(completeBlockReason(ticket({ payment: { status: 'sin_control', amount: null, plantilla: null } }), 'closed') ?? '', /Sin control de pagos/)
@@ -269,20 +269,21 @@ test('hooks call the contract paths and refresh the intensive queries', () => {
   assert.match(hooks, /const key = \['intensive-courses'\] as const/)
   assert.match(hooks, /invalidateQueries\(\{ queryKey: key \}\)/)
   const courses = read('src/api/hooks/useIntensiveCourses.ts')
-  assert.match(courses, /`\$\{root\}\/\$\{course\.id\}\/close`/)
-  assert.match(courses, /closeBody\(/)
+  assert.match(courses, /`\$\{root\}\/\$\{id\}\/close`, \{ decision, early \}/)
+  assert.match(hooks, /`\$\{root\}\/enrollments\/\$\{id\}\/annul`, \{ reason \}/)
 })
 
-test('the course dialog edits dates, weekly blocks with classrooms, minimum and plantilla with the shared Select', () => {
+test('the course dialog edits dates, the payment deadline, weekly blocks with classrooms and plantilla, without capacity or minimum', () => {
   const dialog = read('src/components/intensive/CourseDialog.tsx')
   const editor = read('src/components/intensive/CourseBlocksEditor.tsx')
   assert.match(dialog, /<CourseBlocksEditor/)
   assert.match(dialog, /htmlFor="course-classes-start"/)
   assert.match(dialog, /htmlFor="course-classes-end"/)
-  assert.match(dialog, /htmlFor="course-min"/)
+  assert.match(dialog, /htmlFor="course-payment-end"/)
+  assert.doesNotMatch(dialog, /course-min|course-capacity/)
   assert.match(dialog, /htmlFor="course-plantilla"/)
   assert.match(dialog, /Nombre exacto de la plantilla en el portal de pagos/)
-  assert.match(dialog, /staffCourseFormProblem\(/)
+  assert.match(dialog, /courseFormProblem\(/)
   assert.match(editor, /useAcademicCollection\('classrooms'\)/)
   assert.match(editor, /from '@\/components\/ui\/select'/)
   assert.match(editor, /type="time"/)
@@ -300,17 +301,15 @@ test('the weekly blocks fieldset can shrink to the dialog and its row labels sta
   }
 })
 
-test('the close flow asks for the decision below the minimum and offers a plain confirm otherwise', () => {
+test('the close flow offers «Confirmar curso» and «No abrir», each with its consequence before accepting', () => {
   const close = read('src/components/intensive/CloseCourseDialog.tsx')
   const sheet = read('src/components/intensive/CourseSheet.tsx')
-  assert.match(close, /closeNeedsDecision\(/)
-  assert.match(close, /Confirmar el curso/)
-  assert.match(close, /Cancelar el curso/)
-  assert.match(close, /Curso cancelado por no alcanzar el mínimo/)
   assert.match(close, /ConfirmAlertDialog/)
-  assert.match(close, /role="radiogroup"/)
+  assert.match(close, /closeConsequence\(course, decision\)/)
+  assert.match(close, /tone: decision === 'not_open' \? 'destructive' : 'default'/)
+  assert.doesNotMatch(close, /mínimo/)
   assert.match(sheet, /<CloseCourseDialog/)
-  assert.match(sheet, /minEnrollmentNotice\(/)
+  assert.match(sheet, /closeOptions\(/)
   assert.match(sheet, /cancel_reason/)
   assert.match(sheet, /classesLabel\(/)
 })
@@ -342,7 +341,7 @@ test('the course sheet lists its tickets and the page has a «Solicitudes» tab 
   assert.match(sheet, /<TicketRow/)
   assert.match(sheet, /<TicketSheet/)
   assert.match(list, /ticketPaymentBadge\(/)
-  assert.match(list, /requestStatus\(/)
+  assert.match(list, /ticketStatusView\(/)
   assert.match(panel, /<TermFilterSelect id="ticket-filter-term"/)
   assert.match(panel, /id="ticket-filter-course"/)
   assert.match(panel, /id="ticket-filter-status"/)
@@ -355,9 +354,9 @@ test('the course sheet lists its tickets and the page has a «Solicitudes» tab 
   assert.match(page, /<TabsTrigger value="courses">Cursos<\/TabsTrigger>/)
   assert.match(page, /<TabsTrigger value="tickets">Solicitudes<\/TabsTrigger>/)
   assert.match(page, /<TicketsPanel/)
-  assert.match(page, /minEnrollmentLabel\(/)
-  assert.match(page, /staffCourseStatus\(/)
-  assert.match(page, /value: 'cancelled', label: 'Cancelados'/)
+  assert.match(page, /openingView\(/)
+  assert.match(page, /courseStatusView\(/)
+  assert.match(page, /value: 'cancelled', label: 'No abiertos'/)
 })
 
 test('the staff UI keeps off the files owned by other tasks', () => {
@@ -380,15 +379,10 @@ test('S9 M-13 closing below the minimum asks for a choice with a visible reason;
   }
 })
 
-test('S9 M-13 the decision cards draw a radio indicator and the footer says why the button is off', () => {
-  const close = read('src/components/intensive/CloseCourseDialog.tsx')
-  assert.match(close, /data-testid="close-radio-indicator"/)
-  assert.match(close, /closeBlockReason\(course, decision\)/)
-  assert.match(close, /<DisabledReason id="close-block-reason"/)
-  assert.match(close, /aria-describedby=\{blockReason \? 'close-block-reason' : undefined\}/)
-  // previous behaviour: radiogroup semantics and both consequences stay
-  assert.match(close, /role="radiogroup"/)
-  assert.match(close, /aria-checked=\{selected\}/)
+test('S9 M-13 a decision that is off says why next to its button', () => {
+  const sheet = read('src/components/intensive/CourseSheet.tsx')
+  assert.match(sheet, /<DisabledReason id="close-block-reason"/)
+  assert.match(sheet, /aria-describedby=\{blockedReason \? 'close-block-reason' : undefined\}/)
 })
 
 test('S9 M-10 observing a ticket tells what is missing before «Enviar observación» turns on', () => {

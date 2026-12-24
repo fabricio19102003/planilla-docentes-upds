@@ -180,17 +180,17 @@ test('without the periods endpoint the schedules still open, on the period of th
 
 const subjectOf = (id: number, code: string, name: string) => ({ id, code, name })
 const course = (id: number, term: string, name: string) => ({
-  id, term_code: term, subject: subjectOf(id, `C-${id}`, name), teacher: { ci: '123', full_name: 'Ana Docente' }, capacity: 30, free: 25, enrolled: 5,
-  is_full: false, is_enrollment_open: true, status: 'open', below_minimum: false, price: { amount: 1600, is_final: false },
+  id, term_code: term, subject: subjectOf(id, `C-${id}`, name), teacher: { ci: '123', full_name: 'Ana Docente' }, price: 1650, required_enrolled: 4, paid_enrolled: 1, missing_enrolled: 3, is_covered: false, requested: 0,
+  is_enrollment_open: true, status: 'open', payment_ends_on: '2027-01-23', room_capacity: null, over_room_capacity: false, payment_warning: null,
   enrollment_starts_on: '2027-01-10', enrollment_ends_on: '2027-01-20', theory_hours: 48, practice_hours: 16, teacher_pay: 2000, closed_at: null,
-  classes_start_on: '2027-01-25', classes_end_on: '2027-02-26', min_enrolled: 5, payment_plantilla: null, cancel_reason: null, blocks: [],
+  classes_start_on: '2027-01-25', classes_end_on: '2027-02-26', payment_plantilla: null, cancel_reason: null, blocks: [],
 })
 
 async function mockIntensive(page: Page) {
   const courseRequests: URLSearchParams[] = []
   await mockAdmin(page)
   await page.route('**/api/admin/intensive-courses/settings', (route) => route.fulfill(json({
-    theory_hourly_rate: 50, practice_hourly_rate: 40, margin_factor: 1.1, min_price: 1200, max_price: 1600, is_configured: true,
+    theory_hourly_rate: 50, practice_hourly_rate: 40, price: 1650, enrollment_starts_on: null, enrollment_ends_on: null, payment_days: 3, is_configured: true,
   })))
   await page.route((url) => url.pathname === '/api/admin/intensive-courses', (route) => {
     courseRequests.push(new URL(route.request().url()).searchParams)
@@ -217,7 +217,7 @@ test('the period filter of the courses and of the requests lists the periods tha
   await expect(page.locator('#ticket-filter-term')).toContainText('Invierno 2026')
 })
 
-test('«Abrir curso» builds the period from season and year and suggests the payment template', async ({ page }) => {
+test('«Abrir curso» builds the period from season and year and never suggests a plantilla two courses would share', async ({ page }) => {
   await mockIntensive(page)
   await page.goto('/intensive-courses')
   await page.getByRole('button', { name: 'Abrir curso' }).click()
@@ -229,9 +229,9 @@ test('«Abrir curso» builds the period from season and year and suggests the pa
   await page.getByRole('option', { name: String(CALENDAR_YEAR + 1) }).click()
 
   await expect(page.getByText(`Se guarda como VER/${CALENDAR_YEAR + 1}.`)).toBeVisible()
-  await expect(page.locator('#course-plantilla')).toHaveValue(`CURSO DE VERANO ${CALENDAR_YEAR + 1}`)
+  await expect(page.locator('#course-plantilla')).toHaveValue('')
 
-  // The template follows the period until the staff write their own.
+  // What the staff write stays when the period changes.
   await page.locator('#course-plantilla').fill('PLANTILLA PROPIA')
   await page.locator('#course-season').click()
   await page.getByRole('option', { name: 'Invierno' }).click()

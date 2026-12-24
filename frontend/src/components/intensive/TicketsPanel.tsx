@@ -32,6 +32,7 @@ const STATUS_ITEMS = [
   { value: 'observada', label: 'Observadas' },
   { value: 'realizada', label: 'Realizadas' },
   { value: 'anulada', label: 'Anuladas' },
+  { value: 'por_pagar', label: 'Esperando pago' },
 ]
 const TABLE_HEADINGS = ['Estudiante', 'Curso', 'Estado', 'Pago', 'Responsable', 'Inscripción']
 const PAYMENT_ITEMS = [
@@ -95,7 +96,7 @@ export function TicketsPanel() {
 
       {tickets.isError && <Alert variant="error" role="alert"><AlertTitle>{apiErrorMessage(tickets.error, 'No se pudieron cargar las solicitudes.')}</AlertTitle></Alert>}
       {page && page.items.length === 0 ? (
-        <EmptyState illustration="empty-search" icon={Inbox} title="No hay solicitudes con estos filtros" description="Las inscripciones de los estudiantes a los cursos intensivos aparecen aquí." />
+        <EmptyState illustration="empty-search" icon={Inbox} title="No hay solicitudes con estos filtros" description="Las inscripciones pagadas aparecen aquí. Las que todavía no pagaron se ven con el estado «Esperando pago»." />
       ) : (
         <TicketsViewport
           label="Solicitudes de cursos intensivos"

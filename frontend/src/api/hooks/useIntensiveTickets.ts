@@ -46,12 +46,14 @@ export function useIntensiveStaff() {
 }
 
 export function useHandleTicket() {
+  const queryClient = useQueryClient()
   const invalidate = useInvalidate()
   return useMutation({
     mutationFn: async ({ id, action, reason, message }: {
       id: number; action: 'complete' | 'observe' | 'reopen'; reason?: TicketObservationReason; message?: string
     }) => (await api.post<TicketDetail>(`${root}/enrollments/${id}/${action}`, action === 'observe' ? { reason, message } : undefined)).data,
-    onSuccess: invalidate,
+    // Reopening a paid enrollment Registro annulled closes its financial ticket.
+    onSuccess: () => { invalidate(); void queryClient.invalidateQueries({ queryKey: ['financial-tickets'] }) },
   })
 }
 
@@ -70,5 +72,18 @@ export function useAddTicketNote() {
     mutationFn: async ({ id, message }: { id: number; message: string }) =>
       (await api.post<RequestEvent>(`${root}/enrollments/${id}/notes`, { message })).data,
     onSuccess: invalidate,
+  })
+}
+
+/** Annul a request or a paid enrollment with a reason; a paid one opens a financial ticket. */
+export function useAnnulTicket() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ id, reason }: { id: number; reason: string }) =>
+      (await api.post<TicketDetail>(`${root}/enrollments/${id}/annul`, { reason })).data,
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: key })
+      void queryClient.invalidateQueries({ queryKey: ['financial-tickets'] })
+    },
   })
 }

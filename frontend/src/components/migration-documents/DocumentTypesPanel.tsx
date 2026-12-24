@@ -105,7 +105,7 @@ export function DocumentTypesPanel() {
       <Card>
         <CardHeader>
           <CardTitle className="text-base">Nuevo documento</CardTitle>
-          <CardDescription>Los documentos desactivados dejan de exigirse pero conservan lo ya registrado.</CardDescription>
+          <CardDescription>Solo para estudiantes extranjeros. Los documentos desactivados dejan de exigirse pero conservan lo ya registrado.</CardDescription>
         </CardHeader>
         <CardContent><NewTypeForm /></CardContent>
       </Card>

@@ -114,7 +114,11 @@
     "test:ux-wave2-aca": "node --experimental-strip-types --test scripts/check-ux-wave2-aca.mjs",
     "test:staff-copy": "node --experimental-strip-types --test scripts/check-staff-copy.mjs",
     "test:ux-wave3-aca": "node --experimental-strip-types --test scripts/check-ux-wave3-aca.mjs",
-    "test:reenrollment-request-link": "node --experimental-strip-types --test scripts/check-reenrollment-request-link.mjs"
+    "test:reenrollment-request-link": "node --experimental-strip-types --test scripts/check-reenrollment-request-link.mjs",
+    "test:payments": "node --experimental-strip-types --test scripts/check-payments.mjs",
+    "test:financial-tickets": "node --experimental-strip-types --test scripts/check-financial-tickets.mjs",
+    "test:reenrollment-waiting": "node --experimental-strip-types --test scripts/check-reenrollment-waiting.mjs",
+    "test:intensive-staff": "node --experimental-strip-types --test scripts/check-intensive-staff.mjs"
   },
   "dependencies": {
     "@base-ui/react": "1.8.0",

@@ -3,28 +3,31 @@ import process from 'node:process'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 
 import { authenticateAdmin } from './support/admin'
+import { reviewShots } from './support/shots'
 
-// intensive-tickets S1/S3/S4/S6: weekly blocks in the course dialog, closing below the minimum and the enrollment tickets.
+// intensive-tickets S1/S4/S6 and enrollment-order S7-S13: weekly blocks in the course dialog, the confirm or not-open decision
+// and the enrollment tickets.
 // qa-feedback-dec14 S1/S6/S7: the «Solicitudes» list scrolls inside its container, dependent filters and the redesigned course sheet.
 
 test.describe.configure({ timeout: 60_000 })
 
 const subject = (id: number, code: string, name: string) => ({ id, code, name })
 const baseCourse = {
-  capacity: 30, free: 27, is_full: false, enrollment_starts_on: '2027-01-10', enrollment_ends_on: '2027-01-20', theory_hours: 48, practice_hours: 16,
-  teacher: { ci: '123', full_name: 'Ana Docente' }, teacher_pay: 2000, closed_at: null, classes_start_on: '2027-01-25', classes_end_on: '2027-02-26',
-  min_enrolled: 5, payment_plantilla: 'VERANO 2027', cancel_reason: null,
+  price: 1650, enrollment_starts_on: '2027-01-10', enrollment_ends_on: '2027-01-20', payment_ends_on: '2099-01-23', theory_hours: 51, practice_hours: 34,
+  teacher: { ci: '123', full_name: 'Ana Docente' }, teacher_pay: 6120, closed_at: null, covered_at: null, classes_start_on: '2027-01-25', classes_end_on: '2027-02-26',
+  payment_plantilla: 'VERANO 2027', payment_warning: null as string | null, cancel_reason: null, room_capacity: 40, over_room_capacity: false, final_enrolled: null,
+  required_enrolled: 4,
 }
 const room = { id: 4, code: 'A-101', name: 'Aula 101' }
 const makeCourses = () => [
   {
-    ...baseCourse, id: 7, term_code: 'VER/2027', subject: subject(1, 'BIO 0100', 'Biología'), enrolled: 3, is_enrollment_open: true, status: 'open',
-    below_minimum: true, price: { amount: 1600, is_final: false },
+    ...baseCourse, id: 7, term_code: 'VER/2027', subject: subject(1, 'BIO 0100', 'Biología'), paid_enrolled: 1, missing_enrolled: 3, is_covered: false,
+    requested: 1, is_enrollment_open: true, status: 'open',
     blocks: [{ id: 1, weekday: 1, start_time: '08:00', end_time: '10:00', classroom: room }],
   },
   {
-    ...baseCourse, id: 8, term_code: 'INV/2026', subject: subject(2, 'QUI 0200', 'Química'), enrolled: 6, is_enrollment_open: false, status: 'closed',
-    below_minimum: false, price: { amount: 1250, is_final: true }, closed_at: '2026-07-20T12:00:00',
+    ...baseCourse, id: 8, term_code: 'INV/2026', subject: subject(2, 'QUI 0200', 'Química'), paid_enrolled: 6, missing_enrolled: 0, is_covered: true,
+    requested: 0, is_enrollment_open: false, status: 'closed', closed_at: '2026-07-20T12:00:00', final_enrolled: 6, payment_plantilla: 'INVIERNO 2026',
     blocks: [{ id: 2, weekday: 3, start_time: '14:00', end_time: '16:00', classroom: null }, { id: 3, weekday: 6, start_time: '08:00', end_time: '12:00', classroom: room }],
   },
 ]
@@ -42,16 +45,20 @@ const makeTickets = () => [
   ticketRow(42, 8, 'Carlos Flores Rivero', '8123456', owed),
   ticketRow(43, 8, 'Marta Ríos Cruz', '9012345', uncontrolled),
 ]
+const waitingRow = () => ticketRow(44, 7, 'Pedro Quisbert Lima', '6677889', { status: 'pendiente', amount: 1650, plantilla: 'VERANO 2027', label: 'Te falta pagar 1650 Bs' }, { status: 'por_pagar' })
+const settings = {
+  theory_hourly_rate: 80, practice_hourly_rate: 60, price: 1650, enrollment_starts_on: '2027-01-04', enrollment_ends_on: '2027-01-10', payment_days: 3, is_configured: true,
+}
 const staff = [{ id: 1, full_name: 'E2E Admin' }, { id: 2, full_name: 'Rosa Registro' }]
 
 interface Calls { method: string; path: string; search: URLSearchParams; body: unknown }
 
-async function mockAdmin(page: Page, { atMinimum = false, extraTickets = 0 } = {}) {
+async function mockAdmin(page: Page, { extraTickets = 0, course7 = {} as Record<string, unknown> } = {}) {
   const calls: Calls[] = []
   const courses = makeCourses()
-  if (atMinimum) Object.assign(courses[0], { enrolled: 6, below_minimum: false })
+  Object.assign(courses[0], course7)
   const tickets = [
-    ...makeTickets(),
+    ...makeTickets(), waitingRow(),
     ...Array.from({ length: extraTickets }, (_, index) => ticketRow(100 + index, 8, `Inscrito de prueba ${index + 1}`, String(2000000 + index), paid)),
   ]
   const events = new Map<number, unknown[]>()
@@ -68,7 +75,7 @@ async function mockAdmin(page: Page, { atMinimum = false, extraTickets = 0 } = {
     calls.push({ method, path: url.pathname, search: url.searchParams, body })
     const json = (data: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(data) })
     const path = url.pathname.replace('/api/admin/intensive-courses', '')
-    const ticketAction = /^\/enrollments\/(\d+)\/(complete|observe|reopen|assignee|notes)$/.exec(path)
+    const ticketAction = /^\/enrollments\/(\d+)\/(complete|observe|reopen|assignee|notes|annul)$/.exec(path)
     const courseMatch = /^\/(\d+)$/.exec(path)
     const course = courseMatch ? courses.find((candidate) => candidate.id === Number(courseMatch[1])) : undefined
 
@@ -81,7 +88,7 @@ async function mockAdmin(page: Page, { atMinimum = false, extraTickets = 0 } = {
     if (url.pathname === '/api/admin/academic-records/curricula/1') {
       return json({ id: 1, code: 'P1', name: 'Plan', program_code: 'P', total_semesters: 1, semesters: [{ semester: 1, subjects: [{ id: 1, subject_id: 1, code: 'BIO 0100', name: 'Biología', theory_hours: 48, practice_hours: 16, credits: 4, is_elective: false }] }] })
     }
-    if (path === '/settings') return json({ theory_hourly_rate: 50, practice_hourly_rate: 40, margin_factor: 1.1, min_price: 1200, max_price: 1600, is_configured: true })
+    if (path === '/settings') return json(method === 'PUT' ? { ...settings, ...body } : settings)
     if (path === '/staff') return json(staff)
     if (path === '' && method === 'GET') return json(courses)
     if (path === '' && method === 'POST') return json({ ...courses[0], students: [] }, 201)
@@ -89,7 +96,10 @@ async function mockAdmin(page: Page, { atMinimum = false, extraTickets = 0 } = {
       const status = url.searchParams.get('status')
       const payment = url.searchParams.get('payment')
       const page = Number(url.searchParams.get('page') ?? 1)
-      const rows = tickets.filter((ticket) => (!status || ticket.status === status) && (!payment || ticket.payment.status === payment))
+      const courseId = Number(url.searchParams.get('course_id') ?? 0)
+      // as the server: a request waiting for its payment only shows when asked by status
+      const rows = tickets.filter((ticket) => (status ? ticket.status === status : ticket.status !== 'por_pagar')
+        && (!payment || ticket.payment.status === payment) && (!courseId || ticket.course.id === courseId))
       // two per page so the pagination is reachable with four tickets; a long list takes the real page size
       const size = extraTickets > 0 ? 25 : 2
       return json({ items: rows.slice((page - 1) * size, page * size), total: rows.length, page, page_size: size })
@@ -99,13 +109,13 @@ async function mockAdmin(page: Page, { atMinimum = false, extraTickets = 0 } = {
     const closeMatch = /^\/(\d+)\/close$/.exec(path)
     if (closeMatch && method === 'POST') {
       const target = courses.find((candidate) => candidate.id === Number(closeMatch[1]))
-      if (target && body?.decision === 'cancel') Object.assign(target, { status: 'cancelled', below_minimum: false, cancel_reason: 'Curso cancelado por no alcanzar el mínimo' })
-      else if (target) Object.assign(target, { status: 'closed', is_enrollment_open: false, below_minimum: false, price: { amount: 1600, is_final: true } })
+      if (target && body?.decision === 'not_open') Object.assign(target, { status: 'cancelled', is_enrollment_open: false, requested: 0, cancel_reason: 'El curso no se abrió por falta de inscritos' })
+      else if (target) Object.assign(target, { status: 'closed', is_enrollment_open: false, is_covered: true, final_enrolled: target.paid_enrolled })
       return json({ ...target, students: [] })
     }
     const listMatch = /^\/(\d+)\/enrollments$/.exec(path)
     if (listMatch) {
-      const rows = tickets.filter((ticket) => ticket.course.id === Number(listMatch[1]))
+      const rows = tickets.filter((ticket) => ticket.course.id === Number(listMatch[1]) && ticket.status !== 'por_pagar')
       return json({ items: rows, total: rows.length, page: 1, page_size: rows.length })
     }
     const ticketMatch = /^\/enrollments\/(\d+)$/.exec(path)
@@ -129,6 +139,10 @@ async function mockAdmin(page: Page, { atMinimum = false, extraTickets = 0 } = {
         addEvent(id, 'assigned', null, { assignee_name: 'E2E Admin' })
       }
       if (ticketAction[2] === 'notes') { addEvent(id, 'note', String(body?.message)); return json({ id: 99, kind: 'note' }, 201) }
+      if (ticketAction[2] === 'annul') {
+        Object.assign(ticket, { status: 'anulada', observation: { reason: 'otro', label: 'Otro', message: body?.reason } })
+        addEvent(id, 'cancelled', String(body?.reason))
+      }
       return json(detail(id))
     }
     return json({ detail: `Unmocked E2E request: ${method} ${url.pathname}` }, 404)
@@ -147,17 +161,21 @@ async function shot(page: Page, name: string, dark = false) {
   await page.evaluate(() => document.documentElement.classList.remove('dark'))
 }
 
-test('the course list shows the minimum state and the cancelled filter', async ({ page }) => {
+test('the course list says what each course needs to open and the not-opened filter', async ({ page }) => {
   await mockAdmin(page)
   await page.goto('/intensive-courses')
   const table = page.getByRole('table')
-  await expect(table.getByRole('row', { name: /Biología/ })).toContainText('3 de mínimo 5 · Aún no alcanza el mínimo')
-  await expect(table.getByRole('row', { name: /Química/ })).toContainText('6 de mínimo 5')
-  await expect(table.getByRole('row', { name: /Química/ })).not.toContainText('Aún no alcanza el mínimo')
+  const biology = table.getByRole('row', { name: /Biología/ })
+  await expect(biology).toContainText('Faltan 3 inscritos para abrir el curso')
+  await expect(biology).toContainText('1 de 4 pagados · 1 esperando pago')
+  await expect(biology).toContainText('1.650 Bs')
+  await expect(table.getByRole('row', { name: /Química/ })).toContainText('Curso confirmado')
+  await expect(page.getByRole('columnheader', { name: 'Inscritos para abrir' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Pagos' }).last()).toHaveAttribute('href', '/payments')
   await page.getByRole('combobox', { name: 'Estado' }).click()
-  await expect(page.getByRole('option')).toHaveText(['Todos', 'Abiertos', 'Cerrados', 'Cancelados'])
-  await shot(page, 'list')
-  await shot(page, 'list', true)
+  await expect(page.getByRole('option')).toHaveText(['Todos', 'Abiertos', 'Cerrados', 'No abiertos'])
+  await page.keyboard.press('Escape')
+  await reviewShots(page, 'intensive-list', { fullPage: true })
 })
 
 test('the course dialog edits the weekly blocks with inline validation and sends them', async ({ page }) => {
@@ -168,7 +186,10 @@ test('the course dialog edits the weekly blocks with inline validation and sends
 
   const dialog = page.getByRole('dialog').last()
   await expect(dialog.getByLabel('Clases desde')).toHaveValue('2027-01-25')
-  await expect(dialog.getByLabel('Mínimo de inscritos')).toHaveValue('5')
+  await expect(dialog.getByLabel('Se puede pagar hasta')).toHaveValue('2099-01-23')
+  await expect(dialog.getByLabel('Precio por estudiante (Bs)')).toHaveValue('1650')
+  await expect(dialog.getByLabel('Mínimo de inscritos')).toHaveCount(0)
+  await expect(dialog.getByLabel('Cupos')).toHaveCount(0)
   await expect(dialog.getByText('Nombre exacto de la plantilla en el portal de pagos')).toBeVisible()
   await expect(dialog.getByLabel('Plantilla de pago')).toHaveValue('VERANO 2027')
   await expect(dialog.getByLabel('Inicio del bloque 1')).toHaveValue('08:00')
@@ -200,7 +221,7 @@ test('the course dialog edits the weekly blocks with inline validation and sends
   await expect(dialog.getByLabel('Inicio del bloque 1')).toHaveValue('10:00')
   await dialog.getByRole('button', { name: 'Guardar cambios' }).click()
   await expect.poll(() => calls.find((call) => call.method === 'PUT')?.body).toMatchObject({
-    classes_start_on: '2027-01-25', classes_end_on: '2027-02-26', min_enrolled: 5, payment_plantilla: 'VERANO 2027',
+    classes_start_on: '2027-01-25', classes_end_on: '2027-02-26', payment_ends_on: '2099-01-23', price: 1650, payment_plantilla: 'VERANO 2027',
     blocks: [{ weekday: 1, start_time: '10:00', end_time: '12:00', classroom_id: 5 }],
   })
 })
@@ -221,7 +242,7 @@ test('the weekly blocks fieldset is as wide as the other fields and its row labe
   const right = (locator: Locator) => locator.evaluate((node) => node.getBoundingClientRect().right)
   const fieldset = dialog.locator('fieldset', { has: page.getByText('Horario semanal') })
   // the input sits 1px inside its bordered wrapper, hence the 1px tolerance
-  const reference = await right(dialog.getByLabel('Plantilla de pago'))
+  const reference = await right(dialog.getByLabel('Horas de práctica'))
   expect(Math.abs((await right(fieldset)) - reference)).toBeLessThanOrEqual(1)
 
   const labels = await dialog.locator('label[for^="block-"]').evaluateAll((nodes) => nodes.map((node) => ({
@@ -232,12 +253,20 @@ test('the weekly blocks fieldset is as wide as the other fields and its row labe
   await shot(page, 'dialog-blocks-layout')
 })
 
-test('a new course starts with a minimum of 5 and blocks one row at a time', async ({ page }) => {
+test('a new course starts with the dates of the settings, no capacity or minimum, and one block row at a time', async ({ page }) => {
   await mockAdmin(page)
   await page.goto('/intensive-courses')
   await page.getByRole('button', { name: 'Abrir curso' }).first().click()
   const dialog = page.getByRole('dialog')
-  await expect(dialog.getByLabel('Mínimo de inscritos')).toHaveValue('5')
+  await expect(dialog.getByLabel('Inscripción desde')).toHaveValue('2027-01-04')
+  await expect(dialog.getByLabel('Inscripción hasta')).toHaveValue('2027-01-10')
+  await expect(dialog.getByLabel('Se puede pagar hasta')).toHaveValue('2027-01-13')
+  await dialog.getByLabel('Inscripción hasta').fill('2027-01-12')
+  await expect(dialog.getByLabel('Se puede pagar hasta')).toHaveValue('2027-01-15')
+  await expect(dialog.getByLabel('Mínimo de inscritos')).toHaveCount(0)
+  await expect(dialog.getByLabel('Cupos')).toHaveCount(0)
+  await expect(dialog.getByText('Precio por estudiante: 1.650 Bs.')).toBeVisible()
+  await reviewShots(page, 'intensive-new-course')
   await expect(dialog.getByLabel('Inicio del bloque 1')).toHaveCount(0)
   await dialog.getByRole('button', { name: 'Agregar bloque' }).click()
   await expect(dialog.getByLabel('Inicio del bloque 1')).toBeVisible()
@@ -246,41 +275,156 @@ test('a new course starts with a minimum of 5 and blocks one row at a time', asy
   await expect(dialog.getByLabel('Inicio del bloque 1')).toHaveCount(0)
 })
 
-test('closing below the minimum requires confirming or cancelling the course', async ({ page }) => {
+test('the settings hold one fixed price, the dates and the payment days, without margin or limits', async ({ page }) => {
   const calls = await mockAdmin(page)
+  await page.goto('/intensive-courses')
+  await page.getByRole('button', { name: 'Cambiar montos' }).click()
+  await expect(page.getByLabel('Precio por materia (Bs)')).toHaveValue('1650')
+  await expect(page.getByLabel(/margen|mínimo|máximo/i)).toHaveCount(0)
+  await page.getByLabel('Precio por materia (Bs)').fill('1700')
+  await page.getByLabel('Días para pagar tras el cierre').fill('4')
+  await reviewShots(page, 'intensive-settings', { fullPage: true })
+  await page.getByRole('button', { name: 'Guardar montos' }).click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Guardar' }).click()
+  await expect.poll(() => calls.find((call) => call.method === 'PUT' && call.path.endsWith('/settings'))?.body).toEqual({
+    theory_hourly_rate: 80, practice_hourly_rate: 60, price: 1700, enrollment_starts_on: '2027-01-04', enrollment_ends_on: '2027-01-10', payment_days: 4,
+  })
+})
+
+test('before the payment deadline neither decision is open and the footer says why', async ({ page }) => {
+  await mockAdmin(page)
   await page.goto('/intensive-courses')
   await page.getByRole('button', { name: 'Biología' }).click()
   const sheet = page.getByRole('dialog')
-  await expect(sheet.getByText('Aún no alcanza el mínimo').first()).toBeVisible()
-  await expect(sheet.getByText('3 de mínimo 5').first()).toBeVisible()
-  await sheet.getByRole('button', { name: 'Cerrar inscripción' }).click()
-
-  const close = page.getByRole('dialog', { name: 'Cerrar por debajo del mínimo' })
-  const submit = close.getByRole('button', { name: 'Cerrar inscripción' })
-  await expect(close.getByRole('radio')).toHaveCount(2)
-  await expect(close.getByRole('radio', { name: /Cancelar el curso/ })).toContainText('Curso cancelado por no alcanzar el mínimo')
-  await expect(submit).toBeDisabled()
-  await shot(page, 'close-below-minimum')
-  await shot(page, 'close-below-minimum', true)
-  await close.getByRole('radio', { name: /Cancelar el curso/ }).click()
-  await expect(close.getByRole('radio', { name: /Cancelar el curso/ })).toHaveAttribute('aria-checked', 'true')
-  await submit.click()
-  await expect.poll(() => calls.find((call) => call.method === 'POST' && call.path.endsWith('/7/close'))?.body).toEqual({ decision: 'cancel' })
-  await expect(page.getByRole('dialog', { name: 'Cerrar por debajo del mínimo' })).toHaveCount(0)
-  await expect(sheet.getByRole('alert').filter({ hasText: 'Curso cancelado por no alcanzar el mínimo' })).toBeVisible()
-  await expect(sheet.getByText('Cancelado', { exact: true })).toBeVisible()
-  await shot(page, 'course-cancelled')
+  await expect(sheet.getByRole('button', { name: 'Confirmar curso' })).toBeDisabled()
+  await expect(sheet.getByRole('button', { name: 'No abrir' })).toBeDisabled()
+  await expect(sheet.getByRole('button', { name: 'Confirmar curso' })).toHaveAccessibleDescription(/cuando venza el plazo de pago \(23\/01\/2099\)/)
 })
 
-test('closing at the minimum is a plain confirmation without a decision', async ({ page }) => {
-  const calls = await mockAdmin(page, { atMinimum: true })
+test('a course already covered can be confirmed early, after reading what it does', async ({ page }) => {
+  const calls = await mockAdmin(page, { course7: { paid_enrolled: 4, missing_enrolled: 0, is_covered: true } })
   await page.goto('/intensive-courses')
   await page.getByRole('button', { name: 'Biología' }).click()
-  await page.getByRole('dialog').getByRole('button', { name: 'Cerrar inscripción' }).click()
+  const sheet = page.getByRole('dialog')
+  await expect(sheet.getByRole('button', { name: 'No abrir' })).toBeDisabled()
+  await sheet.getByRole('button', { name: 'Confirmar curso' }).click()
   const confirm = page.getByRole('alertdialog')
-  await expect(confirm.getByRole('radio')).toHaveCount(0)
-  await confirm.getByRole('button', { name: 'Cerrar inscripción' }).click()
-  await expect.poll(() => calls.find((call) => call.path.endsWith('/7/close'))?.body).toEqual({})
+  await expect(confirm).toContainText('El curso se dicta con 4 inscritos pagados.')
+  await confirm.getByRole('button', { name: 'Confirmar curso' }).click()
+  await expect.poll(() => calls.find((call) => call.path.endsWith('/7/close'))?.body).toEqual({ decision: 'confirm', early: true })
+})
+
+test('«No abrir» warns of the tickets and notices before accepting', async ({ page }) => {
+  const calls = await mockAdmin(page, { course7: { payment_ends_on: '2020-01-23' } })
+  await page.goto('/intensive-courses')
+  await page.getByRole('button', { name: 'Biología' }).click()
+  const sheet = page.getByRole('dialog')
+  await sheet.getByRole('button', { name: 'No abrir' }).click()
+  const confirm = page.getByRole('alertdialog')
+  await expect(confirm).toContainText('Se abre 1 ticket financiero «Curso no abierto»')
+  await expect(confirm).toContainText('1 solicitud sin pagar se anula.')
+  await expect(confirm).toContainText('Cada estudiante recibe un aviso en su portal.')
+  await reviewShots(page, 'intensive-close-not-open')
+  await confirm.getByRole('button', { name: 'Cancelar' }).click()
+  expect(calls.some((call) => call.path.endsWith('/7/close'))).toBe(false)
+  await sheet.getByRole('button', { name: 'No abrir' }).click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'No abrir' }).click()
+  await expect.poll(() => calls.find((call) => call.path.endsWith('/7/close'))?.body).toEqual({ decision: 'not_open', early: false })
+  await expect(sheet.getByRole('alert').filter({ hasText: 'El curso no se abrió por falta de inscritos' })).toBeVisible()
+  await expect(sheet.getByText('No abierto', { exact: true })).toBeVisible()
+  await shot(page, 'course-not-open')
+})
+
+test('the sheet warns about the room and the missing plantilla and lists the requests waiting for payment', async ({ page }) => {
+  await mockAdmin(page, { course7: { over_room_capacity: true, room_capacity: 30, paid_enrolled: 31, missing_enrolled: 0, payment_plantilla: null, payment_warning: 'El curso no tiene plantilla de pago: nadie puede pagarlo ni quedar inscrito' } })
+  await page.goto('/intensive-courses')
+  await expect(page.getByRole('row', { name: /Biología/ })).toContainText('Supera el aula')
+  await expect(page.getByRole('row', { name: /Biología/ })).toContainText('Sin plantilla de pago')
+  await page.getByRole('button', { name: 'Biología' }).click()
+  const sheet = page.getByRole('dialog')
+  await expect(sheet.getByRole('status').filter({ hasText: 'Hay 31 inscritos y el aula más pequeña del horario tiene 30 lugares.' })).toBeVisible()
+  await expect(sheet.getByRole('status').filter({ hasText: 'El curso no tiene plantilla de pago' })).toBeVisible()
+  await expect(sheet.getByRole('list', { name: 'Solicitudes esperando pago' })).toContainText('Pedro Quisbert Lima')
+  await expect(sheet.getByRole('list', { name: 'Inscripciones del curso' })).not.toContainText('Pedro Quisbert Lima')
+  await reviewShots(page, 'intensive-course-warnings')
+  await sheet.getByRole('heading', { name: 'Horario', level: 3 }).scrollIntoViewIfNeeded()
+  await reviewShots(page, 'intensive-course-schedule')
+})
+
+test('a plantilla another course uses is refused with the server reason', async ({ page }) => {
+  await mockAdmin(page)
+  const detail = 'La plantilla «INVIERNO 2026» ya la usa otro curso'
+  const concept = 'La plantilla «MED SIN BECA» cobra un concepto de pago'
+  await page.route('**/api/admin/intensive-courses/7', (route) => route.request().method() === 'PUT'
+    ? route.fulfill({ status: 409, json: { detail: (route.request().postDataJSON() as { payment_plantilla: string }).payment_plantilla === 'MED SIN BECA' ? concept : detail } })
+    : route.fallback())
+  await page.goto('/intensive-courses')
+  await page.getByRole('button', { name: 'Biología' }).click()
+  await page.getByRole('button', { name: 'Editar curso' }).click()
+  const dialog = page.getByRole('dialog').last()
+  await dialog.getByLabel('Plantilla de pago').fill('INVIERNO 2026')
+  await dialog.getByRole('button', { name: 'Guardar cambios' }).click()
+  await expect(dialog.getByRole('alert').filter({ hasText: detail })).toBeVisible()
+  await expect(dialog.getByLabel('Plantilla de pago')).toHaveAttribute('aria-invalid', 'true')
+  await expect(dialog.getByLabel('Plantilla de pago')).toHaveAccessibleDescription(new RegExp(detail))
+  await dialog.getByLabel('Plantilla de pago').fill('MED SIN BECA')
+  await dialog.getByRole('button', { name: 'Guardar cambios' }).click()
+  await expect(dialog.getByLabel('Plantilla de pago')).toHaveAccessibleDescription(new RegExp(concept))
+  await shot(page, 'course-plantilla-refused')
+})
+
+test('a ticket without an enrollment links to its course', async ({ page }) => {
+  await mockAdmin(page)
+  await page.goto('/intensive-courses?course=7')
+  await expect(page.getByRole('dialog').getByRole('heading', { name: 'Biología', level: 2 })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page).not.toHaveURL(/course=/)
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+})
+
+test('a paid enrollment is annulled with a reason, told that a financial ticket opens', async ({ page }) => {
+  const calls = await mockAdmin(page)
+  await page.goto('/intensive-courses?enrollment=41')
+  const ticket = page.getByRole('dialog')
+  await ticket.getByRole('button', { name: 'Anular', exact: true }).click()
+  for (const text of ['se abre un ticket financiero «Pago sin inscripción»', 'recibe un aviso', 'no podrá volver a pedir este curso por su cuenta']) {
+    await expect(ticket.getByRole('note')).toContainText(text)
+  }
+  const submit = ticket.getByRole('button', { name: 'Anular', exact: true })
+  await expect(submit).toBeDisabled()
+  await ticket.getByLabel('Motivo de la anulación').fill('Pidió la devolución')
+  await reviewShots(page, 'intensive-annul')
+  await submit.click()
+  await expect.poll(() => calls.find((call) => call.path.endsWith('/41/annul'))?.body).toEqual({ reason: 'Pidió la devolución' })
+  await expect(ticket.locator('[data-slot="sheet-header"]')).toHaveAttribute('data-status', 'anulada')
+  await page.keyboard.press('Escape')
+  await expect(page).not.toHaveURL(/enrollment=/)
+})
+
+test('a paid enrollment Registro annulled can be reopened, and a refusal shows the server reason', async ({ page }) => {
+  const calls = await mockAdmin(page)
+  const annulled = { status: 'anulada', observation: { reason: 'otro', label: 'Otro', message: 'Pidió la baja' }, handled_at: '2027-01-15T10:00:00' }
+  await page.route('**/api/admin/intensive-courses/enrollments/41', (route) => route.fulfill({
+    json: { ...ticketRow(41, 8, 'Valeria Mamani Quispe', '7654321', paid, annulled), events: [] },
+  }))
+  await page.route('**/api/admin/intensive-courses/enrollments/41/reopen', (route) => route.fulfill({ status: 409, json: { detail: 'La inscripción fue anulada' } }))
+  await page.goto('/intensive-courses?enrollment=41')
+  const ticket = page.getByRole('dialog')
+  await ticket.getByRole('button', { name: 'Reabrir como pendiente' }).click()
+  await expect(ticket.getByRole('alert').filter({ hasText: 'La inscripción fue anulada' })).toBeVisible()
+  expect(calls.length).toBeGreaterThan(0)
+})
+
+test('an annulled enrollment that is unpaid or cancelled by the student offers no reopening', async ({ page }) => {
+  await mockAdmin(page)
+  await page.route('**/api/admin/intensive-courses/enrollments/42', (route) => route.fulfill({
+    json: { ...ticketRow(42, 8, 'Carlos Flores Rivero', '8123456', owed, { status: 'anulada', handled_at: '2027-01-15T10:00:00' }), events: [] },
+  }))
+  await page.goto('/intensive-courses?enrollment=42')
+  const ticket = page.getByRole('dialog')
+  await expect(ticket.locator('[data-slot="sheet-header"]')).toHaveAttribute('data-status', 'anulada')
+  await expect(ticket.getByRole('button', { name: 'Reabrir como pendiente' })).toHaveCount(0)
+  await expect(ticket.getByRole('button', { name: 'Anular' })).toHaveCount(0)
 })
 
 test('the course sheet lists its tickets and realizar works once the payment is paid', async ({ page }) => {
@@ -355,7 +499,7 @@ test('the server reason of a rejected realizar is shown in the sheet', async ({ 
   await page.getByRole('tab', { name: 'Solicitudes' }).click()
   await page.getByRole('button', { name: 'Abrir solicitud de Valeria Mamani Quispe' }).click()
   // the payment changes between loading the ticket and pressing the button
-  await page.route('**/api/admin/intensive-courses/enrollments/41/complete', (route) => route.fulfill({ status: 409, json: { detail: 'El curso sigue abierto: cierra la inscripción para fijar el precio final' } }))
+  await page.route('**/api/admin/intensive-courses/enrollments/41/complete', (route) => route.fulfill({ status: 409, json: { detail: 'El curso sigue abierto: confírmalo antes de marcarla' } }))
   const ticket = page.getByRole('dialog')
   await ticket.getByRole('button', { name: 'Marcar como realizada' }).click()
   await expect(ticket.getByRole('alert').filter({ hasText: 'El curso sigue abierto' })).toBeVisible()
@@ -493,7 +637,7 @@ test('the Curso filter lists only the courses of the chosen period and drops a c
 
 // ── qa-feedback-dec14 S6 · the course sheet ─────────────────────────────────────────────────────
 
-test('the course sheet has a season band, stat chips, section cards, a week grid, payments and the close card', async ({ page }) => {
+test('the course sheet has a season band, stat chips, section cards, a week grid, the opening numbers and payments', async ({ page }) => {
   await mockAdmin(page)
   await page.goto('/intensive-courses')
   await page.getByRole('button', { name: 'Biología' }).click()
@@ -505,35 +649,32 @@ test('the course sheet has a season band, stat chips, section cards, a week grid
 
   const chips = sheet.getByRole('list', { name: 'Datos clave' })
   await expect(chips).toContainText('Inscritos')
-  await expect(chips).toContainText('3 / 30 cupos')
-  await expect(chips).toContainText('3 de mínimo 5')
+  await expect(chips).toContainText('1 de 4 necesarios')
+  await expect(chips).toContainText('Faltan 3 inscritos para abrir el curso')
   await expect(chips).toContainText('Precio por estudiante')
-  await expect(chips).toContainText('1.600 Bs')
-  await expect(chips).toContainText('(estimado)')
-  await expect(chips).toContainText('Docente')
+  await expect(chips).toContainText('1.650 Bs')
   await expect(chips).toContainText('Ana Docente')
-  await expect(chips).toContainText('Clases')
   await expect(chips).toContainText('25/01 al 26/02')
 
-  for (const title of ['Horario', 'Inscripciones (1)', 'Pagos', 'Cierre de inscripción']) {
-    await expect(sheet.getByRole('heading', { name: title, level: 3 })).toBeVisible()
+  for (const title of ['Apertura', 'Horario', 'Inscripciones (1)', 'Esperando pago', 'Pagos', 'Inscripción']) {
+    await expect(sheet.getByRole('heading', { name: title, level: 3, exact: true })).toBeVisible()
   }
-  await expect(sheet.getByRole('group', { name: 'Horario semanal' }).or(sheet.locator('figure[aria-label="Horario semanal"]'))).toBeVisible()
+  const opening = sheet.getByRole('list', { name: 'Inscritos para abrir' })
+  for (const [label, value] of [['Necesarios', '4'], ['Pagados', '1'], ['Faltan', '3'], ['Esperando pago', '1']]) {
+    await expect(opening.getByRole('listitem').filter({ hasText: label })).toContainText(value)
+  }
+  await expect(sheet.locator('figure[aria-label="Horario semanal"]')).toBeVisible()
   await expect(sheet.getByTestId('week-grid')).toBeVisible()
   await expect(sheet.getByRole('list', { name: 'Bloques del horario' })).toContainText('Lun 08:00–10:00 · A-101')
-  await expect(sheet.getByRole('meter', { name: 'Inscritos del curso' })).toHaveAttribute('aria-valuenow', '3')
-  await expect(sheet.getByText('Aún no alcanza el mínimo').first()).toBeVisible()
+  await expect(sheet.getByRole('meter', { name: 'Inscritos que pagaron' })).toHaveAttribute('aria-valuenow', '1')
   await expect(sheet.getByText('Plantilla de pago')).toBeVisible()
   await expect(sheet.getByText('VERANO 2027', { exact: true })).toBeVisible()
-  await expect(sheet.getByText('Pago docente')).toBeVisible()
   await expect(sheet.getByRole('button', { name: 'Editar curso' })).toBeVisible()
-  await expect(sheet.getByRole('button', { name: 'Cerrar inscripción' })).toBeVisible()
   await shot(page, 'course-sheet-biologia-top')
   await shot(page, 'course-sheet-biologia-top', true)
   await sheet.getByRole('heading', { name: 'Horario', level: 3 }).scrollIntoViewIfNeeded()
   await shot(page, 'course-sheet-biologia-schedule')
-  await shot(page, 'course-sheet-biologia-schedule', true)
-  await sheet.getByRole('heading', { name: 'Cierre de inscripción', level: 3 }).scrollIntoViewIfNeeded()
+  await sheet.getByRole('heading', { name: 'Pagos', level: 3 }).scrollIntoViewIfNeeded()
   await shot(page, 'course-sheet-biologia-close')
 })
 
@@ -545,16 +686,15 @@ test('a closed winter course reads cool, lists its schedule blocks, tickets and 
   await expect(sheet.locator('[data-slot="sheet-header"]')).toHaveAttribute('data-season', 'invierno')
   await expect(sheet.getByRole('list', { name: 'Bloques del horario' })).toContainText('Mié 14:00–16:00')
   await expect(sheet.getByRole('list', { name: 'Bloques del horario' })).toContainText('Sáb 08:00–12:00 · A-101')
-  await expect(sheet.getByRole('list', { name: 'Datos clave' })).toContainText('1.250 Bs')
-  await expect(sheet.getByRole('list', { name: 'Datos clave' })).toContainText('(fijo)')
-  await expect(sheet.getByRole('list', { name: 'Datos clave' })).toContainText('6 de mínimo 5')
-  await expect(sheet.getByText('Inscripción cerrada: el precio quedó fijo.')).toBeVisible()
-  await expect(sheet.getByText('Cerrada el')).toBeVisible()
+  await expect(sheet.getByRole('list', { name: 'Datos clave' })).toContainText('1.650 Bs')
+  await expect(sheet.getByRole('list', { name: 'Datos clave' })).toContainText('6 de 4 necesarios')
+  await expect(sheet.getByText('Curso confirmado con 6 inscritos.')).toBeVisible()
+  await expect(sheet.getByText('Decidido el')).toBeVisible()
   const payments = sheet.getByRole('list', { name: 'Estado de pagos de los inscritos' })
   await expect(payments.getByRole('listitem')).toHaveCount(3)
   for (const label of ['Pagado', 'Pendiente', 'Sin control']) await expect(payments.getByRole('listitem').filter({ hasText: label })).toContainText('1')
   await expect(sheet.getByRole('list', { name: 'Inscripciones del curso' }).getByRole('listitem')).toHaveCount(3)
-  await expect(sheet.getByRole('button', { name: 'Cerrar inscripción' })).toHaveCount(0)
+  await expect(sheet.getByRole('button', { name: 'Confirmar curso' })).toHaveCount(0)
   await shot(page, 'course-sheet-quimica-top')
   await shot(page, 'course-sheet-quimica-top', true)
   await sheet.getByRole('heading', { name: 'Pagos', level: 3 }).scrollIntoViewIfNeeded()
@@ -684,29 +824,7 @@ test('the subject dialog shows why a category cannot change while students hold 
   expect(calls.filter((call) => call.method === 'PUT')).toHaveLength(1)
 })
 
-// ux-wave1-safety S9 (EST M-10, M-13): the close options look like options and every disabled button says why.
-test('M-13 the two close options draw a radio indicator and the button says to choose one', async ({ page }) => {
-  await mockAdmin(page)
-  await page.goto('/intensive-courses')
-  await page.getByRole('button', { name: 'Biología' }).click()
-  await page.getByRole('dialog').getByRole('button', { name: 'Cerrar inscripción' }).click()
-  const close = page.getByRole('dialog', { name: 'Cerrar por debajo del mínimo' })
-  const submit = close.getByRole('button', { name: 'Cerrar inscripción' })
-  const indicators = close.getByTestId('close-radio-indicator')
-  await expect(indicators).toHaveCount(2)
-  for (const indicator of await indicators.all()) await expect(indicator).toBeVisible()
-  await expect(close.getByRole('radio', { name: /Confirmar el curso/ }).getByTestId('close-radio-indicator')).not.toHaveAttribute('data-checked', '')
-  await expect(submit).toBeDisabled()
-  await expect(close.getByRole('status').filter({ hasText: 'Elige una opción para continuar' })).toBeVisible()
-  await expect(submit).toHaveAccessibleDescription('Elige una opción para continuar')
-
-  await close.getByRole('radio', { name: /Confirmar el curso/ }).click()
-  await expect(close.getByRole('radio', { name: /Confirmar el curso/ }).getByTestId('close-radio-indicator')).toHaveAttribute('data-checked', '')
-  await expect(close.getByRole('radio', { name: /Cancelar el curso/ }).getByTestId('close-radio-indicator')).not.toHaveAttribute('data-checked', '')
-  await expect(close.getByRole('status').filter({ hasText: 'Elige una opción para continuar' })).toHaveCount(0)
-  await expect(submit).toBeEnabled()
-})
-
+// ux-wave1-safety S9 (EST M-10): every disabled button says why.
 test('M-10 «Abrir curso» shows its blocking problem next to the button and keeps it disabled', async ({ page }) => {
   await mockAdmin(page)
   await page.goto('/intensive-courses')

@@ -1,5 +1,7 @@
 // Pure helpers of the Registro board and the period metrics of re-enrollment requests.
 
+import { formatDateInBolivia } from './boliviaDates.ts'
+import { kindLabel } from './financialTickets.ts'
 import { paymentBlockReason, type Assignee, type InboxFilters, type InboxRow, type RequestEvent, type RequestStatusValue, type WindowMetrics } from './reenrollmentState.ts'
 
 export const BOARD_COLUMNS: RequestStatusValue[] = ['pendiente', 'observada', 'realizada', 'anulada']
@@ -124,6 +126,11 @@ const EVENT_LABELS: Record<RequestEvent['kind'], string> = {
   unassigned: 'Quitó el responsable',
   note: 'Nota interna',
   scheduled: 'Asignó un grupo',
+  chosen: 'Eligió grupo y materias',
+  expired: 'Se liberó el cupo',
+  payment_validated: 'Pago validado: se envió a Registro',
+  plan_ticket_opened: 'Abrió un ticket financiero',
+  plan_ticket_resolved: 'Cerró un ticket financiero',
 }
 
 /** One line of the history: «Ana Pérez · Observó la solicitud (Pago pendiente)». */
@@ -132,5 +139,7 @@ export function eventTitle(event: Pick<RequestEvent, 'kind' | 'actor_name' | 'de
   let suffix = ''
   if (event.kind === 'observed' && typeof details.label === 'string') suffix = ` (${details.label})`
   if (event.kind === 'assigned' && typeof details.assignee_name === 'string') suffix = ` a ${details.assignee_name}`
+  if (event.kind === 'expired' && typeof details.last_payment_day === 'string') suffix = `: no pagó hasta el ${formatDateInBolivia(details.last_payment_day)}`
+  if ((event.kind === 'plan_ticket_opened' || event.kind === 'plan_ticket_resolved') && typeof details.kind === 'string') suffix = ` (${kindLabel(details.kind)})`
   return `${event.actor_name} · ${EVENT_LABELS[event.kind]}${suffix}`
 }
