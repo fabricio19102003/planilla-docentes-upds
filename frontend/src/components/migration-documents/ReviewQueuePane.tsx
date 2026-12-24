@@ -1,8 +1,9 @@
-import { Check, Inbox, Search, TriangleAlert } from 'lucide-react'
+import { Check, Inbox, Search, SlidersHorizontal, Ticket, TriangleAlert } from 'lucide-react'
 import type { Ref } from 'react'
 
 import { EmptyState } from '@/components/shared/EmptyState'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -38,6 +39,7 @@ export interface ReviewQueuePaneProps {
   page: number
   onPage: (page: number) => void
   reviewedCount: number
+  onOpenSettings: () => void
   today: string
   now: number
   className?: string
@@ -45,9 +47,9 @@ export interface ReviewQueuePaneProps {
 
 function Counters({ status, counts, onStatusChange }: { status: QueueStatus; counts: ReviewQueueResponse['counts'] | undefined; onStatusChange: (status: QueueStatus) => void }) {
   return (
-    <ul aria-label="Filtrar por estado" className="m-0 mb-2.5 grid list-none grid-cols-6 gap-1 p-0">
-      {QUEUE_FILTERS.map((filter, index) => (
-        <li key={filter.value} className={index < 3 ? 'col-span-2' : 'col-span-3'}>
+    <ul aria-label="Filtrar por estado" className="m-0 mb-2.5 grid list-none grid-cols-3 gap-1 p-0">
+      {QUEUE_FILTERS.map((filter) => (
+        <li key={filter.value}>
           <button
             type="button"
             aria-pressed={status === filter.value}
@@ -86,6 +88,7 @@ function Row({ item, selected, today, now, onSelect }: { item: ReviewQueueItem; 
         <span className="col-start-2 truncate text-xs text-muted-foreground">{ALTERNATIVE_SHORT[item.alternative]} · {fileTypeLabel(item.content_type)}</span>
         <span className="col-start-2 mt-0.5 flex flex-wrap items-center gap-2">
           <EffectiveBadge status={item.effective_status} />
+          {item.ticket && <Badge variant="info"><Ticket aria-hidden="true" className="size-3" />Con ticket</Badge>}
           <span className={cn('text-xs whitespace-nowrap text-muted-foreground', age.late && 'font-semibold text-warning-foreground')}>{age.text}</span>
         </span>
       </button>
@@ -108,7 +111,7 @@ function Skeletons() {
 
 /** The queue column: counters that filter by status, search, the list (oldest first in review) and its states. */
 export function ReviewQueuePane({
-  status, onStatusChange, searchText, onSearchChange, searchRef, data, isPending, error, onRetry, selectedId, onSelect, page, onPage, reviewedCount, today, now, className,
+  status, onStatusChange, searchText, onSearchChange, searchRef, data, isPending, error, onRetry, selectedId, onSelect, page, onPage, reviewedCount, onOpenSettings, today, now, className,
 }: ReviewQueuePaneProps) {
   const items = data?.items ?? []
   const searching = searchText.trim() !== ''
@@ -124,22 +127,25 @@ export function ReviewQueuePane({
       <header className="shrink-0 border-b px-3.5 py-3">
         <h3 id="queue-heading" className="sr-only">Bandeja de documentos</h3>
         <Counters status={status} counts={counts} onStatusChange={onStatusChange} />
-        <label className="relative block">
-          <span className="sr-only">Buscar por nombre o número de documento</span>
-          <Search aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3 z-10 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            ref={searchRef}
-            type="search"
-            value={searchText}
-            placeholder="Nombre o N.º de documento"
-            autoComplete="off"
-            inputClassName="pl-8"
-            onChange={(event) => onSearchChange(event.target.value)}
-          />
-        </label>
+        <div className="flex items-center gap-1">
+          <label className="relative block min-w-0 flex-1">
+            <span className="sr-only">Buscar por nombre o número de documento</span>
+            <Search aria-hidden="true" className="pointer-events-none absolute top-1/2 left-2.5 z-10 size-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              ref={searchRef}
+              type="search"
+              value={searchText}
+              placeholder="Nombre o N.º de documento"
+              autoComplete="off"
+              inputClassName="pr-0 pl-7.5"
+              onChange={(event) => onSearchChange(event.target.value)}
+            />
+          </label>
+          <Button size="icon-sm" variant="outline" aria-label="Configuración de la revisión" title="Configuración de la revisión" onClick={onOpenSettings}><SlidersHorizontal aria-hidden="true" /></Button>
+        </div>
         <div className="mt-2 flex justify-between gap-2 text-xs text-muted-foreground">
           <span aria-live="polite">{countText}</span>
-          {status === 'en_revision' && <span>Orden: Más antiguos primero</span>}
+          {(status === 'en_revision' || status === 'con_ticket') && <span>Orden: Más antiguos primero</span>}
         </div>
       </header>
 
@@ -160,7 +166,7 @@ export function ReviewQueuePane({
         {data && items.length === 0 && nothingUploaded && <EmptyState icon={Inbox} title={NO_SUBMISSIONS.title} description={NO_SUBMISSIONS.text} className="py-8 md:py-10" />}
         {data && items.length === 0 && !nothingUploaded && (
           <EmptyState
-            icon={searching ? Search : status === 'en_revision' ? Check : Inbox}
+            icon={searching ? Search : status === 'en_revision' || status === 'con_ticket' ? Check : Inbox}
             title={empty.title}
             description={empty.text}
             className="py-8 md:py-10"
@@ -170,7 +176,7 @@ export function ReviewQueuePane({
           />
         )}
         {items.length > 0 && (
-          <ul aria-label={`Documentos, ${status === 'en_revision' ? 'más antiguos primero' : QUEUE_FILTERS.find((filter) => filter.value === status)?.label.toLowerCase()}`} className="m-0 grid list-none gap-0.5 p-1.5">
+          <ul aria-label={`Documentos, ${status === 'en_revision' || status === 'con_ticket' ? 'más antiguos primero' : QUEUE_FILTERS.find((filter) => filter.value === status)?.label.toLowerCase()}`} className="m-0 grid list-none gap-0.5 p-1.5">
             {items.map((item) => <Row key={item.id} item={item} selected={item.id === selectedId} today={today} now={now} onSelect={onSelect} />)}
           </ul>
         )}

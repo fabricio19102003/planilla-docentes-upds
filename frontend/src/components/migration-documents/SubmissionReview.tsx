@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { formatExpiry } from '@/lib/migrationDocumentsState'
+import { decidedBy, isProof, type DecisionSource } from '@/lib/migrationReviewQueue'
 import {
   MAX_REASON_LENGTH,
   formatSize,
@@ -24,6 +25,8 @@ type Mode = 'approve' | 'reject' | null
 function ReviewForm({ item, mode, onClose }: { item: StaffSubmission; mode: 'approve' | 'reject'; onClose: () => void }) {
   const review = useReviewSubmission()
   const [expiresOn, setExpiresOn] = useState('')
+  const [issuedOn, setIssuedOn] = useState('')
+  const proof = isProof(item.alternative)
   const [reason, setReason] = useState('')
   const problem = mode === 'reject' ? reasonProblem(reason) : null
   return (
@@ -33,16 +36,26 @@ function ReviewForm({ item, mode, onClose }: { item: StaffSubmission; mode: 'app
         event.preventDefault()
         if (problem) return
         review.mutate(
-          mode === 'approve' ? { id: item.id, action: 'approve', expiresOn: expiresOn || null } : { id: item.id, action: 'reject', reason },
+          mode === 'approve' ? { id: item.id, action: 'approve', expiresOn: expiresOn || null, issuedOn: proof ? issuedOn || null : null } : { id: item.id, action: 'reject', reason },
           { onSuccess: onClose },
         )
       }}
     >
       {mode === 'approve' ? (
-        <div>
-          <Label htmlFor={`expiry-${item.id}`}>Vencimiento (opcional)</Label>
-          <Input id={`expiry-${item.id}`} type="date" className="w-48" value={expiresOn} onChange={(event) => setExpiresOn(event.target.value)} />
-          <p className="mt-1 text-xs text-muted-foreground">Déjalo vacío si el documento no vence.</p>
+        <div className="grid gap-3">
+          {proof && (
+            <div>
+              <Label htmlFor={`issue-${item.id}`}>Fecha de emisión (opcional)</Label>
+              <Input id={`issue-${item.id}`} type="date" className="w-48" value={issuedOn} onChange={(event) => setIssuedOn(event.target.value)} />
+            </div>
+          )}
+          <div>
+            <Label htmlFor={`expiry-${item.id}`}>Vencimiento (opcional)</Label>
+            <Input id={`expiry-${item.id}`} type="date" className="w-48" value={expiresOn} onChange={(event) => setExpiresOn(event.target.value)} />
+            <p className="mt-1 text-xs text-muted-foreground">
+              {proof ? 'Déjalo vacío para calcularlo desde la fecha de emisión o, sin ella, desde la fecha de subida.' : 'Déjalo vacío si el documento no vence.'}
+            </p>
+          </div>
         </div>
       ) : (
         <div>
@@ -61,7 +74,9 @@ function ReviewForm({ item, mode, onClose }: { item: StaffSubmission; mode: 'app
   )
 }
 
-function SubmissionItem({ item, showStudent }: { item: StaffSubmission; showStudent: boolean }) {
+type ListedSubmission = StaffSubmission & { decision_source: DecisionSource | null }
+
+function SubmissionItem({ item, showStudent }: { item: ListedSubmission; showStudent: boolean }) {
   const [mode, setMode] = useState<Mode>(null)
   const [fileError, setFileError] = useState<string | null>(null)
   const badge = submissionBadge(item.status)
@@ -76,7 +91,11 @@ function SubmissionItem({ item, showStudent }: { item: StaffSubmission; showStud
           {showStudent && <p className="text-sm font-medium">{item.student_name} <span className="font-normal text-muted-foreground">· {item.student_document_number}</span></p>}
           <p className="text-sm">{item.alternative_label}</p>
           <p className="text-xs text-muted-foreground">{item.original_name} · {formatSize(item.size_bytes)} · subido el {formatExpiry(item.created_at.slice(0, 10))}</p>
-          {item.status !== 'en_revision' && <p className="text-xs text-muted-foreground">{staffStatusText(item)}</p>}
+          {item.status !== 'en_revision' && (
+            <p className="whitespace-pre-line text-xs text-muted-foreground">
+              {staffStatusText(item)}{'\n'}Decidió {decidedBy({ decision_source: item.decision_source, reviewed_by_name: null })}.
+            </p>
+          )}
         </div>
         <Badge variant={badge.variant}>{badge.label}</Badge>
       </div>
