@@ -1,6 +1,8 @@
 // Pure view helpers of the editorial Rematrícula (turno icons, seats meter, request flow). No React, so they run under node --test.
 
 import { tEs, type MessageKey, type Translate } from '../../../i18n/student/core.ts'
+import { formatExpiry } from '../../../lib/migrationDocumentsState.ts'
+import { rejectionReason } from '../../../lib/migrationSubmissions.ts'
 import { dueSummary, planLines, planReview, plansLimitNote, plansTotal, planName, type PlanReview } from '../../../lib/reenrollmentPlans.ts'
 import {
   formatBs, formatImportTime, type GroupBlock, type GroupOption, type ObservationReason, type PaymentDue, type PaymentSummary,
@@ -319,6 +321,7 @@ export interface SubmissionLike {
   id?: number
   status: 'en_revision' | 'aprobado' | 'rechazado'
   rejection_reason?: string | null
+  expires_on?: string | null
 }
 
 function migrationStep(regularizado: boolean, submissions: SubmissionLike[], t: Translate): EnablementStep {
@@ -327,9 +330,13 @@ function migrationStep(regularizado: boolean, submissions: SubmissionLike[], t: 
   if (submissions.some((item) => item.status === 'en_revision')) {
     return { ...base, state: 'current', status: t('enab.mig.review'), text: t('enab.mig.reviewText') }
   }
-  const rejected = submissions.filter((item) => item.status === 'rechazado').sort((a, b) => (b.id ?? 0) - (a.id ?? 0))[0]
-  if (rejected) {
-    return { ...base, state: 'current', status: t('enab.mig.rejected'), text: t('enab.mig.rejectedText', { reason: rejected.rejection_reason ?? t('enab.mig.noReason') }) }
+  const latest = [...submissions].sort((a, b) => (b.id ?? 0) - (a.id ?? 0))[0]
+  if (latest?.status === 'rechazado') {
+    return { ...base, state: 'current', status: t('enab.mig.rejected'), text: t('enab.mig.rejectedText', { reason: rejectionReason(latest, t) }) }
+  }
+  // The server says the student is not cleared, so an approval with an expiry date is an expired one.
+  if (latest?.expires_on) {
+    return { ...base, state: 'current', status: t('mig.badge.vencido'), text: `${t('mig.status.expired', { date: formatExpiry(latest.expires_on) })} ${t('enab.mig.missingText')}` }
   }
   return { ...base, state: 'current', status: t('enab.mig.missing'), text: t('enab.mig.missingText') }
 }

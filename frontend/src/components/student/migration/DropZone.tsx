@@ -73,6 +73,7 @@ export function DropZone({ file, phase, percent, error, problem, disabled = fals
           accept={ACCEPT}
           disabled={disabled}
           variant="centered"
+          classNames={phase === 'error' ? { meta: 'text-destructive-foreground' } : undefined}
           title={t('drop.idle')}
           description={t('drop.hint', { max: formatSize(MAX_FILE_BYTES) })}
           browseLabel={t('upl.browse')}

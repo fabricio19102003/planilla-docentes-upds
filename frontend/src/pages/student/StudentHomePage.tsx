@@ -58,7 +58,7 @@ export function StudentHomePage() {
           <h1 id="sph-hola" className="sp-display sph-hola">
             {me.data ? t('home.helloName', { name: me.data.first_names }) : t('home.hello')}
           </h1>
-          <p className="sp-lead">{hero ? <RichText text={hero.lead} /> : t('home.welcome')}</p>
+          <p className="sp-lead whitespace-pre-line">{hero ? <RichText text={hero.lead} /> : t('home.welcome')}</p>
           <div className="sph-chips">
             {semester && (
               <InfoTip content={t('home.chip.semesterTip', { n: semester })}>
