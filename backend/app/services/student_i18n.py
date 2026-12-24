@@ -13,8 +13,8 @@ from typing import Any, Optional
 from fastapi import HTTPException, Request
 
 from app.services import (
-    intensive_courses, intensive_payments, intensive_tickets, migration_documents, migration_rules,
-    migration_submissions, notification_copy, payment_concepts, reenrollment, reenrollment_payments,
+    intensive_courses, intensive_payments, intensive_progress, intensive_tickets, migration_documents,
+    migration_rules, migration_submissions, notification_copy, payment_concepts, reenrollment, reenrollment_payments,
     reenrollment_plans, student_accounts, student_schedule,
 )
 from app.services.reenrollment_clashes import WEEKDAYS_ES
@@ -138,7 +138,9 @@ _PAIRS: list[tuple[str, str]] = [
     (intensive_courses.CLOSED, "O curso intensivo está encerrado"),
     (intensive_courses.NOT_ELIGIBLE, "{code} não está entre as suas disciplinas a refazer ou pendentes"),
     (intensive_courses.ALREADY_ENROLLED, "Você já enviou uma solicitação para este curso."),
-    (intensive_courses.NO_SEATS, "O curso intensivo não tem mais vagas"),
+    (intensive_courses.DOCUMENT_REQUIRED,
+     "Envie seu documento de identidade antes de solicitar um curso intensivo"),
+    (intensive_courses.ALREADY_PAID, "Já registramos seu pagamento: somente o Registro pode anular esta inscrição"),
     (intensive_courses.UNCLASSIFIED_ENROLL,
      "A disciplina {code} ainda não está classificada como troncal ou complementar; você poderá se inscrever "
      "quando o Registro a classificar"),
@@ -154,14 +156,15 @@ _PAIRS: list[tuple[str, str]] = [
      _LIMIT_RULE_PT + " Você já está inscrito nas complementares {held} em {term}: o máximo é duas."),
     (intensive_courses.NOT_ENROLLED, "Você não está inscrito neste curso intensivo"),
     (intensive_courses.CANCELLED, "O curso intensivo foi cancelado"),
-    (intensive_courses.CANCEL_REASON, "Curso cancelado por não atingir o mínimo"),
+    (intensive_courses.CANCEL_REASON, "O curso não foi aberto por falta de inscritos"),
     (intensive_tickets.OBSERVATION_LABELS["documentos"], "Documentos do estudante"),
     (intensive_tickets.OBSERVATION_LABELS["curso_cancelado"], "Cancelamento do curso"),
     (intensive_payments.PAID, "Pagamento registrado"),
     (intensive_payments.NO_CONTROL, "Sem controle de pagamentos"),
-    (intensive_payments.DUE_FINAL, "Falta pagar {amount} Bs"),
-    (intensive_payments.DUE_PROVISIONAL,
-     "Pague quando o Registro encerrar a inscrição; preço provisório {amount} Bs"),
+    (intensive_payments.DUE, "Falta pagar {amount} Bs até {date}"),
+    (intensive_payments.WAIT_DOCUMENT, "Pague quando seu documento for aprovado"),
+    (intensive_payments.LATE, "Seu pagamento chegou fora do prazo; o Registro vai analisá-lo"),
+    (intensive_progress.DEADLINE_MESSAGE, "Não registramos o pagamento até {date}"),
     ("Notificación no encontrada", "Notificação não encontrada"),
     # push notifications and their history
     *notification_copy.STUDENT_PAIRS,

@@ -17,10 +17,16 @@ from app.models.teacher import Teacher
 from app.models.user import User
 
 COURSE_STATUSES = ("open", "closed", "cancelled")
-ENROLLMENT_STATUSES = ("pendiente", "observada", "realizada", "anulada")
+# Requested and waiting for the payment (por_pagar), then enrolled: the ticket Registro handles.
+ENROLLMENT_STATUSES = ("por_pagar", "pendiente", "observada", "realizada", "anulada")
+ENROLLED_STATUSES = ("pendiente", "observada", "realizada")
 # Staff observe with the first three; the last one is how a cancelled course annuls its tickets.
 OBSERVATION_REASONS = ("documentos", "pago_pendiente", "otro", "curso_cancelado")
-EVENT_KINDS = ("submitted", "cancelled", "completed", "observed", "reopened", "assigned", "unassigned", "note")
+EVENT_KINDS = ("submitted", "enrolled", "cancelled", "completed", "observed", "reopened", "assigned", "unassigned",
+               "note")
+DEFAULT_PRICE = Decimal("1650")
+DEFAULT_PAYMENT_DAYS = 3
+MAX_PAYMENT_DAYS = 60
 
 
 def _in_list(column: str, values: tuple[str, ...]) -> str:
@@ -28,7 +34,8 @@ def _in_list(column: str, values: tuple[str, ...]) -> str:
 
 
 class IntensiveCourseSettings(TimestampedCatalog, Base):
-    """Single row (id 1): amounts of intensive courses, independent of the payroll hourly rates."""
+    """Single row (id 1): amounts of intensive courses, independent of the payroll hourly rates, and the dates a
+    new course starts with."""
 
     __tablename__ = "intensive_course_settings"
     __table_args__ = (
@@ -36,17 +43,28 @@ class IntensiveCourseSettings(TimestampedCatalog, Base):
         CheckConstraint("theory_hourly_rate IS NULL OR theory_hourly_rate > 0", name="ck_intensive_settings_theory"),
         CheckConstraint("practice_hourly_rate IS NULL OR practice_hourly_rate > 0",
                         name="ck_intensive_settings_practice"),
-        CheckConstraint("margin_factor >= 1", name="ck_intensive_settings_factor"),
-        CheckConstraint("min_price > 0 AND min_price <= max_price", name="ck_intensive_settings_prices"),
+        CheckConstraint("price > 0", name="ck_intensive_settings_price"),
+        CheckConstraint(f"payment_days BETWEEN 0 AND {MAX_PAYMENT_DAYS}", name="ck_intensive_settings_payment_days"),
+        CheckConstraint(
+            "(enrollment_starts_on IS NULL AND enrollment_ends_on IS NULL) OR "
+            "(enrollment_starts_on IS NOT NULL AND enrollment_ends_on IS NOT NULL "
+            "AND enrollment_ends_on >= enrollment_starts_on)",
+            name="ck_intensive_settings_dates",
+        ),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     # Null means "not configured": no course can be opened until both rates are set.
     theory_hourly_rate: Mapped[Optional[Decimal]] = mapped_column(Numeric(10, 2))
     practice_hourly_rate: Mapped[Optional[Decimal]] = mapped_column(Numeric(10, 2))
-    margin_factor: Mapped[Decimal] = mapped_column(Numeric(6, 3), nullable=False, default=Decimal("1.10"))
-    min_price: Mapped[int] = mapped_column(Integer, nullable=False, default=1200)
-    max_price: Mapped[int] = mapped_column(Integer, nullable=False, default=1600)
+    # Price per student and subject, copied to each course when it is created.
+    price: Mapped[Decimal] = mapped_column(
+        Numeric(10, 2), nullable=False, default=DEFAULT_PRICE, server_default=str(DEFAULT_PRICE))
+    enrollment_starts_on: Mapped[Optional[date]] = mapped_column(Date)
+    enrollment_ends_on: Mapped[Optional[date]] = mapped_column(Date)
+    # Days after the enrollment ends during which payments are still valid.
+    payment_days: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=DEFAULT_PAYMENT_DAYS, server_default=str(DEFAULT_PAYMENT_DAYS))
     updated_by: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
 
 
@@ -55,19 +73,16 @@ class IntensiveCourse(TimestampedCatalog, Base):
     __table_args__ = (
         UniqueConstraint("term_code", "subject_id", name="uq_intensive_course_term_subject"),
         CheckConstraint(_in_list("status", COURSE_STATUSES), name="ck_intensive_course_status"),
-        CheckConstraint("min_enrolled >= 1", name="ck_intensive_course_min_enrolled"),
         CheckConstraint(
             "classes_start_on IS NULL OR classes_end_on IS NULL OR classes_end_on >= classes_start_on",
             name="ck_intensive_course_class_dates",
         ),
-        CheckConstraint("capacity >= 1", name="ck_intensive_course_capacity"),
         CheckConstraint("enrollment_ends_on >= enrollment_starts_on", name="ck_intensive_course_dates"),
         CheckConstraint("theory_hours >= 0 AND practice_hours >= 0", name="ck_intensive_course_hours"),
         CheckConstraint("theory_hours > 0 OR practice_hours > 0", name="ck_intensive_course_has_hours"),
-        CheckConstraint(
-            "status = 'open' OR (final_enrolled IS NOT NULL AND final_price IS NOT NULL)",
-            name="ck_intensive_course_closed_price",
-        ),
+        CheckConstraint("status = 'open' OR final_enrolled IS NOT NULL", name="ck_intensive_course_closed_count"),
+        CheckConstraint("price > 0", name="ck_intensive_course_price"),
+        CheckConstraint("payment_ends_on >= enrollment_ends_on", name="ck_intensive_course_payment_date"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -78,23 +93,24 @@ class IntensiveCourse(TimestampedCatalog, Base):
     teacher_ci: Mapped[str] = mapped_column(
         String(20), ForeignKey("teachers.ci", ondelete="RESTRICT"), nullable=False, index=True
     )
-    capacity: Mapped[int] = mapped_column(Integer, nullable=False)
     enrollment_starts_on: Mapped[date] = mapped_column(Date, nullable=False)
     enrollment_ends_on: Mapped[date] = mapped_column(Date, nullable=False)
+    # Last day (Bolivia) a payment still counts.
+    payment_ends_on: Mapped[date] = mapped_column(Date, nullable=False)
+    price: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
+    # When the paid enrollments first covered the teacher's pay (or Registro confirmed the course); never undone.
+    covered_at: Mapped[Optional[datetime]] = mapped_column(DateTime)
     theory_hours: Mapped[int] = mapped_column(Integer, nullable=False)
     practice_hours: Mapped[int] = mapped_column(Integer, nullable=False)
     status: Mapped[str] = mapped_column(String(10), nullable=False, default="open", index=True)
     # First and last day of classes (both or none); the weekly schedule lives in ``blocks``.
     classes_start_on: Mapped[Optional[date]] = mapped_column(Date)
     classes_end_on: Mapped[Optional[date]] = mapped_column(Date)
-    # Registro decides what happens when fewer students than this are enrolled at closing.
-    min_enrolled: Mapped[int] = mapped_column(Integer, nullable=False, default=5, server_default="5")
     # Exact plantilla of the payment portal that pays the course; none means no payment control.
     payment_plantilla: Mapped[Optional[str]] = mapped_column(String(80))
     cancel_reason: Mapped[Optional[str]] = mapped_column(String(200))
-    # Fixed when the enrollment is closed (a cancelled course keeps the figures it had when it was cancelled).
+    # Paid enrollments when the enrollment was closed (or the course did not open).
     final_enrolled: Mapped[Optional[int]] = mapped_column(Integer)
-    final_price: Mapped[Optional[int]] = mapped_column(Integer)
     closed_at: Mapped[Optional[datetime]] = mapped_column(DateTime)
     closed_by: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     created_by: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
@@ -158,9 +174,9 @@ class IntensiveEnrollment(Base):
     enrolled_at: Mapped[datetime] = mapped_column(
         DateTime, default=func.now(), server_default=func.now(), nullable=False
     )
-    # Pendiente and observada hold a seat and count for the price, like realizada; anulada does not.
+    # Only the enrolled statuses (paid) count to open the course; every status but anulada counts for the limit.
     status: Mapped[str] = mapped_column(
-        String(12), nullable=False, index=True, default="pendiente", server_default="pendiente"
+        String(12), nullable=False, index=True, default="por_pagar", server_default="por_pagar"
     )
     observation_reason: Mapped[Optional[str]] = mapped_column(String(30))
     observation_message: Mapped[Optional[str]] = mapped_column(Text)

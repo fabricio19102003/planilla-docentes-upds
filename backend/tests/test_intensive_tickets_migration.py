@@ -205,11 +205,11 @@ def test_downgrade_restores_the_previous_schema_and_keeps_the_live_enrollments(t
 
 def test_the_migrated_schema_matches_the_orm_models(tmp_path, monkeypatch):
     engine, config = _config(tmp_path, monkeypatch)
-    command.upgrade(config, REVISION)
+    command.upgrade(config, "head")  # the fixed price revision changes these tables again
 
     with engine.connect() as connection:
         inspector = sa.inspect(connection)
-        for name in ALL_TABLES:
+        for name in ("intensive_course_settings", *ALL_TABLES):
             orm = Base.metadata.tables[name]
             migrated = {c["name"]: c for c in inspector.get_columns(name)}
             assert set(migrated) == set(orm.columns.keys()), name

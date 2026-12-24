@@ -78,11 +78,19 @@ CEDULA_REOPENED_TITLE = "Tu cédula de identidad volvió a revisión"
 CEDULA_REOPENED = "Tu cédula de identidad está nuevamente en revisión. Te avisaremos cuando haya una respuesta."
 INTENSIVE_COMPLETED_TITLE = "Tu inscripción al curso intensivo fue realizada"
 INTENSIVE_COMPLETED = "Registro realizó tu inscripción al curso intensivo de {subject}."
-INTENSIVE_CONFIRMED_TITLE = "Tu curso intensivo fue confirmado"
+INTENSIVE_CONFIRMED_TITLE = "Curso confirmado"
 INTENSIVE_CONFIRMED = ("El curso intensivo de {subject} fue confirmado. "
                        "Revisa el pago y el horario en la sección de intensivos.")
 INTENSIVE_CANCELLED_TITLE = "Tu curso intensivo fue cancelado"
 INTENSIVE_CANCELLED = "El curso intensivo de {subject} fue cancelado. Motivo: {reason}"
+INTENSIVE_ENROLLED_TITLE = "Quedaste inscrito en el curso intensivo"
+INTENSIVE_ENROLLED = "Validamos tu pago: quedaste inscrito en el curso intensivo de {subject}."
+INTENSIVE_EXPIRED_TITLE = "Tu solicitud al curso intensivo fue anulada"
+INTENSIVE_EXPIRED = ("Tu solicitud al curso intensivo de {subject} fue anulada porque no registramos tu pago "
+                     "hasta el {date}.")
+INTENSIVE_NOT_OPENED_PAID = ("El curso intensivo de {subject} no se abrirá. Registro revisará tu pago con "
+                             "Finanzas.")
+INTENSIVE_ANNULLED = "Registro anuló tu solicitud al curso intensivo de {subject}. Motivo: {reason}"
 WINDOW_OPENED_TITLE = "Se abrió la rematrícula"
 WINDOW_OPENED = "La rematrícula de {term_code} está abierta del {starts_on} al {ends_on}. Envía tu solicitud a tiempo."
 WINDOW_REMINDER_3D_TITLE = "La rematrícula cierra en 3 días"
@@ -131,11 +139,19 @@ STUDENT_PAIRS: list[tuple[str, str]] = [
      "Sua cédula de identidade está novamente em análise. Avisaremos quando houver uma resposta."),
     (INTENSIVE_COMPLETED_TITLE, "Sua inscrição no curso intensivo foi realizada"),
     (INTENSIVE_COMPLETED, "O Registro realizou sua inscrição no curso intensivo de {subject}."),
-    (INTENSIVE_CONFIRMED_TITLE, "Seu curso intensivo foi confirmado"),
+    (INTENSIVE_CONFIRMED_TITLE, "Curso confirmado"),
     (INTENSIVE_CONFIRMED,
      "O curso intensivo de {subject} foi confirmado. Confira o pagamento e o horário na seção de intensivos."),
     (INTENSIVE_CANCELLED_TITLE, "Seu curso intensivo foi cancelado"),
     (INTENSIVE_CANCELLED, "O curso intensivo de {subject} foi cancelado. Motivo: {reason}"),
+    (INTENSIVE_ENROLLED_TITLE, "Sua inscrição no curso intensivo está confirmada"),
+    (INTENSIVE_ENROLLED, "Validamos seu pagamento: você está inscrito no curso intensivo de {subject}."),
+    (INTENSIVE_EXPIRED_TITLE, "Sua solicitação do curso intensivo foi anulada"),
+    (INTENSIVE_EXPIRED,
+     "Sua solicitação do curso intensivo de {subject} foi anulada porque não registramos seu pagamento até {date}."),
+    (INTENSIVE_NOT_OPENED_PAID,
+     "O curso intensivo de {subject} não será aberto. O Registro vai revisar seu pagamento com o setor financeiro."),
+    (INTENSIVE_ANNULLED, "O Registro anulou sua solicitação do curso intensivo de {subject}. Motivo: {reason}"),
     (WINDOW_OPENED_TITLE, "A rematrícula foi aberta"),
     (WINDOW_OPENED,
      "A rematrícula de {term_code} está aberta de {starts_on} a {ends_on}. Envie sua solicitação a tempo."),

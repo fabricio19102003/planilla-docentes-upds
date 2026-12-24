@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from collections import Counter
+from datetime import date
 from pathlib import Path
 
 import pytest
@@ -18,7 +19,7 @@ from app.services import student_i18n, subject_categories
 from app.services.auth_service import auth_service
 from tests.test_academic_records_migration import _config
 from tests.test_intensive_courses_api import (  # noqa: F401 - fixtures
-    ADMIN, PORTAL, _create, _snapshot, catalog, configured, frozen_today, world,
+    ADMIN, PORTAL, _create, _snapshot, catalog, configured, frozen_today, give_document, set_today, world,
 )
 from tests.test_reenrollment_api import _student_token
 from tests.test_reenrollment_eligibility import I_2026, _load
@@ -323,11 +324,12 @@ def student(client, db_session, configured):
         ("PSI 0135", "Introducción a la Salud Mental I"), ("INF 0310", "Informática Biomédica I"))]
     record = _load(db_session, "LIM-1", rows)
     db_session.flush()
+    give_document(db_session, record)
     return _student_token(client, record), record
 
 
 def _courses(client, *codes, term="VER/2027"):
-    return {code: _create(client, subject_code=code, term_code=term, capacity=5)["id"] for code in codes}
+    return {code: _create(client, subject_code=code, term_code=term)["id"] for code in codes}
 
 
 def _enroll(client, token, course_id):
@@ -355,7 +357,7 @@ def test_one_troncal_alone_is_allowed(client, db_session, student):
     response = _enroll(client, token, courses["MRF 0100"])
 
     assert response.status_code == 200, response.text
-    assert _held(db_session, record) == [(courses["MRF 0100"], "pendiente")]
+    assert _held(db_session, record) == [(courses["MRF 0100"], "por_pagar")]
 
 
 def test_a_second_troncal_is_refused_and_nothing_changes(client, db_session, student):
@@ -424,7 +426,7 @@ def test_a_cancelled_enrollment_frees_the_slot_and_reactivating_it_counts_once(c
     reactivated = _enroll(client, token, courses["LIN 0130"])                   # PSI + LIN = two: the row comes back
     assert reactivated.status_code == 200, reactivated.text
     states = {course: status for course, status in _held(db_session, record)}
-    assert states[courses["LIN 0130"]] == "pendiente" and states[courses["INF 0310"]] == "anulada"
+    assert states[courses["LIN 0130"]] == "por_pagar" and states[courses["INF 0310"]] == "anulada"
     assert len(states) == 5  # one row per course, reactivated rows included
     assert sum(1 for _, status in _held(db_session, record) if status != "anulada") == 2
 
@@ -443,7 +445,7 @@ def test_each_term_has_its_own_limit(client, db_session, student):
     assert _enroll(client, token, winter["INF 0310"]).status_code == 200
     _refused(_enroll(client, token, summer["LIN 0130"]), 409, TRONCAL_THEN_COMPLEMENTARIA)
     assert sorted(h for h in _held(db_session, record) if h[1] != "anulada") == sorted([
-        (summer["MRF 0100"], "pendiente"), (winter["PSI 0135"], "pendiente"), (winter["INF 0310"], "pendiente")])
+        (summer["MRF 0100"], "por_pagar"), (winter["PSI 0135"], "por_pagar"), (winter["INF 0310"], "por_pagar")])
 
 
 def test_the_student_view_says_which_courses_the_limit_blocks_and_what_is_held(client, db_session, student):
@@ -513,8 +515,9 @@ def test_the_refusal_counts_the_active_enrollments_per_term(client, db_session, 
     token, record = student
     summer = _courses(client, "LIN 0130")["LIN 0130"]
     winter = _courses(client, "LIN 0130", term="INV/2027")["LIN 0130"]
-    other_token = _student_token(client, _load(db_session, "LIM-2", [
-        ("Inglés Técnico I LIN-0130", "Reprobado", 30, I_2026)]))
+    other = _load(db_session, "LIM-2", [("Inglés Técnico I LIN-0130", "Reprobado", 30, I_2026)])
+    give_document(db_session, other)
+    other_token = _student_token(client, other)
     for who, course in ((token, summer), (other_token, summer), (token, winter)):
         assert _enroll(client, who, course).status_code == 200
 
@@ -544,6 +547,8 @@ def test_a_category_changes_when_the_course_is_closed(client, db_session, studen
     token, record = student
     course = _courses(client, "LIN 0130")["LIN 0130"]
     assert _enroll(client, token, course).status_code == 200
+    assert client.put(f"{ADMIN}/{course}", json={"payment_plantilla": "VERANO"}).status_code == 200
+    set_today(date(2026, 12, 24))  # the payment deadline has passed
     closed = client.post(f"{ADMIN}/{course}/close", json={"decision": "confirm"})
     assert closed.status_code == 200, closed.text
 
@@ -551,7 +556,7 @@ def test_a_category_changes_when_the_course_is_closed(client, db_session, studen
 
     assert changed.status_code == 200, changed.text
     assert _subject(db_session, "LIN 0130").category == "troncal"
-    assert _held(db_session, record) == [(course, "pendiente")]  # the closed course keeps its enrollment
+    assert _held(db_session, record) == [(course, "por_pagar")]  # the closed course keeps its request
 
 
 def test_a_category_changes_when_no_student_holds_the_subject(client, db_session, student):

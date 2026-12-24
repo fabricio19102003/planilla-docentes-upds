@@ -26,7 +26,8 @@ from app.models.teacher import Teacher
 from app.services import academic_history_import as importer
 from app.services import intensive_courses, subject_categories
 from tests.test_academic_history_import import _csv, _row
-from tests.test_intensive_courses_postgres import URL_VARIABLE, _account, _engine
+from tests.test_intensive_courses_api import give_document
+from tests.test_intensive_courses_postgres import URL_VARIABLE, _engine
 from tests.test_intensive_subject_limits import ANATOMIA, EMBRIOLOGIA, INGLES, RULE, SALUD_MENTAL
 
 import os
@@ -52,14 +53,16 @@ def _seed(Session, subjects):
         account = StudentAccount(student_id=record.id, password_hash="x", must_change_password=False, is_active=True,
                                  token_version=0)
         db.add(account)
+        give_document(db, record)
         configured = db.get(IntensiveCourseSettings, 1)
         configured.theory_hourly_rate, configured.practice_hourly_rate = Decimal("100"), Decimal("60")
         courses = {}
         for code in subjects:
             course = IntensiveCourse(
                 term_code="VER/2027", subject_id=db.query(AcademicSubject).filter_by(code=code).one().id,
-                teacher_ci="LIMIT-T", capacity=5, enrollment_starts_on=today - timedelta(days=1),
-                enrollment_ends_on=today + timedelta(days=1), theory_hours=40, practice_hours=0, status="open")
+                teacher_ci="LIMIT-T", price=Decimal("1650"), enrollment_starts_on=today - timedelta(days=1),
+                enrollment_ends_on=today + timedelta(days=1), payment_ends_on=today + timedelta(days=4),
+                theory_hours=40, practice_hours=0, status="open")
             db.add(course)
             db.flush()
             courses[code] = course.id
@@ -101,7 +104,7 @@ def test_a_student_cannot_hold_two_troncales_by_enrolling_in_two_courses_at_once
         assert [f.result(timeout=30) for f in results] == ["ok", (409, ANATOMIA_THEN_EMBRIOLOGIA)]
     with Session() as db:
         held = db.query(IntensiveEnrollment).all()
-        assert [(e.course_id, e.student_id, e.status) for e in held] == [(courses["MRF 0100"], student_id, "pendiente")]
+        assert [(e.course_id, e.student_id, e.status) for e in held] == [(courses["MRF 0100"], student_id, "por_pagar")]
 
 
 def test_simultaneous_enrollments_of_one_student_let_exactly_one_troncal_through(monkeypatch):

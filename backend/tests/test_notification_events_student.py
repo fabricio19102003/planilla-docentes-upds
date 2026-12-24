@@ -9,7 +9,7 @@ from tests.notification_support import (
     STUDENT_PUSH, all_student_notifications, outbox, student_notifications, subscription_body,
 )
 from tests.test_intensive_tickets import (  # noqa: F401 - fixtures
-    ADMIN as INTENSIVE_ADMIN, PORTAL as INTENSIVE_PORTAL, PT, _close, _complete, _course, _enroll, _pay, _ticket,
+    ADMIN as INTENSIVE_ADMIN, PORTAL as INTENSIVE_PORTAL, PT, _close, _complete, _course, _enroll, _join, _ticket,
     catalog, configured, frozen_today as intensive_today, world as intensive_world,
 )
 from tests.test_reenrollment_main_group_change import (  # noqa: F401 - fixtures
@@ -145,12 +145,12 @@ def test_rejecting_a_migration_document_notifies_the_student_with_the_reason(cli
 def test_completing_an_intensive_enrollment_notifies_the_student(client, db_session, intensive_world):
     world = intensive_world
     course = _course(client)
-    _enroll(client, _student_token(client, world["failing"]), course)
+    _join(client, _student_token(client, world["failing"]), course)
     _enroll(client, _student_token(client, world["failing2"]), course)
-    _pay(client, "IC-FAIL")
     _close(client, course)
     # Closing confirmed the course for both; the completed notice is the extra one for the ticket handled.
-    assert _types(student_notifications(db_session, world["failing"])) == ["intensive_course_confirmed"]
+    assert _types(student_notifications(db_session, world["failing"])) == [
+        "intensive_enrollment_paid", "intensive_course_confirmed"]
 
     done = _complete(client, _ticket(client, course, "IC-FAIL")["id"])
 
@@ -165,18 +165,18 @@ def test_completing_an_intensive_enrollment_notifies_the_student(client, db_sess
 def test_a_refused_intensive_completion_creates_no_notification(client, db_session, intensive_world):
     world = intensive_world
     course = _course(client)
-    _enroll(client, _student_token(client, world["failing"]), course)
-    ticket = _ticket(client, course, "IC-FAIL")
+    requested = _enroll(client, _student_token(client, world["failing"]), course)["enrollment"]
 
-    not_closed = _complete(client, ticket["id"])  # the course is still open: refused
+    unpaid = _complete(client, requested["id"])
 
-    assert not_closed.status_code == 409
+    assert unpaid.status_code == 409
     assert all_student_notifications(db_session) == []
 
 
-def test_closing_a_course_as_confirmed_notifies_the_students_who_hold_a_seat(client, db_session, intensive_world):
+def test_closing_a_course_as_confirmed_notifies_the_students_with_an_active_request(client, db_session,
+                                                                                    intensive_world):
     world = intensive_world
-    course = _course(client, min_enrolled=2)
+    course = _course(client)
     tokens = {key: _student_token(client, world[key]) for key in ("failing", "failing2")}
     for token in tokens.values():
         _enroll(client, token, course)
@@ -188,7 +188,7 @@ def test_closing_a_course_as_confirmed_notifies_the_students_who_hold_a_seat(cli
 
     [notice] = student_notifications(db_session, world["failing"])
     assert (notice.notification_type, notice.title, notice.url) == (
-        "intensive_course_confirmed", "Tu curso intensivo fue confirmado", "/estudiante/intensivos")
+        "intensive_course_confirmed", "Curso confirmado", "/estudiante/intensivos")
     assert notice.message == (
         "El curso intensivo de Inglés Técnico I (LIN 0130) fue confirmado. "
         "Revisa el pago y el horario en la sección de intensivos.")
@@ -199,12 +199,12 @@ def test_closing_a_course_as_confirmed_notifies_the_students_who_hold_a_seat(cli
 
 def test_cancelling_the_course_notifies_the_students_with_the_reason_in_their_language(client, db_session, intensive_world):
     world = intensive_world
-    course = _course(client, min_enrolled=3)
+    course = _course(client)
     tokens = {key: _student_token(client, world[key]) for key in ("failing", "failing2")}
     for token in tokens.values():
         _enroll(client, token, course)
 
-    _close(client, course, "cancel")
+    _close(client, course, "not_open")
 
     for key in ("failing", "failing2"):
         [notice] = student_notifications(db_session, world[key])
@@ -212,12 +212,12 @@ def test_cancelling_the_course_notifies_the_students_with_the_reason_in_their_la
             "intensive_course_cancelled", "Tu curso intensivo fue cancelado", "/estudiante/intensivos")
         assert notice.message == (
             "El curso intensivo de Inglés Técnico I (LIN 0130) fue cancelado. "
-            "Motivo: Curso cancelado por no alcanzar el mínimo")
+            "Motivo: El curso no se abrió por falta de inscritos")
     portuguese = client.get(f"{STUDENT}/notifications", headers={**_as(tokens["failing"]), **PT}).json()[0]
     assert portuguese["title"] == "Seu curso intensivo foi cancelado"
     assert portuguese["message"] == (
         "O curso intensivo de Inglés Técnico I (LIN 0130) foi cancelado. "
-        "Motivo: Curso cancelado por não atingir o mínimo")
+        "Motivo: O curso não foi aberto por falta de inscritos")
 
 
 def test_closing_a_course_without_students_notifies_nobody(client, db_session, intensive_world):

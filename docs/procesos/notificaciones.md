@@ -24,10 +24,13 @@ La facturación publicada mantiene además sus avisos por WhatsApp y correo, sin
 | Cambió tu grupo principal | Registro cambia el grupo principal; incluye el motivo | `/estudiante/rematricula` |
 | Documento migratorio aprobado / rechazado | Registro revisa el documento; el rechazo incluye el motivo | `/estudiante/rematricula` |
 | Inscripción al curso intensivo realizada | Registro marca la inscripción como realizada | `/estudiante/intensivos` |
-| Curso intensivo confirmado / cancelado | Registro cierra el curso. La cancelación solo avisa cuando el personal cierra o anula el curso, nunca cuando el propio estudiante cancela | `/estudiante/intensivos` |
+| Inscrito en el curso intensivo | El pago llegó a tiempo y el documento está aprobado (al importar un corte, aprobar el documento o solicitar el curso) | `/estudiante/intensivos` |
+| Curso confirmado | La primera vez que los inscritos pagados cubren el pago docente, o cuando Registro lo confirma. A todos los que tienen una solicitud activa, una sola vez | `/estudiante/intensivos` |
+| Solicitud de curso intensivo anulada | El primer corte posterior al plazo sin pago a tiempo, o Registro anula una solicitud sin pagar (con el motivo). Nunca cuando cancela el propio estudiante | `/estudiante/intensivos` |
+| El curso intensivo no se abre | Registro cierra el curso como «no se abre»; a quien pagó se le dice que Registro revisará su pago con Finanzas | `/estudiante/intensivos` |
 | Se abrió la rematrícula | Al llegar la fecha de inicio de la ventana (o al crearla/editarla ya abierta). A **todas las cuentas activas**, una vez por ventana | `/estudiante/rematricula` |
 | Recordatorio de rematrícula | 3 días antes del cierre y el último día, solo a quienes **no enviaron** solicitud (una solicitud anulada cuenta como no enviada). También el día de apertura, si coincide | `/estudiante/rematricula` |
-| Recordatorio de curso intensivo | 3 días antes del cierre de la inscripción y el último día, a los estudiantes a quienes el portal ofrece el curso (materia a recursar o pendiente, sin cupo tomado) | `/estudiante/intensivos` |
+| Recordatorio de curso intensivo | 3 días antes del cierre de la inscripción y el último día, a los estudiantes a quienes el portal ofrece el curso (materia a recursar o pendiente, sin solicitud) | `/estudiante/intensivos` |
 
 Los avisos programados (apertura y recordatorios) se envían **una sola vez** por ventana o curso: el sistema anota cada envío (`notification_markers`), así que reiniciar el servicio no los repite. La fecha es la de Bolivia. Si el servicio estuvo apagado justo el día de un recordatorio, ese recordatorio no se envía después.
 

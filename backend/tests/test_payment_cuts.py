@@ -112,7 +112,9 @@ def test_the_preview_reports_without_writing_anything(client, db_session, world)
     assert body["periods"] == [{
         "year": 2027, "period": 1, "is_complete": False, "unmapped_plantillas": ["OTRA"],
         "missing_plantillas": [{"plantilla": CARNET, "concept": "carnet_universitario"}]}]
-    assert body["effects"] == {"plan_distinto_resueltos": 0, "cobro_faltante_resueltos": 0}
+    assert body["effects"] == {
+        "plan_distinto_resueltos": 0, "cobro_faltante_resueltos": 0, "intensivo_inscritos": 0,
+        "intensivo_anulados": 0, "intensivo_fuera_de_plazo": 0, "intensivo_no_abierto": 0}
     assert len(body["digest"]) == 64
     assert _stored(db_session) == (0, 0, 0)
 

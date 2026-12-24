@@ -12,7 +12,9 @@ from sqlalchemy.orm import Session, selectinload
 
 from app.models.financial_tickets import FinancialTicket
 from app.models.payment_portal import PaymentPortalImport
-from app.services import financial_tickets, payment_mapping, payment_plan_check, reenrollment_payments
+from app.services import (
+    financial_tickets, intensive_progress, payment_mapping, payment_plan_check, reenrollment_payments,
+)
 from app.services.payment_portal_report import normalize_document
 
 PLAN_KINDS = (payment_plan_check.DIFFERENT_PLAN, payment_plan_check.MISSING_CHARGE)
@@ -52,7 +54,10 @@ def _close_matching_tickets(db: Session, batch: PaymentPortalImport, now: dateti
 
 def apply(db: Session, batch: PaymentPortalImport, now: datetime) -> dict[str, int]:
     """Every effect of ``batch`` (flushed, with its periods); the counts by effect. Flushes only."""
-    return _close_matching_tickets(db, batch, now)
+    return {
+        **_close_matching_tickets(db, batch, now),
+        **intensive_progress.after_cut(db, batch, now),
+    }
 
 
 def preview(db: Session, batch: PaymentPortalImport, now: datetime) -> dict[str, int]:
