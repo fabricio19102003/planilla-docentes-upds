@@ -4,6 +4,8 @@ import { tEs, type Translate } from '../i18n/student/core.ts'
 import { enablementSteps, type EnablementView, type RequestStatus, type SubmissionLike } from '../components/student/reenrollment/reenrollment-view.ts'
 import { requestStatusView } from '../components/student/status.ts'
 import { formatDateInBolivia } from './boliviaDates.ts'
+import { formatExpiry } from './migrationDocumentsState.ts'
+import { latestSubmission, rejectionReason } from './migrationSubmissions.ts'
 import type { ObservationReason } from './reenrollmentState.ts'
 import type { PeriodAverage } from './studentHistorySummary.ts'
 import type { ScheduleEntry } from './studentScheduleState.ts'
@@ -136,10 +138,13 @@ export function homeHero(input: HomeHeroInput, submissions: SubmissionLike[] = [
   const step = enablement.steps.find((item) => item.state === 'current')
   if (step?.key === 'migration') {
     if (submissions.some((item) => item.status === 'en_revision')) return { lead: t('home.hero.migReview', { term }), cta: view(t('cta.view')) }
-    const rejected = submissions.filter((item) => item.status === 'rechazado').sort((a, b) => (b.id ?? 0) - (a.id ?? 0))[0]
-    const lead = rejected
-      ? t('home.hero.migRejected', { term, reason: rejected.rejection_reason ?? t('enab.mig.noReason') })
-      : t('home.hero.migMissing', { term })
+    const latest = latestSubmission(submissions)
+    if (latest?.status === 'rechazado') {
+      return { lead: t('home.hero.migRejected', { term, reason: rejectionReason(latest, t) }), cta: view(t('cta.upload')) }
+    }
+    const missing = t('home.hero.migMissing', { term })
+    // Not cleared with an approval that has an expiry date: it expired.
+    const lead = latest?.expires_on ? `${t('mig.status.expired', { date: formatExpiry(latest.expires_on) })} ${missing}` : missing
     return { lead, cta: view(t('cta.upload')) }
   }
   if (step?.key === 'payment') {

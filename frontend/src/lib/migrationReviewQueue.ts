@@ -1,7 +1,7 @@
 // Types and pure helpers of the staff review queue for the migration documents students upload (S9).
 // The API shape lives here, in one place: when the backend renames a field, this module is the only one to change.
 import { formatExpiry } from './migrationDocumentsState.ts'
-import type { SubmissionAlternative, SubmissionStatus } from './migrationSubmissions.ts'
+import type { DecisionSource, SubmissionAlternative, SubmissionStatus } from './migrationSubmissions.ts'
 import { MIN_REASON_LENGTH, reasonProblem } from './migrationSubmissions.ts'
 import type { BadgeVariant, PaymentStatusValue, RequestStatusValue } from './reenrollmentState.ts'
 
@@ -10,8 +10,40 @@ import type { BadgeVariant, PaymentStatusValue, RequestStatusValue } from './ree
 export const QUEUE_ENDPOINT = '/admin/migration-documents/review-queue'
 export const DEFAULT_PAGE_SIZE = 50
 
-/** Status filter and counter keys: the three stored statuses plus «por vencer» and «vencido» of approved documents. */
-export type QueueStatus = 'en_revision' | 'rechazado' | 'aprobado' | 'por_vencer' | 'vencido'
+/** The three stored statuses plus «por vencer» and «vencido» of approved documents. */
+export type EffectiveStatus = 'en_revision' | 'rechazado' | 'aprobado' | 'por_vencer' | 'vencido'
+
+/** Status filter and counter keys: «con ticket» is the part of «en revisión» with an open ticket. */
+export type QueueStatus = EffectiveStatus | 'con_ticket'
+
+export interface ReasonLabel {
+  code: string
+  label: string
+}
+
+export interface QueueTicket {
+  id: number
+  origin: 'verificacion' | 'reapertura'
+  reasons: ReasonLabel[]
+  note: string | null
+  opened_at: string
+}
+
+/** What was read from the file: untrusted text, only ever shown as plain text. */
+export interface ExtractedData {
+  document_type?: SubmissionAlternative | 'otro' | null
+  holder_name?: string | null
+  issued_on?: string | null
+  expires_on?: string | null
+  uncertain?: ('document_type' | 'holder_name' | 'issued_on' | 'expires_on')[]
+}
+
+export interface QueueVerification {
+  outcome: string
+  reasons: ReasonLabel[]
+  extracted: ExtractedData
+  created_at: string
+}
 
 export interface QueueStudent {
   id: number
@@ -38,7 +70,7 @@ export interface ReviewQueueItem {
   id: number
   status: SubmissionStatus
   /** The status to show: an approved document past its expiry date is «vencido», one expiring within 30 days «por_vencer». */
-  effective_status: QueueStatus
+  effective_status: EffectiveStatus
   alternative: SubmissionAlternative
   alternative_label: string
   original_name: string
@@ -46,6 +78,12 @@ export interface ReviewQueueItem {
   size_bytes: number
   rejection_reason: string | null
   expires_on: string | null
+  issued_on: string | null
+  decision_source: DecisionSource | null
+  /** The open ticket, if a person has to look. */
+  ticket: QueueTicket | null
+  /** The latest active automatic verification, if there is one. */
+  verification: QueueVerification | null
   created_at: string
   reviewed_at: string | null
   reviewed_by_name: string | null
@@ -64,6 +102,8 @@ export interface ReviewQueueResponse {
   page: number
   page_size: number
   counts: QueueCounts
+  /** Days a proof of procedure stays valid when it prints no expiry. */
+  proof_validity_days: number
 }
 
 export interface QueueQuery {
@@ -81,6 +121,7 @@ export function queueParams({ status, search, page, pageSize = DEFAULT_PAGE_SIZE
 
 export const QUEUE_FILTERS: { value: QueueStatus; label: string; hint?: string }[] = [
   { value: 'en_revision', label: 'En revisión' },
+  { value: 'con_ticket', label: 'Con ticket', hint: 'En revisión con un ticket abierto' },
   { value: 'rechazado', label: 'Rechazados' },
   { value: 'aprobado', label: 'Aprobados' },
   { value: 'por_vencer', label: 'Por vencer', hint: 'Aprobados que vencen en los próximos 30 días' },
@@ -95,7 +136,7 @@ export function filterLabel(status: QueueStatus): string {
 
 export type BadgeIcon = 'clock' | 'x' | 'check' | 'alert'
 
-const BADGES: Record<QueueStatus, { label: string; variant: BadgeVariant; icon: BadgeIcon }> = {
+const BADGES: Record<EffectiveStatus, { label: string; variant: BadgeVariant; icon: BadgeIcon }> = {
   en_revision: { label: 'En revisión', variant: 'warning', icon: 'clock' },
   rechazado: { label: 'Rechazado', variant: 'error', icon: 'x' },
   aprobado: { label: 'Aprobado', variant: 'success', icon: 'check' },
@@ -103,7 +144,7 @@ const BADGES: Record<QueueStatus, { label: string; variant: BadgeVariant; icon: 
   vencido: { label: 'Vencido', variant: 'error', icon: 'alert' },
 }
 
-export function effectiveBadge(status: QueueStatus) {
+export function effectiveBadge(status: EffectiveStatus) {
   return BADGES[status]
 }
 
@@ -219,6 +260,8 @@ export const NO_SUBMISSIONS = {
 export function emptyQueueMessage(status: QueueStatus, { search, reviewedCount }: { search: string; reviewedCount: number }) {
   if (search.trim()) return { title: 'Sin resultados', text: `Ningún documento de «${filterLabel(status)}» coincide con «${search.trim()}».` }
   switch (status) {
+    case 'con_ticket':
+      return { title: 'Sin tickets', text: 'Ningún documento en revisión tiene un ticket abierto.' }
     case 'en_revision':
       return { title: 'Bandeja al día', text: `No quedan documentos en revisión.${reviewedCount > 0 ? ` Revisaste ${reviewedCount} en esta sesión.` : ''}` }
     case 'rechazado':
@@ -278,6 +321,61 @@ export function initials(name: string): string {
   return parts.filter((_, index) => index !== 1 || parts.length === 2).map((part) => part[0]).join('').toUpperCase()
 }
 
+// ── Tickets and who decided ─────────────────────────────────────────────────────────────────────────────────────────────
+
+const TICKET_TITLES: Record<QueueTicket['origin'], string> = {
+  verificacion: 'Necesita que lo revise una persona',
+  reapertura: 'Registro reabrió la revisión',
+}
+
+export function ticketTitle(origin: QueueTicket['origin']): string {
+  return TICKET_TITLES[origin]
+}
+
+export interface ReadField {
+  label: string
+  /** null: it could not be read. */
+  read: string | null
+  /** null: nothing is registered to compare with. */
+  registered: string | null
+  uncertain: boolean
+}
+
+/** The data read from the file next to what is registered about the student and the upload. */
+export function readFields(item: Pick<ReviewQueueItem, 'alternative' | 'student'>, extracted: ExtractedData): ReadField[] {
+  const { document_type: type, holder_name: holder, issued_on: issued, expires_on: expires, uncertain = [] } = extracted
+  const date = (value: string | null | undefined) => (value ? formatExpiry(value) : null)
+  return [
+    { label: 'Tipo', read: type ? (type === 'otro' ? 'Otro documento' : ALTERNATIVE_SHORT[type]) : null, registered: ALTERNATIVE_SHORT[item.alternative], uncertain: uncertain.includes('document_type') },
+    { label: 'Titular', read: holder || null, registered: item.student.full_name, uncertain: uncertain.includes('holder_name') },
+    { label: 'Emisión', read: date(issued), registered: null, uncertain: uncertain.includes('issued_on') },
+    { label: 'Vencimiento', read: date(expires), registered: null, uncertain: uncertain.includes('expires_on') },
+  ]
+}
+
+export function decidedBy(item: Pick<ReviewQueueItem, 'decision_source' | 'reviewed_by_name'>): string {
+  if (item.decision_source === 'automatica') return 'la verificación automática'
+  return item.reviewed_by_name ? `Registro (${item.reviewed_by_name})` : 'Registro'
+}
+
+// ── Review settings ─────────────────────────────────────────────────────────────────────────────────────────────────────
+
+export interface ReviewSettings {
+  proof_validity_days: number
+  daily_upload_limit: number
+}
+
+export const SETTINGS_LIMITS: Record<keyof ReviewSettings, [number, number]> = {
+  proof_validity_days: [1, 365],
+  daily_upload_limit: [1, 20],
+}
+
+export function settingProblem(key: keyof ReviewSettings, value: string): string | null {
+  const [low, high] = SETTINGS_LIMITS[key]
+  const number = Number(value)
+  return /^\d+$/.test(value) && number >= low && number <= high ? null : `Escribe un número entero entre ${low} y ${high}.`
+}
+
 // ── Expiry choice and the decision form ─────────────────────────────────────────────────────────────────────────────────
 
 export type ExpiryChoice = { kind: 'none' } | { kind: 'months'; months: 6 | 12 } | { kind: 'date'; date: string }
@@ -295,6 +393,49 @@ export function addMonths(iso: string, months: number): string {
   const targetMonth = index % 12
   const lastDay = new Date(Date.UTC(targetYear, targetMonth + 1, 0)).getUTCDate()
   return `${String(targetYear).padStart(4, '0')}-${String(targetMonth + 1).padStart(2, '0')}-${String(Math.min(day, lastDay)).padStart(2, '0')}`
+}
+
+export function addDays(iso: string, days: number): string {
+  return new Date(toUtcDay(iso) + days * 86_400_000).toISOString().slice(0, 10)
+}
+
+/** The one alternative whose expiry the server computes when staff give none. */
+export function isProof(alternative: SubmissionAlternative): boolean {
+  return alternative === 'constancia_tramite'
+}
+
+export interface ProofDates {
+  /** Empty when staff did not enter it. */
+  issuedOn: string
+  /** Bolivia date of the upload. */
+  uploadedOn: string
+  validityDays: number
+}
+
+/** The expiry of a proof of procedure approved without an explicit date. */
+export function proofExpiry({ issuedOn, uploadedOn, validityDays }: ProofDates) {
+  const fromUpload = !issuedOn
+  return { expiresOn: addDays(fromUpload ? uploadedOn : issuedOn, validityDays), fromUpload }
+}
+
+export function issueProblem(issuedOn: string, today: string): string | null {
+  if (!issuedOn) return null
+  if (!isIsoDate(issuedOn)) return 'La fecha de emisión no es válida.'
+  return issuedOn > today ? 'La fecha de emisión no puede ser futura.' : null
+}
+
+/** The dates a proof of procedure is computed from; undefined for the other alternatives. */
+export function proofDates(item: Pick<ReviewQueueItem, 'alternative' | 'created_at'>, issuedOn: string, validityDays: number): ProofDates | undefined {
+  return isProof(item.alternative) ? { issuedOn, uploadedOn: boliviaDay(item.created_at), validityDays } : undefined
+}
+
+export const PROOF_EXPIRED = 'La constancia ya venció según la vigencia configurada; indica la fecha de vencimiento.'
+
+/** The dates an approval sends: the explicit expiry and, for a proof of procedure, its issue date. */
+export function approvalDates({ alternative, expiry, issuedOn, today }: {
+  alternative: SubmissionAlternative; expiry: ExpiryChoice | null; issuedOn: string; today: string
+}) {
+  return { expiresOn: expiry ? resolveExpiry(expiry, today) : null, issuedOn: isProof(alternative) && issuedOn ? issuedOn : null }
 }
 
 /** The expiry date sent to the API: null for a document that does not expire. */
@@ -323,14 +464,20 @@ export interface DecisionState {
   today: string
   /** The preview did not load: approving needs a document staff have seen, rejecting does not. */
   previewBlocked: boolean
+  /** Set for a proof of procedure, whose expiry is optional. */
+  proof?: ProofDates
 }
 
 /** Why the decision cannot be confirmed yet; null when it can. */
-export function decisionProblem({ mode, expiry, reason, today, previewBlocked }: DecisionState): string | null {
+export function decisionProblem({ mode, expiry, reason, today, previewBlocked, proof }: DecisionState): string | null {
   if (mode === null) return 'Elige aprobar o rechazar.'
   if (mode === 'reject') return reasonProblem(reason)
   if (previewBlocked) return APPROVAL_FIRST_STEP
-  return expiryProblem(expiry, today)
+  if (!proof) return expiryProblem(expiry, today)
+  const issue = issueProblem(proof.issuedOn, today)
+  if (issue) return issue
+  if (expiry) return expiryProblem(expiry, today)
+  return proofExpiry(proof).expiresOn < today ? PROOF_EXPIRED : null
 }
 
 export { MIN_REASON_LENGTH }

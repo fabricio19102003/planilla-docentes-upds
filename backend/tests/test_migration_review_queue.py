@@ -20,11 +20,12 @@ QUEUE = "/api/admin/migration-documents/review-queue"
 SUBMISSIONS = "/api/admin/migration-documents/submissions"
 TODAY = date(2026, 12, 10)
 BASE = datetime(2026, 12, 1, 8, 0, 0)
-COUNT_KEYS = ["en_revision", "rechazado", "aprobado", "por_vencer", "vencido"]
+COUNT_KEYS = ["en_revision", "rechazado", "aprobado", "por_vencer", "vencido", "con_ticket"]
 ITEM_KEYS = {
     "id", "status", "effective_status", "alternative", "alternative_label", "original_name", "content_type",
     "size_bytes", "rejection_reason", "expires_on", "created_at", "reviewed_at", "reviewed_by_name",
     "waiting_since", "student", "reenrollment", "payment", "previous_submissions",
+    "issued_on", "decision_source", "ticket", "verification",
 }
 
 
@@ -88,7 +89,7 @@ def board(db_session):
 def test_counts_split_the_approved_documents_by_expiry(client, board):
     body = _get(client).json()
 
-    assert body["counts"] == {"en_revision": 2, "rechazado": 2, "aprobado": 2, "por_vencer": 3, "vencido": 2}
+    assert body["counts"] == {"en_revision": 2, "rechazado": 2, "aprobado": 2, "por_vencer": 3, "vencido": 2, "con_ticket": 0}
     assert list(body["counts"]) == COUNT_KEYS
 
 

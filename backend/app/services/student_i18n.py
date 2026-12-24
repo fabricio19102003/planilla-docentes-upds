@@ -13,8 +13,9 @@ from typing import Any, Optional
 from fastapi import HTTPException, Request
 
 from app.services import (
-    intensive_courses, intensive_payments, intensive_tickets, migration_documents, migration_submissions,
-    notification_copy, reenrollment, reenrollment_payments, reenrollment_plans, student_accounts, student_schedule,
+    intensive_courses, intensive_payments, intensive_tickets, migration_documents, migration_rules,
+    migration_submissions, notification_copy, reenrollment, reenrollment_payments, reenrollment_plans, student_accounts,
+    student_schedule,
 )
 from app.services.reenrollment_clashes import WEEKDAYS_ES
 
@@ -27,6 +28,25 @@ _WEEKDAYS_PT = {
     "thursday": "na quinta-feira", "friday": "na sexta-feira", "saturday": "no sábado", "sunday": "no domingo",
 }
 _LIMIT_RULE_PT = "Em um curso de inverno ou verão você pode cursar uma disciplina troncal ou até duas complementares."
+# Reasons of an automatic rejection, by code.
+_MIGRATION_REASONS_PT = {
+    "ilegible": "Não é possível ler o documento.",
+    "borroso": "A imagem está desfocada.",
+    "deteriorado": "O documento está deteriorado.",
+    "falta_tipo": "Não conseguimos reconhecer o tipo de documento.",
+    "falta_nombre": "Não conseguimos ler o nome do titular.",
+    "falta_vencimiento": "Não conseguimos ler a data de vencimento.",
+    "falta_fechas": "Não conseguimos ler a data de emissão nem a de vencimento.",
+    "tipo_incierto": "Não temos certeza do tipo de documento.",
+    "nombre_incierto": "Não temos certeza do nome do titular.",
+    "vencimiento_incierto": "Não temos certeza da data de vencimento.",
+    "emision_incierta": "Não temos certeza da data de emissão.",
+    "fecha_emision_futura": "A data de emissão é posterior a hoje.",
+    "nombre_dudoso": "O nome do documento não coincide totalmente com o seu.",
+    "tipo_distinto": "O documento não é do tipo que você escolheu.",
+    "vencido": "O documento está vencido.",
+    "otra_persona": "O documento está em nome de outra pessoa.",
+}
 _CLASH_ES = "Choque de horario: {a} ({ga}) y {b} ({gb}) el {day} de {start} a {end}"
 _CLASH_PT = "Conflito de horário: {a} ({ga}) e {b} ({gb}) {day} das {start} às {end}"
 
@@ -88,6 +108,10 @@ _PAIRS: list[tuple[str, str]] = [
     (migration_submissions.TOO_LARGE, "O arquivo excede o tamanho máximo de 10 MB"),
     (migration_submissions.PENDING_EXISTS, "Você já tem um documento em análise"),
     (migration_submissions.NOT_FOUND, "Documento não encontrado"),
+    (migration_submissions.CONSENT_REQUIRED,
+     "Para enviar seu documento, você precisa aceitar o uso dos seus dados; recarregue a página e tente novamente"),
+    (migration_submissions.UPLOAD_LIMIT, "Você atingiu o máximo de {limit} envios em 24 horas. Tente novamente mais tarde."),
+    *((message, _MIGRATION_REASONS_PT[code]) for code, (_label, message) in migration_rules.REASONS.items()),
     (migration_submissions.ALTERNATIVE_LABELS["visto_fronterizo"], "Cartão de vizinho fronteiriço (visto fronteiriço)"),
     (migration_submissions.ALTERNATIVE_LABELS["documento_mercosur"], "Residência MERCOSUL (documento MERCOSUL)"),
     (migration_submissions.ALTERNATIVE_LABELS["constancia_tramite"],
@@ -172,13 +196,15 @@ def translate(message: str, language: str) -> str:
         values = {name: translate(value, language) if name in NESTED else value
                   for name, value in found.groupdict().items()}
         return portuguese.format(**values)
+    if "\n" in message:  # several messages, one per line
+        return "\n".join(translate(line, language) for line in message.split("\n"))
     return message
 
 
 # Prose fields of the student payloads; every other value is stored data and is never touched.
 _PROSE_KEYS = frozenset({
     "reasons", "observation_label", "alternative_label", "label", "status_message", "review_reason", "cancel_reason",
-    "limit_reason",
+    "limit_reason", "rejection_reason",
 })
 
 

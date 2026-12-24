@@ -340,6 +340,8 @@ async def lifespan(app: FastAPI):
                 ("BILLING_WHATSAPP_DELIVERY_ENABLED", "false", "Permite solicitar envíos de facturación por WhatsApp oficial"),
                 ("ACADEMIC_HOUR_MINUTES", "45", "Minutos de una hora académica para precargar las horas de cada bloque"),
                 ("DEFAULT_GROUP_SIZE", "40", "Estudiantes por grupo para sugerir cuántos grupos abrir en cada turno"),
+                ("MIGRATION_PROOF_VALIDITY_DAYS", "90", "Días de vigencia de una constancia de trámite sin vencimiento impreso"),
+                ("MIGRATION_DAILY_UPLOAD_LIMIT", "5", "Documentos migratorios que un estudiante puede enviar en 24 horas"),
             ]
             added = 0
             for key, value, desc in defaults_spec:

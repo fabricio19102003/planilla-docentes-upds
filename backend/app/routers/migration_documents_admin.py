@@ -6,7 +6,7 @@ from typing import Any, Optional
 
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import FileResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StrictInt
 from sqlalchemy.orm import Session
 
 from app.database import get_db
@@ -20,7 +20,6 @@ from app.utils.auth import require_admin
 
 router = APIRouter(prefix="/api/admin/migration-documents", tags=["migration-documents"])
 
-CATEGORY = "migration_documents"
 MAX_LOGGED_NOTES = 200
 MAX_NOTES = 1000
 
@@ -44,7 +43,7 @@ class DocumentPayload(BaseModel):
 
 
 def _log(db: Session, request: Request, admin: User, action: str, description: str, details: dict) -> None:
-    log_activity(db, action=action, category=CATEGORY, description=description, user=admin,
+    log_activity(db, action=action, category=submissions.CATEGORY, description=description, user=admin,
                  details=details, request=request)
 
 
@@ -129,9 +128,10 @@ def remove_document(student_id: int, type_id: int, request: Request, db: Session
 
 class ApprovePayload(BaseModel):
     expires_on: Optional[date] = None
+    issued_on: Optional[date] = None
 
 
-class RejectPayload(BaseModel):
+class ReasonPayload(BaseModel):
     # Length is checked by the service so the message is in Spanish.
     reason: str = Field(..., max_length=2000)
 
@@ -143,6 +143,27 @@ def inline_file(item) -> FileResponse:
     return FileResponse(path, media_type=item.content_type, headers={
         "Content-Disposition": f'inline; filename="documento-migratorio-{item.id}.{extension}"',
         "X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-store"})
+
+
+class SettingsPayload(BaseModel):
+    # The ranges are checked by the service so the messages are in Spanish.
+    proof_validity_days: StrictInt
+    daily_upload_limit: StrictInt
+
+
+@router.get("/settings")
+def get_settings(db: Session = Depends(get_db), _admin: User = Depends(require_admin)):
+    return submissions.review_settings(db)
+
+
+@router.put("/settings")
+def save_settings(payload: SettingsPayload, request: Request, db: Session = Depends(get_db),
+                  admin: User = Depends(require_admin)):
+    before, after = submissions.save_review_settings(db, payload.proof_validity_days, payload.daily_upload_limit)
+    _log(db, request, admin, "update_migration_review_settings", "Cambió la configuración de documentos migratorios",
+         {"before": before, "after": after})
+    db.commit()
+    return after
 
 
 @router.get("/review-queue")
@@ -166,14 +187,14 @@ def submission_file(submission_id: int, db: Session = Depends(get_db), _admin: U
 
 def _review_logged(item) -> dict[str, Any]:
     return {"submission_id": item.id, "student_id": item.student_id, "alternative": item.alternative,
-            "status": item.status, "expires_on": item.expires_on.isoformat() if item.expires_on else None,
-            "reason": item.rejection_reason}
+            **submissions.decision_snapshot(item)}
 
 
 @router.post("/submissions/{submission_id}/approve")
 def approve_submission(submission_id: int, request: Request, payload: ApprovePayload = ApprovePayload(),
                        db: Session = Depends(get_db), admin: User = Depends(require_admin)):
-    item = submissions.approve(db, submission_id, payload.expires_on, reenrollment.bolivia_today(), admin)
+    item = submissions.approve(db, submission_id, payload.expires_on, reenrollment.bolivia_today(), admin,
+                               payload.issued_on)
     _log(db, request, admin, "approve_migration_submission",
          f"Aprobó un documento migratorio del estudiante {item.student.document_number}", _review_logged(item))
     db.commit()
@@ -181,10 +202,21 @@ def approve_submission(submission_id: int, request: Request, payload: ApprovePay
 
 
 @router.post("/submissions/{submission_id}/reject")
-def reject_submission(submission_id: int, payload: RejectPayload, request: Request, db: Session = Depends(get_db),
+def reject_submission(submission_id: int, payload: ReasonPayload, request: Request, db: Session = Depends(get_db),
                       admin: User = Depends(require_admin)):
     item = submissions.reject(db, submission_id, payload.reason, admin)
     _log(db, request, admin, "reject_migration_submission",
          f"Rechazó un documento migratorio del estudiante {item.student.document_number}", _review_logged(item))
+    db.commit()
+    return submissions.payload(item)
+
+
+@router.post("/submissions/{submission_id}/reopen")
+def reopen_submission(submission_id: int, payload: ReasonPayload, request: Request, db: Session = Depends(get_db),
+                      admin: User = Depends(require_admin)):
+    item, previous = submissions.reopen(db, submission_id, payload.reason, admin)
+    _log(db, request, admin, "reopen_migration_submission",
+         f"Reabrió un documento migratorio del estudiante {item.student.document_number}",
+         {"submission_id": item.id, "student_id": item.student_id, "before": previous, "reason": payload.reason.strip()})
     db.commit()
     return submissions.payload(item)

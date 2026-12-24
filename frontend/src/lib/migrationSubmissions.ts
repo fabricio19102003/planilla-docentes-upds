@@ -5,6 +5,8 @@ import { formatExpiry } from './migrationDocumentsState.ts'
 export type SubmissionAlternative = 'visto_fronterizo' | 'documento_mercosur' | 'constancia_tramite'
 export type SubmissionStatus = 'en_revision' | 'aprobado' | 'rechazado'
 
+export type DecisionSource = 'registro' | 'automatica'
+
 export interface MigrationSubmission {
   id: number
   student_id: number
@@ -16,6 +18,9 @@ export interface MigrationSubmission {
   status: SubmissionStatus
   rejection_reason: string | null
   expires_on: string | null
+  issued_on: string | null
+  /** Null while in review; «automatica» when the rules decided without Registro. */
+  decision_source: DecisionSource | null
   reviewed_at: string | null
   created_at: string
 }
@@ -31,6 +36,7 @@ export const ALLOWED_TYPES = ['application/pdf', 'image/jpeg', 'image/png', 'ima
 export const ACCEPT = '.pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp'
 export const MIN_REASON_LENGTH = 5
 export const MAX_REASON_LENGTH = 500
+const REVIEW_REFETCH_MS = 30_000
 
 // i18n-staff-start: the staff screens keep these Spanish labels; the student portal uses the dictionary (alternativeLabel).
 export const ALTERNATIVE_LABELS: Record<SubmissionAlternative, string> = {
@@ -60,17 +66,22 @@ export function fileProblem(file: { size: number; type: string } | null, t: Tran
   return null
 }
 
+interface UploadDraft {
+  alternative: SubmissionAlternative | null
+  file: unknown
+  problem: string | null
+  consent: boolean
+}
+
 /**
  * The hint under the upload button, or null. One message at a time: while the file has a problem (shown by the drop
- * zone) the form does not also ask to choose the document type.
+ * zone) the form does not also ask for anything else.
  */
-export function uploadHint(
-  { alternative, file, problem }: { alternative: SubmissionAlternative | null; file: unknown; problem: string | null },
-  t: Translate = tEs,
-): string | null {
+export function uploadHint({ alternative, file, problem, consent }: UploadDraft, t: Translate = tEs): string | null {
   if (problem) return null
   if (alternative === null) return t('msc.pickFirst')
-  return file === null ? t('msc.pickFile') : null
+  if (file === null) return t('msc.pickFile')
+  return consent ? null : t('msc.acceptConsent')
 }
 
 /** Student label of an alternative («Tarjeta vecinal fronteriza (visto fronterizo)»). */
@@ -92,13 +103,29 @@ export function submissionBadge(status: SubmissionStatus) {
 
 // i18n-staff-end
 
+/** An approval whose last valid day is before `today` no longer counts. */
+function isExpired(item: Pick<MigrationSubmission, 'status' | 'expires_on'>, today: string): boolean {
+  return item.status === 'aprobado' && !hasApproved([item], today)
+}
+
+/** The newest document: the one that says where the student stands when they are not cleared. */
+export function latestSubmission<T extends { id?: number }>(items: T[]): T | undefined {
+  return [...items].sort((a, b) => (b.id ?? 0) - (a.id ?? 0))[0]
+}
+
+/** The reason inside a sentence that already ends it; automatic reasons come one per line, each with its period. */
+export function rejectionReason(item: { rejection_reason?: string | null }, t: Translate = tEs): string {
+  return item.rejection_reason?.trim().replace(/\.$/, '') ?? t('enab.mig.noReason')
+}
+
 /** What the student reads under the status: expiry of an approval, the reason of a rejection. */
-export function studentStatusText(item: Pick<MigrationSubmission, 'status' | 'expires_on' | 'rejection_reason'>, t: Translate = tEs): string {
+export function studentStatusText(item: Pick<MigrationSubmission, 'status' | 'expires_on' | 'rejection_reason'>, today: string, t: Translate = tEs): string {
   if (item.status === 'en_revision') return t('mig.status.review')
   if (item.status === 'aprobado') {
-    return item.expires_on ? t('mig.status.approvedExp', { date: formatExpiry(item.expires_on) }) : t('mig.status.approved')
+    if (!item.expires_on) return t('mig.status.approved')
+    return t(isExpired(item, today) ? 'mig.status.expired' : 'mig.status.approvedExp', { date: formatExpiry(item.expires_on) })
   }
-  return t('mig.status.rejected', { reason: item.rejection_reason ?? t('enab.mig.noReason') })
+  return t('mig.status.rejected', { reason: rejectionReason(item, t) })
 }
 
 // i18n-staff-start: staff-side summary of the approval.
@@ -166,23 +193,40 @@ export interface TimelineEntry {
   tone: TimelineTone
   title: string
   text: string
-  /** Offer «Volver a subir»: the newest submission was rejected and none is waiting for review. */
+  /** Offer «Volver a subir»: the newest submission was rejected or expired, none is in review and none is valid. */
   retry: boolean
 }
 
 const TIMELINE_TONES: Record<SubmissionStatus, TimelineTone> = { en_revision: 'warn', aprobado: 'ok', rechazado: 'bad' }
 
 /** The student's submissions newest first, each with its tone and the text of its status. */
-export function submissionTimeline(items: MigrationSubmission[], t: Translate = tEs): TimelineEntry[] {
+export function submissionTimeline(items: MigrationSubmission[], today: string, t: Translate = tEs): TimelineEntry[] {
   const sorted = [...items].sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id - a.id)
-  const canRetry = canUpload(items)
-  return sorted.map((item, index) => ({
-    item,
-    tone: TIMELINE_TONES[item.status],
-    title: t(`mig.badge.${item.status}`),
-    text: studentStatusText(item, t),
-    retry: canRetry && index === 0 && item.status === 'rechazado',
-  }))
+  const canRetry = canUpload(items) && !hasApproved(items, today)
+  return sorted.map((item, index) => {
+    const expired = isExpired(item, today)
+    return {
+      item,
+      tone: expired ? 'bad' : TIMELINE_TONES[item.status],
+      title: t(expired ? 'mig.badge.vencido' : `mig.badge.${item.status}`),
+      text: studentStatusText(item, today, t),
+      retry: canRetry && index === 0 && (expired || item.status === 'rechazado'),
+    }
+  })
+}
+
+/** How often to ask again while a document waits for its decision; false once nothing is in review. */
+export function reviewRefetchInterval(items: Pick<MigrationSubmission, 'status'>[] | undefined): number | false {
+  return items && !canUpload(items) ? REVIEW_REFETCH_MS : false
+}
+
+/** A document that was in review has since been approved or rejected. */
+export function decisionArrived(
+  previous: Pick<MigrationSubmission, 'id' | 'status'>[] | undefined,
+  next: Pick<MigrationSubmission, 'id' | 'status'>[],
+): boolean {
+  return (previous ?? []).some((before) => before.status === 'en_revision'
+    && next.some((item) => item.id === before.id && item.status !== 'en_revision'))
 }
 
 export type UploadPhase = 'idle' | 'uploading' | 'success' | 'error'

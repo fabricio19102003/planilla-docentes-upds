@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { api } from '@/api/client'
 import type { MigrationDocumentType, MigrationStatus } from '@/lib/migrationDocumentsState'
+import type { ReviewSettings } from '@/lib/migrationReviewQueue'
 import type { MigrationSubmission, StaffSubmission, SubmissionStatus } from '@/lib/migrationSubmissions'
 
 const root = '/admin/migration-documents'
@@ -95,10 +96,35 @@ export function useStaffSubmissions(filter: { status?: SubmissionStatus; student
 export function useReviewSubmission() {
   const invalidate = useInvalidate()
   return useMutation({
-    mutationFn: async (input: { id: number } & ({ action: 'approve'; expiresOn: string | null } | { action: 'reject'; reason: string })) =>
+    mutationFn: async (input: { id: number } & ({ action: 'approve'; expiresOn: string | null; issuedOn?: string | null } | { action: 'reject'; reason: string })) =>
       input.action === 'approve'
-        ? (await api.post<MigrationSubmission>(`${root}/submissions/${input.id}/approve`, { expires_on: input.expiresOn })).data
+        ? (await api.post<MigrationSubmission>(`${root}/submissions/${input.id}/approve`, { expires_on: input.expiresOn, ...(input.issuedOn ? { issued_on: input.issuedOn } : {}) })).data
         : (await api.post<MigrationSubmission>(`${root}/submissions/${input.id}/reject`, { reason: input.reason.trim() })).data,
+    onSuccess: invalidate,
+  })
+}
+
+export function useReopenSubmission() {
+  const invalidate = useInvalidate()
+  return useMutation({
+    mutationFn: async ({ id, reason }: { id: number; reason: string }) =>
+      (await api.post<MigrationSubmission>(`${root}/submissions/${id}/reopen`, { reason: reason.trim() })).data,
+    onSuccess: invalidate,
+  })
+}
+
+export function useReviewSettings() {
+  return useQuery({
+    queryKey: [...key, 'settings'],
+    queryFn: async () => (await api.get<ReviewSettings>(`${root}/settings`)).data,
+    gcTime: 0,
+  })
+}
+
+export function useSaveReviewSettings() {
+  const invalidate = useInvalidate()
+  return useMutation({
+    mutationFn: async (settings: ReviewSettings) => (await api.put<ReviewSettings>(`${root}/settings`, settings)).data,
     onSuccess: invalidate,
   })
 }

@@ -5,7 +5,9 @@ import { useReviewSubmission } from '@/api/hooks/useMigrationDocuments'
 import { useDocumentPreview, useReviewQueue } from '@/api/hooks/useMigrationReviewQueue'
 import { DecisionPanel } from '@/components/migration-documents/DecisionPanel'
 import { DocumentViewer } from '@/components/migration-documents/DocumentViewer'
+import { ReopenDialog } from '@/components/migration-documents/ReopenDialog'
 import { ReviewQueuePane } from '@/components/migration-documents/ReviewQueuePane'
+import { ReviewSettingsDialog } from '@/components/migration-documents/ReviewSettingsDialog'
 import { ShortcutLegend } from '@/components/migration-documents/ShortcutLegend'
 import { Button } from '@/components/ui/button'
 import { ToastPrimitive, ToastProvider } from '@/components/ui/toast'
@@ -13,18 +15,20 @@ import { getTodayInBolivia } from '@/lib/boliviaDates'
 import {
   APPROVAL_FIRST_STEP,
   EXTERNAL_PDF_STEP,
+  approvalDates,
   approvedToast,
   decisionProblem,
   emptyQueueMessage,
   nextItemId,
+  proofDates,
   rejectedToast,
-  resolveExpiry,
   shortcutFor,
   stepZoom,
   turn,
   type DecisionMode,
   type ExpiryChoice,
   type QueueStatus,
+  type ReviewQueueItem,
   type ShortcutAction,
 } from '@/lib/migrationReviewQueue'
 import { apiErrorMessage } from '@/lib/userCredentials'
@@ -40,11 +44,12 @@ interface Form {
   itemId: number | null
   mode: DecisionMode | null
   expiry: ExpiryChoice | null
+  issuedOn: string
   reason: string
   checks: boolean[]
 }
 
-const emptyForm = (itemId: number | null): Form => ({ itemId, mode: null, expiry: null, reason: '', checks: [false, false, false] })
+const emptyForm = (itemId: number | null): Form => ({ itemId, mode: null, expiry: null, issuedOn: '', reason: '', checks: [false, false, false] })
 
 /** The target of a keydown as `shortcutFor` reads it (a window or document target has no tag). */
 function shortcutTarget(target: EventTarget | null) {
@@ -64,6 +69,8 @@ function ReviewBoard({ view, onViewChange: setView }: ReviewWorkspaceProps) {
   const [reviewedCount, setReviewedCount] = useState(0)
   const [focusRequest, setFocusRequest] = useState<{ id: number; n: number } | null>(null)
   const [now, setNow] = useState(() => Date.now())
+  const [reopening, setReopening] = useState<ReviewQueueItem | null>(null)
+  const [settingsOpen, setSettingsOpen] = useState(false)
   const searchRef = useRef<HTMLInputElement>(null)
 
   const queue = useReviewQueue({ status, search, page })
@@ -120,7 +127,9 @@ function ReviewBoard({ view, onViewChange: setView }: ReviewWorkspaceProps) {
   const externalSeen = preview.status === 'external' && openedId === selected?.id
   const previewBlocked = preview.status !== 'ready' && !externalSeen
   const previewHint = preview.status === 'failed' ? APPROVAL_FIRST_STEP : preview.status === 'external' ? EXTERNAL_PDF_STEP : null
-  const problem = decisionProblem({ mode: current.mode, expiry: current.expiry, reason: current.reason, today, previewBlocked })
+  const validityDays = data?.proof_validity_days ?? 0
+  const proof = selected ? proofDates(selected, current.issuedOn, validityDays) : undefined
+  const problem = decisionProblem({ mode: current.mode, expiry: current.expiry, reason: current.reason, today, previewBlocked, proof })
   const nextId = selected ? nextItemId(items, selected.id) : null
   const nextItem = items.find((item) => item.id === nextId) ?? null
 
@@ -153,21 +162,28 @@ function ReviewBoard({ view, onViewChange: setView }: ReviewWorkspaceProps) {
     if (!selected || !inReview || problem !== null || review.isPending) return
     const name = selected.student.full_name
     const advanceTo = nextItem
-    const expiresOn = current.mode === 'approve' && current.expiry ? resolveExpiry(current.expiry, today) : null
     const input = current.mode === 'approve'
-      ? { id: selected.id, action: 'approve' as const, expiresOn }
+      ? { id: selected.id, action: 'approve' as const, ...approvalDates({ alternative: selected.alternative, expiry: current.expiry, issuedOn: current.issuedOn, today }) }
       : { id: selected.id, action: 'reject' as const, reason: current.reason }
     review.mutate(input, {
-      onSuccess: () => {
+      onSuccess: (saved) => {
         setReviewedCount((count) => count + 1)
         setSelectedId(advanceTo?.id ?? null)
         const next = advanceTo?.student.full_name ?? null
-        if (input.action === 'approve') reviewToasts.add({ type: 'success', timeout: 6000, ...approvedToast(name, expiresOn, next) })
+        if (input.action === 'approve') reviewToasts.add({ type: 'success', timeout: 6000, ...approvedToast(name, saved.expires_on, next) })
         else reviewToasts.add({ type: 'info', timeout: 6000, ...rejectedToast(name, next) })
         if (advanceTo) focusOn(advanceTo.id)
         else setView('list')
       },
     })
+  }
+
+  const reopened = (item: ReviewQueueItem) => {
+    const advanceTo = nextItemId(items, item.id)
+    setReopening(null)
+    setSelectedId(advanceTo)
+    reviewToasts.add({ type: 'info', timeout: 6000, title: `Revisión de ${item.student.full_name} reabierta`, description: 'Quedó en «En revisión» con un ticket.' })
+    if (advanceTo === null) setView('list')
   }
 
   const run = (action: ShortcutAction, event: KeyboardEvent) => {
@@ -198,8 +214,8 @@ function ReviewBoard({ view, onViewChange: setView }: ReviewWorkspaceProps) {
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.defaultPrevented) return
-      if (event.target instanceof HTMLElement && event.target.closest('[role="dialog"], [role="menu"], [role="listbox"]')) return
+      if (event.defaultPrevented || reopening !== null || settingsOpen) return
+      if (event.target instanceof HTMLElement && event.target.closest('[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]')) return
       if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && event.target instanceof HTMLElement && event.target.closest('[data-row-id]')) {
         event.preventDefault()
         move(event.key === 'ArrowDown' ? 1 : -1)
@@ -238,6 +254,7 @@ function ReviewBoard({ view, onViewChange: setView }: ReviewWorkspaceProps) {
           page={page}
           onPage={(next) => { setPage(next); setSelectedId(null) }}
           reviewedCount={reviewedCount}
+          onOpenSettings={() => setSettingsOpen(true)}
           today={today}
           now={now}
         />
@@ -268,6 +285,10 @@ function ReviewBoard({ view, onViewChange: setView }: ReviewWorkspaceProps) {
                   onModeChange={setMode}
                   expiry={current.expiry}
                   onExpiryChange={(expiry) => patch({ expiry })}
+                  issuedOn={current.issuedOn}
+                  onIssuedOnChange={(issuedOn) => patch({ issuedOn })}
+                  validityDays={validityDays}
+                  onReopen={() => setReopening(selected)}
                   reason={current.reason}
                   onReasonChange={(reason) => patch({ reason })}
                   checks={current.checks}
@@ -302,6 +323,12 @@ function ReviewBoard({ view, onViewChange: setView }: ReviewWorkspaceProps) {
         </div>
       </div>
       <ShortcutLegend />
+      <ReopenDialog item={reopening} onClose={() => setReopening(null)} onReopened={reopened} />
+      <ReviewSettingsDialog
+        open={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        onSaved={() => reviewToasts.add({ type: 'success', timeout: 6000, title: 'Configuración guardada' })}
+      />
     </div>
   )
 }

@@ -35,6 +35,8 @@ KEY_MEDICINE_SCHEDULE_ASSISTANT_ENABLED = "MEDICINE_SCHEDULE_ASSISTANT_ENABLED"
 KEY_BILLING_WHATSAPP_DELIVERY_ENABLED = "BILLING_WHATSAPP_DELIVERY_ENABLED"
 KEY_ACADEMIC_HOUR_MINUTES = "ACADEMIC_HOUR_MINUTES"
 KEY_DEFAULT_GROUP_SIZE = "DEFAULT_GROUP_SIZE"
+KEY_MIGRATION_PROOF_VALIDITY_DAYS = "MIGRATION_PROOF_VALIDITY_DAYS"
+KEY_MIGRATION_DAILY_UPLOAD_LIMIT = "MIGRATION_DAILY_UPLOAD_LIMIT"
 KEY_CONTRACT_REPRESENTATIVE_NAME = "CONTRACT_REPRESENTATIVE_NAME"
 KEY_CONTRACT_REPRESENTATIVE_CI = "CONTRACT_REPRESENTATIVE_CI"
 KEY_CONTRACT_POWER_NUMBER = "CONTRACT_POWER_NUMBER"
@@ -68,6 +70,8 @@ _DEFAULTS: dict[str, str] = {
     KEY_BILLING_WHATSAPP_DELIVERY_ENABLED: "false",
     KEY_ACADEMIC_HOUR_MINUTES: "45",
     KEY_DEFAULT_GROUP_SIZE: "40",
+    KEY_MIGRATION_PROOF_VALIDITY_DAYS: "90",
+    KEY_MIGRATION_DAILY_UPLOAD_LIMIT: "5",
     KEY_CONTRACT_REPRESENTATIVE_NAME: "Luis Michel Bravo Alencar",
     KEY_CONTRACT_REPRESENTATIVE_CI: "1750986 Pando",
     KEY_CONTRACT_POWER_NUMBER: "1818/2024",
@@ -197,6 +201,32 @@ def get_default_group_size(db: Session) -> int:
         logger.warning("Invalid DEFAULT_GROUP_SIZE value in DB: %r — falling back to default", raw)
         return int(_DEFAULTS[KEY_DEFAULT_GROUP_SIZE])
     return value
+
+
+MIGRATION_PROOF_VALIDITY_RANGE = (1, 365)
+MIGRATION_DAILY_UPLOAD_RANGE = (1, 20)
+
+
+def _get_int_between(db: Session, key: str, bounds: tuple[int, int]) -> int:
+    raw = get_setting(db, key, _DEFAULTS[key])
+    try:
+        value = int(raw)
+    except (TypeError, ValueError):
+        value = None
+    if value is None or not bounds[0] <= value <= bounds[1]:
+        logger.warning("Invalid %s value in DB: %r — falling back to default", key, raw)
+        return int(_DEFAULTS[key])
+    return value
+
+
+def get_migration_proof_validity_days(db: Session) -> int:
+    """Days a proof of a migration procedure without a printed expiry is valid from its issue date."""
+    return _get_int_between(db, KEY_MIGRATION_PROOF_VALIDITY_DAYS, MIGRATION_PROOF_VALIDITY_RANGE)
+
+
+def get_migration_daily_upload_limit(db: Session) -> int:
+    """Migration documents a student may upload in 24 hours."""
+    return _get_int_between(db, KEY_MIGRATION_DAILY_UPLOAD_LIMIT, MIGRATION_DAILY_UPLOAD_RANGE)
 
 
 def _parse_bool(raw: str, default: bool = False) -> bool:

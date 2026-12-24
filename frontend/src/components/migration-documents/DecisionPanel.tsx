@@ -1,4 +1,4 @@
-import { Check, Info, TriangleAlert, X } from 'lucide-react'
+import { Check, Info, RotateCcw, TriangleAlert, X } from 'lucide-react'
 import { useEffect, useRef, type ReactNode, type RefObject } from 'react'
 
 import { Badge } from '@/components/ui/badge'
@@ -7,23 +7,30 @@ import { Input } from '@/components/ui/input'
 import { Kbd } from '@/components/ui/kbd'
 import { Textarea } from '@/components/ui/textarea'
 import { EffectiveBadge } from '@/components/migration-documents/ReviewBadges'
+import { TicketPanel } from '@/components/migration-documents/TicketPanel'
 import { formatExpiry } from '@/lib/migrationDocumentsState'
 import {
   ALTERNATIVE_SHORT,
   CHECKLIST,
+  PROOF_EXPIRED,
   REJECTION_TEMPLATES,
   addMonths,
   approvalEffect,
   boliviaDate,
+  decidedBy,
   decisionProblem,
   expiryProblem,
   expiryText,
   initials,
+  issueProblem,
+  proofDates,
+  proofExpiry,
   requestBadge,
   resolveExpiry,
   semesterLabel,
   type DecisionMode,
   type ExpiryChoice,
+  type ProofDates,
   type ReviewQueueItem,
 } from '@/lib/migrationReviewQueue'
 import { MAX_REASON_LENGTH, MIN_REASON_LENGTH, submissionBadge } from '@/lib/migrationSubmissions'
@@ -36,6 +43,11 @@ export interface DecisionPanelProps {
   onModeChange: (mode: DecisionMode) => void
   expiry: ExpiryChoice | null
   onExpiryChange: (expiry: ExpiryChoice | null) => void
+  issuedOn: string
+  onIssuedOnChange: (issuedOn: string) => void
+  /** Days a proof of procedure stays valid without a printed expiry. */
+  validityDays: number
+  onReopen: () => void
   reason: string
   onReasonChange: (reason: string) => void
   checks: boolean[]
@@ -98,7 +110,7 @@ function PreviousSubmissions({ item }: { item: ReviewQueueItem }) {
               <Badge variant={submissionBadge(previous.status).variant}>{submissionBadge(previous.status).label}</Badge>
               <span className="text-muted-foreground">{boliviaDate(previous.created_at)}</span>
             </span>
-            {previous.rejection_reason && <span className="text-muted-foreground">{previous.rejection_reason}</span>}
+            {previous.rejection_reason && <span className="whitespace-pre-line text-muted-foreground">{previous.rejection_reason}</span>}
           </li>
         ))}
       </ul>
@@ -106,15 +118,21 @@ function PreviousSubmissions({ item }: { item: ReviewQueueItem }) {
   )
 }
 
-function Result({ item, today }: { item: ReviewQueueItem; today: string }) {
+function ReopenButton({ onReopen }: { onReopen: () => void }) {
+  return <Button size="sm" variant="outline" className="justify-self-start bg-card" onClick={onReopen}><RotateCcw aria-hidden="true" />Reabrir revisión</Button>
+}
+
+function Result({ item, today, onReopen }: { item: ReviewQueueItem; today: string; onReopen: () => void }) {
   const reviewed = item.reviewed_at ? boliviaDate(item.reviewed_at) : null
   if (item.status === 'rechazado') {
     return (
       <div className="grid gap-1.5 rounded-lg border border-destructive/32 bg-destructive/4 p-2.5 text-[0.8125rem]">
         <span><EffectiveBadge status="rechazado" /></span>
-        <p className="m-0"><b>Motivo enviado al estudiante</b>{reviewed && ` · ${reviewed}`}{item.reviewed_by_name && ` · ${item.reviewed_by_name}`}</p>
-        <p className="m-0">{item.rejection_reason}</p>
-        <p className="m-0 text-xs text-muted-foreground">La decisión no se puede cambiar; el estudiante debe subir un documento nuevo.</p>
+        <p className="m-0"><b>Motivo enviado al estudiante</b>{reviewed && ` · ${reviewed}`}</p>
+        <p className="m-0 whitespace-pre-line wrap-anywhere">{item.rejection_reason}</p>
+        <p className="m-0">Decidió {decidedBy(item)}.</p>
+        <p className="m-0 text-xs text-muted-foreground">El estudiante puede subir un documento nuevo. Si la decisión fue un error, reabre la revisión.</p>
+        <ReopenButton onReopen={onReopen} />
       </div>
     )
   }
@@ -124,34 +142,87 @@ function Result({ item, today }: { item: ReviewQueueItem; today: string }) {
     <div className={cn('grid gap-1.5 rounded-lg border p-2.5 text-[0.8125rem]', expired ? 'border-destructive/32 bg-destructive/4' : 'border-success/32 bg-success/4')}>
       <span><EffectiveBadge status={item.effective_status} /></span>
       <p className="m-0">
-        <b>Aprobado{reviewed ? ` el ${reviewed}` : ''}</b>{item.reviewed_by_name && ` por ${item.reviewed_by_name}`}
+        <b>Aprobado{reviewed ? ` el ${reviewed}` : ''}</b>
+        {item.issued_on && ` · emisión ${formatExpiry(item.issued_on)}`}
         {item.expires_on ? ` · vencimiento ${formatExpiry(item.expires_on)}` : ' · sin vencimiento'}
       </p>
+      <p className="m-0">Decidió {decidedBy(item)}.</p>
       {expired && <p className="m-0">{expiryText(item.expires_on, today)}: el estudiante ya no queda regularizado con este documento y no puede enviar ni completar su rematrícula hasta subir uno vigente.</p>}
       {soon && <p className="m-0">{expiryText(item.expires_on, today)}. Conviene avisar al estudiante para que suba el documento renovado.</p>}
       {!expired && !soon && <p className="m-0 text-xs text-muted-foreground">Documento vigente. Nada que hacer.</p>}
+      <ReopenButton onReopen={onReopen} />
     </div>
   )
 }
 
-function ApproveForm({ item, expiry, onExpiryChange, today, dateRef }: Pick<DecisionPanelProps, 'item' | 'expiry' | 'onExpiryChange' | 'today'> & { dateRef: RefObject<HTMLInputElement | null> }) {
+function FieldError({ id, message }: { id: string; message: string | null }) {
+  return (
+    <p id={id} role="alert" hidden={message === null} className="mt-1 flex items-start gap-1 text-xs text-destructive-foreground">
+      {message && <><TriangleAlert aria-hidden="true" className="mt-px size-3.5 shrink-0" />{message}</>}
+    </p>
+  )
+}
+
+/** What the server will compute for a proof of procedure approved with the expiry left empty. */
+function ProofExpiryHint({ proof, today, explicit }: { proof: ProofDates; today: string; explicit: boolean }) {
+  const { expiresOn, fromUpload } = proofExpiry(proof)
+  const invalidIssue = issueProblem(proof.issuedOn, today) !== null
+  if (explicit || invalidIssue) {
+    return <p id="expiry-hint" className="mt-1 text-xs text-muted-foreground">{explicit ? 'Se usará la fecha de vencimiento que elegiste.' : 'Corrige la fecha de emisión para calcular el vencimiento.'}</p>
+  }
+  return (
+    <>
+      <p id="expiry-hint" aria-live="polite" className="mt-1 text-xs text-muted-foreground">
+        {fromUpload
+          ? `Sin fecha de emisión, los ${proof.validityDays} días cuentan desde la fecha de subida: vence el ${formatExpiry(expiresOn)}.`
+          : `Vence el ${formatExpiry(expiresOn)}: emisión más ${proof.validityDays} días.`}
+        {' '}Si el documento trae otra fecha impresa, escríbela.
+      </p>
+      <FieldError id="proof-expired" message={expiresOn < today ? PROOF_EXPIRED : null} />
+    </>
+  )
+}
+
+type ApproveFormProps = Pick<DecisionPanelProps, 'item' | 'expiry' | 'onExpiryChange' | 'issuedOn' | 'onIssuedOnChange' | 'validityDays' | 'today'> & { dateRef: RefObject<HTMLInputElement | null> }
+
+function ApproveForm({ item, expiry, onExpiryChange, issuedOn, onIssuedOnChange, validityDays, today, dateRef }: ApproveFormProps) {
   const sixMonths = addMonths(today, 6)
   const oneYear = addMonths(today, 12)
+  const proof = proofDates(item, issuedOn, validityDays)
   const problem = expiry?.kind === 'date' ? expiryProblem(expiry, today) : null
+  const issue = proof ? issueProblem(issuedOn, today) : null
   const dateValue = expiry && expiry.kind !== 'none' ? resolveExpiry(expiry, today) ?? '' : ''
   return (
     <>
       <fieldset className="m-0 min-w-0 border-0 p-0">
         <legend className="mb-1.5 p-0 text-sm font-semibold">Vencimiento</legend>
+        {proof && (
+          <div className="mb-2.5">
+            <label htmlFor="issue-date" className="mb-1 block text-sm font-medium">Fecha de emisión (opcional)</label>
+            <Input
+              id="issue-date"
+              ref={dateRef}
+              type="date"
+              max={today}
+              value={issuedOn}
+              aria-invalid={issue !== null}
+              aria-describedby="expiry-hint issue-error"
+              onChange={(event) => onIssuedOnChange(event.target.value)}
+            />
+            <FieldError id="issue-error" message={issue} />
+          </div>
+        )}
         <div role="group" aria-label="Atajos de vencimiento" className="mb-2 flex flex-wrap gap-1.5">
-          <Chip pressed={expiry?.kind === 'none'} onClick={() => onExpiryChange({ kind: 'none' })}>Sin vencimiento</Chip>
+          {proof
+            ? <Chip pressed={expiry === null} onClick={() => onExpiryChange(null)}>Calculado</Chip>
+            : <Chip pressed={expiry?.kind === 'none'} onClick={() => onExpiryChange({ kind: 'none' })}>Sin vencimiento</Chip>}
           <Chip pressed={expiry?.kind === 'months' && expiry.months === 6} onClick={() => onExpiryChange({ kind: 'months', months: 6 })}>6 meses · {formatExpiry(sixMonths)}</Chip>
           <Chip pressed={expiry?.kind === 'months' && expiry.months === 12} onClick={() => onExpiryChange({ kind: 'months', months: 12 })}>1 año · {formatExpiry(oneYear)}</Chip>
         </div>
         <label htmlFor="expiry-date" className="mb-1 block text-sm font-medium">Fecha de vencimiento del documento</label>
         <Input
           id="expiry-date"
-          ref={dateRef}
+          ref={proof ? undefined : dateRef}
           type="date"
           min={today}
           value={dateValue}
@@ -159,8 +230,10 @@ function ApproveForm({ item, expiry, onExpiryChange, today, dateRef }: Pick<Deci
           aria-describedby="expiry-hint expiry-error"
           onChange={(event) => onExpiryChange(event.target.value ? { kind: 'date', date: event.target.value } : null)}
         />
-        <p id="expiry-hint" className="mt-1 text-xs text-muted-foreground">Copia la fecha impresa en el documento. Debe elegirse una opción: aprobar sin vencimiento es una decisión explícita.</p>
-        <p id="expiry-error" role="alert" hidden={problem === null} className="mt-1 flex items-start gap-1 text-xs text-destructive-foreground">{problem && <><TriangleAlert aria-hidden="true" className="mt-px size-3.5 shrink-0" />{problem}</>}</p>
+        {proof
+          ? <ProofExpiryHint proof={proof} today={today} explicit={expiry !== null} />
+          : <p id="expiry-hint" className="mt-1 text-xs text-muted-foreground">Copia la fecha impresa en el documento. Debe elegirse una opción: aprobar sin vencimiento es una decisión explícita.</p>}
+        <FieldError id="expiry-error" message={problem} />
       </fieldset>
       <Effect item={item} mode="approve" />
     </>
@@ -171,7 +244,7 @@ function Effect({ item, mode }: { item: ReviewQueueItem; mode: DecisionMode }) {
   return (
     <p aria-live="polite" className="m-0 flex items-start gap-2 rounded-lg border border-info/28 bg-info/8 p-2.5 text-[0.8125rem]">
       <Info aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-info-foreground" />
-      <span>{approvalEffect(item, mode)} <b>No se puede deshacer desde esta pantalla.</b></span>
+      <span>{approvalEffect(item, mode)} <b>Si te equivocas, puedes reabrir la revisión después.</b></span>
     </p>
   )
 }
@@ -212,13 +285,13 @@ function RejectForm({ item, reason, onReasonChange, reasonRef }: Pick<DecisionPa
   )
 }
 
-/** The decision column: who the student is, what to check, approve with an explicit expiry or reject with a reason, and the advance to the next document. */
+/** The decision column: why it needs a person, who the student is, what to check, approve or reject (or reopen), and the advance to the next document. */
 export function DecisionPanel(props: DecisionPanelProps) {
   const { item, mode, previewBlocked, pending } = props
   const dateRef = useRef<HTMLInputElement>(null)
   const reasonRef = useRef<HTMLTextAreaElement>(null)
   const inReview = item.status === 'en_revision'
-  const problem = decisionProblem({ mode, expiry: props.expiry, reason: props.reason, today: props.today, previewBlocked })
+  const problem = decisionProblem({ mode, expiry: props.expiry, reason: props.reason, today: props.today, previewBlocked, proof: proofDates(item, props.issuedOn, props.validityDays) })
 
   // Choosing a decision moves the keyboard to its first field, so A / R followed by typing just works.
   useEffect(() => {
@@ -239,6 +312,7 @@ export function DecisionPanel(props: DecisionPanelProps) {
       </header>
 
       <div className="grid min-h-0 flex-1 content-start gap-3.5 p-3.5 @3xl:overflow-y-auto">
+        {inReview && <TicketPanel item={item} />}
         <ContextList item={item} />
         {inReview ? (
           <>
@@ -281,11 +355,11 @@ export function DecisionPanel(props: DecisionPanelProps) {
               </div>
             </fieldset>
 
-            {mode === 'approve' && <ApproveForm item={item} expiry={props.expiry} onExpiryChange={props.onExpiryChange} today={props.today} dateRef={dateRef} />}
+            {mode === 'approve' && <ApproveForm item={item} expiry={props.expiry} onExpiryChange={props.onExpiryChange} issuedOn={props.issuedOn} onIssuedOnChange={props.onIssuedOnChange} validityDays={props.validityDays} today={props.today} dateRef={dateRef} />}
             {mode === 'reject' && <RejectForm item={item} reason={props.reason} onReasonChange={props.onReasonChange} reasonRef={reasonRef} />}
           </>
         ) : (
-          <Result item={item} today={props.today} />
+          <Result item={item} today={props.today} onReopen={props.onReopen} />
         )}
         <PreviousSubmissions item={item} />
       </div>

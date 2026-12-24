@@ -5,7 +5,8 @@ from datetime import date, datetime
 from typing import Optional
 
 from sqlalchemy import (
-    BigInteger, Boolean, CheckConstraint, Date, DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint, func,
+    JSON, BigInteger, Boolean, CheckConstraint, Date, DateTime, ForeignKey, Index, Integer, String, Text,
+    UniqueConstraint, func,
     text as sql_text,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -51,6 +52,11 @@ class StudentMigrationDocument(TimestampedCatalog, Base):
 
 SUBMISSION_ALTERNATIVES = ("visto_fronterizo", "documento_mercosur", "constancia_tramite")
 SUBMISSION_STATUSES = ("en_revision", "aprobado", "rechazado")
+DECISION_SOURCES = ("registro", "automatica")
+TICKET_STATUSES = ("abierto", "resuelto")
+TICKET_ORIGINS = ("verificacion", "reapertura")
+VERIFICATION_MODES = ("sombra", "activa")
+VERIFICATION_OUTCOMES = ("aprobar", "rechazar", "ticket")
 
 
 def _in_list(column: str, values: tuple[str, ...]) -> str:
@@ -64,6 +70,8 @@ class StudentMigrationSubmission(Base):
     __table_args__ = (
         CheckConstraint(_in_list("alternative", SUBMISSION_ALTERNATIVES), name="ck_student_migration_submission_alternative"),
         CheckConstraint(_in_list("status", SUBMISSION_STATUSES), name="ck_student_migration_submission_status"),
+        CheckConstraint(_in_list("decision_source", DECISION_SOURCES),
+                        name="ck_student_migration_submission_decision_source"),
         # At most one document in review per student, even with two uploads at once.
         Index("uq_student_migration_submission_in_review", "student_id", unique=True,
               postgresql_where=sql_text("status = 'en_revision'"), sqlite_where=sql_text("status = 'en_revision'")),
@@ -81,8 +89,60 @@ class StudentMigrationSubmission(Base):
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="en_revision", server_default="en_revision")
     rejection_reason: Mapped[Optional[str]] = mapped_column(Text)
     expires_on: Mapped[Optional[date]] = mapped_column(Date)
+    issued_on: Mapped[Optional[date]] = mapped_column(Date)
+    decision_source: Mapped[Optional[str]] = mapped_column(String(20))
+    consent_version: Mapped[Optional[str]] = mapped_column(String(20))
+    consented_at: Mapped[Optional[datetime]] = mapped_column(DateTime)
     reviewed_by: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     reviewed_at: Mapped[Optional[datetime]] = mapped_column(DateTime)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=func.now(), server_default=func.now(), nullable=False)
 
     student = relationship("Student", lazy="joined")
+
+
+def _submission_fk() -> ForeignKey:
+    return ForeignKey("student_migration_submissions.id", ondelete="CASCADE")
+
+
+class StudentMigrationTicket(Base):
+    """A submission Registro has to look at: a doubtful verification or a reopened decision."""
+
+    __tablename__ = "student_migration_tickets"
+    __table_args__ = (
+        CheckConstraint(_in_list("status", TICKET_STATUSES), name="ck_student_migration_ticket_status"),
+        CheckConstraint(_in_list("origin", TICKET_ORIGINS), name="ck_student_migration_ticket_origin"),
+        Index("uq_student_migration_ticket_open", "submission_id", unique=True,
+              postgresql_where=sql_text("status = 'abierto'"), sqlite_where=sql_text("status = 'abierto'")),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    submission_id: Mapped[int] = mapped_column(_submission_fk(), nullable=False)
+    status: Mapped[str] = mapped_column(String(10), nullable=False, default="abierto", server_default="abierto")
+    origin: Mapped[str] = mapped_column(String(20), nullable=False)
+    reasons: Mapped[list] = mapped_column(JSON, nullable=False)
+    note: Mapped[Optional[str]] = mapped_column(Text)
+    opened_by: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    opened_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    resolved_by: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    resolved_at: Mapped[Optional[datetime]] = mapped_column(DateTime)
+
+
+class StudentMigrationVerification(Base):
+    """Append-only record of one automatic verification of a submission."""
+
+    __tablename__ = "student_migration_verifications"
+    __table_args__ = (
+        CheckConstraint(_in_list("mode", VERIFICATION_MODES), name="ck_student_migration_verification_mode"),
+        CheckConstraint(_in_list("outcome", VERIFICATION_OUTCOMES), name="ck_student_migration_verification_outcome"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    submission_id: Mapped[int] = mapped_column(_submission_fk(), nullable=False, index=True)
+    mode: Mapped[str] = mapped_column(String(10), nullable=False)
+    outcome: Mapped[str] = mapped_column(String(10), nullable=False)
+    reasons: Mapped[list] = mapped_column(JSON, nullable=False)
+    extracted: Mapped[dict] = mapped_column(JSON, nullable=False)
+    provider: Mapped[str] = mapped_column(String(50), nullable=False)
+    model: Mapped[str] = mapped_column(String(100), nullable=False)
+    rules_version: Mapped[str] = mapped_column(String(20), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=func.now(), server_default=func.now(), nullable=False)
