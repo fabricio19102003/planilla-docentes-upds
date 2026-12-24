@@ -8,7 +8,7 @@ from sqlalchemy import distinct
 from sqlalchemy.orm import Session
 
 from app.models.academic_management import AcademicGroup, AcademicSchedulePublication, AcademicSchedulePublishedBlock
-from app.models.intensive_courses import IntensiveCourse, IntensiveEnrollment
+from app.models.intensive_courses import ENROLLED_STATUSES, IntensiveCourse, IntensiveEnrollment
 from app.models.student_portal import ReenrollmentRequest, ReenrollmentWindow, StudentAccount
 from app.services import reenrollment
 from app.services.academic_schedule_publication_service import _effective_publication, _publication_query
@@ -140,7 +140,8 @@ def _intensive_entries(db: Session, account: StudentAccount, today: date):
     without one (opened before schedules) keep borrowing the published blocks of their teacher's group."""
     enrollments = (
         db.query(IntensiveEnrollment).join(IntensiveCourse, IntensiveCourse.id == IntensiveEnrollment.course_id)
-        .filter(IntensiveEnrollment.student_id == account.student_id, IntensiveEnrollment.status != "anulada")
+        .filter(IntensiveEnrollment.student_id == account.student_id,
+                IntensiveEnrollment.status.in_(ENROLLED_STATUSES), IntensiveCourse.status != "cancelled")
         .order_by(IntensiveCourse.term_code, IntensiveCourse.id).all()
     )
     publications: dict[str, list[AcademicSchedulePublication]] = {}

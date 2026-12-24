@@ -11,7 +11,7 @@ from app.models.financial_tickets import FinancialTicket
 from app.models.intensive_courses import IntensiveEnrollment
 from app.models.student_portal import ReenrollmentRequest
 from app.models.user import User
-from app.services import financial_tickets, reenrollment
+from app.services import financial_tickets, intensive_progress, reenrollment
 from tests.cuts_support import (
     CARNET, DES, SIN, apply_cut, intensive_course, map_standard, preview, report,
 )
@@ -19,6 +19,7 @@ from tests.test_reenrollment_api import PORTAL, TODAY, _student_token, _window, 
 from tests.test_student_accounts import _as
 
 TICKETS = "/api/admin/financial-tickets"
+NO_INTENSIVE = dict.fromkeys(intensive_progress.CUT_COUNTS, 0)
 NOW = datetime(2026, 12, 24, 12)
 EXPECTED = [{"concept": "sin_beca", "label": "Sin beca", "amount": 1650, "cuotas": 5},
             {"concept": "carnet_universitario", "label": "Carnet universitario", "amount": 250, "cuotas": 1}]
@@ -253,7 +254,7 @@ def test_a_complete_cut_that_matches_closes_the_ticket(client, db_session, reque
 
     previewed = preview(client, files).json()
     db_session.expire_all()
-    assert previewed["effects"] == {"plan_distinto_resueltos": 1, "cobro_faltante_resueltos": 1}
+    assert previewed["effects"] == {"plan_distinto_resueltos": 1, "cobro_faltante_resueltos": 1, **NO_INTENSIVE}
     assert [t.status for t in (plan, charge)] == ["abierto", "abierto"]
 
     applied = apply_cut(client, files)
@@ -262,7 +263,8 @@ def test_a_complete_cut_that_matches_closes_the_ticket(client, db_session, reque
     assert applied["effects"] == previewed["effects"]
     assert [(t.status, t.resolved_via) for t in (plan, charge)] == [("resuelto", "reporte")] * 2
     assert late.status == "abierto" and other.status == "abierto"
-    assert apply_cut(client, files)["effects"] == {"plan_distinto_resueltos": 0, "cobro_faltante_resueltos": 0}
+    assert apply_cut(client, files)["effects"] == {
+        "plan_distinto_resueltos": 0, "cobro_faltante_resueltos": 0, **NO_INTENSIVE}
 
 
 def test_a_partial_cut_or_a_different_plan_closes_nothing(client, db_session, requests):

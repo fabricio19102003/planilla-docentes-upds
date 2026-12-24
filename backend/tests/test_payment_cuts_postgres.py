@@ -116,9 +116,9 @@ def _setup(engine, config, students=0, tickets=0):
             db.add_all([subject, teacher])
             db.flush()
             course = IntensiveCourse(
-                term_code="VER/2027", subject_id=subject.id, teacher_ci=teacher.ci, capacity=5000,
-                enrollment_starts_on=date(2027, 1, 4), enrollment_ends_on=date(2027, 1, 10), theory_hours=1,
-                practice_hours=0)
+                term_code="VER/2027", subject_id=subject.id, teacher_ci=teacher.ci, price=1650,
+                enrollment_starts_on=date(2027, 1, 4), enrollment_ends_on=date(2027, 1, 10),
+                payment_ends_on=date(2027, 1, 13), theory_hours=1, practice_hours=0)
             db.add(course)
             db.flush()
             concepts = payment_concepts.for_period(db, PERIOD)

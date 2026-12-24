@@ -7,7 +7,7 @@ from types import SimpleNamespace
 import pytest
 
 from app.services import (
-    intensive_courses, intensive_payments, intensive_tickets, migration_documents, migration_rules, migration_submissions,
+    intensive_courses, intensive_payments, intensive_progress, intensive_tickets, migration_documents, migration_rules, migration_submissions,
     reenrollment, reenrollment_payments,
     reenrollment_plans, student_accounts, student_schedule,
 )
@@ -133,15 +133,17 @@ def _student_messages() -> list[str]:
         student_schedule.NOT_PUBLISHED.format(term_code="I/2027"),
         intensive_courses.NOT_FOUND, intensive_courses.NOT_OPEN, intensive_courses.CLOSED,
         intensive_courses.NOT_ELIGIBLE.format(code="MRF 0100"), intensive_courses.ALREADY_ENROLLED,
-        intensive_courses.NO_SEATS, intensive_courses.NOT_ENROLLED, intensive_courses.CANCELLED,
+        intensive_courses.DOCUMENT_REQUIRED, intensive_courses.ALREADY_PAID, intensive_courses.NOT_ENROLLED,
+        intensive_courses.CANCELLED,
         intensive_courses.CANCEL_REASON, *intensive_tickets.OBSERVATION_LABELS.values(),
         intensive_courses.UNCLASSIFIED_ENROLL.format(code="LIN 0130"),
         intensive_courses.LIMIT_TRONCAL_HELD.format(held="MRF 0100 Anatomía Humana I", term="VER/2027"),
         intensive_courses.LIMIT_COMPLEMENTARIA_HELD.format(held="LIN 0130 Inglés Técnico I", term="VER/2027"),
         intensive_courses.LIMIT_COMPLEMENTARIAS_HELD.format(held="LIN 0130 Inglés Técnico I, PSI 0135 Salud", term="INV/2027"),
         intensive_courses.LIMIT_COMPLEMENTARIAS_FULL.format(held="LIN 0130 Inglés Técnico I, PSI 0135 Salud", term="INV/2027"),
-        intensive_payments.PAID, intensive_payments.NO_CONTROL, intensive_payments.DUE_FINAL.format(amount=1600),
-        intensive_payments.DUE_PROVISIONAL.format(amount=1600),
+        intensive_payments.PAID, intensive_payments.NO_CONTROL, intensive_payments.WAIT_DOCUMENT,
+        intensive_payments.LATE, intensive_payments.DUE.format(amount=1650, date="23/12/2026"),
+        intensive_progress.DEADLINE_MESSAGE.format(date="23/12/2026"),
         clash_message(clash),
         *reenrollment.OBSERVATION_LABELS.values(),
     ]

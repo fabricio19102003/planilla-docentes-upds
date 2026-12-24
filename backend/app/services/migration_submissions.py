@@ -21,7 +21,8 @@ from app.models.migration_documents import (
 )
 from app.models.user import User
 from app.services import (
-    app_settings_service, migration_rules, migration_tickets, notification_copy, push_notifications,
+    app_settings_service, enrollment_progress, migration_rules, migration_tickets, notification_copy,
+    push_notifications,
 )
 
 STORAGE_DIR = "migration-submissions"
@@ -323,6 +324,7 @@ def apply_decision(db: Session, item: StudentMigrationSubmission, status: str, *
     push_notifications.notify_student(
         db, item.student_id, title=title, message=message.format(reason=reason),
         notification_type=notification_type, url=notification_copy.STUDENT_REENROLLMENT_URL)
+    enrollment_progress.after_document_decision(db, item.student_id, item.reviewed_at)
 
 
 def approve(db: Session, submission_id: int, expires_on: Optional[date], today: date, reviewer: User,

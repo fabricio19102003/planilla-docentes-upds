@@ -6,6 +6,7 @@ from datetime import date
 from app.models.academic_management import AcademicSubject
 from app.models.intensive_courses import IntensiveCourse
 from app.models.teacher import Teacher
+from app.services import intensive_pricing
 from tests.payments_support import row, xlsx
 
 PAYMENTS = "/api/admin/payments"
@@ -58,10 +59,13 @@ def intensive_course(db_session, plantilla):
         db_session.add(subject)
     teacher = db_session.get(Teacher, "T-CUT") or Teacher(ci="T-CUT", full_name="Docente Corte")
     db_session.add(teacher)
+    settings = intensive_pricing.get_settings(db_session)  # a course only exists once the rates are set
+    settings.theory_hourly_rate, settings.practice_hourly_rate = 100, 60
     db_session.flush()
     course = IntensiveCourse(
-        term_code="VER/2027", subject_id=subject.id, teacher_ci=teacher.ci, capacity=30,
-        enrollment_starts_on=date(2027, 1, 4), enrollment_ends_on=date(2027, 1, 10), theory_hours=10,
+        term_code="VER/2027", subject_id=subject.id, teacher_ci=teacher.ci, price=1650,
+        enrollment_starts_on=date(2027, 1, 4), enrollment_ends_on=date(2027, 1, 10),
+        payment_ends_on=date(2027, 1, 13), theory_hours=10,
         practice_hours=0, payment_plantilla=plantilla)
     db_session.add(course)
     db_session.flush()

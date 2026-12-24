@@ -154,15 +154,34 @@ Las dos becas exigen **no haber reprobado nunca una materia**; el promedio es el
 
 ### 7. Abrir cursos de verano e invierno
 
-1. Abrí **Gestión estudiantil → Cursos intensivos**.
-2. **Primero configurá los montos** en la tarjeta **Montos de cursos intensivos**: tocá **Configurar montos** (o **Cambiar montos**) y completá **Tarifa por hora de teoría (Bs)**, **Tarifa por hora de práctica (Bs)**, **Factor de margen** (1 o más; por defecto 1,10), **Precio mínimo (Bs)** (1200 por defecto) y **Precio máximo (Bs)** (1600 por defecto). Tocá **Guardar montos** y confirmá. Son tarifas propias, independientes de la planilla.
-3. Tocá **Abrir curso** y completá **Período** (`VER/2027` verano o `INV/2027` invierno), **Materia**, **Docente**, **Cupos**, **Inscripción desde** / **Inscripción hasta** y, si querés, las **Horas de teoría** y **Horas de práctica** (vacías = las de la malla).
-4. Los estudiantes se inscriben desde **Cursos de verano e invierno** en su portal. Pueden inscribirse quienes tienen la materia reprobada y nunca aprobada, o solo retirada; pueden cancelar mientras el curso esté abierto.
-5. Tocá un curso de la lista para ver el detalle: docente, inscritos, horas, **Pago docente**, **Precio por estudiante** y la lista de estudiantes inscritos.
-6. Para ajustar un curso abierto usá **Editar curso** (el período y la materia no se pueden cambiar).
-7. Al terminar la inscripción tocá **Cerrar inscripción** y confirmá: el precio queda **fijo** y ya no se puede inscribir, cancelar ni editar. No se puede deshacer.
+El orden es **documento → solicitud → pago → ticket**: nadie queda inscrito sin pagar.
 
-**Cómo se calcula el precio:** pago docente = horas teóricas × tarifa teórica + horas prácticas × tarifa práctica. Precio por estudiante = pago docente × factor de margen ÷ inscritos, redondeado y limitado entre el mínimo y el máximo. Mientras la inscripción está abierta el precio es *estimado* (baja si se inscriben más); al cerrarla queda *fijo*.
+1. Abrí **Gestión estudiantil → Cursos intensivos**.
+2. **Primero configurá los montos** del curso intensivo: tarifas por hora de teoría y de práctica, el **precio por materia** (1650 Bs por defecto), las fechas de inscripción de la temporada y los **días de pago** después del cierre (3 por defecto). Las fechas y los días solo completan los cursos nuevos.
+3. Abrí el curso con **Período** (`VER/2027` verano o `INV/2027` invierno), **Materia**, **Docente**, fechas de inscripción, **plazo de pago** (editable), horas (vacías = las de la malla) y la **plantilla** del portal de pagos que lo cobra. El precio se copia al curso y solo se puede cambiar mientras nadie haya pagado.
+4. Sin plantilla el curso se puede crear, pero **nadie puede pagarlo**: la ficha lo advierte y no se puede confirmar con solicitudes pendientes.
+5. No hay cupo máximo. Si los inscritos superan el aula más chica del curso, la ficha lo advierte, pero no bloquea nada.
+
+**Cuántos inscritos hacen falta:** pago docente (horas × tarifa) ÷ precio, redondeado hacia arriba, sin margen. Ejemplo: 51 h de teoría a 80 Bs y 34 h de práctica a 60 Bs = 6.120 Bs → 4 inscritos. Solo cuentan los que pagaron. El estudiante ve «Faltan N inscritos para abrir el curso»; cuando se cubre, «Curso confirmado» y todos los que tienen una solicitud activa reciben el aviso, una sola vez. Si después baja la cantidad, el curso sigue confirmado y Registro ve los que faltan.
+
+**Qué hace el estudiante:**
+
+1. Sube su documento de identidad (cédula o documento migratorio). Con el documento *en revisión* o *aprobado* ya puede solicitar el curso (materia reprobada y nunca aprobada, o solo retirada; una troncal o dos complementarias por temporada, contando las solicitudes sin pagar). Queda **Por pagar**.
+2. El portal le pide pagar cuando el documento está **aprobado**. Mientras no haya pagado puede cancelar la solicitud.
+3. Cuando el reporte del portal de pagos muestra la **Cuota 1** pagada dentro del plazo (decide la **Fecha Pago**, hora de Bolivia) y el documento está aprobado, queda **inscrito** solo: recibe el aviso y aparece el ticket *Pendiente* para Registro. El pago puede llegar antes o después del documento o de la solicitud.
+
+**Pagos fuera de plazo y solicitudes sin pagar:**
+
+- El primer corte posterior al plazo que incluya la plantilla del curso **anula** las solicitudes sin pago a tiempo y avisa al estudiante.
+- Un pago con fecha posterior al plazo no inscribe: abre un ticket financiero **pago fuera de plazo**.
+- Las cuotas de un curso intensivo nunca cuentan para la rematrícula.
+
+**Cerrar el curso** (después del plazo de pago; antes solo para confirmar un curso que ya cubre su costo):
+
+- **Confirmar**: se dicta, aunque falten inscritos. Las solicitudes pagadas a tiempo que aún no se reportaron o no tienen el documento aprobado siguen en camino.
+- **No se abre**: se anulan todas las solicitudes, cada pago recibido abre un ticket **curso no abierto** para revisarlo con Finanzas y todos los estudiantes reciben el aviso. Si el pago aparece en un corte posterior, el ticket se abre entonces.
+
+**Anular una solicitud:** Registro puede anular una solicitud **sin pagar** indicando el motivo. Una inscripción **pagada** todavía no se puede anular desde UPDS Cobija (no hay un tipo de ticket financiero para ese caso): coordinalo con Finanzas.
 
 ### 8. Calcular la apertura de grupos
 
@@ -232,12 +251,14 @@ Las dos becas exigen **no haber reprobado nunca una materia**; el promedio es el
 | El estudiante ya tiene la rematrícula realizada | «Tu rematrícula ya fue realizada»; el portal queda bloqueado | Si hubo un error, usá **Reabrir como pendiente** |
 | El estudiante no tiene historial importado | «No encontramos tu historial; acércate a Registro» | Importá su gestión en **Importar historial** |
 | Una solicitud observada recupera su lugar y el grupo ya se llenó | Al reabrirla o volver a marcarla se revalidan los cupos y puede dar «El grupo X ya no tiene cupos» | Ampliá el cupo o pedile otro grupo |
-| Tocás **Abrir curso** sin montos configurados | El botón está deshabilitado; «Configurá los montos de cursos intensivos para poder abrir un curso» | Tocá **Configurar montos** y cargá las tarifas por hora |
+| Tocás **Abrir curso** sin montos configurados | «Configura las tarifas de cursos intensivos antes de abrir un curso» | Cargá las tarifas por hora |
 | Abrís un curso de una materia que ya tiene curso en ese período | «Ya existe un curso intensivo de MRF 0100 para VER/2027» | Editá el curso existente |
 | Las horas de teoría y práctica son 0 a la vez | «Las horas de teoría y práctica no pueden ser ambas cero» | Indicá las horas o completá la malla |
-| Bajás los **Cupos** por debajo de los inscritos | «La capacidad no puede ser menor a los N inscritos» | Subí el cupo o dejalo como está |
-| Editás o inscribís en un curso con inscripción cerrada | «El curso intensivo está cerrado» | Ya no se puede; el precio quedó fijo |
-| El **Precio mínimo** supera al **Precio máximo** | «El precio mínimo no puede superar al máximo» | Corregí los montos |
+| Cambiás el precio de un curso con pagos | «No se puede cambiar el precio: ya hay estudiantes que pagaron» | El precio queda como está |
+| Cerrás antes de que venza el plazo | «El plazo de pago vence el 23/12/2026: cierra después, o antes solo para confirmar un curso que ya cubre su costo» | Esperá el plazo |
+| Confirmás un curso sin plantilla con solicitudes | «El curso no tiene plantilla de pago: N solicitud(es) nunca podrían pagarse…» | Indicá la plantilla y volvé a confirmar |
+| Editás o solicitás un curso con inscripción cerrada | «El curso intensivo está cerrado» | Ya no se puede |
+| El estudiante solicita sin documento, o con uno rechazado o vencido | «Sube tu documento de identidad antes de solicitar un curso intensivo» | Que suba su documento |
 | Seleccionás más de 100 estudiantes para generar claves | **Generar claves temporales** queda deshabilitado: «Podés generar hasta 100 claves por vez» | Quitá estudiantes de la selección y repetí por tandas |
 | Agregás un documento migratorio con nombre repetido | «Ya existe un documento con ese nombre» | Usá otro nombre o reactivá el existente |
 | Registrás un documento con vencimiento sin fecha | «La fecha de vencimiento es obligatoria para este documento» | Completá **Vence el** |
@@ -252,7 +273,7 @@ Las dos becas exigen **no haber reprobado nunca una materia**; el promedio es el
 
 **¿Quitar una materia de la malla borra el historial?** No. Solo deja de ofrecerse y de contarse para la rematrícula; el historial de cada estudiante queda intacto.
 
-**¿UPDS Cobija cobra la rematrícula o los cursos intensivos?** No. Los montos son informativos. Para la rematrícula, UPDS Cobija lee el estado de las cuotas desde el reporte del portal de pagos y no deja marcar como realizada una solicitud que no está al día.
+**¿UPDS Cobija cobra la rematrícula o los cursos intensivos?** No, el pago se hace en el portal de pagos. UPDS Cobija lee las cuotas desde su reporte: en los cursos intensivos el pago a tiempo es lo que inscribe, y en la rematrícula no se puede marcar como realizada una solicitud que no está al día.
 
 **¿El comprobante es oficial?** Es el resumen de la solicitud en PDF, con montos informativos. La matrícula oficial sigue registrándose en el sistema académico.
 

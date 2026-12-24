@@ -358,14 +358,14 @@ def test_the_teacher_is_the_assignment_effective_today(client, db_session, world
 def _course(db_session, student, *, code="LIN 0130", term="VER/2027", teacher="T-100", enroll=True):
     subject = db_session.query(AcademicSubject).filter_by(code=code).one()
     course = IntensiveCourse(
-        term_code=term, subject_id=subject.id, teacher_ci=teacher, capacity=5,
+        term_code=term, subject_id=subject.id, teacher_ci=teacher, price=1650,
         enrollment_starts_on=date(2027, 1, 1), enrollment_ends_on=date(2027, 1, 20),
-        theory_hours=40, practice_hours=0,
+        payment_ends_on=date(2027, 1, 23), theory_hours=40, practice_hours=0,
     )
     db_session.add(course)
     db_session.flush()
     if enroll:
-        db_session.add(IntensiveEnrollment(course_id=course.id, student_id=student.id))
+        db_session.add(IntensiveEnrollment(course_id=course.id, student_id=student.id, status="pendiente"))
         db_session.flush()
     return course
 

@@ -59,14 +59,18 @@ def test_upgrade_creates_the_intensive_course_tables_and_the_default_settings(tm
 
 
 def test_migration_tables_match_the_orm_columns():
-    # The later intensive-tickets revision adds columns and tables (tests/test_intensive_tickets_migration.py checks
-    # the full match); the tables created here stay a subset of the ORM ones, with the same nullability and names.
+    # Later revisions add columns and tables and replace some of these (tests/test_intensive_tickets_migration.py
+    # checks the full match at head); what survives keeps its nullability and names.
+    replaced = {"margin_factor", "min_price", "max_price", "capacity", "final_price"}
+    replaced_checks = {"ck_intensive_settings_factor", "ck_intensive_settings_prices",
+                       "ck_intensive_course_capacity", "ck_intensive_course_closed_price"}
     migration = {table.name: table for table in _module()._tables(sa.MetaData())}
     for name in TABLES:
         orm = Base.metadata.tables[name]
-        assert set(migration[name].columns.keys()) <= set(orm.columns.keys()), name
+        assert set(migration[name].columns.keys()) - replaced <= set(orm.columns.keys()), name
         for column in migration[name].columns:
-            assert column.nullable is orm.columns[column.name].nullable, (name, column.name)
+            if column.name not in replaced:
+                assert column.nullable is orm.columns[column.name].nullable, (name, column.name)
         for kind in (sa.UniqueConstraint, sa.CheckConstraint):
-            assert {c.name for c in migration[name].constraints if isinstance(c, kind)} <= {
+            assert {c.name for c in migration[name].constraints if isinstance(c, kind)} - replaced_checks <= {
                 c.name for c in orm.constraints if isinstance(c, kind)}, name

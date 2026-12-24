@@ -111,7 +111,7 @@ def _seed_schedule_assignment(db_session):
         teacher_document=OLD_CI, teacher_ci=OLD_CI, status="aprobado", grade=80,
     ))
     db_session.add(IntensiveCourse(
-        term_code="VER/2027", subject_id=subject.id, teacher_ci=OLD_CI, capacity=10,
+        term_code="VER/2027", subject_id=subject.id, teacher_ci=OLD_CI, price=1650, payment_ends_on=date(2027, 1, 13),
         enrollment_starts_on=date(2027, 1, 1), enrollment_ends_on=date(2027, 1, 10),
         theory_hours=10, practice_hours=0, status="open",
     ))

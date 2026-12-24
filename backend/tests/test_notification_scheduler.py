@@ -12,9 +12,9 @@ from app.services import notification_scheduler
 from tests.notification_support import (
     STUDENT_PUSH, all_student_notifications, make_account, outbox, student_notifications, subscription_body,
 )
-from tests.test_intensive_courses_api import ADMIN, PORTAL, world as intensive_world  # noqa: F401 - fixture
+from tests.test_intensive_courses_api import PORTAL, world as intensive_world  # noqa: F401 - fixture
 from tests.test_intensive_courses_api import catalog, configured, frozen_today as intensive_today  # noqa: F401
-from tests.test_intensive_tickets import _course, _enroll
+from tests.test_intensive_tickets import _close, _course, _enroll
 from tests.test_reenrollment_api import _student_token
 from tests.test_reenrollment_eligibility import I_2026, _load
 from tests.test_reenrollment_tickets import _send, world as reenrollment_world  # noqa: F401 - fixture
@@ -194,7 +194,7 @@ def test_intensive_reminders_go_to_the_students_the_portal_offers_the_course_to(
     client, db_session, intensive_world, intensive_today,
 ):
     world = intensive_world
-    course = _course(client, capacity=5)
+    course = _course(client)
     tokens = {key: _student_token(client, world[key], paid=False) for key in ("failing", "failing2", "retired", "recovered")}
     _enroll(client, tokens["failing"], course)  # already enrolled: not offered, no reminder
     offered = {c["id"] for c in client.get(PORTAL, headers=_as(tokens["failing2"])).json()["courses"]}
@@ -224,11 +224,11 @@ def test_intensive_reminders_go_to_the_students_the_portal_offers_the_course_to(
     assert markers == {("intensive_reminder_3d", course["id"]), ("intensive_reminder_last", course["id"])}
 
 
-@pytest.mark.parametrize("decision", ["confirm", "cancel"])
+@pytest.mark.parametrize("decision", ["confirm", "not_open"])
 def test_a_closed_or_cancelled_course_gets_no_intensive_reminder(client, db_session, intensive_world, intensive_today, decision):
-    course = _course(client, capacity=5)
+    course = _course(client)
     _student_token(client, intensive_world["failing"], paid=False)
-    assert client.post(f"{ADMIN}/{course['id']}/close", json={"decision": decision}).status_code == 200
+    _close(client, course, decision)
 
     result = notification_scheduler.run_scheduled(db_session, today=date.fromisoformat(course["enrollment_ends_on"]))
 

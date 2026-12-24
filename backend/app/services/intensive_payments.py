@@ -1,80 +1,117 @@
-"""Payment state of intensive-course enrollments from the imported payment-portal report (intensive-tickets S5).
+"""Payment state of intensive-course requests from the imported payment-portal report (enrollment-order S12).
 
-Each course names the plantilla of the portal that charges it (``payment_plantilla``). An enrollment is *pagado* when
-the student (document normalized like the report) has a cuota of that plantilla that was ever paid, whatever its period
-or the state the portal reports today; otherwise *pendiente*. A course without plantilla, or a database without any
-imported report, has *sin_control*: nobody can tell, so staff cannot complete the ticket.
+Each course names the plantilla of the portal that charges it (``payment_plantilla``). A request is *pagado* once the
+student (document normalized like the report) has the «Cuota 1» of that plantilla paid, whatever its period; it only
+enrolls when that payment is dated within the course's deadline. A course without plantilla has *sin_control*: nobody
+can pay it.
 """
 from __future__ import annotations
 
-from typing import Any, Iterable, Optional
+from dataclasses import dataclass
+from datetime import date
+from decimal import Decimal
+from typing import Any, Iterable
 
 from sqlalchemy.orm import Session
 
 from app.models.intensive_courses import IntensiveEnrollment
 from app.models.payment_portal import PaymentPortalInstallment
-from app.services.payment_portal_report import normalize_document
-from app.services.reenrollment_payments import _key as plantilla_key
-from app.services.reenrollment_payments import last_import_at
+from app.services import notification_copy, student_documents
+from app.services.payment_portal_report import normalize_document, plantilla_key
+from app.services.reenrollment_payments import first_cuotas_paid_by
 
 PAYMENT_URL = "https://pagos.upds.edu.bo/"
 PAID = "Pago registrado"
 NO_CONTROL = "Sin control de pagos"
-DUE_FINAL = "Te falta pagar {amount} Bs"
-DUE_PROVISIONAL = "Paga cuando Registro cierre la inscripción; precio provisorio {amount} Bs"
+DUE = "Te falta pagar {amount} Bs hasta el {date}"
+WAIT_DOCUMENT = "Paga cuando tu documento esté aprobado"
+LATE = "Tu pago llegó fuera de plazo; Registro lo revisará"
 STATES = ("pagado", "pendiente", "sin_control")
 LOOKUP_CHUNK = 500
 
 
-def _paid_pairs(db: Session, documents: set[str]) -> set[tuple[str, str]]:
-    """(normalized document, plantilla key) of every cuota ever paid by those documents."""
-    pairs: set[tuple[str, str]] = set()
-    ordered = sorted(documents)
-    for start in range(0, len(ordered), LOOKUP_CHUNK):
+@dataclass(frozen=True)
+class CoursePayment:
+    """What the report says a student paid for one course."""
+
+    paid: bool = False  # «Cuota 1» paid, whenever
+    on_time: bool = False  # ... within the course's payment deadline
+    amount: Decimal = Decimal(0)  # everything paid to the plantilla
+    cuotas: int = 0
+
+    @property
+    def late(self) -> bool:
+        return self.paid and not self.on_time
+
+
+def course_payment(cuotas: Iterable[Any], last_day: date) -> CoursePayment:
+    """Pure rule over the paid cuotas of one student in the course's plantilla."""
+    paid = [c for c in cuotas if c.ever_paid]
+    return CoursePayment(
+        paid=any(c.numero_cuota == 1 for c in paid), on_time=first_cuotas_paid_by(None, paid, last_day),
+        amount=sum((c.monto for c in paid), Decimal(0)), cuotas=len(paid))
+
+
+def payments_for(db: Session, enrollments: Iterable[IntensiveEnrollment]) -> dict[int, CoursePayment]:
+    """Enrollment id -> its payment, from one read of the report whatever the number of enrollments."""
+    enrollments = list(enrollments)
+    documents = sorted({normalize_document(e.student.document_number) for e in enrollments})
+    cuotas: dict[tuple[str, str], list[PaymentPortalInstallment]] = {}
+    for start in range(0, len(documents), LOOKUP_CHUNK):
         for cuota in db.query(PaymentPortalInstallment).filter(
             PaymentPortalInstallment.ever_paid.is_(True),
-            PaymentPortalInstallment.documento_normalizado.in_(ordered[start:start + LOOKUP_CHUNK]),
+            PaymentPortalInstallment.documento_normalizado.in_(documents[start:start + LOOKUP_CHUNK]),
         ):
-            pairs.add((cuota.documento_normalizado, plantilla_key(cuota.plantilla)))
-    return pairs
+            cuotas.setdefault((cuota.documento_normalizado, plantilla_key(cuota.plantilla)), []).append(cuota)
+
+    def of(enrollment: IntensiveEnrollment) -> CoursePayment:
+        key = plantilla_key(enrollment.course.payment_plantilla or "")
+        if not key:
+            return CoursePayment()
+        document = normalize_document(enrollment.student.document_number)
+        return course_payment(cuotas.get((document, key), []), enrollment.course.payment_ends_on)
+
+    return {enrollment.id: of(enrollment) for enrollment in enrollments}
 
 
-def _label(state: str, course_status: str, amount: Optional[int]) -> Optional[str]:
-    if state == "pagado":
-        return PAID
-    if state == "sin_control":
-        return NO_CONTROL
-    if amount is None:
-        return None
-    return (DUE_FINAL if course_status == "closed" else DUE_PROVISIONAL).format(amount=amount)
+def money_text(value: Decimal) -> str:
+    """Whole bolivianos without decimals: 1650, 1650.50."""
+    return f"{value:.0f}" if value == value.to_integral_value() else f"{value:.2f}"
 
 
 def status_for_enrollments(db: Session, enrollments: Iterable[IntensiveEnrollment],
-                           amounts: Optional[dict[int, Optional[int]]] = None) -> dict[int, dict[str, Any]]:
-    """Enrollment id -> ``{status, amount, plantilla, label, url}``.
-
-    ``amounts`` maps a course id to what its students owe (the final price once closed, the current price before);
-    annulled tickets owe nothing. Staff payloads keep ``plantilla``; ``student_payment`` drops it.
-    """
+                           today: date) -> dict[int, dict[str, Any]]:
+    """Enrollment id -> ``{status, amount, plantilla, label, url}``; annulled requests and courses that did not open
+    owe nothing. Payment is only asked once the document is approved. Staff payloads keep ``plantilla``;
+    ``student_payment`` drops it."""
     enrollments = list(enrollments)
-    amounts = amounts or {}
-    imported = last_import_at(db) is not None
-    paid = _paid_pairs(db, {normalize_document(e.student.document_number) for e in enrollments}) if (
-        imported and enrollments) else set()
-    result: dict[int, dict[str, Any]] = {}
-    for enrollment in enrollments:
-        course = enrollment.course
+    payments = payments_for(db, enrollments)
+    waiting = [e.student for e in enrollments if e.status == "por_pagar" and not payments[e.id].paid]
+    documents = student_documents.statuses(db, waiting, today) if waiting else {}
+
+    def of(enrollment: IntensiveEnrollment) -> dict[str, Any]:
+        course, payment = enrollment.course, payments[enrollment.id]
         plantilla = (course.payment_plantilla or "").strip() or None
-        if plantilla is None or not imported:
-            state = "sin_control"
-        elif (normalize_document(enrollment.student.document_number), plantilla_key(plantilla)) in paid:
+        owes_nothing = enrollment.status == "anulada" or course.status == "cancelled"
+        if plantilla is None:
+            state, label = "sin_control", NO_CONTROL
+        elif payment.paid:
             state = "pagado"
+            label = LATE if payment.late and enrollment.status in ("por_pagar", "anulada") else PAID
         else:
             state = "pendiente"
-        amount = None if enrollment.status == "anulada" else amounts.get(course.id)
-        result[enrollment.id] = {"status": state, "amount": amount, "plantilla": plantilla,
-                                 "label": _label(state, course.status, amount), "url": PAYMENT_URL}
-    return result
+            document = documents.get(enrollment.student_id)
+            if owes_nothing:
+                label = None
+            elif document is not None and document.status != student_documents.APROBADO:
+                label = WAIT_DOCUMENT
+            else:
+                label = DUE.format(amount=money_text(course.price),
+                                   date=notification_copy.day(course.payment_ends_on))
+        return {"status": state, "amount": None if owes_nothing else float(course.price), "plantilla": plantilla,
+                "label": label, "url": PAYMENT_URL}
+
+    return {enrollment.id: of(enrollment) for enrollment in enrollments}
 
 
 def student_payment(payment: dict[str, Any]) -> dict[str, Any]:
