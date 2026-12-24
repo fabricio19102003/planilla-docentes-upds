@@ -21,8 +21,7 @@ from app.models.migration_documents import (
 )
 from app.models.user import User
 from app.services import (
-    app_settings_service, enrollment_progress, migration_rules, migration_tickets, notification_copy,
-    push_notifications,
+    app_settings_service, migration_rules, migration_tickets, notification_copy, push_notifications,
 )
 
 STORAGE_DIR = "migration-submissions"
@@ -139,6 +138,13 @@ def payload(item: StudentMigrationSubmission) -> dict[str, Any]:
     }
 
 
+def _progress():
+    # Loaded late: the enrollments read document statuses, which are built on this module.
+    from app.services import enrollment_progress
+
+    return enrollment_progress
+
+
 def decision_snapshot(item: StudentMigrationSubmission) -> dict[str, Any]:
     """The decision of a submission as the activity log keeps it."""
     def iso(value):
@@ -230,6 +236,7 @@ def create(db: Session, student: Student, alternative: str, upload: UploadFile, 
             consent_version=consent_version, consented_at=now, created_at=now, **stored)
         db.add(item)
         db.flush()
+        _progress().after_document_upload(db, student.id, now)
     except IntegrityError as exc:  # two uploads at once: the partial unique index keeps one in review
         discard_files(paths)
         db.rollback()
@@ -324,7 +331,7 @@ def apply_decision(db: Session, item: StudentMigrationSubmission, status: str, *
     push_notifications.notify_student(
         db, item.student_id, title=title, message=message.format(reason=reason),
         notification_type=notification_type, url=notification_copy.STUDENT_REENROLLMENT_URL)
-    enrollment_progress.after_document_decision(db, item.student_id, item.reviewed_at)
+    _progress().after_document_decision(db, item.student_id, item.reviewed_at)
 
 
 def approve(db: Session, submission_id: int, expires_on: Optional[date], today: date, reviewer: User,
@@ -370,6 +377,7 @@ def reopen(db: Session, submission_id: int, reason: str,
         db.rollback()
         raise HTTPException(status_code=409, detail=OTHER_IN_REVIEW) from exc
     migration_tickets.open_ticket(db, item.id, origin="reapertura", reasons=[], note=reason, opened_by=reviewer.id)
+    _progress().after_document_upload(db, item.student_id, datetime.utcnow())
     title, message = _REOPENED[kind_of(item)]
     push_notifications.notify_student(
         db, item.student_id, title=title, message=message, notification_type="migration_document_reopened",

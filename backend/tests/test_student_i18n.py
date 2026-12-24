@@ -14,7 +14,7 @@ from app.services import (
 from app.services import student_i18n
 from app.services.reenrollment_clashes import Block, Clash, clash_message
 from tests.payments_support import NEW_PLANTILLA, row, upload, xlsx
-from tests.test_reenrollment_api import ADMIN, PORTAL
+from tests.test_reenrollment_api import ADMIN, PORTAL, _as_sent
 from tests.test_reenrollment_student_gates import _send, _unpaid_world, frozen_today  # noqa: F401  (autouse)
 from tests.test_student_accounts import _as
 
@@ -174,6 +174,7 @@ def test_neutral_spanish_wording_of_the_rewritten_messages():
 def test_a_failing_student_request_is_answered_in_portuguese_on_request(client, db_session):
     student, main, token = _unpaid_world(client, db_session)
     assert upload(client, xlsx([row(document=student.document_number, code="U-1", estado="PENDIENTE")])).status_code == 200
+    _as_sent(db_session, _send(client, token, main).json()["id"])  # resending still asks to be al día
 
     portuguese = client.post(f"{PORTAL}/reenrollment/request", headers={**_as(token), **PT},
                              json={"main_group_id": main.id})
@@ -191,6 +192,7 @@ def test_a_failing_student_request_is_answered_in_portuguese_on_request(client, 
 
 def test_a_missing_payment_control_and_a_missing_migration_document_translate(client, db_session):
     _student, main, token = _unpaid_world(client, db_session)
+    _as_sent(db_session, _send(client, token, main).json()["id"])
 
     no_control = _send(client, token, main)
     assert no_control.json()["detail"] == "Registro todavía no cargó el control de pagos. Vuelve a intentar más tarde."

@@ -300,6 +300,21 @@ def _run_column_migrations() -> None:
                 conn.execute(text("CREATE UNIQUE INDEX IF NOT EXISTS uq_payment_portal_import_digest "
                                   "ON payment_portal_imports (digest)"))
 
+            # Re-enrollment: seat days of a window and seat term of a request (enrollment-order S16, S17)
+            for table, columns in (
+                ("reenrollment_windows", (("seat_days", "INTEGER NOT NULL DEFAULT 3"),
+                                          ("payment_days", "INTEGER NOT NULL DEFAULT 5"))),
+                ("reenrollment_requests", (("term_started_on", "DATE"), ("term_ends_on", "DATE"),
+                                           ("term_restarted", "BOOLEAN NOT NULL DEFAULT FALSE"),
+                                           ("term_paused", "VARCHAR(10)"), ("released_at", "TIMESTAMP"))),
+            ):
+                if inspector.has_table(table):
+                    present = {c["name"] for c in inspector.get_columns(table)}
+                    for name, sql_type in columns:
+                        if name not in present:
+                            conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {name} {sql_type}"))
+                            logger.info("Added column %s.%s", table, name)
+
             conn.commit()
     except Exception as exc:
         logger.warning("Column migration check failed (may be first run): %s", exc)

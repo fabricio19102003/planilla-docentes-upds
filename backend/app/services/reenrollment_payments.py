@@ -152,6 +152,14 @@ def due_lines(period: Optional[Period], installments: Iterable[Any]) -> tuple[bo
     return bool(current), lines
 
 
+def evidence_day(batch: PaymentPortalImport) -> Optional[date]:
+    """The last day (Bolivia) an applied cut tells about: when its files were exported, never after the import. None
+    when nobody said it, and then a missing payment proves nothing."""
+    if batch.report_date is None:
+        return None
+    return min(batch.report_date.date(), batch.imported_at.replace(tzinfo=timezone.utc).astimezone(BOLIVIA).date())
+
+
 def paid_by(cuota: Any, last_day: date) -> bool:
     """Whether the cuota was paid on ``last_day`` or before (``fecha_pago`` is UTC, the deadline is Bolivia's)."""
     if not cuota.ever_paid or cuota.fecha_pago is None:

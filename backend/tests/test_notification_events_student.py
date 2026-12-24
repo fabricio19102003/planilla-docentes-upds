@@ -26,6 +26,11 @@ OBSERVATION = {"reason": "pago_pendiente", "message": "Falta el pago de la prime
 STUDENT = "/api/student-portal"
 
 
+def _after_sending(notifications):
+    """Without the notice that the request was sent, which every request of these tests gets first."""
+    return [n for n in notifications if n.notification_type != "reenrollment_request_sent"]
+
+
 def _types(notifications):
     return [n.notification_type for n in notifications]
 
@@ -39,12 +44,12 @@ def test_observing_a_request_notifies_the_student_with_the_reason(client, db_ses
     observed = client.post(f"{ADMIN}/requests/{request_id}/observe", json=OBSERVATION)
 
     assert observed.status_code == 200, observed.text
-    [notice] = student_notifications(db_session, world["failing"])
+    [notice] = _after_sending(student_notifications(db_session, world["failing"]))
     assert (notice.notification_type, notice.title, notice.url, notice.is_read) == (
         "reenrollment_observed", "Tu rematrícula tiene una observación", "/estudiante/rematricula", False)
     assert notice.message == (
         "Registro observó tu solicitud de rematrícula de I/2027. Motivo: Falta el pago de la primera cuota en caja.")
-    assert student_notifications(db_session, world["other"]) == []
+    assert _after_sending(student_notifications(db_session, world["other"])) == []
 
 
 def test_a_refused_or_reopening_transition_creates_no_student_notification(client, db_session, reenrollment_world):
@@ -57,7 +62,7 @@ def test_a_refused_or_reopening_transition_creates_no_student_notification(clien
     reopened = client.post(f"{ADMIN}/requests/{request_id}/reopen")
 
     assert (repeated.status_code, invalid.status_code, reopened.status_code) == (409, 422, 200)
-    assert _types(student_notifications(db_session, world["failing"])) == ["reenrollment_observed"]
+    assert _types(_after_sending(student_notifications(db_session, world["failing"]))) == ["reenrollment_observed"]
 
 
 # ── (5) realizada ────────────────────────────────────────────────────────────
@@ -68,12 +73,12 @@ def test_completing_a_request_notifies_the_student_and_links_the_receipt_page(cl
 
     _complete_request(client, request_id)
 
-    [notice] = student_notifications(db_session, world["failing"])
+    [notice] = _after_sending(student_notifications(db_session, world["failing"]))
     assert (notice.notification_type, notice.title, notice.url) == (
         "reenrollment_completed", "Tu rematrícula fue realizada", "/estudiante/rematricula")
     assert notice.message == "Registro realizó tu rematrícula de I/2027. Ya puedes descargar tu comprobante."
     assert client.post(f"{ADMIN}/requests/{request_id}/complete").status_code == 409
-    assert len(student_notifications(db_session, world["failing"])) == 1
+    assert len(_after_sending(student_notifications(db_session, world["failing"]))) == 1
 
 
 # ── (6) main group changed ───────────────────────────────────────────────────
@@ -85,12 +90,12 @@ def test_changing_the_main_group_notifies_the_student_with_the_reason(client, db
     changed = _change(client, request_id, world["groups"]["free"])
 
     assert changed.status_code == 200, changed.text
-    [notice] = student_notifications(db_session, world["failing"])
+    [notice] = _after_sending(student_notifications(db_session, world["failing"]))
     assert (notice.notification_type, notice.title, notice.url) == (
         "reenrollment_group_changed", "Cambió tu grupo principal", "/estudiante/rematricula")
     assert notice.message == (
         f"Registro cambió tu grupo principal de N-01 a M-03 en la rematrícula de I/2027. Motivo: {REASON}")
-    assert student_notifications(db_session, world["other"]) == []
+    assert _after_sending(student_notifications(db_session, world["other"])) == []
 
 
 def test_a_refused_group_change_creates_no_notification(client, db_session, reenrollment_world):
@@ -101,7 +106,7 @@ def test_a_refused_group_change_creates_no_notification(client, db_session, reen
     no_reason = _change(client, request_id, world["groups"]["free"], reason="")
 
     assert (same_group.status_code, no_reason.status_code) == (422, 422)
-    assert all_student_notifications(db_session) == []
+    assert _after_sending(all_student_notifications(db_session)) == []
 
 
 # ── (7) migration documents ──────────────────────────────────────────────────
@@ -249,6 +254,6 @@ def test_a_student_without_an_active_account_gets_nothing_and_a_subscribed_one_g
     client.post(f"{ADMIN}/requests/{other_request}/observe", json=OBSERVATION)
 
     [row] = outbox(db_session)
-    [notice] = student_notifications(db_session, world["failing"])
+    [notice] = _after_sending(student_notifications(db_session, world["failing"]))
     assert (row.student_notification_id, row.notification_id, row.status) == (notice.id, None, "pending")
-    assert student_notifications(db_session, world["other"]) == []
+    assert _after_sending(student_notifications(db_session, world["other"])) == []

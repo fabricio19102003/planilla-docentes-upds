@@ -15,7 +15,7 @@ from fastapi import HTTPException, Request
 from app.services import (
     intensive_courses, intensive_payments, intensive_progress, intensive_tickets, migration_documents,
     migration_rules, migration_submissions, notification_copy, payment_concepts, reenrollment, reenrollment_payments,
-    reenrollment_plans, student_accounts, student_schedule,
+    reenrollment_plans, reenrollment_status, student_accounts, student_schedule,
 )
 from app.services.reenrollment_clashes import WEEKDAYS_ES
 
@@ -88,6 +88,14 @@ _PAIRS: list[tuple[str, str]] = [
     (reenrollment_plans.DUE_SEMESTER, "Parcela 1 do plano {plan}"),
     (reenrollment_plans.DUE_REPROBADAS, "Parcela 1 de disciplinas reprovadas"),
     (reenrollment_plans.REVIEW_REASON, "Diferenciado: {counted} de {total} disciplinas do semestre ({percent}%)"),
+    # choose, pay, send
+    (reenrollment.NO_DOCUMENT, "Para escolher sua turma, primeiro envie seu documento de identidade"),
+    (reenrollment.PAID_NO_CHANGES, "Já registramos seu pagamento: você não pode alterar nem cancelar sua escolha"),
+    (reenrollment.OBSERVATION_LABELS["cambio_materias"], "Mudança de disciplinas"),
+    (reenrollment_status.PLAN_IN_REVIEW_MESSAGE,
+     "O Registro está analisando sua situação de pagamentos com o Financeiro. Não pague ainda; avisaremos você."),
+    (reenrollment_status.FINANCES_IN_REVIEW_MESSAGE,
+     "O Registro está analisando sua situação de pagamentos com o Financeiro. Avisaremos você."),
     # additional charges
     (payment_concepts.LABELS["carnet_universitario"], "Carteirinha universitária"),
     (payment_concepts.LABELS["rotacion"], "Rodízio"),
@@ -219,7 +227,7 @@ def translate(message: str, language: str) -> str:
 # Prose fields of the student payloads; every other value is stored data and is never touched.
 _PROSE_KEYS = frozenset({
     "reasons", "observation_label", "alternative_label", "label", "status_message", "review_reason", "cancel_reason",
-    "limit_reason", "rejection_reason",
+    "limit_reason", "rejection_reason", "financial_message",
 })
 
 

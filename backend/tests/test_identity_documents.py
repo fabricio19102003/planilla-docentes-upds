@@ -39,13 +39,13 @@ def _student(db_session, document, foreign):
 @pytest.fixture
 def national(client, db_session):
     student = _student(db_session, "NAT-1", False)
-    return student, _student_token(client, student)
+    return student, _student_token(client, student, document=False)
 
 
 @pytest.fixture
 def foreign(client, db_session):
     student = _foreign(db_session)
-    return student, _student_token(client, student)
+    return student, _student_token(client, student, document=False)
 
 
 def _send(client, token, front=PNG, back=JPG, alternative=CEDULA, consent=CONSENT, headers=None):
@@ -240,7 +240,7 @@ def test_the_database_keeps_the_back_file_only_on_a_cedula(db_session, alternati
 def test_both_sides_are_served_to_their_owner_and_to_staff(client, db_session, national):
     _student_, token = national
     submission_id = _cedula(client, token)["id"]
-    other = _student_token(client, _student(db_session, "NAT-2", False))
+    other = _student_token(client, _student(db_session, "NAT-2", False), document=False)
     own = f"{PORTAL}/{submission_id}/file"
     staff = f"{DOCS}/submissions/{submission_id}/file"
 

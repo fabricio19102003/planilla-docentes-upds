@@ -54,7 +54,7 @@ def test_an_open_window_notifies_every_active_account_once(client, db_session, r
         [notice] = student_notifications(db_session, student)
         assert notice.notification_type == "reenrollment_window_opened"
         assert notice.title == "Se abrió la rematrícula"
-        assert notice.message == "La rematrícula de I/2027 está abierta del 01/12/2026 al 20/12/2026. Envía tu solicitud a tiempo."
+        assert notice.message == "La rematrícula de I/2027 está abierta del 01/12/2026 al 20/12/2026. Elige tu grupo y tus materias a tiempo."
         assert (notice.url, notice.is_read) == ("/estudiante/rematricula", False)
     assert len(all_student_notifications(db_session)) == 3
     assert student_notifications(db_session, inactive) == []
@@ -129,13 +129,14 @@ def test_students_without_a_request_get_the_reminder_three_days_before_and_on_th
     assert (three["window_reminders"], repeat["window_reminders"]) == (2, 0)
     assert middle["window_reminders"] == 0
     assert (last["window_reminders"], last_again["window_reminders"]) == (2, 0)
-    assert _kinds(student_notifications(db_session, world["good"])) == ["reenrollment_window_opened"]
+    assert _kinds(student_notifications(db_session, world["good"])) == [
+        "reenrollment_request_sent", "reenrollment_window_opened"]
     reminders = student_notifications(db_session, world["other"])
     assert _kinds(reminders) == ["reenrollment_window_opened", "reenrollment_reminder_3d", "reenrollment_reminder_last"]
     assert reminders[1].title == "La rematrícula cierra en 3 días"
-    assert reminders[1].message == "La rematrícula de I/2027 cierra el 20/12/2026 y aún no has enviado tu solicitud."
+    assert reminders[1].message == "La rematrícula de I/2027 cierra el 20/12/2026 y todavía no elegiste tu grupo y tus materias."
     assert reminders[2].title == "Hoy es el último día de rematrícula"
-    assert reminders[2].message == "La rematrícula de I/2027 cierra hoy y aún no has enviado tu solicitud."
+    assert reminders[2].message == "La rematrícula de I/2027 cierra hoy y todavía no elegiste tu grupo y tus materias."
     assert {n.url for n in reminders} == {"/estudiante/rematricula"}
     assert _kinds(student_notifications(db_session, no_request)).count("reenrollment_reminder_3d") == 1
     markers = {(m.kind, m.subject_id) for m in db_session.query(NotificationMarker).all()}

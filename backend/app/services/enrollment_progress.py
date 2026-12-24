@@ -1,14 +1,22 @@
-"""What a document decision moves forward in each enrollment flow (enrollment-order S12, S19)."""
+"""What moves an enrollment forward when the student's document changes (enrollment-order S12, S16, S19).
+
+Each flow checks the document itself, so any decision is safe. Flushes only.
+"""
 from __future__ import annotations
 
 from datetime import datetime
 
 from sqlalchemy.orm import Session
 
+from app.services import intensive_progress, reenrollment_progress
+
 
 def after_document_decision(db: Session, student_id: int, now: datetime) -> None:
-    """Called once from the document decision. Each step checks the document itself, so any decision is safe."""
-    # Imported late: the flows read documents, and the document services import this module's caller.
-    from app.services import intensive_progress
-
+    """A document was approved or rejected: apply it to everything the student has waiting."""
+    reenrollment_progress.after_document_change(db, student_id, now)
     intensive_progress.on_document_approved(db, student_id, now)
+
+
+def after_document_upload(db: Session, student_id: int, now: datetime) -> None:
+    """A document went to review (upload or reopening): the re-enrollment seat term may stop meanwhile."""
+    reenrollment_progress.after_document_change(db, student_id, now)

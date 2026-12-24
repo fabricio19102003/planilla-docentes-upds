@@ -45,12 +45,10 @@ def open_ticket(db: Session, *, kind: str, now: datetime, request: Optional[Reen
     source = request or enrollment
     column = (FinancialTicket.reenrollment_request_id if request is not None
               else FinancialTicket.intensive_enrollment_id)
-    facts = {"payment_year": period[0] if period else None, "payment_period": period[1] if period else None,
-             "expected": list(expected or []), "assigned": list(assigned or [])}
+    facts = _facts(period, expected, assigned)
     ticket = _open_one(db, column, source.id, kind)
     if ticket is None:
-        ticket = FinancialTicket(student_id=source.student_id, kind=kind, status="abierto", opened_at=now,
-                                 updated_at=now, **{column.key: source.id}, **facts)
+        ticket = _new(column, source, kind, now, facts)
         try:
             with db.begin_nested():
                 db.add(ticket)
@@ -59,12 +57,42 @@ def open_ticket(db: Session, *, kind: str, now: datetime, request: Optional[Reen
             ticket = _open_one(db, column, source.id, kind)
             if ticket is None:
                 raise
-    if any(getattr(ticket, field) != value for field, value in facts.items()):
-        for field, value in facts.items():
-            setattr(ticket, field, value)
-        ticket.updated_at = now
+    if _set_facts(ticket, facts, now):
         db.flush()
     return ticket, False
+
+
+def _facts(period: Optional[Period], expected: Optional[list], assigned: Optional[list]) -> dict[str, Any]:
+    return {"payment_year": period[0] if period else None, "payment_period": period[1] if period else None,
+            "expected": list(expected or []), "assigned": list(assigned or [])}
+
+
+def _new(column: Any, source: Any, kind: str, now: datetime, facts: dict[str, Any]) -> FinancialTicket:
+    return FinancialTicket(student_id=source.student_id, kind=kind, status="abierto", opened_at=now,
+                           updated_at=now, **{column.key: source.id}, **facts)
+
+
+def _set_facts(ticket: FinancialTicket, facts: dict[str, Any], now: datetime) -> bool:
+    if all(getattr(ticket, field) == value for field, value in facts.items()):
+        return False
+    for field, value in facts.items():
+        setattr(ticket, field, value)
+    ticket.updated_at = now
+    return True
+
+
+def put_for_request(db: Session, request: ReenrollmentRequest, open_ticket_: Optional[FinancialTicket], kind: str,
+                    now: datetime, *, period: Period, expected: Optional[list] = None,
+                    assigned: Optional[list] = None) -> tuple[FinancialTicket, bool]:
+    """``open_ticket`` for batches: the caller holds the request's row lock (every opener of its tickets does) and
+    passes the open ticket of this kind it already read, so nothing is queried and nothing is flushed here."""
+    facts = _facts(period, expected, assigned)
+    if open_ticket_ is not None:
+        _set_facts(open_ticket_, facts, now)
+        return open_ticket_, False
+    ticket = _new(FinancialTicket.reenrollment_request_id, request, kind, now, facts)
+    db.add(ticket)
+    return ticket, True
 
 
 def _close(ticket: FinancialTicket, via: str, now: datetime) -> None:
@@ -76,6 +104,12 @@ def resolve_by_report(db: Session, ticket: FinancialTicket, now: datetime) -> No
     """The portal report now agrees. The caller holds the row lock. Flushes only with the caller's flush."""
     if ticket.status == "abierto":
         _close(ticket, "reporte", now)
+
+
+def resolve_by_choice(ticket: FinancialTicket, now: datetime) -> None:
+    """The student changed the choice, so the ticket no longer applies. The caller holds the request's row lock."""
+    if ticket.status == "abierto":
+        _close(ticket, "eleccion", now)
 
 
 def _locked(db: Session, ticket_id: int) -> FinancialTicket:

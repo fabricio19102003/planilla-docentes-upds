@@ -7,9 +7,13 @@ import pytest
 from openpyxl import load_workbook
 
 from app.models.activity_log import ActivityLog
-from app.services import migration_documents, reenrollment
+from app.services import reenrollment
+from app.database import get_db
+from app.main import app
 from tests.payments_support import row as cuota_row, upload, xlsx
-from tests.test_reenrollment_api import ADMIN, PORTAL, TODAY, _assign, _group, _ready, _student_token, _window
+from tests.test_reenrollment_api import (
+    ADMIN, PORTAL, TODAY, _assign, _group, _migratory, _ready, _student_token, _window,
+)
 from tests.test_reenrollment_eligibility import I_2026, _load
 from tests.test_student_accounts import _as
 
@@ -37,10 +41,9 @@ def _rows(response):
 
 def _send(client, student, main):
     token = _student_token(client, student)
-    with pytest.MonkeyPatch.context() as patch:
-        if student.is_foreign:  # the migration gate on sending is covered by test_reenrollment_student_gates.py
-            patch.setattr(migration_documents, "status", lambda *args, **kwargs: {"regularizado": True})
-        sent = client.post(f"{PORTAL}/reenrollment/request", headers=_as(token), json={"main_group_id": main.id})
+    if student.is_foreign:
+        _migratory(next(app.dependency_overrides[get_db]()), student)
+    sent = client.post(f"{PORTAL}/reenrollment/request", headers=_as(token), json={"main_group_id": main.id})
     assert sent.status_code == 200, sent.text
     return sent.json()["id"]
 

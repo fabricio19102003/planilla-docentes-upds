@@ -36,18 +36,18 @@ def _parts(files):
     return [("files", (name, content, XLSX)) for name, content in files]
 
 
-def preview(client, files):
-    return client.post(f"{PAYMENTS}/cuts/preview", files=_parts(files))
+def preview(client, files, **data):
+    return client.post(f"{PAYMENTS}/cuts/preview", files=_parts(files), data=data)
 
 
 def confirm(client, files, digest, **data):
     return client.post(f"{PAYMENTS}/cuts/confirm", files=_parts(files), data={"digest": digest, **data})
 
 
-def apply_cut(client, files):
-    previewed = preview(client, files)
+def apply_cut(client, files, **data):
+    previewed = preview(client, files, **data)
     assert previewed.status_code == 200, previewed.text
-    done = confirm(client, files, previewed.json()["digest"])
+    done = confirm(client, files, previewed.json()["digest"], **data)
     assert done.status_code == 200, done.text
     return done.json()
 

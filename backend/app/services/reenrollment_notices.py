@@ -1,0 +1,60 @@
+"""The student notices of the choose-pay-send steps (enrollment-order S16-S19), stored in batches."""
+from __future__ import annotations
+
+from datetime import date
+from typing import Optional
+
+from sqlalchemy.orm import Session
+
+from app.models.student_portal import ReenrollmentRequest, StudentAccount
+from app.services import notification_copy as copy, push_notifications
+
+LOOKUP_CHUNK = 500
+
+
+class Notices:
+    """Notices collected during a step and stored together: one query for the accounts and one insert per distinct
+    text, however many students share it."""
+
+    def __init__(self) -> None:
+        self._pending: dict[tuple[str, str, str], list[int]] = {}
+
+    def add(self, request: ReenrollmentRequest, title: str, template: str, kind: str,
+            last_day: Optional[date] = None) -> None:
+        message = template.format(term_code=request.window.term_code, code=request.main_group.code,
+                                  ends_on=copy.day(last_day) if last_day else "")
+        self._pending.setdefault((title, message, kind), []).append(request.student_id)
+
+    def saved(self, request: ReenrollmentRequest, last_day: Optional[date]) -> None:
+        self.add(request, copy.CHOICE_SAVED_TITLE, copy.CHOICE_SAVED if last_day else copy.CHOICE_SAVED_PAUSED,
+                 "reenrollment_choice_saved", last_day)
+
+    def under_review(self, request: ReenrollmentRequest) -> None:
+        self.add(request, copy.PLAN_REVIEW_TITLE, copy.PLAN_REVIEW, "reenrollment_plan_review")
+
+    def plan_ready(self, request: ReenrollmentRequest, last_day: Optional[date]) -> None:
+        self.add(request, copy.PLAN_READY_TITLE, copy.PLAN_READY if last_day else copy.PLAN_READY_PAUSED,
+                 "reenrollment_plan_ready", last_day)
+
+    def sent(self, request: ReenrollmentRequest) -> None:
+        self.add(request, copy.REQUEST_SENT_TITLE, copy.REQUEST_SENT, "reenrollment_request_sent")
+
+    def released(self, request: ReenrollmentRequest, last_day: date) -> None:
+        self.add(request, copy.SEAT_RELEASED_TITLE, copy.SEAT_RELEASED, "reenrollment_seat_released", last_day)
+
+    def ending(self, request: ReenrollmentRequest, last_day: date) -> None:
+        self.add(request, copy.TERM_ENDING_TITLE, copy.TERM_ENDING, "reenrollment_term_ending", last_day)
+
+    def send(self, db: Session) -> None:
+        ids = sorted({student_id for students in self._pending.values() for student_id in students})
+        accounts: dict[int, StudentAccount] = {}
+        for start in range(0, len(ids), LOOKUP_CHUNK):
+            for account in db.query(StudentAccount).filter(
+                StudentAccount.student_id.in_(ids[start:start + LOOKUP_CHUNK]), StudentAccount.is_active.is_(True)
+            ):
+                accounts[account.student_id] = account
+        for (title, message, kind), students in self._pending.items():
+            push_notifications.notify_accounts(
+                db, [accounts[s] for s in students if s in accounts], title=title, message=message,
+                notification_type=kind, url=copy.STUDENT_REENROLLMENT_URL)
+        self._pending.clear()

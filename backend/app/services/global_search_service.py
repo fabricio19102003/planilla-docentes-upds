@@ -11,7 +11,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.models.academic_records import Student
-from app.models.student_portal import ReenrollmentRequest, ReenrollmentWindow
+from app.models.student_portal import ReenrollmentRequest, ReenrollmentWindow, WAITING_STATUS
 from app.models.teacher import Teacher
 from app.services import app_settings_service
 from app.services.teacher_workload_service import active_period_effective_date, effective_workloads
@@ -93,7 +93,7 @@ def _requests(db: Session, pattern: str) -> list[dict]:
         db.query(ReenrollmentRequest, Student, ReenrollmentWindow.term_code)
         .join(Student, Student.id == ReenrollmentRequest.student_id)
         .join(ReenrollmentWindow, ReenrollmentWindow.id == ReenrollmentRequest.window_id)
-        .filter(_student_matches(pattern))
+        .filter(_student_matches(pattern), ReenrollmentRequest.status != WAITING_STATUS)
         .order_by(ReenrollmentRequest.submitted_at.desc(), ReenrollmentRequest.id.desc())
         .limit(RESULT_LIMIT).all()
     )

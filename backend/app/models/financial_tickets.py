@@ -16,7 +16,8 @@ from app.models.user import User
 
 TICKET_KINDS = ("plan_distinto", "cobro_faltante", "pago_fuera_de_plazo", "curso_no_abierto")
 TICKET_STATUSES = ("abierto", "resuelto")
-RESOLUTION_SOURCES = ("reporte", "registro")
+# ``eleccion``: the student changed the choice, so the ticket no longer applies.
+RESOLUTION_SOURCES = ("reporte", "registro", "eleccion")
 REASON_MIN, REASON_MAX = 5, 500
 OPEN_ONLY = text("status = 'abierto'")
 

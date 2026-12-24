@@ -209,7 +209,7 @@ def test_the_inbox_filters_and_counts_cancelled_requests(client, world):
 
     assert [(r["id"], r["status"]) for r in cancelled["items"]] == [(request_id, "anulada")]
     assert pending["items"] == []
-    assert counts == {"pendiente": 0, "realizada": 0, "observada": 0, "anulada": 1}
+    assert counts == {"por_pagar": 0, "pendiente": 0, "realizada": 0, "observada": 0, "anulada": 1}
 
 
 def test_staff_cannot_complete_a_cancelled_request(client, db_session, world):

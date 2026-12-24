@@ -554,6 +554,9 @@
     "ends_on": "2026-12-20",
     "id": 1,
     "is_open": true,
+    "payment_days": 5,
+    "payment_deadline": "2026-12-25",
+    "seat_days": 3,
     "starts_on": "2026-12-01",
     "term_code": "I/2027"
   }

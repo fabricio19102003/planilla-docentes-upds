@@ -1,0 +1,52 @@
+"""«Esperando pago»: the chosen requests Registro does not see yet (enrollment-order S15)."""
+from __future__ import annotations
+
+from typing import Any, Optional
+
+from sqlalchemy import func, or_
+from sqlalchemy.orm import Session, contains_eager, joinedload
+
+from app.models.academic_records import Student
+from app.models.student_portal import WAITING_STATUS, ReenrollmentRequest
+from app.services import reenrollment, reenrollment_progress
+
+
+def waiting_list(db: Session, window_id: Optional[int], search: Optional[str], page: int,
+                 page_size: int) -> dict[str, Any]:
+    """One page of the window's waiting requests, the ones whose term ends first at the top (stopped ones last)."""
+    window = reenrollment.get_window(db, window_id) if window_id else reenrollment.current_window(db)
+    if window is None:
+        return {"window": None, "items": [], "total": 0, "page": page, "page_size": page_size}
+    query = (
+        db.query(ReenrollmentRequest).join(Student, Student.id == ReenrollmentRequest.student_id)
+        .filter(ReenrollmentRequest.window_id == window.id, ReenrollmentRequest.status == WAITING_STATUS)
+    )
+    if search and search.strip():
+        like = f"%{search.strip()}%"
+        query = query.filter(or_(Student.document_number.ilike(like), Student.first_names.ilike(like),
+                                 Student.last_names.ilike(like)))
+    total = query.with_entities(func.count(ReenrollmentRequest.id)).scalar()
+    last_day = reenrollment_progress.last_payment_day_sql(reenrollment_progress.deadline_of(window))
+    rows = (
+        query.options(contains_eager(ReenrollmentRequest.student), joinedload(ReenrollmentRequest.main_group))
+        .order_by(last_day.is_(None), last_day, ReenrollmentRequest.id)
+        .offset((page - 1) * page_size).limit(page_size).all()
+    )
+    return {
+        "window": reenrollment.window_payload(window), "total": total, "page": page, "page_size": page_size,
+        "items": [_item(request) for request in rows],
+    }
+
+
+def _item(request: ReenrollmentRequest) -> dict[str, Any]:
+    plan = reenrollment.semester_plan_of(request)
+    return {
+        "id": request.id, "student_id": request.student_id, "document_number": request.student.document_number,
+        "full_name": request.student.full_name, "is_foreign": request.student.is_foreign,
+        "target_semester": request.target_semester, "main_group_code": request.main_group.code,
+        "main_group_shift": request.main_group.shift,
+        "plan": {"category": plan.get("category"), "label": plan.get("label")},
+        "first_payment": (request.snapshot or {}).get("first_payment"),
+        "term_ends_on": reenrollment_progress.last_payment_day(request), "paused_reason": request.term_paused,
+        "chosen_at": request.submitted_at,
+    }
