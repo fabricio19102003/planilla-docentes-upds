@@ -22,7 +22,8 @@ from app.services import (
 
 STORAGE_DIR = "migration-submissions"
 CATEGORY = "migration_documents"
-CONSENT_VERSION = "2026-12"
+# The accepted texts of each version are recorded in docs/legal/declaracion-documentos-migratorios.md.
+CONSENT_VERSION = "2026-12.2"
 UPLOAD_WINDOW = timedelta(hours=24)
 MAX_BYTES = 10 * 1024 * 1024
 MIN_REASON, MAX_REASON = 5, 500

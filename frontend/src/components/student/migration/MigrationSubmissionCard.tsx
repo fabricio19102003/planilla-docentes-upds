@@ -15,6 +15,7 @@ import '@/styles/student/gates.css'
 import { AlternativePicker } from './AlternativePicker'
 import { DropZone } from './DropZone'
 import { SubmissionTimeline } from './SubmissionTimeline'
+import { UploadTerms, type AcceptedTerms } from './UploadTerms'
 
 /** Animated confirmation shown right after a document reached Registro. */
 function UploadSuccess() {
@@ -32,19 +33,19 @@ function UploadSuccess() {
   )
 }
 
-/** Mounted for one upload: the consent starts unchecked every time. */
+/** Mounted for one upload: the authorization and the declaration start unchecked every time. */
 function UploadForm({ consentVersion, onDone }: { consentVersion: string; onDone: (id: number) => void }) {
   const t = useStudentT()
   const hintId = useId()
-  const [consent, setConsent] = useState(false)
+  const [terms, setTerms] = useState<AcceptedTerms>({ consent: false, declaration: false })
   const upload = useUploadMigrationSubmission()
   const [alternative, setAlternative] = useState<SubmissionAlternative | null>(null)
   const [file, setFile] = useState<File | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
   const [percent, setPercent] = useState<number | null>(null)
   const abort = useRef<AbortController | null>(null)
-  const ready = alternative !== null && file !== null && problem === null && consent
-  const hint = uploadHint({ alternative, file, problem, consent }, t)
+  const ready = alternative !== null && file !== null && problem === null && terms.consent && terms.declaration
+  const hint = uploadHint({ alternative, file, problem, ...terms }, t)
   const phase = upload.isPending ? 'uploading' : upload.isError ? 'error' : upload.isSuccess ? 'success' : 'idle'
   const failure = upload.isError ? apiErrorMessage(upload.error, t('msc.uploadError')) : null
 
@@ -76,10 +77,7 @@ function UploadForm({ consentVersion, onDone }: { consentVersion: string; onDone
         onRetry={send}
         onProblem={setProblem} />
       {failure && <p className="gt-sr" role="alert">{failure}</p>}
-      <label className="gt-consent">
-        <input type="checkbox" checked={consent} disabled={upload.isPending} onChange={(event) => setConsent(event.target.checked)} />
-        <span>{t('msc.consent')}</span>
-      </label>
+      <UploadTerms value={terms} onChange={setTerms} disabled={upload.isPending} />
       <div>
         <Button type="submit" loading={upload.isPending} disabled={!ready} aria-describedby={hint ? hintId : undefined}>
           <FileUp aria-hidden="true" />{t('msc.submit')}
