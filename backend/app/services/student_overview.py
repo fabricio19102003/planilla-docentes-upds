@@ -5,7 +5,7 @@ from typing import Any, Iterable, Optional
 
 from sqlalchemy.orm import Session
 
-from app.models.student_portal import ReenrollmentRequest, StudentAccount
+from app.models.student_portal import WAITING_STATUS, ReenrollmentRequest, StudentAccount
 from app.services import reenrollment, student_accounts
 
 
@@ -21,7 +21,8 @@ def reenrollment_briefs(db: Session, student_ids: Iterable[int]) -> dict[int, di
         return {}
     rows = (
         db.query(ReenrollmentRequest)
-        .filter(ReenrollmentRequest.window_id == window.id, ReenrollmentRequest.student_id.in_(ids)).all()
+        .filter(ReenrollmentRequest.window_id == window.id, ReenrollmentRequest.student_id.in_(ids),
+                ReenrollmentRequest.status != WAITING_STATUS).all()
     )
     return {row.student_id: _brief(row) for row in rows}
 
@@ -31,7 +32,8 @@ def reenrollment_detail(db: Session, student_id: int) -> Optional[dict[str, Any]
     window = reenrollment.current_window(db)
     request = (
         db.query(ReenrollmentRequest)
-        .filter(ReenrollmentRequest.window_id == window.id, ReenrollmentRequest.student_id == student_id).first()
+        .filter(ReenrollmentRequest.window_id == window.id, ReenrollmentRequest.student_id == student_id,
+                ReenrollmentRequest.status != WAITING_STATUS).first()
         if window else None
     )
     if request is None:

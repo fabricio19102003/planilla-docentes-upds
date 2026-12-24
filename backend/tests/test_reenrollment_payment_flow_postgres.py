@@ -1,0 +1,312 @@
+"""PostgreSQL: the choose → pay → send flow under concurrency, its migration and a large cut (enrollment-order S21).
+
+Needs ``REENROLLMENT_TEST_POSTGRES_URL`` pointing at a throwaway database with «test» in its name.
+"""
+from __future__ import annotations
+
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
+from datetime import date, datetime, timedelta
+
+import pytest
+import sqlalchemy as sa
+from alembic.config import Config
+from fastapi import HTTPException
+from sqlalchemy.orm import sessionmaker
+
+from app.config import settings
+from app.models.academic_management import AcademicGroup
+from app.models.academic_records import CurriculumPlan, Student
+from app.models.financial_tickets import FinancialTicket
+from app.models.migration_documents import StudentMigrationSubmission
+from app.models.push_notifications import StudentNotification
+from app.models.student_portal import (
+    ReenrollmentRequest, ReenrollmentRequestEvent, ReenrollmentWindow, StudentAccount,
+)
+from app.models.user import User
+from app.services import (
+    financial_tickets, migration_submissions, payment_concepts, payment_cuts, payment_mapping, reenrollment,
+    reenrollment_progress,
+)
+from tests import test_reenrollment_payment_flow_migration as flow_migration
+from tests.payments_support import row, xlsx
+from tests.test_reenrollment_api import _cedula, _ready
+from tests.test_reenrollment_postgres import _engine, _seed
+
+FUND, CARNET, DES = "MED Beca Fundador", "MED CARNET", "MED Beca DESAFIO"
+PERIOD = (2027, 1)
+
+
+@pytest.fixture
+def database(monkeypatch):
+    engine = _engine(monkeypatch)
+    yield engine
+    engine.dispose()
+
+
+def _setup(engine):
+    """Two students, one group of one place, the window of 2027/1 with its plantillas mapped and an admin."""
+    Session = sessionmaker(bind=engine, autoflush=False)
+    group_id, account_ids = _seed(Session)
+    with Session.begin() as db:
+        staff = User(ci="FLOW-STAFF", full_name="Registro", role="admin", is_active=True, password_hash="x")
+        db.add(staff)
+        window = db.query(ReenrollmentWindow).one()
+        window.payment_year, window.payment_period = PERIOD
+        payment_concepts.for_period(db, PERIOD)
+        db.flush()
+        for plantilla, concept in ((FUND, "beca_fundador"), (CARNET, "carnet_universitario")):
+            payment_mapping.save(db, PERIOD, plantilla, concept, staff)
+        other = db.query(AcademicGroup).one()
+        second = AcademicGroup(program_id=other.program_id, academic_period="I/2027", semester=3, shift="N",
+                               code="N-01", expected_size=1)
+        db.add(second)
+        db.flush()
+        _ready(db, second)
+        return Session, group_id, second.id, account_ids, staff.id
+
+
+def _cut_files(db, account_id, *, paid=False, plantillas=(FUND, CARNET)):
+    document = db.get(StudentAccount, account_id).student.document_number
+    estado = "PAGADO" if paid else "PENDIENTE"
+    paid_at = f"{reenrollment.bolivia_today():%d/%m/%Y} 10:00:00 a. m." if paid else None
+    files = [(f"{name}.xlsx", xlsx([row(plantilla=name, document=document, code=f"{name}-{account_id}",
+                                        estado=estado, paid_at=paid_at)])) for name in plantillas]
+    if CARNET not in plantillas:
+        files.append(("carnet.xlsx", xlsx([row(plantilla=CARNET, document="NADIE", code="CARNET-NADIE")])))
+    if FUND not in plantillas:
+        files.append(("fund.xlsx", xlsx([row(plantilla=FUND, document="NADIE", code="FUND-NADIE")])))
+    return payment_cuts.read_files(files)
+
+
+def _confirm(db, files, staff_id):
+    staff = db.get(User, staff_id)
+    previewed = payment_cuts.preview(db, files, staff, datetime.utcnow())
+    return payment_cuts.confirm(db, files, previewed["digest"], staff, None)[0]
+
+
+def _expire(Session, request_id):
+    with Session.begin() as db:
+        request = db.get(ReenrollmentRequest, request_id)
+        request.term_ends_on = reenrollment.bolivia_today() - timedelta(days=2)
+
+
+def _choose(Session, account_id, group_id):
+    with Session.begin() as db:
+        return reenrollment.submit(db, db.get(StudentAccount, account_id), group_id).id
+
+
+def _both(first, second):
+    """``first`` does its work and holds its transaction open while ``second`` runs into the same rows."""
+    started = threading.Event()
+
+    def holder(Session):
+        with Session.begin() as db:
+            result = first(db)
+            db.flush()
+            started.set()
+            time.sleep(1.5)
+            return result
+
+    def waiter(Session):
+        assert started.wait(20)
+        with Session.begin() as db:
+            return second(db)
+
+    def run(Session):
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            futures = [pool.submit(holder, Session), pool.submit(waiter, Session)]
+            return [future.result(timeout=60) for future in futures]
+
+    return run
+
+
+def _events(db, request_id):
+    return [e.kind for e in db.query(ReenrollmentRequestEvent).filter_by(request_id=request_id)
+            .order_by(ReenrollmentRequestEvent.id)]
+
+
+def test_a_choice_made_while_a_cut_releases_the_seat_starts_over(database):
+    Session, first_group, second_group, accounts, staff_id = _setup(database)
+    request_id = _choose(Session, accounts[0], first_group)
+    _expire(Session, request_id)
+
+    _both(
+        lambda db: _confirm(db, _cut_files(db, accounts[0]), staff_id),
+        lambda db: reenrollment.submit(db, db.get(StudentAccount, accounts[0]), second_group).id,
+    )(Session)
+
+    with Session() as db:
+        request = db.get(ReenrollmentRequest, request_id)
+        assert (request.status, request.main_group_id, request.released_at) == ("por_pagar", second_group, None)
+        assert request.term_ends_on == reenrollment.bolivia_today() + timedelta(days=3)  # a new term
+        assert _events(db, request_id) == ["chosen", "expired", "chosen"]
+
+
+def test_a_cut_that_waits_for_a_choice_still_releases_the_expired_seat(database):
+    Session, first_group, second_group, accounts, staff_id = _setup(database)
+    request_id = _choose(Session, accounts[0], first_group)
+    _expire(Session, request_id)
+    with Session() as db:
+        files = _cut_files(db, accounts[0])
+
+    _both(
+        lambda db: reenrollment.submit(db, db.get(StudentAccount, accounts[0]), second_group).id,
+        lambda db: _confirm(db, files, staff_id),
+    )(Session)
+
+    with Session() as db:
+        assert db.get(ReenrollmentRequest, request_id).status == "anulada"
+        assert reenrollment._taken(db, [first_group, second_group]) == {}
+
+
+def test_a_released_seat_is_free_for_another_student_once_the_cut_commits(database):
+    Session, first_group, _second, accounts, staff_id = _setup(database)
+    _expire(Session, _choose(Session, accounts[0], first_group))
+
+    def take(db):
+        try:
+            return reenrollment.submit(db, db.get(StudentAccount, accounts[1]), first_group).status
+        except HTTPException as exc:
+            return exc.detail
+
+    during = _both(lambda db: _confirm(db, _cut_files(db, accounts[0]), staff_id), take)(Session)[1]
+    with Session.begin() as db:
+        after = during if during == "por_pagar" else take(db)
+
+    assert during in ("por_pagar", "El grupo M-01 ya no tiene cupos") and after == "por_pagar"
+    with Session() as db:
+        assert reenrollment._taken(db, [first_group]) == {first_group: 1}
+
+
+def test_a_document_approved_while_the_student_chooses_is_not_lost(database):
+    Session, first_group, _second, accounts, staff_id = _setup(database)
+    with Session.begin() as db:
+        student = db.get(StudentAccount, accounts[0]).student
+        db.query(StudentMigrationSubmission).filter_by(student_id=student.id).delete()
+        submission_id = _cedula(db, student, status="en_revision").id
+
+    def approve(db):
+        migration_submissions.approve(db, submission_id, None, date.today(), db.get(User, staff_id))
+
+    _both(lambda db: reenrollment.submit(db, db.get(StudentAccount, accounts[0]), first_group).id, approve)(Session)
+
+    with Session() as db:
+        request = db.query(ReenrollmentRequest).one()
+        assert (request.status, request.term_paused, request.term_restarted) == ("por_pagar", None, True)
+
+
+def test_registro_resolving_a_ticket_while_a_cut_runs_does_not_deadlock(database):
+    Session, first_group, _second, accounts, staff_id = _setup(database)
+    with Session.begin() as db:
+        _confirm(db, _cut_files(db, accounts[0], plantillas=(CARNET,)), staff_id)
+    request_id = _choose(Session, accounts[0], first_group)
+    with Session() as db:
+        ticket_id = db.query(FinancialTicket.id).filter_by(status="abierto").scalar()
+        files = _cut_files(db, accounts[0], paid=True)
+
+    def resolve(db):
+        reenrollment_progress.lock_ticket_request(db, ticket_id)
+        ticket = db.get(FinancialTicket, ticket_id)
+        if ticket.status == "abierto":
+            actor = db.get(User, staff_id)
+            ticket = financial_tickets.resolve_by_registro(db, ticket_id, actor, "Acordado", datetime.utcnow())
+            reenrollment_progress.after_ticket_resolved(db, ticket, actor, datetime.utcnow())
+        return ticket.resolved_via
+
+    results = _both(lambda db: _confirm(db, files, staff_id), resolve)(Session)
+
+    assert results[1] == "reporte"
+    with Session() as db:
+        assert db.get(ReenrollmentRequest, request_id).status == "pendiente"
+        assert _events(db, request_id).count("payment_validated") == 1
+
+
+def test_the_migration_round_trip_with_rows(monkeypatch, database):
+    from pathlib import Path
+
+    with database.begin() as connection:
+        connection.execute(sa.text("DROP SCHEMA public CASCADE"))
+        connection.execute(sa.text("CREATE SCHEMA public"))
+        connection.execute(sa.text("CREATE EXTENSION IF NOT EXISTS pg_trgm"))
+    url = database.url.render_as_string(hide_password=False)
+    backend = Path(__file__).parents[1]
+    config = Config(str(backend / "alembic.ini"))
+    config.set_main_option("script_location", str(backend / "alembic"))
+    config.set_main_option("sqlalchemy.url", url)
+    monkeypatch.setattr(settings, "DATABASE_URL", url)
+
+    flow_migration.round_trip(database, config)
+
+    assert flow_migration.schema_differences(database) == []
+    flow_migration.refuses_to_lose_a_waiting_request(database, config)
+
+
+# ── A cut with thousands of waiting requests ─────────────────────────────────
+
+def _crowd(Session, group_id, total):
+    """``total`` waiting requests: a quarter paid, a quarter expired, a quarter on another plan, a quarter running."""
+    today = reenrollment.bolivia_today()
+    rows: dict[str, list] = {FUND: [], CARNET: [], DES: []}
+    stamp = f"{today:%d/%m/%Y} 10:00:00 a. m."
+    with Session.begin() as db:
+        window = db.query(ReenrollmentWindow).one()
+        db.get(AcademicGroup, group_id).expected_size = total + 1
+        program_id = db.query(CurriculumPlan).one().program_id
+        students = [Student(document_number=f"CUT-{n}", document_type="CI", first_names="N", last_names=f"A{n}",
+                            program_id=program_id, is_foreign=False) for n in range(total)]
+        db.add_all(students)
+        db.flush()
+        db.add_all(StudentAccount(student_id=s.id, password_hash="x", must_change_password=False, is_active=True,
+                                  token_version=0) for s in students)
+        db.add_all(StudentMigrationSubmission(
+            student_id=s.id, alternative="cedula_identidad", status="aprobado", file_path="x", original_name="x",
+            content_type="image/png", size_bytes=1, back_file_path="x", back_original_name="x",
+            back_content_type="image/png", back_size_bytes=1) for s in students)
+        snapshot = {"plans": {"semester": {"category": "fundador", "label": "Beca Fundador"}, "reprobadas": None},
+                    "regular": [], "recursado": []}
+        for n, student in enumerate(students):
+            group = n % 4  # 0 paid, 1 expired, 2 another plan, 3 running
+            ends = today - timedelta(days=1) if group == 1 else today + timedelta(days=1)
+            db.add(ReenrollmentRequest(
+                student_id=student.id, window_id=window.id, target_semester=3, main_group_id=group_id,
+                status="por_pagar", snapshot=snapshot, submitted_at=datetime.utcnow(),
+                term_started_on=today - timedelta(days=3), term_ends_on=ends, term_restarted=True))
+            plan = DES if group == 2 else FUND
+            for name in (plan, CARNET):
+                rows[name].append(row(plantilla=name, document=student.document_number, code=f"{name}-{n}",
+                                      estado="PAGADO" if group == 0 else "PENDIENTE",
+                                      paid_at=stamp if group == 0 else None))
+    return payment_cuts.read_files([(f"{name}.xlsx", xlsx(values)) for name, values in rows.items()])
+
+
+def test_a_cut_with_three_thousand_waiting_requests(database, capsys):
+    Session, group_id, _second, _accounts, staff_id = _setup(database)
+    with Session.begin() as db:
+        payment_mapping.save(db, PERIOD, DES, "beca_desafio", db.get(User, staff_id))
+    files = _crowd(Session, group_id, 3000)
+    statements: list[str] = []
+    sa.event.listen(database, "before_cursor_execute", lambda *args: statements.append(args[2]))
+
+    measured = {}
+    with Session.begin() as db:
+        started = time.monotonic()
+        previewed = payment_cuts.preview(db, files, db.get(User, staff_id), datetime.utcnow())
+        measured["preview"] = (time.monotonic() - started, len(statements))
+    statements.clear()
+    with Session.begin() as db:
+        started = time.monotonic()
+        applied, _ = payment_cuts.confirm(db, files, previewed["digest"], db.get(User, staff_id), None)
+    measured["confirm"] = (time.monotonic() - started, len(statements))
+
+    with capsys.disabled():
+        print("\n3000 waiting requests:", {k: (round(s, 2), n) for k, (s, n) in measured.items()}, applied["effects"])
+    effects = applied["effects"]
+    assert effects == previewed["effects"]
+    assert (effects["rematriculas_enviadas"], effects["cupos_liberados"], effects["plan_distinto_abiertos"]) == (
+        750, 750, 750)
+    # Queries grow with the batches of 500, not with the requests.
+    assert measured["confirm"][1] < 200 and measured["preview"][1] < 200
+    with Session() as db:
+        assert db.query(StudentNotification).count() == 3 * 750

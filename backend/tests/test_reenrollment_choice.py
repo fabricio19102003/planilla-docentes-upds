@@ -338,12 +338,11 @@ def test_a_chosen_subject_that_became_blocked_is_refused(client, db_session, wor
     assert db_session.query(ReenrollmentRequest).count() == 0
 
 
-def test_sending_a_choice_still_needs_the_student_to_be_al_dia(client, db_session, unpaid, world):
+def test_a_choice_without_payment_is_stored_but_not_sent(client, db_session, unpaid, world):
     response = _submit(client, unpaid[1], world["main"], regular=["FUN 0300"], recursado=[])
 
-    assert response.status_code == 409
-    assert response.json()["detail"].startswith("Para enviar tu rematrícula tienes que estar al día")
-    assert db_session.query(ReenrollmentRequest).count() == 0
+    assert (response.status_code, response.json()["status"]) == (200, "por_pagar")
+    assert client.get(f"{ADMIN}/requests").json()["total"] == 0
 
 
 def test_staff_see_the_plans_and_only_the_chosen_subjects(client, world):

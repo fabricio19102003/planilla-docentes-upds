@@ -134,8 +134,9 @@ def submit_reenrollment(
         db, account, payload.main_group_id, regular=payload.regular, recursado=payload.recursado)
     log_activity(
         db, action="submit_reenrollment_request", category="reenrollment",
-        description=f"Envió su solicitud de rematrícula para {submitted.window.term_code}",
-        details={"request_id": submitted.id, "student_id": account.student_id}, request=request,
+        description=f"Guardó su solicitud de rematrícula para {submitted.window.term_code}",
+        details={"request_id": submitted.id, "student_id": account.student_id, "status": submitted.status},
+        request=request,
     )
     db.commit()
     return _localized(request, reenrollment.serialize_request(submitted, db))

@@ -10,7 +10,7 @@ from __future__ import annotations
 import hashlib
 import json
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime, time
 from typing import Any, Mapping, Optional, Sequence
 
 from sqlalchemy import func, text
@@ -113,8 +113,8 @@ def _periods_of(files: list[ReadFile]) -> list[Period]:
     return sorted({(row.year, row.period) for f in files for row in f.rows})
 
 
-def _state_digest(db: Session, files: list[ReadFile]) -> str:
-    """The files plus everything that changes what applying them does: concepts, mapping and the last cut."""
+def _state_digest(db: Session, files: list[ReadFile], report_date: Optional[date]) -> str:
+    """The files plus everything that changes what applying them does: their date, concepts, mapping, the last cut."""
     found = sorted(payment_mapping.mappings(db, _periods_of(files)).items())
     mappings = [[*period, key, row.concept_code] for period, rows in found for key, row in sorted(rows.items())]
     concepts = [  # they only matter where something is mapped
@@ -122,7 +122,7 @@ def _state_digest(db: Session, files: list[ReadFile]) -> str:
         for period, rows in found if rows for c in payment_concepts.for_period(db, period).values()
     ]
     state = {
-        "files": _files_digest(files), "concepts": concepts, "mappings": mappings,
+        "files": _files_digest(files), "report_date": report_date and report_date.isoformat(), "concepts": concepts, "mappings": mappings,
         "intensive": sorted(payment_mapping.intensive_keys(db)),
         "last_import": db.query(func.max(PaymentPortalImport.id)).scalar(),
     }
@@ -218,14 +218,15 @@ def _period_reports(db: Session, rows: list[ReportRow]) -> list[dict[str, Any]]:
 
 
 def _write(db: Session, files: list[ReadFile], file_name: Optional[str], digest: str, actor: User, now: datetime,
-           report_date: Optional[datetime]) -> tuple[PaymentPortalImport, dict[str, Any]]:
+           report_date: Optional[date]) -> tuple[PaymentPortalImport, dict[str, Any]]:
     """The cut's data and its batch, without effects."""
     rows = [row for f in files for row in f.rows]
     written = _upsert(db, rows, now)
     unknown = _unknown_documents(db, rows)
     periods = _period_reports(db, rows)
     batch = PaymentPortalImport(
-        file_name=file_name[:255] if file_name else None, actor_id=actor.id, imported_at=now, report_date=report_date,
+        file_name=file_name[:255] if file_name else None, actor_id=actor.id, imported_at=now,
+        report_date=datetime.combine(report_date, time()) if report_date else None,
         digest=digest, files_digest=_files_digest(files),
         files=[{"name": f.name, "sha256": f.sha256, "rows": len(f.rows),
                 "plantillas": sorted({row.plantilla for row in f.rows})} for f in files],
@@ -247,7 +248,7 @@ def _write(db: Session, files: list[ReadFile], file_name: Optional[str], digest:
 
 
 def _commit_cut(db: Session, files: list[ReadFile], file_name: Optional[str], digest: str, actor: User, now: datetime,
-                report_date: Optional[datetime]) -> tuple[PaymentPortalImport, dict[str, Any]]:
+                report_date: Optional[date]) -> tuple[PaymentPortalImport, dict[str, Any]]:
     batch, summary = _write(db, files, file_name, digest, actor, now, report_date)
     summary["effects"] = payment_effects.apply(db, batch, now)
     # Stored to answer a repeated confirm; document numbers are not kept twice.
@@ -262,13 +263,14 @@ def _file_names(files: list[ReadFile]) -> str:
     return ", ".join(f.name for f in files)
 
 
-def preview(db: Session, files: list[ReadFile], actor: User, now: datetime) -> dict[str, Any]:
-    """What confirming these files would do, writing nothing."""
+def preview(db: Session, files: list[ReadFile], actor: User, now: datetime,
+            report_date: Optional[date] = None) -> dict[str, Any]:
+    """What confirming these files would do, writing nothing. ``report_date``: the day they were exported."""
     lock(db)
     savepoint = db.begin_nested()
     try:
-        digest = _state_digest(db, files)
-        batch, summary = _write(db, files, _file_names(files), digest, actor, now, None)
+        digest = _state_digest(db, files, report_date)
+        batch, summary = _write(db, files, _file_names(files), digest, actor, now, report_date)
         summary["effects"] = payment_effects.preview(db, batch, now)
         return {"digest": digest, **summary}
     finally:
@@ -276,7 +278,7 @@ def preview(db: Session, files: list[ReadFile], actor: User, now: datetime) -> d
 
 
 def confirm(db: Session, files: list[ReadFile], digest: str, actor: User,
-            report_date: Optional[datetime]) -> tuple[dict[str, Any], bool]:
+            report_date: Optional[date]) -> tuple[dict[str, Any], bool]:
     """Apply the previewed files. Returns the answer and whether anything was applied: repeating a confirm only
     returns its batch. ``CutChanged`` when the files or the state differ from the preview. Flushes only."""
     lock(db)
@@ -289,8 +291,8 @@ def confirm(db: Session, files: list[ReadFile], digest: str, actor: User,
         PaymentPortalImport.digest == digest, PaymentPortalImport.files_digest == _files_digest(files)).one_or_none()
     if done is not None:
         return answer(done, done.summary, True), False
-    if _state_digest(db, files) != digest:
-        raise CutChanged(preview(db, files, actor, now))
+    if _state_digest(db, files, report_date) != digest:
+        raise CutChanged(preview(db, files, actor, now, report_date))
     batch, summary = _commit_cut(db, files, _file_names(files), digest, actor, now, report_date)
     return answer(batch, summary, False), True
 
@@ -301,7 +303,7 @@ def import_report(db: Session, content: bytes, file_name: Optional[str], actor: 
     files = [ReadFile(file_name or "reporte.xlsx", _sha256(content), read_report(content))]
     lock(db)
     now = datetime.utcnow()
-    _batch, summary = _commit_cut(db, files, file_name, _state_digest(db, files), actor, now, None)
+    _batch, summary = _commit_cut(db, files, file_name, _state_digest(db, files, None), actor, now, None)
     return {"filas_leidas": summary["rows"], "nuevas": summary["new"], "actualizadas": summary["updated"],
             "pagadas_nuevas": summary["newly_paid"], "alertas": summary["alerts"],
             "documentos_no_reconocidos": summary["unknown_documents"], "imported_at": now}

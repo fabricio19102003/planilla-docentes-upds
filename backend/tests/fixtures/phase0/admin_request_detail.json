@@ -105,6 +105,7 @@
     "status": "al_dia"
   },
   "receipt_available": false,
+  "seat": null,
   "snapshot": {
     "charges": [
       {

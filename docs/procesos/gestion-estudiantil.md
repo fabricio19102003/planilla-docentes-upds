@@ -2,7 +2,7 @@
 
 ## Para qué sirve
 
-El sistema académico anterior sigue siendo el registro oficial; UPDS Cobija lo complementa. Con esta guía vas a cargar la malla curricular y el historial de los estudiantes, entregarles una cuenta del portal, abrir la ventana de rematrícula, procesar las solicitudes que llegan (marcarlas como realizadas u observarlas), abrir cursos de verano e invierno, calcular cuántos grupos conviene abrir y controlar los documentos migratorios de los estudiantes extranjeros. UPDS Cobija **no cobra nada**: los montos que ves son informativos y el pago se hace en el portal de pagos o en caja. UPDS Cobija controla el pago importando el reporte del portal de pagos (paso 6).
+El sistema académico anterior sigue siendo el registro oficial; UPDS Cobija lo complementa. Con esta guía vas a cargar la malla curricular y el historial de los estudiantes, entregarles una cuenta del portal, abrir la ventana de rematrícula, procesar las solicitudes que llegan cuando el pago ya está validado (marcarlas como realizadas u observarlas), abrir cursos de verano e invierno, calcular cuántos grupos conviene abrir y controlar los documentos migratorios de los estudiantes extranjeros. UPDS Cobija **no cobra nada**: los montos que ves son informativos y el pago se hace en el portal de pagos o en caja. UPDS Cobija controla el pago importando el reporte del portal de pagos (paso 6).
 
 ## Antes de empezar
 
@@ -11,7 +11,7 @@ El sistema académico anterior sigue siendo el registro oficial; UPDS Cobija lo 
   **Estudiantes**, **Rematrícula**, **Cursos intensivos**, **Apertura de grupos**, **Documentos migratorios**, **Malla curricular** e **Importar historial**.
 - **Orden recomendado para cada gestión:** **Malla curricular** (y correlatividades) → ofertas → grupos con cupo en **Gestión académica** → horario publicado en el **Planificador de horarios** → **Importar historial** → **Estudiantes** (claves del portal) → **Documentos migratorios** → **Rematrícula** (ventana, electivas, plantillas de pago) → **Apertura de grupos**.
 - **Grupos listos:** el estudiante solo ve, y solo puede elegir, los grupos *listos*: activos, del período de la ventana, con **capacidad cargada** y con al menos un bloque en el **horario publicado** (vigente o el próximo). Los grupos se cargan en **Docentes y académico → Gestión académica** y el horario se publica en el **Planificador de horarios**, no acá. Sin ningún grupo listo no se puede crear la ventana.
-- **Qué ven los estudiantes:** entran por `/estudiante/login` con su número de documento. Su portal tiene: **Inicio**, **Historial académico**, **Rematrícula**, **Mi horario**, **Cursos de verano e invierno** y **Cambiar contraseña**. Es una sesión independiente de la de admin/docente. El **Inicio** sigue los mismos pasos que la página de rematrícula: su mensaje y su botón principal dicen el paso pendiente («Sube tu documento migratorio», «Ver mi pago pendiente», «Elige tu grupo», el estado de la solicitud o, si ya está realizada, «Ver mi horario»). El promedio grande del Inicio es el del período que define la beca.
+- **Qué ven los estudiantes:** entran por `/estudiante/login` con su número de documento. Su portal tiene: **Inicio**, **Historial académico**, **Rematrícula**, **Mi horario**, **Cursos de verano e invierno** y **Cambiar contraseña**. Es una sesión independiente de la de admin/docente. El **Inicio** sigue los mismos pasos que la página de rematrícula: su mensaje y su botón principal dicen el paso pendiente (documento, elección, pago, el estado de la solicitud o, si ya está realizada, «Ver mi horario»). El promedio grande del Inicio es el del período que define la beca.
 - **Idioma del portal del estudiante:** está en español neutro (con «tú»). Al lado del ícono del perfil (y en la pantalla de ingreso) hay un selector con la bandera de España (**Español**) y la de Brasil (**Português**); la elección queda guardada en ese navegador y también traduce los mensajes que envía UPDS Cobija. Los nombres de materias y plantillas se muestran tal como están cargados.
 - **Historial académico del estudiante:** cada período muestra el semestre que cursó (por ejemplo «I/2026 · Quinto semestre»: el semestre de la malla con más materias en ese período). El promedio que ve es el **del período concluido anterior a la rematrícula** (con la ventana II/2026 abierta, el de I/2026), el mismo que define su beca.
 
@@ -91,21 +91,35 @@ Podés importar el mismo archivo, o uno más nuevo, las veces que haga falta: lo
 6. En **Electivas de la malla** asigná a cada espacio de electiva la materia que se dicta esa gestión. El estudiante la ve como parte de su semestre y sus bloques cuentan para los choques de horario y para **Mi horario**. Un espacio *Sin asignar* se sigue mostrando solo con el nombre de la electiva. Una misma materia no puede ocupar dos espacios de electiva de la misma ventana.
 7. En la tarjeta de pagos revisá el **período de pago**: el **Año** y el **Periodo** son las columnas del reporte del portal de pagos y se completan solos con la gestión de la ventana (I/2027 → Año 2027, Periodo 1; II/2026 → Año 2026, Periodo 2). Cambialos y tocá **Guardar período** solo si Finanzas numera distinto. Sin período no se puede completar ninguna rematrícula.
 
-Fuera de la ventana el estudiante solo ve su historial y el estado de su solicitud. Dentro de ella, en **Rematrícula** de su portal:
+8. **Plazos**: la ventana trae **días de reserva** (3 por defecto, 1 a 30) y **días para pagar después del cierre** (5 por defecto, 0 a 60). Se cambian junto con las fechas. La **fecha límite de pago** es **Hasta** más los días para pagar.
 
-- arriba de todo ve los **pasos en orden**, y cada paso se habilita solo cuando terminó el anterior: **1. Documento migratorio** (solo extranjeros: subirlo y esperar la aprobación de Registro), **2. Pago** (pagar en el portal de pagos; queda confirmado cuando Registro importa el reporte en el que figura) y **3. Solicitud** (elegir el grupo y enviar). Mientras falte un paso no puede elegir grupo ni enviar. Los pasos terminados se pliegan en una línea. El estado de la solicitud aparece una sola vez, arriba, con la **siguiente acción** (por ejemplo, si tiene recursado: «Paga el recursado en caja (N materias, X Bs) para que Registro complete tu rematrícula»); una solicitud observada pone el paso **Solicitud** en rojo con el motivo, y lo que pide depende del motivo (documentos, pago u otro). También ve **dónde está y qué sigue**: si primero tiene que pagar, si tiene que presentar su documento migratorio, si todavía no envió, si Registro la está revisando, si fue observada (motivo, mensaje y que corrija y reenvíe), realizada o anulada;
-- **para enviar tiene que estar al día en el portal de pagos** (https://pagos.upds.edu.bo/) según el último reporte que importó Registro; si todavía no se importó ningún reporte, tampoco puede enviar. El dinero se muestra en tres bloques, cada uno con su fuente: **Ya pagaste** y **Te falta pagar** (por plantilla, del último reporte importado, con su fecha; las cuotas se pagan en pagos.upds.edu.bo) y **Costo estimado del semestre** (informativo: cuotas según la beca estimada por su promedio y el recursado, «N materias · se cobran 3 × 1.200 Bs», que se paga en caja);
-- si es **extranjero**, tiene que tener **aprobado un documento migratorio** (ver el paso 9): lo sube desde su portal y espera la aprobación de Registro;
-- ve el semestre que le corresponde y las materias bloqueadas por correlatividades, con las materias que le faltan aprobar;
-- elige solo **su grupo** del semestre. Las materias **reprobadas** (recursado) y las **pendientes** (de las que se retiró) entran solas en la solicitud, salvo las bloqueadas: no elige su horario, Registro las inscribe y le asigna el grupo, y cuando estén asignadas ve el grupo y el horario de cada una en su portal;
-- envía la solicitud con **Enviar solicitud**, y mientras la ventana siga abierta puede corregirla con **Guardar cambios**; antes de enviar ve un resumen (semestre, grupo, materias que inscribe Registro y total informativo) y lo confirma, y después ve el aviso «Solicitud enviada. Registro la va a revisar y vas a ver el estado acá.» (o «Cambios guardados…»);
-- mientras la solicitud esté *Pendiente* u *Observada* y la ventana siga abierta, puede **Anular solicitud**: queda *Anulada*, libera sus cupos y puede volver a enviarla;
-- descarga su comprobante en PDF;
-- cuando la rematrícula está **realizada** ve una vista final: su grupo, cada materia con su grupo y horario (o «Horario por asignar») y el comprobante, sin el formulario.
+#### El orden: documento → elección → pago → solicitud
+
+1. **Documento.** El extranjero sube su documento migratorio y el nacional su **cédula de identidad** (anverso y reverso). Para elegir basta con que esté subido: *En revisión* o *Aprobado*.
+2. **Elección.** El estudiante elige su grupo y sus materias. La solicitud queda **Esperando pago**, con su plan, sus montos y su lugar reservado. Registro no la ve en el tablero, la tabla, los indicadores, el Excel ni la búsqueda global.
+3. **Pago.** Paga en el portal de pagos; UPDS Cobija se entera cuando Finanzas importa el reporte.
+4. **Solicitud.** La solicitud pasa sola a *Pendiente* y llega a Registro cuando: el pago es válido (al día y Cuota 1 pagada dentro del plazo), el plan coincide o Registro cerró su ticket financiero, y el documento lo permite (extranjero: *Aprobado*; nacional: subido y no rechazado). Se revisa al importar un corte, al decidir un documento, al resolver un ticket y al elegir. Quien ya había pagado lo correcto se envía en el momento.
+
+Mientras no tenga pagada la Cuota 1 de algún concepto que su elección espera (una plantilla sin concepto asignado también cuenta), puede cambiar o anular libremente mientras la ventana esté abierta; cada cambio recalcula el plan. Después ya no. Elegir se cierra con la ventana; pagar y validar, no.
+
+#### La reserva del lugar
+
+- La reserva dura los días de reserva desde que elige. Un plazo que nace de la elección del estudiante **nunca pasa la fecha límite de pago**.
+- El plazo **se detiene** mientras haya un ticket financiero abierto o el documento esté *En revisión* (un documento rechazado no lo detiene). Al terminar la pausa **vuelve a correr completo**, aunque pase la fecha límite, y un pago hecho dentro de ese plazo vale.
+- Cambiar la elección no alarga el plazo: si corría un plazo reiniciado, conserva su fecha.
+- El lugar solo se libera con un **corte completo** confirmado **después** del último día de pago y sin pago válido en plazo: la solicitud queda *Anulada*, el estudiante recibe el aviso y puede volver a elegir si la ventana sigue abierta. Los cortes parciales nunca liberan. La vista previa del corte muestra cuántos lugares se liberarían.
+- Cuentan las **fechas de pago** del reporte (hora de Bolivia), no la fecha en que se importa.
+- Si paga después de perder el lugar, se abre un ticket **Pago fuera de plazo**. Si vuelve a elegir dentro de la ventana, el ticket se cierra solo y ese pago se usa.
+
+#### El plan y los tickets financieros
+
+Con al menos un corte completo del período, UPDS Cobija compara lo que la elección espera (plan, reprobadas y cargos para todos) con las plantillas del estudiante. Un plan distinto (o dos planes de semestre) abre **Plan distinto**; un cargo que falta, **Cobro faltante**. El estudiante solo ve que Finanzas está revisando y que no pague todavía. El ticket se cierra solo con un corte completo que coincida, o cuando el estudiante cambia su elección; Registro también puede cerrarlo con un motivo aunque sigan sin coincidir (no se vuelve a abrir por la misma situación). Antes del primer corte completo no se abren tickets y, si las plantillas ya están asignadas a conceptos, solo se envía lo que ya coincide. **Rotación** no se compara, pero hay que pagarla si está asignada.
+
+En el portal el estudiante ve el paso en que está, el plazo de su reserva (o que está detenido), la fecha límite, el primer pago y, cuando la solicitud ya llegó a Registro, su estado. Una solicitud observada muestra el motivo. Con la rematrícula **realizada** ve su grupo, materias, horario y comprobante.
 
 ### 6. Procesar las solicitudes
 
-La página de **Rematrícula** tiene dos pestañas: **Solicitudes** (el trabajo diario) y **Configuración del período** (grupos listos, electivas y control de pagos).
+La página de **Rematrícula** tiene dos pestañas: **Solicitudes** (el trabajo diario) y **Configuración del período** (grupos listos, electivas y control de pagos). A Registro solo llegan las solicitudes con el pago validado; las demás están en **Esperando pago** (estudiante, grupo, plan, primer pago, fin del plazo y motivo de pausa), con su contador.
 
 1. En **Rematrícula** elegí la ventana (tocá su fila). En la pestaña **Solicitudes** ves primero **Cómo va la rematrícula**: pendientes, observadas, realizadas, anuladas, pendientes sin asignar, la **mediana de atención** (desde el último envío del estudiante hasta que Registro la marcó como realizada u observada), las realizadas por día, las pendientes por estado de pago, las solicitudes por semestre y la carga abierta de cada responsable.
 2. Trabajá las solicitudes como tickets. Elegí la vista con **Tablero** o **Tabla** (UPDS Cobija recuerda tu elección en ese navegador):
@@ -124,10 +138,10 @@ La página de **Rematrícula** tiene dos pestañas: **Solicitudes** (el trabajo 
    - **Pago**: *Al día*, *Con pagos pendientes* (con los motivos) o *Pagos sin controlar* (falta el período o todavía no se importó ningún reporte), y las cuotas anuladas que quedan para **revisión manual**.
    - **Responsable**: tocá **Tomar** para asignártela, elegí otra persona en **Asignar a** (solo usuarios administrativos activos) o tocá **Quitar**.
    - **Historial y notas internas**: envíos y reenvíos del estudiante, anulaciones, observaciones, realizaciones, reaperturas, asignaciones y notas, con quién y cuándo. Escribí una **Nota interna** (hasta 2000 caracteres) y tocá **Agregar nota**: la ve solo el personal de Registro, nunca el estudiante.
-4. Importá el reporte del portal de pagos (ver abajo). Registrá la rematrícula en el sistema académico anterior y volvé a UPDS Cobija. Si todo está correcto y el pago está *Al día*, tocá **Marcar como realizada**.
+4. Importá el reporte del portal de pagos (ver abajo). Registrá la rematrícula en el sistema académico anterior y volvé a UPDS Cobija. Para **Marcar como realizada** hace falta el documento **aprobado** (también la cédula de los nacionales), ningún ticket financiero abierto, el pago *Al día*, las correlativas y un grupo en cada materia.
    - Desde el detalle también podés **Descargar comprobante (PDF)**.
    - Con **Exportar Excel** descargás la bandeja con los filtros aplicados (en el tablero, todos los estados), una fila por solicitud, incluidos el estado de pago y el **Responsable**.
-5. Si hay algo para corregir, tocá **Observar**, elegí el **Motivo** (**Documentos de migración**, **Pago pendiente** u **Otro**; no viene ninguno elegido de antemano), escribí el **Mensaje para el estudiante** (mínimo 5 caracteres) y tocá **Enviar observación**. El estudiante ve el motivo y el mensaje en su portal; mientras la ventana siga abierta puede corregir y la solicitud vuelve a *Pendiente*.
+5. Si hay algo para corregir, tocá **Observar**, elegí el **Motivo** (**Documentos de migración**, **Pago pendiente**, **Cambio de materias** u **Otro**; no viene ninguno elegido de antemano), escribí el **Mensaje para el estudiante** (mínimo 5 caracteres) y tocá **Enviar observación**. El estudiante ve el motivo y el mensaje en su portal; con **Cambio de materias** puede cambiar grupo y materias mientras la ventana siga abierta: se vuelve a comparar el plan y, si todo coincide y está pagado, regresa a *Pendiente*; si no, espera en **Esperando pago** sin perder el lugar al guardar. Con los demás motivos solo puede reenviar lo mismo.
 6. Para deshacer una solicitud ya realizada u observada, tocá **Reabrir como pendiente**. Una solicitud *Anulada* por el estudiante no se puede procesar: solo él puede volver a enviarla.
 7. Cuando una solicitud pasa a *Observada* o *Realizada*, el estudiante ve un aviso en el **Inicio** de su portal. No se envían correos ni WhatsApp.
 
@@ -193,7 +207,7 @@ Las dos becas exigen **no haber reprobado nunca una materia**; el promedio es el
 
 1. En **Documentos migratorios**, sección **Documentos subidos por estudiantes** (primero los que están *En revisión*), o en el detalle del ticket de rematrícula, abrí el archivo.
 2. Tocá **Aprobar** (podés indicar **Vence el**) o **Rechazar** con un **Motivo** (5 a 500 caracteres). El estudiante ve el resultado y, si fue rechazado, el motivo y puede subir otro.
-3. Con un documento **aprobado** y sin vencer, el estudiante queda *Regularizado* y puede enviar su rematrícula. Mientras tenga uno *En revisión* no puede subir otro.
+3. Con un documento **aprobado** y sin vencer, el estudiante queda *Regularizado* y su solicitud pagada se envía a Registro. Mientras tenga uno *En revisión* no puede subir otro.
 4. Una **Hoja de entrada a trámite** aprobada sin **Vence el** vence sola: 90 días después de su fecha de emisión o, si no la indicás, de la fecha en que se subió. Si con esa cuenta ya venció, tenés que indicar el vencimiento.
 5. Si te equivocaste, **Reabrir revisión** devuelve un documento aprobado o rechazado a *En revisión* con un motivo obligatorio. El estudiante pierde la habilitación hasta la nueva decisión; una rematrícula ya realizada no cambia.
 6. El filtro **Con ticket** muestra los documentos en revisión que necesitan atención especial, con el motivo. El ticket se cierra al aprobar o rechazar.
@@ -203,9 +217,13 @@ Las dos becas exigen **no haber reprobado nunca una materia**; el promedio es el
 
 | Situación | Qué pasa | Qué hacer |
 |-----------|----------|-----------|
-| El estudiante envía sin estar al día | «Para enviar tu rematrícula tienes que estar al día en el portal de pagos: Cuota 1 de MED SIN BECA sin pagar» | Que pague en https://pagos.upds.edu.bo/; se habilita cuando Registro importe el reporte siguiente |
-| El estudiante envía antes de que Registro importe ningún reporte o configure el período de pago | «Registro todavía no cargó el control de pagos. Vuelve a intentar más tarde.» | Configurá el período e importá el reporte de pagos |
-| Un extranjero envía sin documento migratorio aprobado | «Para enviar tu rematrícula tienes que tener aprobado un documento migratorio.» | Que suba una de las tres alternativas y aprobala en **Documentos migratorios** |
+| El estudiante elige sin haber subido su documento (o lo tiene rechazado) | «Para elegir tu grupo primero tienes que subir tu documento de identidad» | Que suba el documento migratorio o la cédula |
+| El estudiante cambia o anula después de pagar | «Ya registramos tu pago: no puedes cambiar ni anular tu elección» | Registro lo resuelve: ticket financiero u observación **Cambio de materias** |
+| Reenvía una solicitud observada sin estar al día | «Para enviar tu rematrícula tienes que estar al día en el portal de pagos: …» | Que regularice el pago |
+| Registro intenta mover una solicitud que espera pago | «La solicitud todavía espera el pago del estudiante» | Esperá a que se valide; está en **Esperando pago** |
+| La elegida perdió su lugar | «La solicitud perdió su cupo por falta de pago» | El estudiante vuelve a elegir si la ventana está abierta |
+| **Marcar como realizada** a un nacional sin cédula aprobada | «No se puede completar: falta aprobar la cédula de identidad del estudiante» | Aprobala en **Documentos migratorios** |
+| **Marcar como realizada** con un ticket financiero abierto | «No se puede completar: hay un ticket financiero abierto» | Resolvé el ticket |
 | El estudiante sube otro documento mientras uno está en revisión | «Ya tienes un documento en revisión» | Aprobá o rechazá el que está en revisión |
 | **Marcar como realizada** con materias de recursado o pendientes sin grupo | «Asigná grupo a: CBC 0200 Caso Básico Clínico II» | Asigná el grupo de cada materia en **Materias de recursado y pendientes** |
 | Intentás **Marcar como realizada** la rematrícula de un extranjero no regularizado | El botón está deshabilitado y, si se fuerza, la API responde «Documentos migratorios pendientes: Visa de estudiante, Carnet de extranjero (vencido el 15/10/2026)» | Registrá o renová los documentos en el detalle del estudiante y volvé a marcar la solicitud |
@@ -216,7 +234,7 @@ Las dos becas exigen **no haber reprobado nunca una materia**; el promedio es el
 | El estudiante elige un grupo que no está listo | «El grupo X todavía no está habilitado para la rematrícula» | Cargá el cupo o publicá el horario del grupo |
 | El estudiante elige grupos que se superponen | «Choque de horario: A (grupo) y B (grupo) el lunes de 08:00 a 10:00» | Que elija otro grupo para una de las materias |
 | El estudiante elige una materia sin las correlativas aprobadas | «X requiere aprobar Y, Z» | No puede cursarla esta gestión |
-| El estudiante anula fuera de plazo o una solicitud realizada | «Solo puedes anular una solicitud pendiente u observada mientras la rematrícula está abierta» | Si hace falta un cambio, observá o reabrí la solicitud |
+| El estudiante anula fuera de la ventana o una solicitud realizada | «Solo puedes anular una solicitud pendiente u observada mientras la rematrícula está abierta» | Si hace falta un cambio, observá o reabrí la solicitud |
 | Procesás una solicitud que el estudiante anuló | «La solicitud fue anulada por el estudiante» | Esperá a que la vuelva a enviar |
 | Asignás una materia a una electiva y ya está en otra electiva de la misma ventana | «La materia X ya está asignada a Electiva Y en esta ventana» | Quitala de la otra electiva o elegí otra materia |
 | El archivo de correlatividades tiene un ciclo | «Fila N: crea un ciclo de requisitos: A → B → A»; no se carga nada | Quitá la fila que cierra el ciclo |
@@ -252,7 +270,7 @@ Las dos becas exigen **no haber reprobado nunca una materia**; el promedio es el
 
 **¿Quitar una materia de la malla borra el historial?** No. Solo deja de ofrecerse y de contarse para la rematrícula; el historial de cada estudiante queda intacto.
 
-**¿UPDS Cobija cobra la rematrícula o los cursos intensivos?** No. Los montos son informativos. Para la rematrícula, UPDS Cobija lee el estado de las cuotas desde el reporte del portal de pagos y no deja marcar como realizada una solicitud que no está al día.
+**¿UPDS Cobija cobra la rematrícula o los cursos intensivos?** No. Los montos son informativos. Para la rematrícula, UPDS Cobija lee el estado de las cuotas desde el reporte del portal de pagos, solo envía a Registro las solicitudes con el pago validado y no deja marcar como realizada una que no está al día.
 
 **¿El comprobante es oficial?** Es el resumen de la solicitud en PDF, con montos informativos. La matrícula oficial sigue registrándose en el sistema académico.
 

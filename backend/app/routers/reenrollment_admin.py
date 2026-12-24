@@ -10,12 +10,13 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy.orm import Session
 
 from app.database import get_db
+from app.models.student_portal import WAITING_STATUS
 from app.models.user import User
 from app.services import academic_records_queries as records_queries
 from app.services import (
     migration_documents, payment_concepts, payment_cuts, reenrollment, reenrollment_electives, reenrollment_export,
     reenrollment_leaderboard, reenrollment_payments, reenrollment_receipt_pdf, reenrollment_tickets,
-    reenrollment_verification,
+    reenrollment_verification, reenrollment_waiting,
 )
 from app.services.payment_portal_report import ReportError
 from app.services.activity_logger import log_activity
@@ -31,6 +32,8 @@ MAX_REPORT_BYTES = 10 * 1024 * 1024
 class WindowDates(BaseModel):
     starts_on: date
     ends_on: date
+    seat_days: Optional[int] = Field(None, ge=1, le=30)  # days a choice reserves its seat
+    payment_days: Optional[int] = Field(None, ge=0, le=60)  # days to pay after the window closes
 
     @model_validator(mode="after")
     def _ordered(self):
@@ -55,7 +58,7 @@ class PaymentConfig(BaseModel):
 
 
 class Observation(BaseModel):
-    reason: Literal["documentos_migracion", "pago_pendiente", "otro"]
+    reason: Literal["documentos_migracion", "pago_pendiente", "otro", "cambio_materias"]
     message: str = Field(..., min_length=5, max_length=1000)
 
 
@@ -118,7 +121,8 @@ def list_windows(db: Session = Depends(get_db), _admin: User = Depends(require_a
 @router.post("/windows", status_code=201)
 def create_window(payload: WindowCreate, request: Request, db: Session = Depends(get_db),
                   admin: User = Depends(require_admin)):
-    window = reenrollment.create_window(db, payload.term_code, payload.starts_on, payload.ends_on, admin)
+    window = reenrollment.create_window(db, payload.term_code, payload.starts_on, payload.ends_on, admin,
+                                        payload.seat_days, payload.payment_days)
     _log(db, request, admin, "create_reenrollment_window", f"Abrió la rematrícula de {window.term_code}",
          {"window_id": window.id, "starts_on": str(window.starts_on), "ends_on": str(window.ends_on)})
     db.commit()
@@ -223,8 +227,10 @@ def update_window(window_id: int, payload: WindowDates, request: Request, db: Se
                   admin: User = Depends(require_admin)):
     window = reenrollment.get_window(db, window_id)
     window.starts_on, window.ends_on = payload.starts_on, payload.ends_on
+    reenrollment.set_window_days(window, payload.seat_days, payload.payment_days)
     _log(db, request, admin, "update_reenrollment_window", f"Cambió las fechas de la rematrícula de {window.term_code}",
-         {"window_id": window.id, "starts_on": str(window.starts_on), "ends_on": str(window.ends_on)})
+         {"window_id": window.id, "starts_on": str(window.starts_on), "ends_on": str(window.ends_on),
+          "seat_days": window.seat_days, "payment_days": window.payment_days})
     db.commit()
     return reenrollment.window_payload(window)
 
@@ -249,6 +255,14 @@ def list_requests(
     return reenrollment.inbox(db, window_id=window_id, status=status, semester=semester, group_id=group_id,
                               foreign=foreign, search=search, page=page, page_size=page_size,
                               assignee=assignee_filter(assignee, admin), sort=sort, descending=dir == "desc")
+
+
+@router.get("/waiting")
+def list_waiting(window_id: Optional[int] = None, search: Optional[str] = Query(None, max_length=120),
+                 page: int = Query(1, ge=1), page_size: int = Query(25, ge=1, le=100),
+                 db: Session = Depends(get_db), _admin: User = Depends(require_admin)):
+    """«Esperando pago»: the chosen requests that have not reached the inbox yet."""
+    return reenrollment_waiting.waiting_list(db, window_id, search, page, page_size)
 
 
 @router.get("/requests/export.xlsx")
@@ -283,6 +297,8 @@ def export_requests(
 def request_receipt(request_id: int, request: Request, db: Session = Depends(get_db),
                     admin: User = Depends(require_admin)):
     found = reenrollment.get_request(db, request_id)
+    if found.status == WAITING_STATUS:
+        raise HTTPException(status_code=409, detail=reenrollment.AWAITING_PAYMENT)
     link = reenrollment_verification.link_for(found, reenrollment_verification.public_base_url(request))
     content = reenrollment_receipt_pdf.generate_receipt_pdf(found, verification=link)
     _log(db, request, admin, "download_reenrollment_receipt", "Descargó el comprobante de una rematrícula",

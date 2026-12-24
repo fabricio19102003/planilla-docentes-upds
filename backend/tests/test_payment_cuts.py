@@ -10,7 +10,7 @@ from app.models.activity_log import ActivityLog
 from app.models.payment_concepts import PaymentConcept, PaymentPlantillaMapping
 from app.models.payment_portal import PaymentPortalCutPeriod, PaymentPortalImport, PaymentPortalInstallment
 from app.models.student_portal import ReenrollmentWindow
-from app.services import reenrollment, reenrollment_payments
+from app.services import reenrollment, reenrollment_payments, reenrollment_progress
 from tests.cuts_support import (
     CARNET, DES, P2027, PAYMENTS, ROT, SIN, apply_cut, confirm, intensive_course, map_plantilla, map_standard,
     preview, report,
@@ -96,6 +96,11 @@ def test_the_payment_admin_api_is_for_admins_only(client, world):
 
 # ── Preview and confirm ──────────────────────────────────────────────────────
 
+def effects(**counts):
+    """The counts a cut reports: every effect, zero unless given."""
+    return {**dict.fromkeys(reenrollment_progress.EFFECTS, 0), **counts}
+
+
 def test_the_preview_reports_without_writing_anything(client, db_session, world):
     map_standard(client)
     files = [report(SIN, world["good"].document_number, "NADIE-1"), report(DES, "NADIE-2"),
@@ -112,7 +117,7 @@ def test_the_preview_reports_without_writing_anything(client, db_session, world)
     assert body["periods"] == [{
         "year": 2027, "period": 1, "is_complete": False, "unmapped_plantillas": ["OTRA"],
         "missing_plantillas": [{"plantilla": CARNET, "concept": "carnet_universitario"}]}]
-    assert body["effects"] == {"plan_distinto_resueltos": 0, "cobro_faltante_resueltos": 0}
+    assert body["effects"] == effects()
     assert len(body["digest"]) == 64
     assert _stored(db_session) == (0, 0, 0)
 
@@ -120,15 +125,16 @@ def test_the_preview_reports_without_writing_anything(client, db_session, world)
 def test_confirming_writes_every_file_as_one_batch(client, db_session):
     map_standard(client)
     files = _standard_files("D-1", "D-3")
-    digest = preview(client, files).json()["digest"]
+    today = str(reenrollment.bolivia_today())
+    digest = preview(client, files, report_date=today).json()["digest"]
 
-    response = confirm(client, files, digest, report_date="2026-12-23T10:00:00")
+    response = confirm(client, files, digest, report_date=today)
 
     assert response.status_code == 200, response.text
     body = response.json()
     assert (body["new"], body["already_applied"], body["periods"][0]["is_complete"]) == (5, False, True)
     batch = db_session.query(PaymentPortalImport).one()
-    assert body["batch_id"] == batch.id and batch.report_date == datetime(2026, 12, 23, 10)
+    assert body["batch_id"] == batch.id and batch.report_date == datetime.combine(reenrollment.bolivia_today(), datetime.min.time())
     assert [(f["name"], f["rows"]) for f in batch.files] == [(f"{SIN}.xlsx", 2), (f"{DES}.xlsx", 1),
                                                             (f"{CARNET}.xlsx", 2)]
     assert batch.counts["filas_leidas"] == 5 and batch.imported_at > datetime(2026, 1, 1)

@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.models.user import User
 from app.routers.reenrollment_admin import assignee_filter
-from app.services import financial_tickets
+from app.services import financial_tickets, reenrollment_progress
 from app.services.activity_logger import log_activity
 from app.utils.auth import require_admin
 
@@ -53,7 +53,10 @@ def get_ticket(ticket_id: int, db: Session = Depends(get_db), _admin: User = Dep
 @router.post("/{ticket_id}/resolve")
 def resolve_ticket(ticket_id: int, payload: Resolution, request: Request, db: Session = Depends(get_db),
                    admin: User = Depends(require_admin)):
-    ticket = financial_tickets.resolve_by_registro(db, ticket_id, admin, payload.reason, datetime.utcnow())
+    now = datetime.utcnow()
+    reenrollment_progress.lock_ticket_request(db, ticket_id)
+    ticket = financial_tickets.resolve_by_registro(db, ticket_id, admin, payload.reason, now)
+    reenrollment_progress.after_ticket_resolved(db, ticket, admin, now)
     log_activity(db, action="resolve_financial_ticket", category=CATEGORY, description="Resolvió un ticket financiero",
                  user=admin, request=request,
                  details={"ticket_id": ticket.id, "student_id": ticket.student_id, "kind": ticket.kind,

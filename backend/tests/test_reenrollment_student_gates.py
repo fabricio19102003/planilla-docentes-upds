@@ -8,11 +8,13 @@ import pytest
 
 from app.models.activity_log import ActivityLog
 from app.models.student_portal import ReenrollmentRequest, ReenrollmentRequestEvent
-from app.services import migration_documents, reenrollment
+from app.services import reenrollment
 from app.services import reenrollment_eligibility as eligibility
 from tests.payments_support import NEW_PLANTILLA, row, upload, xlsx
 from tests.test_curriculum_prerequisites import _apply, _csv
-from tests.test_reenrollment_api import ADMIN, PORTAL, TODAY, _group, _ready, _student_token, _window
+from tests.test_reenrollment_api import (
+    ADMIN, PORTAL, TODAY, _group, _migratory, _ready, _student_token, _window,
+)
 from tests.test_reenrollment_clashes import _add_block
 from tests.test_reenrollment_eligibility import I_2026, _load
 from tests.test_student_accounts import _as
@@ -339,26 +341,24 @@ def _unpaid_world(client, db_session):
     return student, main, _student_token(client, student, paid=False)
 
 
-def test_sending_is_refused_while_registro_has_not_imported_payments(client, db_session):
+def test_choosing_needs_no_payment_and_waits_for_it(client, db_session):
     _student, main, token = _unpaid_world(client, db_session)
 
     response = _send(client, token, main)
 
-    assert (response.status_code, response.json()["detail"]) == (
-        409, "Registro todavía no cargó el control de pagos. Vuelve a intentar más tarde.")
-    assert db_session.query(ReenrollmentRequest).count() == 0
+    assert (response.status_code, response.json()["status"]) == (200, "por_pagar")
+    assert client.get(f"{ADMIN}/requests").json()["total"] == 0
 
 
-def test_sending_is_refused_when_the_student_is_not_al_dia_with_the_first_reason(client, db_session):
+def test_a_choice_with_an_unpaid_cuota_is_not_sent(client, db_session):
     student, main, token = _unpaid_world(client, db_session)
     report = xlsx([row(document=student.document_number, code="U-1", estado="PENDIENTE")])
     assert upload(client, report).status_code == 200
 
     response = _send(client, token, main)
 
-    assert (response.status_code, response.json()["detail"]) == (
-        409, f"Para enviar tu rematrícula tienes que estar al día en el portal de pagos: Cuota 1 de {NEW_PLANTILLA} sin pagar")
-    assert db_session.query(ReenrollmentRequest).count() == 0
+    assert (response.status_code, response.json()["status"]) == (200, "por_pagar")
+    assert client.get(f"{ADMIN}/requests").json()["total"] == 0
 
 
 def test_saving_changes_is_refused_when_the_student_stops_being_al_dia(client, db_session):
@@ -375,18 +375,20 @@ def test_saving_changes_is_refused_when_the_student_stops_being_al_dia(client, d
     assert response.json()["detail"].startswith("Para enviar tu rematrícula tienes que estar al día")
 
 
-def test_a_foreign_student_without_an_approved_migration_document_cannot_send(client, db_session, world):
-    world["ana"].is_foreign = True
+NO_DOCUMENT = "Para elegir tu grupo primero tienes que subir tu documento de identidad"
+
+
+def test_a_foreign_student_without_a_migratory_document_cannot_choose(client, db_session, world):
+    world["ana"].is_foreign = True  # the cédula on file does not count for a foreign student
     db_session.flush()
 
     response = _send(client, world["token"], world["main"])
 
-    assert (response.status_code, response.json()["detail"]) == (
-        409, "Para enviar tu rematrícula tienes que tener aprobado un documento migratorio.")
+    assert (response.status_code, response.json()["detail"]) == (409, NO_DOCUMENT)
     assert db_session.query(ReenrollmentRequest).count() == 0
 
 
-def test_a_foreign_student_not_cleared_and_not_al_dia_is_told_about_the_migration_document_first(client, db_session):
+def test_a_foreign_student_without_a_document_and_not_al_dia_is_told_about_the_document(client, db_session):
     student, main, token = _unpaid_world(client, db_session)
     student.is_foreign = True
     db_session.flush()
@@ -395,18 +397,18 @@ def test_a_foreign_student_not_cleared_and_not_al_dia_is_told_about_the_migratio
 
     response = _send(client, token, main)
 
-    assert (response.status_code, response.json()["detail"]) == (
-        409, "Para enviar tu rematrícula tienes que tener aprobado un documento migratorio.")
+    assert (response.status_code, response.json()["detail"]) == (409, NO_DOCUMENT)
     assert db_session.query(ReenrollmentRequest).count() == 0
 
 
-def test_a_foreign_student_cleared_by_the_migration_status_can_send(client, db_session, world, monkeypatch):
+def test_a_foreign_student_with_an_approved_migratory_document_is_sent(client, db_session, world):
     world["ana"].is_foreign = True
     db_session.flush()
-    real = migration_documents.status
-    monkeypatch.setattr(migration_documents, "status", lambda *a, **k: {**real(*a, **k), "regularizado": True})
+    _migratory(db_session, world["ana"])
 
-    assert _send(client, world["token"], world["main"]).status_code == 200
+    response = _send(client, world["token"], world["main"])
+
+    assert (response.status_code, response.json()["status"]) == (200, "pendiente")
 
 
 def test_the_view_and_the_admin_detail_carry_what_the_student_already_paid_per_plantilla(client, db_session, world):
@@ -442,14 +444,14 @@ def test_without_any_cuota_the_paid_summary_is_empty(client, db_session):
 
 
 def test_the_view_tells_whether_the_migration_gate_applies(client, db_session, world, monkeypatch):
-    assert client.get(f"{PORTAL}/reenrollment", headers=_as(world["token"])).json()["gates"] == {
-        "is_foreign": False, "migration_regularizado": None}
+    before = client.get(f"{PORTAL}/reenrollment", headers=_as(world["token"])).json()["gates"]
+    assert (before["is_foreign"], before["migration_regularizado"]) == (False, None)
     world["ana"].is_foreign = True
     db_session.flush()
 
     gates = client.get(f"{PORTAL}/reenrollment", headers=_as(world["token"])).json()["gates"]
 
-    assert gates == {"is_foreign": True, "migration_regularizado": False}
+    assert (gates["is_foreign"], gates["migration_regularizado"]) == (True, False)
 
 
 # ── Resubmission keeps only groups that are still valid (verifier probes) ────

@@ -19,6 +19,12 @@ La facturación publicada mantiene además sus avisos por WhatsApp y correo, sin
 
 | Aviso | Cuándo se crea | Enlace |
 |-------|----------------|--------|
+| Guardamos tu elección | El estudiante guarda una elección nueva o cambia de grupo y aún no se envía: dice hasta cuándo pagar (o que el plazo está detenido) | `/estudiante/rematricula` |
+| Plan de pago en revisión | Se abre un ticket **Plan distinto** o **Cobro faltante**: que no pague todavía | `/estudiante/rematricula` |
+| Plan de pago listo | El ticket se cierra (por el reporte o por Registro) y falta pagar | `/estudiante/rematricula` |
+| Validamos tu pago | La solicitud pasa a *Pendiente* y llega a Registro | `/estudiante/rematricula` |
+| Se liberó tu lugar | Un corte completo posterior al plazo no muestra pago válido | `/estudiante/rematricula` |
+| Mañana vence tu plazo de pago | El día anterior al último día de pago, a quien no pagó; una vez por plazo | `/estudiante/rematricula` |
 | Rematrícula observada | Registro observa la solicitud; incluye el motivo | `/estudiante/rematricula` |
 | Rematrícula realizada | Registro marca la solicitud como realizada (ya se puede bajar el comprobante) | `/estudiante/rematricula` |
 | Cambió tu grupo principal | Registro cambia el grupo principal; incluye el motivo | `/estudiante/rematricula` |
@@ -26,10 +32,10 @@ La facturación publicada mantiene además sus avisos por WhatsApp y correo, sin
 | Inscripción al curso intensivo realizada | Registro marca la inscripción como realizada | `/estudiante/intensivos` |
 | Curso intensivo confirmado / cancelado | Registro cierra el curso. La cancelación solo avisa cuando el personal cierra o anula el curso, nunca cuando el propio estudiante cancela | `/estudiante/intensivos` |
 | Se abrió la rematrícula | Al llegar la fecha de inicio de la ventana (o al crearla/editarla ya abierta). A **todas las cuentas activas**, una vez por ventana | `/estudiante/rematricula` |
-| Recordatorio de rematrícula | 3 días antes del cierre y el último día, solo a quienes **no enviaron** solicitud (una solicitud anulada cuenta como no enviada). También el día de apertura, si coincide | `/estudiante/rematricula` |
+| Recordatorio de rematrícula | 3 días antes del cierre y el último día, solo a quienes **todavía no eligieron** grupo y materias (una solicitud anulada cuenta como no elegida; quien espera pago ya eligió). También el día de apertura, si coincide | `/estudiante/rematricula` |
 | Recordatorio de curso intensivo | 3 días antes del cierre de la inscripción y el último día, a los estudiantes a quienes el portal ofrece el curso (materia a recursar o pendiente, sin cupo tomado) | `/estudiante/intensivos` |
 
-Los avisos programados (apertura y recordatorios) se envían **una sola vez** por ventana o curso: el sistema anota cada envío (`notification_markers`), así que reiniciar el servicio no los repite. La fecha es la de Bolivia. Si el servicio estuvo apagado justo el día de un recordatorio, ese recordatorio no se envía después.
+Los avisos programados (apertura, recordatorios y vencimiento del plazo de pago) se envían **una sola vez** por ventana, curso o plazo: el sistema anota cada envío (`notification_markers`), así que reiniciar el servicio no los repite. La fecha es la de Bolivia. Si el servicio estuvo apagado justo el día de un recordatorio, ese recordatorio no se envía después.
 
 ## Configuración (una vez)
 

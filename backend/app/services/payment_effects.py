@@ -5,6 +5,7 @@ back, so both can never differ. Each effect is an explicit call in ``apply`` tha
 """
 from __future__ import annotations
 
+from collections import Counter
 from datetime import datetime
 
 from sqlalchemy import and_, or_
@@ -12,7 +13,10 @@ from sqlalchemy.orm import Session, selectinload
 
 from app.models.financial_tickets import FinancialTicket
 from app.models.payment_portal import PaymentPortalImport
-from app.services import financial_tickets, payment_mapping, payment_plan_check, reenrollment_payments
+from app.models.student_portal import WAITING_STATUS, ReenrollmentRequest
+from app.services import (
+    financial_tickets, payment_mapping, payment_plan_check, reenrollment_payments, reenrollment_progress,
+)
 from app.services.payment_portal_report import normalize_document
 
 PLAN_KINDS = (payment_plan_check.DIFFERENT_PLAN, payment_plan_check.MISSING_CHARGE)
@@ -26,6 +30,8 @@ def _close_matching_tickets(db: Session, batch: PaymentPortalImport, now: dateti
         return counts
     tickets = (
         db.query(FinancialTicket).options(selectinload(FinancialTicket.student))
+        # A waiting request's tickets follow its current choice (``reenrollment_progress``), not the stored one.
+        .filter(~FinancialTicket.request.has(ReenrollmentRequest.status == WAITING_STATUS))
         .filter(FinancialTicket.status == "abierto", FinancialTicket.kind.in_(PLAN_KINDS), or_(*(
             and_(FinancialTicket.payment_year == year, FinancialTicket.payment_period == period)
             for year, period in periods)))
@@ -52,7 +58,9 @@ def _close_matching_tickets(db: Session, batch: PaymentPortalImport, now: dateti
 
 def apply(db: Session, batch: PaymentPortalImport, now: datetime) -> dict[str, int]:
     """Every effect of ``batch`` (flushed, with its periods); the counts by effect. Flushes only."""
-    return _close_matching_tickets(db, batch, now)
+    counts = Counter(_close_matching_tickets(db, batch, now))
+    counts.update(reenrollment_progress.after_cut(db, batch, now))
+    return dict(counts)
 
 
 def preview(db: Session, batch: PaymentPortalImport, now: datetime) -> dict[str, int]:

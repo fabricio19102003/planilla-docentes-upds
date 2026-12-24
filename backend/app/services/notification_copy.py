@@ -59,6 +59,24 @@ REENROLLMENT_OBSERVED_TITLE = "Tu rematrícula tiene una observación"
 REENROLLMENT_OBSERVED = "Registro observó tu solicitud de rematrícula de {term_code}. Motivo: {reason}"
 REENROLLMENT_COMPLETED_TITLE = "Tu rematrícula fue realizada"
 REENROLLMENT_COMPLETED = "Registro realizó tu rematrícula de {term_code}. Ya puedes descargar tu comprobante."
+CHOICE_SAVED_TITLE = "Guardamos tu elección"
+CHOICE_SAVED = "Tu lugar en el grupo {code} queda reservado. Paga la Cuota 1 hasta el {ends_on}."
+CHOICE_SAVED_PAUSED = ("Tu lugar en el grupo {code} queda reservado. El plazo para pagar corre cuando Registro "
+                       "termine su revisión.")
+PLAN_REVIEW_TITLE = "Tu plan de pago está en revisión"
+PLAN_REVIEW = ("Registro está revisando con Finanzas tu plan de pago de {term_code}. No pagues todavía; "
+               "te avisaremos.")
+PLAN_READY_TITLE = "Tu plan de pago ya está listo"
+PLAN_READY = "Ya puedes pagar tu rematrícula de {term_code}: tienes hasta el {ends_on}."
+PLAN_READY_PAUSED = ("Ya puedes pagar tu rematrícula de {term_code}. El plazo corre cuando Registro termine su "
+                     "revisión.")
+REQUEST_SENT_TITLE = "Validamos tu pago"
+REQUEST_SENT = "Validamos tu pago y enviamos tu solicitud de rematrícula de {term_code} a Registro."
+SEAT_RELEASED_TITLE = "Se liberó tu lugar"
+SEAT_RELEASED = ("Se liberó tu lugar en el grupo {code} porque no registramos tu pago hasta el {ends_on}. Puedes "
+                 "volver a elegir mientras la rematrícula esté abierta.")
+TERM_ENDING_TITLE = "Mañana vence tu plazo de pago"
+TERM_ENDING = "Paga la Cuota 1 de tu rematrícula hasta el {ends_on} para no perder tu lugar en el grupo {code}."
 GROUP_CHANGED_TITLE = "Cambió tu grupo principal"
 GROUP_CHANGED = ("Registro cambió tu grupo principal de {from_code} a {to_code} en la rematrícula de {term_code}. "
                  "Motivo: {reason}")
@@ -84,11 +102,12 @@ INTENSIVE_CONFIRMED = ("El curso intensivo de {subject} fue confirmado. "
 INTENSIVE_CANCELLED_TITLE = "Tu curso intensivo fue cancelado"
 INTENSIVE_CANCELLED = "El curso intensivo de {subject} fue cancelado. Motivo: {reason}"
 WINDOW_OPENED_TITLE = "Se abrió la rematrícula"
-WINDOW_OPENED = "La rematrícula de {term_code} está abierta del {starts_on} al {ends_on}. Envía tu solicitud a tiempo."
+WINDOW_OPENED = ("La rematrícula de {term_code} está abierta del {starts_on} al {ends_on}. Elige tu grupo y tus "
+                 "materias a tiempo.")
 WINDOW_REMINDER_3D_TITLE = "La rematrícula cierra en 3 días"
-WINDOW_REMINDER_3D = "La rematrícula de {term_code} cierra el {ends_on} y aún no has enviado tu solicitud."
+WINDOW_REMINDER_3D = "La rematrícula de {term_code} cierra el {ends_on} y todavía no elegiste tu grupo y tus materias."
 WINDOW_REMINDER_LAST_TITLE = "Hoy es el último día de rematrícula"
-WINDOW_REMINDER_LAST = "La rematrícula de {term_code} cierra hoy y aún no has enviado tu solicitud."
+WINDOW_REMINDER_LAST = "La rematrícula de {term_code} cierra hoy y todavía no elegiste tu grupo y tus materias."
 INTENSIVE_REMINDER_3D_TITLE = "La inscripción al curso intensivo cierra en 3 días"
 INTENSIVE_REMINDER_3D = "Inscríbete en el curso intensivo de {subject} hasta el {ends_on}."
 INTENSIVE_REMINDER_LAST_TITLE = "Hoy es el último día para inscribirte al curso intensivo"
@@ -110,6 +129,26 @@ STUDENT_PAIRS: list[tuple[str, str]] = [
     (REENROLLMENT_COMPLETED_TITLE, "Sua rematrícula foi realizada"),
     (REENROLLMENT_COMPLETED,
      "O Registro realizou sua rematrícula de {term_code}. Agora você já pode baixar seu comprovante."),
+    (CHOICE_SAVED_TITLE, "Guardamos sua escolha"),
+    (CHOICE_SAVED, "Sua vaga na turma {code} fica reservada. Pague a Parcela 1 até {ends_on}."),
+    (CHOICE_SAVED_PAUSED,
+     "Sua vaga na turma {code} fica reservada. O prazo para pagar começa quando o Registro terminar a análise."),
+    (PLAN_REVIEW_TITLE, "Seu plano de pagamento está em análise"),
+    (PLAN_REVIEW,
+     "O Registro está analisando com o Financeiro seu plano de pagamento de {term_code}. Não pague ainda; "
+     "avisaremos você."),
+    (PLAN_READY_TITLE, "Seu plano de pagamento já está pronto"),
+    (PLAN_READY, "Você já pode pagar sua rematrícula de {term_code}: o prazo vai até {ends_on}."),
+    (PLAN_READY_PAUSED,
+     "Você já pode pagar sua rematrícula de {term_code}. O prazo começa quando o Registro terminar a análise."),
+    (REQUEST_SENT_TITLE, "Validamos seu pagamento"),
+    (REQUEST_SENT, "Validamos seu pagamento e enviamos sua solicitação de rematrícula de {term_code} ao Registro."),
+    (SEAT_RELEASED_TITLE, "Sua vaga foi liberada"),
+    (SEAT_RELEASED,
+     "Sua vaga na turma {code} foi liberada porque não registramos seu pagamento até {ends_on}. Você pode escolher "
+     "de novo enquanto a rematrícula estiver aberta."),
+    (TERM_ENDING_TITLE, "Seu prazo de pagamento vence amanhã"),
+    (TERM_ENDING, "Pague a Parcela 1 da sua rematrícula até {ends_on} para não perder sua vaga na turma {code}."),
     (GROUP_CHANGED_TITLE, "Sua turma principal foi alterada"),
     (GROUP_CHANGED,
      "O Registro alterou sua turma principal de {from_code} para {to_code} na rematrícula de {term_code}. "
@@ -138,11 +177,14 @@ STUDENT_PAIRS: list[tuple[str, str]] = [
     (INTENSIVE_CANCELLED, "O curso intensivo de {subject} foi cancelado. Motivo: {reason}"),
     (WINDOW_OPENED_TITLE, "A rematrícula foi aberta"),
     (WINDOW_OPENED,
-     "A rematrícula de {term_code} está aberta de {starts_on} a {ends_on}. Envie sua solicitação a tempo."),
+     "A rematrícula de {term_code} está aberta de {starts_on} a {ends_on}. Escolha sua turma e suas disciplinas "
+     "a tempo."),
     (WINDOW_REMINDER_3D_TITLE, "A rematrícula fecha em 3 dias"),
-    (WINDOW_REMINDER_3D, "A rematrícula de {term_code} fecha em {ends_on} e você ainda não enviou sua solicitação."),
+    (WINDOW_REMINDER_3D,
+     "A rematrícula de {term_code} fecha em {ends_on} e você ainda não escolheu sua turma e suas disciplinas."),
     (WINDOW_REMINDER_LAST_TITLE, "Hoje é o último dia de rematrícula"),
-    (WINDOW_REMINDER_LAST, "A rematrícula de {term_code} fecha hoje e você ainda não enviou sua solicitação."),
+    (WINDOW_REMINDER_LAST,
+     "A rematrícula de {term_code} fecha hoje e você ainda não escolheu sua turma e suas disciplinas."),
     (INTENSIVE_REMINDER_3D_TITLE, "A inscrição no curso intensivo fecha em 3 dias"),
     (INTENSIVE_REMINDER_3D, "Inscreva-se no curso intensivo de {subject} até {ends_on}."),
     (INTENSIVE_REMINDER_LAST_TITLE, "Hoje é o último dia para se inscrever no curso intensivo"),

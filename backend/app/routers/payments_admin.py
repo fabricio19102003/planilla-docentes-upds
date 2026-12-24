@@ -1,7 +1,7 @@
 """Staff API of payment concepts, plantilla mapping and the joint report import (enrollment-order S2-S4)."""
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Optional
 
@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models.user import User
-from app.services import payment_concepts, payment_cuts, payment_mapping
+from app.services import payment_concepts, payment_cuts, payment_mapping, reenrollment
 from app.services.activity_logger import log_activity
 from app.services.payment_portal_report import ReportError
 from app.utils.auth import require_admin
@@ -22,6 +22,7 @@ router = APIRouter(prefix="/api/admin/payments", tags=["payments"])
 
 CATEGORY = "payments"
 MAX_REPORT_BYTES = 10 * 1024 * 1024
+FUTURE_REPORT = "La fecha del reporte no puede ser futura"
 FILE_TOO_LARGE = "El archivo {name} supera el límite de 10 MB"
 
 
@@ -110,31 +111,37 @@ def _read_uploads(db: Session, files: list[UploadFile]) -> list[payment_cuts.Rea
     return payment_cuts.read_files(contents)
 
 
+def _report_day(report_date: Optional[date] = Form(None)) -> Optional[date]:
+    """The day the files were exported; without it nothing is released on their evidence."""
+    if report_date is not None and report_date > reenrollment.bolivia_today():
+        raise HTTPException(status_code=422, detail=FUTURE_REPORT)
+    return report_date
+
+
 def _refused(exc: ReportError) -> JSONResponse:
     return JSONResponse(status_code=422, content={"message": exc.message, "errors": exc.errors})
 
 
 @router.post("/cuts/preview")
-def preview_cut(files: list[UploadFile] = File(...), db: Session = Depends(get_db),
+def preview_cut(files: list[UploadFile] = File(...), report_date: Optional[date] = Depends(_report_day),
+                db: Session = Depends(get_db),
                 admin: User = Depends(require_admin)):
     """What confirming these files would do; nothing is written."""
     try:
         read = _read_uploads(db, files)
     except ReportError as exc:
         return _refused(exc)
-    return payment_cuts.preview(db, read, admin, datetime.utcnow())
+    return payment_cuts.preview(db, read, admin, datetime.utcnow(), report_date)
 
 
 @router.post("/cuts/confirm")
 def confirm_cut(request: Request, files: list[UploadFile] = File(...), digest: str = Form(..., max_length=64),
-                report_date: Optional[datetime] = Form(None), db: Session = Depends(get_db),
+                report_date: Optional[date] = Depends(_report_day), db: Session = Depends(get_db),
                 admin: User = Depends(require_admin)):
     try:
         read = _read_uploads(db, files)
     except ReportError as exc:
         return _refused(exc)
-    if report_date is not None and report_date.tzinfo is not None:
-        report_date = report_date.astimezone(timezone.utc).replace(tzinfo=None)
     try:
         result, applied = payment_cuts.confirm(db, read, digest, admin, report_date)
     except payment_cuts.CutChanged as exc:  # nothing was written

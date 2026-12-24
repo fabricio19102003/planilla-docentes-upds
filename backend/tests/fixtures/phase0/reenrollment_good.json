@@ -85,6 +85,8 @@
     "semester_size": 7,
     "target_semester": 3
   },
+  "financial_message": null,
+  "financial_status": "en_orden",
   "first_payment": {
     "amount": 1075,
     "lines": [
@@ -100,8 +102,12 @@
     "source": "computed"
   },
   "gates": {
+    "can_cancel": false,
+    "can_edit": true,
+    "document_status": "aprobado",
     "is_foreign": false,
-    "migration_regularizado": null
+    "migration_regularizado": null,
+    "step": "eleccion"
   },
   "groups_by_semester": {
     "2": []
@@ -165,6 +171,9 @@
     "ends_on": "2026-12-20",
     "id": 1,
     "is_open": true,
+    "payment_days": 5,
+    "payment_deadline": "2026-12-25",
+    "seat_days": 3,
     "starts_on": "2026-12-01",
     "term_code": "I/2027"
   }

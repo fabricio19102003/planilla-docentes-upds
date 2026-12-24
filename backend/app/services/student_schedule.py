@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.models.academic_management import AcademicGroup, AcademicSchedulePublication, AcademicSchedulePublishedBlock
 from app.models.intensive_courses import IntensiveCourse, IntensiveEnrollment
-from app.models.student_portal import ReenrollmentRequest, ReenrollmentWindow, StudentAccount
+from app.models.student_portal import WAITING_STATUS, ReenrollmentRequest, ReenrollmentWindow, StudentAccount
 from app.services import reenrollment
 from app.services.academic_schedule_publication_service import _effective_publication, _publication_query
 
@@ -185,7 +185,8 @@ def student_schedule(db: Session, account: StudentAccount) -> dict[str, Any]:
     else:
         window = reenrollment.current_window(db)
         request = reenrollment._request_for(db, account.student_id, window) if window else None
-        status = _status("no_request", NO_REQUEST) if request is None else _status("not_done", NOT_DONE)
+        not_sent = request is None or request.status == WAITING_STATUS
+        status = _status("no_request", NO_REQUEST) if not_sent else _status("not_done", NOT_DONE)
     intensive, unscheduled = _intensive_entries(db, account, today)
     entries += intensive
     entries.sort(key=lambda e: (WEEKDAYS.index(e["weekday"]) if e["weekday"] in WEEKDAYS else len(WEEKDAYS),

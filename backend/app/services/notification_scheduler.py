@@ -15,8 +15,13 @@ from sqlalchemy.orm import Session, joinedload
 
 from app.models.intensive_courses import IntensiveCourse, IntensiveEnrollment
 from app.models.push_notifications import NotificationMarker
-from app.models.student_portal import ReenrollmentRequest, ReenrollmentWindow, StudentAccount
-from app.services import intensive_courses, notification_copy as copy, push_notifications, reenrollment
+from app.models.student_portal import WAITING_STATUS, ReenrollmentRequest, ReenrollmentWindow, StudentAccount
+from app.services import (
+    intensive_courses, notification_copy as copy, push_notifications, reenrollment, reenrollment_payments,
+    reenrollment_progress, reenrollment_seat,
+)
+from app.services.payment_portal_report import normalize_document
+from app.services.reenrollment_notices import Notices
 
 logger = logging.getLogger(__name__)
 
@@ -27,6 +32,7 @@ WINDOW_REMINDER_3D = "window_reminder_3d"
 WINDOW_REMINDER_LAST = "window_reminder_last"
 INTENSIVE_REMINDER_3D = "intensive_reminder_3d"
 INTENSIVE_REMINDER_LAST = "intensive_reminder_last"
+TERM_ENDING = "term_ending:{day}"  # one per request and end date: a new term is warned again
 
 
 def _claim(db: Session, kind: str, subject_id: int) -> bool:
@@ -94,6 +100,44 @@ def _window_notices(db: Session, today: date) -> dict[str, int]:
     return {"window_opened": opened, "window_reminders": reminders}
 
 
+def _term_ending_notices(db: Session, today: date) -> dict[str, int]:
+    """Waiting requests whose seat term ends tomorrow and whose first payment is still missing."""
+    tomorrow = today + timedelta(days=1)
+    kind = TERM_ENDING.format(day=tomorrow.isoformat())
+    warned = db.query(NotificationMarker.subject_id).filter(NotificationMarker.kind == kind)
+    due: list[ReenrollmentRequest] = []
+    for window in db.query(ReenrollmentWindow).filter(ReenrollmentWindow.payment_year.isnot(None)):
+        last_day = reenrollment_progress.last_payment_day_sql(reenrollment_progress.deadline_of(window))
+        due += db.query(ReenrollmentRequest).options(
+            joinedload(ReenrollmentRequest.window), joinedload(ReenrollmentRequest.student),
+            joinedload(ReenrollmentRequest.main_group),
+        ).filter(
+            ReenrollmentRequest.window_id == window.id, ReenrollmentRequest.status == WAITING_STATUS,
+            last_day == tomorrow, ReenrollmentRequest.id.notin_(warned),
+        ).order_by(ReenrollmentRequest.id).all()
+    if not due:
+        return {"term_ending": 0}
+    cuotas = reenrollment_payments.cuotas_by_document(db, [r.student.document_number for r in due])
+    unpaid = [
+        request for request in due
+        if not reenrollment_seat.first_cuotas_paid(
+            reenrollment_payments.window_period(request.window),
+            cuotas.get(normalize_document(request.student.document_number), []), tomorrow)
+    ]
+    try:
+        with db.begin_nested():
+            # The paid ones are marked too: they are not read again on every cycle of the day.
+            db.add_all(NotificationMarker(kind=kind, subject_id=request.id) for request in due)
+            db.flush()
+    except IntegrityError:  # another worker is sending them
+        return {"term_ending": 0}
+    notices = Notices()
+    for request in unpaid:
+        notices.ending(request, tomorrow)
+    notices.send(db)
+    return {"term_ending": len(unpaid)}
+
+
 def _intensive_notices(db: Session, today: date) -> dict[str, int]:
     courses = db.query(IntensiveCourse).options(joinedload(IntensiveCourse.subject)).filter(
         IntensiveCourse.status == "open", IntensiveCourse.enrollment_starts_on <= today,
@@ -142,7 +186,8 @@ def run_scheduled(db: Session, today: Optional[date] = None) -> dict[str, Any]:
     today = today or reenrollment.bolivia_today()
     try:
         counts = _window_notices(db, today)
-        db.commit()  # window notices never wait for the slower intensive reminders
+        counts.update(_term_ending_notices(db, today))
+        db.commit()  # these never wait for the slower intensive reminders
         counts.update(_intensive_notices(db, today))
         db.commit()
     except Exception:

@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session, joinedload
 from app.models.academic_management import AcademicProgram
 from app.models.academic_records import CurriculumPlan, CurriculumSubject, Student, StudentSubjectRecord
 from app.models.migration_documents import StudentMigrationSubmission as Submission, StudentMigrationTicket as Ticket
-from app.models.student_portal import ReenrollmentRequest
+from app.models.student_portal import WAITING_STATUS, ReenrollmentRequest
 from app.models.user import User
 from app.services import (
     app_settings_service, migration_documents, migration_tickets, migration_verifications, reenrollment,
@@ -135,7 +135,8 @@ def _page_context(db: Session, rows: list[Submission], today: date) -> dict[str,
     requests: dict[int, ReenrollmentRequest] = {}
     if window is not None and students:
         requests = {r.student_id: r for r in db.query(ReenrollmentRequest).filter(
-            ReenrollmentRequest.window_id == window.id, ReenrollmentRequest.student_id.in_([s.id for s in students]))}
+            ReenrollmentRequest.window_id == window.id, ReenrollmentRequest.student_id.in_([s.id for s in students]),
+            ReenrollmentRequest.status != WAITING_STATUS)}
     ids = [item.id for item in rows]
     reviewers = {item.reviewed_by for item in rows if item.reviewed_by is not None}
     history: dict[int, list[Submission]] = {}
