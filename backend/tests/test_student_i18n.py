@@ -7,7 +7,8 @@ from types import SimpleNamespace
 import pytest
 
 from app.services import (
-    intensive_courses, intensive_payments, intensive_tickets, migration_documents, migration_submissions, reenrollment, reenrollment_payments,
+    intensive_courses, intensive_payments, intensive_tickets, migration_documents, migration_rules, migration_submissions,
+    reenrollment, reenrollment_payments,
     reenrollment_plans, student_accounts, student_schedule,
 )
 from app.services import student_i18n
@@ -126,6 +127,8 @@ def _student_messages() -> list[str]:
         migration_submissions.NOT_FOREIGN, migration_submissions.BAD_ALTERNATIVE, migration_submissions.BAD_FILE,
         migration_submissions.EMPTY_FILE, migration_submissions.TOO_LARGE, migration_submissions.PENDING_EXISTS,
         migration_submissions.NOT_FOUND, *migration_submissions.ALTERNATIVE_LABELS.values(),
+        migration_submissions.CONSENT_REQUIRED, migration_submissions.UPLOAD_LIMIT.format(limit=5),
+        *(message for _label, message in migration_rules.REASONS.values()),
         student_schedule.NO_REQUEST, student_schedule.NOT_DONE,
         student_schedule.NOT_PUBLISHED.format(term_code="I/2027"),
         intensive_courses.NOT_FOUND, intensive_courses.NOT_OPEN, intensive_courses.CLOSED,

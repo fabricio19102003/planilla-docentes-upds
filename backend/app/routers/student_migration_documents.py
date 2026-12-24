@@ -1,6 +1,8 @@
 """Student API: upload the migration document that clears a foreign student for re-enrollment (S6)."""
 from __future__ import annotations
 
+from datetime import datetime
+
 from fastapi import APIRouter, Depends, File, Form, Request, UploadFile
 from sqlalchemy.orm import Session
 
@@ -25,6 +27,7 @@ def _listing(db: Session, student_id: int) -> dict:
     return {
         "alternatives": [{"value": key, "label": label} for key, label in submissions.ALTERNATIVE_LABELS.items()],
         "max_bytes": submissions.MAX_BYTES,
+        "consent_version": submissions.CONSENT_VERSION,
         "items": [submissions.payload(item) for item in submissions.list_for_student(db, student_id)],
     }
 
@@ -37,8 +40,9 @@ def list_submissions(request: Request, db: Session = Depends(get_db),
 
 @router.post("/migration-submissions", status_code=201)
 def upload_submission(request: Request, alternative: str = Form(...), file: UploadFile = File(...),
+                      consent_version: str = Form(""),  # the service refuses a missing consent in Spanish
                       db: Session = Depends(get_db), account: StudentAccount = Depends(require_student)):
-    item = submissions.create(db, account.student, alternative, file)
+    item = submissions.create(db, account.student, alternative, file, consent_version, datetime.utcnow())
     log_activity(db, action="student_upload_migration_document", category=CATEGORY,
                  description="Subió un documento migratorio",
                  details={"student_id": account.student_id, "submission_id": item.id, "alternative": alternative},

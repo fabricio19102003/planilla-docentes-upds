@@ -47,11 +47,13 @@ def test_upgrade_creates_the_submissions_table(tmp_path, monkeypatch):
 def test_migration_table_matches_the_orm_columns():
     (table,) = [t for t in _module()._tables(sa.MetaData()) if t.name == TABLE]
     orm = Base.metadata.tables[TABLE]
-    assert set(table.columns.keys()) == set(orm.columns.keys())
-    for column in orm.columns:
+    later = {"issued_on", "decision_source", "consent_version", "consented_at"}  # added by f7a9c1e3b5d8
+    assert set(table.columns.keys()) == set(orm.columns.keys()) - later
+    for column in (column for column in orm.columns if column.name not in later):
         assert table.columns[column.name].nullable is column.nullable, column.name
     assert {c.name for c in orm.constraints if isinstance(c, sa.CheckConstraint)} == {
-        c.name for c in table.constraints if isinstance(c, sa.CheckConstraint)}
+        c.name for c in table.constraints if isinstance(c, sa.CheckConstraint)} | {
+        "ck_student_migration_submission_decision_source"}
 
 
 def test_downgrade_requires_a_restore(tmp_path, monkeypatch):
