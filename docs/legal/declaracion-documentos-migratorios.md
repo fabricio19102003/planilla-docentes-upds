@@ -4,7 +4,7 @@ Versión `2026-12.2`. **Borrador pendiente de aprobación de asesoría legal.** 
 
 ## Español
 
-**Casilla 1.** Autorizo a la Universidad Privada Domingo Savio (UPDS) a usar este documento y mis datos para verificar mi situación migratoria y habilitar mi rematrícula. Puede procesarlos un servicio externo de inteligencia artificial y revisarlos Registro.
+**Casilla 1.** Autorizo a la Universidad Privada Domingo Savio (UPDS) a usar este documento y mis datos para verificar mi situación migratoria y habilitar mi rematrícula. Registro puede revisarlos.
 
 **Casilla 2.** Declaro que el documento es mío, auténtico y no fue alterado. Entiendo que presentar uno falso, alterado o de otra persona puede tener consecuencias académicas, civiles y penales, y que yo respondo por ellas.
 
@@ -14,13 +14,11 @@ Versión `2026-12.2`. **Borrador pendiente de aprobación de asesoría legal.** 
 
 **Qué dice la ley.** El Código Penal boliviano sanciona la falsedad material e ideológica (artículos 198 y 199), la falsificación de documento privado (artículo 200) y a quien usa a sabiendas un documento falso o adulterado (artículo 203).
 
-**Tus datos.** La UPDS, sede Cobija, con domicilio en la avenida 16 de Julio N.º 128, es responsable de su tratamiento. Los usa solo para verificar tu situación migratoria y habilitar tu rematrícula. Los reciben Registro y el proveedor del servicio de inteligencia artificial.
-
-**Tus derechos.** Puedes pedir a Registro que te muestre, corrija, actualice o elimine tus datos, oponerte a su uso o retirar esta autorización. Retirarla no cambia lo que ya se verificó. También puedes pedir que una persona revise una decisión automática.
+**Tus datos.** La UPDS, sede Cobija, con domicilio en la avenida 16 de Julio N.º 128, es responsable de su tratamiento. Los usa solo para verificar tu situación migratoria y habilitar tu rematrícula. Los revisa Registro.
 
 ## Portugués
 
-**Casilla 1.** Autorizo a Universidad Privada Domingo Savio (UPDS) a usar este documento e meus dados para verificar minha situação migratória e liberar minha rematrícula. Um serviço externo de inteligência artificial pode processá-los e o Registro pode analisá-los.
+**Casilla 1.** Autorizo a Universidad Privada Domingo Savio (UPDS) a usar este documento e meus dados para verificar minha situação migratória e liberar minha rematrícula. O Registro pode analisá-los.
 
 **Casilla 2.** Declaro que o documento é meu, autêntico e não foi alterado. Entendo que apresentar um documento falso, alterado ou de outra pessoa pode ter consequências acadêmicas, cíveis e penais, e que eu respondo por elas.
 
@@ -30,14 +28,12 @@ Versión `2026-12.2`. **Borrador pendiente de aprobación de asesoría legal.** 
 
 **O que diz a lei.** O Código Penal boliviano pune a falsidade material e ideológica (artigos 198 e 199), a falsificação de documento particular (artigo 200) e quem usa conscientemente um documento falso ou adulterado (artigo 203).
 
-**Seus dados.** A UPDS, sede Cobija, com domicílio na avenida 16 de Julio N.º 128, é responsável pelo tratamento. Eles são usados somente para verificar sua situação migratória e liberar sua rematrícula. O Registro e o provedor do serviço de inteligência artificial os recebem.
-
-**Seus direitos.** Você pode pedir ao Registro que mostre, corrija, atualize ou elimine seus dados, opor-se ao uso deles ou retirar esta autorização. A retirada não altera o que já foi verificado. Você também pode pedir que uma pessoa revise uma decisão automática.
+**Seus dados.** A UPDS, sede Cobija, com domicílio na avenida 16 de Julio N.º 128, é responsável pelo tratamento. Eles são usados somente para verificar sua situação migratória e liberar sua rematrícula. O Registro os analisa.
 
 ## Puntos para asesoría legal
 
 1. **Exclusión de responsabilidad.** El artículo 350 del Código Civil declara nulos ciertos pactos que exoneran por adelantado del deber de resarcir. Por eso el texto no libera a la universidad de «cualquier consecuencia»: la excluye solo de la falsedad que cometa el estudiante.
-2. **Datos personales.** El artículo 56 del Decreto Supremo 1793 pide consentimiento expreso, finalidad, destinatarios, identidad y domicilio del responsable, y derechos del titular. Confirmar el responsable (UPDS o UNIPANDO S.R.L.) y su domicilio, tomado del contrato docente.
+2. **Datos personales.** El artículo 56 del Decreto Supremo 1793 pide consentimiento expreso e informar la finalidad, los destinatarios, la identidad y domicilio del responsable y los derechos del titular; el inciso d) exige consentimiento para comunicar los datos a un tercero. Por decisión de la universidad, el texto no enumera los derechos ni menciona inteligencia artificial. Hoy ningún documento se envía a un tercero. **Antes de enviarlos a un proveedor externo hay que definir cómo se informa y publicar una versión nueva.** Confirmar además el responsable (UPDS o UNIPANDO S.R.L.) y su domicilio, tomado del contrato docente.
 3. **Reglamento.** Confirmar que el reglamento estudiantil permite anular una rematrícula obtenida con un documento falso.
 4. **Menores de 18 años.** Definir si pueden aceptar por sí mismos o si firma su representante.
 5. **Eliminación y plazo de conservación.** Definir cuánto se guardan los documentos y cómo atiende Registro un pedido de eliminación.

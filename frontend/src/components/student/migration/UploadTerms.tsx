@@ -9,7 +9,7 @@ export interface AcceptedTerms {
 }
 
 // Every change of these texts needs a new consent version in the backend and in docs/legal.
-const DETAILS = ['msc.terms.liability', 'msc.terms.outcome', 'msc.terms.law', 'msc.terms.data', 'msc.terms.rights'] as const
+const DETAILS = ['msc.terms.liability', 'msc.terms.outcome', 'msc.terms.law', 'msc.terms.data'] as const
 
 /** The two separate acts a student accepts before each upload, and their full text folded below. */
 export function UploadTerms({ value, onChange, disabled }: { value: AcceptedTerms; onChange: (next: AcceptedTerms) => void; disabled: boolean }) {

@@ -347,9 +347,9 @@ test('a decision arrives when a document that was in review no longer is', () =>
 })
 
 test('S9, S12 the authorization and the declaration are two unchecked boxes with their full text, and the version comes from the listing', () => {
-  assert.match(es['msc.consent'], /^Autorizo a la Universidad Privada Domingo Savio \(UPDS\) .*inteligencia artificial.*Registro/)
+  assert.match(es['msc.consent'], /^Autorizo a la Universidad Privada Domingo Savio \(UPDS\) .*Registro puede revisarlos\.$/)
   assert.match(es['msc.declare'], /^Declaro que el documento es mío, auténtico.*académicas, civiles y penales/)
-  assert.match(ptBR['msc.consent'], /^Autorizo a Universidad Privada Domingo Savio \(UPDS\) .*inteligência artificial.*Registro/)
+  assert.match(ptBR['msc.consent'], /^Autorizo a Universidad Privada Domingo Savio \(UPDS\) .*Registro pode analisá-los\.$/)
   assert.match(ptBR['msc.declare'], /^Declaro que o documento é meu, autêntico.*acadêmicas, cíveis e penais/)
   // The staff-facing legal document is the record of each version: it carries the same words the student reads.
   const legal = raw('../docs/legal/declaracion-documentos-migratorios.md')

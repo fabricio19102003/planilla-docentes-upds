@@ -90,14 +90,14 @@ test('the upload needs the authorization and the declaration, both unchecked by 
   expect(await fitsWidth(page)).toBe(true)
 })
 
-test('the full terms open in place, with the sanctions and the rights of the student', async ({ page }) => {
+test('the full terms open in place, with the sanctions and the use of the data', async ({ page }) => {
   await openPortal(page)
-  const paragraph = (key: 'msc.terms.law' | 'msc.terms.rights') => page.getByText(es[key].replaceAll('**', ''))
+  const paragraph = (key: 'msc.terms.law' | 'msc.terms.data') => page.getByText(es[key].replaceAll('**', ''))
   const law = paragraph('msc.terms.law')
   await expect(law).toBeHidden()
   await page.getByText(es['msc.terms.open']).click()
   await expect(law).toBeVisible()
-  await expect(paragraph('msc.terms.rights')).toBeVisible()
+  await expect(paragraph('msc.terms.data')).toBeVisible()
   expect(await fitsWidth(page)).toBe(true)
 })
 
