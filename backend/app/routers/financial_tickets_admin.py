@@ -1,0 +1,73 @@
+"""Staff API of the financial tickets (enrollment-order S5)."""
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Literal, Optional
+
+from fastapi import APIRouter, Depends, Query, Request
+from pydantic import BaseModel
+from sqlalchemy.orm import Session
+
+from app.database import get_db
+from app.models.user import User
+from app.routers.reenrollment_admin import assignee_filter
+from app.services import financial_tickets
+from app.services.activity_logger import log_activity
+from app.utils.auth import require_admin
+
+router = APIRouter(prefix="/api/admin/financial-tickets", tags=["financial-tickets"])
+
+CATEGORY = "payments"
+
+
+class Resolution(BaseModel):
+    reason: str  # validated by the service, so every refusal is a plain-text 422
+
+
+class AssigneeChange(BaseModel):
+    user_id: Optional[int] = None  # none frees the ticket
+
+
+@router.get("")
+def list_tickets(
+    status: Optional[Literal["abierto", "resuelto"]] = None,
+    kind: Optional[Literal["plan_distinto", "cobro_faltante", "pago_fuera_de_plazo", "curso_no_abierto"]] = None,
+    source: Optional[Literal["rematricula", "intensivo"]] = None,
+    assignee: Optional[str] = Query(None, max_length=10),
+    search: Optional[str] = Query(None, max_length=120),
+    page: int = Query(1, ge=1),
+    page_size: int = Query(25, ge=1, le=100),
+    db: Session = Depends(get_db),
+    admin: User = Depends(require_admin),
+):
+    return financial_tickets.list_tickets(
+        db, status=status, kind=kind, source=source, assignee=assignee_filter(assignee, admin), search=search,
+        page=page, page_size=page_size)
+
+
+@router.get("/{ticket_id}")
+def get_ticket(ticket_id: int, db: Session = Depends(get_db), _admin: User = Depends(require_admin)):
+    return financial_tickets.detail(db, ticket_id)
+
+
+@router.post("/{ticket_id}/resolve")
+def resolve_ticket(ticket_id: int, payload: Resolution, request: Request, db: Session = Depends(get_db),
+                   admin: User = Depends(require_admin)):
+    ticket = financial_tickets.resolve_by_registro(db, ticket_id, admin, payload.reason, datetime.utcnow())
+    log_activity(db, action="resolve_financial_ticket", category=CATEGORY, description="Resolvió un ticket financiero",
+                 user=admin, request=request,
+                 details={"ticket_id": ticket.id, "student_id": ticket.student_id, "kind": ticket.kind,
+                          "reason": ticket.resolution_reason})
+    db.commit()
+    return financial_tickets.detail(db, ticket_id)
+
+
+@router.put("/{ticket_id}/assignee")
+def change_assignee(ticket_id: int, payload: AssigneeChange, request: Request, db: Session = Depends(get_db),
+                    admin: User = Depends(require_admin)):
+    ticket = financial_tickets.assign(db, ticket_id, admin, payload.user_id)
+    log_activity(db, action="assign_financial_ticket", category=CATEGORY,
+                 description="Cambió el responsable de un ticket financiero", user=admin, request=request,
+                 details={"ticket_id": ticket.id, "student_id": ticket.student_id, "assignee_id": payload.user_id})
+    db.commit()
+    return financial_tickets.detail(db, ticket_id)

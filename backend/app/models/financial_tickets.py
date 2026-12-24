@@ -1,0 +1,78 @@
+"""Financial situations Registro has to solve before an enrollment can go on (enrollment-order S5)."""
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Optional
+
+from sqlalchemy import JSON, CheckConstraint, DateTime, ForeignKey, Index, Integer, String, text
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.database import Base
+from app.models.academic_records import Student
+from app.models.intensive_courses import IntensiveEnrollment
+from app.models.payment_concepts import in_list
+from app.models.student_portal import ReenrollmentRequest
+from app.models.user import User
+
+TICKET_KINDS = ("plan_distinto", "cobro_faltante", "pago_fuera_de_plazo", "curso_no_abierto")
+TICKET_STATUSES = ("abierto", "resuelto")
+RESOLUTION_SOURCES = ("reporte", "registro")
+REASON_MIN, REASON_MAX = 5, 500
+OPEN_ONLY = text("status = 'abierto'")
+
+
+class FinancialTicket(Base):
+    __tablename__ = "financial_tickets"
+    __table_args__ = (
+        CheckConstraint(in_list("kind", TICKET_KINDS), name="ck_financial_ticket_kind"),
+        CheckConstraint(in_list("status", TICKET_STATUSES), name="ck_financial_ticket_status"),
+        CheckConstraint(
+            "(reenrollment_request_id IS NULL) <> (intensive_enrollment_id IS NULL)", name="ck_financial_ticket_source"
+        ),
+        CheckConstraint(
+            "(status = 'abierto' AND resolved_via IS NULL AND resolved_at IS NULL) OR "
+            f"(status = 'resuelto' AND resolved_via IS NOT NULL AND resolved_at IS NOT NULL AND "
+            f"{in_list('resolved_via', RESOLUTION_SOURCES)})",
+            name="ck_financial_ticket_resolution",
+        ),
+        CheckConstraint(
+            "resolved_via IS NULL OR resolved_via <> 'registro' OR resolution_reason IS NOT NULL",
+            name="ck_financial_ticket_reason",
+        ),
+        # One open ticket per source and kind.
+        Index("uq_financial_ticket_open_request", "reenrollment_request_id", "kind", unique=True,
+              sqlite_where=OPEN_ONLY, postgresql_where=OPEN_ONLY),
+        Index("uq_financial_ticket_open_enrollment", "intensive_enrollment_id", "kind", unique=True,
+              sqlite_where=OPEN_ONLY, postgresql_where=OPEN_ONLY),
+        # The staff list: filtered by status, oldest first.
+        Index("ix_financial_tickets_status_opened", "status", "opened_at", "id"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    student_id: Mapped[int] = mapped_column(ForeignKey("students.id", ondelete="RESTRICT"), nullable=False, index=True)
+    kind: Mapped[str] = mapped_column(String(20), nullable=False)
+    reenrollment_request_id: Mapped[Optional[int]] = mapped_column(
+        ForeignKey("reenrollment_requests.id", ondelete="CASCADE")
+    )
+    intensive_enrollment_id: Mapped[Optional[int]] = mapped_column(
+        ForeignKey("intensive_enrollments.id", ondelete="CASCADE")
+    )
+    # Payment period the concepts below belong to; none for a ticket that compares none.
+    payment_year: Mapped[Optional[int]] = mapped_column(Integer)
+    payment_period: Mapped[Optional[int]] = mapped_column(Integer)
+    expected: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
+    assigned: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
+    status: Mapped[str] = mapped_column(String(10), nullable=False, default="abierto")
+    resolved_via: Mapped[Optional[str]] = mapped_column(String(10))
+    resolved_by_id: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    resolution_reason: Mapped[Optional[str]] = mapped_column(String(REASON_MAX))
+    resolved_at: Mapped[Optional[datetime]] = mapped_column(DateTime)
+    assigned_to_id: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), index=True)
+    opened_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+
+    student: Mapped[Student] = relationship()
+    request: Mapped[Optional[ReenrollmentRequest]] = relationship()
+    enrollment: Mapped[Optional[IntensiveEnrollment]] = relationship()
+    assignee: Mapped[Optional[User]] = relationship(foreign_keys=[assigned_to_id])
+    resolved_by: Mapped[Optional[User]] = relationship(foreign_keys=[resolved_by_id])

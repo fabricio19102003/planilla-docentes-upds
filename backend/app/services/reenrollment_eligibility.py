@@ -1,14 +1,14 @@
-"""What a student takes next term: semester, regular/recursado/pending subjects, scholarship and amounts.
+"""What a student takes next term: semester, regular/recursado/pending subjects and scholarship.
 
 Rules (odd/tasks/student-portal.md S3, S6):
 - The primary semester is the curriculum semester with the most distinct subjects in the student's
   last regular term (I or II, any status), ties to the higher one; the target is the next one, capped
   at the last semester of the plan.
-- Recursado: a subject with a ``reprobado`` record and no ``aprobado`` one (1200 Bs each, charged for 3
-  at most). Pending: an earlier-semester subject that is only ``retirado``, offered without the fee.
+- Recursado: a subject with a ``reprobado`` record and no ``aprobado`` one. Pending: an earlier-semester subject that is only ``retirado``, offered without the fee.
   Subjects with a ``pendiente`` record are still in progress and are neither.
 - Scholarships need a history without any ``reprobado`` record. The average uses the last regular term
   with final grades (``aprobado``/``reprobado``), so ``retirado`` and ungraded subjects never count.
+- Amounts are not decided here: ``reenrollment_plans.with_prices`` adds the ones of the payment period.
 """
 from __future__ import annotations
 
@@ -27,16 +27,12 @@ REGULAR_KINDS = ("I", "II")
 # The legacy exports use these codes for the curriculum subjects on the right.
 SUBJECT_EQUIVALENCES = {"SPC 0100": "SCP 0100", "SVB 0800": "CVB 0800"}
 ELECTIVE_PREFIX = "ELE "
-RECURSADO_FEE = 1200
-RECURSADO_CHARGED_MAX = 3
-CUOTAS = 5
-# Official I/2027 fees (5 cuotas): Fundador 825, Desafío 1320, sin beca 1650 Bs per cuota.
 # Fundador needs an average above 64; Desafío needs 61 or more (reenrollment-payment-plans S8).
-SCHOLARSHIPS = (  # (category, label, minimum average, the minimum itself counts, fee per cuota)
-    ("fundador", "Beca Fundador", 64, False, 825),
-    ("desafio", "Beca Desafío", 61, True, 1320),
+SCHOLARSHIPS = (  # (category, label, minimum average, the minimum itself counts)
+    ("fundador", "Beca Fundador", 64, False),
+    ("desafio", "Beca Desafío", 61, True),
 )
-NO_SCHOLARSHIP = ("sin_beca", "Sin beca", None, True, 1650)
+NO_SCHOLARSHIP = ("sin_beca", "Sin beca")
 
 
 def plan_for(db: Session, student: Student) -> CurriculumPlan:
@@ -88,16 +84,13 @@ def scholarship_for(records: list[StudentSubjectRecord], graded: list[StudentSub
     """The beca of a history (``records``) and the last graded term (``graded``); any ``reprobado`` record loses it."""
     never_failed = all(record.status != "reprobado" for record in records)
     average = graded_average(graded)
-    category, label, _, _, cuota = NO_SCHOLARSHIP
+    category, label = NO_SCHOLARSHIP
     if never_failed and average is not None:
         for option in SCHOLARSHIPS:
             if average > option[2] or (option[3] and average == option[2]):
-                category, label, _, _, cuota = option
+                category, label = option[:2]
                 break
-    return {
-        "category": category, "label": label, "average": average, "never_failed": never_failed,
-        "cuota": cuota, "cuotas": CUOTAS, "total": cuota * CUOTAS,
-    }
+    return {"category": category, "label": label, "average": average, "never_failed": never_failed}
 
 
 def evaluate(db: Session, student: Student, window: Optional[ReenrollmentWindow] = None,
@@ -172,7 +165,6 @@ def evaluate(db: Session, student: Student, window: Optional[ReenrollmentWindow]
             offer(pending, _item(slot))
 
     graded = [r for r in records if graded_term is not None and r.term_id == graded_term.id]
-    charged = min(len(recursado), RECURSADO_CHARGED_MAX)
     return {
         "last_term": last_term.code if last_term else None,
         "graded_term": graded_term.code if graded_term else None,
@@ -184,8 +176,4 @@ def evaluate(db: Session, student: Student, window: Optional[ReenrollmentWindow]
         "pending": pending,
         "blocked": blocked,
         "scholarship": scholarship_for(records, graded),
-        "recursado_fee": {
-            "per_subject": RECURSADO_FEE, "subjects": len(recursado), "charged_subjects": charged,
-            "total": charged * RECURSADO_FEE,
-        },
     }

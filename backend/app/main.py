@@ -56,6 +56,8 @@ from app.routers.student_migration_documents import router as student_migration_
 from app.routers.reenrollment_admin import router as reenrollment_admin_router
 from app.routers.public_reenrollment import router as public_reenrollment_router
 from app.routers.intensive_courses_admin import router as intensive_courses_admin_router
+from app.routers.financial_tickets_admin import router as financial_tickets_admin_router
+from app.routers.payments_admin import router as payments_admin_router
 from app.routers.migration_documents_admin import router as migration_documents_admin_router
 from app.routers.group_opening import router as group_opening_router
 from app.routers.period_context import router as period_context_router
@@ -287,6 +289,17 @@ def _run_column_migrations() -> None:
                     conn.execute(text("ALTER TABLE designations ADD COLUMN contract_end_date DATE"))
                     logger.info("Added column designations.contract_end_date")
 
+            # payment_portal_imports: the columns of a cut (enrollment-order S4)
+            if inspector.has_table("payment_portal_imports"):
+                cut_cols = {c["name"] for c in inspector.get_columns("payment_portal_imports")}
+                for name, sql_type in (("report_date", "TIMESTAMP"), ("digest", "VARCHAR(64)"),
+                                       ("files_digest", "VARCHAR(64)"), ("files", "JSON"), ("summary", "JSON")):
+                    if name not in cut_cols:
+                        conn.execute(text(f"ALTER TABLE payment_portal_imports ADD COLUMN {name} {sql_type}"))
+                        logger.info("Added column payment_portal_imports.%s", name)
+                conn.execute(text("CREATE UNIQUE INDEX IF NOT EXISTS uq_payment_portal_import_digest "
+                                  "ON payment_portal_imports (digest)"))
+
             conn.commit()
     except Exception as exc:
         logger.warning("Column migration check failed (may be first run): %s", exc)
@@ -468,6 +481,8 @@ app.include_router(student_portal_router)
 app.include_router(student_migration_documents_router)
 app.include_router(reenrollment_admin_router)
 app.include_router(intensive_courses_admin_router)
+app.include_router(payments_admin_router)
+app.include_router(financial_tickets_admin_router)
 app.include_router(migration_documents_admin_router)
 app.include_router(group_opening_router)
 app.include_router(period_context_router)

@@ -7,6 +7,8 @@ Texts are Spanish (neutral «tú») or Brazilian Portuguese; they follow the on-
 from __future__ import annotations
 
 import re
+from dataclasses import replace
+from decimal import Decimal
 from io import BytesIO
 from typing import Any, Optional
 from xml.sax.saxutils import escape
@@ -19,10 +21,11 @@ from reportlab.lib.enums import TA_CENTER, TA_RIGHT
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.units import mm
 from reportlab.platypus import BaseDocTemplate, Flowable, Frame, PageTemplate, Paragraph, Spacer, Table, TableStyle
+from sqlalchemy import inspect
 from sqlalchemy.orm import object_session
 
 from app.models.student_portal import ReenrollmentRequest
-from app.services import reenrollment, reenrollment_plans, student_i18n
+from app.services import payment_concepts, reenrollment, reenrollment_payments, reenrollment_plans, student_i18n
 from app.services import reenrollment_eligibility as eligibility
 
 SPANISH, PORTUGUESE = student_i18n.SPANISH, student_i18n.PORTUGUESE
@@ -48,6 +51,9 @@ TEXTS: dict[str, dict[str, Any]] = {
         "plan_names": {"fundador": "Beca Fundador (50%)", "desafio": "Beca Desafío (20%)", "sin_beca": "Plan sin beca",
                        "diferenciado_20": "Plan diferenciado 20%", "diferenciado_50": "Plan diferenciado 50%"},
         "per_cuota": "Total por cuota", "total": "Total", "due": "Te falta pagar",
+        "charges": "Cargos adicionales", "charge_line": {"one": "{n} cuota × {cuota} = {total}",
+                                                        "many": "{n} cuotas × {cuota} = {total}"},
+        "charge_names": {"carnet_universitario": "Carnet universitario", "rotacion": "Rotación"},
         "pay_how": "Puedes pagar todo de una vez o cuota por cuota, mes a mes.",
         "pay_at": f"Todas las cuotas (mensualidad, materias reprobadas, rotación, carnet, uniforme, etc.) se pagan en {PAYMENT_URL}",
         "informative": "Montos informativos", "footer": "Documento informativo; no es comprobante de pago",
@@ -68,6 +74,9 @@ TEXTS: dict[str, dict[str, Any]] = {
         "plan_names": {"fundador": "Bolsa Fundador (50%)", "desafio": "Bolsa Desafio (20%)", "sin_beca": "Plano sem bolsa",
                        "diferenciado_20": "Plano diferenciado 20%", "diferenciado_50": "Plano diferenciado 50%"},
         "per_cuota": "Total por parcela", "total": "Total", "due": "Falta pagar",
+        "charges": "Cobranças adicionais", "charge_line": {"one": "{n} parcela × {cuota} = {total}",
+                                                          "many": "{n} parcelas × {cuota} = {total}"},
+        "charge_names": {"carnet_universitario": "Carteirinha universitária", "rotacion": "Rodízio"},
         "pay_how": "Você pode pagar tudo de uma vez ou parcela por parcela, mês a mês.",
         "pay_at": f"Todas as parcelas (mensalidade, disciplinas reprovadas, rodízio, carteirinha, uniforme etc.) são pagas em {PAYMENT_URL}",
         "informative": "Valores informativos", "footer": "Documento informativo; não é comprovante de pagamento",
@@ -123,7 +132,23 @@ def _legacy_plans(request: ReenrollmentRequest, snapshot: dict[str, Any],
         return None
     # A beca ignores the size of the semester: it is only looked up when the share decides the plan.
     size = 0 if scholarship["category"] in reenrollment_plans.BECA_CATEGORIES else _semester_size(request)
-    return reenrollment_plans.plans_for(scholarship, len(snapshot.get("regular") or []), recursado_count, size)
+    return reenrollment_plans.plans_for(
+        scholarship, len(snapshot.get("regular") or []), recursado_count, size, _legacy_prices(request, scholarship))
+
+
+def _legacy_prices(request: ReenrollmentRequest,
+                   scholarship: dict[str, Any]) -> dict[str, payment_concepts.Concept]:
+    """The concepts of the request's period, with the beca amount the request was sent with."""
+    if inspect(request, raiseerr=False) is None:  # content built by hand, outside the database
+        prices = payment_concepts.defaults()
+    else:
+        prices = payment_concepts.for_period(
+            object_session(request), reenrollment_payments.window_period(request.window))
+    if scholarship["category"] in reenrollment_plans.BECA_CATEGORIES and scholarship.get("cuota"):
+        code = reenrollment_plans.CONCEPT_OF_CATEGORY[scholarship["category"]]
+        prices[code] = replace(prices[code], amount=Decimal(str(scholarship["cuota"])),
+                               cuotas=scholarship.get("cuotas") or prices[code].cuotas)
+    return prices
 
 
 def _recursado_count(request: ReenrollmentRequest, snapshot: dict[str, Any]) -> int:
@@ -161,7 +186,7 @@ def request_content(request: ReenrollmentRequest, due: Optional[dict[str, Any]] 
         "document": request.student.document_number, "semester": request.target_semester,
         "group": f"{group.code} ({group.shift})" if group else None, "status": request.status,
         "sent_on": reenrollment.bolivia_label(request.submitted_at), "subjects": subjects,
-        "plans": plans_of(request), "due": due,
+        "plans": plans_of(request), "charges": snapshot.get("charges") or [], "due": due,
         "verification": verification,
     }
 
@@ -331,6 +356,16 @@ def _story(content: dict[str, Any], lang: str) -> list[Flowable]:
                                         styles),
                   Spacer(1, 2), _amount_row(texts["total"], format_bs(sum(p["total"] for p in parts)), "total",
                                             "total_right", styles), Dashed()]
+
+    if content["charges"]:  # paid besides the plan, so outside its totals
+        story.append(Paragraph(escape(texts["charges"]), styles["bold"]))
+        for charge in content["charges"]:
+            line = texts["charge_line"]["one" if charge["cuotas"] == 1 else "many"].format(
+                n=charge["cuotas"], cuota=format_bs(charge["amount"]), total=format_bs(charge["total"]))
+            name = texts["charge_names"].get(charge["code"], charge["label"])
+            story += [Paragraph(f"<b>{escape(name)}</b>", styles["body"]), Paragraph(escape(line), styles["body"]),
+                      Spacer(1, 2)]
+        story.append(Dashed())
 
     due = content["due"]
     if due and due["amount"] > 0:

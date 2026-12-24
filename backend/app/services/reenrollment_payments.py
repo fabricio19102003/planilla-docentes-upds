@@ -4,29 +4,30 @@ The portal reports one plantilla per scholarship category (and others for recurs
 in «Año» / «Periodo». A student is *al día* for a window when every plantilla of the window's payment period in which
 they have a live cuota (not annulled, or ever paid) has its «Cuota 1» paid, and no cuota of an earlier period is
 overdue (VENCIDO) without ever having been paid. Annulled unpaid cuotas of a live plantilla of the period are left for
-manual review: they neither pay nor block. A plantilla annulled as a whole is ignored.
+manual review: they neither pay nor block. A plantilla annulled as a whole is ignored. Plantillas of intensive courses
+never count here (enrollment-order S6). Writing the report is ``payment_cuts``.
 """
 from __future__ import annotations
 
 import re
-from datetime import datetime
+from datetime import date, datetime, timedelta, timezone
 from typing import Any, Iterable, Optional
 
 from fastapi import HTTPException
 from sqlalchemy import func
-from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from app.models.academic_records import Student
-from app.models.payment_portal import PaymentPortalImport, PaymentPortalInstallment
+from app.models.payment_portal import PaymentPortalCutPeriod, PaymentPortalImport, PaymentPortalInstallment
 from app.models.student_portal import ReenrollmentWindow
 from app.models.user import User
-from app.services.payment_portal_report import ReportRow, normalize_document, read_report
+from app.services import payment_mapping
+from app.services.payment_portal_report import BOLIVIA, normalize_document, plantilla_key as _key
 
 __all__ = [
     "normalize_document", "payment_status", "paid_summary", "period_of_term", "status_for_students", "last_import_at",
-    "window_config", "set_config", "import_report", "list_imports", "due_lines", "due_for_student",
-    "status_and_due_for_student",
+    "window_config", "set_config", "list_imports", "due_lines", "due_for_student", "status_and_due_for_student",
+    "window_period", "cuotas_by_document", "latest_complete_cut", "paid_by", "first_cuotas_paid_by",
 ]
 
 LOOKUP_CHUNK = 500
@@ -47,10 +48,6 @@ def period_of_term(term_code: str) -> Optional[Period]:
     if match is None:
         return None
     return int(match.group(2)), 1 if match.group(1).upper() == "I" else 2
-
-
-def _key(plantilla: str) -> str:
-    return plantilla.strip().casefold()
 
 
 def _live(cuota: Any) -> bool:
@@ -155,7 +152,23 @@ def due_lines(period: Optional[Period], installments: Iterable[Any]) -> tuple[bo
     return bool(current), lines
 
 
-def _window_period(window: Optional[ReenrollmentWindow]) -> Optional[Period]:
+def paid_by(cuota: Any, last_day: date) -> bool:
+    """Whether the cuota was paid on ``last_day`` or before (``fecha_pago`` is UTC, the deadline is Bolivia's)."""
+    if not cuota.ever_paid or cuota.fecha_pago is None:
+        return False
+    return cuota.fecha_pago.replace(tzinfo=timezone.utc).astimezone(BOLIVIA).date() <= last_day
+
+
+def first_cuotas_paid_by(period: Optional[Period], installments: Iterable[Any], last_day: date) -> bool:
+    """Whether every live plantilla among the cuotas had its «Cuota 1» paid by ``last_day``. ``period`` narrows the
+    cuotas to one payment period; none takes them all (an intensive course's plantilla)."""
+    current = [c for c in installments if _live(c) and (period is None or (c.anio, c.periodo) == period)]
+    wanted = {_key(c.plantilla) for c in current}
+    paid = {_key(c.plantilla) for c in current if c.numero_cuota == 1 and paid_by(c, last_day)}
+    return bool(wanted) and wanted == paid
+
+
+def window_period(window: Optional[ReenrollmentWindow]) -> Optional[Period]:
     if window is None or window.payment_year is None or window.payment_period is None:
         return None
     return window.payment_year, window.payment_period
@@ -165,17 +178,27 @@ def last_import_at(db: Session) -> Optional[datetime]:
     return db.query(func.max(PaymentPortalImport.imported_at)).scalar()
 
 
-def _installments_by_document(db: Session, period: Optional[Period], imported_at: Optional[datetime],
-                             students: list[Student]) -> dict[str, list[PaymentPortalInstallment]]:
+def cuotas_by_document(db: Session, document_numbers: Iterable[str]) -> dict[str, list[PaymentPortalInstallment]]:
+    """Normalized document -> its cuotas, without those of intensive courses (S6)."""
+    documents = sorted({normalize_document(number) for number in document_numbers})
     by_document: dict[str, list[PaymentPortalInstallment]] = {}
-    if period is not None and imported_at is not None and students:
-        documents = sorted({normalize_document(s.document_number) for s in students})
-        for start in range(0, len(documents), LOOKUP_CHUNK):
-            for cuota in db.query(PaymentPortalInstallment).filter(
-                PaymentPortalInstallment.documento_normalizado.in_(documents[start:start + LOOKUP_CHUNK])
-            ):
+    if not documents:
+        return by_document
+    intensive = payment_mapping.intensive_keys(db)
+    for start in range(0, len(documents), LOOKUP_CHUNK):
+        for cuota in db.query(PaymentPortalInstallment).filter(
+            PaymentPortalInstallment.documento_normalizado.in_(documents[start:start + LOOKUP_CHUNK])
+        ):
+            if _key(cuota.plantilla) not in intensive:
                 by_document.setdefault(cuota.documento_normalizado, []).append(cuota)
     return by_document
+
+
+def _installments_by_document(db: Session, period: Optional[Period], imported_at: Optional[datetime],
+                             students: list[Student]) -> dict[str, list[PaymentPortalInstallment]]:
+    if period is None or imported_at is None:
+        return {}
+    return cuotas_by_document(db, [s.document_number for s in students])
 
 
 def _statuses(period: Optional[Period], imported_at: Optional[datetime],
@@ -197,7 +220,7 @@ def status_for_students(db: Session, window: Optional[ReenrollmentWindow],
     """Student id -> payment status of the window, with the time of the last import."""
     students = list(students)
     imported_at = last_import_at(db)
-    period = _window_period(window)
+    period = window_period(window)
     return _statuses(period, imported_at, _installments_by_document(db, period, imported_at, students), students)
 
 
@@ -211,7 +234,7 @@ def status_and_due_for_student(
 ) -> tuple[dict[str, Any], tuple[bool, list[dict[str, Any]]]]:
     """The payment status and the ``due_lines`` of one student from a single read of the last import."""
     imported_at = last_import_at(db)
-    period = _window_period(window)
+    period = window_period(window)
     by_document = _installments_by_document(db, period, imported_at, [student])
     due = due_lines(period, by_document.get(normalize_document(student.document_number), []))
     return _statuses(period, imported_at, by_document, [student])[student.id], due
@@ -232,85 +255,28 @@ def set_config(window: ReenrollmentWindow, year: Optional[int], period: Optional
     window.payment_year, window.payment_period = year, period
 
 
-# ── Import ───────────────────────────────────────────────────────────────────
+# ── Cuts ─────────────────────────────────────────────────────────────────────
 
-def _apply(db: Session, rows: list[ReportRow], now: datetime) -> dict[str, Any]:
-    codes = [row.code for row in rows]
-    known = {
-        cuota.codigo_cuota: cuota
-        for start in range(0, len(codes), LOOKUP_CHUNK)
-        for cuota in db.query(PaymentPortalInstallment).filter(
-            PaymentPortalInstallment.codigo_cuota.in_(codes[start:start + LOOKUP_CHUNK])
-        )
-    }
-    created = updated = paid_now = 0
-    alerts: list[dict[str, str]] = []
-    for row in rows:
-        cuota = known.get(row.code)
-        if cuota is None:
-            db.add(PaymentPortalInstallment(
-                codigo_cuota=row.code, plantilla=row.plantilla, anio=row.year, periodo=row.period,
-                numero_cuota=row.cuota, documento_normalizado=row.document_normalized,
-                documento_original=row.document_original, monto=row.amount, estado_reportado=row.estado,
-                ever_paid=row.estado == "PAGADO", fecha_pago=row.paid_at, first_seen_at=now, updated_at=now,
-            ))
-            created += 1
-            paid_now += row.estado == "PAGADO"
-            continue
-        changes = {
-            "plantilla": row.plantilla, "anio": row.year, "periodo": row.period, "numero_cuota": row.cuota,
-            "documento_normalizado": row.document_normalized,
-            "documento_original": row.document_original, "monto": row.amount, "estado_reportado": row.estado,
-        }
-        if row.estado == "PAGADO" and not cuota.ever_paid:
-            changes.update(ever_paid=True, fecha_pago=row.paid_at)
-            paid_now += 1
-        changed = {field: value for field, value in changes.items() if getattr(cuota, field) != value}
-        for field, value in changed.items():
-            setattr(cuota, field, value)
-        if changed:
-            cuota.updated_at = now
-            updated += 1
-        if cuota.ever_paid and row.estado != "PAGADO":  # a payment is never reverted, but staff must know
-            alerts.append({"documento": cuota.documento_original, "codigo_cuota": cuota.codigo_cuota,
-                           "estado": row.estado})
-    return {"nuevas": created, "actualizadas": updated, "pagadas_nuevas": paid_now, "alertas": alerts}
-
-
-def import_report(db: Session, content: bytes, file_name: Optional[str], actor: User) -> dict[str, Any]:
-    """Apply the report whole or not at all (``ReportError`` before anything is written). Flushes only."""
-    rows = read_report(content)
-    now = datetime.utcnow()
-    try:
-        result = _apply(db, rows, now)
-        db.flush()
-    except IntegrityError as exc:  # another import wrote the same cuota code meanwhile
-        db.rollback()
-        raise HTTPException(status_code=409, detail="Otra importación está en curso; vuelve a intentarlo") from exc
-    known_documents = {normalize_document(document) for (document,) in db.query(Student.document_number)}
-    unknown: dict[str, str] = {}
-    for row in rows:
-        if row.document_normalized not in known_documents:
-            unknown.setdefault(row.document_normalized, row.document_original)
-    summary = {"filas_leidas": len(rows), **result, "documentos_no_reconocidos": list(unknown.values()),
-               "imported_at": now}
-    db.add(PaymentPortalImport(
-        file_name=file_name[:255] if file_name else None, actor_id=actor.id, imported_at=now,
-        counts={"filas_leidas": len(rows), "nuevas": result["nuevas"], "actualizadas": result["actualizadas"],
-                "pagadas_nuevas": result["pagadas_nuevas"], "alertas": len(result["alertas"]),
-                "documentos_no_reconocidos": len(unknown)},
-    ))
-    db.flush()
-    return summary
+def latest_complete_cut(db: Session, period: Period) -> Optional[PaymentPortalImport]:
+    """The last cut that brought every required plantilla of ``period``; its ``imported_at`` is the time of the cut."""
+    return (
+        db.query(PaymentPortalImport).join(PaymentPortalCutPeriod)
+        .filter(PaymentPortalCutPeriod.payment_year == period[0], PaymentPortalCutPeriod.payment_period == period[1],
+                PaymentPortalCutPeriod.is_complete.is_(True))
+        .order_by(PaymentPortalImport.imported_at.desc(), PaymentPortalImport.id.desc()).first()
+    )
 
 
 def list_imports(db: Session, limit: int = 20) -> list[dict[str, Any]]:
     rows = (
         db.query(PaymentPortalImport, User.full_name).outerjoin(User, User.id == PaymentPortalImport.actor_id)
+        .options(selectinload(PaymentPortalImport.periods))
         .order_by(PaymentPortalImport.imported_at.desc(), PaymentPortalImport.id.desc()).limit(limit).all()
     )
     return [
         {"id": receipt.id, "file_name": receipt.file_name, "user": name, "counts": receipt.counts,
-         "imported_at": receipt.imported_at}
+         "imported_at": receipt.imported_at,
+         "periods": [{"year": p.payment_year, "period": p.payment_period, "is_complete": p.is_complete}
+                     for p in receipt.periods]}
         for receipt, name in rows
     ]
