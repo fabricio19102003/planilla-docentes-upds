@@ -2,47 +2,7 @@
 
 import { tEs, type MessageKey, type Translate } from '../../../i18n/student/core.ts'
 
-export type RequestStatusValue = 'pendiente' | 'realizada' | 'observada' | 'anulada'
-
-/** Dictionary keys of the steps of the glass request stepper, in order. */
-export const REQUEST_STEPS = ['stepper.sent', 'stepper.review', 'stepper.done'] as const satisfies readonly MessageKey[]
-
-export interface RequestFlow {
-  /** Index of the current step; REQUEST_STEPS.length means every step is done. */
-  current: number
-  /** Registro observed the request: the review step is shown as an alert instead of progress. */
-  alert: boolean
-}
-
-/** Stepper position from the real request status (no request yet means the first step is still to do). */
-export function requestFlow(status: RequestStatusValue | null | undefined): RequestFlow {
-  if (status === 'pendiente') return { current: 1, alert: false }
-  if (status === 'observada') return { current: 1, alert: true }
-  if (status === 'realizada') return { current: REQUEST_STEPS.length, alert: false }
-  // A cancelled request is back to "not sent": the first step is still to do.
-  if (status === 'anulada') return { current: 0, alert: false }
-  return { current: 0, alert: false }
-}
-
-interface RequestNoteDetails {
-  submittedOn?: string
-  handledOn?: string | null
-  observationLabel?: string | null
-  closesOn?: string | null
-}
-
-/** The line under each step of the stepper. */
-export function requestStepNotes(status: RequestStatusValue | null | undefined, details: RequestNoteDetails = {}, t: Translate = tEs): string[] {
-  const lastOpen = details.closesOn ? t('note.openUntil', { date: details.closesOn }) : t('note.confirmedOnApproval')
-  if (!status) return [t('note.notSent'), t('note.reviewsOnReceipt'), lastOpen]
-  const sent = details.submittedOn ? t('note.sentOn', { date: details.submittedOn }) : t('note.alreadySent')
-  if (status === 'observada') {
-    return [sent, details.observationLabel ? t('note.observed', { label: details.observationLabel }) : t('note.hasObservation'), t('note.fixIt')]
-  }
-  if (status === 'anulada') return [t('note.cancelledYou'), t('note.reviewsOnReceipt'), lastOpen]
-  if (status === 'realizada') return [sent, t('note.reviewed'), details.handledOn ? t('note.doneOn', { date: details.handledOn }) : t('note.done')]
-  return [sent, t('note.reviewing'), t('note.confirmedOnApproval')]
-}
+export type RequestStatusValue = 'por_pagar' | 'pendiente' | 'realizada' | 'observada' | 'anulada'
 
 export type CareerState = 'done' | 'retake' | 'current' | 'next' | 'pending'
 

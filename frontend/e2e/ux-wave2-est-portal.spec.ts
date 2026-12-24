@@ -51,7 +51,7 @@ test('M-1 the reason that explains the disabled send button is never cut off', a
   await expect(reason).toHaveText(es['sub.pickGroup'])
   const clipped = await reason.evaluate((el) => el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1)
   expect(clipped).toBe(false)
-  await expect(page.locator('.rm-sbar').getByRole('button', { name: /Enviar solicitud/ })).toBeDisabled()
+  await expect(page.locator('.rm-sbar').getByRole('button', { name: /Confirmar elección/ })).toBeDisabled()
 })
 
 // ── M-2 · a request under review is a summary, not a form ───────────────────────────────────────
@@ -70,7 +70,7 @@ test('M-2 while Registro reviews the request the page shows «Tu solicitud» wit
   await expect(page.getByRole('main').getByRole('radio')).toHaveCount(0)
   await expect(page.getByRole('main').getByRole('checkbox')).toHaveCount(0)
   await expect(page.getByRole('heading', { name: 'Semestre 4: elige tu grupo' })).toHaveCount(0)
-  await expect(page.getByRole('button', { name: 'Enviar solicitud' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Confirmar elección' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: es['rm.cancelButton'] })).toBeVisible()
   expect(await noHorizontalOverflow(page)).toBe(true)
 })
@@ -87,7 +87,7 @@ test('M-2 an observed request is a summary too, and a request that is not under 
   await page.reload()
   await expect(page.getByRole('radio', { name: /M-01/ })).toBeEnabled()
   await expect(page.getByRole('region', { name: 'Tu solicitud', exact: true })).toHaveCount(0)
-  await expect(page.getByRole('button', { name: 'Enviar solicitud' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Confirmar elección' })).toBeVisible()
 })
 
 // ── M-3 · compact group rows on a phone ─────────────────────────────────────────────────────────

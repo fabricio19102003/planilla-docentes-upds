@@ -7,7 +7,6 @@ import { es } from '../src/i18n/student/es.ts'
 import { expandMessages } from './check-student-i18n-source.mjs'
 
 import {
-  REQUEST_STEPS,
   STAT_TIPS,
   careerSemesters,
   classProgress,
@@ -16,10 +15,8 @@ import {
   dataValue,
   dismissNotice,
   readDismissedNotice,
-  requestFlow,
   requestNotice,
   requestNoticeKey,
-  requestStepNotes,
 } from '../src/components/student/home/home-state.ts'
 
 // S1/S2/S3: the editorial shell and Inicio (artboard 03): request stepper, stats strip with tooltips, "Hoy" sheet,
@@ -38,39 +35,6 @@ const homeCss = existsSync(resolve(root, 'src/styles/student/home.css')) ? read(
 const shellCss = existsSync(resolve(root, 'src/styles/student/shell.css')) ? read('src/styles/student/shell.css') : ''
 const tsx = { StudentHomePage: page, StudentPortalLayout: layout, ...homeSources }
 const homeTsx = [page, ...Object.values(homeSources)].join('\n')
-
-// --- request stepper: Enviada -> En revisión -> Realizada from the real request status --------------------------
-
-test('the stepper has the three request steps in order', () => {
-  assert.deepEqual(REQUEST_STEPS.map((key) => es[key]), ['Enviada', 'En revisión', 'Realizada'])
-})
-
-test('no request: nothing is done and the first step is the current one', () => {
-  assert.deepEqual(requestFlow(null), { current: 0, alert: false })
-  assert.deepEqual(requestFlow(undefined), { current: 0, alert: false })
-})
-
-test('pendiente: sent is done and the review is the current step', () => {
-  assert.deepEqual(requestFlow('pendiente'), { current: 1, alert: false })
-})
-
-test('realizada: every step is done (current = steps.length)', () => {
-  assert.deepEqual(requestFlow('realizada'), { current: REQUEST_STEPS.length, alert: false })
-})
-
-test('observada: stays on the review step and is shown as an alert state', () => {
-  assert.deepEqual(requestFlow('observada'), { current: 1, alert: true })
-  assert.deepEqual(requestFlow('anulada'), { current: 0, alert: false })
-})
-
-test('step notes explain each step with the dates and the observation', () => {
-  assert.deepEqual(requestStepNotes(null, { closesOn: '05/12/2026' }), ['Todavía no la enviaste', 'Registro la revisa cuando la recibe', 'Abierta hasta el 05/12/2026'])
-  assert.deepEqual(requestStepNotes('pendiente', { submittedOn: '20/11/2026' }), ['Enviada el 20/11/2026', 'Registro la está revisando', 'Se confirma al aprobarla'])
-  assert.equal(requestStepNotes('realizada', { submittedOn: '20/11/2026', handledOn: '22/11/2026' })[2], 'Realizada el 22/11/2026')
-  assert.deepEqual(requestStepNotes('anulada', { closesOn: '05/12/2026' }), ['Anulaste tu solicitud', 'Registro la revisa cuando la recibe', 'Abierta hasta el 05/12/2026'])
-  assert.equal(requestStepNotes('observada', { submittedOn: '20/11/2026', observationLabel: 'Pago pendiente' })[1], 'Observada: Pago pendiente')
-  assert.equal(requestStepNotes('observada', { submittedOn: '20/11/2026' })[1], 'Tiene una observación de Registro')
-})
 
 // --- career track -------------------------------------------------------------------------------------------------
 
@@ -149,7 +113,7 @@ test('Inicio keeps exactly one h1 "Hola" in the page and the request stepper sit
   assert.match(page, /<GlassCard\b/)
   assert.match(page, /<RequestStepper\b/)
   assert.match(homeSources['RequestStepper.tsx'] ?? '', /<Stepper\b[^>]*inverse/)
-  assert.match(homeSources['RequestStepper.tsx'] ?? '', /requestFlow\(/)
+  assert.match(homeSources['RequestStepper.tsx'] ?? '', /enablementSteps\(/)
   assert.match(homeSources['RequestStepper.tsx'] ?? '', /data-alert/, 'observada is an alert state')
 })
 

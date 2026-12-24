@@ -6,11 +6,9 @@ import test from 'node:test'
 import { expandMessages } from './check-student-i18n-source.mjs'
 
 import {
-  canCancelRequest,
   chosenSummary,
   confirmSubmitSummary,
   enablementSteps,
-  gatesLockRequest,
   nextAction,
   sentNotice,
   submitKind,
@@ -20,7 +18,7 @@ import {
   shiftIconName,
   shiftTurnoName,
 } from '../src/components/student/reenrollment/reenrollment-view.ts'
-import { sendGateProblem } from '../src/lib/studentPortalState.ts'
+import { reenrollmentRefetchInterval, releasedNotice, seatEndsOn, waitingPayment } from '../src/lib/studentSteps.ts'
 
 // S1-S3 (T6): Rematrícula in the editorial style of artboard 03: turno cards with a seats meter, recursado switch +
 // custom combobox, subject chips, summary sheet with the receipt and a sticky glass submit bar.
@@ -138,13 +136,13 @@ test('the summary sheet shows the total as a display figure with tips on the cuo
 test('the submit bar is sticky glass above the mobile tab bar, safe-area aware, and keeps the sending state', () => {
   assert.match(ui, /<SubmitBar\b/)
   assert.match(ui, /role="region"/)
-  assert.match(ui, /aria-label="Enviar solicitud"/)
+  assert.match(ui, /aria-label="Confirmar elección"/)
   assert.match(css, /\.rm-sbar \{[^}]*position: sticky/)
   assert.match(css, /\.rm-sbar \{[^}]*bottom: calc\([^;]*safe-area-inset-bottom/)
   assert.match(ui, /className="rm-sbar sp-glass-sheet"/, 'the bar is a glass sheet (opaque without backdrop-filter or with reduced transparency)')
   assert.match(css, /@media \(min-width: 48rem\)[\s\S]*\.rm-sbar/, 'above the notch bar only below md')
   assert.match(ui, /<ThermalLoader\b/)
-  assert.match(ui, /Enviando tu solicitud a Registro…/)
+  assert.match(ui, /Guardando tu elección…/)
   assert.match(ui, /submit\.isPending/)
   assert.match(ui, /loading=\{submit\.isPending\}/)
   assert.match(ui, /disabled=\{problem !== null\}/)
@@ -157,7 +155,7 @@ test('the page keeps its guards: one PageHeader h1, Skeleton, Alerts, key string
   assert.match(page, /<Skeleton\b/)
   assert.match(page, /import \{[^}]*\bAlert\b[^}]*\} from '@\/components\/ui\/alert'/)
   for (const text of ['No se pudo cargar la rematrícula.', 'No encontramos tu historial académico; acércate a Registro.',
-    'No se pudo enviar tu solicitud.', 'Guardar cambios', 'Enviar solicitud', 'Materias para recursar', 'Materias pendientes',
+    'No se pudo guardar tu elección.', 'Guardar cambios', 'Confirmar elección', 'Materias para recursar', 'Materias pendientes',
     'Elige las materias que vas a cursar',
     'Las materias reprobadas se cobran en cuotas, según el plan que ves en tu comprobante, y se pagan en pagos.upds.edu.bo.',
     'No tienen costo de recursado.']) {
@@ -189,20 +187,11 @@ test('a cancelled request reads as Anulada and can be sent again', () => {
   assert.match(cancelled.hint, /^Anulada: cancelaste tu solicitud/)
 })
 
-test('the student can cancel a pending or observed request only while the window is open', () => {
-  assert.equal(canCancelRequest('pendiente', true), true)
-  assert.equal(canCancelRequest('observada', true), true)
-  assert.equal(canCancelRequest('realizada', true), false)
-  assert.equal(canCancelRequest('anulada', true), false)
-  assert.equal(canCancelRequest('pendiente', false), false)
-  assert.equal(canCancelRequest('observada', false), false)
-})
-
-test('the page asks for confirmation before cancelling and posts to the cancel endpoint', () => {
+test('the page asks for confirmation before cancelling and offers it only while the server says so', () => {
   assert.match(page, /<StudentConfirmDialog[\s\S]*cancelRequestSummary\(/)
   assert.match(page, /useCancelReenrollment\(\)/)
-  assert.match(page, /canCancelRequest\(request\.status, window\?\.is_open \?\? false\)/)
-  assert.match(read('src/api/hooks/useStudentPortal.ts'), /post<ReenrollmentRequest>\('\/reenrollment\/request\/cancel'\)/)
+  assert.match(page, /gates\.can_cancel/)
+  assert.match(read('src/api/hooks/useStudentPortal.ts'), /'\/reenrollment\/request\/cancel'/)
 })
 
 test('the admin page lists the groups of the selected window that are not ready, with their reasons', () => {
@@ -272,198 +261,209 @@ test('the next-action panel says the situation and the one next step for every c
   const base = { windowEnds: '05/12/2026', paymentStatus: 'al_dia', paymentReasons: [] }
   const none = nextAction({ ...base, window: null, request: null })
   assert.equal(none.title, 'Todavía no hay una rematrícula programada.')
-  assert.equal(none.tone, 'info')
-  assert.match(none.body, /Registro/)
-  const shut = nextAction({ ...base, window: closed, request: null })
-  assert.equal(shut.title, 'La rematrícula no está abierta en este momento.')
+  assert.equal(nextAction({ ...base, window: closed, request: null }).title, 'La rematrícula no está abierta en este momento.')
   const fresh = nextAction({ ...base, window: open, request: null })
-  assert.equal(fresh.title, 'Todavía no enviaste tu solicitud.')
+  assert.equal(fresh.title, 'Todavía no elegiste tu grupo.')
   assert.match(fresh.body, /05\/12\/2026/)
-  assert.match(fresh.body, /Enviar solicitud/)
-  const pendingOk = nextAction({ ...base, window: open, request: { status: 'pendiente' } })
-  assert.equal(pendingOk.title, 'Registro está revisando tu solicitud.')
-  assert.match(pendingOk.body, /al día/)
-  const pendingBlocked = nextAction({ ...base, window: open, request: { status: 'pendiente' }, paymentStatus: 'no_al_dia', paymentReasons: ['Cuota 1 sin pagar'] })
-  assert.equal(pendingBlocked.tone, 'warning')
-  assert.match(pendingBlocked.body, /pag/)
-  assert.deepEqual(pendingBlocked.details, ['Cuota 1 sin pagar'])
-  // The send gates (migration, payment) live in the enablement tracker, never in this panel.
-  assert.equal(nextAction({ ...base, window: open, request: null, paymentStatus: 'no_al_dia' }).title, 'Todavía no enviaste tu solicitud.')
-  assert.equal(nextAction({ ...base, window: closed, request: null, paymentStatus: 'no_al_dia' }).title, 'La rematrícula no está abierta en este momento.')
-  const pendingUnknown = nextAction({ ...base, window: open, request: { status: 'pendiente' }, paymentStatus: 'sin_configurar' })
-  assert.equal(pendingUnknown.tone, 'info')
-  const observed = nextAction({ ...base, window: open, request: { status: 'observada', observation_label: 'Pago pendiente', observation_message: 'Falta la cuota 2.' } })
-  assert.equal(observed.tone, 'error')
-  assert.equal(observed.title, 'Registro observó tu solicitud: Pago pendiente.')
-  assert.match(observed.body, /Falta la cuota 2\./)
-  assert.match(observed.body, /Corrige lo indicado\. Si necesitas cambiar el grupo o las materias, anula tu solicitud y envía una nueva\./)
-  assert.match(nextAction({ ...base, window: closed, request: { status: 'observada', observation_label: 'Otro', observation_message: 'x' } }).body, /Registro/)
+  const sent = nextAction({ ...base, window: open, request: { status: 'pendiente' } })
+  assert.deepEqual([sent.tone, sent.title], ['info', 'Solicitud enviada: Registro la está revisando.'])
+  assert.match(sent.body, /No tienes que hacer nada/)
+  const owing = nextAction({ ...base, window: open, request: { status: 'pendiente' }, paymentStatus: 'no_al_dia', paymentReasons: ['Cuota 5 sin pagar'] })
+  assert.equal(owing.tone, 'warning')
+  assert.deepEqual(owing.details, ['Cuota 5 sin pagar'])
+  assert.match(owing.body, /pagos\.upds\.edu\.bo/)
   const done = nextAction({ ...base, window: open, request: { status: 'realizada' } })
   assert.equal(done.title, 'Tu rematrícula fue realizada por Registro.')
-  assert.equal(done.tone, 'success')
   const cancelled = nextAction({ ...base, window: open, request: { status: 'anulada' } })
-  assert.equal(cancelled.title, 'Anulaste tu solicitud.')
+  assert.equal(cancelled.title, 'Tu elección anterior quedó sin efecto.')
   assert.match(cancelled.body, /de nuevo/)
   assert.doesNotMatch(nextAction({ ...base, window: closed, request: { status: 'anulada' } }).body, /de nuevo cuando/)
+  const unknown = nextAction({ ...base, window: open, request: { status: 'algo_nuevo' } })
+  assert.equal(unknown.tone, 'info')
+  assert.ok(unknown.title && unknown.body, 'an unknown status never breaks the page')
 })
 
-test('the sent notice says it reached Registro and what happens next, for a new request and for saved changes', () => {
-  assert.equal(submitKind(null), 'enviada')
-  assert.equal(submitKind({ status: 'anulada' }), 'enviada')
-  assert.equal(submitKind({ status: 'pendiente' }), 'guardada')
+test('S16: a released seat is said plainly, with the server notice, and only while the window allows choosing again', () => {
+  const released = { title: 'Se liberó tu lugar', message: 'Se liberó tu lugar en el grupo M-01 porque no registramos tu pago hasta el 15/01/2027.' }
+  const open = nextAction({ window: { is_open: true }, request: { status: 'anulada' }, released })
+  assert.deepEqual([open.tone, open.title], ['warning', 'Se liberó tu lugar'])
+  assert.equal(open.body, released.message, 'the server notice says the group, the date and that they can choose again')
+  const note = (notification_type, id) => ({ id, notification_type, title: `t${id}`, message: `m${id}` })
+  assert.deepEqual(releasedNotice([note('reenrollment_seat_released', 3), note('reenrollment_choice_saved', 2)]), { title: 't3', message: 'm3' })
+  assert.deepEqual(releasedNotice([note('reenrollment_window_reminder', 4), note('reenrollment_seat_released', 3)]), { title: 't3', message: 'm3' })
+  assert.equal(releasedNotice([note('reenrollment_choice_saved', 4), note('reenrollment_seat_released', 3)]), null, 'chosen again, then cancelled by the student')
+  assert.equal(releasedNotice([note('reenrollment_request_sent', 4), note('reenrollment_seat_released', 3)]), null)
+  assert.equal(releasedNotice([]), null)
+  assert.equal(releasedNotice(undefined), null)
+})
+
+test('S20: «Cambio de materias» asks to change the subjects while the window is open', () => {
+  const request = { status: 'observada', observation_reason: 'cambio_materias', observation_label: 'Cambio de materias', observation_message: 'Te falta una materia.' }
+  const open = nextAction({ window: { is_open: true }, request })
+  assert.equal(open.title, 'Registro observó tu solicitud: Cambio de materias.')
+  assert.equal(open.body, 'Te falta una materia. Cambia tu grupo o tus materias aquí abajo y guarda: Registro la revisa de nuevo.')
+  assert.match(nextAction({ window: { is_open: false }, request }).body, /acércate a Registro/)
+})
+
+test('the notice after saving says the choice is kept or that the request was already sent', () => {
+  assert.equal(submitKind(null), 'elegida')
+  assert.equal(submitKind({ status: 'anulada' }), 'elegida')
+  assert.equal(submitKind({ status: 'por_pagar' }), 'guardada')
   assert.equal(submitKind({ status: 'observada' }), 'guardada')
-  // One short line inside the status block (S3): the block itself says what happens next.
-  assert.equal(sentNotice('enviada'), 'Solicitud enviada')
+  assert.equal(sentNotice('elegida'), 'Guardamos tu elección')
   assert.equal(sentNotice('guardada'), 'Cambios guardados')
+  assert.equal(sentNotice('enviada'), 'Solicitud enviada')
 })
 
-test('the confirm summary lists semester, group, extra subjects and the informative total', () => {
-  const summary = confirmSubmitSummary({ kind: 'enviada', semester: 4, groupLabel: 'M-01 · Mañana', extras: ['Anatomía (recursado) · T-02'], total: '9.200 Bs' })
-  assert.equal(summary.title, 'Enviar solicitud')
-  assert.equal(summary.confirmLabel, 'Enviar solicitud')
-  assert.deepEqual(summary.rows, [
-    { label: 'Semestre', value: '4' },
-    { label: 'Grupo', value: 'M-01 · Mañana' },
-    { label: 'Materias extra', value: 'Anatomía (recursado) · T-02' },
-    { label: 'Costo estimado del semestre', value: '9.200 Bs' },
+const firstPayment = { amount: 2140, source: 'computed', lines: [
+  { label: 'Cuota 1 del plan Sin beca', amount: 1650 }, { label: 'Cuota 1 de materias reprobadas', amount: 240 }, { label: 'Carnet universitario', amount: 250 },
+] }
+
+test('S15: before confirming, the dialog shows the plan, every line of the first payment and until when the seat is kept', () => {
+  const base = { kind: 'elegida', semester: 4, groupLabel: 'M-01 · Mañana', extras: ['Anatomía (recursado)'], plan: 'Plan sin beca: 5 cuotas × 1.650 Bs = 8.250 Bs', total: '9.450 Bs' }
+  const summary = confirmSubmitSummary({ ...base, firstPayment, seatUntil: '15/01/2027' })
+  assert.deepEqual([summary.title, summary.confirmLabel], ['Confirmar elección', 'Confirmar elección'])
+  assert.deepEqual(summary.rows.map((row) => [row.label, row.value]), [
+    ['Semestre', '4'], ['Grupo', 'M-01 · Mañana'], ['Materias extra', 'Anatomía (recursado)'],
+    ['Plan de pagos', 'Plan sin beca: 5 cuotas × 1.650 Bs = 8.250 Bs'], ['Costo estimado del semestre', '9.450 Bs'],
+    ['Cuota 1 del plan Sin beca', '1.650 Bs'], ['Cuota 1 de materias reprobadas', '240 Bs'], ['Carnet universitario', '250 Bs'],
+    ['Primer pago', '2.140 Bs'],
   ])
-  const none = confirmSubmitSummary({ kind: 'guardada', semester: 4, groupLabel: 'M-01 · Mañana', extras: [], total: '0 Bs' })
-  assert.equal(none.confirmLabel, 'Guardar cambios')
-  assert.equal(none.rows[2].value, 'Ninguna')
-  assert.equal(none.rows.length, 4, 'no plan row without a plan')
+  assert.match(summary.consequence, /hasta el 15\/01\/2027/)
+  assert.match(summary.consequence, /se envía sola/)
+  assert.match(confirmSubmitSummary({ ...base, firstPayment, seatUntil: null }).consequence, /cuando Registro apruebe tu documento/)
+  assert.equal(confirmSubmitSummary({ ...base, kind: 'guardada' }).confirmLabel, 'Guardar cambios')
+  assert.equal(confirmSubmitSummary({ ...base, plan: null, extras: [] }).rows.length, 4, 'no plan row without a plan, no payment rows without one')
 })
 
-test('the confirmation lives at page level, outside the keyed form, and sending asks first', () => {
-  const content = page.slice(page.indexOf('function ReenrollmentContent'))
-  assert.match(content, /useSubmitReenrollment\(\)/, 'the mutation is lifted above the keyed Form')
-  assert.match(content, /justSent=\{sent\}/, 'the status block says it was just sent')
-  assert.ok(content.indexOf('<NextActionPanel') < content.indexOf('<Form key='), 'the status block renders above, not inside, the keyed form')
-  const form = page.slice(page.indexOf('function Form'), page.indexOf('export function StudentReenrollmentPage'))
-  assert.doesNotMatch(form, /isSuccess/)
-  assert.doesNotMatch(form, /useSubmitReenrollment\(\)/)
-  assert.match(form, /<StudentConfirmDialog/)
-  assert.match(form, /confirmSubmitSummary\(/)
-  assert.doesNotMatch(form, /onSubmit=\{[^}]*submit\.mutate/, 'the form submit only opens the dialog')
-  assert.match(read('src/components/student/reenrollment/NextActionPanel.tsx'), /role=\{critical \? 'alert' : 'status'\}/)
-  assert.match(content, /<NextActionPanel\b/)
+test('S16: the seat is kept the days of the window, never beyond the payment deadline', () => {
+  assert.equal(seatEndsOn('2027-01-12', 3, '2027-01-30'), '2027-01-15')
+  assert.equal(seatEndsOn('2027-01-29', 3, '2027-01-30'), '2027-01-30')
+  assert.equal(seatEndsOn('2026-12-30', 3, '2027-01-30'), '2027-01-02')
 })
 
-// reenrollment-student-gates S5: what the student already paid and how to pay.
+// The order of enrollment-order S14: document, choice, payment, request.
 
-test('the payment card links to the payment portal in a new tab and says the status updates with the next report', () => {
-  const card = read('src/components/student/reenrollment/PaymentStatusCard.tsx')
-  assert.match(card, /href=\{PAYMENTS_URL\}[^>]*target="_blank"[^>]*rel="noopener noreferrer"/)
-  assert.match(card, /Ir al portal de pagos/)
-  assert.match(card, /cuando Registro importa el próximo reporte/)
+const gates = (over = {}) => ({ is_foreign: false, document_status: 'aprobado', step: 'eleccion', can_edit: true, can_cancel: false, ...over })
+const states = (input, submissions) => enablementSteps(input, submissions).steps.map((step) => `${step.key}:${step.state}`)
+const choiceRequest = (over = {}) => ({
+  status: 'por_pagar', main_group: { code: 'M-01' }, observation_reason: null, observation_label: null, observation_message: null,
+  seat: { term_ends_on: '2027-01-15', paused: false, payment_deadline: '2027-01-30', first_payment: firstPayment }, snapshot: {}, ...over,
 })
 
-test('what was paid per plantilla lives in the payment card only; the amounts summary keeps the estimate', () => {
-  const sheet = read('src/components/student/reenrollment/SummarySheet.tsx')
-  assert.doesNotMatch(sheet, /paidView|Lo que ya pagaste/)
-  assert.doesNotMatch(page, /paid=\{view\.payment\?\.paid\}/)
-  assert.doesNotMatch(sheet, /Total a pagar en caja/)
+test('S14: every student sees document, choice, payment and request, in that order, driven by gates.step', () => {
+  const none = enablementSteps({ request: null, gates: gates({ step: 'documento', document_status: 'sin_documento' }) })
+  assert.deepEqual(none.steps.map((step) => step.label), ['Documento', 'Elección', 'Pago', 'Solicitud'])
+  assert.deepEqual(states({ request: null, gates: gates({ step: 'documento', document_status: 'sin_documento' }) }), ['documento:current', 'eleccion:locked', 'pago:locked', 'solicitud:locked'])
+  assert.equal(none.current, 'documento')
+  assert.deepEqual(states({ request: null, gates: gates() }), ['documento:done', 'eleccion:current', 'pago:locked', 'solicitud:locked'])
+  assert.deepEqual(states({ request: null, gates: gates({ document_status: 'en_revision' }) }), ['documento:waiting', 'eleccion:current', 'pago:locked', 'solicitud:locked'])
+  assert.deepEqual(states({ request: null, gates: gates({ step: 'cerrada' }) }), ['documento:done', 'eleccion:locked', 'pago:locked', 'solicitud:locked'])
+  assert.deepEqual(states({ request: choiceRequest(), gates: gates({ step: 'pago' }) }), ['documento:done', 'eleccion:done', 'pago:current', 'solicitud:locked'])
+  assert.deepEqual(states({ request: choiceRequest({ status: 'pendiente' }), gates: gates({ step: 'enviada' }) }), ['documento:done', 'eleccion:done', 'pago:done', 'solicitud:waiting'])
+  assert.deepEqual(states({ request: choiceRequest({ status: 'realizada' }), gates: gates({ step: 'realizada' }) }), ['documento:done', 'eleccion:done', 'pago:done', 'solicitud:done'])
 })
 
-test('the page mounts the migration document card for foreign students and tells the submit bar why it is disabled', () => {
-  assert.match(read('src/components/student/reenrollment/EnablementTracker.tsx'), /<MigrationSubmissionCard\b/)
-  assert.match(page, /submissionProblem\(view, mainGroup, t\)/)
+test('S14: the document step says missing, rejected with the reason, expired or in review, for both kinds of document', () => {
+  const step = (status, over = {}, submissions = []) => enablementSteps({ request: null, gates: gates({ step: 'documento', document_status: status, ...over }) }, submissions).steps[0]
+  assert.equal(step('sin_documento').status, 'Falta subir')
+  assert.match(step('sin_documento').text, /anverso y el reverso de tu cédula de identidad/)
+  assert.match(step('sin_documento', { is_foreign: true }).text, /documentos migratorios/)
+  const rejected = step('rechazado', {}, [{ id: 1, status: 'rechazado', rejection_reason: 'vieja' }, { id: 2, status: 'rechazado', rejection_reason: 'Falta el reverso.' }])
+  assert.deepEqual([rejected.status, rejected.tone], ['Rechazado', 'bad'])
+  assert.match(rejected.text, /Falta el reverso\./)
+  assert.equal(step('vencido').status, 'Vencido')
+  const unknown = step('otro_estado')
+  assert.ok(unknown.status && unknown.text, 'an unknown document status never breaks the tracker')
 })
 
-// student-portal-polish S3: the enablement tracker (migration document, payment, request) in order.
-
-const alDia = { status: 'al_dia', reasons: [] }
-const debt = { status: 'no_al_dia', reasons: ['Cuota 1 de MED sin pagar', 'otra'] }
-const foreign = (migration) => ({ is_foreign: true, migration_regularizado: migration })
-const local = { is_foreign: false, migration_regularizado: null }
-const states = (view, submissions) => enablementSteps(view, submissions).steps.map((step) => `${step.key}:${step.state}`)
-
-test('a foreign student sees three steps and each one waits for the previous', () => {
-  const none = enablementSteps({ payment: debt, gates: foreign(false), request: null }, [])
-  assert.deepEqual(none.steps.map((step) => step.label), ['Documento migratorio', 'Pago', 'Solicitud'])
-  assert.deepEqual(states({ payment: debt, gates: foreign(false), request: null }, []), ['migration:current', 'payment:locked', 'request:locked'])
-  assert.equal(none.unlocked, false)
-  assert.deepEqual(states({ payment: debt, gates: foreign(true), request: null }, [{ status: 'aprobado' }]), ['migration:done', 'payment:current', 'request:locked'])
-  const ready = enablementSteps({ payment: alDia, gates: foreign(true), request: null }, [{ status: 'aprobado' }])
-  assert.deepEqual(ready.steps.map((step) => step.state), ['done', 'done', 'current'])
-  assert.equal(ready.unlocked, true)
+test('S14: an unknown step falls back to the request and never breaks', () => {
+  for (const request of [null, choiceRequest(), choiceRequest({ status: 'algo_nuevo' })]) {
+    const result = enablementSteps({ request, gates: gates({ step: 'algo_nuevo' }) })
+    assert.equal(result.steps.length, 4)
+    assert.ok(result.steps.every((step) => step.label && step.status && step.text))
+  }
 })
 
-test('a local student skips the migration step and starts at the payment', () => {
-  const view = { payment: debt, gates: local, request: null }
-  assert.deepEqual(states(view), ['payment:current', 'request:locked'])
-  assert.deepEqual(states({ ...view, payment: alDia }), ['payment:done', 'request:current'])
-  assert.equal(enablementSteps({ ...view, payment: alDia }).unlocked, true)
-  assert.deepEqual(states({ payment: alDia, request: null }), ['payment:done', 'request:current'], 'no gates payload counts as not foreign')
+test('S16-S18: the payment step says until when, that the term is paused or that the student must not pay yet', () => {
+  const pay = (input) => enablementSteps(input).steps[2]
+  assert.equal(pay({ request: choiceRequest(), gates: gates({ step: 'pago' }) }).text, 'Paga 2.140 Bs hasta el 15/01/2027.')
+  const review = pay({ request: choiceRequest(), gates: gates({ step: 'revision_pago' }) })
+  assert.deepEqual([review.status, review.tone], ['No pagues todavía', 'warn'])
+  const foreignReview = pay({ request: choiceRequest(), gates: gates({ step: 'documento', is_foreign: true, document_status: 'en_revision' }) })
+  assert.equal(foreignReview.state, 'locked')
+  assert.match(foreignReview.text, /No pagues todavía/)
 })
 
-test('the migration step says missing, in review, rejected with the reason, or approved', () => {
-  const step = (migration, submissions) => enablementSteps({ payment: debt, gates: foreign(migration), request: null }, submissions).steps[0]
-  assert.equal(step(false, []).status, 'Falta subir')
-  assert.equal(step(false, undefined).status, 'Falta subir')
-  assert.equal(step(false, [{ id: 1, status: 'en_revision' }]).status, 'En revisión')
-  const rejected = step(false, [{ id: 1, status: 'rechazado', rejection_reason: 'Foto borrosa' }, { id: 2, status: 'rechazado', rejection_reason: 'Falta el reverso' }])
-  assert.equal(rejected.status, 'Rechazado')
-  assert.match(rejected.text, /Falta el reverso/, 'the latest rejection speaks')
-  assert.equal(step(false, [{ id: 1, status: 'rechazado', rejection_reason: 'x' }, { id: 2, status: 'en_revision' }]).status, 'En revisión', 'a new upload in review wins over an old rejection')
-  assert.equal(step(true, [{ id: 1, status: 'aprobado' }]).status, 'Aprobado')
+test('S16/S17: «Por pagar» shows the first payment of the choice, never the due of the report, and until when', () => {
+  const view = (over = {}) => ({
+    window: { is_open: true }, request: choiceRequest(), gates: gates({ step: 'pago', can_cancel: true }),
+    financial_message: null, payment: { status: 'no_al_dia', reasons: ['Cuota 1 de MED sin pagar'], due: { amount: 999999, source: 'report', lines: [] } }, ...over,
+  })
+  const due = waitingPayment(view())
+  assert.deepEqual([due.tone, due.title, due.amount, due.lastDay, due.showLink], ['due', 'Por pagar', '2.140 Bs', '15/01/2027', true])
+  assert.deepEqual(due.lines.map((line) => line.amount), ['1.650 Bs', '240 Bs', '250 Bs'])
+  assert.deepEqual([due.canEdit, due.canCancel], [true, true])
+
+  const closed = waitingPayment(view({ window: { is_open: false }, gates: gates({ step: 'pago', can_edit: false, can_cancel: false }) }))
+  assert.match(closed.notes.join(' '), /La rematrícula ya cerró, pero puedes pagar hasta el 15\/01\/2027/)
+
+  const paid = waitingPayment(view({ gates: gates({ step: 'pago', can_edit: false, can_cancel: false }) }))
+  assert.equal(paid.tone, 'paid')
+  assert.match(paid.notes.join(' '), /ya no se puede cambiar/)
+
+  const review = waitingPayment(view({ gates: gates({ step: 'revision_pago' }), financial_message: 'Registro está revisando tu situación. No pagues todavía.' }))
+  assert.deepEqual([review.tone, review.title, review.showLink], ['hold', 'No pagues todavía', false])
+  assert.match(review.notes.join(' '), /Registro está revisando tu situación/)
+
+  const paused = { seat: { term_ends_on: null, paused: true, payment_deadline: '2027-01-30', first_payment: firstPayment } }
+  const foreign = waitingPayment(view({ request: choiceRequest(paused), gates: gates({ step: 'documento', is_foreign: true, document_status: 'en_revision' }) }))
+  assert.deepEqual([foreign.tone, foreign.title, foreign.showLink, foreign.lastDay], ['hold', 'No pagues todavía', false, null])
+  assert.match(foreign.notes.join(' '), /revisando tu documento/)
+
+  const rejected = waitingPayment(view({ gates: gates({ step: 'documento', document_status: 'rechazado' }) }))
+  assert.match(rejected.notes.join(' '), /[Ss]ube tu documento de nuevo/)
+  assert.equal(rejected.lastDay, '15/01/2027')
+
+  assert.equal(waitingPayment(view({ request: choiceRequest({ status: 'pendiente' }) })), null)
+  assert.equal(waitingPayment(view({ request: null })), null)
 })
 
-test('the payment step says what is pending, that the control is missing, or confirmed; locked steps say why', () => {
-  const pay = (payment, gates = local) => enablementSteps({ payment, gates, request: null }, []).steps.find((item) => item.key === 'payment')
-  assert.equal(pay(alDia).status, 'Confirmado')
-  const pending = pay(debt)
-  assert.equal(pending.status, 'Pendiente')
-  assert.deepEqual(pending.details, ['Cuota 1 de MED sin pagar', 'otra'])
-  assert.match(pending.text, /próximo reporte/)
-  assert.equal(pay({ status: 'sin_configurar', reasons: [] }).status, 'Sin controlar')
-  assert.equal(pay(undefined).status, 'Sin controlar')
-  const locked = pay(alDia, foreign(false))
-  assert.equal(locked.state, 'locked', 'payment waits for the document even when the student is al día')
-  assert.match(locked.text, /documento migratorio/)
-  const request = (view) => enablementSteps(view, []).steps.at(-1)
-  assert.match(request({ payment: debt, gates: foreign(false), request: null }).text, /documento migratorio.*pagos/)
-  assert.match(request({ payment: debt, gates: local, request: null }).text, /pagos estén al día/)
+test('S22: the page refreshes each minute only while something external may change', () => {
+  assert.equal(reenrollmentRefetchInterval(undefined), false)
+  assert.equal(reenrollmentRefetchInterval({ request: null, gates: gates() }), false)
+  assert.equal(reenrollmentRefetchInterval({ request: null, gates: gates({ document_status: 'en_revision' }) }), 60_000)
+  assert.equal(reenrollmentRefetchInterval({ request: choiceRequest(), gates: gates({ step: 'pago' }) }), 60_000)
+  assert.equal(reenrollmentRefetchInterval({ request: choiceRequest({ status: 'pendiente' }), gates: gates({ step: 'enviada' }) }), false)
+  const hook = read('src/api/hooks/useStudentPortal.ts')
+  assert.match(hook, /reenrollmentRefetchInterval\(/)
+  assert.match(hook, /refetchIntervalInBackground: false/)
 })
 
-test('an existing request keeps the request step done, a cancelled one asks again, and the form locks only while sending is blocked', () => {
-  assert.equal(enablementSteps({ payment: alDia, gates: local, request: { status: 'pendiente' } }).steps.at(-1).state, 'done')
-  assert.equal(enablementSteps({ payment: alDia, gates: local, request: { status: 'anulada' } }).steps.at(-1).state, 'current')
-  const blocked = enablementSteps({ payment: debt, gates: foreign(false), request: null }, [])
-  const open = { is_open: true }
-  assert.equal(gatesLockRequest(blocked, { window: open, request: null }), true)
-  assert.equal(gatesLockRequest(blocked, { window: open, request: { status: 'anulada' } }), true)
-  assert.equal(gatesLockRequest(blocked, { window: open, request: { status: 'pendiente' } }), false, 'a live request keeps showing as today')
-  assert.equal(gatesLockRequest(blocked, { window: { is_open: false }, request: null }), false, 'a closed window has its own message')
-  assert.equal(gatesLockRequest(blocked, { window: null, request: null }), false)
-  const ready = enablementSteps({ payment: alDia, gates: local, request: null })
-  assert.equal(gatesLockRequest(ready, { window: open, request: null }), false)
-})
-
-test('the send gate words the migration document before the payment', () => {
-  assert.match(sendGateProblem({ payment: debt, gates: foreign(false) }), /documento migratorio/)
-})
-
-test('the tracker is the page top: gated form, tracker component, no duplicated next-action message', () => {
+test('the tracker is the progress of the page: the upload lives in the document step and the payment has its own card', () => {
   assert.match(page, /enablementSteps\(/)
   assert.match(page, /<EnablementTracker\b/)
-  assert.match(page, /gatesLockRequest\(/)
-  assert.doesNotMatch(page, /migrationPending=/)
+  assert.match(page, /<PaymentStatusCard\b/)
+  assert.match(page, /submissionProblem\(view, mainGroup, t\)/)
   const tracker = read('src/components/student/reenrollment/EnablementTracker.tsx')
   assert.match(tracker, /<MigrationSubmissionCard\b/)
-  assert.match(tracker, /<PaymentStatusCard\b/)
   assert.match(tracker, /aria-current/)
   assert.match(tracker, /<ol\b/)
   assert.match(read('src/styles/student/gates.css'), /\.gt-step\[data-state='locked'\]/)
+  assert.match(read('src/styles/student/gates.css'), /\.gt-step\[data-state='waiting'\]/)
+  const sheet = read('src/components/student/reenrollment/SummarySheet.tsx')
+  assert.doesNotMatch(sheet, /paidView|Lo que ya pagaste/)
+  assert.doesNotMatch(sheet, /Total a pagar en caja/)
 })
 
-test('the payment card shows per-plantilla progress, a state badge, totals and a prominent payments link', () => {
+test('the payment card shows the amount, the last day, the payments link in a new tab and what was already paid', () => {
   const card = read('src/components/student/reenrollment/PaymentStatusCard.tsx')
-  assert.match(card, /payment\.paid/)
+  assert.match(card, /waitingPayment\(/)
+  assert.match(card, /href=\{PAYMENTS_URL\}[^>]*target="_blank"[^>]*rel="noopener noreferrer"/)
+  assert.match(card, /Ir al portal de pagos/)
   assert.match(card, /<Meter\b/)
   assert.match(card, /role="status"|aria-live/)
-  assert.match(card, /Ir al portal de pagos/)
-  assert.match(card, /href=\{PAYMENTS_URL\}[^>]*target="_blank"[^>]*rel="noopener noreferrer"/)
-  assert.match(card, /copy\.updated/, 'only the real import date is shown')
+  assert.doesNotMatch(card, /payment\.due|quoteDue/)
   assert.match(read('src/styles/student/gates.css'), /prefers-reduced-motion: reduce/)
 })
 
@@ -502,95 +502,38 @@ test('S8/S9 the semester estimate is the API plans: the plan, its cuota lines an
   assert.equal(view.semesterEstimate(plans, pt).title, 'Custo estimado do semestre')
 })
 
-test('S7/S10/S11 the payment report says what was paid per plantilla with its state, what is left and where to pay', () => {
-  const blocks = view.paymentBlocks(report)
-  assert.equal(blocks.paid.title, 'Ya pagaste')
-  assert.equal(blocks.paid.amount, '7.500 Bs')
-  assert.match(blocks.paid.source, /^Según el reporte de pagos · Último reporte importado el 07\/12\/2026/)
-  assert.deepEqual(blocks.paid.plantillas, [{ name: 'MED SIN BECA', text: '5 de 5 cuotas · 7.500 Bs de 7.500 Bs', done: true, pagadas: 5, cuotas: 5, stateLabel: 'Pagada' }])
-  assert.equal(blocks.paid.planLabel, 'Plan en el reporte de pagos')
-  assert.equal(blocks.due.title, 'Te falta pagar')
-  assert.equal(blocks.due.amount, '0 Bs')
-  assert.equal(blocks.due.text, 'Nada pendiente según el último reporte.')
-  assert.equal(blocks.due.channel, 'Todas las cuotas (mensualidad, materias reprobadas, rotación, carnet, uniforme…) se pagan en pagos.upds.edu.bo.')
-  assert.equal(blocks.plans, null, 'no plans, no plan block')
-  // Extras of the report (carnet, uniforme, rotación) list like any plantilla, paid or pending.
-  const extras = view.paymentBlocks({ ...report, status: 'no_al_dia', paid: { plantillas: [
-    ...report.paid.plantillas, { plantilla: 'CARNET', cuotas: 1, pagadas: 0, monto_total: 250, monto_pagado: 0 },
-  ], totals: { monto_total: 7750, monto_pagado: 7500, monto_pendiente: 250 } } })
-  assert.deepEqual(extras.paid.plantillas.map((item) => [item.name, item.done, item.stateLabel]), [['MED SIN BECA', true, 'Pagada'], ['CARNET', false, 'Pendiente']])
-  assert.equal(view.paymentBlocks(report, {}, pt).paid.plantillas[0].stateLabel, 'Paga')
-  assert.equal(view.paymentBlocks({ ...report, paid: { plantillas: [], totals: { monto_total: 0, monto_pagado: 0, monto_pendiente: 0 } } }).paid, null)
-  for (const key of ['sum.totalDue', 'sum.feesTipText', 'paycard.note', 'money.due.channel']) {
-    assert.doesNotMatch(esSource.match(new RegExp(`"${key.replace('.', '\\.')}": "([^"]*)"`))[1], /Total a pagar en caja|cuotas?[^.]*en caja|se paga en caja$/i, `${key} never sends cuotas to caja`)
+test('S10 the payment report says what was paid per plantilla with its state', () => {
+  const paid = view.paidBlock(report)
+  assert.equal(paid.title, 'Ya pagaste')
+  assert.equal(paid.amount, '7.500 Bs')
+  assert.match(paid.source, /^Según el reporte de pagos · Último reporte importado el 07\/12\/2026/)
+  assert.deepEqual(paid.plantillas, [{ name: 'MED SIN BECA', text: '5 de 5 cuotas · 7.500 Bs de 7.500 Bs', done: true, pagadas: 5, cuotas: 5, stateLabel: 'Pagada' }])
+  assert.equal(view.paidBlock(report, pt).plantillas[0].stateLabel, 'Paga')
+  assert.equal(view.paidBlock({ ...report, paid: { plantillas: [], totals: { monto_total: 0, monto_pagado: 0, monto_pendiente: 0 } } }), null)
+  for (const key of ['sum.totalDue', 'sum.feesTipText']) {
+    assert.doesNotMatch(esSource.match(new RegExp(`"${key.replace('.', '\\.')}": "([^"]*)"`))[1], /Total a pagar en caja|se paga en caja$/i, `${key} never sends cuotas to caja`)
   }
-})
-
-test('S7 «te falta pagar» shows the exact amount with its lines and source, and never 0 Bs while the student is not al día', () => {
-  const lines = [{ label: 'MED SIN BECA · Cuota 1', amount: 1650 }, { label: 'Reprobadas · Cuota 1', amount: 720 }]
-  const owing = { ...report, status: 'no_al_dia', reasons: ['Cuota 1 de MED sin pagar'], due: { amount: 2370, source: 'report', lines } }
-  const due = view.paymentBlocks(owing).due
-  assert.equal(due.amount, '2.370 Bs')
-  assert.deepEqual(due.lines, [{ label: 'MED SIN BECA · Cuota 1', amount: '1.650 Bs' }, { label: 'Reprobadas · Cuota 1', amount: '720 Bs' }])
-  assert.deepEqual(due.reasons, ['Cuota 1 de MED sin pagar'])
-  assert.equal(due.text, null)
-  assert.equal(due.source, 'Según el reporte de pagos: la cuota 1 de cada plan del período y las cuotas vencidas de períodos anteriores.')
-  // The quote follows the subject choice and says it is the UPDS Cobija computation.
-  const quoted = view.paymentBlocks({ ...owing, due: { amount: 0, source: 'computed', lines: [] }, paid: undefined }, { plans, quoteDue: { amount: 1650, source: 'computed', lines: [{ label: 'Plan sin beca', amount: 1650 }] } })
-  assert.equal(quoted.due.amount, '1.650 Bs')
-  assert.match(quoted.due.source, /^Calculado por UPDS Cobija con tu plan y tus materias/)
-  // Without any server amount the cuota 1 of the plans is shown, never 0.
-  const fallback = view.paymentBlocks({ status: 'no_al_dia', reasons: [], manual_review: [], last_import_at: null }, { plans })
-  assert.equal(fallback.due.amount, '2.370 Bs')
-  assert.equal(fallback.due.text, null)
-  assert.equal(view.paymentBlocks({ ...report, status: 'al_dia' }, { plans }).due.amount, '0 Bs')
-})
-
-test('S11 the plans block shows cuota, cuotas and total of each plan and says they can pay everything at once or cuota by cuota', () => {
-  const block = view.paymentBlocks(report, { plans }).plans
-  assert.equal(block.title, 'Tu plan de pagos')
-  assert.deepEqual(block.lines.map((line) => [line.label, line.formula]), [
-    ['Plan sin beca', '5 cuotas × 1.650 Bs = 8.250 Bs'],
-    ['Materias reprobadas (5)', '5 cuotas × 720 Bs = 3.600 Bs'],
-  ])
-  assert.equal(block.total, '11.850 Bs')
-  assert.equal(block.note, 'Puedes pagar todas tus cuotas de una vez o ir pagando cuota por cuota, mes a mes.')
-  assert.equal(block.limitNote, 'Se cobran como máximo 3 materias.')
-  assert.equal(view.paymentBlocks(report, { plans }, pt).plans.note, 'Você pode pagar todas as suas parcelas de uma vez ou ir pagando parcela por parcela, mês a mês.')
 })
 
 test('S1 the page shows the plan estimate and drops «Total a pagar en caja»', () => {
   const sheet = read('src/components/student/reenrollment/SummarySheet.tsx')
   assert.match(sheet, /semesterEstimate\(/)
   assert.doesNotMatch(ui, /Total a pagar en caja/)
-  const card = read('src/components/student/reenrollment/PaymentStatusCard.tsx')
-  assert.match(card, /paymentBlocks\(/)
-  assert.match(card, /href=\{PAYMENTS_URL\}/)
-})
-
-test('S2 a pending request says Registro is reviewing it, with the payment reasons when it is not al día; nothing is paid en caja', () => {
-  const open = { is_open: true }
-  const pending = nextAction({ window: open, request: { status: 'pendiente' }, paymentStatus: 'al_dia' })
-  assert.equal(pending.tone, 'info')
-  assert.doesNotMatch(pending.body, /caja/)
-  const owing = nextAction({ window: open, request: { status: 'pendiente' }, paymentStatus: 'no_al_dia', paymentReasons: ['Cuota 5 sin pagar'] })
-  assert.deepEqual(owing.details, ['Cuota 5 sin pagar'])
-  assert.match(owing.body, /pagos\.upds\.edu\.bo/)
 })
 
 test('S2 an observed request tells what to do by its reason', () => {
   const open = { is_open: true }
   const observed = (reason) => nextAction({ window: open, request: { status: 'observada', observation_reason: reason, observation_label: 'x', observation_message: 'Detalle.' } })
-  assert.equal(observed('documentos_migracion').body, 'Detalle. Sube o corrige tu documento migratorio en el paso «Documento migratorio». Cuando Registro lo apruebe, completa tu rematrícula.')
+  assert.equal(observed('documentos_migracion').body, 'Detalle. Sube o corrige tu documento en el paso «Documento». Cuando Registro lo apruebe, completa tu rematrícula.')
   assert.equal(observed('pago_pendiente').body, 'Detalle. Paga lo pendiente en pagos.upds.edu.bo. Cuando el pago aparezca en el reporte, Registro completa tu rematrícula.')
   // ux-wave2 M-4: «Otro» says nothing, so Registro's message leads and the body only guides.
   const other = observed('otro')
   assert.equal(other.title, 'Registro tiene una observación para ti.')
   assert.equal(other.lead, 'Detalle.')
-  assert.equal(other.body, 'Corrige lo indicado. Si necesitas cambiar el grupo o las materias, anula tu solicitud y envía una nueva.')
+  assert.equal(other.body, 'Corrige lo indicado. Si necesitas cambiar el grupo o las materias, anula tu solicitud y elige de nuevo.')
   // Without a reason the old wording stays: the label in the title, the message in front of the guidance.
   assert.equal(observed(null).title, 'Registro observó tu solicitud: x.')
-  assert.equal(observed(null).body, 'Detalle. Corrige lo indicado. Si necesitas cambiar el grupo o las materias, anula tu solicitud y envía una nueva.')
+  assert.equal(observed(null).body, 'Detalle. Corrige lo indicado. Si necesitas cambiar el grupo o las materias, anula tu solicitud y elige de nuevo.')
   assert.match(nextAction({ window: { is_open: false }, request: { status: 'observada', observation_reason: 'pago_pendiente' } }).body, /acércate a Registro/)
 })
 
@@ -702,6 +645,9 @@ test('S3 Home and the page share one status name, tone and icon', () => {
   assert.equal(requestStatusView('realizada').tone, 'ok')
   assert.equal(requestStatusView('anulada').tone, 'neutral')
   assert.equal(requestStatusView('observada', pt).label, 'Com observação')
+  assert.equal(requestStatusView('por_pagar').label, 'Por pagar')
+  assert.deepEqual([requestStatusView('algo_nuevo').label, requestStatusView('algo_nuevo').tone], ['En Registro', 'neutral'])
+  assert.equal(requestFlow('algo_nuevo').tone, 'neutral')
   for (const status of ['pendiente', 'observada', 'realizada', 'anulada']) {
     assert.equal(requestFlow(status).label, requestStatusView(status).label)
     assert.equal(requestFlow(status).tone, requestStatusView(status).tone)
@@ -709,13 +655,10 @@ test('S3 Home and the page share one status name, tone and icon', () => {
 })
 
 test('S3 the «Solicitud» step reflects the real status: Enviada, Observada in red with the reason, Realizada', () => {
-  const step = (request) => enablementSteps({ payment: alDia, gates: local, request }).steps.at(-1)
-  assert.deepEqual([step({ status: 'pendiente' }).state, step({ status: 'pendiente' }).status], ['done', 'Enviada'])
+  const step = (request) => enablementSteps({ request }).steps.at(-1)
+  assert.deepEqual([step({ status: 'pendiente' }).state, step({ status: 'pendiente' }).status], ['waiting', 'Enviada'])
   const observed = step({ status: 'observada', observation_label: 'Pago pendiente', observation_message: 'Falta la cuota 5.' })
-  assert.equal(observed.state, 'current')
-  assert.equal(observed.tone, 'bad')
-  assert.equal(observed.status, 'Observada')
-  assert.equal(observed.text, 'Pago pendiente: Falta la cuota 5.')
+  assert.deepEqual([observed.state, observed.tone, observed.status, observed.text], ['current', 'bad', 'Observada', 'Pago pendiente: Falta la cuota 5.'])
   const done = step({ status: 'realizada' })
   assert.deepEqual([done.state, done.status, done.text], ['done', 'Realizada', 'Registro completó tu rematrícula.'])
 })
@@ -725,6 +668,7 @@ test('S3 the status is shown once: no header pill, no separate success box, done
   const content = page.slice(page.indexOf('function ReenrollmentContent'))
   assert.doesNotMatch(content, /<SentNotice\b/)
   assert.ok(content.indexOf('<NextActionPanel') < content.indexOf('<EnablementTracker'), 'the status block leads the page')
+  assert.ok(content.indexOf('<PaymentStatusCard') < content.indexOf('<EnablementTracker'), '«Por pagar» leads the page')
   const tracker = read('src/components/student/reenrollment/EnablementTracker.tsx')
   assert.match(tracker, /aria-expanded/)
   assert.match(tracker, /data-tone=\{step\.tone\}/)
@@ -742,12 +686,7 @@ test('S5 regular shifts come first and EXTRA groups are explained; sections are 
   assert.doesNotMatch(read('src/components/student/reenrollment/RmSection.tsx'), /rm-sec-num/)
 })
 
-test('S5 the confirm dialog is the portal\'s own and lists the recursado line; the mobile bar is one compact line', () => {
-  const summary = confirmSubmitSummary({ kind: 'enviada', semester: 4, groupLabel: 'M-01 · Mañana', extras: [], plan: 'Plan sin beca: 5 cuotas × 1.650 Bs = 8.250 Bs', total: '11.850 Bs' })
-  assert.deepEqual(summary.rows.map((row) => row.label), ['Semestre', 'Grupo', 'Materias extra', 'Plan de pagos', 'Costo estimado del semestre'])
-  assert.equal(summary.rows[3].value, 'Plan sin beca: 5 cuotas × 1.650 Bs = 8.250 Bs')
-  assert.match(summary.consequence, /todas las cuotas se pagan en pagos\.upds\.edu\.bo/)
-  assert.equal(confirmSubmitSummary({ kind: 'enviada', semester: 4, groupLabel: 'x', extras: [], total: '1 Bs' }).rows.length, 4)
+test('S5 the confirm dialog is the portal\'s own; the mobile bar is one compact line', () => {
   const form = page.slice(page.indexOf('function Form'), page.indexOf('export function StudentReenrollmentPage'))
   assert.match(form, /<StudentConfirmDialog\b/)
   assert.match(read('src/components/student/StudentConfirmDialog.tsx'), /student-scope/)
@@ -755,45 +694,20 @@ test('S5 the confirm dialog is the portal\'s own and lists the recursado line; t
   assert.match(css, /scroll-padding-bottom/)
 })
 
-test('the open request step says the deadline itself and the page shows no second «not sent» box', () => {
-  const steps = enablementSteps({ payment: { status: 'al_dia', reasons: [] }, gates: { is_foreign: false, migration_regularizado: null }, request: null, windowEnds: '20/12/2026' }).steps
-  const request = steps.find((step) => step.key === 'request')
-  assert.equal(request.text, 'Elige tu grupo y tus materias, revisa tu plan y envía tu solicitud. Tienes tiempo hasta el 20/12/2026.')
-  const page = readFileSync(new URL('../src/pages/student/StudentReenrollmentPage.tsx', import.meta.url), 'utf8')
-  assert.match(page, /!request && !gateLocked && !window\?\.is_open && <NextActionPanel/)
+test('the choice step says the deadline itself and the page shows no second box while the window is open', () => {
+  const steps = enablementSteps({ gates: gates(), request: null, windowEnds: '20/12/2026' }).steps
+  assert.equal(steps[1].text, 'Elige tu grupo y tus materias, revisa tu plan y confirma. Tienes tiempo hasta el 20/12/2026.')
+  assert.match(page, /!request && !window\?\.is_open && <NextActionPanel/)
 })
 
-// reenrollment-payment-plans S12: choose, see the plan, pay, then send.
-
-test('S12 the form opens after the migration step even when the payment is pending; only the migration document keeps it locked', () => {
-  const open = { is_open: true }
-  const localDebt = enablementSteps({ payment: debt, gates: local, request: null })
-  assert.equal(localDebt.formOpen, true)
-  assert.equal(localDebt.unlocked, false, 'sending still needs the payment')
-  assert.equal(gatesLockRequest(localDebt, { window: open, request: null }), false)
-  const foreignApprovedDebt = enablementSteps({ payment: debt, gates: foreign(true), request: null }, [{ status: 'aprobado' }])
-  assert.equal(foreignApprovedDebt.formOpen, true)
-  assert.equal(gatesLockRequest(foreignApprovedDebt, { window: open, request: null }), false)
-  const foreignMissing = enablementSteps({ payment: debt, gates: foreign(false), request: null }, [])
-  assert.equal(foreignMissing.formOpen, false)
-  assert.equal(gatesLockRequest(foreignMissing, { window: open, request: null }), true)
-  assert.equal(enablementSteps({ payment: alDia, gates: local, request: null }).formOpen, true)
-  assert.equal(localDebt.steps.at(-1).text, 'Elige tus materias y revisa tu plan; podrás enviar la solicitud cuando tus pagos estén al día.')
-})
-
-test('S12 the send button says why it is disabled while the payment is pending, and the request carries the chosen lists', () => {
-  assert.match(sendGateProblem({ payment: debt, gates: local }), /Para enviar tu rematrícula debes estar al día en el portal de pagos: Cuota 1 de MED sin pagar/)
+test('S15 the choice does not wait for the payment: the send problem never talks about payments or the migration document', () => {
+  assert.doesNotMatch(read('src/lib/studentPortalState.ts'), /sendGateProblem/)
   assert.match(page, /problem=\{problem \?\? clash\}/)
-  assert.match(page, /submissionProblem\(view, mainGroup, t\)/)
   assert.match(page, /choiceProblem\(/)
   assert.match(page, /useReenrollmentChoice\(/)
-  assert.match(page, /selection\.clearStored\(\)/, 'the stored choice goes away once the request is sent')
+  assert.match(page, /selection\.clearStored\(\)/, 'the stored choice goes away once it is saved')
   const hook = read('src/components/student/reenrollment/use-reenrollment-choice.ts')
-  assert.match(hook, /useReenrollmentQuote\(/)
-  assert.match(hook, /useDebouncedValue\(/)
-  assert.match(hook, /readStoredChoice\(/)
-  assert.match(hook, /writeStoredChoice\(/)
-  assert.match(hook, /clearStoredChoice\(/)
+  for (const part of [/useReenrollmentQuote\(/, /useDebouncedValue\(/, /readStoredChoice\(/, /writeStoredChoice\(/, /clearStoredChoice\(/, /choiceFromRequest\(/]) assert.match(hook, part)
 })
 
 // reenrollment-payment-plans S6: the request is read-only while Registro reviews it, and the page says so unmistakably.
@@ -807,10 +721,10 @@ test('S6 the lock notice says Registro is reviewing, the group cannot change and
   assert.match(notice, /role="status"|role="alert"/)
   assert.ok(notice.includes('Tu solicitud está en revisión: no puedes cambiar el grupo ni las materias'))
   assert.ok(notice.includes('Registro está revisando tu solicitud, por eso el grupo y las materias que elegiste quedan bloqueados.'))
-  assert.ok(notice.includes('Si necesitas cambiar algo, anula tu solicitud y envía una nueva con el grupo y las materias que quieras.'))
+  assert.ok(notice.includes('Si necesitas cambiar algo, anula tu solicitud y elige de nuevo el grupo y las materias que quieras.'))
   assert.match(css, /\.rm-lock\b/)
   assert.match(css, /\.rm-lock[^{]*\{[^}]*border/, 'the notice has a strong outline, not just a tint')
-  assert.match(page, /canCancelRequest\(request\.status, window\?\.is_open \?\? false\)/, 'cancelling stays allowed')
+  assert.match(page, /gates\.can_cancel/, 'cancelling stays allowed')
 })
 
 // qa-round S3: «Descargar comprobante» exists only once Registro completed the request: on the completed view, never on the informative ticket.
@@ -853,22 +767,15 @@ const flaggedPlans = {
   reprobadas: null,
 }
 
-test('S8 the semester estimate and the payment plans block carry the Registro review highlight of a diferenciado plan', () => {
+test('S8 the semester estimate and the payment card carry the Registro review highlight of a diferenciado plan', () => {
   const highlight = { title: 'Plan diferenciado: Registro lo revisará antes de realizar la matrícula', detail: '4 de 6 materias del semestre (67%)' }
   assert.deepEqual(view.semesterEstimate(flaggedPlans).review, highlight)
-  assert.deepEqual(view.paymentBlocks(report, { plans: flaggedPlans }).plans.review, highlight)
   assert.equal(view.semesterEstimate(flaggedPlans, pt).review.detail, '4 de 6 disciplinas do semestre (67%)')
   assert.equal(view.semesterEstimate(plans).review, null)
-  assert.equal(view.paymentBlocks(report, { plans }).plans.review, null)
-  assert.equal(view.paymentBlocks(report).plans, null)
 })
 
-test('S8 the summary sheet and the payment card render the highlight', () => {
+test('S8 the summary sheet renders the highlight', () => {
   const sheet = readFileSync(resolve(root, 'src/components/student/reenrollment/SummarySheet.tsx'), 'utf8')
-  const card = readFileSync(resolve(root, 'src/components/student/reenrollment/PaymentStatusCard.tsx'), 'utf8')
   assert.match(sheet, /estimate\.review && \(/)
   assert.match(sheet, /className="rm-review" role="note"/)
-  assert.match(card, /plansBlock\.review && \(/)
-  assert.match(card, /className="gt-plan-review" role="note"/)
-  assert.match(readFileSync(resolve(root, 'src/styles/student/gates.css'), 'utf8'), /\.gt-plan-review/)
 })

@@ -1,10 +1,11 @@
-import { BookOpen, CheckCircle2, Info, Snowflake, Sun } from 'lucide-react'
+import { BookOpen, CheckCircle2, FileText, Info, Snowflake, Sun } from 'lucide-react'
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 
 import { useIntensiveEnrollment, useStudentIntensiveCourses } from '@/api/hooks/useStudentPortal'
 import { EmptyState } from '@/components/shared/EmptyState'
 import { PageHeader } from '@/components/shared/PageHeader'
-import { Alert, AlertTitle } from '@/components/ui/alert'
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useStudentT } from '@/i18n/student/useStudentLanguage'
 import { CourseCard, type CourseAction } from '@/components/student/courses/CourseCard'
@@ -14,7 +15,8 @@ import { LimitSummary } from '@/components/student/intensive/LimitSummary'
 import { Eyebrow } from '@/components/student/Eyebrow'
 import { Sheet } from '@/components/student/Sheet'
 import { StudentConfirmDialog } from '@/components/student/StudentConfirmDialog'
-import { enrollmentConfirmSummary, enrollmentFeedback, type StudentCourse, type StudentEnrollment } from '@/lib/studentIntensive'
+import { documentNeeded } from '@/lib/studentDocument'
+import { DOCUMENT_PATH, enrollmentConfirmSummary, enrollmentFeedback, type StudentCourse, type StudentEnrollment } from '@/lib/studentIntensive'
 import { apiErrorMessage } from '@/lib/userCredentials'
 import '@/styles/student/courses.css'
 
@@ -29,22 +31,22 @@ function SeasonIcon({ termCode }: { termCode: string }) {
   return season === 'winter' ? <Snowflake /> : <BookOpen />
 }
 
-function CourseGrid({ courses, onAction }: { courses: StudentCourse[]; onAction: (course: StudentCourse, action: Action) => void }) {
+function CourseGrid({ courses, documentStatus, onAction }: { courses: StudentCourse[]; documentStatus?: string; onAction: (course: StudentCourse, action: Action) => void }) {
   return (
     <ul className="cc-grid">
       {courses.map((course) => (
-        <CourseCard key={course.id} course={course} onAction={onAction}
+        <CourseCard key={course.id} course={course} documentStatus={documentStatus} onAction={onAction}
           seasonIcon={<SeasonIcon termCode={course.term_code} />} pressClass={pressClass} />
       ))}
     </ul>
   )
 }
 
-function TicketGrid({ items, onCancel }: { items: StudentEnrollment[]; onCancel: (item: StudentEnrollment) => void }) {
+function TicketGrid({ items, documentStatus, onCancel }: { items: StudentEnrollment[]; documentStatus?: string; onCancel: (item: StudentEnrollment) => void }) {
   return (
     <ul className="cc-grid">
       {items.map((item) => (
-        <EnrollmentTicket key={item.enrollment.id} item={item} onCancel={onCancel}
+        <EnrollmentTicket key={item.enrollment.id} item={item} documentStatus={documentStatus} onCancel={onCancel}
           seasonIcon={<SeasonIcon termCode={item.term_code} />} pressClass={pressClass} />
       ))}
     </ul>
@@ -100,8 +102,8 @@ export function StudentIntensivePage() {
       </div>
     )
   }
-  const { courses, enrollments } = view.data
-  const feedback = change.isSuccess && change.variables ? enrollmentFeedback(change.variables.action, t) : null
+  const { courses, enrollments, document_status: documentStatus } = view.data
+  const feedback = change.isSuccess && change.variables ? enrollmentFeedback(change.variables.action, change.data?.enrollment?.status, t) : null
 
   const mine = (
     <section className="cc-section" aria-labelledby="cc-enrolled-title">
@@ -111,7 +113,7 @@ export function StudentIntensivePage() {
       </div>
       {enrollments.length === 0
         ? <p className="cc-none">{t('courses.noneText')}</p>
-        : <TicketGrid items={enrollments} onCancel={(item) => request(item, 'cancel')} />}
+        : <TicketGrid items={enrollments} documentStatus={documentStatus} onCancel={(item) => request(item, 'cancel')} />}
     </section>
   )
   const available = (
@@ -123,7 +125,7 @@ export function StudentIntensivePage() {
       </div>
       {courses.length === 0
         ? <div className="cc-empty"><EmptyState illustration="empty-box" icon={BookOpen} className="py-8" title={t('courses.noAvailTitle')} description={t('courses.noAvailText')} /></div>
-        : <CourseGrid courses={courses} onAction={request} />}
+        : <CourseGrid courses={courses} documentStatus={documentStatus} onAction={request} />}
     </section>
   )
 
@@ -132,9 +134,16 @@ export function StudentIntensivePage() {
       {header}
       {change.isError && <Alert variant="error" role="alert"><AlertTitle>{apiErrorMessage(change.error, t('courses.changeError'))}</AlertTitle></Alert>}
       {feedback && (
-        // Enrolling only sends a request that Registro reviews: info, never the green «you are in».
+        // A request still to pay is info, never the green «you are in».
         <Alert variant={feedback.tone} role="status">
           {feedback.tone === 'info' ? <Info aria-hidden="true" /> : <CheckCircle2 aria-hidden="true" />}<AlertTitle>{feedback.text}</AlertTitle>
+        </Alert>
+      )}
+
+      {documentNeeded(documentStatus) && (courses.length > 0 || enrollments.length > 0) && (
+        <Alert variant="warning" role="status">
+          <FileText aria-hidden="true" /><AlertTitle>{t('courses.needDocument')}</AlertTitle>
+          <AlertDescription><Link to={DOCUMENT_PATH} className="cc-doc-link">{t('courses.uploadDocument')}</Link></AlertDescription>
         </Alert>
       )}
 

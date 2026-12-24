@@ -1,13 +1,17 @@
-import { TriangleAlert, Users } from 'lucide-react'
+import { CircleCheck, Users } from 'lucide-react'
 
-import type { MinimumView } from '@/lib/studentIntensive'
+import { useStudentT } from '@/i18n/student/useStudentLanguage'
+import type { OpeningView } from '@/lib/studentIntensive'
+import { Meter } from '../Meter'
 
-/** «N de mínimo M inscritos» and, while the course is under its minimum, the warning that Registro decides. */
-export function CourseMinimum({ view }: { view: MinimumView }) {
+/** «Faltan N inscritos para abrir el curso» or «Curso confirmado», with the paid enrollments against the needed ones. */
+export function CourseOpening({ view }: { view: OpeningView }) {
+  const t = useStudentT()
   return (
-    <div className="ci-min" data-below={view.notice !== null}>
-      <p className="ci-min-count"><Users aria-hidden="true" />{view.label}</p>
-      {view.notice && <p className="ci-min-notice" role="note"><TriangleAlert aria-hidden="true" />{view.notice}</p>}
+    <div className="ci-open" data-confirmed={view.confirmed}>
+      <p className="ci-open-text">{view.confirmed ? <CircleCheck aria-hidden="true" /> : <Users aria-hidden="true" />}{view.text}</p>
+      <Meter value={view.value} max={view.max} segments={view.max <= 40} tone={view.confirmed ? 'ok' : 'default'}
+        label={t('cc.openingLabel')} valueText={view.text} />
     </div>
   )
 }

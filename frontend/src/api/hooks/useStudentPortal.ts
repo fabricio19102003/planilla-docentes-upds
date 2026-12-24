@@ -7,18 +7,19 @@ import type { PendingDocuments } from '@/lib/migrationDocumentsState'
 import { getTodayInBolivia } from '@/lib/boliviaDates'
 import { releasePush } from '@/api/pushPortals'
 import { clearServiceWorkerCaches } from '@/lib/registerServiceWorker'
-import { normalizeSchedule, type RawScheduleView, type StudentIntensiveView } from '@/lib/studentIntensive'
+import { intensiveRefetchInterval, normalizeSchedule, type RawScheduleView, type StudentIntensiveView } from '@/lib/studentIntensive'
 import type { SubjectChoice } from '@/lib/reenrollmentChoice'
 import { receiptFilename, type ReceiptDownloadRequest } from '@/lib/reenrollmentPlans'
-import type { GroupOption, PaymentSummary, ReenrollmentPlans, ReenrollmentQuote, ReenrollmentRequest, ReenrollmentWindow } from '@/lib/reenrollmentState'
-import type { StudentEligibility, StudentReenrollmentRequest } from '@/lib/studentReenrollmentTypes'
+import type { GroupOption, PaymentSummary, ReenrollmentPlans, ReenrollmentQuote } from '@/lib/reenrollmentState'
+import type { ChargeLine, FirstPayment, StudentEligibility, StudentGates, StudentReenrollmentRequest, StudentWindow } from '@/lib/studentReenrollmentTypes'
+import { reenrollmentRefetchInterval } from '@/lib/studentSteps'
 
 const key = ['student-portal'] as const
 
 interface Session { access_token: string; must_change_password: boolean }
 export type StudentProfile = StudentDetail['student'] & { must_change_password: boolean }
 export interface StudentReenrollment {
-  window: ReenrollmentWindow | null
+  window: StudentWindow | null
   eligibility: StudentEligibility
   /** The plans of the default choice (every offered subject); the quote answers for any other choice. */
   plans?: ReenrollmentPlans
@@ -26,9 +27,17 @@ export interface StudentReenrollment {
   groups_by_semester: Record<string, GroupOption[]>
   request: StudentReenrollmentRequest | null
   payment: PaymentSummary
-  /** Besides payment: a foreign student needs a cleared migration status before sending. */
-  gates: { is_foreign: boolean; migration_regularizado: boolean | null }
+  /** The additional charges and the first payment of the default choice. */
+  charges?: ChargeLine[]
+  first_payment?: FirstPayment | null
+  /** `en_revision` while Registro resolves something with Finance; the message is neutral. */
+  financial_status?: string
+  financial_message?: string | null
+  /** Where the student is in document → choice → payment → sent, and what can be done now. */
+  gates: StudentGates
 }
+
+type ReenrollmentQuoteWithPayment = ReenrollmentQuote & { charges?: ChargeLine[]; first_payment?: FirstPayment | null }
 
 function useSession() {
   const queryClient = useQueryClient()
@@ -103,6 +112,8 @@ export function useStudentReenrollment() {
   return useQuery({
     queryKey: [...key, 'reenrollment'],
     queryFn: async () => (await studentApi.get<StudentReenrollment>('/reenrollment')).data,
+    refetchInterval: (query) => reenrollmentRefetchInterval(query.state.data),
+    refetchIntervalInBackground: false,
   })
 }
 
@@ -110,7 +121,7 @@ export function useSubmitReenrollment() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: async (payload: { main_group_id: number; regular?: string[]; recursado?: string[] }) =>
-      (await studentApi.post<ReenrollmentRequest>('/reenrollment/request', payload)).data,
+      (await studentApi.post<StudentReenrollmentRequest>('/reenrollment/request', payload)).data,
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: [...key, 'reenrollment'] }),
   })
 }
@@ -119,7 +130,7 @@ export function useSubmitReenrollment() {
 export function useReenrollmentQuote(choice: SubjectChoice, enabled: boolean) {
   return useQuery({
     queryKey: [...key, 'quote', choice.regular, choice.recursado],
-    queryFn: async () => (await studentApi.post<ReenrollmentQuote>('/reenrollment/quote', choice)).data,
+    queryFn: async () => (await studentApi.post<ReenrollmentQuoteWithPayment>('/reenrollment/quote', choice)).data,
     enabled,
     placeholderData: keepPreviousData,
     retry: false,
@@ -147,7 +158,7 @@ export function useDownloadReceipt() {
 export function useCancelReenrollment() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: async () => (await studentApi.post<ReenrollmentRequest>('/reenrollment/request/cancel')).data,
+    mutationFn: async () => (await studentApi.post<StudentReenrollmentRequest>('/reenrollment/request/cancel')).data,
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: [...key, 'reenrollment'] }),
   })
 }
@@ -167,6 +178,8 @@ export function useStudentIntensiveCourses(enabled = true) {
     queryKey: [...key, 'intensive-courses'],
     queryFn: async () => (await studentApi.get<StudentIntensiveView>('/intensive-courses')).data,
     enabled,
+    refetchInterval: (query) => intensiveRefetchInterval(query.state.data),
+    refetchIntervalInBackground: false,
   })
 }
 
@@ -174,8 +187,8 @@ export function useIntensiveEnrollment() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: async ({ courseId, action }: { courseId: number; action: 'enroll' | 'cancel' }) =>
-      (await studentApi.post(`/intensive-courses/${courseId}/${action}`)).data,
-    // The same course can fail for a stale reason (full, closed): refresh the list either way.
+      (await studentApi.post<{ enrollment?: { status: string } }>(`/intensive-courses/${courseId}/${action}`)).data,
+    // The same course can fail for a stale reason (closed, cancelled): refresh the list either way.
     onSettled: () => void queryClient.invalidateQueries({ queryKey: [...key, 'intensive-courses'] }),
   })
 }

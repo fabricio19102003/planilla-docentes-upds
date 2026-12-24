@@ -1,35 +1,34 @@
-import { CircleCheck, Hourglass, Send, TriangleAlert } from 'lucide-react'
+import { CircleCheck, FileText, ListChecks, Send, TriangleAlert, Wallet } from 'lucide-react'
 
-import { useStudentT } from '@/i18n/student/useStudentLanguage'
+import type { StudentReenrollment } from '@/api/hooks/useStudentPortal'
 import { Stepper, type StepperStep } from '@/components/student'
-import { REQUEST_STEPS, requestFlow, requestStepNotes, type RequestStatusValue } from './home-state'
+import { enablementSteps, type SubmissionLike } from '@/components/student/reenrollment/reenrollment-view'
+import { useStudentT } from '@/i18n/student/useStudentLanguage'
+import { formatDateInBolivia } from '@/lib/boliviaDates'
 
-interface RequestStepperProps {
-  status: RequestStatusValue | null | undefined
-  /** Dates already formatted for the notes under each step. */
-  submittedOn?: string
-  handledOn?: string | null
-  closesOn?: string | null
-  observationLabel?: string | null
-}
+const ICONS = { documento: FileText, eleccion: ListChecks, pago: Wallet, solicitud: Send } as const
 
-const ICONS = [Send, Hourglass, CircleCheck]
-
-/** Enviada → En revisión → Realizada from the real request status; observada is an alert on the review step. */
-export function RequestStepper({ status, submittedOn, handledOn, closesOn, observationLabel }: RequestStepperProps) {
+/** Documento → Elección → Pago → Solicitud, the same steps and states as the Rematrícula page; a problem is an alert. */
+export function RequestStepper({ view, submissions }: { view: StudentReenrollment; submissions?: SubmissionLike[] }) {
   const t = useStudentT()
-  const flow = requestFlow(status)
-  const notes = requestStepNotes(status, { submittedOn, handledOn, closesOn, observationLabel }, t)
-  const steps: StepperStep[] = REQUEST_STEPS.map((labelKey, index) => ({
-    // An observed request names the step «Observada», like the Rematrícula page, instead of «En revisión».
-    label: flow.alert && index === flow.current ? t('request.observada') : t(labelKey),
-    note: notes[index],
-    icon: flow.alert && index === flow.current ? TriangleAlert : ICONS[index],
+  const { window } = view
+  const enablement = enablementSteps(
+    { ...view, windowEnds: window?.is_open ? formatDateInBolivia(window.ends_on) : undefined }, submissions, t,
+  )
+  // The current step, else the first one not done (a closed window); past the last one when everything is done.
+  const at = enablement.current
+    ? enablement.steps.findIndex((step) => step.key === enablement.current)
+    : enablement.steps.findIndex((step) => step.state !== 'done')
+  const alert = enablement.steps.some((step) => step.tone)
+  const steps: StepperStep[] = enablement.steps.map((step) => ({
+    label: step.label,
+    note: step.status,
+    icon: step.tone ? TriangleAlert : step.state === 'done' ? CircleCheck : ICONS[step.key],
   }))
 
   return (
-    <div className="sph-stepper" data-alert={flow.alert ? 'true' : undefined}>
-      <Stepper steps={steps} current={flow.current} inverse label={t('stepper.label')} />
+    <div className="sph-stepper" data-alert={alert ? 'true' : undefined}>
+      <Stepper steps={steps} current={at === -1 ? steps.length : at} inverse label={t('stepper.label')} />
     </div>
   )
 }

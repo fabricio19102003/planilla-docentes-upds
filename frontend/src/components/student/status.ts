@@ -3,7 +3,7 @@
 
 import { tEs, type Translate } from '../../i18n/student/core.ts'
 
-export type RequestStatus = 'pendiente' | 'realizada' | 'observada' | 'anulada'
+export type RequestStatus = 'por_pagar' | 'pendiente' | 'realizada' | 'observada' | 'anulada'
 /** Same tone names as `.rm-pill[data-tone]` / `.sph-pill[data-tone]`. */
 export type RequestStatusTone = 'warn' | 'ok' | 'bad' | 'neutral'
 /** lucide icon to draw: Hourglass, CircleCheckBig, TriangleAlert, Ban. */
@@ -11,7 +11,7 @@ export type RequestStatusIcon = 'hourglass' | 'check' | 'alert' | 'ban'
 
 export interface RequestStatusView {
   status: RequestStatus
-  /** «En revisión», «Observada», «Realizada», «Anulada». */
+  /** «Por pagar», «En revisión», «Observada», «Realizada», «Anulada». */
   label: string
   tone: RequestStatusTone
   icon: RequestStatusIcon
@@ -20,14 +20,16 @@ export interface RequestStatusView {
 }
 
 const STATUS_LOOK: Record<RequestStatus, { tone: RequestStatusTone; icon: RequestStatusIcon }> = {
+  por_pagar: { tone: 'warn', icon: 'hourglass' },
   pendiente: { tone: 'warn', icon: 'hourglass' },
   observada: { tone: 'bad', icon: 'alert' },
   realizada: { tone: 'ok', icon: 'check' },
   anulada: { tone: 'neutral', icon: 'ban' },
 }
 
-/** Name, tone and icon of a request status, for Home and the Rematrícula page alike. */
+/** Name, tone and icon of a request status, for Home and the Rematrícula page alike; a status this version does not know reads as neutral. */
 export function requestStatusView(status: RequestStatus, t: Translate = tEs): RequestStatusView {
-  const look = STATUS_LOOK[status]
+  const look = Object.hasOwn(STATUS_LOOK, status) ? STATUS_LOOK[status] : null
+  if (!look) return { status, label: t('request.unknown'), tone: 'neutral', icon: 'hourglass', hint: t('flow.hint.unknown') }
   return { status, label: t(`request.${status}`), tone: look.tone, icon: look.icon, hint: t(`flow.hint.${status}`) }
 }

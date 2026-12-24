@@ -1,6 +1,50 @@
-// Student-side payload types added by the QA round: what the student API sends beyond the shared re-enrollment types.
+// Student-side payload types: what the student API sends beyond the shared re-enrollment types.
 
-import type { Eligibility, ReenrollmentPlans, ReenrollmentRequest } from './reenrollmentState.ts'
+import type { Eligibility, ObservationReason, ReenrollmentPlans, ReenrollmentRequest, ReenrollmentWindow, RequestStatusValue } from './reenrollmentState.ts'
+
+/** A choice that waits for its payment is only visible to its student. */
+export type StudentRequestStatus = 'por_pagar' | RequestStatusValue
+export type StudentObservationReason = ObservationReason | 'cambio_materias'
+
+/** A charge every student pays besides the plans (the carnet universitario). */
+export interface ChargeLine {
+  code: string
+  label: string
+  amount: number
+  cuotas: number
+  total: number
+}
+
+/** What is paid first: cuota 1 of each plan and of each charge. */
+export interface FirstPayment {
+  amount: number
+  source?: string
+  lines: { label: string; amount: number }[]
+}
+
+/** The reservation of a waiting choice; `term_ends_on` is null while the term is stopped. */
+export interface Seat {
+  term_ends_on: string | null
+  paused: boolean
+  payment_deadline: string
+  first_payment: FirstPayment | null
+}
+
+export type StudentWindow = ReenrollmentWindow & {
+  seat_days?: number
+  payment_days?: number
+  payment_deadline?: string
+}
+
+/** Where the student is (`step`) and what can be done now. Values a newer server sends must not break the page. */
+export interface StudentGates {
+  is_foreign: boolean
+  migration_regularizado?: boolean | null
+  document_status?: string
+  step?: string
+  can_edit?: boolean
+  can_cancel?: boolean
+}
 
 /** The eligibility of the student API: besides the shared fields it states the most subjects one request holds. */
 export type StudentEligibility = Eligibility & {
@@ -21,7 +65,12 @@ export interface GroupChange {
 }
 
 /** The request of the student API: `receipt_available` is true only once Registro completed it; `group_change` only after Registro changed the main group. */
-export type StudentReenrollmentRequest = ReenrollmentRequest & {
+export type StudentReenrollmentRequest = Omit<ReenrollmentRequest, 'status' | 'observation_reason' | 'snapshot'> & {
+  status: StudentRequestStatus
+  observation_reason: StudentObservationReason | null
+  snapshot: ReenrollmentRequest['snapshot'] & { first_payment?: FirstPayment | null; charges?: ChargeLine[] }
+  /** Only while the choice waits for its payment. */
+  seat?: Seat | null
   receipt_available?: boolean
   group_change?: GroupChange | null
 }

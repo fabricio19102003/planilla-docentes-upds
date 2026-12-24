@@ -4,6 +4,7 @@ import { DisplayFigure, Eyebrow, InfoTip, Sheet } from '@/components/student'
 import { useStudentT } from '@/i18n/student/useStudentLanguage'
 import { formatBs, type ReenrollmentPlans } from '@/lib/reenrollmentState'
 import { plansTotal } from '@/lib/reenrollmentPlans'
+import type { FirstPayment } from '@/lib/studentReenrollmentTypes'
 import { semesterEstimate } from './reenrollment-view'
 
 interface SummarySheetProps {
@@ -13,6 +14,10 @@ interface SummarySheetProps {
   updating: boolean
   /** Why the plan could not be calculated, when it could not. */
   error: string | null
+  /** What the choice pays first, line by line, while it is being chosen. */
+  firstPayment?: FirstPayment | null
+  /** Formatted date the seat is kept until; null while the term is stopped; omitted when unknown. */
+  seatUntil?: string | null
   /** The comprobante (receipt ticket with its download button). */
   children: ReactNode
 }
@@ -21,7 +26,7 @@ interface SummarySheetProps {
  * «Costo estimado del semestre»: the SIPAD estimate, labelled as such. The plan and the amounts are those the API computed for the
  * subjects the student checked; the comprobante below lists them line by line.
  */
-export function SummarySheet({ plans, updating, error, children }: SummarySheetProps) {
+export function SummarySheet({ plans, updating, error, firstPayment = null, seatUntil, children }: SummarySheetProps) {
   const t = useStudentT()
   const estimate = semesterEstimate(plans, t)
   return (
@@ -45,6 +50,16 @@ export function SummarySheet({ plans, updating, error, children }: SummarySheetP
         {plans && <DisplayFigure value={estimate.total} prefix="Bs" size="lg" className="rm-total-figure" />}
         <p className="rm-total-note" data-error={error ? '' : undefined}>{error ?? (updating ? t('money.plans.updating') : estimate.note)}</p>
       </div>
+      {firstPayment && (
+        <section className="rm-first" aria-labelledby="rm-first-title">
+          <h3 id="rm-first-title" className="rm-first-title">{t('first.title')}</h3>
+          <ul className="gt-due-lines">
+            {firstPayment.lines.map((line) => <li key={line.label}><span>{line.label}</span><b>{formatBs(line.amount)}</b></li>)}
+          </ul>
+          <p className="rm-first-total"><span>{t('receipt.total')}</span><b>{formatBs(firstPayment.amount)}</b></p>
+          {seatUntil !== undefined && <p className="rm-first-until">{seatUntil === null ? t('first.paused') : t('first.until', { date: seatUntil })}</p>}
+        </section>
+      )}
       {children}
     </Sheet>
   )

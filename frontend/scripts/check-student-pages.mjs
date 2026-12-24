@@ -159,7 +159,7 @@ test('Rematrícula shows the receipt ticket and the thermal loader while sending
   assert.match(code, /<ReceiptTicket\b/)
   assert.match(code, /buildReceipt\(/)
   assert.match(code, /<ThermalLoader\b/)
-  assert.match(code, /Enviando tu solicitud a Registro…/)
+  assert.match(code, /Guardando tu elección…/)
   assert.match(code, /submit\.isPending/)
   assert.match(code, /<SummarySheet\b/, 'the summary sheet holds «Costo estimado del semestre»')
   assert.doesNotMatch(code, /<select\b/, 'no native select on the page')

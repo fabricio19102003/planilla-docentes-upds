@@ -1,17 +1,18 @@
-import { Ban, CircleCheckBig, ExternalLink, Hourglass, Send, TriangleAlert, UserRound, type LucideIcon } from 'lucide-react'
+import { ArrowRight, Ban, CircleCheckBig, ExternalLink, Hourglass, Send, TriangleAlert, UserRound, Wallet, type LucideIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
+import { Link } from 'react-router-dom'
 
 import { Button } from '@/components/ui/button'
 import { useStudentT } from '@/i18n/student/useStudentLanguage'
-import { formatDateInBolivia } from '@/lib/boliviaDates'
-import { minimumView, paymentView, ticketView, type StudentEnrollment } from '@/lib/studentIntensive'
+import { formatDateInBolivia, getTodayInBolivia } from '@/lib/boliviaDates'
+import { DOCUMENT_PATH, openingView, ticketView, type StudentEnrollment } from '@/lib/studentIntensive'
 import { PAYMENTS_URL } from '@/lib/studentPortalState'
 import { cn } from '@/lib/utils'
 import { Sheet } from '../Sheet'
 import { Stepper, type StepperStep } from '../Stepper'
 import { termName } from '../student-labels'
 import type { RequestStatusIcon, RequestStatusTone } from '../status'
-import { CourseMinimum } from './CourseMinimum'
+import { CourseOpening } from './CourseMinimum'
 import { CourseSchedule } from './CourseSchedule'
 import { seasonTone } from './course-season'
 import '@/styles/student/courses.css'
@@ -20,10 +21,12 @@ import '@/styles/student/gates.css'
 const STATUS_ICON: Record<RequestStatusIcon, LucideIcon> = { hourglass: Hourglass, check: CircleCheckBig, alert: TriangleAlert, ban: Ban }
 // Same tones as the re-enrollment pill; `.cc-status` calls the neutral one «muted».
 const PILL_TONE: Record<RequestStatusTone, string> = { warn: 'warn', ok: 'ok', bad: 'bad', neutral: 'muted' }
-const STEP_ICONS: LucideIcon[] = [Send, Hourglass, CircleCheckBig]
+const STEP_ICONS: LucideIcon[] = [Send, Wallet, CircleCheckBig]
 
 interface EnrollmentTicketProps {
   item: StudentEnrollment
+  /** Where the identity document stands: the payment is only asked once it is approved. */
+  documentStatus?: string
   onCancel: (item: StudentEnrollment) => void
   /** Season icon of the band (sun, snowflake or book). */
   seasonIcon: ReactNode
@@ -32,20 +35,20 @@ interface EnrollmentTicketProps {
 }
 
 /**
- * One enrollment as a ticket, like the re-enrollment request: status badge and flow (Enviada → En revisión → Realizada, or
- * Observada with Registro's message, or Anulada with its reason), class dates and weekly schedule, and the payment of the course.
+ * One course request as a ticket: status and flow (Solicitud → Pago → Inscripción, or Anulada with its reason), Registro's
+ * observation, what is missing to open the course, class dates and schedule, and the payment.
  */
-export function EnrollmentTicket({ item, onCancel, seasonIcon, pressClass }: EnrollmentTicketProps) {
+export function EnrollmentTicket({ item, documentStatus, onCancel, seasonIcon, pressClass }: EnrollmentTicketProps) {
   const t = useStudentT()
-  const ticket = ticketView(item, t)
-  const payment = paymentView(item, t)
-  const minimum = minimumView(item, t)
+  const ticket = ticketView(item, { documentStatus, today: getTodayInBolivia() }, t)
+  const { payment } = ticket
+  const live = ticket.status !== 'anulada'
+  const opening = live ? openingView(item, t) : null
   const StatusIcon = STATUS_ICON[ticket.icon]
   const season = seasonTone(item.term_code)
-  const live = ticket.status !== 'anulada'
   const steps: StepperStep[] = ticket.steps.map((label, index) => ({
     label,
-    icon: ticket.status === 'observada' && index === 1 ? TriangleAlert : ticket.status === 'anulada' && index === 1 ? Ban : STEP_ICONS[index],
+    icon: ticket.status === 'observada' && index === 2 ? TriangleAlert : ticket.status === 'anulada' && index === 1 ? Ban : STEP_ICONS[index],
     note: index === 0 ? formatDateInBolivia(item.enrollment.enrolled_at) : undefined,
   }))
 
@@ -79,9 +82,6 @@ export function EnrollmentTicket({ item, onCancel, seasonIcon, pressClass }: Enr
         )}
         {ticket.reason && <p className="ci-cancel-reason" role="note"><Ban aria-hidden="true" />{t('ci.cancelled.reason', { reason: ticket.reason })}</p>}
 
-        {live && <CourseSchedule course={item} />}
-        {live && minimum && <CourseMinimum view={minimum} />}
-
         {payment && (
           <section className="ci-pay" data-tone={payment.tone} data-kind={payment.kind} aria-label={t('ci.pay.label')}>
             <p className="ci-pay-title" role="status">{payment.title}</p>
@@ -92,8 +92,12 @@ export function EnrollmentTicket({ item, onCancel, seasonIcon, pressClass }: Enr
                 <span className="gt-sr">{t('paycard.newTab')}</span>
               </a>
             )}
+            {payment.documentLink && <Link to={DOCUMENT_PATH} className="cc-doc-link">{t('ci.pay.uploadDocument')}<ArrowRight aria-hidden="true" /></Link>}
           </section>
         )}
+
+        {opening && <CourseOpening view={opening} />}
+        {live && <CourseSchedule course={item} />}
 
         {ticket.canCancel && (
           <Button className={cn(pressClass, 'cc-cta')} size="lg" variant="outline" onClick={() => onCancel(item)}>

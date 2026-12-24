@@ -1,19 +1,18 @@
-import { ArrowRight, CalendarDays, CircleCheck, Clock, Hourglass, Info, TriangleAlert, UserRound, XCircle, type LucideIcon } from 'lucide-react'
+import { ArrowRight, CalendarDays, CircleCheck, Clock, Hourglass, Info, UserRound, Wallet, XCircle, type LucideIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
+import { Link } from 'react-router-dom'
 
 import { Button } from '@/components/ui/button'
 import { useStudentT } from '@/i18n/student/useStudentLanguage'
 import { formatDateInBolivia, getTodayInBolivia } from '@/lib/boliviaDates'
-import { courseState, enrollmentNote, minimumView, type StudentCourse } from '@/lib/studentIntensive'
+import { DOCUMENT_PATH, courseState, enrollmentNote, openingView, type StudentCourse } from '@/lib/studentIntensive'
 import { cn } from '@/lib/utils'
 import { DisplayFigure } from '../DisplayFigure'
 import type { Translate } from '@/i18n/student/core'
-import { InfoTip } from '../InfoTip'
-import { Meter } from '../Meter'
 import { Sheet } from '../Sheet'
-import { courseStatusLabel, priceNote, termName } from '../student-labels'
-import { enrollBlockReason, seasonTone, seatsMeter, statusTone, type BlockReason, type StatusTone } from './course-season'
-import { CourseMinimum } from './CourseMinimum'
+import { courseStatusLabel, termName } from '../student-labels'
+import { enrollBlockReason, seasonTone, statusTone, type BlockReason, type StatusTone } from './course-season'
+import { CourseOpening } from './CourseMinimum'
 import { CourseSchedule } from './CourseSchedule'
 
 export type CourseAction = 'enroll' | 'cancel'
@@ -23,16 +22,18 @@ const STATUS_ICON: Record<StatusTone, LucideIcon> = {
 }
 
 const BLOCK_TEXT: Record<BlockReason, (course: StudentCourse, t: Translate, today: string) => string> = {
-  full: (_course, t) => t('cc.full'),
   scheduled: (course, t, today) => enrollmentNote(course, today, t) ?? '',
   expired: (course, t) => t('cc.expired', { date: formatDateInBolivia(course.enrollment_ends_on) }),
   closed: (_course, t) => t('cc.closed'),
   // The server writes the reason in the student's language, naming what they already hold.
   limit: (course, t) => course.limit_reason || t('cc.limit'),
+  document: (_course, t) => t('cc.needDocument'),
 }
 
 interface CourseCardProps {
   course: StudentCourse
+  /** Where the identity document of the student stands; the request needs it uploaded. */
+  documentStatus?: string
   onAction: (course: StudentCourse, action: CourseAction) => void
   /** Season icon of the band (sun, snowflake or book). */
   seasonIcon: ReactNode
@@ -40,20 +41,18 @@ interface CourseCardProps {
   pressClass: string
 }
 
-/** One offered intensive course as an editorial sheet: season band, price figure, enrollment and class dates, weekly schedule, minimum, seats meter and its CTA. */
-export function CourseCard({ course, onAction, seasonIcon, pressClass }: CourseCardProps) {
+/** One offered intensive course as an editorial sheet: season band, fixed price, dates, weekly schedule, what is missing to open it and its CTA. */
+export function CourseCard({ course, documentStatus, onAction, seasonIcon, pressClass }: CourseCardProps) {
   const t = useStudentT()
   const today = getTodayInBolivia()
   const variant = courseState(course, today)
   const tone = statusTone(variant)
   const StatusIcon = STATUS_ICON[tone]
   const season = seasonTone(course.term_code)
-  const seats = seatsMeter(course, t)
-  const reason = enrollBlockReason(course, today)
-  const minimum = minimumView(course, t)
+  const opening = openingView(course, t)
+  const reason = enrollBlockReason(course, today, documentStatus)
   const reasonId = `course-${course.id}-reason`
   const hours = course.theory_hours + course.practice_hours
-  const decimals = Number.isInteger(course.price.amount) ? 0 : 2
 
   return (
     <Sheet as="li" depth={2} padding="none" lift className={cn('cc-card', `cc-card--${season}`)}>
@@ -73,11 +72,8 @@ export function CourseCard({ course, onAction, seasonIcon, pressClass }: CourseC
         </div>
 
         <div className="cc-price">
-          <DisplayFigure value={course.price.amount} decimals={decimals} prefix="Bs" size="lg" />
-          <div className="cc-price-note">
-            <span>{priceNote(course.price.is_final, t)}</span>
-            <InfoTip label={t('cc.priceTip')} content={t(course.price.is_final ? 'cc.priceFinal' : 'cc.priceEstimate')} />
-          </div>
+          <DisplayFigure value={course.price} decimals={Number.isInteger(course.price) ? 0 : 2} prefix="Bs" size="lg" />
+          <span className="cc-price-note">{t('cc.perSubject')}</span>
         </div>
 
         <p className="cc-chips">
@@ -88,34 +84,26 @@ export function CourseCard({ course, onAction, seasonIcon, pressClass }: CourseC
             <span aria-hidden="true">–</span><span className="sp-sr-only">{t('cc.to')}</span>
             {formatDateInBolivia(course.enrollment_ends_on)}
           </span>
+          {course.payment_ends_on && (
+            <span className="cc-chip"><Wallet aria-hidden="true" />{t('cc.payUntil', { date: formatDateInBolivia(course.payment_ends_on) })}</span>
+          )}
           {hours > 0 && (
             <span className="cc-chip"><Clock aria-hidden="true" /><span className="sp-sr-only">{t('cc.hours')}</span>{hours} h</span>
           )}
         </p>
 
         <CourseSchedule course={course} />
-        {minimum && <CourseMinimum view={minimum} />}
-
-        <div className="cc-seats">
-          <Meter
-            value={seats.value} max={seats.max} tone={seats.tone} segments={seats.max <= 40}
-            label={t('cc.seatsLabel')} valueText={seats.valueText}
-          />
-          <p className="cc-seats-text">
-            <span className={cn('cc-seats-count', seats.tone === 'bad' && 'cc-seats-count--none')}>{seats.label}</span>
-            <span className="cc-seats-of">{t('cc.seatsOf', { n: course.capacity })}</span>
-            {seats.few && <span className="cc-few"><TriangleAlert aria-hidden="true" />{t('cc.few')}</span>}
-          </p>
-        </div>
+        {opening && <CourseOpening view={opening} />}
 
         <Button
           className={cn(pressClass, 'cc-cta group')} size="lg" disabled={reason !== null}
           aria-describedby={reason ? reasonId : undefined} onClick={() => onAction(course, 'enroll')}
         >
-          {reason === 'full' ? t('cc.noSeats') : course.is_enrollment_open ? t('courses.enroll') : t('cc.notOpen')}
+          {reason === 'scheduled' || reason === 'expired' || reason === 'closed' ? t('cc.notOpen') : t('courses.enroll')}
           {reason === null && <ArrowRight aria-hidden="true" className="cc-cta-arrow" />}
         </Button>
         {reason && <p id={reasonId} className="cc-reason"><Info aria-hidden="true" />{BLOCK_TEXT[reason](course, t, today)}</p>}
+        {reason === 'document' && <Link to={DOCUMENT_PATH} className="cc-doc-link">{t('courses.uploadDocument')}<ArrowRight aria-hidden="true" /></Link>}
       </div>
     </Sheet>
   )

@@ -2,13 +2,14 @@ import { useStudentIntensiveCourses } from '@/api/hooks/useStudentPortal'
 import { LinkButton } from '@/components/student/home/LinkButton'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { useStudentT } from '@/i18n/student/useStudentLanguage'
+import { getTodayInBolivia } from '@/lib/boliviaDates'
 import { homePaymentAction, paymentDue } from '@/lib/studentIntensive'
 
-/** Pending action of Home when a winter/summer course already closed and its payment is still due. Nothing while loading, on error or when nothing is due. */
+/** Pending action of Home while a winter/summer course request can be paid. Nothing while loading, on error or when nothing is due. */
 export function IntensivePaymentNotice() {
   const t = useStudentT()
   const { data } = useStudentIntensiveCourses()
-  const due = data ? paymentDue(data.enrollments) : null
+  const due = data ? paymentDue(data.enrollments, data.document_status, getTodayInBolivia()) : null
   if (!due) return null
   const action = homePaymentAction(due, t)
   return (
