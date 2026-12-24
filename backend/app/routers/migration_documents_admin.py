@@ -6,7 +6,7 @@ from typing import Any, Optional
 
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import FileResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StrictInt
 from sqlalchemy.orm import Session
 
 from app.database import get_db
@@ -147,8 +147,8 @@ def inline_file(item) -> FileResponse:
 
 class SettingsPayload(BaseModel):
     # The ranges are checked by the service so the messages are in Spanish.
-    proof_validity_days: int
-    daily_upload_limit: int
+    proof_validity_days: StrictInt
+    daily_upload_limit: StrictInt
 
 
 @router.get("/settings")

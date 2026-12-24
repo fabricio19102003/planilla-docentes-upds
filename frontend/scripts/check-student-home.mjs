@@ -332,3 +332,12 @@ test('Home wires the hero, the average and the cards to the shared logic', () =>
   assert.match(home('StatsStrip.tsx'), /averageFigure\(|formatDecimal\(/)
   assert.doesNotMatch(home('StatsStrip.tsx'), /scholarship\?\.average \?\? ''/, 'no raw «63.67» in the sub line')
 })
+
+test('the hero follows the newest migration document: an expired approval after a rejection is expired, not rejected', () => {
+  const rejected = { id: 1, status: 'rechazado', rejection_reason: 'Foto borrosa' }
+  const expired = { id: 2, status: 'aprobado', expires_on: '2020-03-05' }
+  const view = hero({ gates: FOREIGN }, [rejected, expired])
+  assert.match(view.lead, /^Tu documento venció el 05\/03\/2020\. /)
+  assert.doesNotMatch(view.lead, /rechazó/)
+  assert.match(hero({ gates: FOREIGN }, [expired, { ...rejected, id: 3 }]).lead, /rechazó tu documento migratorio: Foto borrosa\./)
+})

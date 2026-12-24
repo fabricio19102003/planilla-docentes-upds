@@ -214,7 +214,7 @@ function ReviewBoard({ view, onViewChange: setView }: ReviewWorkspaceProps) {
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.defaultPrevented) return
+      if (event.defaultPrevented || reopening !== null || settingsOpen) return
       if (event.target instanceof HTMLElement && event.target.closest('[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]')) return
       if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && event.target instanceof HTMLElement && event.target.closest('[data-row-id]')) {
         event.preventDefault()

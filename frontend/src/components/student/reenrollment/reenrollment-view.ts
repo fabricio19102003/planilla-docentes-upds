@@ -2,7 +2,7 @@
 
 import { tEs, type MessageKey, type Translate } from '../../../i18n/student/core.ts'
 import { formatExpiry } from '../../../lib/migrationDocumentsState.ts'
-import { rejectionReason } from '../../../lib/migrationSubmissions.ts'
+import { latestSubmission, rejectionReason } from '../../../lib/migrationSubmissions.ts'
 import { dueSummary, planLines, planReview, plansLimitNote, plansTotal, planName, type PlanReview } from '../../../lib/reenrollmentPlans.ts'
 import {
   formatBs, formatImportTime, type GroupBlock, type GroupOption, type ObservationReason, type PaymentDue, type PaymentSummary,
@@ -330,7 +330,7 @@ function migrationStep(regularizado: boolean, submissions: SubmissionLike[], t: 
   if (submissions.some((item) => item.status === 'en_revision')) {
     return { ...base, state: 'current', status: t('enab.mig.review'), text: t('enab.mig.reviewText') }
   }
-  const latest = [...submissions].sort((a, b) => (b.id ?? 0) - (a.id ?? 0))[0]
+  const latest = latestSubmission(submissions)
   if (latest?.status === 'rechazado') {
     return { ...base, state: 'current', status: t('enab.mig.rejected'), text: t('enab.mig.rejectedText', { reason: rejectionReason(latest, t) }) }
   }

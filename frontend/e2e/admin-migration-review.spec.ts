@@ -732,3 +732,15 @@ test('the settings dialog shows the server error and keeps what was typed', asyn
   await expect(dialog.getByRole('alert')).toHaveText('Los días de vigencia deben ser un número entre 1 y 365')
   await expect(dialog.getByLabel('Días de vigencia de la constancia')).toHaveValue('45')
 })
+
+test('shortcuts stay quiet behind an open dialog, even after a click on its backdrop', async ({ page }, info) => {
+  desktopOnly(info)
+  await open(page)
+  await counter(page, /Rechazados/).click()
+  await decision(page).getByRole('button', { name: 'Reabrir revisión' }).click()
+  await expect(page.getByRole('alertdialog', { name: 'Reabrir revisión' })).toBeVisible()
+  await page.mouse.click(5, 5)
+  await page.keyboard.press('/')
+  await expect(page.locator('input[type="search"]').first()).not.toBeFocused()
+  await expect(page.getByRole('alertdialog', { name: 'Reabrir revisión' })).toBeVisible()
+})
