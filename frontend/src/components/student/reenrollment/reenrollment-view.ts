@@ -179,8 +179,8 @@ export interface NextActionInput {
   request: { status: RequestStatus; observation_reason?: StudentObservationReason | null; observation_label?: string | null; observation_message?: string | null } | null
   paymentStatus?: string
   paymentReasons?: string[]
-  /** The notice of a seat released for lack of payment, when that is why the request is cancelled. */
-  released?: { title: string; message: string } | null
+  /** What the server says of a seat released for lack of payment, when that is why the request is cancelled. */
+  released?: string | null
 }
 
 const OBSERVED_BODY: Record<StudentObservationReason, MessageKey> = {
@@ -195,7 +195,7 @@ export function nextAction(input: NextActionInput, t: Translate = tEs): NextActi
   const { window, windowEnds, request, paymentStatus, paymentReasons = [], released } = input
   const open = window?.is_open ?? false
   if (released && (!request || request.status === 'anulada')) {
-    return { tone: 'warning', title: t('next.released.title'), body: released.message, details: [] }
+    return { tone: 'warning', title: t('next.released.title'), body: released, details: [] }
   }
   if (!request) {
     if (!window) return { tone: 'info', title: t('home.noWindow'), body: t('next.noWindow.body'), details: [] }
@@ -401,12 +401,12 @@ function choiceStep({ request, gates, windowEnds }: EnablementView, t: Translate
   return step('current', t('enab.choice.pending'), `${t('enab.choice.pendingText')}${until}`)
 }
 
-function waitingPaymentStep({ request, gates, window }: EnablementView, t: Translate): StepBody {
+function waitingPaymentStep({ request, gates }: EnablementView, t: Translate): StepBody {
   const holdsDocument = gates?.step === 'documento'
   if (gates?.step === 'revision_pago') return step('current', t('due.hold'), t('enab.pay.review'), 'warn')
   if (holdsDocument && gates.is_foreign && gates.document_status === 'en_revision') return step('locked', t('due.hold'), t('enab.pay.holdDocument'))
   if (holdsDocument) return step('locked', t('enab.pay.due'), t('due.uploadAgain'))
-  if (window?.is_open && gates?.can_cancel === false) return step('waiting', t('enab.pay.registered'), t('due.paidNote'))
+  if (gates?.payment_registered) return step('waiting', t('enab.pay.registered'), t('due.paidNote'))
   const seat = request?.seat
   let text = t('enab.pay.dueNoDate')
   if (seat && seat.term_ends_on === null) text = t('due.paused')

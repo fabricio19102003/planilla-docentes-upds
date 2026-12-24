@@ -229,7 +229,7 @@ def translate(message: str, language: str) -> str:
 # Prose fields of the student payloads; every other value is stored data and is never touched.
 _PROSE_KEYS = frozenset({
     "reasons", "observation_label", "alternative_label", "label", "status_message", "review_reason", "cancel_reason",
-    "limit_reason", "rejection_reason", "financial_message",
+    "limit_reason", "rejection_reason", "financial_message", "seat_released",
 })
 
 

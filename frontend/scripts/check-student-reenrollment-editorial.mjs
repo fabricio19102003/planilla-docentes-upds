@@ -18,7 +18,7 @@ import {
   shiftIconName,
   shiftTurnoName,
 } from '../src/components/student/reenrollment/reenrollment-view.ts'
-import { reenrollmentRefetchInterval, releasedNotice, seatEndsOn, waitingPayment } from '../src/lib/studentSteps.ts'
+import { reenrollmentRefetchInterval, seatEndsOn, waitingPayment } from '../src/lib/studentSteps.ts'
 
 // S1-S3 (T6): Rematrícula in the editorial style of artboard 03: turno cards with a seats meter, recursado switch +
 // custom combobox, subject chips, summary sheet with the receipt and a sticky glass submit bar.
@@ -284,17 +284,10 @@ test('the next-action panel says the situation and the one next step for every c
 })
 
 test('S16: a released seat is said plainly, with the server notice, and only while the window allows choosing again', () => {
-  const released = { title: 'Se liberó tu lugar', message: 'Se liberó tu lugar en el grupo M-01 porque no registramos tu pago hasta el 15/01/2027.' }
+  const released = 'Se liberó tu lugar en el grupo M-01 porque no registramos tu pago hasta el 15/01/2027.'
   const open = nextAction({ window: { is_open: true }, request: { status: 'anulada' }, released })
   assert.deepEqual([open.tone, open.title], ['warning', 'Se liberó tu lugar'])
-  assert.equal(open.body, released.message, 'the server notice says the group, the date and that they can choose again')
-  const note = (notification_type, id) => ({ id, notification_type, title: `t${id}`, message: `m${id}` })
-  assert.deepEqual(releasedNotice([note('reenrollment_seat_released', 3), note('reenrollment_choice_saved', 2)]), { title: 't3', message: 'm3' })
-  assert.deepEqual(releasedNotice([note('reenrollment_window_reminder', 4), note('reenrollment_seat_released', 3)]), { title: 't3', message: 'm3' })
-  assert.equal(releasedNotice([note('reenrollment_choice_saved', 4), note('reenrollment_seat_released', 3)]), null, 'chosen again, then cancelled by the student')
-  assert.equal(releasedNotice([note('reenrollment_request_sent', 4), note('reenrollment_seat_released', 3)]), null)
-  assert.equal(releasedNotice([]), null)
-  assert.equal(releasedNotice(undefined), null)
+  assert.equal(open.body, released, 'the server notice says the group, the date and that they can choose again')
 })
 
 test('S20: «Cambio de materias» asks to change the subjects while the window is open', () => {
@@ -408,7 +401,7 @@ test('S16/S17: «Por pagar» shows the first payment of the choice, never the du
   const closed = waitingPayment(view({ window: { is_open: false }, gates: gates({ step: 'pago', can_edit: false, can_cancel: false }) }))
   assert.match(closed.notes.join(' '), /La rematrícula ya cerró, pero puedes pagar hasta el 15\/01\/2027/)
 
-  const paid = waitingPayment(view({ gates: gates({ step: 'pago', can_edit: false, can_cancel: false }) }))
+  const paid = waitingPayment(view({ gates: gates({ step: 'pago', can_edit: false, can_cancel: false, payment_registered: true }) }))
   assert.equal(paid.tone, 'paid')
   assert.match(paid.notes.join(' '), /ya no se puede cambiar/)
 

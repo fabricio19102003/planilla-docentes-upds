@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 
 import { useStudentMigrationSubmissions } from '@/api/hooks/useStudentMigrationSubmissions'
-import { useStudentReleasedSeat } from '@/api/hooks/useStudentNotifications'
 import { useCancelReenrollment, useStudentIntensiveCourses, useStudentMe, useStudentReenrollment, useSubmitReenrollment, type StudentProfile, type StudentReenrollment } from '@/api/hooks/useStudentPortal'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { Eyebrow, Sheet, ThermalLoader } from '@/components/student'
@@ -272,14 +271,14 @@ function ReenrollmentContent({ view, student }: { view: StudentReenrollment; stu
     if (editing) document.getElementById('rm-choice')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }, [editing])
   useDocumentAnchor()
-  const released = useStudentReleasedSeat(request?.status === 'anulada' ? `${request.id}:${request.submitted_at}` : null)
+  const released = request?.seat_released ?? null
   const submissions = useStudentMigrationSubmissions()
   const enablement = enablementSteps(
     { ...view, windowEnds: window?.is_open ? formatDateInBolivia(window.ends_on) : undefined }, submissions.data?.items, t,
   )
   const panel = {
     window, windowEnds: window ? formatDateInBolivia(window.ends_on) : undefined,
-    paymentStatus: payment?.status, paymentReasons: payment?.reasons, released: released.data,
+    paymentStatus: payment?.status, paymentReasons: payment?.reasons, released,
   }
   return (
     <>

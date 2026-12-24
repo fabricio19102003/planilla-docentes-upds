@@ -44,6 +44,8 @@ export interface StudentGates {
   step?: string
   can_edit?: boolean
   can_cancel?: boolean
+  /** A payment of the choice is in the last report: it can no longer change nor be cancelled by the student. */
+  payment_registered?: boolean
 }
 
 /** The eligibility of the student API: besides the shared fields it states the most subjects one request holds. */
@@ -71,6 +73,8 @@ export type StudentReenrollmentRequest = Omit<ReenrollmentRequest, 'status' | 'o
   snapshot: ReenrollmentRequest['snapshot'] & { first_payment?: FirstPayment | null; charges?: ChargeLine[] }
   /** Only while the choice waits for its payment. */
   seat?: Seat | null
+  /** Why the seat was released, in the student's language; only when it was released for lack of payment, never when the student cancelled. */
+  seat_released?: string | null
   receipt_available?: boolean
   group_change?: GroupChange | null
 }

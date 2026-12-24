@@ -859,3 +859,30 @@ def test_the_term_of_a_national_runs_while_the_cedula_is_in_review(flow):
     flow.clock.on(14)
     assert flow.cut(*(flow.rows(name) for name in PLAN))["effects"]["cupos_liberados"] == 1
 
+
+# ── What the portal needs to know, without guessing it ───────────────────────
+
+def test_the_view_says_that_a_seat_was_released_and_forgets_it_after_a_new_choice(flow):
+    flow.chosen()
+    assert flow.view()["request"]["seat_released"] is None
+    flow.clock.on(14)
+    flow.cut(*(flow.rows(name) for name in PLAN))
+
+    assert flow.view()["request"]["seat_released"] == (
+        "Se liberó tu lugar en el grupo M-01 porque no registramos tu pago hasta el 13/12/2026. Puedes volver a "
+        "elegir mientras la rematrícula esté abierta.")
+    assert flow.view(language="pt-BR")["request"]["seat_released"].startswith("Sua vaga na turma M-01 foi liberada")
+    assert flow.choose().status_code == 200
+    assert flow.cancel().status_code == 200
+    assert flow.view()["request"]["seat_released"] is None  # cancelled by the student, not released
+
+
+def test_the_view_says_that_a_payment_is_registered_even_after_the_window_closed(flow):
+    flow.students["ana"].is_foreign = True
+    _migratory(flow.db, flow.students["ana"], status="en_revision")
+    flow.chosen(document=False)
+    assert flow.view()["gates"]["payment_registered"] is False
+    flow.cut(*(flow.rows(name, paid=flow.clock.day) for name in PLAN))
+    assert flow.view()["gates"]["payment_registered"] is True
+    flow.clock.on(22)  # the window closed on the 20th
+    assert (flow.view()["gates"]["payment_registered"], flow.view()["gates"]["can_cancel"]) == (True, False)

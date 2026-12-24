@@ -251,7 +251,7 @@ test('Home hero S16: a waiting request says how much and until when, or not to p
   assert.match(plain(hero({ request: waiting(), gates: gates('revision_pago') }).lead), /No pagues todavía/)
   assert.match(plain(hero({ request: waiting(), gates: gates('documento', { is_foreign: true, document_status: 'en_revision' }) }).lead), /No pagues todavía/)
   assert.match(plain(hero({ request: waiting(), gates: gates('documento', { document_status: 'rechazado' }) }).lead), /[Ss]ube tu documento de nuevo/)
-  const paid = hero({ request: waiting(), gates: gates('pago', { can_edit: false, can_cancel: false }) })
+  const paid = hero({ request: waiting(), gates: gates('pago', { can_edit: false, can_cancel: false, payment_registered: true }) })
   assert.match(plain(paid.lead), /Registramos un pago/)
   const late = hero({ window: CLOSED, request: waiting(), gates: gates('pago', { can_edit: false }) })
   assert.match(plain(late.lead), /15\/12\/2026/)

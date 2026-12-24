@@ -27,24 +27,6 @@ export function reenrollmentRefetchInterval(view: RefreshableView | undefined): 
   return view.request?.status === 'por_pagar' || view.gates?.document_status === 'en_revision' ? STUDENT_REFETCH_MS : false
 }
 
-interface Notice {
-  notification_type: string
-  title: string
-  message: string
-}
-
-// What can happen to a choice; reminders and other notices say nothing about it.
-const CHOICE_OUTCOMES = new Set(['reenrollment_seat_released', 'reenrollment_choice_saved', 'reenrollment_request_sent', 'reenrollment_completed'])
-
-/**
- * The request payload does not tell a released seat from a choice the student cancelled; the notices do (newest first):
- * a release is current while nothing was chosen or sent after it.
- */
-export function releasedNotice(notices: Notice[] | undefined): { title: string; message: string } | null {
-  const latest = notices?.find((notice) => CHOICE_OUTCOMES.has(notice.notification_type))
-  return latest?.notification_type === 'reenrollment_seat_released' ? { title: latest.title, message: latest.message } : null
-}
-
 export interface WaitingPaymentInput {
   window: { is_open: boolean } | null
   request: { status: string; seat?: Seat | null; snapshot?: { first_payment?: FirstPayment | null } } | null
@@ -92,8 +74,7 @@ export function waitingPayment(view: WaitingPaymentInput, t: Translate = tEs): W
   }
   if (gates.step === 'documento' && gates.is_foreign && gates.document_status === 'en_revision') return hold([t('due.holdDocument')])
 
-  // While the window is open only a registered payment stops the student from cancelling.
-  const paid = open && gates.can_cancel === false
+  const paid = gates.payment_registered === true
   const notes: string[] = []
   if (gates.step === 'documento') notes.push(t('due.uploadAgain'))
   if (paid) notes.push(t('due.paidNote'))

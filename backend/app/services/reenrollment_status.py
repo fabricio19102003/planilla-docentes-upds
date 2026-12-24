@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.models.financial_tickets import FinancialTicket
 from app.models.student_portal import SUBJECT_CHANGE_REASON, WAITING_STATUS, ReenrollmentRequest
-from app.services import reenrollment_progress, reenrollment_seat as seat
+from app.services import notification_copy, reenrollment_progress, reenrollment_seat as seat
 
 # A request Registro has keeps its group and subjects, unless it was observed to change them.
 LOCKED_STATUSES = ("pendiente", "observada")
@@ -33,6 +33,14 @@ def seat_payload(request: ReenrollmentRequest) -> Optional[dict[str, Any]]:
         "payment_deadline": reenrollment_progress.deadline_of(request.window),
         "first_payment": (request.snapshot or {}).get("first_payment"),
     }
+
+
+def released_notice(request: ReenrollmentRequest) -> Optional[str]:
+    """Why the student has no seat: it was released for lack of payment. None when they cancelled it themselves."""
+    if request.status != "anulada" or request.released_at is None:
+        return None
+    return notification_copy.SEAT_RELEASED.format(
+        code=request.main_group.code, ends_on=notification_copy.day(reenrollment_progress.last_payment_day(request)))
 
 
 def step(status: Optional[str], document_status: str, is_foreign: bool, plan_ticket_open: bool,
@@ -70,6 +78,7 @@ def student_progress(db: Session, request: Optional[ReenrollmentRequest], docume
         "document_status": document_status, "step": step(status, document_status, is_foreign, plan_open, window_open),
         "can_edit": can_edit,
         "can_cancel": window_open and status in (WAITING_STATUS, *LOCKED_STATUSES) and not paid,
+        "payment_registered": paid,
     }
     message = None
     if kinds:

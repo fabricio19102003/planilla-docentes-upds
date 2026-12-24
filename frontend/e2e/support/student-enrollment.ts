@@ -67,6 +67,12 @@ export const request = (status: string, over: Record<string, unknown> = {}) => (
 const paused = { term_ends_on: null, paused: true, payment_deadline: '2027-01-30', first_payment: firstPayment }
 
 /** One view per step and state the student can be in. */
+export const releasedNotification = {
+  id: 90, notification_type: 'reenrollment_seat_released', title: 'Se liberó tu lugar',
+  message: 'Se liberó tu lugar en el grupo M-01 porque no registramos tu pago hasta el 15/01/2027. Puedes volver a elegir mientras la rematrícula esté abierta.',
+  url: '/estudiante/rematricula', is_read: false, created_at: '2027-01-16T08:00:00',
+}
+
 export const states = {
   documento: view({ gates: gates('documento', { document_status: 'sin_documento', can_edit: false }) }),
   eleccion: view(),
@@ -82,8 +88,8 @@ export const states = {
   cerradaPorPagar: view({
     window: { ...window, is_open: false }, request: request('por_pagar'), gates: gates('pago', { can_edit: false, can_cancel: false }),
   }),
-  pagoRegistrado: view({ request: request('por_pagar'), gates: gates('pago', { can_edit: false, can_cancel: false }) }),
-  liberado: view({ request: request('anulada') }),
+  pagoRegistrado: view({ request: request('por_pagar'), gates: gates('pago', { can_edit: false, can_cancel: false, payment_registered: true }) }),
+  liberado: view({ request: request('anulada', { seat_released: releasedNotification.message }) }),
   enviada: view({ request: request('pendiente'), gates: gates('enviada', { can_edit: false, can_cancel: true }) }),
   cambioMaterias: view({
     request: request('observada', {
@@ -93,12 +99,6 @@ export const states = {
     gates: gates('observada', { can_cancel: true }),
   }),
   cerrada: view({ window: { ...window, is_open: false }, gates: gates('cerrada', { can_edit: false }) }),
-}
-
-export const releasedNotification = {
-  id: 90, notification_type: 'reenrollment_seat_released', title: 'Se liberó tu lugar',
-  message: 'Se liberó tu lugar en el grupo M-01 porque no registramos tu pago hasta el 15/01/2027. Puedes volver a elegir mientras la rematrícula esté abierta.',
-  url: '/estudiante/rematricula', is_read: false, created_at: '2027-01-16T08:00:00',
 }
 
 export const listing = (kind: 'cedula' | 'migratorio', items: unknown[] = []) => ({

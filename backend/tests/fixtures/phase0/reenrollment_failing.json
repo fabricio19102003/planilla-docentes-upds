@@ -111,6 +111,7 @@
     "document_status": "aprobado",
     "is_foreign": false,
     "migration_regularizado": null,
+    "payment_registered": false,
     "step": "enviada"
   },
   "groups_by_semester": {
@@ -218,6 +219,7 @@
     "observation_reason": null,
     "receipt_available": false,
     "seat": null,
+    "seat_released": null,
     "snapshot": {
       "charges": [
         {

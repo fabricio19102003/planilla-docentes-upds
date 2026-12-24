@@ -107,6 +107,7 @@
     "document_status": "aprobado",
     "is_foreign": false,
     "migration_regularizado": null,
+    "payment_registered": false,
     "step": "eleccion"
   },
   "groups_by_semester": {

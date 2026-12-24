@@ -2,7 +2,6 @@ import { Award, ClipboardCheck, GraduationCap, History, TriangleAlert } from 'lu
 import { Suspense, useMemo } from 'react'
 
 import { useStudentMigrationSubmissions } from '@/api/hooks/useStudentMigrationSubmissions'
-import { useStudentReleasedSeat } from '@/api/hooks/useStudentNotifications'
 import { useStudentHistoryPayload, useStudentMe, useStudentMigrationDocuments, useStudentReenrollment } from '@/api/hooks/useStudentPortal'
 import { Eyebrow, GlassCard, GlassStage, InfoTip } from '@/components/student'
 import { CareerSheet } from '@/components/student/home/CareerSheet'
@@ -45,7 +44,7 @@ export function StudentHomePage() {
   const needsDocument = documentNeeded(data?.gates.document_status)
   const submissions = useStudentMigrationSubmissions(needsDocument)
   const hero = data ? homeHero(data, submissions.data?.items, t) : null
-  const released = useStudentReleasedSeat(request?.status === 'anulada' ? `${request.id}:${request.submitted_at}` : null)
+  const released = request?.seat_released ?? null
   // Foreign students keep their standing card; everyone else sees it while the re-enrollment waits for the document.
   const showUpload = (migration?.applies && !migration.regularizado)
     || (needsDocument && (data?.window?.is_open || request?.status === 'por_pagar'))
@@ -123,10 +122,10 @@ export function StudentHomePage() {
 
       <RequestNotice request={request} />
       <IntensivePaymentNotice />
-      {request?.status === 'anulada' && (released.data ? (
+      {request?.status === 'anulada' && (released ? (
         <Alert variant="warning" role="status">
-          <AlertTitle>{released.data.title}</AlertTitle>
-          <AlertDescription className="text-foreground">{released.data.message}</AlertDescription>
+          <AlertTitle>{t('next.released.title')}</AlertTitle>
+          <AlertDescription className="text-foreground">{released}</AlertDescription>
         </Alert>
       ) : (
         <Alert variant="info">

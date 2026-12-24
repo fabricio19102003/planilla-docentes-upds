@@ -106,6 +106,7 @@
   },
   "receipt_available": false,
   "seat": null,
+  "seat_released": null,
   "snapshot": {
     "charges": [
       {

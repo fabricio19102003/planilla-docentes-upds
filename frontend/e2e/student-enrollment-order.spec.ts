@@ -189,7 +189,7 @@ test('S15 a registered payment freezes the choice', async ({ page }) => {
 })
 
 test('S16 a released seat is said plainly and the student can choose again', async ({ page }) => {
-  await openState(page, states.liberado, { '/notifications': [releasedNotification] })
+  await openState(page, states.liberado)
   const panel = page.getByRole('status', { name: es['next.label'] })
   await expect(panel).toContainText(es['next.released.title'])
   await expect(panel).toContainText('Se liberó tu lugar en el grupo M-01')

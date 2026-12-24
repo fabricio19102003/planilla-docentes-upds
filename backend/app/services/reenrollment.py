@@ -379,6 +379,7 @@ def serialize_request(request: Optional[ReenrollmentRequest], db: Optional[Sessi
         "unscheduled_count": sum(1 for item in request.items if item.group_id is None),
         "locked": reenrollment_status.is_locked(request),
         "seat": reenrollment_status.seat_payload(request),
+        "seat_released": reenrollment_status.released_notice(request),
         "receipt_available": request.status == "realizada",
         "observation_reason": request.observation_reason,
         "observation_label": OBSERVATION_LABELS.get(request.observation_reason or ""),
