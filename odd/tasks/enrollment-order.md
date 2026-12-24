@@ -35,7 +35,7 @@ Production has no windows, submissions, intensive courses or imported cuotas (20
 - S23 docs/procesos/gestion-estudiantil.md and notificaciones.md describe the new flow.
 
 ## Tasks
-- [ ] T1 [S1, S21-S23] Document for everyone, backend. Migration a1c3e5f7b9d2. Worktree eo-document, worker A.
+- [x] T1 [S1, S21-S23] Document for everyone, backend. Migration a1c3e5f7b9d2. Worktree eo-document, worker A.
 - [ ] T2 [S2-S6, S21] Prices, mapping, joint import, financial tickets, backend. Migration b2d4f6a8c0e3. Worktree eo-payments, worker B, parallel with T1.
 - [ ] T3 [S7-S13] Intensive courses, backend. Migration c3e5a7b9d1f4. After T1 and T2.
 - [ ] T4 [S14-S20] Re-enrollment, backend. Migration d4f6b8c0e2a5. After T1 and T2.
@@ -54,3 +54,4 @@ Delivery: chained PRs, one per task, only when the user asks.
 - L7 (user): «Curso de verano: - 4 de enero hasta el 10 de enero (inscripciones para el curso de verano) - sin pagar y sin migracion no se puede inscribir al verano - monto de inscripcion al verano/invierno es de 1650Bs (puede ser configurable). - ya no se tomara en cuenta lo del precio variable por cantidad de inscrito - el curso de invierno/verano se apertura cuando la cantidad de inscritos cubra el costo del pago docente - se debe de mostrar en vez de cupos disponibles -> cupos faltantes para abrir el curso»
 - L8 (user): «1. correcto me parece coherente tu propocision 2. en caso no se abra el curso que se cree un ticket para que registro lo revise con finanzas y que se le avise al estudiante mediante su portal de pago 3. correcto lo asumes bien claro que el precio puede ser configurable 4. exacto los mismos documentos para no repetir dos veces la subida 5. no es necesario mantener un cupo maximo.» (1: request, pay, enrolled when validated; only paid count.)
 - L9 (user): «ok metamosle a la implementacion de todo lo pediente, no tengas miendo de las fechas. llegaremos bien». Gemini is not part of this: it still lacks the paid plan, the key and the notice to the student.
+- L10 (T1 worker + parent diff review): S1 backend and legal text covered. Full suite 3407 passed, 129 skipped; PostgreSQL 16 round trip with rows of every status; 239 related tests on PostgreSQL. Contract: POST/GET /api/student-portal/migration-submissions with `file`, `file_back`, `document_kind`, `document_status`; files with `?side=front|back`; queue `kind`; student_documents.status/statuses. A national sending a migratory document now gets 422 (was 403). Downgrade refuses while a cédula exists. Students with empty nationality count as foreign. docs/procesos pending for T5/T6.
