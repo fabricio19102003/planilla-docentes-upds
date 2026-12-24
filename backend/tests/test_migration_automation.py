@@ -222,7 +222,7 @@ def test_a_rejection_by_registro_records_its_source(client, db_session, foreign)
 
 # ── S9: consent ──────────────────────────────────────────────────────────────
 
-@pytest.mark.parametrize("version", [None, "", "2025-01", "2026-12 "])
+@pytest.mark.parametrize("version", [None, "", "2025-01", "2026-12", "2026-12.2 "])
 def test_an_upload_without_the_current_consent_stores_nothing(client, db_session, foreign, tmp_path, version):
     _student, token = foreign
     data = {"alternative": "visto_fronterizo"}
@@ -241,11 +241,11 @@ def test_the_accepted_consent_and_its_time_are_saved(client, db_session, foreign
     _student, token = foreign
     before = datetime.utcnow()
     listing = client.get(PORTAL, headers=_as(token)).json()
-    assert listing["consent_version"] == "2026-12"
+    assert listing["consent_version"] == "2026-12.2"
 
     row = _row(db_session, _new(client, token))
 
-    assert row.consent_version == "2026-12"
+    assert row.consent_version == "2026-12.2"
     assert before <= row.consented_at <= datetime.utcnow()
     assert before <= row.created_at <= datetime.utcnow()
 
@@ -275,7 +275,7 @@ def test_the_uploads_of_the_last_24_hours_are_limited(client, db_session, foreig
     assert db_session.query(StudentMigrationSubmission).count() == 3
     assert len(list((tmp_path / "uploads").rglob("*.*"))) == 1
     portuguese = client.post(PORTAL, headers={**_as(token), **PT},
-                             data={"alternative": "visto_fronterizo", "consent_version": "2026-12"},
+                             data={"alternative": "visto_fronterizo", "consent_version": "2026-12.2"},
                              files={"file": ("a.pdf", PDF, "application/pdf")})
     assert portuguese.json()["detail"] == "Você atingiu o máximo de 2 envios em 24 horas. Tente novamente mais tarde."
 

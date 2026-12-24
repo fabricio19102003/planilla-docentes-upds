@@ -185,7 +185,7 @@ Las dos becas exigen **no haber reprobado nunca una materia**; el promedio es el
 2. En cada documento tocá **Registrar** (o **Editar**), completá **Vence el** si tiene vencimiento y **Notas (opcional)**, y **Guardar**. **Quitar** elimina el registro.
 3. Esta forma de registro sigue valiendo: el estudiante queda *Regularizado* cuando presentó todos los documentos activos y ninguno está vencido (un documento que vence hoy sigue vigente). Si no hay documentos activos, esta forma no regulariza a nadie: el estudiante tiene que subir su documento.
 
-**Documento subido por el estudiante** (la forma habitual): antes de enviarlo, el estudiante acepta el uso de sus datos, y puede enviar hasta 5 documentos en 24 horas (el límite se configura). El estudiante extranjero sube desde su portal una foto o un PDF (hasta 10 MB; PDF, JPG, PNG o WEBP) de **una** de estas alternativas:
+**Documento subido por el estudiante** (la forma habitual): antes de enviarlo, el estudiante autoriza el uso de sus datos y declara que el documento es auténtico y suyo (textos en `docs/legal/declaracion-documentos-migratorios.md`), y puede enviar hasta 5 documentos en 24 horas (el límite se configura). El estudiante extranjero sube desde su portal una foto o un PDF (hasta 10 MB; PDF, JPG, PNG o WEBP) de **una** de estas alternativas:
 
 - **Tarjeta vecinal fronteriza** (visto fronterizo);
 - **Residencia MERCOSUR** (documento MERCOSUR);

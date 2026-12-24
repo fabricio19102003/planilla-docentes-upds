@@ -71,17 +71,19 @@ interface UploadDraft {
   file: unknown
   problem: string | null
   consent: boolean
+  declaration: boolean
 }
 
 /**
  * The hint under the upload button, or null. One message at a time: while the file has a problem (shown by the drop
  * zone) the form does not also ask for anything else.
  */
-export function uploadHint({ alternative, file, problem, consent }: UploadDraft, t: Translate = tEs): string | null {
+export function uploadHint({ alternative, file, problem, consent, declaration }: UploadDraft, t: Translate = tEs): string | null {
   if (problem) return null
   if (alternative === null) return t('msc.pickFirst')
   if (file === null) return t('msc.pickFile')
-  return consent ? null : t('msc.acceptConsent')
+  if (!consent) return t('msc.acceptConsent')
+  return declaration ? null : t('msc.acceptDeclaration')
 }
 
 /** Student label of an alternative («Tarjeta vecinal fronteriza (visto fronterizo)»). */

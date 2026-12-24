@@ -298,11 +298,12 @@ test('sizes use the es-BO decimal comma («10,5 MB») and drop a trailing ,0', (
 })
 
 test('the upload form shows one message at a time: a file problem hides the «elige primero» hint', () => {
-  const hint = (over) => uploadHint({ alternative: 'visto_fronterizo', file: { size: 1 }, problem: null, consent: true, ...over })
+  const hint = (over) => uploadHint({ alternative: 'visto_fronterizo', file: { size: 1 }, problem: null, consent: true, declaration: true, ...over })
   assert.equal(hint({ alternative: null, file: null, consent: false }), 'Elige primero qué documento vas a subir.')
   assert.equal(hint({ file: null, consent: false }), 'Elige el archivo para continuar.')
   assert.equal(hint({ alternative: null, problem: 'El archivo es muy grande' }), null)
-  assert.equal(hint({ consent: false }), 'Marca la casilla para aceptar el uso de tu documento.')
+  assert.equal(hint({ consent: false }), 'Marca la casilla que autoriza el uso de tu documento.')
+  assert.equal(hint({ declaration: false }), 'Marca la casilla que declara que tu documento es auténtico.')
   assert.equal(hint({}), null)
 })
 
@@ -345,12 +346,18 @@ test('a decision arrives when a document that was in review no longer is', () =>
   assert.equal(decisionArrived([{ id: 1, status: 'rechazado' }], [{ id: 2, status: 'en_revision' }]), false)
 })
 
-test('S9 the consent is its own unchecked box with the text in both languages, and the version comes from the listing', () => {
-  assert.equal(es['msc.consent'], 'Acepto que mi documento se use para verificar mi situación migratoria. Puede ser procesado por un servicio externo de inteligencia artificial y revisado por Registro.')
-  assert.equal(ptBR['msc.consent'], 'Aceito que meu documento seja usado para verificar minha situação migratória. Ele pode ser processado por um serviço externo de inteligência artificial e analisado pelo Registro.')
+test('S9, S12 the authorization and the declaration are two unchecked boxes with their full text, and the version comes from the listing', () => {
+  assert.match(es['msc.consent'], /^Autorizo a la Universidad Privada Domingo Savio \(UPDS\) .*inteligencia artificial.*Registro/)
+  assert.match(es['msc.declare'], /^Declaro que el documento es mío, auténtico.*académicas, civiles y penales/)
+  assert.match(ptBR['msc.consent'], /^Autorizo a Universidad Privada Domingo Savio \(UPDS\) .*inteligência artificial.*Registro/)
+  assert.match(ptBR['msc.declare'], /^Declaro que o documento é meu, autêntico.*acadêmicas, cíveis e penais/)
+  // The staff-facing legal document is the record of each version: it carries the same words the student reads.
+  const legal = raw('../docs/legal/declaracion-documentos-migratorios.md')
+  for (const messages of [es, ptBR]) for (const [key, text] of Object.entries(messages)) {
+    if (/^msc\.(consent|declare|terms\.(?!open).*)$/.test(key)) assert.ok(legal.includes(text), `${key} is not in the legal document`)
+  }
   const card = raw('src/components/student/migration/MigrationSubmissionCard.tsx')
-  assert.match(card, /type="checkbox"/)
-  assert.match(card, /useState\(false\)/)
+  assert.match(card, /<UploadTerms/)
   const hook = raw('src/api/hooks/useStudentMigrationSubmissions.ts')
   assert.match(hook, /form\.append\('consent_version', input\.consentVersion\)/)
   for (const source of [card, hook]) assert.doesNotMatch(source, /\d{4}-\d{2}['"]/, 'no hard-coded consent version')

@@ -30,7 +30,7 @@ def isolated(monkeypatch, tmp_path):
 
 
 def _upload(client, token, content=PNG, name="visto.png", alternative="visto_fronterizo", content_type="image/png"):
-    return client.post(PORTAL, headers=_as(token), data={"alternative": alternative, "consent_version": "2026-12"},
+    return client.post(PORTAL, headers=_as(token), data={"alternative": alternative, "consent_version": "2026-12.2"},
                        files={"file": (name, content, content_type)})
 
 

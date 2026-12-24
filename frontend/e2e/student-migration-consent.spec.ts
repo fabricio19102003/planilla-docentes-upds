@@ -58,13 +58,15 @@ async function openPortal(page: Page, options: { items?: ReturnType<typeof submi
 
 const submitButton = (page: Page) => page.getByRole('button', { name: es['msc.submit'] })
 const consentBox = (page: Page) => page.getByRole('checkbox', { name: es['msc.consent'] })
+const declarationBox = (page: Page) => page.getByRole('checkbox', { name: es['msc.declare'] })
+const acceptTerms = async (page: Page) => { await consentBox(page).check(); await declarationBox(page).check() }
 async function chooseDocument(page: Page) {
   await page.locator('.gt-alt-input').first().check()
   await page.locator('.gt-upload input[type=file]').setInputFiles(visaPdf)
 }
 const fitsWidth = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)
 
-test('the upload needs the consent box, unchecked by default, and sends the version of the listing', async ({ page }) => {
+test('the upload needs the authorization and the declaration, both unchecked by default, and sends the version of the listing', async ({ page }) => {
   const portal = await openPortal(page)
   await expect(consentBox(page)).not.toBeChecked()
   await chooseDocument(page)
@@ -75,6 +77,10 @@ test('the upload needs the consent box, unchecked by default, and sends the vers
   await consentBox(page).focus()
   await page.keyboard.press('Space')
   await expect(consentBox(page)).toBeChecked()
+  await expect(submitButton(page)).toBeDisabled()
+  await expect(submitButton(page)).toHaveAccessibleDescription(es['msc.acceptDeclaration'])
+  await declarationBox(page).focus()
+  await page.keyboard.press('Space')
   await expect(page.locator('.gt-form-hint')).toHaveCount(0)
   expect(portal.posts).toHaveLength(0)
   await submitButton(page).click()
@@ -84,10 +90,22 @@ test('the upload needs the consent box, unchecked by default, and sends the vers
   expect(await fitsWidth(page)).toBe(true)
 })
 
+test('the full terms open in place, with the sanctions and the rights of the student', async ({ page }) => {
+  await openPortal(page)
+  const paragraph = (key: 'msc.terms.law' | 'msc.terms.rights') => page.getByText(es[key].replaceAll('**', ''))
+  const law = paragraph('msc.terms.law')
+  await expect(law).toBeHidden()
+  await page.getByText(es['msc.terms.open']).click()
+  await expect(law).toBeVisible()
+  await expect(paragraph('msc.terms.rights')).toBeVisible()
+  expect(await fitsWidth(page)).toBe(true)
+})
+
 test('the consent is written in Portuguese too', async ({ page }) => {
   await page.addInitScript(() => window.localStorage.setItem('sipad.student.lang', 'pt-BR'))
   await openPortal(page)
   await expect(page.getByRole('checkbox', { name: ptBR['msc.consent'] })).not.toBeChecked()
+  await expect(page.getByRole('checkbox', { name: ptBR['msc.declare'] })).not.toBeChecked()
 })
 
 for (const path of ['/estudiante', '/estudiante/rematricula']) {
@@ -98,7 +116,7 @@ for (const path of ['/estudiante', '/estudiante/rematricula']) {
     await expect(page.locator('.gt-tl-text')).toHaveText(es['mig.status.expired'].replace('{date}', '05/03/2020'))
     await expect(page.locator('.gt-tl-title')).toContainText(es['mig.badge.vencido'])
     await chooseDocument(page)
-    await consentBox(page).check()
+    await acceptTerms(page)
     await submitButton(page).click()
     await expect(page.getByText(es['msc.received'])).toBeVisible()
     expect(portal.posts).toHaveLength(1)
@@ -110,7 +128,7 @@ test('the upload limit shows the server message and keeps the chosen file', asyn
   const limit = 'Alcanzaste el máximo de 5 envíos en 24 horas. Vuelve a intentarlo más tarde.'
   const portal = await openPortal(page, { post: (route) => json(route, 429, { detail: limit }) })
   await chooseDocument(page)
-  await consentBox(page).check()
+  await acceptTerms(page)
   await submitButton(page).click()
 
   const row = page.locator('.gt-upload li')
@@ -147,7 +165,7 @@ test('a rejection that arrives shows its lines and asks for the consent again; a
   await page.clock.install()
   const portal = await openPortal(page)
   await chooseDocument(page)
-  await consentBox(page).check()
+  await acceptTerms(page)
   await submitButton(page).click()
   await expect(page.getByText(es['msc.received'])).toBeVisible()
   await expect.poll(() => portal.gets).toBeGreaterThan(1)

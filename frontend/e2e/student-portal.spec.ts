@@ -839,7 +839,9 @@ const sentSubmission = {
 const visaPdf = { name: 'visto.pdf', mimeType: 'application/pdf', buffer: Buffer.alloc(2048, 1) }
 
 const consentVersion = '2099-07'
-const acceptConsent = (page: Page) => page.getByRole('checkbox', { name: es['msc.consent'] }).check()
+const acceptConsent = async (page: Page) => {
+  for (const key of ['msc.consent', 'msc.declare'] as const) await page.getByRole('checkbox', { name: es[key] }).check()
+}
 /** The multipart body carries the consent version the listing gave. */
 const expectConsentSent = (route: Route) =>
   expect(route.request().postDataBuffer()?.toString('latin1')).toContain(`name="consent_version"\r\n\r\n${consentVersion}\r\n`)
