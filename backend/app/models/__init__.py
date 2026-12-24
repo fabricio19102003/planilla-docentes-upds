@@ -57,7 +57,7 @@ from app.models.intensive_courses import (
     IntensiveEnrollment,
     IntensiveEnrollmentEvent,
 )
-from app.models.payment_portal import PaymentPortalImport, PaymentPortalInstallment
+from app.models.payment_portal import PaymentPortalCutPeriod, PaymentPortalImport, PaymentPortalInstallment
 from app.models.migration_documents import (
     MigrationDocumentType, StudentMigrationDocument, StudentMigrationSubmission, StudentMigrationTicket,
     StudentMigrationVerification,
@@ -164,3 +164,13 @@ __all__ += [
 from app.models.classroom_reservation import ClassroomReservation
 
 __all__ += ["ClassroomReservation"]
+
+from app.models.financial_tickets import FinancialTicket
+from app.models.payment_concepts import PaymentConcept, PaymentPlantillaMapping
+
+__all__ += [
+    "FinancialTicket",
+    "PaymentConcept",
+    "PaymentPlantillaMapping",
+    "PaymentPortalCutPeriod",
+]

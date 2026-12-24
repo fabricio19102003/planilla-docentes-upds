@@ -13,8 +13,9 @@ from app.database import get_db
 from app.models.user import User
 from app.services import academic_records_queries as records_queries
 from app.services import (
-    migration_documents, reenrollment, reenrollment_electives, reenrollment_export, reenrollment_leaderboard,
-    reenrollment_payments, reenrollment_receipt_pdf, reenrollment_tickets, reenrollment_verification,
+    migration_documents, payment_concepts, payment_cuts, reenrollment, reenrollment_electives, reenrollment_export,
+    reenrollment_leaderboard, reenrollment_payments, reenrollment_receipt_pdf, reenrollment_tickets,
+    reenrollment_verification,
 )
 from app.services.payment_portal_report import ReportError
 from app.services.activity_logger import log_activity
@@ -91,7 +92,7 @@ class NoteCreate(BaseModel):
         return text
 
 
-def _assignee_filter(assignee: Optional[str], admin: User):
+def assignee_filter(assignee: Optional[str], admin: User):
     """The ``assignee`` query value as a user id, ``"none"`` or ``None`` (no filter)."""
     if assignee is None or assignee == "":
         return None
@@ -184,6 +185,8 @@ def update_payment_config(window_id: int, payload: PaymentConfig, request: Reque
     window = reenrollment.get_window(db, window_id)
     reenrollment_payments.set_config(window, payload.year, payload.period)
     config = reenrollment_payments.window_config(window)
+    if payload.year is not None:
+        payment_concepts.for_period(db, (payload.year, payload.period))
     _log(db, request, admin, "update_reenrollment_payment_config",
          f"Cambió el período de pago de la rematrícula de {window.term_code}", {"window_id": window.id, **config})
     db.commit()
@@ -191,13 +194,14 @@ def update_payment_config(window_id: int, payload: PaymentConfig, request: Reque
 
 
 @router.post("/payments/import")
-async def import_payments(request: Request, file: UploadFile = File(...), db: Session = Depends(get_db),
-                          admin: User = Depends(require_admin)):
-    content = await file.read(MAX_REPORT_BYTES + 1)
+def import_payments(request: Request, file: UploadFile = File(...), db: Session = Depends(get_db),
+                    admin: User = Depends(require_admin)):
+    # Not async: it may wait for another cut to finish, which must not block the event loop.
+    content = file.file.read(MAX_REPORT_BYTES + 1)
     if len(content) > MAX_REPORT_BYTES:
         raise HTTPException(status_code=413, detail="El archivo supera el límite de 10 MB")
     try:
-        result = reenrollment_payments.import_report(db, content, file.filename, admin)
+        result = payment_cuts.import_report(db, content, file.filename, admin)
     except ReportError as exc:  # nothing was written
         return JSONResponse(status_code=422, content={"message": exc.message, "errors": exc.errors})
     _log(db, request, admin, "import_reenrollment_payments",
@@ -244,7 +248,7 @@ def list_requests(
     """The requests of a window, oldest first unless ``sort`` (and ``dir``) ask for another order."""
     return reenrollment.inbox(db, window_id=window_id, status=status, semester=semester, group_id=group_id,
                               foreign=foreign, search=search, page=page, page_size=page_size,
-                              assignee=_assignee_filter(assignee, admin), sort=sort, descending=dir == "desc")
+                              assignee=assignee_filter(assignee, admin), sort=sort, descending=dir == "desc")
 
 
 @router.get("/requests/export.xlsx")
@@ -263,7 +267,7 @@ def export_requests(
     """Every request matching the inbox filters (no pages) as an Excel file."""
     window, rows, payments = reenrollment.export_requests(
         db, window_id=window_id, status=status, semester=semester, group_id=group_id, foreign=foreign, search=search,
-        assignee=_assignee_filter(assignee, admin))
+        assignee=assignee_filter(assignee, admin))
     content = reenrollment_export.requests_workbook(rows, payments)
     _log(db, request, admin, "export_reenrollment_requests", "Exportó las solicitudes de rematrícula en Excel",
          {"window_id": window.id if window else None, "rows": len(rows), "status": status, "semester": semester,

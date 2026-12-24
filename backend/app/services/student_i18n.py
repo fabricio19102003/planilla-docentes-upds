@@ -14,8 +14,8 @@ from fastapi import HTTPException, Request
 
 from app.services import (
     intensive_courses, intensive_payments, intensive_tickets, migration_documents, migration_rules,
-    migration_submissions, notification_copy, reenrollment, reenrollment_payments, reenrollment_plans, student_accounts,
-    student_schedule,
+    migration_submissions, notification_copy, payment_concepts, reenrollment, reenrollment_payments,
+    reenrollment_plans, student_accounts, student_schedule,
 )
 from app.services.reenrollment_clashes import WEEKDAYS_ES
 
@@ -88,6 +88,9 @@ _PAIRS: list[tuple[str, str]] = [
     (reenrollment_plans.DUE_SEMESTER, "Parcela 1 do plano {plan}"),
     (reenrollment_plans.DUE_REPROBADAS, "Parcela 1 de disciplinas reprovadas"),
     (reenrollment_plans.REVIEW_REASON, "Diferenciado: {counted} de {total} disciplinas do semestre ({percent}%)"),
+    # additional charges
+    (payment_concepts.LABELS["carnet_universitario"], "Carteirinha universitária"),
+    (payment_concepts.LABELS["rotacion"], "Rodízio"),
     (reenrollment.OBSERVATION_LABELS["documentos_migracion"], "Documentos migratórios"),
     (reenrollment.OBSERVATION_LABELS["pago_pendiente"], "Pagamento pendente"),
     (reenrollment.OBSERVATION_LABELS["otro"], "Outro"),

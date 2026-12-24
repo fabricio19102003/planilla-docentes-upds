@@ -106,6 +106,33 @@
   },
   "receipt_available": false,
   "snapshot": {
+    "charges": [
+      {
+        "amount": 250,
+        "code": "carnet_universitario",
+        "cuotas": 1,
+        "label": "Carnet universitario",
+        "total": 250
+      }
+    ],
+    "first_payment": {
+      "amount": 2140,
+      "lines": [
+        {
+          "amount": 1650,
+          "label": "Cuota 1 del plan Sin beca"
+        },
+        {
+          "amount": 240,
+          "label": "Cuota 1 de materias reprobadas"
+        },
+        {
+          "amount": 250,
+          "label": "Carnet universitario"
+        }
+      ],
+      "source": "computed"
+    },
     "graded_term": "I/2026",
     "last_term": "I/2026",
     "pending": [],

@@ -22,7 +22,8 @@ from app.models.student_portal import (
 from app.models.user import User
 from app.services import migration_documents, notification_copy, push_notifications
 from app.services import (
-    curriculum_prerequisites, reenrollment_electives, reenrollment_payments, reenrollment_plans, reenrollment_tickets,
+    curriculum_prerequisites, payment_concepts, reenrollment_electives, reenrollment_payments, reenrollment_plans,
+    reenrollment_tickets,
 )
 from app.services import reenrollment_eligibility as eligibility
 from app.services.reenrollment_clashes import Block, clash_message, first_clash, sort_key
@@ -89,6 +90,7 @@ def create_window(db: Session, term_code: str, starts_on: date, ends_on: date, a
     period = reenrollment_payments.period_of_term(term_code)
     if period is not None:
         window.payment_year, window.payment_period = period
+        payment_concepts.for_period(db, period)
     db.add(window)
     db.flush()
     return window
@@ -111,6 +113,24 @@ def current_window(db: Session) -> Optional[ReenrollmentWindow]:
         or query.filter(ReenrollmentWindow.starts_on > today).order_by(ReenrollmentWindow.starts_on).first()
         or query.order_by(ReenrollmentWindow.ends_on.desc()).first()
     )
+
+
+def _prices(db: Session, window: Optional[ReenrollmentWindow]) -> dict[str, payment_concepts.Concept]:
+    """The concepts of the window's payment period (without one, of the latest period stored)."""
+    return payment_concepts.for_period(db, reenrollment_payments.window_period(window))
+
+
+def _evaluate(db: Session, student: Student, window: Optional[ReenrollmentWindow], prices: dict,
+              plan=None) -> dict[str, Any]:
+    """The student's eligibility with the amounts of the period."""
+    return reenrollment_plans.with_prices(eligibility.evaluate(db, student, window, plan), prices)
+
+
+def _first_payment(plans: Optional[dict[str, Any]], prices: dict) -> dict[str, Any]:
+    """The charges everyone pays and the first payment of the choice with them."""
+    charges = reenrollment_plans.charges(prices)
+    return {"charges": charges,
+            "first_payment": reenrollment_plans.first_payment(plans, charges) if plans else None}
 
 
 # ── Groups and places ────────────────────────────────────────────────────────
@@ -394,7 +414,8 @@ def student_view(db: Session, account: StudentAccount) -> dict[str, Any]:
     # Held until the view is built: the session only keeps a plan alive while someone references it, and the
     # request's own serialization (a legacy request's plans) asks for the same plan again.
     plan = eligibility.plan_for(db, account.student)
-    result = eligibility.evaluate(db, account.student, window, plan)
+    prices = _prices(db, window)
+    result = _evaluate(db, account.student, window, prices, plan)
     request = _request_for(db, account.student_id, window) if window else None
     term = TermSchedule(db, window.term_code) if window else None
     main_groups: list[dict[str, Any]] = []
@@ -430,11 +451,12 @@ def student_view(db: Session, account: StudentAccount) -> dict[str, Any]:
     if result["target_semester"] is not None:
         default_regular, default_recursado = resolve_choice(result, None, None, require_subject=False)
         plans = reenrollment_plans.plans_for(
-            result["scholarship"], len(default_regular), len(default_recursado), result["semester_size"])
+            result["scholarship"], len(default_regular), len(default_recursado), result["semester_size"], prices)
     payment, report_lines = reenrollment_payments.status_and_due_for_student(db, window, student)
     return {
         "window": window_payload(window), "eligibility": {**result, "max_subjects": MAX_SUBJECTS}, "main_groups": main_groups,
         "groups_by_semester": other_groups, "request": serialize_request(request, db, term), "plans": plans,
+        **_first_payment(plans, prices),
         "payment": {**payment, "due": due_for(db, student, window, plans, report_lines)},
         # What stops sending besides payment: a foreign student needs a cleared migration status.
         "gates": {
@@ -560,14 +582,15 @@ def quote(db: Session, account: StudentAccount, regular: Optional[list[str]],
     window = current_window(db)
     if window is None:
         raise HTTPException(status_code=409, detail=NOT_OPEN)
-    result = eligibility.evaluate(db, account.student, window)
+    prices = _prices(db, window)
+    result = _evaluate(db, account.student, window, prices)
     if result["target_semester"] is None:
         raise HTTPException(status_code=422, detail=NO_HISTORY)
     chosen_regular, chosen_recursado = resolve_choice(result, regular, recursado, require_subject=True)
     ensure_within_limit(result, chosen_regular, chosen_recursado)
     plans = reenrollment_plans.plans_for(
-        result["scholarship"], len(chosen_regular), len(chosen_recursado), result["semester_size"])
-    return {"plans": plans, "due": due_for(db, account.student, window, plans)}
+        result["scholarship"], len(chosen_regular), len(chosen_recursado), result["semester_size"], prices)
+    return {"plans": plans, "due": due_for(db, account.student, window, plans), **_first_payment(plans, prices)}
 
 
 def _ensure_not_locked(existing: Optional[ReenrollmentRequest], main_group_id: int,
@@ -610,7 +633,8 @@ def submit(db: Session, account: StudentAccount, main_group_id: int,
     existing = _request_for(db, account.student_id, window)
     if existing is not None and existing.status == "realizada":
         raise HTTPException(status_code=409, detail=ALREADY_DONE)
-    result = eligibility.evaluate(db, account.student, window)
+    prices = _prices(db, window)
+    result = _evaluate(db, account.student, window, prices)
     if result["target_semester"] is None:
         raise HTTPException(status_code=422, detail=NO_HISTORY)
     chosen_regular, chosen_recursado = resolve_choice(
@@ -658,14 +682,14 @@ def submit(db: Session, account: StudentAccount, main_group_id: int,
     request.status = "pendiente"
     request.observation_reason = None
     request.observation_message = None
-    charged = min(len(chosen_recursado), eligibility.RECURSADO_CHARGED_MAX)
+    plans = reenrollment_plans.plans_for(
+        result["scholarship"], len(chosen_regular), len(chosen_recursado), result["semester_size"], prices)
     request.snapshot = {
         **{k: result[k] for k in ("scholarship", "pending", "primary_semester", "last_term", "graded_term")},
         "regular": chosen_regular, "recursado": chosen_recursado,
-        "recursado_fee": {"per_subject": eligibility.RECURSADO_FEE, "subjects": len(chosen_recursado),
-                          "charged_subjects": charged, "total": charged * eligibility.RECURSADO_FEE},
-        "plans": reenrollment_plans.plans_for(
-            result["scholarship"], len(chosen_regular), len(chosen_recursado), result["semester_size"]),
+        "recursado_fee": reenrollment_plans.recursado_fee(len(chosen_recursado), prices),
+        "plans": plans,
+        **_first_payment(plans, prices),
     }
     request.submitted_at = datetime.utcnow()
     request.handled_by = None

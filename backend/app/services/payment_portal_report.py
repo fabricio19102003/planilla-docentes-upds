@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import io
 import re
+import unicodedata
 import zipfile
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
@@ -83,6 +84,12 @@ class ReportRow:
 def normalize_document(value: str) -> str:
     """Uppercase, letters and digits only: how students and report documents are matched."""
     return "".join(ch for ch in value.strip().upper() if ch.isalnum())
+
+
+def plantilla_key(value: str) -> str:
+    """How plantillas are matched: no case, accents or repeated spaces."""
+    decomposed = unicodedata.normalize("NFKD", value)
+    return " ".join("".join(ch for ch in decomposed if not unicodedata.combining(ch)).casefold().split())
 
 
 def _text(value: Any) -> str:
