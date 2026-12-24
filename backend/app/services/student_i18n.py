@@ -72,13 +72,13 @@ _PAIRS: list[tuple[str, str]] = [
     (reenrollment.GROUP_NOT_YOURS, "A turma escolhida não corresponde ao seu semestre"),
     (reenrollment.ALREADY_SENDING, "Sua solicitação já está sendo registrada; recarregue a página"),
     (reenrollment.CANCEL_REFUSED,
-     "Você só pode cancelar uma solicitação pendente ou com observação enquanto a rematrícula estiver aberta"),
+     "Você só pode cancelar sua escolha antes de pagá-la e enquanto a rematrícula estiver aberta"),
     (reenrollment.NO_REQUEST_YET, "Você ainda não enviou sua solicitação de rematrícula"),
     (reenrollment.GROUP_FULL, "A turma {code} não tem mais vagas"),
     (reenrollment.GROUP_NOT_READY, "A turma {code} ainda não está habilitada para a rematrícula"),
     (reenrollment.REQUEST_LOCKED,
      "Sua solicitação está em revisão pelo Registro: você não pode alterar a turma nem as disciplinas. "
-     "Se precisar alterá-la, cancele-a e escolha novamente."),
+     "Se precisar alterá-la, procure o Registro."),
     (reenrollment.SUBJECT_NOT_OFFERED, "A disciplina {code} não está entre as que você pode escolher"),
     (reenrollment.CHOICE_EMPTY, "Escolha pelo menos uma disciplina regular ou a refazer"),
     (reenrollment.TOO_MANY_SUBJECTS,
@@ -230,6 +230,7 @@ def translate(message: str, language: str) -> str:
 _PROSE_KEYS = frozenset({
     "reasons", "observation_label", "alternative_label", "label", "status_message", "review_reason", "cancel_reason",
     "limit_reason", "rejection_reason", "financial_message", "seat_released",
+    "annulled_notice",
 })
 
 

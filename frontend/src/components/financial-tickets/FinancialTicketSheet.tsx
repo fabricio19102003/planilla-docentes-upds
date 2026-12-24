@@ -106,7 +106,7 @@ function Body({ ticket }: { ticket: FinancialTicketDetail }) {
   const compared = comparison.expected.length > 0 || comparison.assigned.length > 0
   return (
     <>
-      <p className="text-sm text-muted-foreground">{kindHelp(ticket.kind)}</p>
+      <p className="text-sm text-muted-foreground">{kindHelp(ticket.kind, ticket.source)}</p>
       <Section title="Estudiante y origen" icon={Link2} tone="info">
         <dl className="space-y-2 text-sm">
           <div className="flex flex-wrap items-center justify-between gap-2">

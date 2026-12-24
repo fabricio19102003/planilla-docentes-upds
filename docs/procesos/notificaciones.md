@@ -25,6 +25,8 @@ La facturación publicada mantiene además sus avisos por WhatsApp y correo, sin
 | Validamos tu pago | La solicitud pasa a *Pendiente* y llega a Registro | `/estudiante/rematricula` |
 | Se liberó tu lugar | Un corte completo posterior al plazo no muestra pago válido | `/estudiante/rematricula` |
 | Mañana vence tu plazo de pago | El día anterior al último día de pago, a quien no pagó; una vez por plazo | `/estudiante/rematricula` |
+| Registro anuló tu solicitud de rematrícula | Registro anula una elección o una solicitud. No incluye el motivo; si estaba pagada dice que revisará el pago con Finanzas | `/estudiante/rematricula` |
+| Registro reabrió tu solicitud de rematrícula | Registro reabre una que anuló | `/estudiante/rematricula` |
 | Rematrícula observada | Registro observa la solicitud; incluye el motivo | `/estudiante/rematricula` |
 | Rematrícula realizada | Registro marca la solicitud como realizada (ya se puede bajar el comprobante) | `/estudiante/rematricula` |
 | Cambió tu grupo principal | Registro cambia el grupo principal; incluye el motivo | `/estudiante/rematricula` |
@@ -37,7 +39,7 @@ La facturación publicada mantiene además sus avisos por WhatsApp y correo, sin
 | Inscripción al curso intensivo anulada | Registro anula una inscripción ya pagada; solo dice que revisará el pago con Finanzas | `/estudiante/intensivos` |
 | El curso intensivo no se abre | Registro cierra el curso como «no se abre»; a quien pagó se le dice que Registro revisará su pago con Finanzas | `/estudiante/intensivos` |
 | Se abrió la rematrícula | Al llegar la fecha de inicio de la ventana (o al crearla/editarla ya abierta). A **todas las cuentas activas**, una vez por ventana | `/estudiante/rematricula` |
-| Recordatorio de rematrícula | 3 días antes del cierre y el último día, solo a quienes **todavía no eligieron** grupo y materias (una solicitud anulada cuenta como no elegida; quien espera pago ya eligió). También el día de apertura, si coincide | `/estudiante/rematricula` |
+| Recordatorio de rematrícula | 3 días antes del cierre y el último día, solo a quienes **todavía no eligieron** grupo y materias (una solicitud anulada cuenta como no elegida, salvo que Registro tenga o haya cerrado su pago y por eso no pueda volver a elegir; quien espera pago ya eligió). También el día de apertura, si coincide | `/estudiante/rematricula` |
 | Recordatorio de curso intensivo | 3 días antes del cierre de la inscripción y el último día, a los estudiantes a quienes el portal ofrece el curso (materia a recursar o pendiente, sin solicitud) | `/estudiante/intensivos` |
 
 En la rematrícula el recorrido normal es: **Guardamos tu elección** → pago → **Validamos tu pago** → **Rematrícula realizada**. Los de plan de pago, lugar liberado y vencimiento solo salen si algo se interpone (ver [Gestión estudiantil](gestion-estudiantil.md)).

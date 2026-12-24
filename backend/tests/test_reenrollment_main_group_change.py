@@ -290,7 +290,7 @@ def test_a_group_whose_regular_subjects_clash_is_a_422_and_nothing_changes(clien
 
 def test_a_cancelled_request_is_a_409(client, world):
     request_id = _send(client, world)
-    assert client.post(f"{PORTAL}/reenrollment/request/cancel", headers=_as(world["tokens"]["failing"])).status_code == 200
+    assert client.post(f"{ADMIN}/requests/{request_id}/annul", json={"reason": "Datos duplicados"}).status_code == 200
     before, events = _detail(client, request_id), _events(client, request_id)
 
     response = _change(client, request_id, world["groups"]["free"])
@@ -370,7 +370,9 @@ def test_the_notice_also_shows_once_the_request_is_completed_and_in_portuguese_k
 def test_the_notice_belongs_to_the_group_the_student_is_in(client, world):
     request_id = _send(client, world)
     assert _change(client, request_id, world["groups"]["free"]).status_code == 200
-    assert client.post(f"{PORTAL}/reenrollment/request/cancel", headers=_as(world["tokens"]["failing"])).status_code == 200
+    observed = client.post(f"{ADMIN}/requests/{request_id}/observe",
+                           json={"reason": "cambio_materias", "message": "Vuelve a elegir tu grupo."})
+    assert observed.status_code == 200, observed.text
     resent = client.post(f"{PORTAL}/reenrollment/request", headers=_as(world["tokens"]["failing"]),
                          json={"main_group_id": world["groups"]["old"].id})
     assert resent.status_code == 200, resent.text

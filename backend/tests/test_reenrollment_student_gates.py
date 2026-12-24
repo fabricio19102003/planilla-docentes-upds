@@ -7,6 +7,7 @@ from datetime import time
 import pytest
 
 from app.models.activity_log import ActivityLog
+from app.models.payment_portal import PaymentPortalInstallment
 from app.models.student_portal import ReenrollmentRequest, ReenrollmentRequestEvent
 from app.services import reenrollment
 from app.services import reenrollment_eligibility as eligibility
@@ -70,6 +71,11 @@ def _assign(client, request_id, code, group):
     item = _item(client, request_id, code)
     return client.put(f"{ADMIN}/requests/{request_id}/items/{item['id']}/group",
                       json={"group_id": group.id if group is not None else None})
+
+
+def _unpay(db_session):
+    db_session.query(PaymentPortalInstallment).delete()
+    db_session.commit()
 
 
 def _sent(client, world, who="token"):
@@ -181,7 +187,9 @@ def test_a_group_can_be_removed_with_null(client, db_session, world):
 
 
 @pytest.mark.parametrize("action", ["cancelled", "completed"])
-def test_nothing_is_assigned_to_a_cancelled_or_completed_request(client, world, action):
+def test_nothing_is_assigned_to_a_cancelled_or_completed_request(client, db_session, world, action):
+    if action == "cancelled":
+        _unpay(db_session)  # only an unpaid choice is cancelled by the student
     request_id = _sent(client, world)
     if action == "cancelled":
         client.post(f"{PORTAL}/reenrollment/request/cancel", headers=_as(world["token"]))
@@ -479,8 +487,11 @@ def test_resending_drops_an_assigned_group_that_was_deactivated(client, db_sessi
 
 
 def test_resending_a_cancelled_request_starts_its_scheduling_again(client, db_session, world):
+    _unpay(db_session)
     request_id = _sent(client, world)
-    _assign(client, request_id, "LIN 0130", world["lin_night"])
+    item = next(i for i in db_session.get(ReenrollmentRequest, request_id).items if i.subject_code == "LIN 0130")
+    item.group_id = world["lin_night"].id  # Registro cannot schedule a choice that still waits for its payment
+    db_session.commit()
     assert client.post(f"{PORTAL}/reenrollment/request/cancel", headers=_as(world["token"])).status_code == 200
 
     response = _send(client, world["token"], world["main"])

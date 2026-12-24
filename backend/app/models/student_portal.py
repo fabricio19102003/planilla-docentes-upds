@@ -45,7 +45,7 @@ TERM_PAUSES = ("ticket", "documento")
 ITEM_KINDS = ("recursado", "pendiente")
 EVENT_KINDS = (
     "submitted", "resubmitted", "cancelled", "completed", "observed", "reopened", "assigned", "unassigned", "note",
-    "scheduled", "chosen", "expired", "payment_validated", "plan_ticket_opened", "plan_ticket_resolved",
+    "scheduled", "chosen", "expired", "payment_validated", "plan_ticket_opened", "plan_ticket_resolved", "annulled",
 )
 
 
@@ -143,6 +143,8 @@ class ReenrollmentRequest(TimestampedCatalog, Base):
     term_paused: Mapped[Optional[str]] = mapped_column(String(10))
     # Set when a cut released the seat for lack of payment; a new choice clears it.
     released_at: Mapped[Optional[datetime]] = mapped_column(DateTime)
+    # Set while the request is annulled by Registro (not by the student nor the system); reopening clears it.
+    annulled_at: Mapped[Optional[datetime]] = mapped_column(DateTime)
     # Staff member responsible for the ticket; none until someone takes it.
     assigned_to_id: Mapped[Optional[int]] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True
@@ -194,7 +196,7 @@ class ReenrollmentRequestEvent(Base):
         CheckConstraint(
             "kind IN ('submitted', 'resubmitted', 'cancelled', 'completed', 'observed', 'reopened', "
             "'assigned', 'unassigned', 'note', 'scheduled', 'chosen', 'expired', 'payment_validated', "
-            "'plan_ticket_opened', 'plan_ticket_resolved')",
+            "'plan_ticket_opened', 'plan_ticket_resolved', 'annulled')",
             name="ck_reenrollment_event_kind",
         ),
     )

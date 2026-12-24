@@ -306,7 +306,8 @@ def _run_column_migrations() -> None:
                                           ("payment_days", "INTEGER NOT NULL DEFAULT 5"))),
                 ("reenrollment_requests", (("term_started_on", "DATE"), ("term_ends_on", "DATE"),
                                            ("term_restarted", "BOOLEAN NOT NULL DEFAULT FALSE"),
-                                           ("term_paused", "VARCHAR(10)"), ("released_at", "TIMESTAMP"))),
+                                           ("term_paused", "VARCHAR(10)"), ("released_at", "TIMESTAMP"),
+                                           ("annulled_at", "TIMESTAMP"))),
             ):
                 if inspector.has_table(table):
                     present = {c["name"] for c in inspector.get_columns(table)}

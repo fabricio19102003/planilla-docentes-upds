@@ -74,12 +74,14 @@ def _notify_window(db: Session, kind: str, window: ReenrollmentWindow, accounts:
 
 
 def _without_request(db: Session, window: ReenrollmentWindow) -> list[StudentAccount]:
-    """Active accounts with no request for the window; an annulled one (the student cancelled) counts as none."""
+    """Active accounts that can still choose and have not: no request for the window, or an annulled one (which counts
+    as none) unless Registro holds or closed its payment."""
     sent = {
         student_id for (student_id,) in db.query(ReenrollmentRequest.student_id).filter(
             ReenrollmentRequest.window_id == window.id, ReenrollmentRequest.status != "anulada")
     }
-    return [account for account in _active_accounts(db) if account.student_id not in sent]
+    skipped = sent | reenrollment_progress.blocked_student_ids(db, window.id)
+    return [account for account in _active_accounts(db) if account.student_id not in skipped]
 
 
 def _window_notices(db: Session, today: date) -> dict[str, int]:

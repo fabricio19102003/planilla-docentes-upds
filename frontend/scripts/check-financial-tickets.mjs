@@ -86,7 +86,7 @@ test('S5 closing says its consequence for each kind and process', () => {
 test('S5 a closed ticket says how it was closed', () => {
   assert.equal(resolutionText({ resolved_via: 'reporte' }), 'Se cerró solo: el reporte de pagos ya coincide')
   assert.equal(resolutionText({ resolved_via: 'registro' }), 'Lo cerró Registro')
-  assert.equal(resolutionText({ resolved_via: 'eleccion' }), 'Se cerró solo: el estudiante cambió su elección')
+  assert.equal(resolutionText({ resolved_via: 'eleccion' }), 'Se cerró solo: ya no aplica porque la elección o la inscripción cambió')
   assert.equal(resolutionText({ resolved_via: null }), null)
   assert.equal(openTicketsLabel(0), 'No hay tickets abiertos')
   assert.equal(openTicketsLabel(1), '1 ticket financiero abierto')
@@ -105,4 +105,16 @@ test('S19 an open financial ticket blocks completing, in the words of the server
   assert.equal(openTicketBlockReason(null), null)
   assert.equal(openTicketBlockReason(undefined), null)
   assert.equal(financialTicketPath(7), '/financial-tickets?ticket=7')
+})
+
+test('S25 money of an annulled re-enrollment reads as such, not as a course', () => {
+  const source = { type: 'rematricula', id: 12 }
+  const help = kindHelp('pago_sin_inscripcion', source)
+  assert.match(help, /rematrícula anulada/)
+  assert.doesNotMatch(help, /curso/)
+  const consequence = resolveConsequence({ kind: 'pago_sin_inscripcion', source })
+  assert.match(consequence, /ya no podrá volver a elegir con ese pago/)
+  assert.match(consequence, /reabrirla/)
+  assert.doesNotMatch(consequence, /inscribirse/)
+  assert.match(kindHelp('pago_sin_inscripcion', { type: 'intensivo', id: 9 }), /curso intensivo/)
 })

@@ -297,3 +297,8 @@ test('S22: each notice of the new flow has its own icon; unknown types keep the 
     ['confirmed', 'sent', 'released', 'released', 'released'])
   assert.deepEqual(kinds(['migration_document_approved', 'reenrollment_observed', 'algo_nuevo', '', undefined]), ['document', 'observed', 'general', 'general', 'general'])
 })
+
+test('S25 the notices of an annulment and of its reopening get their icons', () => {
+  assert.equal(notificationKind('reenrollment_annulled'), 'released')
+  assert.equal(notificationKind('reenrollment_restored'), 'confirmed')
+})

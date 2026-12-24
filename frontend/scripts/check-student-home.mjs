@@ -294,6 +294,14 @@ test('Home hero: a cancelled request goes back to the choice, and unknown values
   assert.ok(unknown.lead && unknown.cta.label)
 })
 
+test('S25 Home hero never offers choosing to a blocked student; a cancelled or released one still gets the offer', () => {
+  const blocked = hero({ request: { status: 'anulada' }, gates: gates('anulada', { can_edit: false }) })
+  assert.match(plain(blocked.lead), /quedó anulada.*Acércate a Registro/)
+  assert.doesNotMatch(plain(blocked.lead), /Elige/)
+  assert.deepEqual(blocked.cta, { label: 'Ver mi rematrícula', to: '/estudiante/rematricula' })
+  assert.equal(hero({ request: { status: 'anulada' }, gates: gates('eleccion') }).cta.label, 'Elige tu grupo')
+})
+
 test('Home hero speaks Portuguese', () => {
   const pt = makeTranslator('pt-BR')
   const view = homeHero({ window: OPEN, request: { status: 'realizada' }, gates: gates('realizada') }, [], pt)

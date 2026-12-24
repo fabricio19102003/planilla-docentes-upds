@@ -91,7 +91,10 @@ export function kindLabel(kind: string): string {
   return KINDS[kind as FinancialTicketKind]?.label ?? kind.replaceAll('_', ' ')
 }
 
-export function kindHelp(kind: string): string {
+const ANNULLED_REENROLLMENT_HELP = 'La solicitud de rematrícula anulada tiene la Cuota 1 pagada. Hay que devolver o trasladar ese pago con Finanzas.'
+
+export function kindHelp(kind: string, source?: FinancialTicket['source']): string {
+  if (kind === 'pago_sin_inscripcion' && source?.type === 'rematricula') return ANNULLED_REENROLLMENT_HELP
   return KINDS[kind as FinancialTicketKind]?.help ?? 'Revisa el caso con Finanzas.'
 }
 
@@ -109,7 +112,7 @@ export function openTicketsLabel(count: number): string {
 const RESOLVED_VIA = {
   reporte: 'Se cerró solo: el reporte de pagos ya coincide',
   registro: 'Lo cerró Registro',
-  eleccion: 'Se cerró solo: el estudiante cambió su elección',
+  eleccion: 'Se cerró solo: ya no aplica porque la elección o la inscripción cambió',
 }
 
 export function resolutionText(ticket: Pick<FinancialTicket, 'resolved_via'>): string | null {
@@ -178,6 +181,9 @@ export function resolveConsequence(ticket: Pick<FinancialTicket, 'kind' | 'sourc
         ? 'Solo cierra el ticket: no lo inscribe en el curso ni devuelve el pago. Anota lo acordado con Finanzas.'
         : 'Solo cierra el ticket: no recupera el cupo liberado ni devuelve el pago. Anota lo acordado con Finanzas.'
     case 'pago_sin_inscripcion':
+      if (ticket.source?.type === 'rematricula') {
+        return 'Solo cierra el ticket: la devolución o el traslado del pago se hace con Finanzas, fuera de este sistema. Una vez cerrado, el estudiante ya no podrá volver a elegir con ese pago. Si la anuló Registro, todavía puede reabrirla desde la solicitud.'
+      }
       return 'Solo cierra el ticket: la devolución o el traslado del pago se hace con Finanzas, fuera de este sistema. Una vez cerrado, el estudiante ya no podrá usar ese pago para volver a inscribirse.'
     default:
       return 'Solo cierra el ticket: la devolución o el traslado del pago se hace con Finanzas, fuera de este sistema.'

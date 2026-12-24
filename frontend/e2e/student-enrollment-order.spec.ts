@@ -3,8 +3,9 @@ import { expect, test, type Page } from '@playwright/test'
 import { es } from '../src/i18n/student/es'
 import { ptBR } from '../src/i18n/student/pt-BR'
 import {
-  intensive, listing, mocks, releasedNotification, request, states, view, gates, window as openWindow,
+  annulledNotice, blockedNotice, intensive, listing, mocks, releasedNotification, request, states, view, gates, window as openWindow,
 } from './support/student-enrollment'
+import { reviewShots } from './support/shots'
 
 // enrollment-order S1, S9, S12, S14-S17, S20, S22: every step and state of the student screens with the mocked API.
 
@@ -310,4 +311,41 @@ for (const size of [{ width: 320, height: 640 }, { width: 390, height: 844 }]) {
       expect(await fits(page)).toBe(true)
     })
   }
+}
+
+test('S25 a sent request offers no cancel button', async ({ page }) => {
+  await openState(page, states.enviada)
+  await expect(tracker(page)).toBeVisible()
+  await expect(page.getByRole('button', { name: es['rm.cancelButton'] })).toHaveCount(0)
+})
+
+test('S25 a request Registro annulled says so and who to ask; unpaid, it can be chosen again', async ({ page }) => {
+  await openState(page, states.anulada)
+  const status = page.getByRole('status', { name: es['next.label'] })
+  await expect(status).toContainText(es['next.annulled.title'])
+  await expect(status).toContainText(annulledNotice)
+  await expect(page.getByRole('radio', { name: /M-01/ })).toBeVisible()
+  expect(await fits(page)).toBe(true)
+})
+
+test('S25 a student blocked after an annulment is offered no choice on either page', async ({ page }) => {
+  await openState(page, states.bloqueada)
+  await expect(page.getByRole('status', { name: es['next.label'] })).toContainText(blockedNotice)
+  await expect(page.getByRole('main').getByRole('radio')).toHaveCount(0)
+  await expect(stepOf(page, 1)).toContainText(es['enab.choice.annulled'])
+  await reviewShots(page, 'student-blocked', { fullPage: true })
+
+  await page.goto('/estudiante')
+  await expect(page.getByRole('main')).toContainText(blockedNotice)
+  await expect(page.getByRole('link', { name: es['cta.choose'] })).toHaveCount(0)
+  await expect(page.getByText(es['home.cancelled.open'])).toHaveCount(0)
+  await expect(page.getByText(es['career.editBefore'])).toHaveCount(0)
+  expect(await fits(page)).toBe(true)
+})
+
+for (const [name, state] of [['cancelled by the student', states.cancelada], ['released for lack of payment', states.liberado]] as const) {
+  test(`S25 Home still offers choosing after a request ${name}`, async ({ page }) => {
+    await open(page, '/estudiante', mocks(state))
+    await expect(page.getByRole('link', { name: es['cta.choose'] })).toBeVisible()
+  })
 }

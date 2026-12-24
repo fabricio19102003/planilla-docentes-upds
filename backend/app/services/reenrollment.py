@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session, contains_eager, joinedload, selectinload
 
 from app.models.academic_management import AcademicGroup, AcademicSchedulePublication
 from app.models.academic_records import Student
+from app.models.financial_tickets import FinancialTicket
 from app.models.student_portal import (
     REQUEST_STATUSES,
     SUBJECT_CHANGE_REASON,
@@ -35,10 +36,10 @@ from app.services.reenrollment_notices import Notices
 BOLIVIA = timezone(timedelta(hours=-4))  # no daylight saving
 # Every request holds its places until it is cancelled or released for lack of payment.
 HOLDING_STATUSES = (WAITING_STATUS, "pendiente", "observada", "realizada")
-# The student can cancel only these, only while the window is open and, before it is sent, only before paying.
+# Requests a student can try to cancel: only an unpaid waiting one is, the others answer that they are paid.
 CANCELLABLE_STATUSES = (WAITING_STATUS, "pendiente", "observada")
 OBSERVATION_LABELS = {
-    "documentos_migracion": "Documentos de migración", "pago_pendiente": "Pago pendiente", "otro": "Otro",
+    "documentos_migracion": "Documento de identidad", "pago_pendiente": "Pago pendiente", "otro": "Otro",
     SUBJECT_CHANGE_REASON: "Cambio de materias",
 }
 
@@ -386,7 +387,11 @@ def serialize_request(request: Optional[ReenrollmentRequest], db: Optional[Sessi
         "observation_message": request.observation_message,
         "snapshot": snapshot, "submitted_at": request.submitted_at, "handled_at": request.handled_at,
         "group_change": group_change_of(db, request) if db is not None else None,
+        **({"annulled_at": request.annulled_at} if request.annulled_at else {}),
     }
+
+
+_LEFT_BEHIND = ("cancelled", "annulled")  # a change made before one of these no longer describes the request
 
 
 def group_change_of(db: Session, request: ReenrollmentRequest) -> Optional[dict[str, Any]]:
@@ -397,11 +402,11 @@ def group_change_of(db: Session, request: ReenrollmentRequest) -> Optional[dict[
     events = (
         db.query(ReenrollmentRequestEvent)
         .filter(ReenrollmentRequestEvent.request_id == request.id,
-                ReenrollmentRequestEvent.kind.in_((reenrollment_tickets.MAIN_GROUP_EVENT_KIND, "cancelled")))
+                ReenrollmentRequestEvent.kind.in_((reenrollment_tickets.MAIN_GROUP_EVENT_KIND, *_LEFT_BEHIND)))
         .order_by(ReenrollmentRequestEvent.created_at.desc(), ReenrollmentRequestEvent.id.desc()).all()
     )
     for event in events:
-        if event.kind == "cancelled":
+        if event.kind in _LEFT_BEHIND:
             return None
         details = event.details or {}
         if details.get("type") != reenrollment_tickets.MAIN_GROUP_CHANGED:
@@ -470,9 +475,13 @@ def student_view(db: Session, account: StudentAccount) -> dict[str, Any]:
     gates, financial = reenrollment_status.student_progress(
         db, request, student_documents.status(db, student, bolivia_today()).status, student.is_foreign,
         bool(window) and window_payload(window)["is_open"])
+    serialized = serialize_request(request, db, term)
+    notice = reenrollment_status.annulled_notice(request, gates["step"] == "anulada")
+    if notice:
+        serialized = {**serialized, "annulled_notice": notice}
     return {
         "window": window_payload(window), "eligibility": {**result, "max_subjects": MAX_SUBJECTS}, "main_groups": main_groups,
-        "groups_by_semester": other_groups, "request": serialize_request(request, db, term), "plans": plans,
+        "groups_by_semester": other_groups, "request": serialized, "plans": plans,
         **_first_payment(plans, prices),
         "payment": {**payment, "due": due_for(db, student, window, plans, report_lines)},
         **financial,
@@ -508,8 +517,8 @@ def _ensure_places(db: Session, groups: dict[int, AcademicGroup], group_ids: set
 
 
 NO_PAYMENT_CONTROL = "Registro todavía no cargó el control de pagos. Vuelve a intentar más tarde."
-NOT_AL_DIA = "Para enviar tu rematrícula tienes que estar al día en el portal de pagos: {reason}"
-NO_MIGRATION = "Para enviar tu rematrícula tienes que tener aprobado un documento migratorio."
+NOT_AL_DIA = "Para reenviar tu solicitud tienes que estar al día en el portal de pagos: {reason}"
+NO_MIGRATION = "Para reenviar tu solicitud tienes que tener aprobado un documento migratorio."
 NOT_OPEN = "La rematrícula no está abierta"
 NO_DOCUMENT = "Para elegir tu grupo primero tienes que subir tu documento de identidad"
 PAID_NO_CHANGES = "Ya registramos tu pago: no puedes cambiar ni anular tu elección"
@@ -521,13 +530,13 @@ ALREADY_DONE = "Tu rematrícula ya fue realizada"
 NO_HISTORY = "No encontramos tu historial; acércate a Registro"
 GROUP_NOT_YOURS = "El grupo elegido no corresponde a tu semestre"
 ALREADY_SENDING = "Tu solicitud ya se está registrando; recarga la página"
-CANCEL_REFUSED = "Solo puedes anular una solicitud pendiente u observada mientras la rematrícula está abierta"
+CANCEL_REFUSED = "Solo puedes anular tu elección antes de pagarla y mientras la rematrícula está abierta"
 NO_REQUEST_YET = "Todavía no enviaste tu solicitud de rematrícula"
 GROUP_FULL = "El grupo {code} ya no tiene cupos"
 GROUP_NOT_READY = "El grupo {code} todavía no está habilitado para la rematrícula"
 REQUEST_LOCKED = (
     "Tu solicitud está en revisión por Registro: no puedes cambiar el grupo ni las materias. "
-    "Si necesitas cambiarla, anúlala y envía una nueva."
+    "Si necesitas cambiarla, acércate a Registro."
 )
 SUBJECT_NOT_OFFERED = "La materia {code} no está entre las que puedes elegir"
 CHOICE_EMPTY = "Elige al menos una materia regular o recursada"
@@ -535,6 +544,8 @@ CHOICE_EMPTY = "Elige al menos una materia regular o recursada"
 MAX_SUBJECTS = 10
 TOO_MANY_SUBJECTS = f"Puedes registrar como máximo {MAX_SUBJECTS} materias por rematrícula. Quita {{n}} para continuar."
 REQUEST_CANCELLED = "La solicitud está anulada"
+CANCELLED_BY_STUDENT = "La solicitud fue anulada por el estudiante"
+ANNULLED_BY_REGISTRO = "La solicitud fue anulada por Registro"
 GROUP_NOT_FOUND = "Grupo no encontrado"
 GROUP_WRONG_SEMESTER = "El grupo debe ser del semestre de la solicitud"
 GROUP_NOT_ENABLED = "El grupo no está habilitado para la rematrícula"
@@ -662,6 +673,8 @@ def submit(db: Session, account: StudentAccount, main_group_id: int,
     existing = _request_for(db, account.student_id, window)
     if existing is not None and existing.status == "realizada":
         raise HTTPException(status_code=409, detail=ALREADY_DONE)
+    if reenrollment_progress.payment_is_registros(db, existing):
+        raise HTTPException(status_code=409, detail=notification_copy.ANNULLED_CHOICE_BLOCKED)
     prices = _prices(db, window)
     result = _evaluate(db, account.student, window, prices)
     if result["target_semester"] is None:
@@ -725,7 +738,7 @@ def submit(db: Session, account: StudentAccount, main_group_id: int,
     request.target_semester = result["target_semester"]
     request.main_group_id = main.id
     request.status = "pendiente" if resend else WAITING_STATUS
-    request.released_at = None
+    request.released_at = request.annulled_at = None
     if new_seat and not resend:  # a waiting request keeps the term it has: saving again never extends it
         reenrollment_progress.start_term(request, bolivia_today(), restarted=False)
     request.observation_reason = None
@@ -775,8 +788,8 @@ def submit(db: Session, account: StudentAccount, main_group_id: int,
 
 
 def cancel(db: Session, account: StudentAccount) -> ReenrollmentRequest:
-    """The student gives up the request while the window is open, releasing its places; a waiting one only before
-    paying."""
+    """The student gives up a choice before paying it, while the window is open, releasing its place. Once paid (every
+    sent request is) only Registro can undo it."""
     window = current_window(db)
     request = _request_for(db, account.student_id, window) if window else None
     if request is not None:
@@ -786,7 +799,7 @@ def cancel(db: Session, account: StudentAccount) -> ReenrollmentRequest:
             status_code=409,
             detail=CANCEL_REFUSED,
         )
-    if request.status == WAITING_STATUS and reenrollment_progress.choice_is_paid(db, request):
+    if request.status != WAITING_STATUS or reenrollment_progress.choice_is_paid(db, request):
         raise HTTPException(status_code=409, detail=PAID_NO_CHANGES)
     request.status = "anulada"
     request.term_started_on = request.term_ends_on = request.term_paused = request.released_at = None
@@ -961,13 +974,30 @@ def _ensure_scheduled(request: ReenrollmentRequest) -> None:
         raise HTTPException(status_code=409, detail=f"Asigna grupo a: {', '.join(missing)}")
 
 
+def cancelled_detail(request: ReenrollmentRequest, cancelled: str) -> str:
+    """Why an annulled request is not Registro's to work on: released, annulled by Registro, else ``cancelled``."""
+    if request.released_at:
+        return SEAT_RELEASED_REQUEST
+    return ANNULLED_BY_REGISTRO if request.annulled_at and cancelled == CANCELLED_BY_STUDENT else cancelled
+
+
 def _lock_sent(db: Session, request: ReenrollmentRequest, cancelled: str) -> None:
     """Lock a request before Registro changes it; a cancelled, released or unpaid one is not Registro's to change."""
     reenrollment_progress.lock_request(db, request.id)
     if request.status == "anulada":
-        raise HTTPException(status_code=409, detail=SEAT_RELEASED_REQUEST if request.released_at else cancelled)
+        raise HTTPException(status_code=409, detail=cancelled_detail(request, cancelled))
     if request.status == WAITING_STATUS:
         raise HTTPException(status_code=409, detail=AWAITING_PAYMENT)
+
+
+def open_financial_ticket(db: Session, request_id: int) -> Optional[dict[str, Any]]:
+    """The oldest open financial ticket of the request: what Registro has to solve before completing it."""
+    found = (
+        db.query(FinancialTicket.id, FinancialTicket.kind)
+        .filter(FinancialTicket.reenrollment_request_id == request_id, FinancialTicket.status == "abierto")
+        .order_by(FinancialTicket.id).first()
+    )
+    return None if found is None else {"id": found.id, "kind": found.kind}
 
 
 def _ensure_completable(db: Session, request: ReenrollmentRequest) -> None:
@@ -987,7 +1017,7 @@ def _ensure_completable(db: Session, request: ReenrollmentRequest) -> None:
 
 def handle(db: Session, request: ReenrollmentRequest, actor: User, status: str,
            reason: Optional[str] = None, message: Optional[str] = None) -> ReenrollmentRequest:
-    _lock_sent(db, request, "La solicitud fue anulada por el estudiante")
+    _lock_sent(db, request, CANCELLED_BY_STUDENT)
     if status != "pendiente" and request.status == status:
         raise HTTPException(status_code=409, detail="La solicitud ya está en ese estado")
     if status == "realizada":
@@ -1065,7 +1095,7 @@ def item_candidates(db: Session, request: ReenrollmentRequest, item_id: int) -> 
 def assign_item_group(db: Session, request: ReenrollmentRequest, item_id: int, group_id: Optional[int],
                       actor: User) -> ReenrollmentRequestItem:
     """Registro gives a recursado or pendiente subject its group (``None`` removes it)."""
-    _lock_sent(db, request, "La solicitud fue anulada por el estudiante")
+    _lock_sent(db, request, CANCELLED_BY_STUDENT)
     if request.status == "realizada":
         raise HTTPException(status_code=409, detail="La solicitud ya fue realizada")
     item = _find_item(request, item_id)

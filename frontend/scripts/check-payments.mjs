@@ -169,3 +169,9 @@ test('S3 the preview suggests a concept for an unmapped plantilla, only as somet
   assert.match(view, /<ConceptSuggestion\b/)
   assert.match(readFileSync(new URL('../src/components/payments/PlantillasPanel.tsx', import.meta.url), 'utf8'), /<ConceptSuggestion\b/)
 })
+
+test('S25 the preview says the tickets for money of annulled re-enrollments and counts them', () => {
+  const effects = { pago_sin_inscripcion_abiertos: 2 }
+  assert.deepEqual(effectLines(effects).map(({ tone, text }) => [tone, text]), [['warning', '2 tickets «Pago sin inscripción» que se abren']])
+  assert.equal(effectTiles(effects).find((tile) => tile.id === 'abiertos').value, 2)
+})

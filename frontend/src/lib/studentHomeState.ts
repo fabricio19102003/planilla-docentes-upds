@@ -160,6 +160,7 @@ export function homeHero(input: HomeHeroInput, submissions: SubmissionLike[] = [
   if (request?.status === 'por_pagar') return waitingHero(input, term, t)
   if (request && request.status !== 'anulada') return { lead: t('home.hero.unknown', { term }), cta: view(t('cta.view')) }
 
+  if (gates?.step === 'anulada') return { lead: t('home.hero.annulled', { term }), cta: view(t('cta.view')) }
   if (gates?.step === 'documento') return documentHero(gates, submissions, term, t)
   if (!window.is_open || gates?.step === 'cerrada') return { lead: t('home.hero.closedNone', { term }), cta: view(t('cta.view')) }
   return { lead: t('home.hero.choose', { term, date: formatDateInBolivia(window.ends_on) }), cta: view(t('cta.choose')) }

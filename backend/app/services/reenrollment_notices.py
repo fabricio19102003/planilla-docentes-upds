@@ -42,6 +42,13 @@ class Notices:
     def released(self, request: ReenrollmentRequest, last_day: date) -> None:
         self.add(request, copy.SEAT_RELEASED_TITLE, copy.SEAT_RELEASED, "reenrollment_seat_released", last_day)
 
+    def annulled(self, request: ReenrollmentRequest, paid: bool) -> None:
+        self.add(request, copy.REQUEST_ANNULLED_TITLE, copy.REQUEST_ANNULLED_PAID if paid else copy.REQUEST_ANNULLED,
+                 "reenrollment_annulled")
+
+    def restored(self, request: ReenrollmentRequest) -> None:
+        self.add(request, copy.REQUEST_RESTORED_TITLE, copy.REQUEST_RESTORED, "reenrollment_restored")
+
     def ending(self, request: ReenrollmentRequest, last_day: date) -> None:
         self.add(request, copy.TERM_ENDING_TITLE, copy.TERM_ENDING, "reenrollment_term_ending", last_day)
 

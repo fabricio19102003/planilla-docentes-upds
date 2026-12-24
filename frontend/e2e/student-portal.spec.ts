@@ -401,8 +401,8 @@ test('S6 while Registro reviews the request the group and the subjects are read-
   await expect(page.getByRole('region', { name: es['rm.review.title'], exact: true })).toContainText('M-01')
   await expect(page.getByRole('button', { name: 'Confirmar elección' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Guardar cambios' })).toHaveCount(0)
-  // Cancelling stays: it is the way to change the request.
-  await expect(page.getByRole('button', { name: es['rm.cancelButton'] })).toBeVisible()
+  // A sent request is paid: only Registro can undo it (S25).
+  await expect(page.getByRole('button', { name: es['rm.cancelButton'] })).toHaveCount(0)
   // The notice is unmistakable: a thick outline in the warning colour.
   expect(parseFloat(await notice.evaluate((el) => getComputedStyle(el).borderTopWidth))).toBeGreaterThanOrEqual(3)
   expect(await noHorizontalOverflow(page)).toBe(true)
@@ -1279,7 +1279,9 @@ test('S3 the dialog respects reduced motion and reads in Portuguese and in dark 
 
 test('S3 cancelling the request asks first in the same dialog, in the danger tone, and sends the cancel on confirm', async ({ page }) => {
   let cancelled = 0
-  await mockStudent(page, { '/api/student-portal/reenrollment': { ...reenrollmentWithRecursado, request: pendingRequest() } })
+  const waiting = pendingRequest({ status: 'por_pagar', locked: false, seat: { term_ends_on: '2027-01-15', paused: false, payment_deadline: '2027-01-30', first_payment: firstPaymentOf(1) } })
+  const gates = { ...reenrollmentWithRecursado.gates, step: 'pago' }
+  await mockStudent(page, { '/api/student-portal/reenrollment': { ...reenrollmentWithRecursado, request: waiting, gates } })
   await page.route((url) => url.pathname === '/api/student-portal/reenrollment/request/cancel', async (route) => {
     cancelled += 1
     await route.fulfill({ status: 200, contentType: 'application/json', body: '{}' })

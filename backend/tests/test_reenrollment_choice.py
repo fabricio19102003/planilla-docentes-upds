@@ -8,8 +8,9 @@ from io import BytesIO
 import pytest
 from openpyxl import load_workbook
 
+from app.models.payment_portal import PaymentPortalInstallment
 from app.models.student_portal import ReenrollmentRequest
-from tests.payments_support import NEW_PLANTILLA, PREVIOUS_PLANTILLA, row, upload, xlsx
+from tests.payments_support import NEW_PLANTILLA, PREVIOUS_PLANTILLA, pay_document, row, upload, xlsx
 from tests.test_reenrollment_api import ADMIN, PORTAL, _group, _ready, _student_token
 from tests.test_reenrollment_eligibility import I_2026, _load
 from tests.test_reenrollment_student_gates import (  # noqa: F401  (world is a fixture, frozen_today is autouse)
@@ -19,7 +20,7 @@ from tests.test_student_accounts import _as
 
 PT = {"Accept-Language": "pt-BR"}
 LOCKED = ("Tu solicitud está en revisión por Registro: no puedes cambiar el grupo ni las materias. "
-          "Si necesitas cambiarla, anúlala y vuelve a elegir.")
+          "Si necesitas cambiarla, acércate a Registro.")
 
 
 def _view(client, token, headers=None):
@@ -392,7 +393,8 @@ def test_the_view_says_whether_the_request_is_locked(client, world):
     _observe(client, request_id)
     assert _view(client, world["token"]).json()["request"]["locked"] is True
 
-    client.post(f"{PORTAL}/reenrollment/request/cancel", headers=_as(world["token"]))
+    annulled = client.post(f"{ADMIN}/requests/{request_id}/annul", json={"reason": "Datos duplicados"})
+    assert annulled.status_code == 200, annulled.text
     assert _view(client, world["token"]).json()["request"]["locked"] is False
 
 
@@ -438,16 +440,18 @@ def test_the_lock_message_speaks_portuguese_on_request(client, world, other_main
 
     assert (response.status_code, response.json()["detail"]) == (409, (
         "Sua solicitação está em revisão pelo Registro: você não pode alterar a turma nem as disciplinas. "
-        "Se precisar alterá-la, cancele-a e escolha novamente."))
+        "Se precisar alterá-la, procure o Registro."))
 
 
-def test_cancelling_still_works_while_in_review_and_frees_the_choice(client, db_session, world, other_main):
-    request_id = _submit(client, world["token"], world["main"]).json()["id"]
-    _observe(client, request_id)
+def test_cancelling_before_paying_frees_the_choice(client, db_session, world, other_main):
+    db_session.query(PaymentPortalInstallment).delete()
+    db_session.commit()
+    assert _submit(client, world["token"], world["main"]).json()["status"] == "por_pagar"
 
     cancelled = client.post(f"{PORTAL}/reenrollment/request/cancel", headers=_as(world["token"]))
     assert (cancelled.status_code, cancelled.json()["status"]) == (200, "anulada")
 
+    pay_document(client, world["ana"].document_number)
     again = _submit(client, world["token"], other_main, regular=["FUN 0300"], recursado=[])
     assert again.status_code == 200, again.text
     assert (again.json()["status"], again.json()["main_group"]["code"]) == ("pendiente", "M-02")

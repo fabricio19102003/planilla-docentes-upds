@@ -195,12 +195,22 @@ export function useRequestDetail(requestId: number | null) {
 }
 
 export function useHandleRequest() {
-  const invalidate = useInvalidate([...key])
+  const invalidate = useInvalidate([...key], ['financial-tickets'])
   return useMutation({
     mutationFn: async ({ id, action, reason, message }: {
       id: number; action: 'complete' | 'observe' | 'reopen'; reason?: ObservationReason; message?: string
     }) => (await api.post<ReenrollmentRequest>(`${root}/requests/${id}/${action}`,
       action === 'observe' ? { reason, message } : undefined)).data,
+    onSuccess: invalidate,
+  })
+}
+
+/** Annul a choice or a sent request with its reason; a paid one opens a financial ticket. */
+export function useAnnulRequest() {
+  const invalidate = useInvalidate([...key], ['financial-tickets'])
+  return useMutation({
+    mutationFn: async ({ id, reason }: { id: number; reason: string }) =>
+      (await api.post<ReenrollmentRequest>(`${root}/requests/${id}/annul`, { reason })).data,
     onSuccess: invalidate,
   })
 }

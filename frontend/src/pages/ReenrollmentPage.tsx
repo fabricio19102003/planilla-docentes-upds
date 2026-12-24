@@ -258,7 +258,7 @@ export function ReenrollmentPage() {
   // Below xl the filters fold behind one button; the board keeps «Anulada» (usually empty) out until asked for.
   const [filtersOpen, setFiltersOpen] = useState(false)
   const [showCancelled, setShowCancelled] = useState(false)
-  const [openRequest, setOpenRequest] = useState<{ id: number; observe: boolean } | null>(null)
+  const [openRequest, setOpenRequest] = useState<{ id: number; observe: boolean; annul?: boolean } | null>(null)
   // The top-bar search and the student file open a request with ?request=<id> (?solicitud=<id> still works); a new id in the link opens that request's sheet.
   const [searchParams, setSearchParams] = useSearchParams()
   const requestParam = requestIdFromParams(searchParams)
@@ -345,7 +345,8 @@ export function ReenrollmentPage() {
             {activeWindow && <PaymentCard window={activeWindow} />}
           </TabsContent>
           <TabsContent value="waiting" className="pt-4">
-            <WaitingPanel key={activeId} windowId={activeId} onOpen={(id) => setOpenRequest({ id, observe: false })} />
+            <WaitingPanel key={activeId} windowId={activeId} onOpen={(id) => setOpenRequest({ id, observe: false })}
+              onAnnul={(id) => setOpenRequest({ id, observe: false, annul: true })} />
           </TabsContent>
           <TabsContent value="requests" className={cn('space-y-3 pt-3', VIEWPORT_TAB, 'lg:gap-1 lg:pt-0')}>
           <div className="space-y-3 lg:space-y-0">
@@ -496,8 +497,8 @@ export function ReenrollmentPage() {
           </TabsContent>
         </Tabs>
       )}
-      <RequestSheet key={`${openRequest?.id ?? 'none'}-${openRequest?.observe ? 'observe' : 'view'}`} requestId={openRequest?.id ?? null}
-        startObserving={openRequest?.observe ?? false} onClose={closeRequest} />
+      <RequestSheet key={`${openRequest?.id ?? 'none'}-${openRequest?.observe ? 'observe' : openRequest?.annul ? 'annul' : 'view'}`} requestId={openRequest?.id ?? null}
+        startObserving={openRequest?.observe ?? false} startAnnulling={openRequest?.annul ?? false} onClose={closeRequest} />
     </div>
   )
 }

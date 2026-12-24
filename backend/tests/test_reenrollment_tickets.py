@@ -54,8 +54,8 @@ def _me(client, db_session) -> User:
     return db_session.query(User).filter(User.ci == "TEST_ADMIN_9999").one()
 
 
-def _send(client, world, student="good"):
-    token = _student_token(client, world[student])
+def _send(client, world, student="good", paid=True):
+    token = _student_token(client, world[student], paid=paid)
     sent = client.post(f"{PORTAL}/reenrollment/request", headers=_as(token),
                        json={"main_group_id": world["group"].id, "items": []})
     assert sent.status_code == 200, sent.text
@@ -164,15 +164,19 @@ def test_the_student_submit_resubmit_and_cancel_are_recorded(client, db_session,
     client.post(f"{ADMIN}/requests/{request_id}/observe", json=OBSERVATION)
     client.post(f"{PORTAL}/reenrollment/request", headers=_as(token),
                 json={"main_group_id": world["group"].id, "items": []})
-    assert client.post(f"{PORTAL}/reenrollment/request/cancel", headers=_as(token)).status_code == 200
+    unpaid_id, unpaid = _send(client, world, "other", paid=False)
+    assert client.post(f"{PORTAL}/reenrollment/request/cancel", headers=_as(unpaid)).status_code == 200
 
     events = db_session.query(ReenrollmentRequestEvent).filter_by(request_id=request_id).order_by(
         ReenrollmentRequestEvent.id).all()
 
-    assert [e.kind for e in events] == [*SENT, "observed", "resubmitted", "cancelled"]
+    assert [e.kind for e in events] == [*SENT, "observed", "resubmitted"]
     student = events[0]
     assert (student.actor_user_id, student.actor_name) == (None, world["good"].full_name)
-    assert (events[4].actor_user_id, events[4].actor_name) == (None, world["good"].full_name)
+    cancelled = db_session.query(ReenrollmentRequestEvent).filter_by(request_id=unpaid_id).order_by(
+        ReenrollmentRequestEvent.id).all()
+    assert [e.kind for e in cancelled] == ["chosen", "cancelled"]
+    assert (cancelled[1].actor_user_id, cancelled[1].actor_name) == (None, world["other"].full_name)
 
 
 def test_staff_observe_complete_and_reopen_are_recorded_with_their_actor(client, db_session, world):

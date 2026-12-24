@@ -43,9 +43,9 @@ def seed(connection):
 def assert_upgraded(engine):
     with engine.connect() as connection:
         assert connection.execute(sa.text(
-            "SELECT status, term_started_on, term_ends_on, term_restarted, term_paused, released_at "
+            "SELECT status, term_started_on, term_ends_on, term_restarted, term_paused, released_at, annulled_at "
             "FROM reenrollment_requests ORDER BY id")).all() == [
-                (status, None, None, False, None, None) for status in STATUSES]
+                (status, None, None, False, None, None, None) for status in STATUSES]
         assert connection.execute(sa.text("SELECT seat_days, payment_days FROM reenrollment_windows")).one() == (3, 5)
         assert connection.scalar(sa.text("SELECT kind FROM reenrollment_request_events")) == "submitted"
         assert connection.scalar(sa.text("SELECT status FROM financial_tickets")) == "abierto"
@@ -80,6 +80,8 @@ def assert_checks(engine):
         "UPDATE reenrollment_requests SET status = 'por_pagar', term_ends_on = '2026-12-13' WHERE id = 901",
         "UPDATE reenrollment_requests SET observation_reason = 'cambio_materias' WHERE id = 902",
         "UPDATE reenrollment_request_events SET kind = 'plan_ticket_resolved'",
+        "UPDATE reenrollment_request_events SET kind = 'annulled'",
+        "UPDATE reenrollment_requests SET status = 'anulada', annulled_at = " + AT,
         "UPDATE financial_tickets SET status = 'resuelto', resolved_via = 'eleccion', resolved_at = " + AT,
         # a resolved ticket of the same kind may repeat
         "INSERT INTO financial_tickets (student_id, kind, reenrollment_request_id, expected, assigned, status, "
@@ -136,4 +138,18 @@ def test_upgrade_keeps_the_rows_and_downgrade_refuses_to_lose_the_new_flow(tmp_p
     round_trip(engine, config)
 
     refuses_to_lose_a_waiting_request(engine, config)
+    engine.dispose()
+
+
+def test_downgrade_refuses_to_lose_the_history_of_an_annulment(tmp_path, monkeypatch):
+    engine, config = _config(tmp_path, monkeypatch)
+    command.upgrade(config, PREVIOUS)
+    with engine.begin() as connection:
+        seed(connection)
+    command.upgrade(config, REVISION)
+    with engine.begin() as connection:
+        connection.execute(sa.text("UPDATE reenrollment_request_events SET kind = 'annulled'"))
+
+    with pytest.raises(RuntimeError, match="Cannot downgrade"):
+        command.downgrade(config, PREVIOUS)
     engine.dispose()

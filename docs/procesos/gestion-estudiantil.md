@@ -121,7 +121,7 @@ Finanzas usa una plantilla por concepto y los nombres varían. En **Pagos → Pl
 3. **Pago** en el portal de pagos.
 4. **Solicitud.** Pasa sola a *Pendiente* cuando el pago es válido (al día y Cuota 1 pagada en plazo), el plan coincide o Registro cerró su ticket financiero, y el documento lo permite (extranjero: *Aprobado*; nacional: subido y no rechazado). Se revisa al importar un corte, al decidir un documento, al cerrar un ticket y al elegir.
 
-Hasta que paga la Cuota 1 de algo que su elección espera (una plantilla sin concepto también cuenta) puede cambiar o anular mientras la ventana esté abierta; cada cambio recalcula el plan. Una solicitud ya enviada no se cambia, pero puede anularse dentro de la ventana. Elegir se cierra con la ventana; pagar y validar, no.
+Hasta que paga la Cuota 1 de algo que su elección espera (una plantilla sin concepto también cuenta) puede cambiar o anular mientras la ventana esté abierta; cada cambio recalcula el plan. Una vez pagada o enviada ya no la cambia ni la anula: solo Registro puede anularla (paso 13). Elegir se cierra con la ventana; pagar y validar, no.
 
 **La reserva del lugar:**
 
@@ -161,24 +161,33 @@ Con al menos un corte completo se compara lo que la elección espera (plan, repr
 | **Cobro faltante** | Falta un cargo que se esperaba |
 | **Pago fuera de plazo** | El pago tiene fecha posterior al plazo |
 | **Curso no abierto** | Hay un pago de un curso cancelado o que no se abrió |
-| **Pago sin inscripción** | Hay un pago de un curso sin inscripción activa, o Registro anuló una pagada |
+| **Pago sin inscripción** | Hay un pago sin una inscripción que lo use: de un curso sin inscripción activa o de una rematrícula anulada (por Registro, o por el estudiante antes de que el pago se importara) |
 
 En **Tickets financieros** abrí cada uno, **tomalo** o asignalo, arreglá con Finanzas y esperá el siguiente corte completo (se cierra solo cuando coincide) o cerralo con **Cerrar ticket** y un motivo (5 a 500 caracteres), aunque sigan sin coincidir: no se reabre por lo mismo.
 
 ### 12. Atender la lista de espera y las solicitudes
 
-**Rematrícula** tiene tres pestañas: **Solicitudes** (ya pagadas), **Esperando pago** (estudiante, grupo, plan, primer pago, fin de la reserva y motivo de pausa; solo lectura) y **Configuración del período**.
+**Rematrícula** tiene tres pestañas: **Solicitudes** (ya pagadas), **Esperando pago** (estudiante, grupo, plan, primer pago, fin de la reserva y motivo de pausa; solo se puede **Anular**) y **Configuración del período**.
 
 1. En **Solicitudes**, **Cómo va la rematrícula** resume estados, pendientes sin asignar, mediana de atención, realizadas por día, semestres y carga por responsable.
-2. Usá **Tablero** o **Tabla** (25 por página; el tablero carga de a 30). Filtrá por **Semestre**, **Nacionalidad**, **Responsable** o **Buscar**. En el tablero podés arrastrar (o con Espacio y flechas) a *Realizada*, *Observada* o *Pendiente*; a *Anulada* solo la lleva el estudiante. Con **Exportar Excel** bajás lo filtrado.
+2. Usá **Tablero** o **Tabla** (25 por página; el tablero carga de a 30). Filtrá por **Semestre**, **Nacionalidad**, **Responsable** o **Buscar**. En el tablero podés arrastrar (o con Espacio y flechas) a *Realizada*, *Observada* o *Pendiente*; a *Anulada* no se arrastra: se usa **Anular**. Con **Exportar Excel** bajás lo filtrado.
 3. Al abrir una solicitud revisá **Pago**, el documento (**Documentos migratorios** o **Cédula de identidad**), **Materias y grupos**, montos, contacto e **Historial y notas internas** (las notas no llegan al estudiante). **Tomar** o **Asignar a** define el responsable.
 4. En **Materias de recursado y pendientes** asigná el grupo de cada materia: UPDS Cobija verifica que esté habilitado, tenga cupo, no choque y las correlativas. **Cambiar grupo** mueve el grupo principal con un motivo que el estudiante lee.
 5. Registrá la rematrícula en el sistema académico anterior y tocá **Marcar como realizada**: pide documento aprobado (también la cédula), ningún ticket abierto, pago *Al día*, correlativas y grupo en cada materia. Si algo falta, el botón queda deshabilitado, dice qué es y lleva a resolverlo. El estudiante recibe el comprobante (**Descargar comprobante (PDF)**) y su horario.
 6. **Observar** pide **Motivo** y **Mensaje para el estudiante** (mínimo 5 caracteres). Con **Cambio de materias** el estudiante puede cambiar grupo y materias mientras la ventana siga abierta, sin perder el lugar al guardar; si coincide y está pagado vuelve a *Pendiente*, si no espera en **Esperando pago**. Con **Documento de identidad**, **Pago pendiente** u **Otro** solo puede reenviar lo mismo. **Reabrir como pendiente** deshace una realizada u observada.
 
+### 13. Anular o reabrir una rematrícula
+
+**Anular** está en la solicitud (*Pendiente* u *Observada*) y en **Esperando pago**, con la ventana abierta o cerrada. Pide un motivo (5 a 500 caracteres), muestra las consecuencias y pide confirmación. Una *Realizada* primero se reabre como pendiente.
+
+- Se libera el cupo, se cierran los tickets de plan abiertos y el estudiante recibe un aviso **sin el motivo**, que queda solo en el historial.
+- Si la Cuota 1 de su elección está pagada se abre **Pago sin inscripción**. También si ese pago llega en un corte completo posterior, tanto si la anuló Registro como el propio estudiante. Un cupo liberado por falta de pago conserva su regla (**Pago fuera de plazo**).
+- **Quién puede volver a elegir.** El estudiante que anuló sin pagar puede; si el pago aparece después, al elegir de nuevo se usa y el ticket se cierra solo. No puede quien tiene una solicitud pagada que Registro anuló, ni quien tiene ese ticket ya cerrado por Registro (por ejemplo, tras una devolución): el portal le dice que se acerque a Registro, no le ofrece elegir y no le llegan recordatorios.
+- **Reabrir** (solo las que anuló Registro) vuelve a ocupar el cupo: el grupo principal debe seguir habilitado y con lugar (si no, cargá más cupo), y una materia cuyo grupo se llenó vuelve a «Por asignar». Se cierra el ticket abierto y la solicitud sigue el recorrido normal: si ya está pagada y el documento lo permite vuelve a *Pendiente*; si no, espera en **Esperando pago** con un plazo nuevo. Sin pago registrado solo se puede reabrir hasta la fecha límite de pago.
+
 ## Cursos intensivos, de la apertura al cierre
 
-### 13. Abrir, seguir y cerrar un curso
+### 14. Abrir, seguir y cerrar un curso
 
 1. En **Cursos intensivos** tocá **Configurar montos**: tarifas por hora de teoría y práctica, **precio por materia** (1650 Bs), fechas de inscripción de la temporada y **días de pago** (3). Las fechas y los días solo completan los cursos nuevos.
 2. **Abrir curso**: **Período** (`VER/2027` o `INV/2027`), materia, docente, fechas, **plazo de pago** (editable), horas (vacías = las de la malla) y **plantilla**. El precio se copia al curso y solo cambia mientras nadie haya pagado.
@@ -192,7 +201,7 @@ En **Tickets financieros** abrí cada uno, **tomalo** o asignalo, arreglá con F
 
 ## Cerrar la planificación
 
-### 14. Calcular la apertura de grupos
+### 15. Calcular la apertura de grupos
 
 1. En **Apertura de grupos** elegí la **Ventana de rematrícula** y, si querés, **Estudiantes por grupo** (1 a 200; 40) y **Guardar**.
 2. Por semestre y turno ves **Solicitudes** (pendientes y realizadas), **Recursantes** (informativo), **Grupos sugeridos**, **creados**, **Capacidad** y **Diferencia**. Los grupos que falten se crean en **Gestión académica**.
@@ -205,7 +214,7 @@ Qué significa cada mensaje y qué hacer.
 |-----------|----------|-----------|
 | El estudiante elige sin haber subido su documento (o lo tiene rechazado) | «Para elegir tu grupo primero tienes que subir tu documento de identidad» | Que suba el documento migratorio o la cédula |
 | El estudiante cambia o anula después de pagar | «Ya registramos tu pago: no puedes cambiar ni anular tu elección» | Ticket financiero u observación **Cambio de materias** |
-| Cambia grupo o materias de una solicitud ya enviada | «Tu solicitud está en revisión por Registro: no puedes cambiar el grupo ni las materias. Si necesitas cambiarla, anúlala y vuelve a elegir.» | Observá con **Cambio de materias** |
+| Cambia grupo o materias de una solicitud ya enviada | «Tu solicitud está en revisión por Registro: no puedes cambiar el grupo ni las materias. Si necesitas cambiarla, acércate a Registro.» | Observá con **Cambio de materias** |
 | Reenvía una solicitud observada sin estar al día | «Para reenviar tu solicitud tienes que estar al día en el portal de pagos: …» | Que regularice el pago e importá el reporte |
 | Un extranjero la reenvía sin documento aprobado | «Para reenviar tu solicitud tienes que tener aprobado un documento migratorio.» | Revisá su documento |
 | En el portal: «Registro está revisando tu situación de pagos con Finanzas. No pagues todavía; te avisaremos.» | Tiene un ticket **Plan distinto** o **Cobro faltante** | Resolvé el ticket |
@@ -225,7 +234,12 @@ Qué significa cada mensaje y qué hacer.
 | El estudiante elige un grupo que no está listo | «El grupo X todavía no está habilitado para la rematrícula» | Cargá el cupo o publicá el horario del grupo |
 | El estudiante elige grupos que se superponen | «Choque de horario: A (grupo) y B (grupo) el lunes de 08:00 a 10:00» | Que elija otro grupo para una de las materias |
 | El estudiante elige una materia sin las correlativas aprobadas | «X requiere aprobar Y, Z» | No puede cursarla esta gestión |
-| El estudiante anula fuera de la ventana o una solicitud realizada | «Solo puedes anular una solicitud pendiente u observada mientras la rematrícula está abierta» | Si hace falta un cambio, observá o reabrí la solicitud |
+| El estudiante anula fuera de la ventana o una solicitud realizada | «Solo puedes anular tu elección antes de pagarla y mientras la rematrícula está abierta» | Si hace falta, observala o anulala vos |
+| El estudiante quiere elegir de nuevo y su pago quedó a cargo de Registro | «Registro tiene a cargo el pago de tu solicitud anulada: no puedes volver a elegir. Acércate a Registro.» | Resolvé el ticket; si la anuló Registro, podés **Reabrir** |
+| **Anular** una realizada | «La rematrícula ya fue realizada: primero reábrela como pendiente» | **Reabrir como pendiente** y anulá |
+| Procesás una solicitud que Registro anuló | «La solicitud fue anulada por Registro» | **Reabrir** si corresponde |
+| **Reabrir** y el grupo principal ya no tiene lugar | «El grupo X ya no tiene cupos» | Aumentá el cupo del grupo |
+| **Reabrir** una sin pago después de la fecha límite | «El plazo de pago de la ventana ya venció y esta solicitud no tiene un pago registrado» | Importá el reporte si pagó; si no, queda anulada |
 | Procesás una solicitud que el estudiante anuló | «La solicitud fue anulada por el estudiante» | Esperá a que vuelva a elegir |
 | Asignás una materia a una electiva y ya está en otra electiva de la misma ventana | «La materia X ya está asignada a Electiva Y en esta ventana» | Quitala de la otra electiva o elegí otra materia |
 | El archivo de correlatividades tiene un ciclo | «Fila N: crea un ciclo de requisitos: A → B → A»; no se carga nada | Quitá la fila que cierra el ciclo |

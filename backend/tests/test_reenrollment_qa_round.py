@@ -17,6 +17,7 @@ from pypdf import PdfReader
 from app.config import settings
 from app.main import app
 from app.models.activity_log import ActivityLog
+from app.models.payment_portal import PaymentPortalInstallment
 from app.models.student_portal import ReenrollmentRequest, ReenrollmentRequestEvent
 from app.services import reenrollment, reenrollment_receipt_pdf as receipt_pdf, reenrollment_verification as verification
 from tests.test_reenrollment_api import ADMIN, PORTAL, TODAY, _assign, _group, _ready, _student_token, _window
@@ -316,6 +317,8 @@ def test_the_limit_message_speaks_portuguese_on_request(client, world):
 
 
 def test_a_resubmission_over_the_limit_leaves_the_stored_request_untouched(client, db_session, world):
+    db_session.query(PaymentPortalInstallment).delete()  # only an unpaid choice is cancelled by the student
+    db_session.commit()
     token = world["tokens"]["big"]
     assert _submit(client, token, world["m1"], **_ten(client, world)).status_code == 200
     cancelled = client.post(f"{PORTAL}/reenrollment/request/cancel", headers=_as(token))
@@ -397,7 +400,8 @@ def test_the_student_receipt_is_refused_with_409_until_the_request_is_realizada(
     if state == "observada":
         _observe(client, request_id)
     elif state == "anulada":
-        assert client.post(f"{PORTAL}/reenrollment/request/cancel", headers=_as(token)).status_code == 200
+        assert client.post(f"{ADMIN}/requests/{request_id}/annul",
+                           json={"reason": "Datos duplicados"}).status_code == 200
     before = db_session.query(ActivityLog).filter_by(action="download_reenrollment_receipt").count()
 
     response = _own_pdf(client, token)
@@ -450,7 +454,8 @@ def test_the_staff_receipt_still_downloads_in_any_status(client, world, state):
     if state == "observada":
         _observe(client, request_id)
     elif state == "anulada":
-        assert client.post(f"{PORTAL}/reenrollment/request/cancel", headers=_as(token)).status_code == 200
+        assert client.post(f"{ADMIN}/requests/{request_id}/annul",
+                           json={"reason": "Datos duplicados"}).status_code == 200
 
     response = client.get(f"{ADMIN}/requests/{request_id}/receipt.pdf")
 

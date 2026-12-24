@@ -8,13 +8,13 @@ import pytest
 from app.models.academic_management import AcademicGroup
 from app.models.student_portal import ReenrollmentRequest, ReenrollmentWindow
 from app.services import reenrollment
-from tests.payments_support import pay
+from tests.payments_support import pay, pay_document
 from tests.test_reenrollment_api import ADMIN, PORTAL, TODAY, _group, _ready, _student_token, _window
 from tests.test_reenrollment_eligibility import I_2026, _load
 from tests.test_student_accounts import _as
 
 CANCEL = f"{PORTAL}/reenrollment/request/cancel"
-CANCEL_REFUSED = "Solo puedes anular una solicitud pendiente u observada mientras la rematrícula está abierta"
+CANCEL_REFUSED = "Solo puedes anular tu elección antes de pagarla y mientras la rematrícula está abierta"
 
 
 @pytest.fixture(autouse=True)
@@ -44,6 +44,10 @@ def world(client, db_session):
     groups["NO-SIZE"].expected_size = groups["INACTIVE"].expected_size = None  # blocks but no size
     db_session.flush()
     return {"good": good, "other": other, "groups": groups}
+
+
+def _annul(client, request_id):
+    return client.post(f"{ADMIN}/requests/{request_id}/annul", json={"reason": "Datos duplicados"})
 
 
 def _submit(client, token, group, items=()):
@@ -120,7 +124,8 @@ def test_the_readiness_of_an_unknown_window_is_404(client):
 def test_the_student_cancels_and_the_places_are_released(client, db_session, world):
     _window(client)
     ready = world["groups"]["READY"]
-    mine, theirs = _student_token(client, world["good"]), _student_token(client, world["other"])
+    mine = _student_token(client, world["good"], paid=False)  # only an unpaid choice is cancelled
+    theirs = _student_token(client, world["other"])
     request_id = _submit(client, mine, ready).json()["id"]
     assert _submit(client, theirs, ready).status_code == 409  # capacity 1
 
@@ -135,25 +140,28 @@ def test_the_student_cancels_and_the_places_are_released(client, db_session, wor
 def test_a_cancelled_request_can_be_sent_again(client, world):
     _window(client)
     ready = world["groups"]["READY"]
-    token = _student_token(client, world["good"])
+    token = _student_token(client, world["good"], paid=False)
     _submit(client, token, ready)
     client.post(CANCEL, headers=_as(token))
 
     view = client.get(f"{PORTAL}/reenrollment", headers=_as(token)).json()["request"]
+    pay_document(client, world["good"].document_number)
     again = _submit(client, token, ready)
 
     assert view["status"] == "anulada"
     assert (again.status_code, again.json()["status"]) == (200, "pendiente")
 
 
-def test_an_observed_request_can_be_cancelled(client, world):
+def test_an_observed_request_is_annulled_by_registro_not_by_the_student(client, world):
     _window(client)
     token = _student_token(client, world["good"])
     request_id = _submit(client, token, world["groups"]["READY"]).json()["id"]
     client.post(f"{ADMIN}/requests/{request_id}/observe", json={"reason": "otro", "message": "Falta algo en caja"})
 
-    response = client.post(CANCEL, headers=_as(token))
+    refused = client.post(CANCEL, headers=_as(token))
+    response = _annul(client, request_id)
 
+    assert (refused.status_code, refused.json()["detail"]) == (409, reenrollment.PAID_NO_CHANGES)
     assert (response.status_code, response.json()["status"]) == (200, "anulada")
 
 
@@ -179,7 +187,7 @@ def test_cancelling_a_done_or_cancelled_request_is_refused_and_leaves_it_unchang
     assert db_session.get(ReenrollmentRequest, request_id).status == "realizada"
 
     client.post(f"{ADMIN}/requests/{request_id}/reopen")
-    assert client.post(CANCEL, headers=_as(token)).status_code == 200
+    assert _annul(client, request_id).status_code == 200
     twice = client.post(CANCEL, headers=_as(token))
     assert (twice.status_code, twice.json()["detail"]) == (409, CANCEL_REFUSED)
 
@@ -201,7 +209,7 @@ def test_the_inbox_filters_and_counts_cancelled_requests(client, world):
     window = _window(client)
     token = _student_token(client, world["good"])
     request_id = _submit(client, token, world["groups"]["READY"]).json()["id"]
-    client.post(CANCEL, headers=_as(token))
+    assert _annul(client, request_id).status_code == 200
 
     cancelled = client.get(f"{ADMIN}/requests", params={"status": "anulada"}).json()
     pending = client.get(f"{ADMIN}/requests", params={"status": "pendiente"}).json()
@@ -214,7 +222,7 @@ def test_the_inbox_filters_and_counts_cancelled_requests(client, world):
 
 def test_staff_cannot_complete_a_cancelled_request(client, db_session, world):
     _window(client)
-    token = _student_token(client, world["good"])
+    token = _student_token(client, world["good"], paid=False)
     request_id = _submit(client, token, world["groups"]["READY"]).json()["id"]
     client.post(CANCEL, headers=_as(token))
 

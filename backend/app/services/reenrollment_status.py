@@ -43,10 +43,21 @@ def released_notice(request: ReenrollmentRequest) -> Optional[str]:
         code=request.main_group.code, ends_on=notification_copy.day(reenrollment_progress.last_payment_day(request)))
 
 
+def annulled_notice(request: Optional[ReenrollmentRequest], blocked: bool) -> Optional[str]:
+    """What the student reads when Registro annulled the request, or holds the money of an annulled one. Never the
+    reason."""
+    if blocked:
+        return notification_copy.ANNULLED_CHOICE_BLOCKED
+    if request is None or request.status != "anulada" or request.annulled_at is None:
+        return None
+    return notification_copy.ANNULLED_NOTICE
+
+
 def step(status: Optional[str], document_status: str, is_foreign: bool, plan_ticket_open: bool,
          window_open: bool) -> str:
     """The one thing the portal shows next: ``documento``, ``eleccion``, ``cerrada``, ``pago``, ``revision_pago``,
-    ``enviada``, ``observada`` or ``realizada``."""
+    ``enviada``, ``observada`` or ``realizada`` (``anulada`` is ``student_progress``'s, when the student cannot choose
+    again)."""
     if status is None or status == "anulada":
         if not window_open:
             return "cerrada"
@@ -68,16 +79,20 @@ def student_progress(db: Session, request: Optional[ReenrollmentRequest], docume
     plan_open = bool(kinds & set(reenrollment_progress.PLAN_KINDS))
     status = request.status if request is not None else None
     paid = status == WAITING_STATUS and reenrollment_progress.choice_is_paid(db, request)
-    if status is None or status == "anulada":
+    blocked = reenrollment_progress.payment_is_registros(db, request)
+    if blocked:
+        can_edit = False
+    elif status is None or status == "anulada":
         can_edit = window_open and seat.may_choose(document_status)
     elif status == WAITING_STATUS:
         can_edit = window_open and seat.may_choose(document_status) and not paid
     else:
         can_edit = window_open and status == "observada" and not is_locked(request)
     gates = {
-        "document_status": document_status, "step": step(status, document_status, is_foreign, plan_open, window_open),
+        "document_status": document_status,
+        "step": "anulada" if blocked else step(status, document_status, is_foreign, plan_open, window_open),
         "can_edit": can_edit,
-        "can_cancel": window_open and status in (WAITING_STATUS, *LOCKED_STATUSES) and not paid,
+        "can_cancel": window_open and status == WAITING_STATUS and not paid,
         "payment_registered": paid,
     }
     message = None

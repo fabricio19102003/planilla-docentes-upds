@@ -1,5 +1,5 @@
 import {
-  ArrowRight, ArrowRightLeft, BookOpen, CreditCard, Download, FileCheck2, History, Hourglass, IdCard, Info, Phone, Users, Wallet,
+  ArrowRight, ArrowRightLeft, Ban, BookOpen, CreditCard, Download, FileCheck2, History, Hourglass, IdCard, Info, Phone, Users, Wallet,
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
@@ -17,6 +17,7 @@ import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from '@/c
 import { Sheet, SheetDescription, SheetFooter, SheetHeader, SheetPanel, SheetPopup, SheetTitle } from '@/components/ui/sheet'
 import { Textarea } from '@/components/ui/textarea'
 import { financialTicketPath, kindLabel, openTicketBlockReason } from '@/lib/financialTickets'
+import { REOPEN_CONSEQUENCE, canAnnul, canReopenAnnulled } from '@/lib/reenrollmentAnnulment'
 import { completeBlockReason, documentBadge, formatExpiry, identityBadge, identityBlockReason, regularizadoBadge } from '@/lib/migrationDocumentsState'
 import {
   formatBs, formatImportTime, groupCodeShift, lastImportLabel, mainGroupChangeOf, manualReviewText, paymentBadge, paymentBlockReason, paymentTone, planReviewNotice, requestStatus,
@@ -28,6 +29,7 @@ import { cn } from '@/lib/utils'
 
 import { DisabledReason } from '@/components/shared/DisabledReason'
 import { SubmissionReview } from '@/components/migration-documents/SubmissionReview'
+import { AnnulRequestForm } from './AnnulRequestForm'
 import { RecursadoScheduling } from './RecursadoScheduling'
 import { SemesterGroups } from './RequestGroups'
 import { AssigneeAvatar, EVENT_ICONS, STATUS_BAND, SectionCard, SectionHeader } from './TicketParts'
@@ -158,16 +160,19 @@ function HistorySection({ requestId }: { requestId: number }) {
   )
 }
 
-/** Request detail with the staff actions: assign, mark done, observe with a reason, reopen, add notes. */
-export function RequestSheet({ requestId, onClose, startObserving = false }: {
+/** Request detail with the staff actions: assign, mark done, observe or annul with a reason, reopen, add notes. */
+export function RequestSheet({ requestId, onClose, startObserving = false, startAnnulling = false }: {
   requestId: number | null; onClose: () => void
   /** Open with the observation form already shown (a card dropped on «Observada»). */
   startObserving?: boolean
+  /** Open with the annulment form already shown («Anular» of «Esperando pago»). */
+  startAnnulling?: boolean
 }) {
   const detail = useRequestDetail(requestId)
   const handle = useHandleRequest()
   const receipt = useDownloadRequestReceipt()
   const [observing, setObserving] = useState(startObserving)
+  const [annulling, setAnnulling] = useState(startAnnulling)
   const [reason, setReason] = useState<ObservationReason | ''>('')
   const [message, setMessage] = useState('')
   const data = detail.data
@@ -188,6 +193,10 @@ export function RequestSheet({ requestId, onClose, startObserving = false }: {
     if (observing && data) goToSection('request-observe', 'observation-reason')
   }, [observing, data?.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  useEffect(() => {
+    if (annulling && data) goToSection('request-annul', 'annul-reason')
+  }, [annulling, data?.id]) // eslint-disable-line react-hooks/exhaustive-deps
+
   const act = (action: 'complete' | 'observe' | 'reopen') => {
     if (requestId === null) return
     handle.mutate(
@@ -203,9 +212,16 @@ export function RequestSheet({ requestId, onClose, startObserving = false }: {
   // The ticket is solved on its own page; every other block in a section of this sheet.
   const ticketPath = ticket && !blockReason && !identityReason ? financialTicketPath(ticket.id) : null
   const observeReason = observing ? observationBlockReason(reason, message) : null
+  const reopenAnnulled = data ? canReopenAnnulled(data) : false
+  const annullable = data ? canAnnul(data.status) : false
+  // A request the student cancelled, or that lost its seat, has no staff action.
+  const actionable = data !== undefined && (data.status !== 'anulada' || reopenAnnulled) && !annulling
+  const annulButton = annullable && (
+    <Button variant="destructive-outline" onClick={() => { setObserving(false); setAnnulling(true) }}>Anular</Button>
+  )
 
   return (
-    <Sheet open={requestId !== null} onOpenChange={(open) => { if (!open) { setObserving(false); onClose() } }}>
+    <Sheet open={requestId !== null} onOpenChange={(open) => { if (!open) { setObserving(false); setAnnulling(false); onClose() } }}>
       <SheetPopup className="sm:max-w-2xl lg:max-w-3xl">
         <SheetHeader data-status={data?.status} className={cn('relative shrink-0 gap-2 border-b bg-linear-to-br pt-6 pb-3 max-sm:max-h-[48dvh] max-sm:overflow-y-auto', band.header)}>
           <span aria-hidden="true" className={cn('absolute inset-x-0 top-0 h-1.5', band.strip)} />
@@ -249,6 +265,13 @@ export function RequestSheet({ requestId, onClose, startObserving = false }: {
                 <Alert variant="error">
                   <AlertTitle>Observada: {data.observation_label}</AlertTitle>
                   <AlertDescription>{data.observation_message}</AlertDescription>
+                </Alert>
+              )}
+              {reopenAnnulled && (
+                <Alert variant="info">
+                  <Ban aria-hidden="true" />
+                  <AlertTitle>Anulada por Registro</AlertTitle>
+                  <AlertDescription>{REOPEN_CONSEQUENCE}</AlertDescription>
                 </Alert>
               )}
               {planReview && (
@@ -373,11 +396,17 @@ export function RequestSheet({ requestId, onClose, startObserving = false }: {
                   </div>
                 </Section>
               )}
+              {annulling && annullable && (
+                <Section id="request-annul" title="Anular solicitud" icon={Ban} tone="destructive">
+                  <AnnulRequestForm request={{ id: data.id, name: data.student.full_name, group: groupCodeShift(data.main_group) }}
+                    onDone={() => setAnnulling(false)} />
+                </Section>
+              )}
               {handle.isError && <Alert variant="error" role="alert"><AlertTitle>{apiErrorMessage(handle.error, 'No se pudo actualizar la solicitud.')}</AlertTitle></Alert>}
             </>
           )}
         </SheetPanel>
-        {data && !waiting && (
+        {actionable && (
           <SheetFooter className="sm:flex-wrap sm:items-center">
             {footerReason && (
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1 sm:mr-auto sm:max-w-md">
@@ -390,13 +419,14 @@ export function RequestSheet({ requestId, onClose, startObserving = false }: {
               </div>
             )}
             <DisabledReason id="observe-block-reason" className="sm:mr-auto sm:max-w-md">{observeReason}</DisabledReason>
-            {observing ? (
+            {waiting ? annulButton : observing ? (
               <>
                 <Button variant="outline" onClick={() => setObserving(false)}>Cancelar</Button>
                 <Button disabled={handle.isPending || !observationReady(reason, message)} aria-describedby={observing ? 'observe-block-reason' : undefined} onClick={() => act('observe')}>Enviar observación</Button>
               </>
             ) : data.status === 'pendiente' ? (
               <>
+                {annulButton}
                 <Button variant="outline" onClick={() => { setReason(''); setObserving(true) }}>Observar</Button>
                 <Button
                   disabled={handle.isPending || completeReason !== null}
@@ -407,7 +437,12 @@ export function RequestSheet({ requestId, onClose, startObserving = false }: {
                 </Button>
               </>
             ) : (
-              <Button variant="outline" disabled={handle.isPending} onClick={() => act('reopen')}>Reabrir como pendiente</Button>
+              <>
+                {annulButton}
+                <Button variant="outline" disabled={handle.isPending} onClick={() => act('reopen')}>
+                  {reopenAnnulled ? 'Reabrir' : 'Reabrir como pendiente'}
+                </Button>
+              </>
             )}
           </SheetFooter>
         )}

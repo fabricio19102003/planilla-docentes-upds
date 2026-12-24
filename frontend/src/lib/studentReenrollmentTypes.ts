@@ -75,6 +75,8 @@ export type StudentReenrollmentRequest = Omit<ReenrollmentRequest, 'status' | 'o
   seat?: Seat | null
   /** Why the seat was released, in the student's language; only when it was released for lack of payment, never when the student cancelled. */
   seat_released?: string | null
+  /** What to tell the student about an annulment by Registro, or why they cannot choose again; never the reason. */
+  annulled_notice?: string | null
   receipt_available?: boolean
   group_change?: GroupChange | null
 }

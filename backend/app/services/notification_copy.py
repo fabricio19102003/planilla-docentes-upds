@@ -77,6 +77,18 @@ SEAT_RELEASED = ("Se liberó tu lugar en el grupo {code} porque no registramos t
                  "volver a elegir mientras la rematrícula esté abierta.")
 TERM_ENDING_TITLE = "Mañana vence tu plazo de pago"
 TERM_ENDING = "Paga la Cuota 1 de tu rematrícula hasta el {ends_on} para no perder tu lugar en el grupo {code}."
+REQUEST_ANNULLED_TITLE = "Registro anuló tu solicitud de rematrícula"
+REQUEST_ANNULLED = ("Registro anuló tu solicitud de rematrícula de {term_code} y se liberó tu lugar en el grupo "
+                    "{code}. Si tienes dudas, acércate a Registro.")
+REQUEST_ANNULLED_PAID = ("Registro anuló tu solicitud de rematrícula de {term_code} y se liberó tu lugar en el grupo "
+                         "{code}. Registro revisará tu pago con Finanzas. Si tienes dudas, acércate a Registro.")
+REQUEST_RESTORED_TITLE = "Registro reabrió tu solicitud de rematrícula"
+REQUEST_RESTORED = ("Registro reabrió tu solicitud de rematrícula de {term_code} y reservó tu lugar en el grupo "
+                    "{code}.")
+# Shown in the portal, not sent.
+ANNULLED_NOTICE = "Registro anuló tu solicitud de rematrícula. Si tienes dudas, acércate a Registro."
+ANNULLED_CHOICE_BLOCKED = ("Registro tiene a cargo el pago de tu solicitud anulada: no puedes volver a elegir. "
+                           "Acércate a Registro.")
 GROUP_CHANGED_TITLE = "Cambió tu grupo principal"
 GROUP_CHANGED = ("Registro cambió tu grupo principal de {from_code} a {to_code} en la rematrícula de {term_code}. "
                  "Motivo: {reason}")
@@ -159,6 +171,21 @@ STUDENT_PAIRS: list[tuple[str, str]] = [
      "de novo enquanto a rematrícula estiver aberta."),
     (TERM_ENDING_TITLE, "Seu prazo de pagamento vence amanhã"),
     (TERM_ENDING, "Pague a Parcela 1 da sua rematrícula até {ends_on} para não perder sua vaga na turma {code}."),
+    (REQUEST_ANNULLED_TITLE, "O Registro anulou sua solicitação de rematrícula"),
+    # The paid variant first: the shorter template would also match its text.
+    (REQUEST_ANNULLED_PAID,
+     "O Registro anulou sua solicitação de rematrícula de {term_code} e sua vaga na turma {code} foi liberada. O "
+     "Registro vai revisar seu pagamento com o setor financeiro. Se tiver dúvidas, procure o Registro."),
+    (REQUEST_ANNULLED,
+     "O Registro anulou sua solicitação de rematrícula de {term_code} e sua vaga na turma {code} foi liberada. Se "
+     "tiver dúvidas, procure o Registro."),
+    (REQUEST_RESTORED_TITLE, "O Registro reabriu sua solicitação de rematrícula"),
+    (REQUEST_RESTORED,
+     "O Registro reabriu sua solicitação de rematrícula de {term_code} e reservou sua vaga na turma {code}."),
+    (ANNULLED_NOTICE, "O Registro anulou sua solicitação de rematrícula. Se tiver dúvidas, procure o Registro."),
+    (ANNULLED_CHOICE_BLOCKED,
+     "O Registro está responsável pelo pagamento da sua solicitação anulada: você não pode escolher de novo. "
+     "Procure o Registro."),
     (GROUP_CHANGED_TITLE, "Sua turma principal foi alterada"),
     (GROUP_CHANGED,
      "O Registro alterou sua turma principal de {from_code} para {to_code} na rematrícula de {term_code}. "

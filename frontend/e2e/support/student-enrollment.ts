@@ -66,6 +66,9 @@ export const request = (status: string, over: Record<string, unknown> = {}) => (
 
 const paused = { term_ends_on: null, paused: true, payment_deadline: '2027-01-30', first_payment: firstPayment }
 
+export const annulledNotice = 'Registro anuló tu solicitud de rematrícula. Si tienes dudas, acércate a Registro.'
+export const blockedNotice = 'Registro tiene a cargo el pago de tu solicitud anulada: no puedes volver a elegir. Acércate a Registro.'
+
 /** One view per step and state the student can be in. */
 export const releasedNotification = {
   id: 90, notification_type: 'reenrollment_seat_released', title: 'Se liberó tu lugar',
@@ -90,15 +93,21 @@ export const states = {
   }),
   pagoRegistrado: view({ request: request('por_pagar'), gates: gates('pago', { can_edit: false, can_cancel: false, payment_registered: true }) }),
   liberado: view({ request: request('anulada', { seat_released: releasedNotification.message }) }),
-  enviada: view({ request: request('pendiente'), gates: gates('enviada', { can_edit: false, can_cancel: true }) }),
+  enviada: view({ request: request('pendiente'), gates: gates('enviada', { can_edit: false }) }),
   cambioMaterias: view({
     request: request('observada', {
       locked: false, observation_reason: 'cambio_materias', observation_label: 'Cambio de materias',
       observation_message: 'Te falta incluir Lingüística.',
     }),
-    gates: gates('observada', { can_cancel: true }),
+    gates: gates('observada'),
   }),
   cerrada: view({ window: { ...window, is_open: false }, gates: gates('cerrada', { can_edit: false }) }),
+  anulada: view({ request: request('anulada', { annulled_at: '2027-01-13T10:00:00', annulled_notice: annulledNotice }) }),
+  bloqueada: view({
+    request: request('anulada', { annulled_at: '2027-01-13T10:00:00', annulled_notice: blockedNotice }),
+    gates: gates('anulada', { can_edit: false }), financial_status: 'en_revision',
+  }),
+  cancelada: view({ request: request('anulada') }),
 }
 
 export const listing = (kind: 'cedula' | 'migratorio', items: unknown[] = []) => ({

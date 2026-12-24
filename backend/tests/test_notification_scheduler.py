@@ -145,7 +145,7 @@ def test_students_without_a_request_get_the_reminder_three_days_before_and_on_th
 
 
 def test_an_annulled_request_counts_as_not_sent_for_the_reminder(client, db_session, reenrollment_world):
-    _request_id, token = _send(client, reenrollment_world, "good")
+    _request_id, token = _send(client, reenrollment_world, "good", paid=False)  # only an unpaid choice is cancelled
     cancelled = client.post("/api/student-portal/reenrollment/request/cancel", headers=_as(token))
     assert cancelled.status_code == 200, cancelled.text
 

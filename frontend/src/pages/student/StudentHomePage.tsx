@@ -45,6 +45,7 @@ export function StudentHomePage() {
   const submissions = useStudentMigrationSubmissions(needsDocument)
   const hero = data ? homeHero(data, submissions.data?.items, t) : null
   const released = request?.seat_released ?? null
+  const annulled = request?.annulled_notice ?? null
   // Foreign students keep their standing card; everyone else sees it while the re-enrollment waits for the document.
   const showUpload = (migration?.applies && !migration.regularizado)
     || (needsDocument && (data?.window?.is_open || request?.status === 'por_pagar'))
@@ -127,6 +128,11 @@ export function StudentHomePage() {
           <AlertTitle>{t('next.released.title')}</AlertTitle>
           <AlertDescription className="text-foreground">{released}</AlertDescription>
         </Alert>
+      ) : annulled ? (
+        <Alert variant="warning" role="status">
+          <AlertTitle>{t('next.annulled.title')}</AlertTitle>
+          <AlertDescription className="text-foreground">{annulled}</AlertDescription>
+        </Alert>
       ) : (
         <Alert variant="info">
           <AlertTitle>{t('home.cancelled.title')}</AlertTitle>
@@ -152,7 +158,7 @@ export function StudentHomePage() {
             <CareerSheet
               history={{ summary, isError: historyQuery.isError }}
               eligibility={data?.eligibility ?? null}
-              window={request && request.status !== 'anulada' ? null : data?.window}
+              window={(request && request.status !== 'anulada') || data?.gates.step === 'anulada' ? null : data?.window}
             />
           </div>
         </>

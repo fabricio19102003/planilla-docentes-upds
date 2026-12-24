@@ -106,7 +106,7 @@
     "source": "computed"
   },
   "gates": {
-    "can_cancel": true,
+    "can_cancel": false,
     "can_edit": false,
     "document_status": "aprobado",
     "is_foreign": false,

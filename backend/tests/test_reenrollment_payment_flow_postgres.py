@@ -27,7 +27,7 @@ from app.models.student_portal import (
 from app.models.user import User
 from app.services import (
     financial_tickets, migration_submissions, payment_concepts, payment_cuts, payment_mapping, reenrollment,
-    reenrollment_progress,
+    reenrollment_annulment, reenrollment_progress,
 )
 from tests import test_reenrollment_payment_flow_migration as flow_migration
 from tests.payments_support import row, xlsx
@@ -242,6 +242,92 @@ def test_the_migration_round_trip_with_rows(monkeypatch, database):
 
     assert flow_migration.schema_differences(database) == []
     flow_migration.refuses_to_lose_a_waiting_request(database, config)
+
+
+# ── Registro annuls (S25) against a cut, the student and another choice ──────
+
+BLOCKED = "Registro tiene a cargo el pago de tu solicitud anulada: no puedes volver a elegir. Acércate a Registro."
+
+
+def _annul(db, request_id, staff_id):
+    return reenrollment_annulment.annul(db, request_id, db.get(User, staff_id), "Duplicado", datetime.utcnow()).status
+
+
+def _money_tickets(db):
+    return [t.status for t in db.query(FinancialTicket).filter_by(kind="pago_sin_inscripcion")]
+
+
+@pytest.mark.parametrize("first", ["annulment", "cut"])
+def test_annulling_while_a_cut_brings_the_payment_never_loses_it(database, first):
+    Session, first_group, _second, accounts, staff_id = _setup(database)
+    request_id = _choose(Session, accounts[0], first_group)
+    with Session() as db:
+        files = _cut_files(db, accounts[0], paid=True)
+    steps = [lambda db: _annul(db, request_id, staff_id), lambda db: _confirm(db, files, staff_id)]
+
+    _both(*(steps if first == "annulment" else steps[::-1]))(Session)
+
+    with Session() as db:
+        assert db.get(ReenrollmentRequest, request_id).status == "anulada"
+        assert _money_tickets(db) == ["abierto"]
+        assert reenrollment._taken(db, [first_group]) == {}
+        assert _events(db, request_id).count("annulled") == 1
+
+
+def test_a_choice_that_waits_for_the_annulment_of_a_paid_request_is_refused(database):
+    Session, first_group, second_group, accounts, staff_id = _setup(database)
+    with Session.begin() as db:
+        _confirm(db, _cut_files(db, accounts[0], paid=True), staff_id)
+    request_id = _choose(Session, accounts[0], first_group)
+
+    def choose(db):
+        try:
+            return reenrollment.submit(db, db.get(StudentAccount, accounts[0]), second_group).status
+        except HTTPException as exc:
+            return exc.detail
+
+    assert _both(lambda db: _annul(db, request_id, staff_id), choose)(Session)[1] == BLOCKED
+
+    with Session() as db:
+        request = db.get(ReenrollmentRequest, request_id)
+        assert (request.status, request.main_group_id) == ("anulada", first_group)
+        assert _money_tickets(db) == ["abierto"]
+
+
+def test_an_annulment_that_waits_for_a_change_of_choice_releases_the_new_seat(database):
+    Session, first_group, second_group, accounts, staff_id = _setup(database)
+    request_id = _choose(Session, accounts[0], first_group)
+
+    _both(
+        lambda db: reenrollment.submit(db, db.get(StudentAccount, accounts[0]), second_group).id,
+        lambda db: _annul(db, request_id, staff_id),
+    )(Session)
+
+    with Session() as db:
+        request = db.get(ReenrollmentRequest, request_id)
+        assert (request.status, request.main_group_id) == ("anulada", second_group)
+        assert reenrollment._taken(db, [first_group, second_group]) == {}
+
+
+def test_reopening_and_another_choice_never_share_the_last_seat(database):
+    Session, first_group, _second, accounts, staff_id = _setup(database)
+    request_id = _choose(Session, accounts[0], first_group)
+    with Session.begin() as db:
+        _annul(db, request_id, staff_id)
+
+    def take(db):
+        try:
+            return reenrollment.submit(db, db.get(StudentAccount, accounts[1]), first_group).status
+        except HTTPException as exc:
+            return exc.detail
+
+    def restore(db):
+        return reenrollment_annulment.restore(db, request_id, db.get(User, staff_id), datetime.utcnow()).status
+
+    assert _both(restore, take)(Session) == ["por_pagar", "El grupo M-01 ya no tiene cupos"]
+
+    with Session() as db:
+        assert reenrollment._taken(db, [first_group]) == {first_group: 1}
 
 
 # ── A cut with thousands of waiting requests ─────────────────────────────────

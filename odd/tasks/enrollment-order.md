@@ -45,7 +45,7 @@ Production has no windows, submissions, intensive courses or imported cuotas (20
 - [x] T5 [S1, S9, S12, S14-S17, S22] Student screens.
 - [x] T6 [S2-S5, S7-S11, S13, S15, S20, S22] Registro screens.
 - [x] T6b [S1, S5, S19] Leftovers of the merge: request detail with the national document and the open ticket, student file card for the cédula, suggestions for unmapped plantillas in the preview, dead code.
-- [ ] T6c [S25] Registro annuls and reopens a re-enrollment; the student no longer cancels a paid one.
+- [x] T6c [S25] Registro annuls and reopens a re-enrollment; the student no longer cancels a paid one.
 - [ ] T7 [all] Independent verification on a production-like database, QA environment refreshed with cases, supervised operator prepared.
 Delivery: chained PRs, one per task, only when the user asks.
 
@@ -76,3 +76,4 @@ Delivery: chained PRs, one per task, only when the user asks.
 - L17 (T5 worker + parent): student side of S1, S5, S9, S12-S17, S19, S20, S22 covered. The parent added two server fields instead of guesses: `gates.payment_registered` and `request.seat_released` (translated text or null). Playwright of the student portal 352 passed; the new spec 54 passed and 4 load failures that pass alone.
 - L18 (T6 worker): staff side of S1-S5, S7, S8, S10, S11, S13, S15-S17, S20, S22, S24 covered; new pages /payments and /financial-tickets; the report import moved to «Pagos». After the merge: tsc and lint clean, 109 of 109 check scripts pass. Leftovers in T6b. Screens never ran against the real backend yet: T7.
 - L19 (T6b worker): leftovers done; request detail `document` and `open_financial_ticket`, preview `unmapped_suggestions`, one card «Documento de identidad», dead code removed, both guides rewritten. Backend 3678 passed, 109 checks, Playwright 1141 passed and 2 load failures that pass alone. It reported that a student could still cancel a sent, paid request, against L2 («después, solo a través de Registro»): S25. Registro had no way to annul at all.
+- L20 (T6c worker + parent): S25 covered. `POST …/reenrollment/requests/{id}/annul {reason}`, `…/reopen` restores what Registro annulled (unpaid only until the payment deadline), `annulled_at`, `annulled_notice`, `gates.step=anulada`, effect `pago_sin_inscripcion_abiertos`; 21 old tests moved to what they really checked. Backend 3719 passed, 109 checks, PostgreSQL flow tests pass. The parent closed one more silent payment: a released seat with part of it paid, or paid in time but reported after the release, now opens `pago_sin_inscripcion`; the student may still choose again and the ticket closes by itself. Known limit: a student whose ticket Registro closed stays blocked for that window.

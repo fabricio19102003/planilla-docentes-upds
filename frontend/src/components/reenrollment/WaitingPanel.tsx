@@ -7,6 +7,7 @@ import { PaginationFooter } from '@/components/shared/PaginationFooter'
 import { TableCard } from '@/components/shared/TableCard'
 import { Alert, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
@@ -16,10 +17,12 @@ import { firstPaymentText, seatTermView } from '@/lib/reenrollmentWaiting'
 import { formatImportTime } from '@/lib/reenrollmentState'
 import { apiErrorMessage } from '@/lib/userCredentials'
 
-const HEADINGS = ['Estudiante', 'Semestre y grupo', 'Plan elegido', 'Primer pago', 'Reserva del cupo', 'Eligió el']
+const HEADINGS = ['Estudiante', 'Semestre y grupo', 'Plan elegido', 'Primer pago', 'Reserva del cupo', 'Eligió el', 'Acciones']
 
 /** «Esperando pago»: seats chosen and not yet paid. Registro does not work on them, so they never reach the board. */
-export function WaitingPanel({ windowId, onOpen }: { windowId: number; onOpen: (requestId: number) => void }) {
+export function WaitingPanel({ windowId, onOpen, onAnnul }: {
+  windowId: number; onOpen: (requestId: number) => void; onAnnul: (requestId: number) => void
+}) {
   const [text, setText] = useState('')
   const [page, setPage] = useState(1)
   const search = useDebouncedValue(text, 250)
@@ -44,7 +47,7 @@ export function WaitingPanel({ windowId, onOpen }: { windowId: number; onOpen: (
           description="Aquí aparecen las elecciones que todavía no tienen un pago validado." />
       ) : (
         <TableCard
-          tableClassName="min-w-[880px]"
+          tableClassName="min-w-[980px]"
           footer={data && (
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span role="status" className="text-sm text-muted-foreground">{data.total} esperando pago</span>
@@ -71,6 +74,10 @@ export function WaitingPanel({ windowId, onOpen }: { windowId: number; onOpen: (
                   <TableCell className="px-4 py-3 tabular-nums">{firstPaymentText(row.first_payment)}</TableCell>
                   <TableCell className="px-4 py-3 whitespace-normal"><Badge variant={term.variant} className="h-auto whitespace-normal">{term.label}</Badge></TableCell>
                   <TableCell className="px-4 py-3 text-muted-foreground">{formatImportTime(row.chosen_at)}</TableCell>
+                  <TableCell className="px-4 py-3">
+                    <Button type="button" size="sm" variant="destructive-outline" aria-label={`Anular la solicitud de ${row.full_name}`}
+                      onClick={(event) => { event.stopPropagation(); onAnnul(row.id) }}>Anular</Button>
+                  </TableCell>
                 </TableRow>
               )
             })}

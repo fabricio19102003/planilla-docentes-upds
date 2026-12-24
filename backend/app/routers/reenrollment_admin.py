@@ -1,7 +1,7 @@
 """Staff API for re-enrollment windows and the request inbox."""
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime
 from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile
@@ -14,8 +14,8 @@ from app.models.student_portal import WAITING_STATUS
 from app.models.user import User
 from app.services import academic_records_queries as records_queries
 from app.services import (
-    migration_documents, payment_concepts, payment_cuts, reenrollment, reenrollment_electives, reenrollment_export,
-    reenrollment_leaderboard, reenrollment_payments, reenrollment_receipt_pdf, reenrollment_tickets,
+    migration_documents, payment_concepts, payment_cuts, reenrollment, reenrollment_annulment, reenrollment_electives,
+    reenrollment_export, reenrollment_leaderboard, reenrollment_payments, reenrollment_receipt_pdf, reenrollment_tickets,
     reenrollment_verification, reenrollment_waiting, student_documents,
 )
 from app.services.payment_portal_report import ReportError
@@ -60,6 +60,10 @@ class PaymentConfig(BaseModel):
 class Observation(BaseModel):
     reason: Literal["documentos_migracion", "pago_pendiente", "otro", "cambio_materias"]
     message: str = Field(..., min_length=5, max_length=1000)
+
+
+class Annulment(BaseModel):
+    reason: str  # validated by the service, so every refusal is a plain-text 422
 
 
 class AssigneeChange(BaseModel):
@@ -420,6 +424,10 @@ def add_note(request_id: int, payload: NoteCreate, request: Request, db: Session
     return note
 
 
+def _staff_payload(db: Session, found):
+    return {**reenrollment.serialize_request(found, db), "assignee": reenrollment_tickets.assignee_payload(found)}
+
+
 def _transition(db: Session, request: Request, admin: User, request_id: int, status: str, action: str,
                 description: str, reason: Optional[str] = None, message: Optional[str] = None):
     found = reenrollment.get_request(db, request_id)
@@ -427,7 +435,7 @@ def _transition(db: Session, request: Request, admin: User, request_id: int, sta
     _log(db, request, admin, action, description, {"request_id": found.id, "student_id": found.student_id,
                                                     "reason": reason})
     db.commit()
-    return {**reenrollment.serialize_request(found, db), "assignee": reenrollment_tickets.assignee_payload(found)}
+    return _staff_payload(db, found)
 
 
 @router.post("/requests/{request_id}/complete")
@@ -450,5 +458,21 @@ def reopen_request(request_id: int, request: Request, db: Session = Depends(get_
     found = reenrollment.get_request(db, request_id)
     if found.status == "pendiente":
         raise HTTPException(status_code=409, detail="La solicitud ya está pendiente")
-    return _transition(db, request, admin, request_id, "pendiente", "reopen_reenrollment_request",
-                       "Reabrió una solicitud de rematrícula")
+    action, text = "reopen_reenrollment_request", "Reabrió una solicitud de rematrícula"
+    if found.status != "anulada":
+        return _transition(db, request, admin, request_id, "pendiente", action, text)
+    found = reenrollment_annulment.restore(db, request_id, admin, datetime.utcnow())
+    _log(db, request, admin, action, text, {"request_id": found.id, "student_id": found.student_id})
+    db.commit()
+    return _staff_payload(db, found)
+
+
+@router.post("/requests/{request_id}/annul")
+def annul_request(request_id: int, payload: Annulment, request: Request, db: Session = Depends(get_db),
+                  admin: User = Depends(require_admin)):
+    """Registro annuls a choice or a sent request with a reason: the seat is released and a paid one is ticketed."""
+    found = reenrollment_annulment.annul(db, request_id, admin, payload.reason, datetime.utcnow())
+    _log(db, request, admin, "annul_reenrollment_request", "Anuló una solicitud de rematrícula",
+         {"request_id": found.id, "student_id": found.student_id, "reason": payload.reason.strip()})
+    db.commit()
+    return _staff_payload(db, found)

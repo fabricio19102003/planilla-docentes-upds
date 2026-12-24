@@ -71,7 +71,7 @@ function Form({ view, student, courses, selection, choosing, submit, onSend }: F
   const { eligibility, request } = view
   const { choice, plans, shown, firstPayment } = selection
   const today = getTodayInBolivia(useNow())
-  // While Registro reviews the request the group and the subjects are read-only: the way to change them is to cancel it.
+  // While Registro reviews the request the group and the subjects are read-only.
   const reviewing = requestLocked(request)
   const locked = !choosing || !view.window?.is_open || reviewing
   const saved = request && request.status !== 'anulada' ? request : null
@@ -199,8 +199,8 @@ export function StudentReenrollmentPage() {
   )
 }
 
-/** The cancel control, offered only while the server allows it. */
-function CancelRequest({ view, prompt = true, onCancelled }: { view: StudentReenrollment; prompt?: boolean; onCancelled: () => void }) {
+/** The cancel control, offered only while the server allows it: a choice not paid yet. */
+function CancelRequest({ view, onCancelled }: { view: StudentReenrollment; onCancelled: () => void }) {
   const t = useStudentT()
   const cancel = useCancelReenrollment()
   const [confirming, setConfirming] = useState(false)
@@ -209,8 +209,7 @@ function CancelRequest({ view, prompt = true, onCancelled }: { view: StudentReen
   return (
     <>
       {gates.can_cancel && (
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          {prompt && <p className="text-sm text-muted-foreground">{t('rm.cancelAsk')}</p>}
+        <div className="flex flex-wrap items-center justify-end gap-3">
           <Button type="button" variant="outline" onClick={() => { cancel.reset(); setConfirming(true) }}>{t('rm.cancelButton')}</Button>
         </div>
       )}
@@ -278,14 +277,14 @@ function ReenrollmentContent({ view, student }: { view: StudentReenrollment; stu
   )
   const panel = {
     window, windowEnds: window ? formatDateInBolivia(window.ends_on) : undefined,
-    paymentStatus: payment?.status, paymentReasons: payment?.reasons, released,
+    paymentStatus: payment?.status, paymentReasons: payment?.reasons, released, canChoose: gates.can_edit === true,
   }
   return (
     <>
       {/* One block leads the page: what to pay while the choice waits, otherwise the request status and the next step. */}
       {waiting && (
         <PaymentStatusCard view={view} notice={sent ? sentNotice(sent, t) : null} editing={editing} onToggleEdit={toggleEdit}>
-          <CancelRequest view={view} prompt={false} onCancelled={() => setEditing(false)} />
+          <CancelRequest view={view} onCancelled={() => setEditing(false)} />
         </PaymentStatusCard>
       )}
       {request && !waiting && (
@@ -299,7 +298,6 @@ function ReenrollmentContent({ view, student }: { view: StudentReenrollment; stu
       {window && !done && <EnablementTracker enablement={enablement} />}
       {/* Without a window, and after completing, the document is still needed for the courses. */}
       {((!window && !done) || (done && documentNeeded(gates.document_status))) && <div id="documento"><MigrationSubmissionCard /></div>}
-      {!waiting && <CancelRequest view={view} onCancelled={() => setEditing(false)} />}
       {eligibility.target_semester === null
         ? <Alert variant="warning"><AlertTitle>{t('sub.noHistory')}</AlertTitle></Alert>
         : done && request ? <CompletedView request={request} mainGroups={view.main_groups} payment={payment} />

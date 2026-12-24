@@ -5,7 +5,7 @@ from datetime import datetime
 from typing import Any, Literal, Optional, Union
 
 from fastapi import HTTPException
-from sqlalchemy import func, or_
+from sqlalchemy import and_, false, func, or_, true
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload
 
@@ -21,6 +21,7 @@ NOT_FOUND = "Ticket financiero no encontrado"
 ALREADY_RESOLVED = "El ticket ya está resuelto"
 BAD_REASON = f"El motivo debe tener entre {REASON_MIN} y {REASON_MAX} caracteres"
 SOURCES = ("rematricula", "intensivo")
+UNENROLLED_PAYMENT = "pago_sin_inscripcion"
 Assignee = Union[int, Literal["none"], None]
 
 
@@ -110,31 +111,43 @@ def resolve_by_report(db: Session, ticket: FinancialTicket, now: datetime) -> No
 
 
 def resolve_by_choice(ticket: FinancialTicket, now: datetime) -> None:
-    """The student changed the choice, so the ticket no longer applies. The caller holds the request's row lock (the
+    """The choice or enrollment changed (chosen again, cancelled, annulled or reopened), so the ticket no longer
+    applies. The caller holds the request's row lock (the
     course's for an intensive course)."""
     if ticket.status == "abierto":
         _close(ticket, "eleccion", now)
 
 
-def _unenrolled(db: Session, student_id: int, course_id: int):
-    """The tickets of money the student paid for a course without an active enrollment."""
+def _unenrolled(db: Session, student_id: int, course_id: Optional[int], request_id: Optional[int]):
+    """The tickets of money the student paid without an active enrollment: of an intensive course, or of the
+    annulled re-enrollment ``request_id``."""
+    source = (FinancialTicket.reenrollment_request_id == request_id) if request_id is not None else or_(
+        FinancialTicket.intensive_course_id == course_id,
+        FinancialTicket.enrollment.has(IntensiveEnrollment.course_id == course_id))
     return db.query(FinancialTicket).filter(
-        FinancialTicket.student_id == student_id, FinancialTicket.kind == "pago_sin_inscripcion",
-        or_(FinancialTicket.intensive_course_id == course_id,
-            FinancialTicket.enrollment.has(IntensiveEnrollment.course_id == course_id)))
+        FinancialTicket.student_id == student_id, FinancialTicket.kind == UNENROLLED_PAYMENT, source)
 
 
-def payment_is_registros(db: Session, student_id: int, course_id: int, annulled_by_staff: bool) -> bool:
-    """Whether the money paid for the course is no longer the student's to use: Registro closed its ticket (a refund,
-    for example) or is looking at it after annulling the enrollment."""
-    states = {(status, via) for status, via in _unenrolled(db, student_id, course_id).with_entities(
-        FinancialTicket.status, FinancialTicket.resolved_via)}
-    return ("resuelto", "registro") in states or (annulled_by_staff and ("abierto", None) in states)
+def payment_is_registros(db: Session, student_id: int, course_id: Optional[int], annulled_by_staff: bool, *,
+                         request_id: Optional[int] = None) -> bool:
+    """Whether the money paid is no longer the student's to use: Registro closed its ticket (a refund, for example)
+    or is looking at it after annulling the enrollment."""
+    held = registro_has_payment(true() if annulled_by_staff else false())
+    return _unenrolled(db, student_id, course_id, request_id).filter(held).first() is not None
 
 
-def close_unenrolled(db: Session, student_id: int, course_id: int, now: datetime) -> None:
-    """The student has an active enrollment in the course again: the payment has somewhere to go. Flushes."""
-    for ticket in _unenrolled(db, student_id, course_id).filter(
+def registro_has_payment(annulled_by_staff):
+    """SQL condition on a ticket of unenrolled money: Registro has that money or already closed it. The argument is
+    the SQL condition «Registro annulled it»."""
+    return or_(
+        and_(FinancialTicket.status == "resuelto", FinancialTicket.resolved_via == "registro"),
+        and_(FinancialTicket.status == "abierto", annulled_by_staff))
+
+
+def close_unenrolled(db: Session, student_id: int, course_id: Optional[int], now: datetime, *,
+                     request_id: Optional[int] = None) -> None:
+    """The student has an active enrollment again: the payment has somewhere to go. Flushes."""
+    for ticket in _unenrolled(db, student_id, course_id, request_id).filter(
         FinancialTicket.status == "abierto").with_for_update().populate_existing():
         resolve_by_choice(ticket, now)
     db.flush()

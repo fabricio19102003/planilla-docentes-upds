@@ -2,9 +2,8 @@ import { Lock } from 'lucide-react'
 
 import { useStudentT } from '@/i18n/student/useStudentLanguage'
 
-/**
- * While Registro reviews the request (pendiente, observada) the group and the subjects cannot change. Says it loud: why, and
- * the only way out (cancel the request and send a new one; the cancel button is right above the form).
+/** While Registro reviews the request (pendiente, observada) the group and the subjects cannot change. Says it loud: why,
+ * and who to ask.
  */
 export function ReviewLockNotice() {
   const t = useStudentT()

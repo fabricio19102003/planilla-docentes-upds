@@ -886,3 +886,17 @@ def test_the_view_says_that_a_payment_is_registered_even_after_the_window_closed
     assert flow.view()["gates"]["payment_registered"] is True
     flow.clock.on(22)  # the window closed on the 20th
     assert (flow.view()["gates"]["payment_registered"], flow.view()["gates"]["can_cancel"]) == (True, False)
+
+
+@pytest.mark.parametrize("status", ["pendiente", "observada"])
+def test_a_sent_request_is_paid_so_only_registro_can_undo_it(flow, status):
+    request_id = flow.chosen()
+    flow.cut(*(flow.rows(name, paid=flow.clock.day) for name in PLAN))
+    flow.request(request_id).status = status
+    flow.db.flush()
+
+    refused = flow.cancel()
+
+    assert (refused.status_code, refused.json()["detail"]) == (
+        409, "Ya registramos tu pago: no puedes cambiar ni anular tu elección")
+    assert (flow.request(request_id).status, flow.view()["gates"]["can_cancel"]) == (status, False)

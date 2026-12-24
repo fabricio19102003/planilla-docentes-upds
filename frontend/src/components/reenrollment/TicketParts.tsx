@@ -1,8 +1,5 @@
 /* eslint-disable react-refresh/only-export-components -- small presentational helpers shared by the board card and the request sheet. */
-import {
-  Ban, CalendarClock, CheckCircle2, Clock, Hourglass, ListChecks, MessageSquareText, MessageSquareWarning, RotateCcw, Send, TicketCheck,
-  TicketPlus, UserCheck, UserMinus, XCircle, Eye,
-} from 'lucide-react'
+import { Ban, CalendarClock, CheckCircle2, Clock, Hourglass, ListChecks, MessageSquareText, MessageSquareWarning, RotateCcw, Send, TicketCheck, TicketPlus, UserCheck, UserMinus, XCircle, Eye } from 'lucide-react'
 import type { ComponentType, ReactNode } from 'react'
 
 import { Badge } from '@/components/ui/badge'
@@ -166,4 +163,5 @@ export const EVENT_ICONS: Record<RequestEventKind, { icon: IconComponent; tone: 
   expired: { icon: Hourglass, tone: 'bg-destructive/16 text-destructive-foreground' },
   plan_ticket_opened: { icon: TicketPlus, tone: 'bg-warning/16 text-warning-foreground' },
   plan_ticket_resolved: { icon: TicketCheck, tone: 'bg-success/16 text-success-foreground' },
+  annulled: { icon: Ban, tone: 'bg-destructive/16 text-destructive-foreground' },
 }

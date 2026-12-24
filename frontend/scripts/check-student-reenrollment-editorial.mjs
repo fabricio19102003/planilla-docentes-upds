@@ -523,10 +523,10 @@ test('S2 an observed request tells what to do by its reason', () => {
   const other = observed('otro')
   assert.equal(other.title, 'Registro tiene una observación para ti.')
   assert.equal(other.lead, 'Detalle.')
-  assert.equal(other.body, 'Corrige lo indicado. Si necesitas cambiar el grupo o las materias, anula tu solicitud y elige de nuevo.')
+  assert.equal(other.body, 'Corrige lo indicado. Si necesitas cambiar el grupo o las materias, acércate a Registro.')
   // Without a reason the old wording stays: the label in the title, the message in front of the guidance.
   assert.equal(observed(null).title, 'Registro observó tu solicitud: x.')
-  assert.equal(observed(null).body, 'Detalle. Corrige lo indicado. Si necesitas cambiar el grupo o las materias, anula tu solicitud y elige de nuevo.')
+  assert.equal(observed(null).body, 'Detalle. Corrige lo indicado. Si necesitas cambiar el grupo o las materias, acércate a Registro.')
   assert.match(nextAction({ window: { is_open: false }, request: { status: 'observada', observation_reason: 'pago_pendiente' } }).body, /acércate a Registro/)
 })
 
@@ -714,7 +714,7 @@ test('S6 the lock notice says Registro is reviewing, the group cannot change and
   assert.match(notice, /role="status"|role="alert"/)
   assert.ok(notice.includes('Tu solicitud está en revisión: no puedes cambiar el grupo ni las materias'))
   assert.ok(notice.includes('Registro está revisando tu solicitud, por eso el grupo y las materias que elegiste quedan bloqueados.'))
-  assert.ok(notice.includes('Si necesitas cambiar algo, anula tu solicitud y elige de nuevo el grupo y las materias que quieras.'))
+  assert.ok(notice.includes('Si necesitas cambiar algo, acércate a Registro.'))
   assert.match(css, /\.rm-lock\b/)
   assert.match(css, /\.rm-lock[^{]*\{[^}]*border/, 'the notice has a strong outline, not just a tint')
   assert.match(page, /gates\.can_cancel/, 'cancelling stays allowed')
@@ -771,4 +771,18 @@ test('S8 the summary sheet renders the highlight', () => {
   const sheet = readFileSync(resolve(root, 'src/components/student/reenrollment/SummarySheet.tsx'), 'utf8')
   assert.match(sheet, /estimate\.review && \(/)
   assert.match(sheet, /className="rm-review" role="note"/)
+})
+
+test('S25: an annulment by Registro is said with the server words, and a blocked student is never asked to choose', () => {
+  const notice = 'Registro anuló tu solicitud de rematrícula. Si tienes dudas, acércate a Registro.'
+  const request = { status: 'anulada', annulled_notice: notice }
+  const free = nextAction({ window: { is_open: true }, request, canChoose: true })
+  assert.deepEqual([free.tone, free.title, free.body], ['warning', 'Tu solicitud quedó anulada', notice])
+  assert.match(free.details.join(' '), /elegir de nuevo/)
+  const blocked = nextAction({ window: { is_open: true }, request, canChoose: false })
+  assert.deepEqual(blocked.details, [])
+  const steps = enablementSteps({ request, gates: gates({ step: 'anulada', can_edit: false }) }).steps
+  const choice = steps.find((step) => step.key === 'eleccion')
+  assert.equal(choice.state, 'locked')
+  assert.match(`${choice.status} ${choice.text}`, /acércate a Registro/)
 })

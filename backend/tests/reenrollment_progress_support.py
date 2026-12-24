@@ -11,7 +11,7 @@ from datetime import date, datetime, time
 import pytest
 
 from app.models.student_portal import ReenrollmentRequest, ReenrollmentRequestEvent
-from app.routers import financial_tickets_admin
+from app.routers import financial_tickets_admin, reenrollment_admin
 from app.services import migration_submissions, payment_cuts, reenrollment
 from tests.cuts_support import apply_cut, map_plantilla
 from tests.notification_support import student_notifications
@@ -48,7 +48,7 @@ def clock(monkeypatch):
             return datetime.combine(current.day, time(16, 0))
 
     monkeypatch.setattr(reenrollment, "bolivia_today", lambda: current.day)
-    for module in (reenrollment, payment_cuts, migration_submissions, financial_tickets_admin):
+    for module in (reenrollment, payment_cuts, migration_submissions, financial_tickets_admin, reenrollment_admin):
         monkeypatch.setattr(module, "datetime", _Now)
     return current
 

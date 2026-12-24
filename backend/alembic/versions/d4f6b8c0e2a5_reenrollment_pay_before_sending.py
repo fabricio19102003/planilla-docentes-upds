@@ -3,7 +3,7 @@
 Revision ID: d4f6b8c0e2a5
 Revises: c3e5a7b9d1f4
 
-enrollment-order S14-S20. Windows gain the seat and payment days; requests gain the seat term and the release time, the
+enrollment-order S14-S20 and S25. Windows gain the seat and payment days; requests gain the seat term, the release and annulment times, the
 ``por_pagar`` status and the ``cambio_materias`` reason; events and financial tickets accept the new values. Existing
 rows keep their status and seats. Compatible columns created at startup are adopted. The downgrade refuses while a
 request or a ticket uses a new value, so it never rewrites history.
@@ -33,7 +33,8 @@ def _request_columns():
             sa.Column("term_ends_on", sa.Date(), nullable=True),
             sa.Column("term_restarted", sa.Boolean(), nullable=False, server_default=sa.false()),
             sa.Column("term_paused", sa.String(10), nullable=True),
-            sa.Column("released_at", sa.DateTime(), nullable=True)]
+            sa.Column("released_at", sa.DateTime(), nullable=True),
+            sa.Column("annulled_at", sa.DateTime(), nullable=True)]
 
 
 STATUS_CHECK = "ck_reenrollment_request_status"
@@ -55,7 +56,7 @@ NEW_CHECKS = {
 
 _OLD_EVENTS = ("'submitted', 'resubmitted', 'cancelled', 'completed', 'observed', 'reopened', 'assigned', "
                "'unassigned', 'note', 'scheduled'")
-_NEW_EVENTS = f"{_OLD_EVENTS}, 'chosen', 'expired', 'payment_validated', 'plan_ticket_opened', 'plan_ticket_resolved'"
+_NEW_EVENTS = f"{_OLD_EVENTS}, 'chosen', 'expired', 'payment_validated', 'plan_ticket_opened', 'plan_ticket_resolved', 'annulled'"
 
 
 def _resolution(sources: str) -> str:
@@ -124,7 +125,7 @@ def downgrade() -> None:
     used = bind.scalar(sa.text(
         f"SELECT (SELECT count(*) FROM {REQUESTS} WHERE status = 'por_pagar' OR observation_reason = 'cambio_materias')"
         f" + (SELECT count(*) FROM {EVENTS} WHERE kind IN ('chosen', 'expired', 'payment_validated', "
-        "'plan_ticket_opened', 'plan_ticket_resolved'))"
+        "'plan_ticket_opened', 'plan_ticket_resolved', 'annulled'))"
         f" + (SELECT count(*) FROM {TICKETS} WHERE resolved_via = 'eleccion')"))
     if used:
         raise RuntimeError(f"Cannot downgrade {revision}: {used} rows use the pay-before-sending flow")

@@ -251,7 +251,7 @@ export interface ReenrollmentRequest {
   term_code: string
   target_semester: number
   status: RequestStatusValue
-  /** The group and the subjects cannot change while Registro reviews the request (pendiente, observada); cancelling is the way out. */
+  /** The group and the subjects cannot change while Registro reviews the request (pendiente, observada). */
   locked?: boolean
   main_group: GroupRef
   items: RequestItem[]
@@ -263,6 +263,8 @@ export interface ReenrollmentRequest {
   snapshot: Pick<Eligibility, 'scholarship' | 'recursado_fee' | 'regular' | 'recursado' | 'pending'> & { plans?: ReenrollmentPlans }
   submitted_at: string
   handled_at: string | null
+  /** Sent only while Registro has it annulled. */
+  annulled_at?: string | null
 }
 
 /** The staff badge of a request whose plan Registro must review; null for any other plan. */
@@ -310,7 +312,7 @@ export interface Assignee {
 
 export type RequestEventKind =
   | 'submitted' | 'resubmitted' | 'cancelled' | 'completed' | 'observed' | 'reopened' | 'assigned' | 'unassigned' | 'note' | 'scheduled'
-  | 'chosen' | 'expired' | 'payment_validated' | 'plan_ticket_opened' | 'plan_ticket_resolved'
+  | 'chosen' | 'expired' | 'payment_validated' | 'plan_ticket_opened' | 'plan_ticket_resolved' | 'annulled'
 
 /** One entry of a request's history; notes are internal and never reach the student. */
 export interface RequestEvent {

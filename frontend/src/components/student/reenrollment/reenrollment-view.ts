@@ -176,7 +176,12 @@ export interface NextActionInput {
   window: { is_open: boolean } | null
   /** The closing date, already formatted for the student; omitted when unknown. */
   windowEnds?: string
-  request: { status: RequestStatus; observation_reason?: StudentObservationReason | null; observation_label?: string | null; observation_message?: string | null } | null
+  request: {
+    status: RequestStatus; observation_reason?: StudentObservationReason | null; observation_label?: string | null
+    observation_message?: string | null; annulled_notice?: string | null
+  } | null
+  /** The server lets the student choose (again). */
+  canChoose?: boolean
   paymentStatus?: string
   paymentReasons?: string[]
   /** What the server says of a seat released for lack of payment, when that is why the request is cancelled. */
@@ -196,6 +201,10 @@ export function nextAction(input: NextActionInput, t: Translate = tEs): NextActi
   const open = window?.is_open ?? false
   if (released && (!request || request.status === 'anulada')) {
     return { tone: 'warning', title: t('next.released.title'), body: released, details: [] }
+  }
+  if (request?.status === 'anulada' && request.annulled_notice) {
+    const details = input.canChoose && open ? [t('next.cancelled.open')] : []
+    return { tone: 'warning', title: t('next.annulled.title'), body: request.annulled_notice, details }
   }
   if (!request) {
     if (!window) return { tone: 'info', title: t('home.noWindow'), body: t('next.noWindow.body'), details: [] }
@@ -395,6 +404,7 @@ function choiceStep({ request, gates, windowEnds }: EnablementView, t: Translate
     const editable = live.status === 'por_pagar' && gates?.can_edit ? ` ${t('enab.choice.canEdit')}` : ''
     return step('done', t('enab.choice.saved'), `${saved}${editable}`)
   }
+  if (gates?.step === 'anulada') return step('locked', t('enab.choice.annulled'), t('enab.choice.annulledText'))
   if (gates?.step === 'cerrada') return step('locked', t('enab.choice.closed'), t('next.closed.title'))
   if (gates?.step === 'documento') return step('locked', t('enab.req.locked'), t('enab.choice.needsDocument'))
   const until = windowEnds ? t('next.notSent.until', { date: windowEnds }) : ''

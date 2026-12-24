@@ -74,7 +74,7 @@ test('«Esperando pago» is its own list with its counter, and none of it reache
   await page.getByRole('searchbox', { name: 'Buscar', exact: true }).fill('Elena')
   await expect.poll(() => calls.some((call) => call.search.get('search') === 'Elena' && call.search.get('window_id') === '1')).toBe(true)
 
-  await page.getByRole('button', { name: 'Elena Choque Rios' }).click()
+  await page.getByRole('button', { name: 'Elena Choque Rios', exact: true }).click()
   const sheet = page.getByRole('dialog')
   await expect(sheet.getByText('El estudiante todavía no pagó')).toBeVisible()
   await expect(sheet.getByRole('list', { name: 'Historial' })).toContainText('Eligió grupo y materias')
@@ -164,3 +164,56 @@ test('with an approved cédula and no ticket the button stays available', async 
   const sheet = await openBlocked(page, { document: { kind: 'cedula', status: 'aprobado', expires_on: null, submission_id: 12 } })
   await expect(sheet.getByRole('button', { name: 'Marcar como realizada' })).toBeEnabled()
 })
+
+test('S25 «Anular» of «Esperando pago» asks for a reason, shows what happens and confirms before annulling', async ({ page }) => {
+  const calls = await mockOrder(page)
+  await page.route((url) => url.pathname === '/api/admin/reenrollment/requests/900/annul', async (route) => {
+    calls.push({ method: 'POST', path: new URL(route.request().url()).pathname, search: new URL(route.request().url()).searchParams, body: route.request().postDataJSON() })
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(requestDetail(900)) })
+  })
+  await page.goto('/reenrollment')
+  await page.getByRole('tab', { name: /Esperando pago/ }).click()
+  await page.getByRole('button', { name: 'Anular la solicitud de Elena Choque Rios' }).click()
+  const sheet = page.getByRole('dialog')
+  const reason = sheet.getByRole('textbox', { name: 'Motivo de la anulación' })
+  await expect(reason).toBeFocused()
+  await expect(sheet).toContainText('Se libera el cupo y el estudiante recibe un aviso, sin el motivo.')
+  const submit = sheet.getByRole('button', { name: 'Anular solicitud' })
+  await reason.fill('no')
+  await expect(submit).toBeDisabled()
+  await expect(sheet).toContainText('El motivo debe tener entre 5 y 500 caracteres.')
+  await reason.fill('  Se inscribió dos veces  ')
+  await reviewShots(page, 'reenrollment-annul')
+  await submit.click()
+  const dialog = page.getByRole('alertdialog')
+  await expect(dialog).toContainText('Se inscribió dos veces')
+  await expect(dialog).toContainText('Pago sin inscripción')
+  expect(calls.filter((call) => call.path.endsWith('/annul'))).toHaveLength(0)
+  await dialog.getByRole('button', { name: 'Anular solicitud' }).click()
+  await expect.poll(() => calls.find((call) => call.path.endsWith('/annul'))?.body).toEqual({ reason: 'Se inscribió dos veces' })
+  await expect(dialog).toHaveCount(0)
+})
+
+for (const [status, annulled_at, offered] of [['pendiente', null, ['Anular', 'Observar']], ['anulada', '2027-01-08T10:00:00', ['Reabrir']], ['anulada', null, []]] as const) {
+  test(`S25 the sheet of a request ${status}${annulled_at ? ' by Registro' : ''} offers ${offered.join(' and ') || 'nothing'}`, async ({ page }) => {
+    const calls = await mockOrder(page)
+    await page.route((url) => url.pathname === '/api/admin/reenrollment/requests/900', (route) => (
+      route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ...requestDetail(900), status, annulled_at }) })
+    ))
+    await page.route((url) => url.pathname === '/api/admin/reenrollment/requests/900/reopen', async (route) => {
+      calls.push({ method: 'POST', path: new URL(route.request().url()).pathname, search: new URL(route.request().url()).searchParams, body: null })
+      await route.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify({ detail: 'El grupo M-01 ya no tiene cupos' }) })
+    })
+    await page.goto('/reenrollment?request=900')
+    const sheet = page.getByRole('dialog')
+    await expect(sheet.getByRole('list', { name: 'Historial' })).toBeVisible({ timeout: 30_000 })
+    for (const name of ['Anular', 'Observar', 'Reabrir']) {
+      await expect(sheet.getByRole('button', { name, exact: true })).toHaveCount((offered as readonly string[]).includes(name) ? 1 : 0)
+    }
+    if (annulled_at) {
+      await expect(sheet.getByText('Anulada por Registro')).toBeVisible()
+      await sheet.getByRole('button', { name: 'Reabrir', exact: true }).click()
+      await expect(sheet.getByRole('alert').filter({ hasText: 'El grupo M-01 ya no tiene cupos' })).toBeVisible()
+    }
+  })
+}

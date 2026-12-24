@@ -131,6 +131,7 @@ const EVENT_LABELS: Record<RequestEvent['kind'], string> = {
   payment_validated: 'Pago validado: se envió a Registro',
   plan_ticket_opened: 'Abrió un ticket financiero',
   plan_ticket_resolved: 'Cerró un ticket financiero',
+  annulled: 'Anuló la solicitud',
 }
 
 /** One line of the history: «Ana Pérez · Observó la solicitud (Pago pendiente)». */

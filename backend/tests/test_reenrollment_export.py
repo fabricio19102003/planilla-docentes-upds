@@ -142,8 +142,7 @@ def test_observed_requests_carry_their_observation_and_handled_time(client, worl
 
 
 def test_cancelled_requests_are_filterable(client, world):
-    token = _student_token(client, world["good"])
-    cancelled = client.post(f"{PORTAL}/reenrollment/request/cancel", headers=_as(token))
+    cancelled = client.post(f"{ADMIN}/requests/{world['ids']['good']}/annul", json={"reason": "Datos duplicados"})
     assert cancelled.status_code == 200, cancelled.text
 
     rows = _rows(client.get(EXPORT, params={"status": "anulada"}))
