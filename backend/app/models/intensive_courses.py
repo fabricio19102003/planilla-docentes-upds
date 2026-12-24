@@ -6,15 +6,17 @@ from decimal import Decimal
 from typing import Optional
 
 from sqlalchemy import (
-    JSON, CheckConstraint, Date, DateTime, ForeignKey, Integer, Numeric, String, Text, Time, UniqueConstraint, func,
+    JSON, CheckConstraint, Date, DateTime, ForeignKey, Index, Integer, Numeric, String, Text, Time, UniqueConstraint,
+    func,
 )
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.orm import Mapped, mapped_column, relationship, validates
 
 from app.database import Base
 from app.models.academic_management import AcademicSubject, Classroom, TimestampedCatalog
 from app.models.academic_records import Student
 from app.models.teacher import Teacher
 from app.models.user import User
+from app.services.payment_portal_report import plantilla_key
 
 COURSE_STATUSES = ("open", "closed", "cancelled")
 # Requested and waiting for the payment (por_pagar), then enrolled: the ticket Registro handles.
@@ -72,6 +74,8 @@ class IntensiveCourse(TimestampedCatalog, Base):
     __tablename__ = "intensive_courses"
     __table_args__ = (
         UniqueConstraint("term_code", "subject_id", name="uq_intensive_course_term_subject"),
+        # One plantilla per course, whatever the term: the report cannot tell two apart.
+        Index("uq_intensive_course_plantilla", "payment_plantilla_key", unique=True),
         CheckConstraint(_in_list("status", COURSE_STATUSES), name="ck_intensive_course_status"),
         CheckConstraint(
             "classes_start_on IS NULL OR classes_end_on IS NULL OR classes_end_on >= classes_start_on",
@@ -108,6 +112,7 @@ class IntensiveCourse(TimestampedCatalog, Base):
     classes_end_on: Mapped[Optional[date]] = mapped_column(Date)
     # Exact plantilla of the payment portal that pays the course; none means no payment control.
     payment_plantilla: Mapped[Optional[str]] = mapped_column(String(80))
+    payment_plantilla_key: Mapped[Optional[str]] = mapped_column(Text)  # as the report matches it
     cancel_reason: Mapped[Optional[str]] = mapped_column(String(200))
     # Paid enrollments when the enrollment was closed (or the course did not open).
     final_enrolled: Mapped[Optional[int]] = mapped_column(Integer)
@@ -124,6 +129,11 @@ class IntensiveCourse(TimestampedCatalog, Base):
         back_populates="course", cascade="all, delete-orphan",
         order_by="IntensiveCourseBlock.weekday, IntensiveCourseBlock.start_time, IntensiveCourseBlock.id",
     )
+
+    @validates("payment_plantilla")
+    def _keep_key(self, _attribute: str, value: Optional[str]) -> Optional[str]:
+        self.payment_plantilla_key = plantilla_key(value or "") or None
+        return value
 
 
 class IntensiveCourseBlock(Base):

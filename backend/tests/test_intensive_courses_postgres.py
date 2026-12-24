@@ -250,8 +250,63 @@ def test_registro_annulling_waits_for_the_cut_that_carries_the_payment(Session):
         Session, lambda db: _cut(db, staff, 0),
         lambda db: intensive_courses.annul_request(db, enrollment_id, db.get(User, staff), "Solicitud duplicada"))
 
-    assert outcomes == ["ok", (409, intensive_courses.PAID_CANNOT_ANNUL)]
-    assert _statuses(Session) == ["por_pagar"]
+    assert outcomes == ["ok", "ok"]
+    assert _statuses(Session) == ["anulada"]
+    assert _ticket_kinds(Session) == ["pago_sin_inscripcion"]  # the annulment saw the payment
     with Session() as db:  # the locked read of a ticket action runs on PostgreSQL too
         found = intensive_tickets.get_enrollment(db, enrollment_id, lock=True)
-        assert found.status == "por_pagar"
+        assert found.status == "anulada"
+
+
+def _ticket_kinds(Session):
+    with Session() as db:
+        return [t.kind for t in db.query(FinancialTicket).order_by(FinancialTicket.id)]
+
+
+def test_a_cut_waits_for_the_cancellation_and_tickets_its_payment(Session):
+    course_id, (student, _other), staff = _seed(Session)
+    with Session.begin() as db:
+        _enroll(db, course_id, student)
+
+    outcomes = _at_once(Session, lambda db: intensive_courses.cancel(db, _account(db, student), course_id),
+                        lambda db: _cut(db, staff, 0))
+
+    assert outcomes == ["ok", "ok"]
+    assert _statuses(Session) == ["anulada"]
+    assert _ticket_kinds(Session) == ["pago_sin_inscripcion"]
+
+
+def test_a_request_during_the_cut_that_tickets_its_payment_closes_the_ticket(Session):
+    course_id, (student, _other), staff = _seed(Session, document="aprobado")
+
+    outcomes = _at_once(Session, lambda db: _cut(db, staff, 0), lambda db: _enroll(db, course_id, student))
+
+    assert outcomes == ["ok", "ok"]
+    assert _statuses(Session) == ["pendiente"]
+    with Session() as db:
+        assert [(t.kind, t.resolved_via) for t in db.query(FinancialTicket)] == [("pago_sin_inscripcion", "eleccion")]
+
+
+@pytest.mark.parametrize("new_course", [False, True])
+def test_two_courses_taking_the_same_plantilla_at_once_get_it_once(Session, new_course):
+    first_id, _students, staff = _seed(Session)
+    today = intensive_courses.bolivia_today()
+
+    def create(term):
+        def action(db):
+            intensive_courses.create_course(db, {
+                "term_code": term, "subject_code": "LIN 0130", "teacher_ci": "RACE-T", "theory_hours": 33,
+                "practice_hours": 0, "enrollment_starts_on": today, "enrollment_ends_on": today,
+                "payment_plantilla": "Verano NUEVO"}, db.get(User, staff))
+        return action
+
+    def take(db):
+        intensive_courses.update_course(db, first_id, {"payment_plantilla": "VERANO NUEVO"})
+
+    outcomes = _at_once(Session, create("INV/2027"), create("INV/2028") if new_course else take)
+
+    assert outcomes[0] == "ok"
+    assert outcomes[1][0] == 409 and "cada curso necesita su propia plantilla" in outcomes[1][1]
+    with Session() as db:
+        keys = [c.payment_plantilla_key for c in db.query(IntensiveCourse)]
+        assert keys.count("verano nuevo") == 1

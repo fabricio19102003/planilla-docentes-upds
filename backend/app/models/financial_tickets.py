@@ -9,17 +9,18 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
 from app.models.academic_records import Student
-from app.models.intensive_courses import IntensiveEnrollment
+from app.models.intensive_courses import IntensiveCourse, IntensiveEnrollment
 from app.models.payment_concepts import in_list
 from app.models.student_portal import ReenrollmentRequest
 from app.models.user import User
 
-TICKET_KINDS = ("plan_distinto", "cobro_faltante", "pago_fuera_de_plazo", "curso_no_abierto")
+TICKET_KINDS = ("plan_distinto", "cobro_faltante", "pago_fuera_de_plazo", "curso_no_abierto", "pago_sin_inscripcion")
 TICKET_STATUSES = ("abierto", "resuelto")
 # ``eleccion``: the student changed the choice, so the ticket no longer applies.
 RESOLUTION_SOURCES = ("reporte", "registro", "eleccion")
 REASON_MIN, REASON_MAX = 5, 500
 OPEN_ONLY = text("status = 'abierto'")
+SOURCE_COLUMNS = ("reenrollment_request_id", "intensive_enrollment_id", "intensive_course_id")
 
 
 class FinancialTicket(Base):
@@ -27,8 +28,10 @@ class FinancialTicket(Base):
     __table_args__ = (
         CheckConstraint(in_list("kind", TICKET_KINDS), name="ck_financial_ticket_kind"),
         CheckConstraint(in_list("status", TICKET_STATUSES), name="ck_financial_ticket_status"),
+        # Exactly one source: a re-enrollment request, an intensive enrollment, or a course never requested.
         CheckConstraint(
-            "(reenrollment_request_id IS NULL) <> (intensive_enrollment_id IS NULL)", name="ck_financial_ticket_source"
+            " + ".join(f"(CASE WHEN {column} IS NULL THEN 0 ELSE 1 END)" for column in SOURCE_COLUMNS) + " = 1",
+            name="ck_financial_ticket_source",
         ),
         CheckConstraint(
             "(status = 'abierto' AND resolved_via IS NULL AND resolved_at IS NULL) OR "
@@ -45,6 +48,8 @@ class FinancialTicket(Base):
               sqlite_where=OPEN_ONLY, postgresql_where=OPEN_ONLY),
         Index("uq_financial_ticket_open_enrollment", "intensive_enrollment_id", "kind", unique=True,
               sqlite_where=OPEN_ONLY, postgresql_where=OPEN_ONLY),
+        Index("uq_financial_ticket_open_course", "intensive_course_id", "student_id", "kind", unique=True,
+              sqlite_where=OPEN_ONLY, postgresql_where=OPEN_ONLY),
         # The staff list: filtered by status, oldest first.
         Index("ix_financial_tickets_status_opened", "status", "opened_at", "id"),
     )
@@ -57,6 +62,10 @@ class FinancialTicket(Base):
     )
     intensive_enrollment_id: Mapped[Optional[int]] = mapped_column(
         ForeignKey("intensive_enrollments.id", ondelete="CASCADE")
+    )
+    # Money for a course the student never requested: there is no enrollment to point at.
+    intensive_course_id: Mapped[Optional[int]] = mapped_column(
+        ForeignKey("intensive_courses.id", ondelete="CASCADE"), index=True
     )
     # Payment period the concepts below belong to; none for a ticket that compares none.
     payment_year: Mapped[Optional[int]] = mapped_column(Integer)
@@ -75,5 +84,6 @@ class FinancialTicket(Base):
     student: Mapped[Student] = relationship()
     request: Mapped[Optional[ReenrollmentRequest]] = relationship()
     enrollment: Mapped[Optional[IntensiveEnrollment]] = relationship()
+    course: Mapped[Optional[IntensiveCourse]] = relationship()
     assignee: Mapped[Optional[User]] = relationship(foreign_keys=[assigned_to_id])
     resolved_by: Mapped[Optional[User]] = relationship(foreign_keys=[resolved_by_id])

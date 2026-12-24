@@ -262,8 +262,13 @@ def observe_ticket(enrollment_id: int, payload: Observation, request: Request, d
 @router.post("/enrollments/{enrollment_id}/reopen")
 def reopen_ticket(enrollment_id: int, request: Request, db: Session = Depends(get_db),
                   admin: User = Depends(require_admin)):
-    return _transition(db, request, admin, enrollment_id, "pendiente", "reopen_intensive_enrollment",
-                       "Reabrió una inscripción a curso intensivo")
+    action, text = "reopen_intensive_enrollment", "Reabrió una inscripción a curso intensivo"
+    if intensive_tickets.get_enrollment(db, enrollment_id).status != "anulada":
+        return _transition(db, request, admin, enrollment_id, "pendiente", action, text)
+    found = service.restore(db, enrollment_id, admin)
+    _ticket_log(db, request, admin, found, action, text)
+    db.commit()
+    return intensive_tickets.detail(db, found)
 
 
 @router.post("/enrollments/{enrollment_id}/annul")

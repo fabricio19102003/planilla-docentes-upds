@@ -31,7 +31,8 @@ class AssigneeChange(BaseModel):
 @router.get("")
 def list_tickets(
     status: Optional[Literal["abierto", "resuelto"]] = None,
-    kind: Optional[Literal["plan_distinto", "cobro_faltante", "pago_fuera_de_plazo", "curso_no_abierto"]] = None,
+    kind: Optional[Literal["plan_distinto", "cobro_faltante", "pago_fuera_de_plazo", "curso_no_abierto",
+                           "pago_sin_inscripcion"]] = None,
     source: Optional[Literal["rematricula", "intensivo"]] = None,
     assignee: Optional[str] = Query(None, max_length=10),
     search: Optional[str] = Query(None, max_length=120),

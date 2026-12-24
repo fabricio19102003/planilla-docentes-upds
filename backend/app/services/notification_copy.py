@@ -109,6 +109,8 @@ INTENSIVE_EXPIRED = ("Tu solicitud al curso intensivo de {subject} fue anulada p
 INTENSIVE_NOT_OPENED_PAID = ("El curso intensivo de {subject} no se abrirá. Registro revisará tu pago con "
                              "Finanzas.")
 INTENSIVE_ANNULLED = "Registro anuló tu solicitud al curso intensivo de {subject}. Motivo: {reason}"
+INTENSIVE_ANNULLED_PAID_TITLE = "Tu inscripción al curso intensivo fue anulada"
+INTENSIVE_ANNULLED_PAID = "Registro anuló tu inscripción al curso intensivo de {subject}. Revisará tu pago con Finanzas."
 WINDOW_OPENED_TITLE = "Se abrió la rematrícula"
 WINDOW_OPENED = ("La rematrícula de {term_code} está abierta del {starts_on} al {ends_on}. Elige tu grupo y tus "
                  "materias a tiempo.")
@@ -191,6 +193,10 @@ STUDENT_PAIRS: list[tuple[str, str]] = [
     (INTENSIVE_NOT_OPENED_PAID,
      "O curso intensivo de {subject} não será aberto. O Registro vai revisar seu pagamento com o setor financeiro."),
     (INTENSIVE_ANNULLED, "O Registro anulou sua solicitação do curso intensivo de {subject}. Motivo: {reason}"),
+    (INTENSIVE_ANNULLED_PAID_TITLE, "Sua inscrição no curso intensivo foi anulada"),
+    (INTENSIVE_ANNULLED_PAID,
+     "O Registro anulou sua inscrição no curso intensivo de {subject}. Vai revisar seu pagamento com o setor "
+     "financeiro."),
     (WINDOW_OPENED_TITLE, "A rematrícula foi aberta"),
     (WINDOW_OPENED,
      "A rematrícula de {term_code} está aberta de {starts_on} a {ends_on}. Escolha sua turma e suas disciplinas "

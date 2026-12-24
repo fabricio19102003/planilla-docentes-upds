@@ -41,6 +41,12 @@ def intensive_keys(db: Session) -> set[str]:
             .filter(IntensiveCourse.payment_plantilla.isnot(None)).distinct()}
 
 
+def mapping_of(db: Session, key: str) -> Optional[PaymentPlantillaMapping]:
+    """The latest period in which the plantilla of this key is mapped to a concept, if any."""
+    return db.query(PaymentPlantillaMapping).filter(PaymentPlantillaMapping.plantilla_key == key).order_by(
+        PaymentPlantillaMapping.payment_year.desc(), PaymentPlantillaMapping.payment_period.desc()).first()
+
+
 def mappings(db: Session, periods: Iterable[Period]) -> dict[Period, dict[str, PaymentPlantillaMapping]]:
     """Plantilla key -> mapping of each period, in one query."""
     result: dict[Period, dict[str, PaymentPlantillaMapping]] = {period: {} for period in periods}

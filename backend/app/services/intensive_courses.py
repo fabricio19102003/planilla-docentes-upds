@@ -19,8 +19,9 @@ from app.models.teacher import Teacher
 from app.models.user import User
 from app.services import academic_records_service, financial_tickets
 from app.services import intensive_payments, intensive_pricing, intensive_progress, intensive_tickets
-from app.services import notification_copy, student_documents, subject_categories
+from app.services import notification_copy, payment_cuts, payment_mapping, student_documents, subject_categories
 from app.services import reenrollment_eligibility as eligibility
+from app.services.payment_portal_report import plantilla_key
 from app.services.reenrollment import bolivia_today
 
 NOT_FOUND = "Curso intensivo no encontrado"
@@ -29,6 +30,7 @@ CLOSED = "El curso intensivo está cerrado"
 NO_HOURS = "Las horas de teoría y práctica no pueden ser ambas cero"
 BAD_DATES = "La fecha de fin debe ser igual o posterior a la de inicio"
 NOT_ELIGIBLE = "{code} no está entre tus materias a recursar o pendientes"
+PAYMENT_SETTLED = "Registro revisa o ya resolvió tu pago de este curso. Consulta con Registro para inscribirte."
 ALREADY_ENROLLED = "Ya enviaste una solicitud para este curso."
 DOCUMENT_REQUIRED = "Sube tu documento de identidad antes de solicitar un curso intensivo"
 UNCLASSIFIED_COURSE = ("Falta clasificar la materia {code} como troncal o complementaria en Gestión académica "
@@ -48,8 +50,10 @@ NOT_ENROLLED = "No estás inscrito en este curso intensivo"
 CANCELLED = "El curso intensivo fue cancelado"
 CANCEL_REASON = "El curso no se abrió por falta de inscritos"
 ALREADY_PAID = "Ya registramos tu pago: solo Registro puede anular esta inscripción"
-PAID_CANNOT_ANNUL = ("No se puede anular una inscripción pagada: todavía no hay un tipo de ticket financiero para "
-                     "ese pago. Coordínalo con Finanzas.")
+PLANTILLA_TAKEN = ("La plantilla «{plantilla}» ya la usa el curso intensivo de {subject} para {term}: cada curso "
+                   "necesita su propia plantilla")
+PLANTILLA_MAPPED = ("La plantilla «{plantilla}» está asignada a un concepto de pago ({year}/{period}): quita la "
+                    "asignación o usa otra plantilla")
 DECISION_REQUIRED = "Elige si confirmas el curso o si no se abre"
 DEADLINE_NOT_PASSED = ("El plazo de pago vence el {date}: cierra después, o antes solo para confirmar un curso que "
                        "ya cubre su costo")
@@ -320,6 +324,20 @@ def _check_enrollment_dates(starts: date, ends: date, payment_ends: date) -> Non
         raise HTTPException(status_code=422, detail=BAD_PAYMENT_DATE)
 
 
+def _check_plantilla(db: Session, plantilla: str, course_id: Optional[int] = None) -> None:
+    """A plantilla charges one course only, and never a payment concept. The caller holds ``payment_cuts.lock``."""
+    key, name = plantilla_key(plantilla), " ".join(plantilla.split())
+    other = _courses(db).filter(
+        IntensiveCourse.payment_plantilla_key == key, IntensiveCourse.id != course_id).first()
+    if other is not None:
+        raise HTTPException(status_code=409, detail=PLANTILLA_TAKEN.format(
+            plantilla=name, subject=notification_copy.subject_label(other.subject), term=other.term_code))
+    mapped = payment_mapping.mapping_of(db, key)
+    if mapped is not None:
+        raise HTTPException(status_code=409, detail=PLANTILLA_MAPPED.format(
+            plantilla=name, year=mapped.payment_year, period=mapped.payment_period))
+
+
 def create_course(db: Session, data: dict[str, Any], actor: User) -> IntensiveCourse:
     """The price is the settings one; the dates omitted are prefilled from the settings."""
     settings = intensive_pricing.get_settings(db)
@@ -351,8 +369,12 @@ def create_course(db: Session, data: dict[str, Any], actor: User) -> IntensiveCo
     _check_class_dates(class_starts, class_ends, starts, bool(blocks))
     _check_blocks(db, blocks)
     duplicate = f"Ya existe un curso intensivo de {subject.code} para {data['term_code']}"
+    if data.get("payment_plantilla"):
+        payment_cuts.lock(db)
     if db.query(IntensiveCourse.id).filter_by(term_code=data["term_code"], subject_id=subject.id).first():
         raise HTTPException(status_code=409, detail=duplicate)
+    if data.get("payment_plantilla"):
+        _check_plantilla(db, data["payment_plantilla"])
     course = IntensiveCourse(
         term_code=data["term_code"], subject_id=subject.id, teacher_ci=teacher.ci, price=settings.price,
         enrollment_starts_on=starts, enrollment_ends_on=ends, payment_ends_on=payment_ends,
@@ -387,6 +409,8 @@ def _requests(db: Session, course_id: int) -> list[IntensiveEnrollment]:
 
 def update_course(db: Session, course_id: int, changes: dict[str, Any]) -> IntensiveCourse:
     """Apply the given fields; a closed course only takes the schedule and the plantilla (see ``SCHEDULE_FIELDS``)."""
+    if changes.get("payment_plantilla"):
+        payment_cuts.lock(db)  # before the course row, the order a cut takes them
     course = _one(db, course_id, lock=True)
     if course.status == "cancelled":
         raise HTTPException(status_code=409, detail=CANCELLED)
@@ -412,6 +436,8 @@ def update_course(db: Session, course_id: int, changes: dict[str, Any]) -> Inten
     if "blocks" in changes:
         _check_blocks(db, blocks)
     plantilla = changes.get("payment_plantilla", course.payment_plantilla)
+    if plantilla and plantilla_key(plantilla) != course.payment_plantilla_key:
+        _check_plantilla(db, plantilla, course.id)
     payment_changed = (plantilla, payment_ends) != (course.payment_plantilla, course.payment_ends_on)
     if teacher_ci != course.teacher_ci:
         course.teacher_ci = teacher_ci
@@ -488,7 +514,8 @@ def _do_not_open(db: Session, course: IntensiveCourse, actor: User, now: datetim
 
 
 def annul_request(db: Session, enrollment_id: int, actor: User, reason: str) -> IntensiveEnrollment:
-    """Registro annuls an unpaid request. A paid one is refused: no financial ticket kind describes it yet."""
+    """Registro annuls a request or an enrollment with a reason. When money is involved it opens a financial ticket
+    and the student only hears that Registro will review the payment; the reason stays in the staff history."""
     reason = reason.strip()
     if not REASON_MIN <= len(reason) <= REASON_MAX:
         raise HTTPException(status_code=422, detail=financial_tickets.BAD_REASON)
@@ -497,14 +524,43 @@ def annul_request(db: Session, enrollment_id: int, actor: User, reason: str) -> 
     enrollment = intensive_tickets.get_enrollment(db, enrollment_id, lock=True)
     if enrollment.status == "anulada":
         raise HTTPException(status_code=409, detail=intensive_tickets.ANULADA)
-    if enrollment.status in ENROLLED_STATUSES or intensive_payments.payments_for(db, [enrollment])[enrollment.id].paid:
-        raise HTTPException(status_code=409, detail=PAID_CANNOT_ANNUL)
+    payment = intensive_payments.payments_for(db, [enrollment])[enrollment.id]
+    paid = enrollment.status in ENROLLED_STATUSES or payment.paid
+    subject = notification_copy.subject_label(course.subject)
     intensive_tickets.annul_many(db, [enrollment], actor=actor, reason="otro", message=reason)
-    intensive_progress.notify(
-        db, [enrollment], title=notification_copy.INTENSIVE_EXPIRED_TITLE,
-        message=notification_copy.INTENSIVE_ANNULLED.format(
-            subject=notification_copy.subject_label(course.subject), reason=reason),
-        notification_type="intensive_request_annulled")
+    if paid:
+        enrollment.observation_message = None
+        intensive_progress.open_money_ticket(
+            db, intensive_progress.UNENROLLED_TICKET,
+            intensive_progress.CourseMoney(enrollment.student_id, course, payment, enrollment), datetime.utcnow())
+        title = notification_copy.INTENSIVE_ANNULLED_PAID_TITLE
+        message = notification_copy.INTENSIVE_ANNULLED_PAID.format(subject=subject)
+    else:
+        title = notification_copy.INTENSIVE_EXPIRED_TITLE
+        message = notification_copy.INTENSIVE_ANNULLED.format(subject=subject, reason=reason)
+    intensive_progress.notify(db, [enrollment], title=title, message=message,
+                              notification_type="intensive_request_annulled")
+    return enrollment
+
+
+def restore(db: Session, enrollment_id: int, actor: User) -> IntensiveEnrollment:
+    """Registro takes back the annulment of a paid enrollment; its open ticket closes by itself."""
+    found = intensive_tickets.get_enrollment(db, enrollment_id)
+    intensive_progress.lock_student(db, found.student_id)
+    course = _one(db, found.course_id, lock=True)
+    enrollment = intensive_tickets.get_enrollment(db, enrollment_id, lock=True)
+    if (enrollment.status != "anulada" or enrollment.handled_by is None
+            or not intensive_payments.payments_for(db, [enrollment])[enrollment.id].paid):
+        raise HTTPException(status_code=409, detail=intensive_tickets.ANULADA)
+    if course.status == "cancelled":
+        raise HTTPException(status_code=409, detail=CANCELLED)
+    reason = limit_message(_held_subjects(db, enrollment.student_id, course.term_code), course.subject, course.term_code)
+    if reason is not None:
+        raise HTTPException(status_code=409, detail=reason)
+    now = datetime.utcnow()
+    intensive_tickets.restore(db, enrollment, actor)
+    financial_tickets.close_unenrolled(db, enrollment.student_id, course.id, now)
+    intensive_progress.check_coverage(db, [course], now)
     return enrollment
 
 
@@ -606,6 +662,9 @@ def enroll(db: Session, account: StudentAccount, course_id: int) -> dict[str, An
     existing = db.query(IntensiveEnrollment).filter_by(course_id=course.id, student_id=account.student_id).first()
     if existing is not None and existing.status != "anulada":
         raise HTTPException(status_code=409, detail=already)
+    if financial_tickets.payment_is_registros(
+            db, account.student_id, course.id, existing is not None and existing.handled_by is not None):
+        raise HTTPException(status_code=409, detail=PAYMENT_SETTLED)
     reason = limit_message(_held_subjects(db, account.student_id, course.term_code), course.subject, course.term_code)
     if reason is not None:
         raise HTTPException(status_code=409, detail=reason)
@@ -617,7 +676,9 @@ def enroll(db: Session, account: StudentAccount, course_id: int) -> dict[str, An
     except IntegrityError as exc:  # the same student enrolling twice at once
         db.rollback()
         raise HTTPException(status_code=409, detail=already) from exc
-    intensive_progress.advance(db, enrollment, datetime.utcnow())
+    now = datetime.utcnow()
+    financial_tickets.close_unenrolled(db, account.student_id, course.id, now)
+    intensive_progress.advance(db, enrollment, now)
     return _with_ticket(db, course, enrollment)
 
 

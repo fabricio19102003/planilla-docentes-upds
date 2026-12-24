@@ -145,6 +145,8 @@ _PAIRS: list[tuple[str, str]] = [
     (intensive_courses.NOT_OPEN, "A inscrição no curso intensivo não está aberta"),
     (intensive_courses.CLOSED, "O curso intensivo está encerrado"),
     (intensive_courses.NOT_ELIGIBLE, "{code} não está entre as suas disciplinas a refazer ou pendentes"),
+    (intensive_courses.PAYMENT_SETTLED,
+     "O Registro está analisando ou já resolveu seu pagamento deste curso. Consulte o Registro para se inscrever."),
     (intensive_courses.ALREADY_ENROLLED, "Você já enviou uma solicitação para este curso."),
     (intensive_courses.DOCUMENT_REQUIRED,
      "Envie seu documento de identidade antes de solicitar um curso intensivo"),

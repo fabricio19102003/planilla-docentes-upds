@@ -10,7 +10,7 @@ from app.models.academic_management import Classroom
 from app.models.intensive_courses import IntensiveCourse, IntensiveEnrollment, IntensiveEnrollmentEvent
 from app.models.migration_documents import StudentMigrationSubmission
 from app.models.payment_portal import PaymentPortalInstallment
-from app.services import intensive_progress, reenrollment_payments
+from app.services import intensive_progress, migration_rules, reenrollment, reenrollment_payments
 from app.services.payment_portal_report import normalize_document
 from tests.cuts_support import apply_cut, preview
 from tests.notification_support import student_notifications
@@ -28,6 +28,12 @@ DOCUMENT_REQUIRED = "Sube tu documento de identidad antes de solicitar un curso 
 ALREADY_PAID = "Ya registramos tu pago: solo Registro puede anular esta inscripción"
 
 
+@pytest.fixture(autouse=True)
+def report_clock(monkeypatch):
+    """A report cannot be dated after «today»: the same frozen day as the cuts."""
+    monkeypatch.setattr(reenrollment, "bolivia_today", lambda: migration_rules.bolivia_date(CLOCK["now"]))
+
+
 def _course(client, **overrides):
     """Price 1650 and 33 h at 100 Bs: two paid enrollments cover the teacher's pay. Deadline 23/12/2026."""
     body = {"theory_hours": 33, "practice_hours": 0, "payment_plantilla": PLANTILLA}
@@ -35,7 +41,7 @@ def _course(client, **overrides):
 
 
 def _request(client, world, course, key="failing", status=200):
-    token = _student_token(client, world[key], paid=False)
+    token = _student_token(client, world[key], paid=False, document=False)  # each test chooses its document
     response = client.post(f"{PORTAL}/{course['id']}/enroll", headers=_as(token))
     assert response.status_code == status, response.text
     return token, response.json()
@@ -48,12 +54,14 @@ def _report(*documents, paid_at=ON_TIME, plantilla=PLANTILLA, **kw):
 
 
 def _cut(client, *documents, **kw):
-    return apply_cut(client, [_report(*documents, **kw)])["effects"]
+    """A cut whose files were exported today."""
+    today = migration_rules.bolivia_date(CLOCK["now"]).isoformat()
+    return apply_cut(client, [_report(*documents, **kw)], report_date=today)["effects"]
 
 
-def _effects(enrolled=0, annulled=0, late=0, not_open=0):
+def _effects(enrolled=0, annulled=0, late=0, not_open=0, unenrolled=0):
     return {"intensivo_inscritos": enrolled, "intensivo_anulados": annulled, "intensivo_fuera_de_plazo": late,
-            "intensivo_no_abierto": not_open}
+            "intensivo_no_abierto": not_open, "intensivo_sin_inscripcion": unenrolled}
 
 
 def _intensive(effects):
@@ -333,21 +341,16 @@ def test_a_late_payment_also_locks_the_price(client, db_session, world):
 
 # ── S12 · cancel and annul ───────────────────────────────────────────────────
 
-def test_after_paying_the_student_cannot_cancel_and_registro_cannot_annul(client, db_session, world):
+def test_after_paying_the_student_cannot_cancel(client, db_session, world):
     course = _course(client)
-    token, body = _request(client, world, course)
+    token, _body = _request(client, world, course)
     _submission(db_session, world["failing"]).status = "en_revision"
     db_session.flush()
     _cut(client, "IC-FAIL")
-    annul = f"{ADMIN}/enrollments/{body['enrollment']['id']}/annul"
 
     for status in ("por_pagar", "pendiente"):
         refused = client.post(f"{PORTAL}/{course['id']}/cancel", headers=_as(token))
         assert (refused.status_code, refused.json()["detail"]) == (409, ALREADY_PAID)
-        kept = client.post(annul, json={"reason": "Pidió retirarse"})
-        assert (kept.status_code, kept.json()["detail"]) == (409, (
-            "No se puede anular una inscripción pagada: todavía no hay un tipo de ticket financiero para ese pago. "
-            "Coordínalo con Finanzas."))
         assert _status(db_session, world["failing"]) == status
         _submission(db_session, world["failing"]).status = "aprobado"
         db_session.flush()
@@ -393,7 +396,7 @@ def test_staff_are_warned_when_the_enrolled_exceed_the_smallest_classroom(client
     body = client.get(ADMIN).json()[0]
 
     assert (body["paid_enrolled"], body["room_capacity"], body["over_room_capacity"]) == (2, 1, True)
-    assert _course(client, term_code="INV/2027")["room_capacity"] is None
+    assert _course(client, term_code="INV/2027", payment_plantilla="INVIERNO")["room_capacity"] is None
 
 
 # ── S13 · closing ────────────────────────────────────────────────────────────

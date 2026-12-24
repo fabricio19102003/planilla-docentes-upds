@@ -138,6 +138,14 @@ def annul_many(db: Session, enrollments: Iterable[IntensiveEnrollment], *, actor
     db.flush()
 
 
+def restore(db: Session, enrollment: IntensiveEnrollment, actor: User) -> None:
+    """An annulled enrollment is pendiente again, with its «reopened» event."""
+    enrollment.status, enrollment.handled_by, enrollment.handled_at = "pendiente", actor.id, datetime.utcnow()
+    enrollment.observation_reason = enrollment.observation_message = None
+    db.flush()
+    record_event(db, enrollment, "reopened", actor=actor)
+
+
 def _ensure_realizable(db: Session, enrollment: IntensiveEnrollment) -> None:
     """The course must be closed and the enrollment paid in the imported report."""
     if enrollment.course.status != "closed":

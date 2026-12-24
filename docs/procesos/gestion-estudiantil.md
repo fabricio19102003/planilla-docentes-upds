@@ -173,6 +173,7 @@ El orden es **documento → solicitud → pago → ticket**: nadie queda inscrit
 1. Abrí **Gestión estudiantil → Cursos intensivos**.
 2. **Primero configurá los montos** del curso intensivo: tarifas por hora de teoría y de práctica, el **precio por materia** (1650 Bs por defecto), las fechas de inscripción de la temporada y los **días de pago** después del cierre (3 por defecto). Las fechas y los días solo completan los cursos nuevos.
 3. Abrí el curso con **Período** (`VER/2027` verano o `INV/2027` invierno), **Materia**, **Docente**, fechas de inscripción, **plazo de pago** (editable), horas (vacías = las de la malla) y la **plantilla** del portal de pagos que lo cobra. El precio se copia al curso y solo se puede cambiar mientras nadie haya pagado.
+   Cada curso tiene **su propia plantilla**, sin importar la temporada: se rechaza la que ya usa otro curso (sin distinguir mayúsculas, acentos ni espacios) o la que está asignada a un concepto de pago, y una plantilla de un curso tampoco se puede asignar a un concepto.
 4. Sin plantilla el curso se puede crear, pero **nadie puede pagarlo**: la ficha lo advierte y no se puede confirmar con solicitudes pendientes.
 5. No hay cupo máximo. Si los inscritos superan el aula más chica del curso, la ficha lo advierte, pero no bloquea nada.
 
@@ -186,16 +187,29 @@ El orden es **documento → solicitud → pago → ticket**: nadie queda inscrit
 
 **Pagos fuera de plazo y solicitudes sin pagar:**
 
-- El primer corte posterior al plazo que incluya la plantilla del curso **anula** las solicitudes sin pago a tiempo y avisa al estudiante.
+- Solo **anula** las solicitudes sin pago a tiempo (y avisa al estudiante) un corte que incluya la plantilla del curso y cuya **fecha del reporte** (el día en que se exportaron los archivos) sea posterior al último día de pago. Sin fecha del reporte no se anula nada. Los pagos a tiempo inscriben con cualquier corte.
 - Un pago con fecha posterior al plazo no inscribe: abre un ticket financiero **pago fuera de plazo**.
 - Las cuotas de un curso intensivo nunca cuentan para la rematrícula.
+- **Ningún pago queda sin revisar:** una **Cuota 1** pagada de la plantilla de un curso por un estudiante sin inscripción activa (la canceló antes de que se importara el pago, se la anuló el plazo o Registro, o nunca la solicitó) abre un ticket **pago sin inscripción**, uno por estudiante y curso. Si el estudiante vuelve a solicitar el curso, el ticket se cierra solo y ese pago se usa. En un curso cancelado o que no se abrió el ticket es **curso no abierto**. Un pago de un documento que no es de ningún estudiante solo aparece entre los documentos no reconocidos del corte.
 
 **Cerrar el curso** (después del plazo de pago; antes solo para confirmar un curso que ya cubre su costo):
 
 - **Confirmar**: se dicta, aunque falten inscritos. Las solicitudes pagadas a tiempo que aún no se reportaron o no tienen el documento aprobado siguen en camino.
 - **No se abre**: se anulan todas las solicitudes, cada pago recibido abre un ticket **curso no abierto** para revisarlo con Finanzas y todos los estudiantes reciben el aviso. Si el pago aparece en un corte posterior, el ticket se abre entonces.
 
-**Anular una solicitud:** Registro puede anular una solicitud **sin pagar** indicando el motivo. Una inscripción **pagada** todavía no se puede anular desde UPDS Cobija (no hay un tipo de ticket financiero para ese caso): coordinalo con Finanzas.
+**Anular una solicitud o inscripción:** Registro puede anularla indicando el motivo (de 5 a 500 caracteres). Si no hay pago, el estudiante recibe el aviso con el motivo. Si ya está **pagada**, se abre un ticket **pago sin inscripción** y el estudiante solo ve que Registro revisará su pago con Finanzas; el motivo queda en el historial interno.
+
+#### Tickets financieros
+
+Son las situaciones que Registro resuelve con Finanzas. Cada una tiene un origen (una rematrícula o un curso intensivo), se puede asignar a un responsable y se cierra sola cuando deja de aplicar o a mano con un motivo. El estudiante nunca ve las notas internas.
+
+| Ticket | Cuándo se abre |
+|--------|----------------|
+| **Plan distinto** | Las plantillas del estudiante no coinciden con su elección de rematrícula |
+| **Cobro faltante** | Falta un cargo que se esperaba |
+| **Pago fuera de plazo** | El pago llegó con fecha posterior al plazo |
+| **Curso no abierto** | Hay un pago de un curso intensivo cancelado o que no se abrió |
+| **Pago sin inscripción** | Hay un pago de un curso intensivo sin inscripción activa, o Registro anuló una inscripción pagada |
 
 ### 8. Calcular la apertura de grupos
 
@@ -274,6 +288,8 @@ El orden es **documento → solicitud → pago → ticket**: nadie queda inscrit
 | Las horas de teoría y práctica son 0 a la vez | «Las horas de teoría y práctica no pueden ser ambas cero» | Indicá las horas o completá la malla |
 | Cambiás el precio de un curso con pagos | «No se puede cambiar el precio: ya hay estudiantes que pagaron» | El precio queda como está |
 | Cerrás antes de que venza el plazo | «El plazo de pago vence el 23/12/2026: cierra después, o antes solo para confirmar un curso que ya cubre su costo» | Esperá el plazo |
+| Ponés en un curso la plantilla de otro | «La plantilla «VERANO MED» ya la usa el curso intensivo de … para VER/2027: cada curso necesita su propia plantilla» | Usá la plantilla propia del curso |
+| Ponés en un curso una plantilla de un concepto de pago | «La plantilla «…» está asignada a un concepto de pago (2027/1): quita la asignación o usa otra plantilla» | Quitá la asignación o usá otra plantilla |
 | Confirmás un curso sin plantilla con solicitudes | «El curso no tiene plantilla de pago: N solicitud(es) nunca podrían pagarse…» | Indicá la plantilla y volvé a confirmar |
 | Editás o solicitás un curso con inscripción cerrada | «El curso intensivo está cerrado» | Ya no se puede |
 | El estudiante solicita sin documento, o con uno rechazado o vencido | «Sube tu documento de identidad antes de solicitar un curso intensivo» | Que suba su documento |

@@ -103,6 +103,8 @@ def upgrade() -> None:
                   sa.ForeignKey("reenrollment_requests.id", ondelete="CASCADE"), nullable=True),
         sa.Column("intensive_enrollment_id", sa.Integer(),
                   sa.ForeignKey("intensive_enrollments.id", ondelete="CASCADE"), nullable=True),
+        sa.Column("intensive_course_id", sa.Integer(),
+                  sa.ForeignKey("intensive_courses.id", ondelete="CASCADE"), nullable=True),
         *_period(nullable=True),
         sa.Column("expected", sa.JSON(), nullable=False),
         sa.Column("assigned", sa.JSON(), nullable=False),
@@ -114,11 +116,13 @@ def upgrade() -> None:
         _user("assigned_to_id"),
         sa.Column("opened_at", sa.DateTime(), nullable=False),
         sa.Column("updated_at", sa.DateTime(), nullable=False),
-        sa.CheckConstraint("kind IN ('plan_distinto', 'cobro_faltante', 'pago_fuera_de_plazo', 'curso_no_abierto')",
-                           name="ck_financial_ticket_kind"),
+        sa.CheckConstraint("kind IN ('plan_distinto', 'cobro_faltante', 'pago_fuera_de_plazo', 'curso_no_abierto', "
+                           "'pago_sin_inscripcion')", name="ck_financial_ticket_kind"),
         sa.CheckConstraint("status IN ('abierto', 'resuelto')", name="ck_financial_ticket_status"),
-        sa.CheckConstraint("(reenrollment_request_id IS NULL) <> (intensive_enrollment_id IS NULL)",
-                           name="ck_financial_ticket_source"),
+        sa.CheckConstraint(
+            "(CASE WHEN reenrollment_request_id IS NULL THEN 0 ELSE 1 END) + "
+            "(CASE WHEN intensive_enrollment_id IS NULL THEN 0 ELSE 1 END) + "
+            "(CASE WHEN intensive_course_id IS NULL THEN 0 ELSE 1 END) = 1", name="ck_financial_ticket_source"),
         sa.CheckConstraint(
             "(status = 'abierto' AND resolved_via IS NULL AND resolved_at IS NULL) OR "
             "(status = 'resuelto' AND resolved_via IS NOT NULL AND resolved_at IS NOT NULL AND "
@@ -127,12 +131,14 @@ def upgrade() -> None:
                            name="ck_financial_ticket_reason"),
     )
     open_only = sa.text("status = 'abierto'")
-    for name, column in (("uq_financial_ticket_open_request", "reenrollment_request_id"),
-                         ("uq_financial_ticket_open_enrollment", "intensive_enrollment_id")):
-        op.create_index(name, "financial_tickets", [column, "kind"], unique=True,
+    for name, columns in (("uq_financial_ticket_open_request", ["reenrollment_request_id", "kind"]),
+                          ("uq_financial_ticket_open_enrollment", ["intensive_enrollment_id", "kind"]),
+                          ("uq_financial_ticket_open_course", ["intensive_course_id", "student_id", "kind"])):
+        op.create_index(name, "financial_tickets", columns, unique=True,
                         sqlite_where=open_only, postgresql_where=open_only)
     op.create_index("ix_financial_tickets_status_opened", "financial_tickets", ["status", "opened_at", "id"])
     op.create_index("ix_financial_tickets_student_id", "financial_tickets", ["student_id"])
+    op.create_index("ix_financial_tickets_intensive_course_id", "financial_tickets", ["intensive_course_id"])
     op.create_index("ix_financial_tickets_assigned_to_id", "financial_tickets", ["assigned_to_id"])
 
 

@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session, joinedload
 
 from app.models.academic_records import Student
 from app.models.financial_tickets import REASON_MAX, REASON_MIN, TICKET_KINDS, TICKET_STATUSES, FinancialTicket
-from app.models.intensive_courses import IntensiveEnrollment
+from app.models.intensive_courses import IntensiveCourse, IntensiveEnrollment
 from app.models.student_portal import ReenrollmentRequest
 from app.models.user import User
 from app.services import reenrollment_tickets
@@ -26,35 +26,39 @@ Assignee = Union[int, Literal["none"], None]
 
 # ── Lifecycle ────────────────────────────────────────────────────────────────
 
-def _open_one(db: Session, column: Any, source_id: int, kind: str) -> Optional[FinancialTicket]:
-    return db.query(FinancialTicket).filter(
-        column == source_id, FinancialTicket.kind == kind, FinancialTicket.status == "abierto"
-    ).with_for_update().populate_existing().one_or_none()
+def _open_one(db: Session, source: dict[str, int], kind: str) -> Optional[FinancialTicket]:
+    return db.query(FinancialTicket).filter_by(**source, kind=kind, status="abierto") \
+        .with_for_update().populate_existing().one_or_none()
 
 
 def open_ticket(db: Session, *, kind: str, now: datetime, request: Optional[ReenrollmentRequest] = None,
-                enrollment: Optional[IntensiveEnrollment] = None, period: Optional[Period] = None,
+                enrollment: Optional[IntensiveEnrollment] = None, course: Optional[IntensiveCourse] = None,
+                student_id: Optional[int] = None, period: Optional[Period] = None,
                 expected: Optional[list[dict[str, Any]]] = None,
                 assigned: Optional[list[dict[str, Any]]] = None) -> tuple[FinancialTicket, bool]:
     """The open ticket of this source and kind, created if there is none; an existing one takes the new facts.
 
-    Exactly one source. Returns the ticket and whether it was created. Flushes only.
+    Exactly one source; a ``course`` never requested also needs its ``student_id``. Returns the ticket and whether
+    it was created. Flushes only.
     """
-    if (request is None) == (enrollment is None):
+    if [request, enrollment, course].count(None) != 2 or (course is None) != (student_id is None):
         raise ValueError("A financial ticket has exactly one source")
-    source = request or enrollment
-    column = (FinancialTicket.reenrollment_request_id if request is not None
-              else FinancialTicket.intensive_enrollment_id)
+    if course is not None:
+        source = {"intensive_course_id": course.id, "student_id": student_id}
+    elif request is not None:
+        source, student_id = {"reenrollment_request_id": request.id}, request.student_id
+    else:
+        source, student_id = {"intensive_enrollment_id": enrollment.id}, enrollment.student_id
     facts = _facts(period, expected, assigned)
-    ticket = _open_one(db, column, source.id, kind)
+    ticket = _open_one(db, source, kind)
     if ticket is None:
-        ticket = _new(column, source, kind, now, facts)
+        ticket = _new({**source, "student_id": student_id}, kind, now, facts)
         try:
             with db.begin_nested():
                 db.add(ticket)
             return ticket, True
         except IntegrityError:  # opened by another transaction meanwhile
-            ticket = _open_one(db, column, source.id, kind)
+            ticket = _open_one(db, source, kind)
             if ticket is None:
                 raise
     if _set_facts(ticket, facts, now):
@@ -67,9 +71,8 @@ def _facts(period: Optional[Period], expected: Optional[list], assigned: Optiona
             "expected": list(expected or []), "assigned": list(assigned or [])}
 
 
-def _new(column: Any, source: Any, kind: str, now: datetime, facts: dict[str, Any]) -> FinancialTicket:
-    return FinancialTicket(student_id=source.student_id, kind=kind, status="abierto", opened_at=now,
-                           updated_at=now, **{column.key: source.id}, **facts)
+def _new(source: dict[str, int], kind: str, now: datetime, facts: dict[str, Any]) -> FinancialTicket:
+    return FinancialTicket(kind=kind, status="abierto", opened_at=now, updated_at=now, **source, **facts)
 
 
 def _set_facts(ticket: FinancialTicket, facts: dict[str, Any], now: datetime) -> bool:
@@ -90,7 +93,7 @@ def put_for_request(db: Session, request: ReenrollmentRequest, open_ticket_: Opt
     if open_ticket_ is not None:
         _set_facts(open_ticket_, facts, now)
         return open_ticket_, False
-    ticket = _new(FinancialTicket.reenrollment_request_id, request, kind, now, facts)
+    ticket = _new({"reenrollment_request_id": request.id, "student_id": request.student_id}, kind, now, facts)
     db.add(ticket)
     return ticket, True
 
@@ -107,9 +110,34 @@ def resolve_by_report(db: Session, ticket: FinancialTicket, now: datetime) -> No
 
 
 def resolve_by_choice(ticket: FinancialTicket, now: datetime) -> None:
-    """The student changed the choice, so the ticket no longer applies. The caller holds the request's row lock."""
+    """The student changed the choice, so the ticket no longer applies. The caller holds the request's row lock (the
+    course's for an intensive course)."""
     if ticket.status == "abierto":
         _close(ticket, "eleccion", now)
+
+
+def _unenrolled(db: Session, student_id: int, course_id: int):
+    """The tickets of money the student paid for a course without an active enrollment."""
+    return db.query(FinancialTicket).filter(
+        FinancialTicket.student_id == student_id, FinancialTicket.kind == "pago_sin_inscripcion",
+        or_(FinancialTicket.intensive_course_id == course_id,
+            FinancialTicket.enrollment.has(IntensiveEnrollment.course_id == course_id)))
+
+
+def payment_is_registros(db: Session, student_id: int, course_id: int, annulled_by_staff: bool) -> bool:
+    """Whether the money paid for the course is no longer the student's to use: Registro closed its ticket (a refund,
+    for example) or is looking at it after annulling the enrollment."""
+    states = {(status, via) for status, via in _unenrolled(db, student_id, course_id).with_entities(
+        FinancialTicket.status, FinancialTicket.resolved_via)}
+    return ("resuelto", "registro") in states or (annulled_by_staff and ("abierto", None) in states)
+
+
+def close_unenrolled(db: Session, student_id: int, course_id: int, now: datetime) -> None:
+    """The student has an active enrollment in the course again: the payment has somewhere to go. Flushes."""
+    for ticket in _unenrolled(db, student_id, course_id).filter(
+        FinancialTicket.status == "abierto").with_for_update().populate_existing():
+        resolve_by_choice(ticket, now)
+    db.flush()
 
 
 def _locked(db: Session, ticket_id: int) -> FinancialTicket:
@@ -151,7 +179,8 @@ def _query(db: Session):
         joinedload(FinancialTicket.student), joinedload(FinancialTicket.assignee),
         joinedload(FinancialTicket.resolved_by),
         joinedload(FinancialTicket.request).joinedload(ReenrollmentRequest.window),
-        joinedload(FinancialTicket.enrollment).joinedload(IntensiveEnrollment.course))
+        joinedload(FinancialTicket.enrollment).joinedload(IntensiveEnrollment.course),
+        joinedload(FinancialTicket.course))
 
 
 def _item(ticket: FinancialTicket) -> dict[str, Any]:
@@ -159,8 +188,10 @@ def _item(ticket: FinancialTicket) -> dict[str, Any]:
         source = {"type": "rematricula", "id": ticket.reenrollment_request_id}
         term_code = ticket.request.window.term_code
     else:
-        source = {"type": "intensivo", "id": ticket.intensive_enrollment_id}
-        term_code = ticket.enrollment.course.term_code
+        course = ticket.course or ticket.enrollment.course
+        # ``id`` is the enrollment; none when the student never requested the course.
+        source = {"type": "intensivo", "id": ticket.intensive_enrollment_id, "course_id": course.id}
+        term_code = course.term_code
     return {
         "id": ticket.id, "kind": ticket.kind, "status": ticket.status, "source": source, "term_code": term_code,
         "student": {"id": ticket.student.id, "full_name": ticket.student.full_name,
@@ -207,7 +238,7 @@ def list_tickets(db: Session, *, status: Optional[str] = None, kind: Optional[st
     if source == "rematricula":
         filters.append(FinancialTicket.reenrollment_request_id.isnot(None))
     elif source == "intensivo":
-        filters.append(FinancialTicket.intensive_enrollment_id.isnot(None))
+        filters.append(FinancialTicket.reenrollment_request_id.is_(None))
     if assignee == "none":
         filters.append(FinancialTicket.assigned_to_id.is_(None))
     elif assignee is not None:

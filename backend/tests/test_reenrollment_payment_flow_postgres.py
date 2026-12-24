@@ -31,7 +31,7 @@ from app.services import (
 )
 from tests import test_reenrollment_payment_flow_migration as flow_migration
 from tests.payments_support import row, xlsx
-from tests.test_reenrollment_api import _cedula, _ready
+from tests.test_reenrollment_api import _migratory, _ready
 from tests.test_reenrollment_postgres import _engine, _seed
 
 FUND, CARNET, DES = "MED Beca Fundador", "MED CARNET", "MED Beca DESAFIO"
@@ -81,9 +81,9 @@ def _cut_files(db, account_id, *, paid=False, plantillas=(FUND, CARNET)):
 
 
 def _confirm(db, files, staff_id):
-    staff = db.get(User, staff_id)
-    previewed = payment_cuts.preview(db, files, staff, datetime.utcnow())
-    return payment_cuts.confirm(db, files, previewed["digest"], staff, None)[0]
+    staff, exported = db.get(User, staff_id), reenrollment.bolivia_today()  # a release needs the report's date
+    previewed = payment_cuts.preview(db, files, staff, datetime.utcnow(), exported)
+    return payment_cuts.confirm(db, files, previewed["digest"], staff, exported)[0]
 
 
 def _expire(Session, request_id):
@@ -185,7 +185,8 @@ def test_a_document_approved_while_the_student_chooses_is_not_lost(database):
     with Session.begin() as db:
         student = db.get(StudentAccount, accounts[0]).student
         db.query(StudentMigrationSubmission).filter_by(student_id=student.id).delete()
-        submission_id = _cedula(db, student, status="en_revision").id
+        student.is_foreign = True  # only a foreign student's review stops the term
+        submission_id = _migratory(db, student, status="en_revision").id
 
     def approve(db):
         migration_submissions.approve(db, submission_id, None, date.today(), db.get(User, staff_id))
@@ -292,12 +293,14 @@ def test_a_cut_with_three_thousand_waiting_requests(database, capsys):
     measured = {}
     with Session.begin() as db:
         started = time.monotonic()
-        previewed = payment_cuts.preview(db, files, db.get(User, staff_id), datetime.utcnow())
+        previewed = payment_cuts.preview(
+            db, files, db.get(User, staff_id), datetime.utcnow(), reenrollment.bolivia_today())
         measured["preview"] = (time.monotonic() - started, len(statements))
     statements.clear()
     with Session.begin() as db:
         started = time.monotonic()
-        applied, _ = payment_cuts.confirm(db, files, previewed["digest"], db.get(User, staff_id), None)
+        applied, _ = payment_cuts.confirm(
+            db, files, previewed["digest"], db.get(User, staff_id), reenrollment.bolivia_today())
     measured["confirm"] = (time.monotonic() - started, len(statements))
 
     with capsys.disabled():

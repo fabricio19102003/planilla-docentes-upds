@@ -103,7 +103,8 @@ def test_an_intensive_enrollment_is_a_source_too(client, db_session, world):
 
     assert created and ticket.student_id == world["good"].id
     item = client.get(TICKETS, params={"source": "intensivo"}).json()["items"][0]
-    assert item["source"] == {"type": "intensivo", "id": enrollment.id} and item["term_code"] == "VER/2027"
+    assert item["source"] == {"type": "intensivo", "id": enrollment.id, "course_id": course.id}
+    assert item["term_code"] == "VER/2027"
     assert client.get(TICKETS, params={"source": "rematricula"}).json()["total"] == 0
 
 
@@ -133,7 +134,8 @@ def test_the_list_filters_paginates_and_counts(client, db_session, requests):
     body = client.get(TICKETS, params={"page_size": 2}).json()
     assert (body["total"], body["page"], len(body["items"])) == (3, 1, 2)
     assert body["counters"] == {"abierto": 2, "resuelto": 1, "sin_responsable": 1, "abiertos_por_tipo": {
-        "plan_distinto": 1, "cobro_faltante": 1, "pago_fuera_de_plazo": 0, "curso_no_abierto": 0}}
+        "plan_distinto": 1, "cobro_faltante": 1, "pago_fuera_de_plazo": 0, "curso_no_abierto": 0,
+        "pago_sin_inscripcion": 0}}
     assert ids(page=2, page_size=2) == [c.id]
     assert ids(status="abierto") == [a.id, b.id]
     assert ids(kind="cobro_faltante") == [b.id]

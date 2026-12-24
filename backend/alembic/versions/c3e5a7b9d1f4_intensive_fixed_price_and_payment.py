@@ -5,7 +5,8 @@ Revises: b2d4f6a8c0e3
 
 enrollment-order S7-S13. The margin, price limits, minimum and capacity go away. A course gets its own price (the one
 fixed at closing, else the settings price) and payment deadline; closed courses count as confirmed. Enrollments already
-pendiente stay enrolled and new ones start por_pagar.
+pendiente stay enrolled and new ones start por_pagar. Each plantilla charges one course only (S24): the upgrade stops
+before changing anything when two courses share one, so that a person picks which keeps it.
 
 The downgrade restores the old columns with safe defaults (capacity 1000, minimum 5, margin 1.10, prices 1200-1600),
 takes the final price of closed courses from their price and turns por_pagar requests into pendiente, the only state
@@ -15,6 +16,8 @@ from typing import Sequence, Union
 
 import sqlalchemy as sa
 from alembic import op
+
+from app.services.payment_portal_report import plantilla_key
 
 
 revision: str = "c3e5a7b9d1f4"
@@ -54,7 +57,23 @@ def _set_checks(statuses: tuple[str, ...], default: str, kinds: tuple[str, ...])
         batch.create_check_constraint(KIND_CHECK, _in_list("kind", kinds))
 
 
+PLANTILLA_INDEX = "uq_intensive_course_plantilla"
+
+
+def _plantilla_keys() -> dict[int, str]:
+    """Course id -> normalized plantilla; refuses when two courses share one."""
+    rows = op.get_bind().execute(sa.text(
+        f"SELECT id, payment_plantilla FROM {COURSES} WHERE payment_plantilla IS NOT NULL ORDER BY id")).all()
+    keys = {course_id: plantilla_key(name) for course_id, name in rows if plantilla_key(name)}
+    shared = sorted(course_id for course_id, key in keys.items() if list(keys.values()).count(key) > 1)
+    if shared:
+        raise RuntimeError(f"Cannot upgrade to {revision}: courses {shared} share a payment plantilla; give each "
+                           "course its own plantilla (or none) and run the migration again")
+    return keys
+
+
 def upgrade() -> None:
+    keys = _plantilla_keys()
     with _batch(SETTINGS) as batch:
         batch.drop_constraint("ck_intensive_settings_factor", type_="check")
         batch.drop_constraint("ck_intensive_settings_prices", type_="check")
@@ -76,6 +95,10 @@ def upgrade() -> None:
         batch.add_column(sa.Column("price", sa.Numeric(10, 2), nullable=True))
         batch.add_column(sa.Column("payment_ends_on", sa.Date(), nullable=True))
         batch.add_column(sa.Column("covered_at", sa.DateTime(), nullable=True))
+        batch.add_column(sa.Column("payment_plantilla_key", sa.Text(), nullable=True))
+    for course_id, key in keys.items():
+        op.execute(sa.text(f"UPDATE {COURSES} SET payment_plantilla_key = :key WHERE id = :id")
+                   .bindparams(key=key, id=course_id))
     deadline = (f"date(enrollment_ends_on, '+{PAYMENT_DAYS} days')" if op.get_bind().dialect.name == "sqlite"
                 else f"enrollment_ends_on + {PAYMENT_DAYS}")
     op.execute(
@@ -95,6 +118,8 @@ def upgrade() -> None:
         batch.create_check_constraint("ck_intensive_course_price", "price > 0")
         batch.create_check_constraint("ck_intensive_course_payment_date", "payment_ends_on >= enrollment_ends_on")
 
+    op.create_index(PLANTILLA_INDEX, COURSES, ["payment_plantilla_key"], unique=True)
+
     _set_checks(("por_pagar", *STATUSES), "por_pagar", ("enrolled", *KINDS))
 
 
@@ -102,6 +127,7 @@ def downgrade() -> None:
     op.execute(f"UPDATE {EVENTS} SET kind = 'submitted' WHERE kind = 'enrolled'")
     op.execute(f"UPDATE {ENROLLMENTS} SET status = 'pendiente' WHERE status = 'por_pagar'")
     _set_checks(STATUSES, "pendiente", KINDS)
+    op.drop_index(PLANTILLA_INDEX, table_name=COURSES)
 
     with _batch(COURSES) as batch:
         batch.add_column(sa.Column("capacity", sa.Integer(), nullable=False, server_default="1000"))
@@ -113,7 +139,7 @@ def downgrade() -> None:
         for check in ("ck_intensive_course_closed_count", "ck_intensive_course_price",
                       "ck_intensive_course_payment_date"):
             batch.drop_constraint(check, type_="check")
-        for column in ("price", "payment_ends_on", "covered_at"):
+        for column in ("price", "payment_ends_on", "covered_at", "payment_plantilla_key"):
             batch.drop_column(column)
         batch.create_check_constraint(
             "ck_intensive_course_closed_price",

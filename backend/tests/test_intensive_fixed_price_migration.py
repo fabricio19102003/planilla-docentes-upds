@@ -145,3 +145,87 @@ def test_the_round_trip_on_postgresql_with_rows_and_the_models_match_it(monkeypa
     command.upgrade(config, REVISION)
     assert rows(engine, "SELECT count(*) FROM intensive_enrollments") == [(2,)]
     engine.dispose()
+
+
+# ── S24 · one plantilla per course and the ticket of a course never requested ────────────────────────────────────
+
+TICKET = ("INSERT INTO financial_tickets (student_id, kind, intensive_course_id, expected, assigned, status, "
+          "opened_at, updated_at) VALUES (1, 'pago_sin_inscripcion', 1, '[]', '[]', 'abierto', '2026-12-24', "
+          "'2026-12-24')")
+NAMES = "UPDATE intensive_courses SET payment_plantilla = CASE id WHEN 1 THEN ' Verano  MÉD ' ELSE 'Invierno' END"
+
+
+def plantillas_and_course_tickets(engine, config):
+    """From ``PREVIOUS`` with two courses seeded: the names are normalized and unique, and a ticket of a course stays
+    one per student while open, also after the later revisions rebuild the table."""
+    with engine.begin() as connection:
+        connection.execute(sa.text(NAMES))
+    command.upgrade(config, "head")
+
+    assert rows(engine, "SELECT id, payment_plantilla_key FROM intensive_courses ORDER BY id") == [
+        (1, "verano med"), (2, "invierno")]
+    refused(engine, "UPDATE intensive_courses SET payment_plantilla_key = 'verano med' WHERE id = 2")
+    with engine.begin() as connection:
+        connection.execute(sa.text(TICKET))
+    refused(engine, TICKET)
+    refused(engine, TICKET.replace("intensive_course_id,", "").replace("'pago_sin_inscripcion', 1,",
+                                                                       "'pago_sin_inscripcion',"))
+    refused(engine, "UPDATE financial_tickets SET intensive_enrollment_id = 1")
+    with engine.begin() as connection:
+        connection.execute(sa.text(
+            "UPDATE financial_tickets SET status = 'resuelto', resolved_via = 'eleccion', resolved_at = '2026-12-24'"))
+        connection.execute(sa.text(TICKET))  # only the open one is unique
+        connection.execute(sa.text("DELETE FROM financial_tickets WHERE status = 'resuelto'"))
+    command.downgrade(config, PREVIOUS)
+    assert rows(engine, "SELECT kind, intensive_course_id FROM financial_tickets") == [("pago_sin_inscripcion", 1)]
+    command.upgrade(config, "head")
+    assert rows(engine, "SELECT payment_plantilla_key FROM intensive_courses WHERE id = 1") == [("verano med",)]
+    refused(engine, TICKET)
+
+
+def shared_plantilla_is_refused(engine, config):
+    with engine.begin() as connection:
+        connection.execute(sa.text("UPDATE intensive_courses SET payment_plantilla = "
+                                   "CASE id WHEN 1 THEN 'VERANO' ELSE ' verano ' END"))
+
+    with pytest.raises(RuntimeError, match=r"courses \[1, 2\] share a payment plantilla"):
+        command.upgrade(config, REVISION)
+
+    columns = {c["name"] for c in sa.inspect(engine).get_columns("intensive_courses")}
+    assert "capacity" in columns and "price" not in columns  # nothing changed
+
+
+def test_plantillas_are_normalized_and_course_tickets_are_guarded(tmp_path, monkeypatch):
+    engine, config = _config(tmp_path, monkeypatch)
+    command.upgrade(config, PREVIOUS)
+    with engine.begin() as connection:
+        seed(connection)
+
+    plantillas_and_course_tickets(engine, config)
+    engine.dispose()
+
+
+def test_upgrade_stops_when_two_courses_share_a_plantilla(tmp_path, monkeypatch):
+    engine, config = _config(tmp_path, monkeypatch)
+    command.upgrade(config, PREVIOUS)
+    with engine.begin() as connection:
+        seed(connection)
+
+    shared_plantilla_is_refused(engine, config)
+    engine.dispose()
+
+
+@pytest.mark.parametrize("check", [plantillas_and_course_tickets, shared_plantilla_is_refused])
+def test_the_new_guards_on_postgresql(monkeypatch, check):
+    if not os.getenv(URL_VARIABLE):
+        pytest.skip(f"{URL_VARIABLE} is not configured")
+    engine = _engine(monkeypatch)
+    config = Config(str(Path(__file__).parents[1] / "alembic.ini"))
+    config.set_main_option("script_location", str(Path(__file__).parents[1] / "alembic"))
+    config.set_main_option("sqlalchemy.url", os.getenv(URL_VARIABLE))
+    command.downgrade(config, PREVIOUS)
+    with engine.begin() as connection:
+        seed(connection)
+
+    check(engine, config)
+    engine.dispose()

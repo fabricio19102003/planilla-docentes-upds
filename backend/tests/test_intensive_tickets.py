@@ -265,11 +265,14 @@ def test_a_closed_course_still_accepts_the_class_schedule_and_the_plantilla_only
 # ── S2 · only current courses ────────────────────────────────────────────────
 
 def test_students_are_offered_open_courses_whose_enrollment_has_not_ended(client, db_session, world):
-    current = _course(client, term_code="VER/2027")
-    upcoming = _course(client, term_code="INV/2027", enrollment_starts_on="2026-12-15", enrollment_ends_on="2026-12-30")
-    last_day = _course(client, term_code="INV/2028", enrollment_starts_on="2026-12-01", enrollment_ends_on="2026-12-10")
-    _course(client, term_code="VER/2028", enrollment_starts_on="2026-11-01", enrollment_ends_on="2026-12-09")  # ended
-    closed = _course(client, term_code="VER/2029")
+    def course(term, **values):  # each course has its own plantilla
+        return _course(client, term_code=term, payment_plantilla=f"CURSO {term}", **values)
+
+    current = course("VER/2027")
+    upcoming = course("INV/2027", enrollment_starts_on="2026-12-15", enrollment_ends_on="2026-12-30")
+    last_day = course("INV/2028", enrollment_starts_on="2026-12-01", enrollment_ends_on="2026-12-10")
+    course("VER/2028", enrollment_starts_on="2026-11-01", enrollment_ends_on="2026-12-09")  # ended
+    closed = course("VER/2029")
     _close(client, closed)
     token = _student_token(client, world["failing"])
 
@@ -689,7 +692,8 @@ def test_unknown_tickets_are_not_found(client, configured):
 
 def test_the_ticket_list_filters_and_paginates(client, db_session, world):
     first = _course(client, term_code="VER/2027")
-    second = _course(client, term_code="INV/2027", subject_code="CBC 0200", teacher_ci="T-200")
+    second = _course(client, term_code="INV/2027", subject_code="CBC 0200", teacher_ci="T-200",
+                     payment_plantilla="SEGUNDO CURSO")
     tokens = {key: _student_token(client, world[key], paid=False) for key in ("failing", "failing2", "retired")}
     _join(client, tokens["failing"], first, "IC-FAIL")
     _join(client, tokens["failing2"], first, "IC-FAIL2")
@@ -701,7 +705,7 @@ def test_the_ticket_list_filters_and_paginates(client, db_session, world):
     # A ticket whose payment is not in the report (it predates payment control).
     db_session.add(IntensiveEnrollment(course_id=second["id"], student_id=world["recovered"].id, status="pendiente"))
     db_session.flush()
-    _pay(client, "IC-RETIRED")
+    _pay(client, "IC-RETIRED", plantilla="SEGUNDO CURSO")
 
     def ids(**params):
         response = client.get(f"{ADMIN}/enrollments", params=params)
@@ -817,7 +821,7 @@ def test_the_amount_is_the_course_price_and_the_student_is_told_until_when_to_pa
 def test_the_labels_of_every_payment_state_are_translated_for_the_student(client, db_session, world):
     course = _course(client)
     other = _course(client, term_code="INV/2027", payment_plantilla=None)
-    token = _student_token(client, world["failing"], paid=False)
+    token = _student_token(client, world["failing"], paid=False, document=False)  # the world's document is enough
     _enroll(client, token, course)
     _enroll(client, token, other)
 
