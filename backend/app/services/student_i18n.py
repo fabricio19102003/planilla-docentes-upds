@@ -100,7 +100,8 @@ _PAIRS: list[tuple[str, str]] = [
     # migration documents
     (migration_documents.SUBMISSION_PENDING,
      "Documento migratório pendente: envie seu documento migratório e aguarde a aprovação do Registro"),
-    (migration_submissions.NOT_FOREIGN, "Somente estudantes estrangeiros apresentam documentos migratórios"),
+    (migration_submissions.NOT_FOREIGN,
+     "Somente estudantes estrangeiros apresentam documentos migratórios; envie sua cédula de identidade"),
     (migration_submissions.BAD_ALTERNATIVE,
      "Escolha uma das alternativas: visto fronteiriço, documento MERCOSUL ou comprovante de trâmite"),
     (migration_submissions.BAD_FILE, "O arquivo deve ser um PDF ou uma foto JPG, PNG ou WebP válida"),
@@ -116,6 +117,14 @@ _PAIRS: list[tuple[str, str]] = [
     (migration_submissions.ALTERNATIVE_LABELS["documento_mercosur"], "Residência MERCOSUL (documento MERCOSUL)"),
     (migration_submissions.ALTERNATIVE_LABELS["constancia_tramite"],
      "Folha de entrada do trâmite (comprovante de início do trâmite do visto fronteiriço ou da residência MERCOSUL)"),
+    # cédula de identidad
+    (migration_submissions.ALTERNATIVE_LABELS["cedula_identidad"], "Cédula de identidade"),
+    (migration_submissions.NOT_NATIONAL,
+     "A cédula de identidade é somente para estudantes nacionais; envie seu documento migratório"),
+    (migration_submissions.BACK_REQUIRED, "Falta o verso da sua cédula de identidade; envie a frente e o verso"),
+    (migration_submissions.BACK_NOT_ALLOWED, "Este documento é enviado em um único arquivo"),
+    (migration_submissions.FRONT_ERROR, "Frente: {reason}"),
+    (migration_submissions.BACK_ERROR, "Verso: {reason}"),
     # schedule
     (student_schedule.NO_REQUEST, "Você ainda não enviou sua solicitação de rematrícula."),
     (student_schedule.NOT_DONE, "Seu horário aparece quando o Registro concluir sua rematrícula."),

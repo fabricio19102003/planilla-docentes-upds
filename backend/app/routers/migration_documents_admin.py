@@ -1,8 +1,8 @@
-"""Staff API for the migration documents foreign students must present."""
+"""Staff API for the migration documents foreign students must present and the identity documents students upload."""
 from __future__ import annotations
 
 from datetime import date
-from typing import Any, Optional
+from typing import Any, Literal, Optional
 
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import FileResponse
@@ -136,12 +136,17 @@ class ReasonPayload(BaseModel):
     reason: str = Field(..., max_length=2000)
 
 
-def inline_file(item) -> FileResponse:
+Side = Literal["front", "back"]
+
+
+def inline_file(item, side: Side = "front") -> FileResponse:
     """The stored file shown in the browser; the type comes from the verified bytes, never from the upload."""
-    path = submissions.stored_file(item)
-    extension = submissions.EXTENSIONS[item.content_type]
-    return FileResponse(path, media_type=item.content_type, headers={
-        "Content-Disposition": f'inline; filename="documento-migratorio-{item.id}.{extension}"',
+    path, content_type = submissions.stored_file(item, side)
+    name = f"documento-migratorio-{item.id}"
+    if submissions.kind_of(item) == submissions.CEDULA_KIND:
+        name = f"cedula-identidad-{item.id}-{'reverso' if side == 'back' else 'anverso'}"
+    return FileResponse(path, media_type=content_type, headers={
+        "Content-Disposition": f'inline; filename="{name}.{submissions.EXTENSIONS[content_type]}"',
         "X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-store"})
 
 
@@ -170,8 +175,9 @@ def save_settings(payload: SettingsPayload, request: Request, db: Session = Depe
 def get_review_queue(status: str = "en_revision", search: Optional[str] = Query(None, max_length=100),
                      page: int = Query(1, ge=1),
                      page_size: int = Query(review_queue.DEFAULT_PAGE_SIZE, ge=1, le=review_queue.MAX_PAGE_SIZE),
+                     kind: str = review_queue.ALL_KINDS,
                      db: Session = Depends(get_db), _admin: User = Depends(require_admin)):
-    return review_queue.review_queue(db, status, search, page, page_size, reenrollment.bolivia_today())
+    return review_queue.review_queue(db, status, search, page, page_size, reenrollment.bolivia_today(), kind)
 
 
 @router.get("/submissions")
@@ -181,8 +187,9 @@ def list_submissions(status: Optional[str] = None, student_id: Optional[int] = N
 
 
 @router.get("/submissions/{submission_id}/file")
-def submission_file(submission_id: int, db: Session = Depends(get_db), _admin: User = Depends(require_admin)):
-    return inline_file(submissions.get(db, submission_id))
+def submission_file(submission_id: int, side: Side = "front", db: Session = Depends(get_db),
+                    _admin: User = Depends(require_admin)):
+    return inline_file(submissions.get(db, submission_id), side)
 
 
 def _review_logged(item) -> dict[str, Any]:
@@ -196,7 +203,7 @@ def approve_submission(submission_id: int, request: Request, payload: ApprovePay
     item = submissions.approve(db, submission_id, payload.expires_on, reenrollment.bolivia_today(), admin,
                                payload.issued_on)
     _log(db, request, admin, "approve_migration_submission",
-         f"Aprobó un documento migratorio del estudiante {item.student.document_number}", _review_logged(item))
+         f"Aprobó {submissions.noun(item)} del estudiante {item.student.document_number}", _review_logged(item))
     db.commit()
     return submissions.payload(item)
 
@@ -206,7 +213,7 @@ def reject_submission(submission_id: int, payload: ReasonPayload, request: Reque
                       admin: User = Depends(require_admin)):
     item = submissions.reject(db, submission_id, payload.reason, admin)
     _log(db, request, admin, "reject_migration_submission",
-         f"Rechazó un documento migratorio del estudiante {item.student.document_number}", _review_logged(item))
+         f"Rechazó {submissions.noun(item)} del estudiante {item.student.document_number}", _review_logged(item))
     db.commit()
     return submissions.payload(item)
 
@@ -216,7 +223,7 @@ def reopen_submission(submission_id: int, payload: ReasonPayload, request: Reque
                       admin: User = Depends(require_admin)):
     item, previous = submissions.reopen(db, submission_id, payload.reason, admin)
     _log(db, request, admin, "reopen_migration_submission",
-         f"Reabrió un documento migratorio del estudiante {item.student.document_number}",
+         f"Reabrió {submissions.noun(item)} del estudiante {item.student.document_number}",
          {"submission_id": item.id, "student_id": item.student_id, "before": previous, "reason": payload.reason.strip()})
     db.commit()
     return submissions.payload(item)

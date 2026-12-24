@@ -50,7 +50,10 @@ class StudentMigrationDocument(TimestampedCatalog, Base):
     recorded_by: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
 
 
-SUBMISSION_ALTERNATIVES = ("visto_fronterizo", "documento_mercosur", "constancia_tramite")
+MIGRATORY_ALTERNATIVES = ("visto_fronterizo", "documento_mercosur", "constancia_tramite")  # foreign students
+CEDULA_ALTERNATIVE = "cedula_identidad"  # national students: two sides, the second in the back columns
+SUBMISSION_ALTERNATIVES = (*MIGRATORY_ALTERNATIVES, CEDULA_ALTERNATIVE)
+BACK_FILE_COLUMNS = ("back_file_path", "back_original_name", "back_content_type", "back_size_bytes")
 SUBMISSION_STATUSES = ("en_revision", "aprobado", "rechazado")
 DECISION_SOURCES = ("registro", "automatica")
 TICKET_STATUSES = ("abierto", "resuelto")
@@ -63,12 +66,21 @@ def _in_list(column: str, values: tuple[str, ...]) -> str:
     return f"{column} IN (" + ", ".join(f"'{value}'" for value in values) + ")"
 
 
+def _back_file_check() -> str:
+    """A cédula has its whole back file and no other alternative has any of it."""
+    present = " AND ".join(f"{column} IS NOT NULL" for column in BACK_FILE_COLUMNS)
+    absent = " AND ".join(f"{column} IS NULL" for column in BACK_FILE_COLUMNS)
+    return (f"(alternative = '{CEDULA_ALTERNATIVE}' AND {present}) OR "
+            f"(alternative <> '{CEDULA_ALTERNATIVE}' AND {absent})")
+
+
 class StudentMigrationSubmission(Base):
-    """A file a foreign student uploaded for one of the three migration alternatives; Registro approves or rejects it."""
+    """The identity document a student uploaded (migratory alternative or cédula); Registro approves or rejects it."""
 
     __tablename__ = "student_migration_submissions"
     __table_args__ = (
         CheckConstraint(_in_list("alternative", SUBMISSION_ALTERNATIVES), name="ck_student_migration_submission_alternative"),
+        CheckConstraint(_back_file_check(), name="ck_student_migration_submission_back_file"),
         CheckConstraint(_in_list("status", SUBMISSION_STATUSES), name="ck_student_migration_submission_status"),
         CheckConstraint(_in_list("decision_source", DECISION_SOURCES),
                         name="ck_student_migration_submission_decision_source"),
@@ -86,6 +98,10 @@ class StudentMigrationSubmission(Base):
     original_name: Mapped[str] = mapped_column(String(255), nullable=False)
     content_type: Mapped[str] = mapped_column(String(100), nullable=False)
     size_bytes: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    back_file_path: Mapped[Optional[str]] = mapped_column(String(500))
+    back_original_name: Mapped[Optional[str]] = mapped_column(String(255))
+    back_content_type: Mapped[Optional[str]] = mapped_column(String(100))
+    back_size_bytes: Mapped[Optional[int]] = mapped_column(BigInteger)
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="en_revision", server_default="en_revision")
     rejection_reason: Mapped[Optional[str]] = mapped_column(Text)
     expires_on: Mapped[Optional[date]] = mapped_column(Date)

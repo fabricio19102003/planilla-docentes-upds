@@ -13,7 +13,7 @@ from typing import Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.models.migration_documents import SUBMISSION_ALTERNATIVES
+from app.models.migration_documents import MIGRATORY_ALTERNATIVES
 from app.services.payment_portal_report import BOLIVIA
 
 RULES_VERSION = "1"
@@ -54,7 +54,7 @@ class ExtractedDocument(BaseModel):
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    document_type: Optional[Literal[(*SUBMISSION_ALTERNATIVES, "otro")]] = None
+    document_type: Optional[Literal[(*MIGRATORY_ALTERNATIVES, "otro")]] = None
     holder_name: Optional[str] = Field(None, max_length=MAX_HOLDER_NAME, pattern=r"^[^\x00-\x1f\x7f]*$")
     issued_on: Optional[date] = None
     expires_on: Optional[date] = None

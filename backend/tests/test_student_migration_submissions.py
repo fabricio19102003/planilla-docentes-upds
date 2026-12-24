@@ -99,7 +99,7 @@ def test_a_national_student_cannot_upload(client, db_session):
     student.is_foreign = False
     db_session.flush()
     token = _student_token(client, student)
-    assert _upload(client, token).status_code == 403
+    assert _upload(client, token).status_code == 422
 
 
 def test_a_second_upload_while_one_is_in_review_is_refused(client, foreign):

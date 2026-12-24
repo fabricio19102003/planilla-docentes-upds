@@ -70,6 +70,12 @@ MIGRATION_AUTO_APPROVED = "Tu documento migratorio quedó aprobado."
 MIGRATION_AUTO_REJECTED = "Tu documento migratorio no fue aceptado. Motivo: {reason}"
 MIGRATION_REOPENED_TITLE = "Tu documento migratorio volvió a revisión"
 MIGRATION_REOPENED = "Tu documento migratorio está nuevamente en revisión. Te avisaremos cuando haya una respuesta."
+CEDULA_APPROVED_TITLE = "Tu cédula de identidad fue aprobada"
+CEDULA_APPROVED = "Registro aprobó tu cédula de identidad."
+CEDULA_REJECTED_TITLE = "Tu cédula de identidad fue rechazada"
+CEDULA_REJECTED = "Registro rechazó tu cédula de identidad. Motivo: {reason}"
+CEDULA_REOPENED_TITLE = "Tu cédula de identidad volvió a revisión"
+CEDULA_REOPENED = "Tu cédula de identidad está nuevamente en revisión. Te avisaremos cuando haya una respuesta."
 INTENSIVE_COMPLETED_TITLE = "Tu inscripción al curso intensivo fue realizada"
 INTENSIVE_COMPLETED = "Registro realizó tu inscripción al curso intensivo de {subject}."
 INTENSIVE_CONFIRMED_TITLE = "Tu curso intensivo fue confirmado"
@@ -116,6 +122,13 @@ STUDENT_PAIRS: list[tuple[str, str]] = [
     (MIGRATION_AUTO_REJECTED, "Seu documento migratório não foi aceito. Motivo: {reason}"),
     (MIGRATION_REOPENED_TITLE, "Seu documento migratório voltou para análise"),
     (MIGRATION_REOPENED, "Seu documento migratório está novamente em análise. Avisaremos quando houver uma resposta."),
+    (CEDULA_APPROVED_TITLE, "Sua cédula de identidade foi aprovada"),
+    (CEDULA_APPROVED, "O Registro aprovou sua cédula de identidade."),
+    (CEDULA_REJECTED_TITLE, "Sua cédula de identidade foi rejeitada"),
+    (CEDULA_REJECTED, "O Registro rejeitou sua cédula de identidade. Motivo: {reason}"),
+    (CEDULA_REOPENED_TITLE, "Sua cédula de identidade voltou para análise"),
+    (CEDULA_REOPENED,
+     "Sua cédula de identidade está novamente em análise. Avisaremos quando houver uma resposta."),
     (INTENSIVE_COMPLETED_TITLE, "Sua inscrição no curso intensivo foi realizada"),
     (INTENSIVE_COMPLETED, "O Registro realizou sua inscrição no curso intensivo de {subject}."),
     (INTENSIVE_CONFIRMED_TITLE, "Seu curso intensivo foi confirmado"),
