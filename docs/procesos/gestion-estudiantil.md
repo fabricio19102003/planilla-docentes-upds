@@ -7,7 +7,7 @@ El sistema académico anterior sigue siendo el registro oficial; UPDS Cobija lo 
 ## Antes de empezar
 
 - **Rol:** solo administradores. Todas las pantallas de este grupo y sus APIs son exclusivas de admin.
-- **Dónde está en el menú:** grupo **Gestión estudiantil** de la barra lateral, con estos ítems:
+- **Dónde está en el menú:** grupo **Estudiantes** de la barra lateral, con estos ítems:
   **Estudiantes**, **Rematrícula**, **Cursos intensivos**, **Pagos**, **Tickets financieros**, **Documentos de identidad** e **Importar historial**. **Malla curricular** y **Apertura de grupos** están en el grupo **Académico**.
 - **Orden recomendado para cada gestión:** **Malla curricular** (y correlatividades) → ofertas → grupos con cupo en **Gestión académica** → horario publicado en el **Planificador de horarios** → **Importar historial** → **Estudiantes** (claves del portal) → **Pagos** (precios y plantillas) → **Rematrícula** (ventana y electivas) → documentos, reportes y tickets → **Apertura de grupos**.
 - **Grupos listos:** el estudiante solo ve, y solo puede elegir, los grupos *listos*: activos, del período de la ventana, con **capacidad cargada** y con al menos un bloque en el **horario publicado** (vigente o el próximo). Los grupos se cargan en **Docentes y académico → Gestión académica** y el horario se publica en el **Planificador de horarios**, no acá. Sin ningún grupo listo no se puede crear la ventana.
@@ -19,7 +19,7 @@ El sistema académico anterior sigue siendo el registro oficial; UPDS Cobija lo 
 
 ### 1. Cargar la malla curricular
 
-1. Abrí **Gestión estudiantil → Malla curricular**.
+1. Abrí **Estudiantes → Malla curricular**.
 2. Si todavía no hay malla, aparece «Todavía no hay una malla cargada». Tocá **Cargar malla Medicina 510-01**. (También se carga sola la primera vez que importás un historial.)
 3. Revisá el tablero: tarjetas de **Materias**, **Horas**, **Créditos** y **Electivas**, y una columna por semestre con cada materia (HT, HP y créditos).
 
@@ -48,7 +48,7 @@ Una materia con un requisito sin aprobar no se le ofrece al estudiante: aparece 
 
 ### 2. Importar el historial académico
 
-1. Abrí **Gestión estudiantil → Importar historial** (también hay un botón **Importar historial** arriba en **Estudiantes**).
+1. Abrí **Estudiantes → Importar historial** (también hay un botón **Importar historial** arriba en **Estudiantes**).
 2. En «1. Elegir archivo» seleccioná el CSV `gestion-AAAA.csv` exportado del sistema académico (48 columnas) y tocá **Ver vista previa**. Nada se guarda todavía.
 3. En «2. Revisar y confirmar» mirá los conteos, los **Períodos del archivo**, las **Advertencias (se importan igual)** y las filas con error («N fila(s) con error no se importan», con su número de fila para corregir en el sistema académico).
 4. Si todo está bien, tocá **Importar N fila(s)**. Aparece «Historial importado desde …».
@@ -58,7 +58,7 @@ Podés importar el mismo archivo, o uno más nuevo, las veces que haga falta: lo
 
 ### 3. Consultar un estudiante
 
-1. Abrí **Gestión estudiantil → Estudiantes**.
+1. Abrí **Estudiantes → Estudiantes**.
 2. Buscá por **nombre o documento**, o filtrá por **Estado de inscripción** y **Nacionalidad** (**Bolivianos** / **Extranjeros**). Los extranjeros llevan la insignia *Extranjero*.
 3. Tocá el nombre para abrir el detalle (título **Detalle de estudiante**). Ahí ves **Datos personales**, la tarjeta **Portal del estudiante**, **Documento de identidad** (ver abajo) y el **Historial académico** agrupado por período, con grupo, docente, estado y nota. Las materias que no están en la malla llevan la insignia *Fuera de malla*; los cursos de verano/invierno, *Curso intensivo*.
 
@@ -182,8 +182,8 @@ En **Tickets financieros** abrí cada uno, **tomalo** o asignalo, arreglá con F
 
 Al cerrar un ticket de dinero (**Pago fuera de plazo**, **Pago sin inscripción**, **Curso no abierto**) hay que decidir **qué pasa con el pago**:
 
-- **Puede usarlo:** el pago cuenta para esa inscripción, aunque sea tardío. El estudiante puede volver a elegir o solicitar el curso, y podés **Reabrir** la solicitud.
-- **No puede usarlo** (devuelto o trasladado): esos pagos dejan de contar y no puede inscribirse en esa ventana o curso. Si la solicitud todavía esperaba, pierde su lugar.
+- **El estudiante puede usar este pago para inscribirse:** el pago cuenta para esa inscripción, aunque sea tardío. El estudiante puede volver a elegir o solicitar el curso, y podés **Reabrir** la solicitud.
+- **El pago ya no sirve para inscribirse** (por ejemplo, se devolvió o se trasladó): esos pagos dejan de contar y no puede inscribirse en esa ventana o curso. Si la solicitud todavía esperaba, pierde su lugar.
 
 La decisión vale **solo para los pagos que existían al cerrar el ticket**. Si después llega un pago nuevo se abre otro ticket (en el siguiente corte completo para una solicitud anulada); al cerrarlo como *usable* el estudiante puede inscribirse.
 
