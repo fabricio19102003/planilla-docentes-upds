@@ -75,9 +75,11 @@ export function useReenrollmentChoice(view: StudentReenrollment, studentId: numb
     firstPayment = null
   } else {
     plans = (needsQuote ? quote.data?.plans : undefined) ?? view.plans ?? null
+    // While Registro looks at the payments nothing is asked for.
     // Without a quote, `view.to_pay` is the saved choice's when there is one: the default choice then shows its first payment.
     const toPay = needsQuote ? quote.data?.to_pay : saved ? null : view.to_pay
-    firstPayment = shownPayment(toPay, (needsQuote ? quote.data?.first_payment : view.first_payment) ?? null, t)
+    firstPayment = view.financial_status === 'en_revision' ? null
+      : shownPayment(toPay, (needsQuote ? quote.data?.first_payment : view.first_payment) ?? null, t)
   }
 
   return {

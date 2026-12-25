@@ -22,7 +22,7 @@ export interface WaitingRow {
   /** What the student still owes, with what the payment report demands besides the choice. */
   to_pay?: ToPay | null
   term_ends_on: string | null
-  paused_reason: 'ticket' | 'documento' | null
+  paused_reason: 'ticket' | 'documento' | 'mapeo' | null
   chosen_at: string
 }
 
@@ -32,6 +32,15 @@ export interface WaitingList {
   total: number
   page: number
   page_size: number
+  /** Requests whose payment is in a plantilla without a concept. */
+  waiting_for_mapping?: number
+}
+
+export function mappingWaitText(count: number | undefined): string | null {
+  if (!count) return null
+  return count === 1
+    ? '1 solicitud pagó y espera que asignes el concepto de una plantilla.'
+    : `${count} solicitudes pagaron y esperan que asignes el concepto de una plantilla.`
 }
 
 export function waitingQueryParams(windowId: number, search: string, page: number): Record<string, string | number> {
@@ -41,6 +50,7 @@ export function waitingQueryParams(windowId: number, search: string, page: numbe
 
 export function seatTermView(row: Pick<WaitingRow, 'term_ends_on' | 'paused_reason'>, today: string): { label: string; variant: BadgeVariant } {
   if (row.paused_reason === 'ticket') return { label: 'Plazo detenido: ticket financiero abierto', variant: 'error' }
+  if (row.paused_reason === 'mapeo') return { label: 'Plazo detenido: falta el concepto de una plantilla', variant: 'error' }
   if (row.paused_reason === 'documento' || !row.term_ends_on) return { label: 'Plazo detenido: documento en revisión', variant: 'outline' }
   if (row.term_ends_on === today) return { label: 'Reserva hasta hoy', variant: 'warning' }
   return row.term_ends_on > today
@@ -52,9 +62,15 @@ export function firstPaymentText(due: PaymentDue | null): string {
   return due ? formatBs(due.amount) : '—'
 }
 
-export function owedView({ to_pay: toPay, first_payment: first }: Pick<WaitingRow, 'to_pay' | 'first_payment'>): { amount: string; detail: string[] } {
-  if (!toPay) return { amount: firstPaymentText(first), detail: [] }
-  if (toPay.complete) return { amount: 'Nada', detail: ['Todo pagado, en validación'] }
+export function owedView(
+  { to_pay: toPay, first_payment: first, paused_reason: paused }: Pick<WaitingRow, 'to_pay' | 'first_payment'> & Partial<Pick<WaitingRow, 'paused_reason'>>,
+): { amount: string; detail: string[] } {
+  if (!toPay) {
+    return paused === 'ticket' || paused === 'mapeo'
+      ? { amount: '—', detail: ['En revisión: no se le pide pagar'] }
+      : { amount: firstPaymentText(first), detail: [] }
+  }
+  if (toPay.complete || toPay.amount === 0) return { amount: 'Nada', detail: ['Todo pagado, en validación'] }
   if (toPay.amount === null) return { amount: '—', detail: ['En revisión con Finanzas'] }
   const paid = toPay.lines.filter((line) => line.state === 'paid').reduce((sum, line) => sum + line.amount, 0)
   const missing = toPay.lines.filter((line) => line.state === 'pending').map((line) => line.label)

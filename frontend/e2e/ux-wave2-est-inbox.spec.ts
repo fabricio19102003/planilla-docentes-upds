@@ -313,6 +313,8 @@ test('A-2 «Limpiar» and a change of filter drop the selection', async ({ page 
   const folded = page.getByRole('button', { name: /^Filtros/ })
   if (await folded.isVisible()) await folded.click()
   await page.getByRole('combobox', { name: 'Semestre', exact: true }).click()
+  // The popup is ready once it focuses the current value: a click before that closes it without choosing.
+  await expect(page.getByRole('option', { name: 'Todos' })).toBeFocused()
   await page.getByRole('option', { name: 'Semestre 3' }).click()
   await expect(page.getByRole('region', { name: 'Selección de solicitudes' })).toHaveCount(0)
 })

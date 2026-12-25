@@ -1,4 +1,4 @@
-import { useRef, useState, type RefObject } from 'react'
+import { useRef, useState, type ReactNode, type RefObject } from 'react'
 
 import { Button } from '@/components/ui/button'
 import { Field, FieldLabel } from '@/components/ui/field'
@@ -22,6 +22,8 @@ export interface ConfirmAlertSummary extends ConfirmDetails {
   tone?: 'default' | 'destructive'
   /** The confirm button stays disabled until the administrator types `expected` (for example, a count). */
   typedConfirmation?: { label: string; expected: string }
+  /** The confirm button stays disabled while what it would do is not known. */
+  blocked?: boolean
 }
 
 export interface ConfirmAlertDialogProps {
@@ -32,6 +34,8 @@ export interface ConfirmAlertDialogProps {
   /** Muted line under the title. Defaults to a generic review prompt. */
   description?: string
   cancelLabel?: string
+  /** Extra content under the summary, such as a loading or failure notice. */
+  children?: ReactNode
   onConfirm: () => void
   onCancel: () => void
 }
@@ -54,6 +58,7 @@ export function ConfirmAlertDialog({
   pending = false,
   description = 'Revisa el resumen antes de continuar.',
   cancelLabel = 'Cancelar',
+  children,
   onConfirm,
   onCancel,
 }: ConfirmAlertDialogProps) {
@@ -76,7 +81,9 @@ export function ConfirmAlertDialog({
             cancelRef={cancelRef}
             onConfirm={onConfirm}
             onCancel={onCancel}
-          />
+          >
+            {children}
+          </ConfirmBody>
         )}
       </AlertDialogPopup>
     </AlertDialog>
@@ -90,9 +97,10 @@ function ConfirmBody({
   description,
   cancelLabel,
   cancelRef,
+  children,
   onConfirm,
   onCancel,
-}: Required<Pick<ConfirmAlertDialogProps, 'pending' | 'description' | 'cancelLabel' | 'onConfirm' | 'onCancel'>> & {
+}: Pick<ConfirmAlertDialogProps, 'children'> & Required<Pick<ConfirmAlertDialogProps, 'pending' | 'description' | 'cancelLabel' | 'onConfirm' | 'onCancel'>> & {
   summary: ConfirmAlertSummary
   cancelRef: RefObject<HTMLButtonElement | null>
 }) {
@@ -115,6 +123,7 @@ function ConfirmBody({
           warning={summary.warning}
           consequence={summary.consequence}
         />
+        {children}
         {required && (
           <Field>
             <FieldLabel htmlFor="confirm-typed-value">{required.label}</FieldLabel>
@@ -139,7 +148,7 @@ function ConfirmBody({
           variant={destructive ? 'destructive' : 'default'}
           onClick={onConfirm}
           loading={pending}
-          disabled={!confirmed}
+          disabled={!confirmed || summary.blocked}
         >
           {summary.confirmLabel}
         </Button>

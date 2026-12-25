@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import test from 'node:test'
 
 import {
-  PAYMENT_CHOICES, TICKET_KINDS, asksPayment, paymentOutcome, resolveBlockReason, resolvePayload, emptyFinancialFilters, financialQueryParams, kindHelp, kindLabel, openTicketsLabel, planComparison,
+  PAYMENT_CHOICES, TICKET_KINDS, correctionSummary, otherOutcome, paymentChoices, asksPayment, paymentOutcome, resolveBlockReason, resolvePayload, emptyFinancialFilters, financialQueryParams, kindHelp, kindLabel, openTicketsLabel, planComparison,
   resolutionText, resolveConsequence, resolveProblem, ticketSource, withFinancialFilter,
 } from '../src/lib/financialTickets.ts'
 
@@ -83,7 +83,7 @@ test('S5/S28 closing says its consequence for each kind and process', () => {
   }
   const [usable, refused] = PAYMENT_CHOICES
   assert.match(usable.consequence, /sin pagar de nuevo.*reabrir la solicitud/)
-  assert.match(refused.consequence, /no podrá inscribirse con este pago/)
+  assert.match(refused.consequence, /no podrá inscribirse con este pago.*paga de nuevo.*otro ticket/)
 })
 
 test('S5 a closed ticket says how it was closed', () => {
@@ -146,4 +146,25 @@ test('S28 the outcome is told afterwards', () => {
 test('S22 a course plantilla is named as a course, not as a concept charged', () => {
   const view = planComparison({ expected: [], assigned: [{ concept: 'intensivo', plantilla: 'VERANO', amount: 1650, cuotas: 1 }] })
   assert.deepEqual(view.assigned, ['«VERANO» cobra un curso intensivo: 1.650 Bs × 1 cuota'])
+})
+
+test('S34 «not usable» covers only what was paid: the other outcome is offered as a correction', () => {
+  assert.equal(otherOutcome('usable'), 'not_usable')
+  assert.equal(otherOutcome('not_usable'), 'usable')
+  const summary = correctionSummary({ kind: 'pago_sin_inscripcion', payment: 'not_usable' }, '  No se devolvió  ')
+  assert.deepEqual([summary.title, summary.confirmLabel], ['Corregir el resultado del pago', 'Corregir resultado'])
+  assert.deepEqual(summary.rows.map((row) => [row.label, row.value]), [
+    ['Antes', 'El pago ya no sirve para inscribirse'], ['Ahora', 'El pago quedó disponible para inscribirse'], ['Motivo', 'No se devolvió'],
+  ])
+  assert.match(summary.consequence, /sin pagar de nuevo/)
+  const refused = correctionSummary({ kind: 'pago_sin_inscripcion', payment: 'usable' }, 'Se devolvió')
+  assert.match(refused.consequence, /no podrá inscribirse con este pago/)
+  assert.equal(refused.tone, 'destructive')
+})
+
+test('S35 a usable payment of a course that did not open does not promise to reopen it', () => {
+  const [usable] = paymentChoices('curso_no_abierto')
+  assert.match(usable.consequence, /no se puede reabrir/)
+  assert.doesNotMatch(usable.consequence, /puedes reabrir/)
+  assert.match(paymentChoices('pago_sin_inscripcion')[0].consequence, /puedes reabrir la solicitud/)
 })

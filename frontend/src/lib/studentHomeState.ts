@@ -119,9 +119,12 @@ function waitingHero(input: HomeHeroInput, term: string, t: Translate): HomeHero
     financial_status: input.financial_status, financial_message: input.financial_message ?? null,
   }, t)
   const view = (key: 'cta.upload' | 'cta.pay' | 'cta.view') => ({ label: t(key), to: REENROLL })
-  if (gates.step === 'revision_pago' || input.financial_status === 'en_revision') return { lead: t('home.hero.hold', { term }), cta: view('cta.view') }
+  if (gates.step === 'revision_pago' || input.financial_status === 'en_revision') {
+    const message = input.financial_message
+    return { lead: message ? t('home.hero.review', { term, message }) : t('home.hero.hold', { term }), cta: view('cta.view') }
+  }
   if (gates.step === 'documento') {
-    if (input.to_pay?.complete && gates.document_status === 'en_revision') return { lead: t('home.hero.paidDocument', { term }), cta: view('cta.view') }
+    if (due?.tone === 'paid' && gates.document_status === 'en_revision') return { lead: t('home.hero.paidDocument', { term }), cta: view('cta.view') }
     return gates.is_foreign && gates.document_status === 'en_revision'
       ? { lead: t('home.hero.holdDocument', { term }), cta: view('cta.view') }
       : { lead: t('home.hero.uploadAgain', { term }), cta: view('cta.upload') }

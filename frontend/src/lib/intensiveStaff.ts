@@ -275,23 +275,47 @@ export function closeOptions(course: CloseInput, today: string) {
   }
 }
 
-const paidEnrolled = (count: number) => (count === 1 ? '1 inscrito pagado' : `${count} inscritos pagados`)
-const unpaid = (count: number) => (count === 1 ? '1 solicitud sin pagar' : `${count} solicitudes sin pagar`)
+/** What closing the course would do, as the server counts it (GET /{id}/closing). */
+export interface ClosingNumbers {
+  paid: number
+  held_by_document: number
+  unpaid: number
+  paid_late: number
+  tickets_on_confirm: number
+  tickets_on_not_open: number
+}
 
-export function closeConsequence(course: Pick<Course, 'paid_enrolled' | 'required_enrolled' | 'requested'>, decision: CloseDecision): string[] {
-  const { paid_enrolled: paid, requested } = course
+export function closingRows(numbers: ClosingNumbers, decision: CloseDecision): { label: string; value: string }[] {
+  const tickets = decision === 'confirm' ? numbers.tickets_on_confirm : numbers.tickets_on_not_open
+  return [
+    ['Inscritos que pagaron', numbers.paid], ['Pagaron, frenados por su documento', numbers.held_by_document],
+    ['Pagaron fuera de plazo', numbers.paid_late], ['Sin pagar', numbers.unpaid], ['Tickets financieros que se abren', tickets],
+  ].map(([label, value]) => ({ label: String(label), value: String(value) }))
+}
+
+const paidEnrolled = (count: number) => (count === 1 ? '1 inscrito pagado' : `${count} inscritos pagados`)
+const unpaidRequests = (count: number) => (count === 1 ? '1 solicitud sin pagar' : `${count} solicitudes sin pagar`)
+const opens = (count: number, title: string) => (count === 1 ? `Se abre 1 ticket financiero «${title}»` : `Se abren ${count} tickets financieros «${title}»`)
+
+export function closeConsequence(course: Pick<Course, 'required_enrolled'>, numbers: ClosingNumbers, decision: CloseDecision): string[] {
+  const { paid, held_by_document: held, unpaid, paid_late: late } = numbers
   if (decision === 'confirm') {
     const missing = Math.max(0, course.required_enrolled - paid)
+    const tickets = numbers.tickets_on_confirm
     return [
       `El curso se dicta con ${paidEnrolled(paid)}${missing > 0 ? `, aunque faltan ${missing} para cubrir el pago docente` : ''}.`,
       'Se cierra la inscripción y se avisa a quienes lo pidieron. Ya no podrás editar el precio, las fechas ni el docente.',
-      ...(requested > 0 ? [`Queda${requested === 1 ? '' : 'n'} ${unpaid(requested)}: se anula${requested === 1 ? '' : 'n'} con el siguiente reporte de pagos que traiga la plantilla del curso, una vez vencido el plazo.`] : []),
+      ...(held > 0 ? [`${held === 1 ? '1 pagó, pero su documento no está aprobado: queda inscrito' : `${held} pagaron, pero su documento no está aprobado: quedan inscritos`} cuando se apruebe.`] : []),
+      ...(tickets > 0 ? [`${opens(tickets, 'Pago sin inscripción')}, para verlo con Finanzas.`] : []),
+      ...(late > 0 ? [`${late === 1 ? '1 pagó fuera de plazo: no queda inscrito y su pago se ve' : `${late} pagaron fuera de plazo: no quedan inscritos y sus pagos se ven`} con Finanzas.`] : []),
+      ...(unpaid > 0 ? [`Queda${unpaid === 1 ? '' : 'n'} ${unpaidRequests(unpaid)}: se anula${unpaid === 1 ? '' : 'n'} con el siguiente reporte de pagos que traiga la plantilla del curso, una vez vencido el plazo.`] : []),
     ]
   }
+  const tickets = numbers.tickets_on_not_open
   return [
     'El curso no se abre y no se puede deshacer.',
-    paid === 0 ? 'No hay inscritos pagados.' : `Se ${paid === 1 ? 'abre 1 ticket financiero' : `abren ${paid} tickets financieros`} «Curso no abierto», para devolver o trasladar cada pago con Finanzas.`,
-    ...(requested > 0 ? [`${requested === 1 ? '1 solicitud sin pagar se anula' : `${requested} solicitudes sin pagar se anulan`}.`] : []),
+    tickets === 0 ? 'No se abre ningún ticket financiero.' : `${opens(tickets, 'Curso no abierto')}, para devolver o trasladar cada pago con Finanzas.`,
+    ...(unpaid > 0 ? [`${unpaid === 1 ? '1 solicitud sin pagar se anula' : `${unpaid} solicitudes sin pagar se anulan`}.`] : []),
     'Cada estudiante recibe un aviso en su portal.',
   ]
 }
@@ -306,6 +330,6 @@ export function annulProblem(reason: string): string | null {
 export function annulConsequence(ticket: { status: string; payment: { status: string } }): string {
   const paid = ticket.payment.status === 'pagado' || ['pendiente', 'observada', 'realizada'].includes(ticket.status)
   return paid
-    ? 'El pago ya está registrado: se abre un ticket financiero «Pago sin inscripción» para verlo con Finanzas, el estudiante recibe un aviso con el motivo y no podrá volver a pedir este curso por su cuenta.'
+    ? 'El pago ya está registrado: se abre un ticket financiero «Pago sin inscripción» para verlo con Finanzas, el estudiante recibe un aviso con el motivo y no podrá volver a pedir este curso por su cuenta, salvo que cierres ese ticket como utilizable.'
     : 'Se anula la solicitud y el estudiante recibe un aviso con el motivo.'
 }

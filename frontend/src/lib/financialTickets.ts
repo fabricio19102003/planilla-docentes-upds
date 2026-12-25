@@ -29,12 +29,18 @@ export interface FinancialTicket {
 export interface ExpectedConcept { concept: string; label: string; amount: number; cuotas: number }
 export interface AssignedPlantilla { concept: string | null; plantilla: string; amount: number; cuotas: number }
 
+/** An earlier decision about the money, kept when Registro corrects it. */
+export interface OutcomeDecision { payment: TicketPayment; reason: string | null; by: Assignee | null; at: string }
+
 export interface FinancialTicketDetail extends FinancialTicket {
   expected: ExpectedConcept[]
   assigned: AssignedPlantilla[]
   payment_period: { year: number; period: number } | null
   reason: string | null
   resolved_by: Assignee | null
+  history: OutcomeDecision[]
+  /** False once an enrollment used the payment. */
+  correctable: boolean
 }
 
 export interface FinancialCounters {
@@ -191,9 +197,36 @@ export const PAYMENT_CHOICES: { value: TicketPayment; label: string; consequence
   },
   {
     value: 'not_usable', label: 'El pago ya no sirve para inscribirse, por ejemplo porque se devolvió',
-    consequence: 'El estudiante no podrá inscribirse con este pago.',
+    consequence: 'El estudiante no podrá inscribirse con este pago. Si paga de nuevo, se abre otro ticket.',
   },
 ]
+
+const NOT_OPENED_USABLE = 'El pago no se descarta, pero la inscripción a un curso que no se abrió no se puede reabrir: el traslado o la devolución se ve con Finanzas.'
+
+/** The two outcomes, with what each one means for this kind of ticket. */
+export function paymentChoices(kind: string): typeof PAYMENT_CHOICES {
+  if (kind !== 'curso_no_abierto') return PAYMENT_CHOICES
+  return PAYMENT_CHOICES.map((choice) => (choice.value === 'usable' ? { ...choice, consequence: NOT_OPENED_USABLE } : choice))
+}
+
+export function otherOutcome(payment: TicketPayment): TicketPayment {
+  return payment === 'usable' ? 'not_usable' : 'usable'
+}
+
+/** The confirmation of a correction: what was decided, what it becomes and what that means. */
+export function correctionSummary(ticket: Pick<FinancialTicket, 'kind' | 'payment'>, reason: string) {
+  const before = ticket.payment ?? 'usable'
+  const after = otherOutcome(before)
+  return {
+    title: 'Corregir el resultado del pago', confirmLabel: 'Corregir resultado',
+    tone: after === 'not_usable' ? 'destructive' as const : 'default' as const,
+    rows: [
+      { label: 'Antes', value: paymentOutcome(before)! }, { label: 'Ahora', value: paymentOutcome(after)! },
+      { label: 'Motivo', value: reason.trim() },
+    ],
+    consequence: paymentChoices(ticket.kind).find((choice) => choice.value === after)!.consequence,
+  }
+}
 
 export function resolveConsequence(ticket: Pick<FinancialTicket, 'kind'>): string {
   return asksPayment(ticket.kind)

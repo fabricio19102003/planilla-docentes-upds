@@ -11,6 +11,7 @@ import {
 import type { FirstPayment, Seat, StudentGates, StudentObservationReason, ToPay } from '../../../lib/studentReenrollmentTypes.ts'
 import { PAYMENTS_URL, shiftLabel, type GroupChoices } from '../../../lib/studentPortalState.ts'
 import { formatCompletedDate } from '../../../lib/studentReceipt.ts'
+import { owesNothing } from '../../../lib/studentSteps.ts'
 import type { StudentConfirmSummary } from '../confirm-dialog.ts'
 import { requestStatusView, type RequestStatus } from '../status.ts'
 import { blockLine, itemGroupText, itemScheduleText, paymentText, shiftTurno, weekdayName } from '../student-labels.ts'
@@ -269,6 +270,8 @@ export interface ConfirmSubmitInput {
   seatUntil?: string | null
   /** Registro observed the request to change the subjects. */
   observed?: boolean
+  /** Registro is looking at the payments of this request: no amount nor term is promised. */
+  underReview?: boolean
 }
 
 function choiceConsequence(seatUntil: string | null | undefined, t: Translate): string {
@@ -277,9 +280,14 @@ function choiceConsequence(seatUntil: string | null | undefined, t: Translate): 
 }
 
 /** The summary the confirmation dialog shows: the choice, the plan, the first payment and until when the seat is kept. */
-export function confirmSubmitSummary({ kind, semester, groupLabel, extras, plan, total, firstPayment, seatUntil, observed }: ConfirmSubmitInput, t: Translate = tEs): StudentConfirmSummary {
+export function confirmSubmitSummary({ kind, semester, groupLabel, extras, plan, total, firstPayment, seatUntil, observed, underReview }: ConfirmSubmitInput, t: Translate = tEs): StudentConfirmSummary {
   const first = kind === 'elegida'
   const label = t(first ? 'confirm.choose' : 'confirm.save')
+  const paid = firstPayment?.amount === 0
+  const consequence = underReview ? t('confirm.reviewConsequence')
+    : observed ? t('confirm.resubmitConsequence')
+    : !first ? t('confirm.saveConsequence')
+    : paid ? t('confirm.choosePaid') : choiceConsequence(seatUntil, t)
   return {
     tone: 'primary',
     icon: first ? 'send' : 'save',
@@ -292,12 +300,12 @@ export function confirmSubmitSummary({ kind, semester, groupLabel, extras, plan,
       { label: t('confirm.extras'), value: extras.length > 0 ? extras.join(', ') : t('confirm.none') },
       ...(plan ? [{ label: t('confirm.plan'), value: plan }] : []),
       { label: t('confirm.total'), value: total },
-      ...(firstPayment ? [
+      ...(firstPayment && !underReview ? [
         ...firstPayment.lines.map((line) => ({ label: line.label, value: formatBs(line.amount) })),
-        { label: t('confirm.firstPayment'), value: formatBs(firstPayment.amount) },
+        { label: t('confirm.firstPayment'), value: paid ? t('first.paid') : formatBs(firstPayment.amount) },
       ] : []),
     ],
-    consequence: observed ? t('confirm.resubmitConsequence') : first ? choiceConsequence(seatUntil, t) : t('confirm.saveConsequence'),
+    consequence,
   }
 }
 
@@ -355,6 +363,7 @@ export interface EnablementView {
   gates?: StudentGates
   to_pay?: ToPay | null
   financial_status?: string
+  financial_message?: string | null
   window?: { is_open?: boolean } | null
   /** Last day of the open window, already formatted; the choice step says it. */
   windowEnds?: string
@@ -417,13 +426,14 @@ function choiceStep({ request, gates, windowEnds }: EnablementView, t: Translate
   return step('current', t('enab.choice.pending'), `${t('enab.choice.pendingText')}${until}`)
 }
 
-function waitingPaymentStep({ request, gates, to_pay: toPay, financial_status: financialStatus }: EnablementView, t: Translate): StepBody {
+function waitingPaymentStep({ request, gates, to_pay: toPay, financial_status: financialStatus, financial_message: message }: EnablementView, t: Translate): StepBody {
   const holdsDocument = gates?.step === 'documento'
-  if (gates?.step === 'revision_pago' || financialStatus === 'en_revision') return step('current', t('due.hold'), t('enab.pay.review'), 'warn')
-  if (toPay?.complete && holdsDocument) return step('waiting', t('enab.pay.registered'), t('due.paidAll'))
+  const nothingOwed = toPay ? owesNothing(toPay) : false
+  if (gates?.step === 'revision_pago' || financialStatus === 'en_revision') return step('current', t('due.hold'), message ?? t('enab.pay.review'), 'warn')
+  if (nothingOwed && holdsDocument) return step('waiting', t('enab.pay.registered'), t('due.paidAll'))
   if (holdsDocument && gates.is_foreign && gates.document_status === 'en_revision') return step('locked', t('due.hold'), t('enab.pay.holdDocument'))
   if (holdsDocument) return step('locked', t('enab.pay.due'), t('due.uploadAgain'))
-  if (toPay ? toPay.complete : gates?.payment_registered) return step('waiting', t('enab.pay.registered'), t('due.validating'))
+  if (toPay ? nothingOwed : gates?.payment_registered) return step('waiting', t('enab.pay.registered'), t('due.validating'))
   const seat = request?.seat
   const amount = toPay ? toPay.amount : seat?.first_payment?.amount ?? null
   const partly = toPay?.lines.some((line) => line.state === 'paid') ?? false

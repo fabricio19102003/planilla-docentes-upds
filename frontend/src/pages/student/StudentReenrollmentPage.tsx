@@ -76,6 +76,7 @@ function Form({ view, student, courses, selection, choosing, submit, onSend }: F
   const locked = !choosing || !view.window?.is_open || reviewing
   const saved = request && request.status !== 'anulada' ? request : null
   const observed = saved?.status === 'observada'
+  const underReview = view.financial_status === 'en_revision'
   const kept = choosing ? seatUntil(view, today) : undefined
   const receipt = buildReceipt({
     eligibility: { ...shown, target_semester: eligibility.target_semester }, choice, plans,
@@ -144,7 +145,7 @@ function Form({ view, student, courses, selection, choosing, submit, onSend }: F
       {!locked && (
         <SubmitBar state={!saved ? t('sbar.new') : observed ? t('sbar.request', { status: requestFlow(saved.status, t).label.toLowerCase() }) : t('sbar.changing')}
           summary={chosenSummary(view.main_groups.find((group) => group.id === mainGroup), extraCount, t)}
-          total={firstPayment ? formatBs(firstPayment.amount) : '—'} problem={problem ?? clash} loading={submit.isPending}
+          total={firstPayment ? (firstPayment.amount === 0 ? t('first.paid') : formatBs(firstPayment.amount)) : '—'} problem={problem ?? clash} loading={submit.isPending}
           label={t(saved ? 'confirm.save' : 'confirm.choose')} />
       )}
       <StudentConfirmDialog
@@ -152,7 +153,7 @@ function Form({ view, student, courses, selection, choosing, submit, onSend }: F
           kind, semester: eligibility.target_semester,
           groupLabel: mainOption ? `${mainOption.code} · ${shiftLabel(mainOption.shift, t)}` : t('chosen.none'),
           extras: extraLines, total: formatBs(estimate.total), plan: planText || null,
-          firstPayment, seatUntil: kept, observed,
+          firstPayment, seatUntil: kept, observed, underReview,
         }, t) : null}
         cancelLabel={t('rm.back')}
         onConfirm={() => {

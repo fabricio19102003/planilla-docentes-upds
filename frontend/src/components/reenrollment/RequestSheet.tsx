@@ -261,8 +261,8 @@ export function RequestSheet({ requestId, onClose, startObserving = false, start
             <>
               {waiting && (
                 <Alert variant="info">
-                  <AlertTitle>El estudiante todavía no completó su pago</AlertTitle>
-                  <AlertDescription>La solicitud llega sola al tablero cuando el pago completo se valida. Si ya pagó una parte y necesita otras materias, envíale «Cambio de materias».</AlertDescription>
+                  <AlertTitle>La solicitud todavía no llegó a Registro</AlertTitle>
+                  <AlertDescription>Llega sola al tablero cuando el pago completo se valida y no queda nada por revisar. Si ya pagó una parte y necesita otras materias, envíale «Cambio de materias».</AlertDescription>
                 </Alert>
               )}
               {data.status === 'observada' && (

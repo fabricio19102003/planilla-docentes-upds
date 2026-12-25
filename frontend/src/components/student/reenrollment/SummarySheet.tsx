@@ -50,7 +50,8 @@ export function SummarySheet({ plans, updating, error, firstPayment = null, seat
         {plans && <DisplayFigure value={estimate.total} prefix="Bs" size="lg" className="rm-total-figure" />}
         <p className="rm-total-note" data-error={error ? '' : undefined}>{error ?? (updating ? t('money.plans.updating') : estimate.note)}</p>
       </div>
-      {firstPayment && (
+      {firstPayment?.amount === 0 && <p className="rm-first-until" role="status">{t('first.paidNote')}</p>}
+      {firstPayment && firstPayment.amount > 0 && (
         <section className="rm-first" aria-labelledby="rm-first-title">
           <h3 id="rm-first-title" className="rm-first-title">{t('first.title')}</h3>
           <ul className="gt-due-lines">

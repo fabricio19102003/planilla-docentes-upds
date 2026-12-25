@@ -4,6 +4,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test'
 
 import { authenticateAdmin } from './support/admin'
 import { reviewShots } from './support/shots'
+import { FIRST_RENDER_MS } from './support/timing'
 
 // intensive-tickets S1/S4/S6 and enrollment-order S7-S13: weekly blocks in the course dialog, the confirm or not-open decision
 // and the enrollment tickets.
@@ -106,6 +107,11 @@ async function mockAdmin(page: Page, { extraTickets = 0, course7 = {} as Record<
     }
     if (courseMatch && method === 'GET') return json({ ...course, students: [] })
     if (courseMatch && method === 'PUT') return json({ ...course, students: [] })
+    const closingMatch = /^\/(\d+)\/closing$/.exec(path)
+    if (closingMatch && method === 'GET') {
+      const target = courses.find((candidate) => candidate.id === Number(closingMatch[1]))!
+      return json({ paid: target.paid_enrolled, held_by_document: 0, unpaid: target.requested, paid_late: 0, tickets_on_confirm: 0, tickets_on_not_open: target.paid_enrolled })
+    }
     const closeMatch = /^\/(\d+)\/close$/.exec(path)
     if (closeMatch && method === 'POST') {
       const target = courses.find((candidate) => candidate.id === Number(closeMatch[1]))
@@ -395,7 +401,7 @@ test('a plantilla with payments cannot be changed: it says so before and beside 
 test('a ticket without an enrollment links to its course', async ({ page }) => {
   await mockAdmin(page)
   await page.goto('/intensive-courses?course=7')
-  await expect(page.getByRole('dialog').getByRole('heading', { name: 'Biología', level: 2 })).toBeVisible()
+  await expect(page.getByRole('dialog').getByRole('heading', { name: 'Biología', level: 2 })).toBeVisible({ timeout: FIRST_RENDER_MS })
   await page.keyboard.press('Escape')
   await expect(page).not.toHaveURL(/course=/)
   await expect(page.getByRole('dialog')).toHaveCount(0)
@@ -429,12 +435,12 @@ test('a paid enrollment Registro annulled can be reopened, and a refusal shows t
   await page.route('**/api/admin/intensive-courses/enrollments/41/reopen', (route) => route.fulfill({ status: 409, json: { detail: 'La inscripción fue anulada' } }))
   await page.goto('/intensive-courses?enrollment=41')
   const ticket = page.getByRole('dialog')
-  await ticket.getByRole('button', { name: 'Reabrir como pendiente' }).click()
+  await ticket.getByRole('button', { name: 'Reabrir', exact: true }).click()
   await expect(ticket.getByRole('alert').filter({ hasText: 'La inscripción fue anulada' })).toBeVisible()
   expect(calls.length).toBeGreaterThan(0)
 })
 
-test('an annulled enrollment that is unpaid or cancelled by the student offers no reopening', async ({ page }) => {
+test('an annulled enrollment without a payment offers no reopening', async ({ page }) => {
   await mockAdmin(page)
   await page.route('**/api/admin/intensive-courses/enrollments/42', (route) => route.fulfill({
     json: { ...ticketRow(42, 8, 'Carlos Flores Rivero', '8123456', owed, { status: 'anulada', handled_at: '2027-01-15T10:00:00' }), events: [] },
@@ -442,8 +448,53 @@ test('an annulled enrollment that is unpaid or cancelled by the student offers n
   await page.goto('/intensive-courses?enrollment=42')
   const ticket = page.getByRole('dialog')
   await expect(ticket.locator('[data-slot="sheet-header"]')).toHaveAttribute('data-status', 'anulada')
-  await expect(ticket.getByRole('button', { name: 'Reabrir como pendiente' })).toHaveCount(0)
+  await expect(ticket.getByRole('button', { name: /^Reabrir/ })).toHaveCount(0)
   await expect(ticket.getByRole('button', { name: 'Anular' })).toHaveCount(0)
+})
+
+test('S35 a cancelled enrollment with its payment offers «Reabrir» and shows what the server answers', async ({ page }) => {
+  await mockAdmin(page)
+  await page.route('**/api/admin/intensive-courses/enrollments/41', (route) => route.fulfill({
+    json: { ...ticketRow(41, 8, 'Valeria Mamani Quispe', '7654321', paid, { status: 'anulada', handled_at: null }), events: [] },
+  }))
+  const detail = 'Se reabre solo con un pago que Registro pueda usar: cierra el ticket del pago como utilizable'
+  await page.route('**/api/admin/intensive-courses/enrollments/41/reopen', (route) => route.fulfill({ status: 409, json: { detail } }))
+  await page.goto('/intensive-courses?enrollment=41')
+  const ticket = page.getByRole('dialog')
+  await ticket.getByRole('button', { name: 'Reabrir', exact: true }).click()
+  await expect(ticket.getByRole('alert').filter({ hasText: detail })).toBeVisible()
+  await reviewShots(page, 'course-reopen-refused', { show: ticket.getByRole('alert').filter({ hasText: detail }) })
+})
+
+test('S37 the close dialog shows the numbers of the server, after loading them, and recovers from a failure', async ({ page }) => {
+  await mockAdmin(page, { course7: { payment_ends_on: '2020-01-23' } })
+  let release = () => {}
+  const held = new Promise<void>((resolve) => { release = resolve })
+  let fail = true
+  await page.route('**/api/admin/intensive-courses/7/closing', async (route) => {
+    await held
+    if (fail) return route.fulfill({ status: 500, json: { detail: 'No se pudo calcular ahora' } })
+    await route.fulfill({ json: { paid: 2, held_by_document: 1, unpaid: 0, paid_late: 0, tickets_on_confirm: 1, tickets_on_not_open: 3 } })
+  })
+  await page.goto('/intensive-courses')
+  await page.getByRole('button', { name: 'Biología' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'No abrir' }).click()
+  const confirm = page.getByRole('alertdialog')
+  const accept = confirm.getByRole('button', { name: 'No abrir' })
+  await expect(confirm.getByRole('status')).toContainText('Calculando lo que pasará…')
+  await expect(accept).toBeDisabled()
+  release()
+  // the query retries once before it says it failed
+  await expect(confirm.getByRole('alert')).toContainText('No se pudo calcular ahora', { timeout: 15_000 })
+  await expect(accept).toBeDisabled()
+  await expect(confirm).not.toContainText('ticket')
+  fail = false
+  await confirm.getByRole('button', { name: 'Reintentar' }).click()
+  await expect(confirm.getByText('Pagaron, frenados por su documento')).toBeVisible()
+  await expect(confirm).toContainText('Se abren 3 tickets financieros «Curso no abierto»')
+  await expect(confirm).not.toContainText('solicitud sin pagar')
+  await expect(accept).toBeEnabled()
+  await reviewShots(page, 'closing-not-open', { show: confirm.getByRole('button', { name: 'Cancelar' }) })
 })
 
 test('the course sheet lists its tickets and realizar works once the payment is paid', async ({ page }) => {

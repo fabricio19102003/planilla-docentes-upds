@@ -40,6 +40,7 @@ function useInvalidate() {
   return () => {
     void queryClient.invalidateQueries({ queryKey: key })
     void queryClient.invalidateQueries({ queryKey: ['reenrollment'] })
+    void queryClient.invalidateQueries({ queryKey: ['intensive-courses'] })
   }
 }
 
@@ -48,6 +49,15 @@ export function useResolveFinancialTicket() {
   return useMutation({
     mutationFn: async ({ id, ...body }: { id: number; reason: string; payment?: TicketPayment }) =>
       (await api.post<FinancialTicketDetail>(`${root}/${id}/resolve`, body)).data,
+    onSettled: invalidate,
+  })
+}
+
+export function useCorrectFinancialTicket() {
+  const invalidate = useInvalidate()
+  return useMutation({
+    mutationFn: async ({ id, ...body }: { id: number; reason: string; payment: TicketPayment }) =>
+      (await api.post<FinancialTicketDetail>(`${root}/${id}/correct`, body)).data,
     onSettled: invalidate,
   })
 }

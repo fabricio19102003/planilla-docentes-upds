@@ -25,6 +25,7 @@ import { lazyNamed } from '@/lib/lazyNamed'
 import { summarizeHistory } from '@/lib/studentHistorySummary'
 import { documentNeeded } from '@/lib/studentDocument'
 import { formatDecimal, homeHero } from '@/lib/studentHomeState'
+import { waitingPayment } from '@/lib/studentSteps'
 import '@/styles/student/home.css'
 
 // Only students with a pending identity document see it; its upload widgets stay out of the portal's first load.
@@ -54,7 +55,8 @@ export function StudentHomePage() {
   const semester = data?.eligibility.target_semester
   // Name and tone from the shared status helper, the same as the re-enrollment page.
   const statusView = request ? requestStatusView(request.status, t) : null
-  const statusLabel = statusView?.label ?? null
+  // A waiting choice reads as its payment card does: pay, do not pay yet, or already registered.
+  const statusLabel = (data && waitingPayment(data, t)?.title) ?? statusView?.label ?? null
   const statusTone = statusView?.tone ?? 'none'
 
   return (

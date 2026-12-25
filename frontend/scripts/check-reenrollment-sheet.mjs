@@ -224,9 +224,9 @@ test('S25 only a waiting, pending or observed request is annulled', () => {
     ['por_pagar', 'pendiente', 'observada'])
 })
 
-test('S25 only a request Registro annulled is reopened', () => {
+test('S25/S35 any request without a seat offers reopening; a live one never', () => {
   assert.equal(canReopen({ status: 'anulada', annulled_at: '2026-12-11T10:00:00' }), true)
-  assert.equal(canReopen({ status: 'anulada' }), false)
+  assert.equal(canReopen({ status: 'anulada' }), true)
   assert.equal(canReopen({ status: 'pendiente', annulled_at: null }), false)
 })
 

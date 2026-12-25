@@ -150,7 +150,7 @@ test('S28 closing a money ticket asks what happens to the payment, with no defau
   const refused = sheet.getByRole('radio', { name: 'El pago ya no sirve para inscribirse, por ejemplo porque se devolvió' })
   await expect(usable).not.toBeChecked()
   await expect(refused).not.toBeChecked()
-  await expect(refused).toHaveAccessibleDescription('El estudiante no podrá inscribirse con este pago.')
+  await expect(refused).toHaveAccessibleDescription('El estudiante no podrá inscribirse con este pago. Si paga de nuevo, se abre otro ticket.')
   const close = sheet.getByRole('button', { name: 'Cerrar ticket' })
   await sheet.getByLabel('Motivo').fill('Finanzas devolvió el dinero')
   await expect(close).toBeDisabled()
@@ -173,4 +173,60 @@ test('S28 a plan ticket asks nothing about the payment', async ({ page }) => {
   const sheet = page.getByRole('dialog')
   await expect(sheet.getByRole('button', { name: 'Cerrar ticket' })).toBeVisible()
   await expect(sheet.getByRole('radio')).toHaveCount(0)
+})
+
+test('S34 Registro corrects what it decided, reads the consequence, sees the history and the refusal', async ({ page }) => {
+  await mockTickets(page)
+  let body: unknown = null
+  let refuse = true
+  const closed = {
+    ...ticket(2, 'pago_sin_inscripcion', 'Carlos Flores Rivero', { type: 'intensivo', id: null, course_id: 7 }, {
+      status: 'resuelto', resolved_via: 'registro', resolved_at: '2027-01-15T10:00:00', payment: 'not_usable',
+    }),
+    expected: [], assigned: [], payment_period: null, reason: 'Se devolvió el dinero', resolved_by: staff[0], history: [] as unknown[], correctable: true,
+  }
+  await page.route('**/api/admin/financial-tickets/2', (route) => route.fulfill({ json: closed }))
+  const detail = 'Una inscripción ya usó ese pago: no se puede marcar como no utilizable'
+  await page.route('**/api/admin/financial-tickets/2/correct', async (route) => {
+    body = route.request().postDataJSON()
+    if (refuse) return route.fulfill({ status: 409, json: { detail } })
+    Object.assign(closed, {
+      payment: 'usable', reason: 'No se devolvió', resolved_at: '2027-01-16T10:00:00',
+      history: [{ payment: 'not_usable', reason: 'Se devolvió el dinero', by: staff[0], at: '2027-01-15T10:00:00' }],
+    })
+    await route.fulfill({ json: closed })
+  })
+  await page.goto('/financial-tickets?ticket=2')
+  const sheet = page.getByRole('dialog')
+  await sheet.getByRole('button', { name: 'Corregir resultado' }).click()
+  await expect(sheet.getByText('Cambiar a: «El pago quedó disponible para inscribirse»')).toBeVisible()
+  await sheet.getByLabel('Motivo de la corrección').fill('No se devolvió')
+  await sheet.getByRole('button', { name: 'Corregir resultado' }).click()
+  const confirm = page.getByRole('alertdialog')
+  await expect(confirm).toContainText('Puede inscribirse con él sin pagar de nuevo.')
+  await reviewShots(page, 'ticket-correct-confirm', { show: confirm.getByRole('button', { name: 'Cancelar' }) })
+  await confirm.getByRole('button', { name: 'Corregir resultado' }).click()
+  await expect(sheet.getByRole('alert').filter({ hasText: detail })).toBeVisible()
+  expect(body).toEqual({ reason: 'No se devolvió', payment: 'usable' })
+  refuse = false
+  await sheet.getByRole('button', { name: 'Corregir resultado' }).click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Corregir resultado' }).click()
+  const history = sheet.getByRole('list', { name: 'Decisiones anteriores' })
+  await expect(history).toContainText('El pago ya no sirve para inscribirse')
+  await expect(history).toContainText('Se devolvió el dinero')
+  await expect(history).toContainText('E2E Admin')
+  await expect(sheet.getByText('El pago quedó disponible para inscribirse').first()).toBeVisible()
+  await reviewShots(page, 'ticket-history', { show: history })
+})
+
+test('S34 a ticket whose payment was used cannot be corrected', async ({ page }) => {
+  await mockTickets(page)
+  await page.route('**/api/admin/financial-tickets/2', (route) => route.fulfill({ json: {
+    ...ticket(2, 'pago_sin_inscripcion', 'Carlos Flores Rivero', { type: 'intensivo', id: null, course_id: 7 }, { status: 'resuelto', resolved_via: 'registro', resolved_at: '2027-01-15T10:00:00', payment: 'usable' }),
+    expected: [], assigned: [], payment_period: null, reason: 'Se puede usar', resolved_by: staff[0], history: [], correctable: false,
+  } }))
+  await page.goto('/financial-tickets?ticket=2')
+  const sheet = page.getByRole('dialog')
+  await expect(sheet.getByText('El pago quedó disponible para inscribirse')).toBeVisible()
+  await expect(sheet.getByRole('button', { name: 'Corregir resultado' })).toHaveCount(0)
 })

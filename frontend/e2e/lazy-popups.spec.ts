@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 
 import { authenticateAdmin } from './support/admin'
+import { FIRST_RENDER_MS } from './support/timing'
 
 // S2: the popup code of the student shell (account menu, theme menu, tooltips) is a chunk that loads on the first
 // hover, focus or press; the trigger is on screen before that and behaves the same afterwards.
@@ -198,11 +199,13 @@ test('the theme toggle opens on a click made after hovering it for about half a 
 
 test('the account menu opens on a click made after hovering it for about half a second', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'desktop-chromium', 'Hover behavior')
+  // one page load per hover time
+  test.slow()
   await mockStudent(page)
   for (const hoverMs of [0, 150, 300, ...HOVER_SWEEP_MS]) {
     await page.goto('/estudiante')
     const trigger = page.getByRole('button', { name: /^Cuenta de / })
-    await expect(trigger).toBeVisible()
+    await expect(trigger).toBeVisible({ timeout: FIRST_RENDER_MS })
     const box = await trigger.boundingBox()
     if (!box) throw new Error('trigger has no box')
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)

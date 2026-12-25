@@ -8,8 +8,9 @@ import { ConceptSuggestion } from '@/components/payments/ConceptSuggestion'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import {
-  conceptLabel, destructiveWarning, effectLines, effectTiles, nothingMapped, paymentPeriodName, periodCompleteness, suggestedConcept, type CutPeriod, type CutSummary, type EffectTone,
+  conceptLabel, destructiveWarning, effectLines, effectTiles, nothingMapped, paymentPeriodName, periodCompleteness, plantillasPath, suggestedConcept, type CutPeriod, type CutSummary, type EffectTone,
 } from '@/lib/payments'
+import { mappingWaitText } from '@/lib/reenrollmentWaiting'
 import { apiErrorMessage } from '@/lib/userCredentials'
 import { cn } from '@/lib/utils'
 
@@ -85,7 +86,7 @@ function NothingMapped({ period }: { period: CutPeriod }) {
       <AlertTitle>No se enviará ninguna rematrícula</AlertTitle>
       <AlertDescription>
         <span>Ninguna plantilla de {paymentPeriodName(period)} tiene concepto asignado, así que no se envía ninguna solicitud aunque esté pagada.</span>
-        <Link to={`/payments?tab=plantillas&year=${period.year}&period=${period.period}`} className="font-medium text-info-foreground underline underline-offset-4">Ir a «Plantillas»</Link>
+        <Link to={plantillasPath(period)} className="font-medium text-info-foreground underline underline-offset-4">Ir a «Plantillas»</Link>
       </AlertDescription>
     </Alert>
   )
@@ -93,9 +94,19 @@ function NothingMapped({ period }: { period: CutPeriod }) {
 
 function Period({ period, onMapped }: { period: CutPeriod; onMapped?: () => void }) {
   const state = periodCompleteness(period)
+  const mappingWait = mappingWaitText(period.waiting_mapping)
   return (
     <section aria-label={state.title} className="space-y-2">
       <NothingMapped period={period} />
+      {mappingWait && (
+        <Alert variant="warning" role="status">
+          <TriangleAlert aria-hidden="true" />
+          <AlertTitle>{mappingWait}</AlertTitle>
+          <AlertDescription>
+            <Link to={plantillasPath(period)} className="font-medium text-info-foreground underline underline-offset-4">Ir a «Plantillas»</Link>
+          </AlertDescription>
+        </Alert>
+      )}
       <Alert variant={period.is_complete ? 'success' : 'warning'} role="status">
         {period.is_complete ? <CircleCheck aria-hidden="true" /> : <CircleAlert aria-hidden="true" />}
         <AlertTitle>{state.title}</AlertTitle>

@@ -372,3 +372,18 @@ test('S30 Home tells a paid foreign student that only the document is missing', 
   assert.match(view.lead, /cuando Registro apruebe tu documento/)
   assert.doesNotMatch(view.lead, /No pagues/)
 })
+
+test('S33 Home under review says what the server says of the payment, with no amount', () => {
+  const message = 'Recibimos tu pago y Registro lo está revisando. No pagues todavía; te avisaremos.'
+  const view = hero({
+    request: waiting({ seat: { term_ends_on: null, paused: true, payment_deadline: '2026-12-25', first_payment: { amount: 1900, lines: [] } } }),
+    gates: gates('revision_pago'), financial_status: 'en_revision', financial_message: message,
+  })
+  assert.equal(plain(view.lead), `Guardamos tu elección de la rematrícula II/2026. ${message}`)
+  assert.doesNotMatch(view.lead, /Bs|hasta el/)
+})
+
+test('S32 Home never says «Paga 0 Bs»', () => {
+  const view = hero({ request: waiting(), gates: gates('pago'), to_pay: { amount: 0, lines: [], complete: false } })
+  assert.doesNotMatch(view.lead, /0 Bs|Paga/)
+})

@@ -275,7 +275,7 @@ export function TicketSheet({ ticketId, onClose }: { ticketId: number | null; on
                 </Button>
               </>
             ) : canReopen(data) && (
-              <Button variant="outline" disabled={handle.isPending || reopenReason !== null} aria-describedby={footerReason ? 'ticket-block-reason' : undefined} onClick={() => act('reopen')}>Reabrir como pendiente</Button>
+              <Button variant="outline" disabled={handle.isPending || reopenReason !== null} aria-describedby={footerReason ? 'ticket-block-reason' : undefined} onClick={() => act('reopen')}>{data.status === 'anulada' ? 'Reabrir' : 'Reabrir como pendiente'}</Button>
             )}
           </SheetFooter>
         )}

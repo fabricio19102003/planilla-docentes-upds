@@ -39,7 +39,10 @@ export function useMapPlantilla() {
   return useMutation({
     mutationFn: async (input: PaymentPeriod & { plantilla: string; concept: string | null }) =>
       (await api.put<PlantillaItem>(`${root}/plantillas`, input)).data,
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: key }),
+    // A concept changes what each waiting choice owes, and may send it or open its ticket.
+    onSuccess: () => {
+      for (const queryKey of [key, ['reenrollment'], ['financial-tickets']]) void queryClient.invalidateQueries({ queryKey })
+    },
   })
 }
 

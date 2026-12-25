@@ -189,7 +189,7 @@ export function useIntensiveEnrollment() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: async ({ courseId, action }: { courseId: number; action: 'enroll' | 'cancel' }) =>
-      (await studentApi.post<{ enrollment?: { status: string } }>(`/intensive-courses/${courseId}/${action}`)).data,
+      (await studentApi.post<{ enrollment?: { status: string; payment: { status: string } } }>(`/intensive-courses/${courseId}/${action}`)).data,
     // The same course can fail for a stale reason (closed, cancelled): refresh the list either way.
     onSettled: () => void queryClient.invalidateQueries({ queryKey: [...key, 'intensive-courses'] }),
   })

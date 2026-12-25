@@ -104,16 +104,18 @@ export function completeBlockReason(ticket: Pick<Ticket, 'status' | 'payment'>, 
 }
 
 /**
- * Whether «Reabrir» is offered: an observed or completed ticket, and an annulled one that Registro handled and is paid
- * (the server reopens it and its financial ticket closes by itself).
+ * Whether «Reabrir» is offered: an observed or completed ticket, and an annulled or cancelled one with its payment. The
+ * server says why when that payment cannot be used.
  */
-export function canReopen(ticket: Pick<Ticket, 'status' | 'handled_at' | 'payment'>): boolean {
-  if (ticket.status === 'anulada') return ticket.handled_at !== null && ticket.payment.status === 'pagado'
+export function canReopen(ticket: Pick<Ticket, 'status' | 'payment'>): boolean {
+  if (ticket.status === 'anulada') return ticket.payment.status === 'pagado'
   return ticket.status === 'observada' || ticket.status === 'realizada'
 }
 
 export function reopenBlockReason(ticket: Pick<Ticket, 'status'>, courseStatus: StaffCourseStatus | undefined): string | null {
-  return ticket.status === 'anulada' && courseStatus === 'cancelled' ? 'El curso fue cancelado: la inscripción no se puede reabrir' : null
+  return ticket.status === 'anulada' && courseStatus === 'cancelled'
+    ? 'El curso no se abrió: no se puede reabrir la inscripción. Resuelve el pago con Finanzas (devolución o traslado) y ciérralo en su ticket.'
+    : null
 }
 
 // ── Filters across courses ───────────────────────────────────────────────────

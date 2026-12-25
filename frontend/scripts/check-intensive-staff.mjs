@@ -3,10 +3,10 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 import {
-  annulConsequence, annulProblem, closeConsequence, closeOptions, courseFormFrom, courseFormProblem, createPayload, emptyCourseForm,
+  annulConsequence, annulProblem, closeConsequence, closeOptions, closingRows, courseFormFrom, courseFormProblem, createPayload, emptyCourseForm,
   openingView, plantillaProblem, roomWarning, settingsFormFrom, settingsPayload, settingsProblem, settingsSummary, updatePayload, withEnrollmentEnd,
 } from '../src/lib/intensiveStaff.ts'
-import { canReopen, completeBlockReason, ticketStatusView } from '../src/lib/intensiveTickets.ts'
+import { canReopen, completeBlockReason, reopenBlockReason, ticketStatusView } from '../src/lib/intensiveTickets.ts'
 
 const settings = (over = {}) => ({
   theory_hourly_rate: 80, practice_hourly_rate: 60, price: 1650, enrollment_starts_on: '2027-01-04', enrollment_ends_on: '2027-01-10',
@@ -101,15 +101,41 @@ test('S13 confirming needs a plantilla while requests wait for payment', () => {
   assert.equal(options.not_open.allowed, true)
 })
 
-test('S13 each decision says its consequence before accepting it', () => {
-  const confirm = closeConsequence(course(), 'confirm').join(' ')
-  assert.match(confirm, /con 1 inscrito pagado/)
-  assert.match(confirm, /faltan 3/)
-  assert.match(confirm, /2 solicitudes sin pagar/)
-  const not = closeConsequence(course({ paid_enrolled: 3 }), 'not_open').join(' ')
-  assert.match(not, /3 tickets financieros «Curso no abierto»/)
+// The answer of GET /admin/intensive-courses/{id}/closing.
+const numbers = (over = {}) => ({ paid: 1, held_by_document: 0, unpaid: 2, paid_late: 0, tickets_on_confirm: 0, tickets_on_not_open: 1, ...over })
+
+test('S13/S37 each decision says its consequence with the numbers of the server', () => {
+  const confirm = closeConsequence(course(), numbers(), 'confirm').join(' ')
+  assert.match(confirm, /con 1 inscrito pagado, aunque faltan 3/)
+  assert.match(confirm, /2 solicitudes sin pagar: se anulan/)
+  assert.doesNotMatch(confirm, /documento|fuera de plazo|ticket/)
+  const not = closeConsequence(course(), numbers({ paid: 3, tickets_on_not_open: 3 }), 'not_open').join(' ')
+  assert.match(not, /Se abren 3 tickets financieros «Curso no abierto»/)
   assert.match(not, /2 solicitudes sin pagar se anulan/)
   assert.match(not, /aviso/)
+})
+
+test('S37 a paid request its document holds is never called unpaid, and its tickets are counted', () => {
+  const held = numbers({ paid: 1, held_by_document: 1, unpaid: 0, tickets_on_confirm: 1, tickets_on_not_open: 2 })
+  const confirm = closeConsequence(course(), held, 'confirm').join(' ')
+  assert.match(confirm, /1 pagó, pero su documento no está aprobado/)
+  assert.match(confirm, /Se abre 1 ticket financiero «Pago sin inscripción»/)
+  assert.doesNotMatch(confirm, /sin pagar/)
+  const not = closeConsequence(course(), held, 'not_open').join(' ')
+  assert.match(not, /Se abren 2 tickets financieros «Curso no abierto»/)
+  assert.doesNotMatch(not, /sin pagar/)
+  assert.match(closeConsequence(course(), numbers({ paid_late: 2 }), 'confirm').join(' '), /2 pagaron fuera de plazo/)
+  assert.match(closeConsequence(course(), numbers({ tickets_on_not_open: 0 }), 'not_open').join(' '), /No se abre ningún ticket/)
+})
+
+test('S37 the rows of the dialog are the server numbers, the tickets of the chosen decision', () => {
+  const given = numbers({ paid: 4, held_by_document: 1, unpaid: 2, paid_late: 3, tickets_on_confirm: 1, tickets_on_not_open: 8 })
+  const rows = (decision) => closingRows(given, decision).map((row) => [row.label, row.value])
+  assert.deepEqual(rows('confirm'), [
+    ['Inscritos que pagaron', '4'], ['Pagaron, frenados por su documento', '1'], ['Pagaron fuera de plazo', '3'],
+    ['Sin pagar', '2'], ['Tickets financieros que se abren', '1'],
+  ])
+  assert.deepEqual(rows('not_open').at(-1), ['Tickets financieros que se abren', '8'])
 })
 
 test('S24 annulling asks for a reason and, with a payment, says the ticket, the notice and the block', () => {
@@ -120,6 +146,7 @@ test('S24 annulling asks for a reason and, with a payment, says the ticket, the 
     assert.match(text, /ticket financiero «Pago sin inscripción»/)
     assert.match(text, /aviso/)
     assert.match(text, /no podrá volver a pedir este curso por su cuenta/)
+    assert.match(text, /salvo que cierres ese ticket como utilizable/)
   }
   const unpaid = annulConsequence({ status: 'por_pagar', payment: { status: 'pendiente' } })
   assert.doesNotMatch(unpaid, /ticket financiero|volver a pedir/)
@@ -140,13 +167,18 @@ test('S12 a request waiting for payment is not an enrollment yet', () => {
     'El curso sigue abierto: confírmalo antes de marcar la inscripción como realizada')
 })
 
-test('S24 an annulled enrollment can be reopened only when Registro annulled it and it is paid', () => {
+test('S35 an annulled enrollment with its payment can be reopened, whoever annulled or cancelled it', () => {
   const ticket = (status, handled, payment) => ({ status, handled_at: handled ? '2027-01-12T10:00:00' : null, payment: { status: payment } })
   assert.equal(canReopen(ticket('anulada', true, 'pagado')), true)
-  assert.equal(canReopen(ticket('anulada', false, 'pagado')), false)
+  assert.equal(canReopen(ticket('anulada', false, 'pagado')), true)
   assert.equal(canReopen(ticket('anulada', true, 'pendiente')), false)
   assert.equal(canReopen(ticket('observada', true, 'pendiente')), true)
   assert.equal(canReopen(ticket('realizada', true, 'pagado')), true)
   assert.equal(canReopen(ticket('pendiente', false, 'pagado')), false)
   assert.equal(canReopen(ticket('por_pagar', false, 'pendiente')), false)
+})
+
+test('S35 a course that was not opened says what to do with the payment instead of reopening', () => {
+  assert.match(reopenBlockReason({ status: 'anulada' }, 'cancelled'), /devolución o traslado.*en su ticket/)
+  assert.equal(reopenBlockReason({ status: 'anulada' }, 'closed'), null)
 })

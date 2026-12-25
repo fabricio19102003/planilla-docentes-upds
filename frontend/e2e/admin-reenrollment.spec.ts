@@ -3,6 +3,7 @@ import process from 'node:process'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 
 import { authenticateAdmin } from './support/admin'
+import { FIRST_RENDER_MS } from './support/timing'
 
 // reenrollment-qa-round S1/S6/S7: group filter in the tickets, livelier request sheet and groups with capacity.
 // qa-feedback-dec14 S1/S7/S8: the tickets scroll inside their container, dependent filters and the change of the main group.
@@ -322,7 +323,7 @@ test('every board column scrolls on its own while the page stays still', async (
   await page.goto('/reenrollment')
 
   const column = page.getByRole('region', { name: 'Columna Pendiente' })
-  await expect(column.getByRole('article')).toHaveCount(25)
+  await expect(column.getByRole('article')).toHaveCount(25, { timeout: FIRST_RENDER_MS })
   // the cards of the column live in its scrolling list, under the fixed column title
   const list = column.locator('[data-slot="board-column-list"]')
   expect(await list.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true)

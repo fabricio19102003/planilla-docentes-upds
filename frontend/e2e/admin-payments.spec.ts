@@ -265,3 +265,22 @@ test('S4 files that pass 20 MB together are refused before uploading', async ({ 
   expect(calls.some((call) => call.path.includes('/cuts/'))).toBe(false)
   await reviewShots(page, 'payments-too-big')
 })
+
+test('S33 the preview and the result say how many wait for the mapping and link to «Plantillas»', async ({ page }) => {
+  await mockPayments(page)
+  const waitingFor = (count: number) => ({ periods: [{ ...PERIOD, is_complete: false, unmapped_plantillas: ['MED SEGURO'], unmapped_suggestions: {}, missing_plantillas: [], waiting_mapping: count }] })
+  await page.route('**/api/admin/payments/cuts/preview', (route) => route.fulfill({ json: preview('d1', [], { ...waitingFor(3), effects: {} }) }))
+  await page.route('**/api/admin/payments/cuts/confirm', (route) => route.fulfill({
+    json: { ...preview('x', [], { ...waitingFor(1), effects: {} }), batch_id: 6, imported_at: '2027-01-12T10:00:00', already_applied: false },
+  }))
+  await page.goto('/payments')
+  await chooseFiles(page)
+  await page.getByRole('button', { name: 'Ver qué pasará' }).click()
+  const waits = page.getByRole('status').filter({ hasText: 'concepto de una plantilla' })
+  await expect(waits).toContainText('3 solicitudes pagaron y esperan que asignes el concepto de una plantilla.')
+  await expect(waits.getByRole('link', { name: 'Ir a «Plantillas»' })).toHaveAttribute('href', '/payments?tab=plantillas&year=2027&period=1')
+  await reviewShots(page, 'import-mapping-wait', { show: waits })
+  await page.getByRole('button', { name: 'Confirmar importación' }).click()
+  await expect(page.getByText('Importación confirmada')).toBeVisible()
+  await expect(waits).toContainText('1 solicitud pagó y espera que asignes el concepto de una plantilla.')
+})

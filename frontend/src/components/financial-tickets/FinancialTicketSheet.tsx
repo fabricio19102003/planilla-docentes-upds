@@ -2,9 +2,10 @@ import { ArrowUpRight, Link2, Scale, TicketCheck, UserRound } from 'lucide-react
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 
-import { useAssignFinancialTicket, useFinancialTicket, useResolveFinancialTicket } from '@/api/hooks/useFinancialTickets'
+import { useAssignFinancialTicket, useCorrectFinancialTicket, useFinancialTicket, useResolveFinancialTicket } from '@/api/hooks/useFinancialTickets'
 import { useStaff } from '@/api/hooks/useReenrollment'
 import { AssigneeAvatar, SectionCard, SectionHeader } from '@/components/reenrollment/TicketParts'
+import { ConfirmAlertDialog } from '@/components/shared/ConfirmAlertDialog'
 import { DisabledReason } from '@/components/shared/DisabledReason'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
@@ -15,7 +16,7 @@ import { Sheet, SheetDescription, SheetHeader, SheetPanel, SheetPopup, SheetTitl
 import { Textarea } from '@/components/ui/textarea'
 import { useAuth } from '@/context/AuthContext'
 import {
-  PAYMENT_CHOICES, REASON_MAX, asksPayment, financialStatus, kindHelp, kindLabel, paymentOutcome, planComparison, resolutionText, resolveBlockReason,
+  REASON_MAX, asksPayment, correctionSummary, financialStatus, kindHelp, kindLabel, otherOutcome, paymentChoices, paymentOutcome, planComparison, resolutionText, resolveBlockReason,
   resolveConsequence, resolvePayload, resolveProblem, ticketSource, type FinancialTicketDetail, type TicketPayment,
 } from '@/lib/financialTickets'
 import { paymentPeriodName } from '@/lib/payments'
@@ -92,7 +93,7 @@ function ResolveForm({ ticket }: { ticket: FinancialTicketDetail }) {
       {asksPayment(ticket.kind) && (
         <fieldset className="space-y-2">
           <legend className="mb-1 text-sm font-medium text-foreground">Qué pasa con el pago</legend>
-          {PAYMENT_CHOICES.map((choice) => (
+          {paymentChoices(ticket.kind).map((choice) => (
             <label key={choice.value} className="flex cursor-pointer items-start gap-2.5 rounded-lg border px-3 py-2 has-checked:border-primary has-checked:bg-primary/8">
               <input type="radio" name="ticket-payment" value={choice.value} checked={payment === choice.value} required className="mt-0.5 size-4 shrink-0 accent-primary"
                 aria-describedby={`payment-${choice.value}-hint`} onChange={() => { resolve.reset(); setPayment(choice.value) }} />
@@ -118,6 +119,63 @@ function ResolveForm({ ticket }: { ticket: FinancialTicketDetail }) {
         <DisabledReason id="resolve-block-reason">{blocked}</DisabledReason>
       </div>
     </form>
+  )
+}
+
+/** Registro changes what it decided about the money; the earlier decision stays in the history. */
+function CorrectForm({ ticket }: { ticket: FinancialTicketDetail }) {
+  const correct = useCorrectFinancialTicket()
+  const [open, setOpen] = useState(false)
+  const [reason, setReason] = useState('')
+  const [confirming, setConfirming] = useState(false)
+  const problem = resolveProblem(reason)
+  if (!ticket.payment) return null
+  const after = otherOutcome(ticket.payment)
+  if (!open) return <Button type="button" variant="outline" size="sm" onClick={() => { correct.reset(); setOpen(true) }}>Corregir resultado</Button>
+  return (
+    <form className="space-y-3 border-t pt-3" onSubmit={(event) => { event.preventDefault(); if (!problem) { correct.reset(); setConfirming(true) } }}>
+      <p className="font-medium text-foreground">Cambiar a: «{paymentOutcome(after)}»</p>
+      <div>
+        <Label htmlFor="correct-reason">Motivo de la corrección</Label>
+        <Textarea id="correct-reason" value={reason} maxLength={REASON_MAX} aria-describedby="correct-reason-hint"
+          onChange={(event) => { correct.reset(); setReason(event.target.value) }} />
+        <p id="correct-reason-hint" className="mt-1 text-xs text-muted-foreground">
+          {reason && problem ? problem : 'Lo ve solo el personal; queda registrado con tu nombre.'}
+        </p>
+      </div>
+      {correct.isError && <Alert variant="error" role="alert"><AlertTitle>{apiErrorMessage(correct.error, 'No se pudo corregir el resultado.')}</AlertTitle></Alert>}
+      <div className="flex flex-wrap justify-end gap-2">
+        <Button type="button" variant="outline" disabled={correct.isPending} onClick={() => setOpen(false)}>Volver</Button>
+        <Button type="submit" disabled={problem !== null}>Corregir resultado</Button>
+      </div>
+      <ConfirmAlertDialog
+        summary={confirming ? correctionSummary(ticket, reason) : null}
+        pending={correct.isPending}
+        onConfirm={() => correct.mutate({ id: ticket.id, reason: reason.trim(), payment: after }, {
+          onSuccess: () => { setOpen(false); setReason('') },
+          onSettled: () => setConfirming(false),
+        })}
+        onCancel={() => setConfirming(false)}
+      />
+    </form>
+  )
+}
+
+function History({ entries }: { entries: FinancialTicketDetail['history'] }) {
+  if (entries.length === 0) return null
+  return (
+    <div className="space-y-1.5 border-t pt-3">
+      <h4 className="text-xs font-bold uppercase tracking-wide text-muted-foreground">Decisiones anteriores</h4>
+      <ul aria-label="Decisiones anteriores" className="divide-y rounded-lg border">
+        {entries.map((entry) => (
+          <li key={entry.at} className="space-y-0.5 px-3 py-2">
+            <p className="font-medium text-foreground">{paymentOutcome(entry.payment)}</p>
+            {entry.reason && <p className="whitespace-pre-wrap wrap-anywhere">{entry.reason}</p>}
+            <p className="text-xs text-muted-foreground">{formatImportTime(entry.at)}{entry.by && ` · ${entry.by.full_name}`}</p>
+          </li>
+        ))}
+      </ul>
+    </div>
   )
 }
 
@@ -168,6 +226,8 @@ function Body({ ticket }: { ticket: FinancialTicketDetail }) {
             <p className="text-muted-foreground">
               {ticket.resolved_at && formatImportTime(ticket.resolved_at)}{ticket.resolved_by && ` · ${ticket.resolved_by.full_name}`}
             </p>
+            <History entries={ticket.history ?? []} />
+            {ticket.correctable && <CorrectForm key={ticket.payment} ticket={ticket} />}
           </div>
         )}
       </Section>

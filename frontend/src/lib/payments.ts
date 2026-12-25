@@ -36,6 +36,8 @@ export interface CutPeriod extends PaymentPeriod {
   /** Concept guessed from each unmapped name; absent in a cut stored before it was added. */
   unmapped_suggestions?: Record<string, string | null>
   missing_plantillas: { plantilla: string; concept: string }[]
+  /** Waiting requests whose payment is in a plantilla without a concept; absent in a cut stored before it was added. */
+  waiting_mapping?: number
 }
 
 export type CutEffects = Record<string, number>
@@ -76,6 +78,12 @@ export function defaultPaymentPeriod(windows: Pick<ReenrollmentWindow, 'is_open'
 
 export function paymentPeriodName({ year, period }: PaymentPeriod): string {
   return `Año ${year} · Período ${period}`
+}
+
+/** «Plantillas» of one period, or of the default one while it is not known. */
+export function plantillasPath(period?: { year: number | null; period: number | null } | null): string {
+  const chosen = period?.year != null && period.period != null ? `&year=${period.year}&period=${period.period}` : ''
+  return `/payments?tab=plantillas${chosen}`
 }
 
 // ── Concepts ─────────────────────────────────────────────────────────────────
@@ -292,7 +300,7 @@ export function cutChanges(before: CutEffects, after: CutEffects): string[] {
 export function periodCompleteness(period: Pick<CutPeriod, 'year' | 'period' | 'is_complete'>): { title: string; detail: string } {
   return period.is_complete
     ? { title: `${paymentPeriodName(period)}: corte completo`, detail: 'Trae todas las plantillas necesarias: puede enviar solicitudes, abrir y cerrar tickets y liberar cupos.' }
-    : { title: `${paymentPeriodName(period)}: corte parcial`, detail: 'Guarda los pagos y puede enviar solicitudes, pero no libera cupos ni abre tickets financieros.' }
+    : { title: `${paymentPeriodName(period)}: corte parcial`, detail: 'Guarda los pagos y puede enviar solicitudes, pero no libera cupos ni reclama cobros que faltan. Un pago en un plan que no eligió sí abre su ticket.' }
 }
 
 // ── Refusals ─────────────────────────────────────────────────────────────────

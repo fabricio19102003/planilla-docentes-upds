@@ -18,7 +18,7 @@ const read = (path) => expandMessages(readFileSync(resolve(root, path), 'utf8'))
 const raw = (path) => readFileSync(resolve(root, path), 'utf8')
 
 const {
-  classDatesLabel, courseState, enrollmentNote, formatAmount, homePaymentAction, intensiveTag,
+  classDatesLabel, courseState, enrollmentFeedback, enrollmentNote, formatAmount, homePaymentAction, intensiveTag,
   intensiveRefetchInterval, isIntensiveEntry, limitSummary, normalizeSchedule, openingView, paymentDue, ticketView, weeklySchedule,
 } = await import('../src/lib/studentIntensive.ts')
 
@@ -370,4 +370,27 @@ test('limit: the page shows the summary above the courses', () => {
   const component = read('src/components/student/intensive/LimitSummary.tsx')
   assert.match(component, /limitSummary\(view, t\)/)
   assert.match(component, /data-testid="limit-summary"/)
+})
+
+test('a paid course whose document was rejected or expired asks to upload it again', () => {
+  const item = ticket({}, { payment: payment({ status: 'pagado', label: 'Pago registrado' }), can_cancel: false })
+  for (const status of ['rechazado', 'vencido', 'sin_documento']) {
+    const view = ticketView(item, at(status)).payment
+    assert.match(view.note, /Sube tu documento de nuevo/, status)
+    assert.doesNotMatch(view.note, /cuando Registro apruebe/, status)
+    assert.equal(view.documentLink, true, status)
+  }
+  assert.match(ticketView(item, at('en_revision')).payment.note, /cuando Registro apruebe tu documento/)
+})
+
+test('a request already paid does not say the payment is missing', () => {
+  assert.equal(enrollmentFeedback('enroll', 'por_pagar', undefined, true).text, 'Guardamos tu solicitud y ya registramos tu pago.')
+  assert.match(enrollmentFeedback('enroll', 'por_pagar').text, /te falta pagar/)
+})
+
+test('a request whose payment is registered reads as paid, not «Por pagar»', () => {
+  const view = ticketView(ticket({}, { payment: payment({ status: 'pagado' }), can_cancel: false }), at('en_revision'))
+  assert.deepEqual([view.label, view.current], ['Pago registrado', 2])
+  assert.doesNotMatch(view.hint, /cuando validemos tu pago/)
+  assert.equal(ticketView(ticket(), at()).label, 'Por pagar')
 })

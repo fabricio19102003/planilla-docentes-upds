@@ -5,7 +5,7 @@ import test from 'node:test'
 import { eventTitle, metricTiles } from '../src/lib/reenrollmentBoard.ts'
 import {
   addDays, firstPaymentText, observationHint, seatTermView, waitingQueryParams, windowDaysProblem, windowDaysText,
-  owedView, subjectChangeBlock,
+  owedView, subjectChangeBlock, mappingWaitText,
 } from '../src/lib/reenrollmentWaiting.ts'
 import { canReopen, reopenNotice } from '../src/lib/reenrollmentAnnulment.ts'
 import { OBSERVATION_REASONS } from '../src/lib/reenrollmentState.ts'
@@ -77,12 +77,33 @@ test('S26 «Cambio de materias» is refused, with the reason, when the window is
   assert.equal(subjectChangeBlock('otro', false), null)
 })
 
-test('S25/S28 Registro reopens what it annulled and what the system released, not what the student cancelled', () => {
+test('S25/S35 «Reabrir» is offered for every cancelled, annulled or released request; the server decides', () => {
   assert.equal(canReopen({ status: 'anulada', annulled_at: '2027-01-08T10:00:00', released_at: null }), true)
   assert.equal(canReopen({ status: 'anulada', released_at: '2027-01-16T10:00:00' }), true)
-  assert.equal(canReopen({ status: 'anulada', released_at: null }), false)
+  assert.equal(canReopen({ status: 'anulada', annulled_at: null, released_at: null }), true)
   assert.equal(canReopen({ status: 'pendiente', released_at: '2027-01-16T10:00:00' }), false)
   assert.equal(reopenNotice({ released_at: '2027-01-16T10:00:00' }).title, 'Lugar liberado por falta de pago')
   assert.match(reopenNotice({ released_at: '2027-01-16T10:00:00' }).text, /pago.*cupo|cupo.*pago/s)
   assert.equal(reopenNotice({ annulled_at: '2027-01-08T10:00:00' }).title, 'Anulada por Registro')
+  const cancelled = reopenNotice({ annulled_at: null, released_at: null })
+  assert.equal(cancelled.title, 'Anulada por el estudiante')
+  assert.match(cancelled.text, /pago.*utilizable/)
+})
+
+test('S33 a term stopped for the mapping says so, and nothing is asked while Registro looks at the payments', () => {
+  assert.deepEqual(seatTermView({ term_ends_on: null, paused_reason: 'mapeo' }, '2026-12-24'), { label: 'Plazo detenido: falta el concepto de una plantilla', variant: 'error' })
+  const first_payment = { amount: 1900, source: 'computed', lines: [] }
+  for (const paused_reason of ['mapeo', 'ticket']) {
+    assert.deepEqual(owedView({ to_pay: null, first_payment, paused_reason }), { amount: '—', detail: ['En revisión: no se le pide pagar'] })
+  }
+  assert.deepEqual(owedView({ to_pay: null, first_payment, paused_reason: 'documento' }), { amount: '1.900 Bs', detail: [] })
+  assert.equal(mappingWaitText(0), null)
+  assert.equal(mappingWaitText(undefined), null)
+  assert.match(mappingWaitText(1), /^1 solicitud pagó y espera/)
+  assert.match(mappingWaitText(12), /^12 solicitudes pagaron y esperan/)
+})
+
+test('S32 the waiting list never asks for «0 Bs»', () => {
+  const lines = [{ label: 'Cuota 1 del plan Sin beca', amount: 1650, state: 'paid', source: 'choice' }]
+  assert.deepEqual(owedView({ to_pay: { amount: 0, lines, complete: false }, first_payment: null }), { amount: 'Nada', detail: ['Todo pagado, en validación'] })
 })

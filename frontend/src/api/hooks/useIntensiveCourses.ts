@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '@/api/client'
 import { staffCourseQueryParams, type StaffCourseFilters } from '@/lib/intensiveCourses'
 import type {
-  CloseDecision, Course, CourseCreatePayload, CourseDetail, CourseUpdatePayload, SettingsPayload, StaffSettings,
+  CloseDecision, ClosingNumbers, Course, CourseCreatePayload, CourseDetail, CourseUpdatePayload, SettingsPayload, StaffSettings,
 } from '@/lib/intensiveStaff'
 
 const root = '/admin/intensive-courses'
@@ -52,6 +52,17 @@ export function useSaveIntensiveCourse() {
         ? (await api.post<CourseDetail>(root, input.payload)).data
         : (await api.put<CourseDetail>(`${root}/${input.id}`, input.payload)).data,
     onSuccess: invalidate,
+  })
+}
+
+/** What closing the course would do; read again every time a decision is opened. */
+export function useClosingNumbers(courseId: number, enabled: boolean) {
+  return useQuery({
+    queryKey: [...key, 'closing', courseId],
+    queryFn: async () => (await api.get<ClosingNumbers>(`${root}/${courseId}/closing`)).data,
+    enabled,
+    gcTime: 0,
+    staleTime: 0,
   })
 }
 

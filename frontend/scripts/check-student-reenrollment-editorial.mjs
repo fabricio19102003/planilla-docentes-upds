@@ -911,3 +911,43 @@ test('S29/S30 a student who paid everything is never told not to pay, whatever t
     assert.doesNotMatch(step.text, /No pagues/)
   }
 })
+
+test('S32 everything paid: the dialog asks for nothing and promises no term', () => {
+  const base = { kind: 'elegida', semester: 4, groupLabel: 'M-01', extras: [], plan: null, total: '9.450 Bs', firstPayment: { amount: 0, lines: [] }, seatUntil: '15/01/2027' }
+  const summary = confirmSubmitSummary(base)
+  assert.deepEqual(summary.rows.at(-1), { label: 'Primer pago', value: 'Ya pagado' })
+  assert.doesNotMatch(JSON.stringify(summary), /"0 Bs"|Paga |hasta el/)
+  assert.match(summary.consequence, /no tienes que pagar de nuevo/)
+  const pt = confirmSubmitSummary(base, makeTranslator('pt-BR'))
+  assert.match(pt.consequence, /não precisa pagar de novo/)
+})
+
+test('S32 the card, the step and Home treat nothing owed as paid, never «0 Bs»', () => {
+  const lines = [line('Cuota 1 del plan Sin beca', 1650, 'paid')]
+  const view = owing(lines, { to_pay: { amount: 0, lines, complete: false }, gates: gates({ step: 'pago', can_edit: false, can_cancel: false }) })
+  const due = waitingPayment(view)
+  assert.deepEqual([due.tone, due.amount, due.showLink], ['paid', null, false])
+  assert.equal(enablementSteps(view).steps[2].status, 'Pago registrado')
+  assert.doesNotMatch(JSON.stringify([due, enablementSteps(view)]), /\b0 Bs/)
+})
+
+const MAPPING_REVIEW = 'Recibimos tu pago y Registro lo está revisando. No pagues todavía; te avisaremos.'
+const reviewing = () => owing([], {
+  request: choiceRequest({ seat: { term_ends_on: null, paused: true, payment_deadline: '2027-01-30', first_payment: firstPayment } }),
+  to_pay: null, gates: gates({ step: 'revision_pago', can_edit: false, can_cancel: false }), financial_status: 'en_revision', financial_message: MAPPING_REVIEW,
+})
+
+test('S33 under review for the mapping the student reads the payment was received, with no amount nor running term', () => {
+  const due = waitingPayment(reviewing())
+  assert.deepEqual([due.tone, due.amount, due.lastDay, due.lines, due.showLink], ['hold', null, null, [], false])
+  assert.equal(due.notes[0], MAPPING_REVIEW)
+  const step = enablementSteps(reviewing()).steps[2]
+  assert.deepEqual([step.status, step.text], ['No pagues todavía', MAPPING_REVIEW])
+  assert.doesNotMatch(JSON.stringify([due, step]), /Bs|hasta el/)
+})
+
+test('S33 a change saved under review promises no amount nor term', () => {
+  const summary = confirmSubmitSummary({ kind: 'guardada', semester: 4, groupLabel: 'M-01', extras: [], total: '9.450 Bs', seatUntil: null, underReview: true })
+  assert.match(summary.consequence, /No pagues todavía/)
+  assert.doesNotMatch(summary.consequence, /primer pago|plazo/)
+})

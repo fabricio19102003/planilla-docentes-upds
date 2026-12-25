@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test'
 
 import type { WhatsAppPreferenceAdminResponse } from '../src/api/types'
 import { authenticateAdmin, teacherDetail } from './support/admin'
+import { FIRST_RENDER_MS } from './support/timing'
 
 const preference: WhatsAppPreferenceAdminResponse = {
   teacher_ci: 'CI-E2E',
@@ -106,7 +107,7 @@ test('admin sees a preference load failure instead of an empty state', async ({ 
   await page.route('**/api/teachers/CI-E2E', (route) => route.fulfill({ json: teacherDetail(null) }))
   await page.route('**/api/teachers/CI-E2E/whatsapp-preference', (route) => route.fulfill({ status: 500, json: { detail: 'protected' } }))
   await page.goto('/teachers/CI-E2E')
-  await expect(page.getByRole('alert')).toContainText('No se pudo cargar la preferencia de WhatsApp.')
+  await expect(page.getByRole('alert')).toContainText('No se pudo cargar la preferencia de WhatsApp.', { timeout: FIRST_RENDER_MS })
   await expect(page.getByText('Sin preferencia registrada')).toHaveCount(0)
 })
 

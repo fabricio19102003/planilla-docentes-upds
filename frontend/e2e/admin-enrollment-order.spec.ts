@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 
 import { mockInbox, requestDetail } from './support/reenrollment-inbox'
 import { reviewShots } from './support/shots'
+import { FIRST_RENDER_MS } from './support/timing'
 
 // enrollment-order S15-S17, S20: «Esperando pago» apart from the board, the days of a window and «Cambio de materias».
 
@@ -66,7 +67,7 @@ test('«Esperando pago» is its own list with its counter, and none of it reache
   const calls = await mockOrder(page)
   await page.goto('/reenrollment')
   const tab = page.getByRole('tab', { name: /Esperando pago/ })
-  await expect(tab).toContainText('2')
+  await expect(tab).toContainText('2', { timeout: FIRST_RENDER_MS })
   await expect(page.getByText('Elena Choque Rios')).toHaveCount(0)
   await tab.click()
   const elena = page.getByRole('row', { name: /Elena Choque Rios/ })
@@ -84,7 +85,7 @@ test('«Esperando pago» is its own list with its counter, and none of it reache
 
   await page.getByRole('button', { name: 'Elena Choque Rios', exact: true }).click()
   const sheet = page.getByRole('dialog')
-  await expect(sheet.getByText('El estudiante todavía no completó su pago')).toBeVisible()
+  await expect(sheet.getByText('La solicitud todavía no llegó a Registro')).toBeVisible()
   await expect(sheet.getByRole('list', { name: 'Historial' })).toContainText('Eligió grupo y materias')
   await expect(sheet.getByRole('list', { name: 'Historial' })).toContainText('Abrió un ticket financiero (Falta un cobro)')
   for (const name of ['Marcar como realizada', 'Observar', 'Tomar', 'Descargar comprobante (PDF)']) await expect(sheet.getByRole('button', { name })).toHaveCount(0)
@@ -202,7 +203,7 @@ test('S25 «Anular» of «Esperando pago» asks for a reason, shows what happens
   await expect(dialog).toHaveCount(0)
 })
 
-for (const [status, annulled_at, offered] of [['pendiente', null, ['Anular', 'Observar']], ['anulada', '2027-01-08T10:00:00', ['Reabrir']], ['anulada', null, []]] as const) {
+for (const [status, annulled_at, offered] of [['pendiente', null, ['Anular', 'Observar']], ['anulada', '2027-01-08T10:00:00', ['Reabrir']], ['anulada', null, ['Reabrir']]] as const) {
   test(`S25 the sheet of a request ${status}${annulled_at ? ' by Registro' : ''} offers ${offered.join(' and ') || 'nothing'}`, async ({ page }) => {
     const calls = await mockOrder(page)
     await page.route((url) => url.pathname === '/api/admin/reenrollment/requests/900', (route) => (
@@ -262,8 +263,63 @@ test('S28 a request whose seat was released can be reopened, and a refusal is sh
   await page.route((url) => url.pathname === '/api/admin/reenrollment/requests/900/reopen', (route) => route.fulfill({ status: 409, json: { detail } }))
   await page.goto('/reenrollment?request=900')
   const sheet = page.getByRole('dialog')
-  await expect(sheet.getByText('Lugar liberado por falta de pago')).toBeVisible()
+  await expect(sheet.getByText('Lugar liberado por falta de pago')).toBeVisible({ timeout: FIRST_RENDER_MS })
   await sheet.getByRole('button', { name: 'Reabrir', exact: true }).click()
   await expect(sheet.getByRole('alert').filter({ hasText: detail })).toBeVisible()
   await reviewShots(page, 'reenrollment-reopen-released')
+})
+
+test('S33 the waiting list says how many wait for the mapping, links to «Plantillas» and asks them nothing', async ({ page }) => {
+  await mockOrder(page)
+  await page.route((url) => url.pathname === '/api/admin/reenrollment/waiting', (route) => route.fulfill({ json: {
+    window, total: 2, page: 1, page_size: 25, waiting_for_mapping: 2,
+    items: [waiting(900, 'Elena Choque Rios', { term_ends_on: null, paused_reason: 'mapeo' }), waiting(902, 'Rosa Vaca Suarez', { term_ends_on: null, paused_reason: 'mapeo' })],
+  } }))
+  await page.goto('/reenrollment')
+  await page.getByRole('tab', { name: /Esperando pago/ }).click()
+  await expect(page.getByText('2 solicitudes pagaron y esperan que asignes el concepto de una plantilla.')).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Ir a «Plantillas»' })).toHaveAttribute('href', '/payments?tab=plantillas&year=2027&period=1')
+  const elena = page.getByRole('row', { name: /Elena Choque Rios/ })
+  await expect(elena).toContainText('Plazo detenido: falta el concepto de una plantilla')
+  await expect(elena).toContainText('En revisión: no se le pide pagar')
+  await expect(elena).not.toContainText('1.900 Bs')
+  await reviewShots(page, 'waiting-mapping', { fullPage: true })
+})
+
+test('the waiting list shows its actions without cutting them off from 1024 to 1440 px', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop-chromium', 'Desktop widths')
+  await mockOrder(page)
+  await page.route((url) => url.pathname === '/api/admin/reenrollment/waiting', (route) => route.fulfill({ json: {
+    window, total: 1, page: 1, page_size: 25,
+    items: [waiting(902, 'Maria Fernanda Gutierrez Villarroel de la Fuente', { is_foreign: true, term_ends_on: null, paused_reason: 'mapeo' })],
+  } }))
+  await page.goto('/reenrollment')
+  await page.getByRole('tab', { name: /Esperando pago/ }).click()
+  const button = page.getByRole('button', { name: /^Cambio de materias de/ })
+  for (const width of [1024, 1280, 1360, 1440]) {
+    await page.setViewportSize({ width, height: 900 })
+    await expect(button).toBeVisible()
+    // nothing of the table is left outside its scrolling box
+    await expect.poll(() => button.evaluate((element) => {
+      let box = element.parentElement
+      while (box && !['auto', 'scroll'].includes(getComputedStyle(box).overflowX)) box = box.parentElement
+      return box ? box.scrollWidth - box.clientWidth : 0
+    }), { message: `table overflows at ${width}px` }).toBeLessThanOrEqual(1)
+    await expect(button).toBeInViewport({ ratio: 1 })
+  }
+})
+
+test('S35 a request the student cancelled can be reopened, and the refusal says what to do', async ({ page }) => {
+  await mockOrder(page)
+  await page.route((url) => url.pathname === '/api/admin/reenrollment/requests/900', (route) => (
+    route.fulfill({ json: { ...requestDetail(900), status: 'anulada', annulled_at: null, released_at: null } })
+  ))
+  const detail = 'La solicitud fue anulada por el estudiante. Se reabre solo con un pago que Registro haya cerrado como utilizable en su ticket; sin pago, puede volver a elegir mientras la rematrícula esté abierta'
+  await page.route((url) => url.pathname === '/api/admin/reenrollment/requests/900/reopen', (route) => route.fulfill({ status: 409, json: { detail } }))
+  await page.goto('/reenrollment?request=900')
+  const sheet = page.getByRole('dialog')
+  await expect(sheet.getByText('Anulada por el estudiante')).toBeVisible()
+  await sheet.getByRole('button', { name: 'Reabrir', exact: true }).click()
+  await expect(sheet.getByRole('alert').filter({ hasText: detail })).toBeVisible()
+  await reviewShots(page, 'reopen-cancelled', { show: sheet.getByRole('alert').filter({ hasText: detail }) })
 })

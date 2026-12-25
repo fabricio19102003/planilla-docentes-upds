@@ -280,9 +280,10 @@ export function enrollmentConfirmSummary(
 
 /** The message after the student acts on a course: a request is still to be paid unless the payment was already in. */
 export function enrollmentFeedback(
-  action: 'enroll' | 'cancel', status: string | undefined, t: Translate = tEs,
+  action: 'enroll' | 'cancel', status: string | undefined, t: Translate = tEs, paid = false,
 ): { tone: 'info' | 'success'; text: string } {
   if (action === 'cancel') return { tone: 'success', text: t('courses.cancelled') }
+  if (status === 'por_pagar' && paid) return { tone: 'info', text: t('courses.requestReceived') }
   return status === 'pendiente'
     ? { tone: 'success', text: t('courses.requestPaid') }
     : { tone: 'info', text: t('courses.requestSent') }
@@ -299,6 +300,8 @@ const LOOKS: Record<EnrollmentStatus, StatusLook> = {
   observada: { label: 'request.observada', tone: 'bad', icon: 'alert', hint: 'ci.hint.observada', current: 2 },
   anulada: { label: 'request.anulada', tone: 'neutral', icon: 'ban', hint: 'ci.hint.anulada', current: 1 },
 }
+/** A request still `por_pagar` whose payment is already in: only the enrollment is missing. */
+const PAID_LOOK: StatusLook = { label: 'ci.status.paid', tone: 'warn', icon: 'hourglass', hint: 'ci.hint.paid', current: 2 }
 const UNKNOWN_LOOK: StatusLook = { label: 'request.unknown', tone: 'neutral', icon: 'hourglass', hint: 'ci.hint.unknown', current: 1 }
 
 const OBSERVATION_REASONS = { documentos: 'ci.reason.documentos', pago_pendiente: 'ci.reason.pago_pendiente', otro: 'ci.reason.otro' } as const
@@ -351,6 +354,7 @@ function coursePayment(item: StudentEnrollment, { documentStatus, today }: Ticke
   if (money.status === 'pagado') {
     if (status !== 'por_pagar') return payment('paid', 'ok', t('ci.pay.paid'))
     // Received but not enrolled: the document is still pending, or the server says why (e.g. it arrived late).
+    if (documentNeeded(documentStatus)) return { ...payment('paid', 'warn', t('ci.pay.received'), t('ci.pay.uploadAgain')), documentLink: true }
     return documentStatus === 'aprobado'
       ? payment('paid', 'warn', money.label ?? t('ci.pay.received'))
       : payment('paid', 'warn', t('ci.pay.received'), t('ci.pay.awaitDocument'))
@@ -367,7 +371,8 @@ function coursePayment(item: StudentEnrollment, { documentStatus, today }: Ticke
 
 export function ticketView(item: StudentEnrollment, context: TicketContext, t: Translate = tEs): TicketView {
   const { status, observation } = item.enrollment
-  const look = Object.hasOwn(LOOKS, status) ? LOOKS[status] : UNKNOWN_LOOK
+  const paid = status === 'por_pagar' && item.enrollment.payment.status === 'pagado'
+  const look = paid ? PAID_LOOK : Object.hasOwn(LOOKS, status) ? LOOKS[status] : UNKNOWN_LOOK
   const notOpened = status === 'anulada' && item.status === 'cancelled'
   const observationKey = observation && Object.hasOwn(OBSERVATION_REASONS, observation.reason)
     ? OBSERVATION_REASONS[observation.reason as keyof typeof OBSERVATION_REASONS] : null

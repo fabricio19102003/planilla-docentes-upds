@@ -418,3 +418,58 @@ test('S22 a timestamp after 20:00 in Cobija keeps its day', async ({ page }) => 
   await openState(page, view({ request: request('pendiente', { submitted_at: '2027-01-13T00:30:00' }), gates: gates('enviada', { can_edit: false }) }))
   await expect(page.locator('.rm-flow')).toContainText('12/01/2027')
 })
+
+const MAPPING_REVIEW = 'Recibimos tu pago y Registro lo está revisando. No pagues todavía; te avisaremos.'
+const underReview = (over: Record<string, unknown> = {}) => view({
+  request: request('por_pagar', { seat: { term_ends_on: null, paused: true, payment_deadline: '2027-01-30', first_payment: null } }),
+  to_pay: null, gates: gates('revision_pago', { can_edit: false, can_cancel: false }), financial_status: 'en_revision', financial_message: MAPPING_REVIEW, ...over,
+})
+
+test('S33 under review for the mapping the card and Home say the payment arrived, without an amount or a term', async ({ page }) => {
+  await openState(page, underReview())
+  await expect(due(page)).toContainText(MAPPING_REVIEW)
+  await expect(due(page)).not.toContainText('Bs')
+  await expect(due(page)).not.toContainText(es['due.until'].split(':')[0])
+  await expect(payLink(page)).toHaveCount(0)
+  await expect(stepOf(page, 2)).toContainText(MAPPING_REVIEW)
+  await reviewShots(page, 'student-mapping-review', { fullPage: true })
+  await page.goto('/estudiante')
+  await expect(page.getByText(MAPPING_REVIEW).first()).toBeVisible()
+  // the status on the poster says the same as the card, not «Por pagar»
+  await expect(page.locator('.sph-pill')).toHaveText(es['due.hold'])
+  await reviewShots(page, 'student-home-mapping-review')
+})
+
+test('S33 changing a choice under review asks for no amount and promises no term', async ({ page }) => {
+  await openState(page, underReview({ gates: gates('revision_pago', { can_edit: true }) }))
+  await page.getByRole('button', { name: es['due.change'] }).click()
+  await expect(page.getByRole('button', { name: es['confirm.save'] })).toBeVisible()
+  await expect(page.locator('.rm-first')).toHaveCount(0)
+  await expect(page.locator('.rm-sbar-total b')).toHaveText('—')
+  await page.getByRole('button', { name: es['confirm.save'] }).click()
+  const dialog = page.getByRole('alertdialog')
+  await expect(dialog).toContainText(es['confirm.reviewConsequence'])
+  await expect(dialog).not.toContainText(es['confirm.firstPayment'])
+})
+
+test('S32 a choice with everything paid never says «0 Bs», on the form, the bar or the dialog', async ({ page }) => {
+  await openState(page, view({ to_pay: toPay(choiceLines('paid')) }))
+  await page.getByRole('radio', { name: /M-01/ }).check()
+  await expect(page.getByText(es['first.paidNote'])).toBeVisible()
+  await expect(page.locator('.rm-sbar-total')).toContainText(es['first.paid'])
+  await page.getByRole('button', { name: es['confirm.choose'] }).click()
+  const dialog = page.getByRole('alertdialog')
+  await expect(dialog).toContainText(es['confirm.choosePaid'])
+  await expect(dialog).not.toContainText(/(^|[^\d.])0 Bs/)
+  await reviewShots(page, 'student-all-paid-dialog')
+})
+
+test('a paid course with a rejected document asks to upload it again', async ({ page }) => {
+  const courses = intensive('rechazado')
+  courses.enrollments[0].enrollment.payment.status = 'pagado'
+  await open(page, '/estudiante/intensivos', mocks(states.eleccion, { '/intensive-courses': courses }))
+  await expect(page.getByText(es['ci.pay.uploadAgain'])).toBeVisible()
+  await expect(page.getByText(es['ci.pay.awaitDocument'])).toHaveCount(0)
+  await expect(page.getByLabel(es['ci.pay.label']).getByRole('link', { name: es['ci.pay.uploadDocument'] })).toBeVisible()
+  await reviewShots(page, 'student-course-rejected-document', { fullPage: true })
+})

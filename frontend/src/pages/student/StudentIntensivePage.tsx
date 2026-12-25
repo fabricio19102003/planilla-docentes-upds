@@ -103,7 +103,7 @@ export function StudentIntensivePage() {
     )
   }
   const { courses, enrollments, document_status: documentStatus } = view.data
-  const feedback = change.isSuccess && change.variables ? enrollmentFeedback(change.variables.action, change.data?.enrollment?.status, t) : null
+  const feedback = change.isSuccess && change.variables ? enrollmentFeedback(change.variables.action, change.data?.enrollment?.status, t, change.data?.enrollment?.payment?.status === 'pagado') : null
 
   const mine = (
     <section className="cc-section" aria-labelledby="cc-enrolled-title">

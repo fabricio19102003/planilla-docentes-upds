@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 
 import { authenticateAdmin } from './support/admin'
 import { mockInbox } from './support/reenrollment-inbox'
+import { FIRST_RENDER_MS } from './support/timing'
 
 // UX wave 2 (S3, S5) · EST M-5 student list (sort, sticky head, portal and request columns, selection chip),
 // M-8 student file (summary strip, older periods folded), M-11 intensive courses (amounts folded, no sideways table).
@@ -210,7 +211,7 @@ for (const param of ['request', 'solicitud']) {
     await mockInbox(page, { rows: 3 })
     await page.goto(`/reenrollment?${param}=41&tab=requests`)
     const sheet = page.getByRole('dialog')
-    await expect(sheet.getByRole('heading', { name: 'Valeria Mamani Quispe' })).toBeVisible()
+    await expect(sheet.getByRole('heading', { name: 'Valeria Mamani Quispe' })).toBeVisible({ timeout: FIRST_RENDER_MS })
     await page.keyboard.press('Escape')
     await expect(sheet).toBeHidden()
     await expect(page).not.toHaveURL(/request=|solicitud=/)

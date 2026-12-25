@@ -16,6 +16,7 @@ import {
   unprocessedAttendance,
 } from './support/docente-portal'
 import { collidingMondaySchedule } from './support/fixtures'
+import { FIRST_RENDER_MS } from './support/timing'
 
 const BS_3043 = /Bs 3\.?043,20/
 
@@ -311,7 +312,7 @@ test.describe('Mi asistencia', () => {
 
   test('a failed request offers a retry', async ({ page }) => {
     await openPortal(page, '/portal/asistencia', { attendanceStatus: 500 })
-    await expect(page.getByText('No pudimos cargar tu asistencia')).toBeVisible()
+    await expect(page.getByText('No pudimos cargar tu asistencia')).toBeVisible({ timeout: FIRST_RENDER_MS })
     await expect(page.getByRole('button', { name: 'Reintentar' })).toBeVisible()
   })
 })

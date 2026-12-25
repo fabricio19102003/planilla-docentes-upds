@@ -85,6 +85,11 @@ export function shownPayment(toPay: ToPay | null | undefined, first: FirstPaymen
   return toPay.amount === null ? null : { amount: toPay.amount, lines: toPay.lines.filter((line) => line.state === 'pending').map(translated) }
 }
 
+/** Nothing left to pay: never shown as «0 Bs». */
+export function owesNothing(toPay: ToPay): boolean {
+  return toPay.complete || toPay.amount === 0
+}
+
 /** Why a student with money paid cannot cancel (nor, when frozen, change) the choice, and who to ask. */
 function lockNote(hasMoney: boolean, gates: StudentGates, t: Translate): string | null {
   if (!hasMoney || gates.can_cancel) return null
@@ -105,7 +110,7 @@ export function waitingPayment(view: WaitingPaymentInput, t: Translate = tEs): W
   )
   const paidLines = toPay?.lines.filter((line) => line.state === 'paid') ?? []
   const pending = toPay ? (toPay.amount === null ? null : formatBs(toPay.amount)) : first ? formatBs(first.amount) : null
-  const complete = toPay ? toPay.complete : gates.payment_registered === true
+  const complete = toPay ? owesNothing(toPay) : gates.payment_registered === true
   const lock = lockNote(paidLines.length > 0 || gates.payment_registered === true, gates, t)
   const base = {
     amountLabel: t(toPay ? 'due.pendingLabel' : 'due.amountLabel'),
@@ -126,7 +131,7 @@ export function waitingPayment(view: WaitingPaymentInput, t: Translate = tEs): W
       { amount: null, lines: [], paidLines: [], reasons: [] })
   }
   // With everything paid there is nothing to hold back: only the document is missing.
-  const allPaid = toPay?.complete === true
+  const allPaid = toPay !== null && owesNothing(toPay)
   const inReview = gates.step === 'documento' && gates.document_status === 'en_revision'
   if (inReview && gates.is_foreign && !allPaid) return hold([t('due.holdDocument')])
 

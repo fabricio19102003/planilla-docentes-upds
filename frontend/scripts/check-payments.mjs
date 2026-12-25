@@ -129,7 +129,8 @@ test('S4 a period says whether the cut is complete and what that means', () => {
   assert.equal(complete.title, 'Año 2027 · Período 1: corte completo')
   const partial = periodCompleteness({ year: 2027, period: 1, is_complete: false })
   assert.equal(partial.title, 'Año 2027 · Período 1: corte parcial')
-  assert.match(partial.detail, /no libera cupos ni abre tickets/)
+  assert.match(partial.detail, /no libera cupos/)
+  assert.match(partial.detail, /plan que no eligió sí abre su ticket/)
 })
 
 test('S4 a refused file lists its errors by file and row', () => {
