@@ -163,7 +163,7 @@ def test_a_paid_expected_cuota_freezes_a_choice_that_still_waits(flow):
     flow.students["ana"].is_foreign = True  # a foreign student waits for the approval even after paying
     _migratory(flow.db, flow.students["ana"], status="en_revision")
     request_id = flow.chosen(document=False)
-    flow.cut(flow.rows(CARNET, paid=_day(11)), flow.rows(FUND))
+    flow.cut(flow.rows(CARNET), flow.rows(FUND, paid=_day(11)))
 
     changed = flow.choose(group=flow.other)
     cancelled = flow.cancel()
@@ -176,12 +176,14 @@ def test_a_paid_expected_cuota_freezes_a_choice_that_still_waits(flow):
     assert flow.view()["gates"] == {**flow.view()["gates"], "can_edit": False, "can_cancel": False}
 
 
-def test_paying_something_the_choice_does_not_expect_keeps_it_editable(flow):
+@pytest.mark.parametrize("plantilla, change", [(ROT, 200), (DES, 409)])
+def test_money_the_choice_does_not_expect_stops_cancelling_and_a_plan_also_changing(flow, plantilla, change):
+    map_plantilla(flow.client, ROT, "rotacion")
     flow.chosen()
-    flow.one_file(flow.rows(DES, paid=_day(10)))
+    flow.one_file(flow.rows(plantilla, paid=_day(10)))
 
-    assert flow.choose(group=flow.other).status_code == 200
-    assert flow.cancel().status_code == 200
+    assert flow.choose(group=flow.other).status_code == change
+    assert flow.cancel().status_code == 409
 
 
 def test_choosing_closes_with_the_window(flow):
@@ -248,8 +250,8 @@ def test_a_complete_cut_after_the_term_without_payment_releases_the_seat(flow):
     assert flow.events(request_id) == ["chosen", "expired"]
     assert flow.kinds() == ["choice_saved", "seat_released"]
     assert flow.notices()[-1].message == (
-        "Se liberó tu lugar en el grupo M-01 porque no registramos tu pago hasta el 13/12/2026. Puedes volver a "
-        "elegir mientras la rematrícula esté abierta.")
+        "Se liberó tu lugar en el grupo M-01 porque no registramos tu pago hasta el 13/12/2026. Faltaba: Cuota 1 "
+        "del plan Beca Fundador; Carnet universitario. Puedes volver a elegir mientras la rematrícula esté abierta.")
     assert reenrollment._taken(flow.db, [flow.main.id]) == {}
     completed = flow.client.post(f"{ADMIN}/requests/{request_id}/complete")
     assert (completed.status_code, completed.json()["detail"]) == (409, reenrollment.SEAT_RELEASED_REQUEST)
@@ -373,7 +375,7 @@ def test_a_late_payment_opens_one_ticket_that_registro_can_close(flow):
         "Registro está revisando tu situación de pagos con Finanzas. Te avisaremos.")
 
     ticket = flow.client.get(TICKETS).json()["items"][0]
-    flow.client.post(f"{TICKETS}/{ticket['id']}/resolve", json={"reason": "Finanzas devuelve el pago"})
+    flow.client.post(f"{TICKETS}/{ticket['id']}/resolve", json={"reason": "Finanzas devuelve el pago", "payment": "not_usable"})
     flow.cut(*_paid(flow, day=_day(15)))
     assert flow.tickets() == [("pago_fuera_de_plazo", "resuelto", "registro")]
 
@@ -869,8 +871,8 @@ def test_the_view_says_that_a_seat_was_released_and_forgets_it_after_a_new_choic
     flow.cut(*(flow.rows(name) for name in PLAN))
 
     assert flow.view()["request"]["seat_released"] == (
-        "Se liberó tu lugar en el grupo M-01 porque no registramos tu pago hasta el 13/12/2026. Puedes volver a "
-        "elegir mientras la rematrícula esté abierta.")
+        "Se liberó tu lugar en el grupo M-01 porque no registramos tu pago hasta el 13/12/2026. Faltaba: Cuota 1 "
+        "del plan Beca Fundador; Carnet universitario. Puedes volver a elegir mientras la rematrícula esté abierta.")
     assert flow.view(language="pt-BR")["request"]["seat_released"].startswith("Sua vaga na turma M-01 foi liberada")
     assert flow.choose().status_code == 200
     assert flow.cancel().status_code == 200

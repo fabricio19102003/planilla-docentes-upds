@@ -14,14 +14,15 @@ from fastapi import HTTPException, Request
 
 from app.services import (
     intensive_courses, intensive_payments, intensive_progress, intensive_tickets, migration_documents,
-    migration_rules, migration_submissions, notification_copy, payment_concepts, reenrollment, reenrollment_payments,
-    reenrollment_plans, reenrollment_status, student_accounts, student_schedule,
+    migration_rules, migration_submissions, notification_copy, payment_concepts, reenrollment, reenrollment_dues,
+    reenrollment_payments, reenrollment_plans, reenrollment_status, student_accounts, student_schedule,
 )
 from app.services.reenrollment_clashes import WEEKDAYS_ES
 
 SPANISH, PORTUGUESE = "es", "pt-BR"
 STUDENT_PREFIX = "/api/student-portal"
-NESTED = frozenset({"reason"})  # fields that hold a message themselves
+NESTED = frozenset({"reason", "plan"})  # fields that hold a message themselves
+LISTED = frozenset({"missing"})  # fields that hold several, joined
 
 _WEEKDAYS_PT = {
     "monday": "na segunda-feira", "tuesday": "na terça-feira", "wednesday": "na quarta-feira",
@@ -91,6 +92,13 @@ _PAIRS: list[tuple[str, str]] = [
     # choose, pay, send
     (reenrollment.NO_DOCUMENT, "Para escolher sua turma, primeiro envie seu documento de identidade"),
     (reenrollment.PAID_NO_CHANGES, "Já registramos seu pagamento: você não pode alterar nem cancelar sua escolha"),
+    (reenrollment.PAID_NO_CANCEL, "Já registramos um pagamento seu: somente o Registro pode anular sua escolha"),
+    # scholarships and plans, one Portuguese name each (the same as the portal and the receipt)
+    (payment_concepts.LABELS["sin_beca"], "Sem bolsa"),
+    (payment_concepts.LABELS["beca_desafio"], "Bolsa Desafio"),
+    (payment_concepts.LABELS["beca_fundador"], "Bolsa Fundador"),
+    (reenrollment_dues.OTHER_CHARGE, "Outra cobrança do relatório"),
+    (reenrollment_dues.OLD_DEBT, "Parcelas vencidas de um período anterior"),
     (reenrollment.OBSERVATION_LABELS["cambio_materias"], "Mudança de disciplinas"),
     (reenrollment_status.PLAN_IN_REVIEW_MESSAGE,
      "O Registro está analisando sua situação de pagamentos com o Financeiro. Não pague ainda; avisaremos você."),
@@ -167,6 +175,7 @@ _PAIRS: list[tuple[str, str]] = [
     (intensive_courses.NOT_ENROLLED, "Você não está inscrito neste curso intensivo"),
     (intensive_courses.CANCELLED, "O curso intensivo foi cancelado"),
     (intensive_courses.CANCEL_REASON, "O curso não foi aberto por falta de inscritos"),
+    (intensive_courses.DECIDED_REASON, "O Registro decidiu não abrir o curso"),
     (intensive_tickets.OBSERVATION_LABELS["documentos"], "Documentos do estudante"),
     (intensive_tickets.OBSERVATION_LABELS["curso_cancelado"], "Cancelamento do curso"),
     (intensive_payments.PAID, "Pagamento registrado"),
@@ -208,6 +217,13 @@ def language_from(request: Any) -> str:
     return PORTUGUESE if first == "pt" or first.startswith("pt-") else SPANISH
 
 
+def _field(name: str, value: str, language: str) -> str:
+    if name in LISTED:
+        return notification_copy.MISSING_SEPARATOR.join(
+            translate(item, language) for item in value.split(notification_copy.MISSING_SEPARATOR))
+    return translate(value, language) if name in NESTED else value
+
+
 def translate(message: str, language: str) -> str:
     """The Portuguese text of a known message; the original for Spanish and for anything unknown."""
     if language != PORTUGUESE:
@@ -218,8 +234,7 @@ def translate(message: str, language: str) -> str:
         found = pattern.fullmatch(message)
         if found is None:
             continue
-        values = {name: translate(value, language) if name in NESTED else value
-                  for name, value in found.groupdict().items()}
+        values = {name: _field(name, value, language) for name, value in found.groupdict().items()}
         return portuguese.format(**values)
     if "\n" in message:  # several messages, one per line
         return "\n".join(translate(line, language) for line in message.split("\n"))

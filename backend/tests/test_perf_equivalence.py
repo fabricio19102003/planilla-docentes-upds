@@ -20,6 +20,9 @@ from tests.test_reenrollment_api import _assign, _group, _ready, _student_token
 from tests.test_reenrollment_eligibility import I_2025, I_2026, _load
 from tests.test_student_accounts import _as
 
+# These tests start from a request Finance has in order: the plantillas are not what they check.
+pytestmark = pytest.mark.usefixtures("finance_in_order")
+
 FIXTURES = Path(__file__).parent / "fixtures" / "phase0"
 CAPTURE = os.environ.get("PHASE0_CAPTURE") == "1"
 CLOCK = re.compile(r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?(Z|[+-]\d\d:\d\d)?$")

@@ -10,7 +10,9 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload
 
 from app.models.academic_records import Student
-from app.models.financial_tickets import REASON_MAX, REASON_MIN, TICKET_KINDS, TICKET_STATUSES, FinancialTicket
+from app.models.financial_tickets import (
+    MONEY_KINDS, PAYMENT_OUTCOMES, REASON_MAX, REASON_MIN, TICKET_KINDS, TICKET_STATUSES, FinancialTicket,
+)
 from app.models.intensive_courses import IntensiveCourse, IntensiveEnrollment
 from app.models.student_portal import ReenrollmentRequest
 from app.models.user import User
@@ -20,8 +22,12 @@ from app.services.payment_concepts import Period
 NOT_FOUND = "Ticket financiero no encontrado"
 ALREADY_RESOLVED = "El ticket ya está resuelto"
 BAD_REASON = f"El motivo debe tener entre {REASON_MIN} y {REASON_MAX} caracteres"
-SOURCES = ("rematricula", "intensivo")
+PAYMENT_REQUIRED = "Indica qué pasa con el pago: el estudiante puede usarlo o no"
+PAYMENT_NOT_ASKED = "Este ticket no es sobre un pago: no indiques qué pasa con él"
+PAYMENT_NOT_USABLE = "Registro cerró ese pago como no utilizable: el estudiante no puede inscribirse con él"
 UNENROLLED_PAYMENT = "pago_sin_inscripcion"
+LATE_PAYMENT = "pago_fuera_de_plazo"
+USABLE, NOT_USABLE = PAYMENT_OUTCOMES
 Assignee = Union[int, Literal["none"], None]
 
 
@@ -76,6 +82,11 @@ def _new(source: dict[str, int], kind: str, now: datetime, facts: dict[str, Any]
     return FinancialTicket(kind=kind, status="abierto", opened_at=now, updated_at=now, **source, **facts)
 
 
+def open_ticket_of(db: Session, enrollment: IntensiveEnrollment, kind: str) -> FinancialTicket:
+    """The open ticket of this kind of an enrollment whose course the caller locked."""
+    return _open_one(db, {"intensive_enrollment_id": enrollment.id}, kind)
+
+
 def _set_facts(ticket: FinancialTicket, facts: dict[str, Any], now: datetime) -> bool:
     if all(getattr(ticket, field) == value for field, value in facts.items()):
         return False
@@ -118,39 +129,50 @@ def resolve_by_choice(ticket: FinancialTicket, now: datetime) -> None:
         _close(ticket, "eleccion", now)
 
 
-def _unenrolled(db: Session, student_id: int, course_id: Optional[int], request_id: Optional[int]):
-    """The tickets of money the student paid without an active enrollment: of an intensive course, or of the
-    annulled re-enrollment ``request_id``."""
+def _money_tickets(db: Session, student_id: int, course_id: Optional[int], request_id: Optional[int]):
+    """The tickets about money the student paid for an intensive course, or for the re-enrollment ``request_id``."""
     source = (FinancialTicket.reenrollment_request_id == request_id) if request_id is not None else or_(
         FinancialTicket.intensive_course_id == course_id,
         FinancialTicket.enrollment.has(IntensiveEnrollment.course_id == course_id))
     return db.query(FinancialTicket).filter(
-        FinancialTicket.student_id == student_id, FinancialTicket.kind == UNENROLLED_PAYMENT, source)
+        FinancialTicket.student_id == student_id, FinancialTicket.kind.in_(MONEY_KINDS), source)
 
 
 def payment_is_registros(db: Session, student_id: int, course_id: Optional[int], annulled_by_staff: bool, *,
                          request_id: Optional[int] = None) -> bool:
-    """Whether the money paid is no longer the student's to use: Registro closed its ticket (a refund, for example)
-    or is looking at it after annulling the enrollment."""
+    """Whether the money paid is not the student's to use: Registro decided so (a refund, for example) or is looking at
+    it after annulling the enrollment."""
     held = registro_has_payment(true() if annulled_by_staff else false())
-    return _unenrolled(db, student_id, course_id, request_id).filter(held).first() is not None
+    return _money_tickets(db, student_id, course_id, request_id).filter(held).first() is not None
 
 
 def registro_has_payment(annulled_by_staff):
-    """SQL condition on a ticket of unenrolled money: Registro has that money or already closed it. The argument is
-    the SQL condition «Registro annulled it»."""
+    """SQL condition on a ticket of money: Registro decided it cannot be used, or has it. The argument is the SQL
+    condition «Registro annulled it»."""
     return or_(
-        and_(FinancialTicket.status == "resuelto", FinancialTicket.resolved_via == "registro"),
-        and_(FinancialTicket.status == "abierto", annulled_by_staff))
+        FinancialTicket.payment_outcome == NOT_USABLE,
+        and_(FinancialTicket.status == "abierto", FinancialTicket.kind == UNENROLLED_PAYMENT, annulled_by_staff))
 
 
-def close_unenrolled(db: Session, student_id: int, course_id: Optional[int], now: datetime, *,
-                     request_id: Optional[int] = None) -> None:
+def close_money_tickets(db: Session, student_id: int, course_id: Optional[int], now: datetime, *,
+                        request_id: Optional[int] = None, kinds: tuple[str, ...] = (UNENROLLED_PAYMENT,)) -> None:
     """The student has an active enrollment again: the payment has somewhere to go. Flushes."""
-    for ticket in _unenrolled(db, student_id, course_id, request_id).filter(
-        FinancialTicket.status == "abierto").with_for_update().populate_existing():
+    for ticket in _money_tickets(db, student_id, course_id, request_id).filter(
+        FinancialTicket.status == "abierto", FinancialTicket.kind.in_(kinds)
+    ).with_for_update().populate_existing():
         resolve_by_choice(ticket, now)
     db.flush()
+
+
+def usable_course_payments(db: Session, student_ids: list[int]) -> set[tuple[int, int]]:
+    """(student, course) pairs whose money Registro said the student may use, however late it was paid."""
+    course_id = func.coalesce(FinancialTicket.intensive_course_id, IntensiveEnrollment.course_id)
+    return {
+        (student_id, course) for student_id, course in db.query(FinancialTicket.student_id, course_id)
+        .outerjoin(IntensiveEnrollment, IntensiveEnrollment.id == FinancialTicket.intensive_enrollment_id)
+        .filter(FinancialTicket.student_id.in_(student_ids), FinancialTicket.payment_outcome == USABLE)
+        if course is not None
+    }
 
 
 def _locked(db: Session, ticket_id: int) -> FinancialTicket:
@@ -161,15 +183,21 @@ def _locked(db: Session, ticket_id: int) -> FinancialTicket:
     return ticket
 
 
-def resolve_by_registro(db: Session, ticket_id: int, actor: User, reason: str, now: datetime) -> FinancialTicket:
-    """Registro closes the ticket with a reason, even if the plantillas still differ. Flushes only."""
+def resolve_by_registro(db: Session, ticket_id: int, actor: User, reason: str, now: datetime,
+                        payment: Optional[str] = None) -> FinancialTicket:
+    """Registro closes the ticket with a reason, even if the plantillas still differ. A ticket about money also says
+    what happens to it (S28). Flushes only."""
     ticket = _locked(db, ticket_id)
     if ticket.status != "abierto":
         raise HTTPException(status_code=409, detail=ALREADY_RESOLVED)
     text = reason.strip()
     if not REASON_MIN <= len(text) <= REASON_MAX:
         raise HTTPException(status_code=422, detail=BAD_REASON)
-    ticket.resolution_reason, ticket.resolved_by_id = text, actor.id
+    if ticket.kind in MONEY_KINDS and payment not in PAYMENT_OUTCOMES:
+        raise HTTPException(status_code=422, detail=PAYMENT_REQUIRED)
+    if ticket.kind not in MONEY_KINDS and payment is not None:
+        raise HTTPException(status_code=422, detail=PAYMENT_NOT_ASKED)
+    ticket.resolution_reason, ticket.resolved_by_id, ticket.payment_outcome = text, actor.id, payment
     _close(ticket, "registro", now)
     db.flush()
     return ticket
@@ -210,7 +238,7 @@ def _item(ticket: FinancialTicket) -> dict[str, Any]:
         "student": {"id": ticket.student.id, "full_name": ticket.student.full_name,
                     "document_number": ticket.student.document_number},
         "assignee": reenrollment_tickets.user_payload(ticket.assignee), "opened_at": ticket.opened_at,
-        "resolved_at": ticket.resolved_at, "resolved_via": ticket.resolved_via,
+        "resolved_at": ticket.resolved_at, "resolved_via": ticket.resolved_via, "payment": ticket.payment_outcome,
     }
 
 

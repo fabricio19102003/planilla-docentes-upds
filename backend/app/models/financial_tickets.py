@@ -18,6 +18,10 @@ TICKET_KINDS = ("plan_distinto", "cobro_faltante", "pago_fuera_de_plazo", "curso
 TICKET_STATUSES = ("abierto", "resuelto")
 # ``eleccion``: the choice or enrollment changed (chosen again, cancelled, annulled, reopened).
 RESOLUTION_SOURCES = ("reporte", "registro", "eleccion")
+# Tickets about money: closing one by hand says what happens to the payment.
+MONEY_KINDS = ("pago_fuera_de_plazo", "curso_no_abierto", "pago_sin_inscripcion")
+PAYMENT_OUTCOMES = ("usable", "not_usable")
+_ASKS_PAYMENT = f"resolved_via IS NOT NULL AND resolved_via = 'registro' AND {in_list('kind', MONEY_KINDS)}"
 REASON_MIN, REASON_MAX = 5, 500
 OPEN_ONLY = text("status = 'abierto'")
 SOURCE_COLUMNS = ("reenrollment_request_id", "intensive_enrollment_id", "intensive_course_id")
@@ -43,6 +47,14 @@ class FinancialTicket(Base):
             "resolved_via IS NULL OR resolved_via <> 'registro' OR resolution_reason IS NOT NULL",
             name="ck_financial_ticket_reason",
         ),
+        CheckConstraint(
+            f"(payment_outcome IS NULL AND NOT ({_ASKS_PAYMENT})) OR (payment_outcome IS NOT NULL AND "
+            f"{in_list('payment_outcome', PAYMENT_OUTCOMES)} AND {_ASKS_PAYMENT})",
+            name="ck_financial_ticket_payment",
+        ),
+        # The cuts read every ticket of a source, open or not.
+        Index("ix_financial_tickets_reenrollment_request_id", "reenrollment_request_id"),
+        Index("ix_financial_tickets_intensive_enrollment_id", "intensive_enrollment_id"),
         # One open ticket per source and kind.
         Index("uq_financial_ticket_open_request", "reenrollment_request_id", "kind", unique=True,
               sqlite_where=OPEN_ONLY, postgresql_where=OPEN_ONLY),
@@ -76,6 +88,7 @@ class FinancialTicket(Base):
     resolved_via: Mapped[Optional[str]] = mapped_column(String(10))
     resolved_by_id: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     resolution_reason: Mapped[Optional[str]] = mapped_column(String(REASON_MAX))
+    payment_outcome: Mapped[Optional[str]] = mapped_column(String(10))
     resolved_at: Mapped[Optional[datetime]] = mapped_column(DateTime)
     assigned_to_id: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), index=True)
     opened_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)

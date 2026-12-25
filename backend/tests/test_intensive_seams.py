@@ -86,7 +86,7 @@ def test_a_resolved_ticket_is_not_opened_again_by_later_cuts(client, db_session,
     _course(client)
     _cut(client, "IC-FAIL")
     [ticket] = _tickets(client)
-    assert client.post(f"{TICKETS}/{ticket['id']}/resolve", json={"reason": "Devuelto por Finanzas"}).status_code == 200
+    assert client.post(f"{TICKETS}/{ticket['id']}/resolve", json={"reason": "Devuelto por Finanzas", "payment": "not_usable"}).status_code == 200
 
     assert _intensive(_cut(client, "IC-FAIL", "IC-X")) == _effects()
 
@@ -415,13 +415,16 @@ def test_a_student_annulled_after_paying_cannot_enroll_again_with_that_payment(c
     assert _annul(client, body["enrollment"]["id"]).status_code == 200
     if resolved:
         [ticket] = _tickets(client)
-        assert client.post(f"{TICKETS}/{ticket['id']}/resolve", json={"reason": "Devuelto por Finanzas"}).status_code == 200
+        assert client.post(f"{TICKETS}/{ticket['id']}/resolve", json={"reason": "Devuelto por Finanzas", "payment": "not_usable"}).status_code == 200
 
     again = _enroll_again(client, course, token)
 
     assert (again.status_code, again.json()["detail"]) == (409, SETTLED)
     assert _status(db_session, world["failing"]) == "anulada"
     reopened = client.post(f"{ADMIN}/enrollments/{body['enrollment']['id']}/reopen")
+    if resolved:  # refunded: Registro cannot bring it back with that money either
+        assert reopened.status_code == 409 and _status(db_session, world["failing"]) == "anulada"
+        return
     assert reopened.status_code == 200, reopened.text
     assert _status(db_session, world["failing"]) == "pendiente"
     assert all(t["status"] == "resuelto" for t in _tickets(client))
@@ -434,7 +437,7 @@ def test_a_refunded_payment_of_a_cancelled_request_cannot_be_used_again(client, 
     assert client.post(f"{PORTAL}/{course['id']}/cancel", headers=_as(token)).status_code == 200
     _cut(client, "IC-FAIL")
     [ticket] = _tickets(client)
-    assert client.post(f"{TICKETS}/{ticket['id']}/resolve", json={"reason": "Devuelto por Finanzas"}).status_code == 200
+    assert client.post(f"{TICKETS}/{ticket['id']}/resolve", json={"reason": "Devuelto por Finanzas", "payment": "not_usable"}).status_code == 200
 
     assert _enroll_again(client, course, token).json()["detail"] == SETTLED
 

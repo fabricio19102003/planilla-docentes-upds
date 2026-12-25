@@ -51,7 +51,7 @@ def _sent(flow, who="ana", **options) -> int:
 
 def _resolve(flow, ticket_id=None):
     ticket_id = ticket_id or flow.db.query(FinancialTicket.id).filter_by(status="abierto").scalar()
-    response = flow.client.post(f"{TICKETS}/{ticket_id}/resolve", json={"reason": "Se devolvió el pago"})
+    response = flow.client.post(f"{TICKETS}/{ticket_id}/resolve", json={"reason": "Se devolvió el pago", "payment": "not_usable"})
     assert response.status_code == 200, response.text
 
 
@@ -263,12 +263,15 @@ def test_reopening_a_paid_request_sends_it_again_and_closes_the_ticket(flow):
     assert view["financial_status"] == "en_orden" and "annulled_notice" not in view["request"]
 
 
-def test_reopening_after_a_refund_is_registros_decision(flow):
+@pytest.mark.parametrize("payment, status", [("usable", 200), ("not_usable", 409)])
+def test_reopening_after_registro_decided_about_the_money_follows_that_decision(flow, payment, status):
     request_id = _sent(flow)
     _annul(flow, request_id)
-    _resolve(flow)
+    ticket = flow.client.get(TICKETS).json()["items"][0]
+    resolved = flow.client.post(f"{TICKETS}/{ticket['id']}/resolve", json={"reason": "Se revisó", "payment": payment})
+    assert resolved.status_code == 200, resolved.text
 
-    assert _reopen(flow, request_id).status_code == 200
+    assert _reopen(flow, request_id).status_code == status
     assert flow.tickets() == [(UNENROLLED, "resuelto", "registro")]
 
 
@@ -361,7 +364,7 @@ def test_a_subject_group_that_cannot_take_the_student_goes_back_to_registro_on_r
 
 @pytest.mark.parametrize("how, detail", [
     ("student", "La solicitud fue anulada por el estudiante"),
-    ("released", "La solicitud perdió su cupo por falta de pago"),
+    ("released", "No hay un pago registrado: el estudiante puede volver a elegir mientras la rematrícula esté abierta"),
 ])
 def test_registro_reopens_only_what_it_annulled(flow, how, detail):
     request_id = flow.chosen()
@@ -442,7 +445,7 @@ def test_a_cut_reads_an_annulled_request_stored_without_plans(flow):
     flow.request(request_id).snapshot = {}
     flow.db.flush()
 
-    assert flow.cut(*_paid(flow))["effects"]["pago_sin_inscripcion_abiertos"] == 0
+    assert flow.cut(*_paid(flow))["effects"]["pago_sin_inscripcion_abiertos"] == 1
 
 
 # ── The window reminder never asks a blocked student to choose ──────────────

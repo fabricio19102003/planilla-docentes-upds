@@ -18,6 +18,7 @@ from app.models.academic_records import Student
 from app.models.intensive_courses import ENROLLED_STATUSES, IntensiveCourse, IntensiveEnrollment
 from app.models.payment_portal import PaymentPortalImport, PaymentPortalInstallment
 from app.models.student_portal import StudentAccount
+from app.models.user import User
 from app.services import (
     financial_tickets, intensive_payments, intensive_pricing, intensive_tickets, migration_rules, notification_copy,
     push_notifications, reenrollment_payments, student_documents,
@@ -225,6 +226,12 @@ def _advance(db: Session, enrollments: list[IntensiveEnrollment], payments: dict
     for enrollment in ready:
         enrollment.status = "pendiente"
         db.add(intensive_tickets.new_event(enrollment, "enrolled", actor_name=intensive_tickets.SYSTEM_ACTOR))
+    if ready:  # the money has somewhere to go
+        for ticket in db.query(FinancialTicket).filter(
+            FinancialTicket.intensive_enrollment_id.in_([e.id for e in ready]),
+            FinancialTicket.kind == UNENROLLED_TICKET, FinancialTicket.status == "abierto",
+        ).with_for_update().populate_existing():
+            financial_tickets.resolve_by_choice(ticket, now)
     db.flush()
     by_course: dict[int, list[IntensiveEnrollment]] = {}
     for enrollment in ready:
@@ -235,6 +242,60 @@ def _advance(db: Session, enrollments: list[IntensiveEnrollment], payments: dict
                    subject=notification_copy.subject_label(own[0].course.subject)),
                notification_type="intensive_enrollment_paid")
     return len(ready), tickets
+
+
+def _ticket_document_blocked(db: Session, enrollments: list[IntensiveEnrollment],
+                             payments: dict[int, CoursePayment], now: datetime) -> int:
+    """Paid requests their document keeps out once the course is closed or its deadline passed (S30)."""
+    paid = [e for e in enrollments if e.status == "por_pagar" and payments[e.id].on_time]
+    if not paid:
+        return 0
+    documents = student_documents.statuses(db, [e.student for e in paid], migration_rules.bolivia_date(now))
+    blocked = [e for e in paid if documents[e.student_id].status != student_documents.APROBADO]
+    return open_missing_tickets(db, UNENROLLED_TICKET, blocked, payments, now)
+
+
+def ticket_closed_course(db: Session, course: IntensiveCourse, now: datetime) -> None:
+    """Registro closed the locked course: ticket the paid requests that cannot enroll."""
+    requests = lock_enrollments(db, IntensiveEnrollment.course_id == course.id,
+                                IntensiveEnrollment.status == "por_pagar")
+    _ticket_document_blocked(db, requests, intensive_payments.payments_for(db, requests), now)
+
+
+def turn_into_not_opened(db: Session, enrollments: list[IntensiveEnrollment]) -> None:
+    """The course of requests already ticketed for their document does not open: that is what Registro has to solve
+    now (S13)."""
+    for ticket in db.query(FinancialTicket).filter(
+        FinancialTicket.intensive_enrollment_id.in_([e.id for e in enrollments]),
+        FinancialTicket.kind == UNENROLLED_TICKET, FinancialTicket.status == "abierto",
+    ).with_for_update().populate_existing():
+        ticket.kind = NOT_OPENED_TICKET
+    db.flush()
+
+
+def lock_ticket_enrollment(db: Session, ticket_id: int) -> None:
+    """Before resolving a ticket of an enrollment: its course and it are locked first."""
+    found = (db.query(IntensiveEnrollment.id, IntensiveEnrollment.course_id)
+             .join(FinancialTicket, FinancialTicket.intensive_enrollment_id == IntensiveEnrollment.id)
+             .filter(FinancialTicket.id == ticket_id).first())
+    if found is not None:
+        lock_courses(db, [found.course_id])
+        lock_enrollments(db, IntensiveEnrollment.id == found.id)
+
+
+def after_ticket_resolved(db: Session, ticket: FinancialTicket, actor: User, now: datetime) -> None:
+    """What happens to a waiting request once Registro decided about its money (S28)."""
+    enrollment = ticket.enrollment
+    if enrollment is None or enrollment.status != "por_pagar":
+        return
+    if ticket.payment_outcome != financial_tickets.NOT_USABLE:
+        advance(db, enrollment, now)
+        return
+    intensive_tickets.annul_many(db, [enrollment], actor=actor, message=None, details={"reason": "payment_refused"})
+    notify(db, [enrollment], title=notification_copy.INTENSIVE_ANNULLED_PAID_TITLE,
+           message=notification_copy.INTENSIVE_ANNULLED_PAID.format(
+               subject=notification_copy.subject_label(enrollment.course.subject)),
+           notification_type="intensive_request_annulled")
 
 
 def advance_many(db: Session, enrollments: Iterable[IntensiveEnrollment], now: datetime) -> int:
@@ -268,7 +329,7 @@ def on_document_approved(db: Session, student_id: int, now: datetime) -> None:
 # ── Cuts ─────────────────────────────────────────────────────────────────────
 
 def _annul_unpaid(db: Session, courses: list[IntensiveCourse], enrollments: list[IntensiveEnrollment],
-                  payments: dict[int, CoursePayment], cut_day: Optional[date], now: datetime) -> int:
+                  payments: dict[int, CoursePayment], cut_day: Optional[date], now: datetime, annulled: set) -> int:
     """Annul the requests of courses whose deadline passed before the report was exported (``cut_day``) without a
     payment on time. A report of unknown date proves no missing payment."""
     if cut_day is None:
@@ -288,6 +349,7 @@ def _annul_unpaid(db: Session, courses: list[IntensiveCourse], enrollments: list
                    subject=notification_copy.subject_label(course.subject), date=last_day),
                notification_type="intensive_request_expired")
         total += len(unpaid)
+        annulled.update(e.id for e in unpaid)
     return total
 
 
@@ -297,8 +359,9 @@ def _paid_late_and_expired(money: CourseMoney) -> bool:
     return enrollment is not None and enrollment.observation_reason == EXPIRED_REASON and money.payment.late
 
 
-def after_cut(db: Session, batch: PaymentPortalImport, now: datetime) -> dict[str, int]:
-    """Effects of a cut on the courses whose plantilla it brings. Flushes only."""
+def after_cut(db: Session, batch: PaymentPortalImport, now: datetime, annulled_ids: set) -> dict[str, int]:
+    """Effects of a cut on the courses whose plantilla it brings; the ids of the requests the deadline annuls are added
+    to ``annulled_ids``. Flushes only."""
     result = dict.fromkeys(CUT_COUNTS, 0)
     brought = {plantilla_key(name) for file in batch.files or [] for name in file["plantillas"]}
     ids = [course_id for course_id, plantilla in db.query(IntensiveCourse.id, IntensiveCourse.payment_plantilla)
@@ -313,7 +376,7 @@ def after_cut(db: Session, batch: PaymentPortalImport, now: datetime) -> dict[st
     requests = [e for e in enrollments if e.status == "por_pagar" and e.course_id not in cancelled]
     result["intensivo_inscritos"], result["intensivo_fuera_de_plazo"] = _advance(db, requests, payments, now)
     result["intensivo_anulados"] = _annul_unpaid(
-        db, courses, enrollments, payments, reenrollment_payments.evidence_day(batch), now)
+        db, courses, enrollments, payments, reenrollment_payments.evidence_day(batch), now, annulled_ids)
     # Money without an active enrollment still needs a person (S24).
     annulled = _money([e for e in enrollments if e.status == "anulada" and payments[e.id].paid], payments)
     unrequested = annulled + _never_requested(db, batch, courses)
@@ -324,5 +387,9 @@ def after_cut(db: Session, batch: PaymentPortalImport, now: datetime) -> dict[st
     result["intensivo_fuera_de_plazo"] += _open_missing(db, LATE_TICKET, expired_late, now)
     result["intensivo_sin_inscripcion"] = _open_missing(
         db, UNENROLLED_TICKET, [m for m in open_course if not _paid_late_and_expired(m)], now)
+    today = migration_rules.bolivia_date(now)
+    past_deadline = {c.id for c in courses if c.id not in cancelled and today > c.payment_ends_on}
+    result["intensivo_sin_inscripcion"] += _ticket_document_blocked(
+        db, [e for e in requests if e.course_id in past_deadline], payments, now)
     check_coverage(db, courses, now)
     return result

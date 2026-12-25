@@ -244,6 +244,45 @@ def test_the_migration_round_trip_with_rows(monkeypatch, database):
     flow_migration.refuses_to_lose_a_waiting_request(database, config)
 
 
+def test_a_choice_saved_while_a_cut_is_applied_is_advanced_with_its_data(database):
+    Session, first_group, _second, accounts, staff_id = _setup(database)
+    with Session() as db:
+        files = _cut_files(db, accounts[0], paid=True)
+
+    started = time.monotonic()
+    _both(
+        lambda db: _confirm(db, files, staff_id),
+        lambda db: reenrollment.submit(db, db.get(StudentAccount, accounts[0]), first_group).id,
+    )(Session)
+
+    with Session() as db:
+        assert db.query(ReenrollmentRequest.status).scalar() == "pendiente"
+    assert time.monotonic() - started >= 1.5  # the choice waited for the cut
+
+
+def test_a_new_choice_does_not_wait_for_a_preview(database):
+    Session, first_group, _second, accounts, staff_id = _setup(database)
+    with Session() as db:
+        files = _cut_files(db, accounts[0], paid=True)
+    previewing, chosen = threading.Event(), threading.Event()
+
+    def holder():
+        with Session.begin() as db:
+            payment_cuts.preview(db, files, db.get(User, staff_id), datetime.utcnow(), reenrollment.bolivia_today())
+            previewing.set()
+            return chosen.wait(10)  # the preview's transaction stays open until the choice is saved
+
+    def choose():
+        assert previewing.wait(20)
+        _choose(Session, accounts[0], first_group)
+        chosen.set()
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        held, other = pool.submit(holder), pool.submit(choose)
+        other.result(timeout=30)
+        assert held.result(timeout=30) is True
+
+
 # ── Registro annuls (S25) against a cut, the student and another choice ──────
 
 BLOCKED = "Registro tiene a cargo el pago de tu solicitud anulada: no puedes volver a elegir. Acércate a Registro."
@@ -351,7 +390,8 @@ def _crowd(Session, group_id, total):
             student_id=s.id, alternative="cedula_identidad", status="aprobado", file_path="x", original_name="x",
             content_type="image/png", size_bytes=1, back_file_path="x", back_original_name="x",
             back_content_type="image/png", back_size_bytes=1) for s in students)
-        snapshot = {"plans": {"semester": {"category": "fundador", "label": "Beca Fundador"}, "reprobadas": None},
+        snapshot = {"plans": {"semester": {"category": "fundador", "label": "Beca Fundador", "cuota": 825},
+                              "reprobadas": None},
                     "regular": [], "recursado": []}
         for n, student in enumerate(students):
             group = n % 4  # 0 paid, 1 expired, 2 another plan, 3 running

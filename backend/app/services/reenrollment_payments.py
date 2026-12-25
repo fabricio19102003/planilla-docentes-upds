@@ -14,7 +14,7 @@ from datetime import date, datetime, timedelta, timezone
 from typing import Any, Iterable, Optional
 
 from fastapi import HTTPException
-from sqlalchemy import func
+from sqlalchemy import func, text
 from sqlalchemy.orm import Session, selectinload
 
 from app.models.academic_records import Student
@@ -174,6 +174,14 @@ def first_cuotas_paid_by(period: Optional[Period], installments: Iterable[Any], 
     wanted = {_key(c.plantilla) for c in current}
     paid = {_key(c.plantilla) for c in current if c.numero_cuota == 1 and paid_by(c, last_day)}
     return bool(wanted) and wanted == paid
+
+
+def data_lock(db: Session, *, exclusive: bool = False) -> None:
+    """Shared while a choice is saved, exclusive while a cut is applied: the choice then reads the cut's data. Previews
+    do not take it. Take it before any row lock. PostgreSQL only; SQLite already serializes writers."""
+    if db.get_bind().dialect.name == "postgresql":
+        kind = "" if exclusive else "_shared"
+        db.execute(text(f"SELECT pg_advisory_xact_lock{kind}(hashtext('payment_portal_data'))"))
 
 
 def window_period(window: Optional[ReenrollmentWindow]) -> Optional[Period]:

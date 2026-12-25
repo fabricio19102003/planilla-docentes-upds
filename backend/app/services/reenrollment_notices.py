@@ -20,9 +20,9 @@ class Notices:
         self._pending: dict[tuple[str, str, str], list[int]] = {}
 
     def add(self, request: ReenrollmentRequest, title: str, template: str, kind: str,
-            last_day: Optional[date] = None) -> None:
+            last_day: Optional[date] = None, missing: str = "") -> None:
         message = template.format(term_code=request.window.term_code, code=request.main_group.code,
-                                  ends_on=copy.day(last_day) if last_day else "")
+                                  ends_on=copy.day(last_day) if last_day else "", missing=missing)
         self._pending.setdefault((title, message, kind), []).append(request.student_id)
 
     def saved(self, request: ReenrollmentRequest, last_day: Optional[date]) -> None:
@@ -39,8 +39,9 @@ class Notices:
     def sent(self, request: ReenrollmentRequest) -> None:
         self.add(request, copy.REQUEST_SENT_TITLE, copy.REQUEST_SENT, "reenrollment_request_sent")
 
-    def released(self, request: ReenrollmentRequest, last_day: date) -> None:
-        self.add(request, copy.SEAT_RELEASED_TITLE, copy.SEAT_RELEASED, "reenrollment_seat_released", last_day)
+    def released(self, request: ReenrollmentRequest, last_day: date, missing: list[str]) -> None:
+        self.add(request, copy.SEAT_RELEASED_TITLE, copy.SEAT_RELEASED_MISSING if missing else copy.SEAT_RELEASED,
+                 "reenrollment_seat_released", last_day, copy.MISSING_SEPARATOR.join(missing))
 
     def annulled(self, request: ReenrollmentRequest, paid: bool) -> None:
         self.add(request, copy.REQUEST_ANNULLED_TITLE, copy.REQUEST_ANNULLED_PAID if paid else copy.REQUEST_ANNULLED,

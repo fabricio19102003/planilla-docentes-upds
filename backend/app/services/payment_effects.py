@@ -57,18 +57,23 @@ def _close_matching_tickets(db: Session, batch: PaymentPortalImport, now: dateti
     return counts
 
 
-def apply(db: Session, batch: PaymentPortalImport, now: datetime) -> dict[str, int]:
-    """Every effect of ``batch`` (flushed, with its periods); the counts by effect. Flushes only."""
+def apply(db: Session, batch: PaymentPortalImport, now: datetime, lost: set) -> dict[str, int]:
+    """Every effect of ``batch`` (flushed, with its periods); the counts by effect. ``lost`` collects who loses a place
+    (``("rematricula" | "intensivo", id)``). Flushes only."""
     counts = Counter(_close_matching_tickets(db, batch, now))
-    counts.update(reenrollment_progress.after_cut(db, batch, now))
-    counts.update(intensive_progress.after_cut(db, batch, now))
+    released: set[int] = set()
+    counts.update(reenrollment_progress.after_cut(db, batch, now, released))
+    lost.update(("rematricula", request_id) for request_id in released)
+    annulled: set[int] = set()
+    counts.update(intensive_progress.after_cut(db, batch, now, annulled))
+    lost.update(("intensivo", enrollment_id) for enrollment_id in annulled)
     return dict(counts)
 
 
-def preview(db: Session, batch: PaymentPortalImport, now: datetime) -> dict[str, int]:
+def preview(db: Session, batch: PaymentPortalImport, now: datetime, lost: set) -> dict[str, int]:
     """The counts ``apply`` would give, leaving nothing changed."""
     savepoint = db.begin_nested()
     try:
-        return apply(db, batch, now)
+        return apply(db, batch, now, lost)
     finally:
         savepoint.rollback()

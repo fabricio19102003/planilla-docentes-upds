@@ -112,8 +112,8 @@
     "status": "al_dia"
   },
   "receipt_available": false,
+  "released_at": null,
   "seat": null,
-  "seat_released": null,
   "snapshot": {
     "charges": [
       {

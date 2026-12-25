@@ -32,7 +32,7 @@ def frozen_today(monkeypatch):
 
 
 @pytest.fixture
-def requests(client, db_session, world):
+def requests(client, db_session, world, finance_in_order):
     """Two sent re-enrollment requests (good and failing students)."""
     _window(client)
     found = {}

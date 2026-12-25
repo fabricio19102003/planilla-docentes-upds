@@ -347,6 +347,7 @@
     "unscheduled_count": 0,
     "window_id": 1
   },
+  "to_pay": null,
   "window": {
     "ends_on": "2026-12-20",
     "id": 1,

@@ -75,6 +75,10 @@ REQUEST_SENT = "Validamos tu pago y enviamos tu solicitud de rematrícula de {te
 SEAT_RELEASED_TITLE = "Se liberó tu lugar"
 SEAT_RELEASED = ("Se liberó tu lugar en el grupo {code} porque no registramos tu pago hasta el {ends_on}. Puedes "
                  "volver a elegir mientras la rematrícula esté abierta.")
+SEAT_RELEASED_MISSING = ("Se liberó tu lugar en el grupo {code} porque no registramos tu pago hasta el {ends_on}. "
+                         "Faltaba: {missing}. Puedes volver a elegir mientras la rematrícula esté abierta.")
+SEAT_RELEASED_BLOCKED = "Se liberó tu lugar en el grupo {code} porque no registramos tu pago hasta el {ends_on}."
+MISSING_SEPARATOR = "; "
 TERM_ENDING_TITLE = "Mañana vence tu plazo de pago"
 TERM_ENDING = "Paga la Cuota 1 de tu rematrícula hasta el {ends_on} para no perder tu lugar en el grupo {code}."
 REQUEST_ANNULLED_TITLE = "Registro anuló tu solicitud de rematrícula"
@@ -166,9 +170,15 @@ STUDENT_PAIRS: list[tuple[str, str]] = [
     (REQUEST_SENT_TITLE, "Validamos seu pagamento"),
     (REQUEST_SENT, "Validamos seu pagamento e enviamos sua solicitação de rematrícula de {term_code} ao Registro."),
     (SEAT_RELEASED_TITLE, "Sua vaga foi liberada"),
+    # The longer variant first: the shorter templates would also match its text.
+    (SEAT_RELEASED_MISSING,
+     "Sua vaga na turma {code} foi liberada porque não registramos seu pagamento até {ends_on}. Faltava: {missing}. "
+     "Você pode escolher de novo enquanto a rematrícula estiver aberta."),
     (SEAT_RELEASED,
      "Sua vaga na turma {code} foi liberada porque não registramos seu pagamento até {ends_on}. Você pode escolher "
      "de novo enquanto a rematrícula estiver aberta."),
+    (SEAT_RELEASED_BLOCKED,
+     "Sua vaga na turma {code} foi liberada porque não registramos seu pagamento até {ends_on}."),
     (TERM_ENDING_TITLE, "Seu prazo de pagamento vence amanhã"),
     (TERM_ENDING, "Pague a Parcela 1 da sua rematrícula até {ends_on} para não perder sua vaga na turma {code}."),
     (REQUEST_ANNULLED_TITLE, "O Registro anulou sua solicitação de rematrícula"),

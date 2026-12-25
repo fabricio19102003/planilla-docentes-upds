@@ -19,6 +19,9 @@ from tests.payments_support import pay, pay_document
 from tests.test_reenrollment_eligibility import I_2026, _load
 from tests.test_student_accounts import _as, _login
 
+# These tests start from a request Finance has in order: the plantillas are not what they check.
+pytestmark = pytest.mark.usefixtures("finance_in_order")
+
 ADMIN = "/api/admin/reenrollment"
 PORTAL = "/api/student-portal"
 TODAY = date(2026, 12, 10)

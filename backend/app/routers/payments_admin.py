@@ -24,6 +24,8 @@ CATEGORY = "payments"
 MAX_REPORT_BYTES = 10 * 1024 * 1024
 FUTURE_REPORT = "La fecha del reporte no puede ser futura"
 FILE_TOO_LARGE = "El archivo {name} supera el límite de 10 MB"
+MAX_UPLOAD_BYTES = 20 * 1024 * 1024  # nginx allows a little more, for the multipart envelope
+UPLOAD_TOO_LARGE = "Los archivos suman más de 20 MB: exporta reportes más acotados y vuelve a subirlos juntos"
 
 
 class ConceptChange(BaseModel):
@@ -57,10 +59,8 @@ def _concepts(period: payment_concepts.Period, concepts: dict) -> dict:
 @router.get("/concepts")
 def list_concepts(period: payment_concepts.Period = Depends(_period), db: Session = Depends(get_db),
                   _admin: User = Depends(require_admin)):
-    """The concepts of a period; a period seen for the first time gets them now."""
-    concepts = payment_concepts.for_period(db, period)
-    db.commit()
-    return _concepts(period, concepts)
+    """The concepts of a period; one not stored yet shows what it would start with."""
+    return _concepts(period, payment_concepts.read(db, period))
 
 
 @router.patch("/concepts/{code}")
@@ -101,12 +101,15 @@ def _read_uploads(db: Session, files: list[UploadFile]) -> list[payment_cuts.Rea
     db.commit()  # parsing takes a while: release the transaction the authentication opened
     if len(files) > payment_cuts.MAX_FILES:
         raise ReportError(payment_cuts.TOO_MANY_FILES)
-    contents = []
+    contents, total = [], 0
     for file in files:
         name = file.filename or "reporte.xlsx"
         content = file.file.read(MAX_REPORT_BYTES + 1)
         if len(content) > MAX_REPORT_BYTES:
             raise HTTPException(status_code=413, detail=FILE_TOO_LARGE.format(name=name))
+        total += len(content)
+        if total > MAX_UPLOAD_BYTES:
+            raise HTTPException(status_code=413, detail=UPLOAD_TOO_LARGE)
         contents.append((name, content))
     return payment_cuts.read_files(contents)
 

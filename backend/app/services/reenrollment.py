@@ -25,12 +25,14 @@ from app.models.student_portal import (
 from app.models.user import User
 from app.services import migration_documents, notification_copy, push_notifications
 from app.services import (
-    curriculum_prerequisites, payment_concepts, reenrollment_electives, reenrollment_payments, reenrollment_plans,
-    reenrollment_progress, reenrollment_status, reenrollment_tickets, student_documents,
+    curriculum_prerequisites, payment_concepts, payment_mapping, reenrollment_dues, reenrollment_electives,
+    reenrollment_payments, reenrollment_plans, reenrollment_progress, reenrollment_status, reenrollment_tickets,
+    student_documents,
 )
 from app.services import reenrollment_seat as seat
 from app.services import reenrollment_eligibility as eligibility
 from app.services.reenrollment_clashes import Block, clash_message, first_clash, sort_key
+from app.services.payment_portal_report import normalize_document
 from app.services.reenrollment_notices import Notices
 
 BOLIVIA = timezone(timedelta(hours=-4))  # no daylight saving
@@ -350,6 +352,13 @@ def _item_groups(db: Session, request: ReenrollmentRequest,
     }
 
 
+def staff_request(request: ReenrollmentRequest, db: Session) -> dict[str, Any]:
+    """The request as staff see it: when the seat was released instead of the student's notice."""
+    payload = serialize_request(request, db)
+    del payload["seat_released"]
+    return {**payload, "released_at": request.released_at}
+
+
 def serialize_request(request: Optional[ReenrollmentRequest], db: Optional[Session] = None,
                       term: Optional[TermSchedule] = None) -> Optional[dict[str, Any]]:
     """The request as the student and staff see it; with ``db`` every assigned item group carries its schedule.
@@ -380,7 +389,7 @@ def serialize_request(request: Optional[ReenrollmentRequest], db: Optional[Sessi
         "unscheduled_count": sum(1 for item in request.items if item.group_id is None),
         "locked": reenrollment_status.is_locked(request),
         "seat": reenrollment_status.seat_payload(request),
-        "seat_released": reenrollment_status.released_notice(request),
+        "seat_released": reenrollment_status.released_notice(db, request),
         "receipt_available": request.status == "realizada",
         "observation_reason": request.observation_reason,
         "observation_label": OBSERVATION_LABELS.get(request.observation_reason or ""),
@@ -428,6 +437,31 @@ def _request_for(db: Session, student_id: int, window: ReenrollmentWindow) -> Op
     )
 
 
+def _to_pay_of_plans(db: Session, window: ReenrollmentWindow, student: Student, plans: dict[str, Any],
+                     prices: dict) -> Optional[reenrollment_dues.Due]:
+    """``to_pay`` of a choice not stored yet; none without a payment period."""
+    period = reenrollment_payments.window_period(window)
+    if period is None:
+        return None
+    document = student.document_number
+    cuotas = reenrollment_payments.cuotas_by_document(db, [document]).get(normalize_document(document), [])
+    mapping = {key: row.concept_code for key, row in payment_mapping.mappings(db, [period])[period].items()}
+    return reenrollment_dues.to_pay(
+        period, cuotas, mapping, reenrollment_dues.choice_lines(plans, reenrollment_plans.charges(prices)))
+
+
+def _to_pay_payload(due: Optional[reenrollment_dues.Due]) -> Optional[dict[str, Any]]:
+    return None if due is None or due.unclear else due.payload()
+
+
+def _in_review(db: Session, request: ReenrollmentRequest) -> bool:
+    """Registro has to look at its payments: an open ticket, or money that does not fit the waiting choice."""
+    if reenrollment_progress.has_open_ticket(db, request.id):
+        return True
+    due = reenrollment_progress.Facts(db, [request]).due(request) if request.status == WAITING_STATUS else None
+    return due is not None and due.unclear
+
+
 def student_view(db: Session, account: StudentAccount) -> dict[str, Any]:
     window = current_window(db)
     # Held until the view is built: the session only keeps a plan alive while someone references it, and the
@@ -472,9 +506,20 @@ def student_view(db: Session, account: StudentAccount) -> dict[str, Any]:
         plans = reenrollment_plans.plans_for(
             result["scholarship"], len(default_regular), len(default_recursado), result["semester_size"], prices)
     payment, report_lines = reenrollment_payments.status_and_due_for_student(db, window, student)
-    gates, financial = reenrollment_status.student_progress(
+    gates, financial, due = reenrollment_status.student_progress(
         db, request, student_documents.status(db, student, bolivia_today()).status, student.is_foreign,
         bool(window) and window_payload(window)["is_open"])
+    status = request.status if request else None
+    if status in (None, "anulada") and window and plans and gates["step"] != "anulada":
+        due = _to_pay_of_plans(db, window, student, plans, prices)
+    to_pay = _to_pay_payload(due)
+    due_now = due_for(db, student, window, plans, report_lines)
+    if financial["financial_status"] == reenrollment_status.IN_REVIEW:
+        # Nothing about what Finance assigned while Registro looks at it: no plantilla names, no amounts to pay.
+        to_pay = None
+        payment = {**payment, "reasons": [], "manual_review": [],
+                   "paid": reenrollment_payments.paid_summary(None, [])}
+        due_now = due_for(db, student, window, plans, (False, []))
     serialized = serialize_request(request, db, term)
     notice = reenrollment_status.annulled_notice(request, gates["step"] == "anulada")
     if notice:
@@ -483,7 +528,8 @@ def student_view(db: Session, account: StudentAccount) -> dict[str, Any]:
         "window": window_payload(window), "eligibility": {**result, "max_subjects": MAX_SUBJECTS}, "main_groups": main_groups,
         "groups_by_semester": other_groups, "request": serialized, "plans": plans,
         **_first_payment(plans, prices),
-        "payment": {**payment, "due": due_for(db, student, window, plans, report_lines)},
+        "payment": {**payment, "due": due_now},
+        "to_pay": to_pay,
         **financial,
         # Where the student is in document → choice → payment → sent (``step``), and what can be done now.
         "gates": {
@@ -522,6 +568,9 @@ NO_MIGRATION = "Para reenviar tu solicitud tienes que tener aprobado un document
 NOT_OPEN = "La rematrícula no está abierta"
 NO_DOCUMENT = "Para elegir tu grupo primero tienes que subir tu documento de identidad"
 PAID_NO_CHANGES = "Ya registramos tu pago: no puedes cambiar ni anular tu elección"
+PAID_NO_CANCEL = "Ya registramos un pago tuyo: solo Registro puede anular tu elección"
+CHANGE_WINDOW_CLOSED = ("La rematrícula está cerrada: el estudiante ya no podría cambiar sus materias. Extiende la "
+                        "ventana antes de pedir el cambio")
 AWAITING_PAYMENT = "La solicitud todavía espera el pago del estudiante"
 SEAT_RELEASED_REQUEST = "La solicitud perdió su cupo por falta de pago"
 CEDULA_PENDING = "No se puede completar: falta aprobar la cédula de identidad del estudiante"
@@ -626,7 +675,11 @@ def quote(db: Session, account: StudentAccount, regular: Optional[list[str]],
     ensure_within_limit(result, chosen_regular, chosen_recursado)
     plans = reenrollment_plans.plans_for(
         result["scholarship"], len(chosen_regular), len(chosen_recursado), result["semester_size"], prices)
-    return {"plans": plans, "due": due_for(db, account.student, window, plans), **_first_payment(plans, prices)}
+    request = _request_for(db, account.student_id, window)
+    in_review = request is not None and _in_review(db, request)
+    to_pay = None if in_review else _to_pay_payload(_to_pay_of_plans(db, window, account.student, plans, prices))
+    return {"plans": plans, "due": due_for(db, account.student, window, plans), "to_pay": to_pay,
+            **_first_payment(plans, prices)}
 
 
 def _same_choice(existing: ReenrollmentRequest, main_group_id: int,
@@ -665,6 +718,7 @@ def submit(db: Session, account: StudentAccount, main_group_id: int,
     window = current_window(db)
     if window is None or not window_payload(window)["is_open"]:
         raise HTTPException(status_code=409, detail=NOT_OPEN)
+    reenrollment_payments.data_lock(db)  # a choice saved while a cut applies is advanced with its data (S31)
     reenrollment_progress.lock_student(db, account.student_id)
     existing_id = db.query(ReenrollmentRequest.id).filter(
         ReenrollmentRequest.student_id == account.student_id, ReenrollmentRequest.window_id == window.id).scalar()
@@ -692,7 +746,7 @@ def submit(db: Session, account: StudentAccount, main_group_id: int,
         if not seat.may_choose(student_documents.status(db, account.student, bolivia_today()).status):
             raise HTTPException(status_code=409, detail=NO_DOCUMENT)
         if (changed and existing is not None and existing.status == WAITING_STATUS
-                and reenrollment_progress.choice_is_paid(db, existing)):
+                and reenrollment_progress.Facts(db, [existing]).frozen(existing)):
             raise HTTPException(status_code=409, detail=PAID_NO_CHANGES)
     offered = {s["code"]: ("recursado", s) for s in chosen_recursado}
     offered.update({s["code"]: ("pendiente", s) for s in result["pending"]})
@@ -779,7 +833,7 @@ def submit(db: Session, account: StudentAccount, main_group_id: int,
         details={"main_group_code": main.code, "extra_subjects": len(offered)})
     if not resend:
         reenrollment_progress.advance(
-            db, request, datetime.utcnow(), today=bolivia_today(), chosen=changed or new_seat)
+            db, request, datetime.utcnow(), today=bolivia_today(), chosen=changed or new_seat, fresh=new_seat)
         if request.status == WAITING_STATUS and (new_seat or group_changed):
             notices = Notices()
             notices.saved(request, reenrollment_progress.last_payment_day(request))
@@ -799,8 +853,11 @@ def cancel(db: Session, account: StudentAccount) -> ReenrollmentRequest:
             status_code=409,
             detail=CANCEL_REFUSED,
         )
-    if request.status != WAITING_STATUS or reenrollment_progress.choice_is_paid(db, request):
+    if request.status != WAITING_STATUS:
         raise HTTPException(status_code=409, detail=PAID_NO_CHANGES)
+    facts = reenrollment_progress.Facts(db, [request])
+    if facts.money(request):
+        raise HTTPException(status_code=409, detail=PAID_NO_CHANGES if facts.frozen(request) else PAID_NO_CANCEL)
     request.status = "anulada"
     request.term_started_on = request.term_ends_on = request.term_paused = request.released_at = None
     request.observation_reason = None
@@ -904,7 +961,7 @@ def inbox(db: Session, *, window_id: Optional[int], status: Optional[str], semes
             "scholarship_label": (r.snapshot.get("scholarship") or {}).get("label"),
             "review_required": semester_plan_of(r).get("review_required", False),
             "review_reason": semester_plan_of(r).get("review_reason"),
-            "submitted_at": r.submitted_at, "payment": payments[r.student_id],
+            "submitted_at": r.submitted_at, "released_at": r.released_at, "payment": payments[r.student_id],
             "assignee": reenrollment_tickets.assignee_payload(r),
         }
         for r in rows
@@ -1015,8 +1072,35 @@ def _ensure_completable(db: Session, request: ReenrollmentRequest) -> None:
     _ensure_scheduled(request)
 
 
+def _ask_waiting_for_change(db: Session, request: ReenrollmentRequest, actor: User,
+                            message: Optional[str]) -> ReenrollmentRequest:
+    """«Cambio de materias» on a choice still waiting: it stays waiting and the student can change it, even paid."""
+    request.observation_reason, request.observation_message = SUBJECT_CHANGE_REASON, message
+    request.handled_by, request.handled_at = actor.id, datetime.utcnow()
+    db.flush()
+    _tell_observed(db, request, actor, SUBJECT_CHANGE_REASON, message)
+    return request
+
+
+def _tell_observed(db: Session, request: ReenrollmentRequest, actor: User, reason: Optional[str],
+                   message: Optional[str]) -> None:
+    reenrollment_tickets.record_event(db, request, "observed", actor=actor, message=message,
+                                      details={"reason": reason, "label": OBSERVATION_LABELS.get(reason or "")})
+    push_notifications.notify_student(
+        db, request.student_id, title=notification_copy.REENROLLMENT_OBSERVED_TITLE,
+        message=notification_copy.REENROLLMENT_OBSERVED.format(
+            term_code=request.window.term_code, reason=message or OBSERVATION_LABELS.get(reason or "", "")),
+        notification_type="reenrollment_observed", url=notification_copy.STUDENT_REENROLLMENT_URL)
+
+
 def handle(db: Session, request: ReenrollmentRequest, actor: User, status: str,
            reason: Optional[str] = None, message: Optional[str] = None) -> ReenrollmentRequest:
+    if reason == SUBJECT_CHANGE_REASON:
+        reenrollment_progress.lock_request(db, request.id)
+        if request.status != "anulada" and not window_payload(request.window)["is_open"]:
+            raise HTTPException(status_code=409, detail=CHANGE_WINDOW_CLOSED)
+        if request.status == WAITING_STATUS:
+            return _ask_waiting_for_change(db, request, actor, message)
     _lock_sent(db, request, CANCELLED_BY_STUDENT)
     if status != "pendiente" and request.status == status:
         raise HTTPException(status_code=409, detail="La solicitud ya está en ese estado")
@@ -1036,13 +1120,7 @@ def handle(db: Session, request: ReenrollmentRequest, actor: User, status: str,
             message=notification_copy.REENROLLMENT_COMPLETED.format(term_code=term_code),
             notification_type="reenrollment_completed", url=notification_copy.STUDENT_REENROLLMENT_URL)
     elif status == "observada":
-        reenrollment_tickets.record_event(db, request, "observed", actor=actor, message=message,
-                                          details={"reason": reason, "label": OBSERVATION_LABELS.get(reason or "")})
-        push_notifications.notify_student(
-            db, request.student_id, title=notification_copy.REENROLLMENT_OBSERVED_TITLE,
-            message=notification_copy.REENROLLMENT_OBSERVED.format(
-                term_code=term_code, reason=message or OBSERVATION_LABELS.get(reason or "", "")),
-            notification_type="reenrollment_observed", url=notification_copy.STUDENT_REENROLLMENT_URL)
+        _tell_observed(db, request, actor, reason, message)
     else:
         reenrollment_tickets.record_event(db, request, "reopened", actor=actor)
     return request

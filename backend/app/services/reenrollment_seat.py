@@ -9,6 +9,7 @@ from __future__ import annotations
 from datetime import date, timedelta
 from typing import Any, Iterable, Mapping, Optional
 
+from app.models.payment_concepts import PLAN_CODES
 from app.services import reenrollment_payments
 from app.services.payment_portal_report import plantilla_key
 from app.services.student_documents import APROBADO, EN_REVISION
@@ -76,12 +77,13 @@ def valid_payment(period: tuple[int, int], cuotas: list[Any], last_day: Optional
             and first_cuotas_paid(period, cuotas, last_day))
 
 
-def paid_any_expected(period: tuple[int, int], cuotas: Iterable[Any], mapping: Mapping[str, str],
-                      expected: Iterable[str]) -> bool:
-    """Whether a «Cuota 1» of an expected concept is paid, which freezes the choice. A plantilla without a concept
-    cannot be told apart, so it counts too."""
-    expected = set(expected)
-    return any(
-        (c.anio, c.periodo) == period and c.numero_cuota == 1 and c.ever_paid
-        and mapping.get(plantilla_key(c.plantilla)) in {None, *expected}
-        for c in cuotas)
+def money_paid(period: tuple[int, int], cuotas: Iterable[Any]) -> bool:
+    """Any «Cuota 1» of the period is money of the request, whatever it charges (S26)."""
+    return any((c.anio, c.periodo) == period and c.numero_cuota == 1 and c.ever_paid for c in cuotas)
+
+
+def freezes_choice(period: tuple[int, int], cuotas: Iterable[Any], mapping: Mapping[str, str]) -> bool:
+    """Whether the money paid fixes the choice: a semester or reprobada plan, or a plantilla without a concept, which
+    cannot be told apart. A carnet or rotación alone does not (S26)."""
+    return money_paid(period, (c for c in cuotas
+                               if mapping.get(plantilla_key(c.plantilla)) in (None, *PLAN_CODES)))

@@ -24,6 +24,9 @@ from tests.test_reenrollment_api import ADMIN, PORTAL, TODAY, _assign, _group, _
 from tests.test_reenrollment_eligibility import II_2025, I_2026, _load
 from tests.test_student_accounts import _as
 
+# These tests start from a request Finance has in order: the plantillas are not what they check.
+pytestmark = pytest.mark.usefixtures("finance_in_order")
+
 PUBLIC = "/api/public/reenrollment-receipts"
 PT = {"Accept-Language": "pt-BR"}
 TOO_MANY = "Puedes registrar como máximo 10 materias por rematrícula. Quita {n} para continuar."

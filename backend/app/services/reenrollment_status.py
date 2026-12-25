@@ -6,8 +6,10 @@ from typing import Any, Optional
 from sqlalchemy.orm import Session
 
 from app.models.financial_tickets import FinancialTicket
-from app.models.student_portal import SUBJECT_CHANGE_REASON, WAITING_STATUS, ReenrollmentRequest
-from app.services import notification_copy, reenrollment_progress, reenrollment_seat as seat
+from app.models.student_portal import (
+    SUBJECT_CHANGE_REASON, WAITING_STATUS, ReenrollmentRequest, ReenrollmentRequestEvent,
+)
+from app.services import notification_copy, reenrollment_dues, reenrollment_progress, reenrollment_seat as seat
 
 # A request Registro has keeps its group and subjects, unless it was observed to change them.
 LOCKED_STATUSES = ("pendiente", "observada")
@@ -35,12 +37,29 @@ def seat_payload(request: ReenrollmentRequest) -> Optional[dict[str, Any]]:
     }
 
 
-def released_notice(request: ReenrollmentRequest) -> Optional[str]:
-    """Why the student has no seat: it was released for lack of payment. None when they cancelled it themselves."""
+def released_notice(db: Optional[Session], request: ReenrollmentRequest) -> Optional[str]:
+    """Why the student has no seat: it was released for lack of payment. None when they cancelled it themselves.
+    What was missing is named, unless Registro has the payment in its hands."""
     if request.status != "anulada" or request.released_at is None:
         return None
-    return notification_copy.SEAT_RELEASED.format(
-        code=request.main_group.code, ends_on=notification_copy.day(reenrollment_progress.last_payment_day(request)))
+    facts = {"code": request.main_group.code,
+             "ends_on": notification_copy.day(reenrollment_progress.last_payment_day(request))}
+    if db is None:
+        return notification_copy.SEAT_RELEASED.format(**facts)
+    if reenrollment_progress.payment_is_registros(db, request):
+        return notification_copy.SEAT_RELEASED_BLOCKED.format(**facts)
+    missing = [] if reenrollment_progress.has_open_ticket(db, request.id) else _missing_at_release(db, request)
+    if not missing:
+        return notification_copy.SEAT_RELEASED.format(**facts)
+    return notification_copy.SEAT_RELEASED_MISSING.format(
+        **facts, missing=notification_copy.MISSING_SEPARATOR.join(missing))
+
+
+def _missing_at_release(db: Session, request: ReenrollmentRequest) -> list[str]:
+    event = (db.query(ReenrollmentRequestEvent.details)
+             .filter(ReenrollmentRequestEvent.request_id == request.id, ReenrollmentRequestEvent.kind == "expired")
+             .order_by(ReenrollmentRequestEvent.id.desc()).first())
+    return ((event.details or {}).get("missing") or []) if event else []
 
 
 def annulled_notice(request: Optional[ReenrollmentRequest], blocked: bool) -> Optional[str]:
@@ -70,32 +89,39 @@ def step(status: Optional[str], document_status: str, is_foreign: bool, plan_tic
 
 
 def student_progress(db: Session, request: Optional[ReenrollmentRequest], document_status: str, is_foreign: bool,
-                     window_open: bool) -> tuple[dict[str, Any], dict[str, Any]]:
-    """The keys of ``gates`` about the order of the steps, and the neutral financial status."""
+                     window_open: bool) -> tuple[dict[str, Any], dict[str, Any], Optional[reenrollment_dues.Due]]:
+    """The keys of ``gates`` about the order of the steps, the neutral financial status and, for a waiting choice,
+    what it still has to pay."""
     kinds = set()
     if request is not None:
         kinds = {kind for (kind,) in db.query(FinancialTicket.kind).filter(
             FinancialTicket.reenrollment_request_id == request.id, FinancialTicket.status == "abierto")}
     plan_open = bool(kinds & set(reenrollment_progress.PLAN_KINDS))
     status = request.status if request is not None else None
-    paid = status == WAITING_STATUS and reenrollment_progress.choice_is_paid(db, request)
+    money = frozen = False
+    due = None
+    if status == WAITING_STATUS:
+        facts = reenrollment_progress.Facts(db, [request])
+        money, frozen, due = facts.money(request), facts.frozen(request), facts.due(request)
+    unclear = due is not None and due.unclear
     blocked = reenrollment_progress.payment_is_registros(db, request)
     if blocked:
         can_edit = False
     elif status is None or status == "anulada":
         can_edit = window_open and seat.may_choose(document_status)
     elif status == WAITING_STATUS:
-        can_edit = window_open and seat.may_choose(document_status) and not paid
+        can_edit = window_open and seat.may_choose(document_status) and not frozen
     else:
         can_edit = window_open and status == "observada" and not is_locked(request)
     gates = {
         "document_status": document_status,
-        "step": "anulada" if blocked else step(status, document_status, is_foreign, plan_open, window_open),
+        "step": "anulada" if blocked else step(
+            status, document_status, is_foreign, plan_open or unclear, window_open),
         "can_edit": can_edit,
-        "can_cancel": window_open and status == WAITING_STATUS and not paid,
-        "payment_registered": paid,
+        "can_cancel": window_open and status == WAITING_STATUS and not money,
+        "payment_registered": due is not None and due.complete,
     }
     message = None
-    if kinds:
-        message = PLAN_IN_REVIEW_MESSAGE if plan_open else FINANCES_IN_REVIEW_MESSAGE
-    return gates, {"financial_status": IN_REVIEW if kinds else IN_ORDER, "financial_message": message}
+    if kinds or unclear:
+        message = PLAN_IN_REVIEW_MESSAGE if plan_open or unclear else FINANCES_IN_REVIEW_MESSAGE
+    return gates, {"financial_status": IN_REVIEW if message else IN_ORDER, "financial_message": message}, due

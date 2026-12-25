@@ -45,6 +45,11 @@ ERR_CODE_REPEATED = "Código de cuota repetido"
 ROWS_INVALID = "El reporte tiene filas inválidas: no se importó nada"
 
 MAX_ERRORS = 200
+# Cheap limits against crafted workbooks; a real report of 13,000 rows is far below them.
+MAX_UNPACKED_BYTES = 80 * 1024 * 1024
+MAX_ROWS = 100_000
+MAX_COLUMNS = 100
+TOO_BIG = "El archivo es demasiado grande para ser un reporte del portal de pagos"
 MAX_LENGTH = 80
 BOLIVIA = timezone(timedelta(hours=-4))  # no daylight saving
 YEAR = re.compile(r"[0-9]{4}")
@@ -133,13 +138,21 @@ def _table(content: bytes) -> list[tuple[Any, ...]]:
     if not content:
         raise ReportError("El archivo está vacío")
     try:
+        with zipfile.ZipFile(io.BytesIO(content)) as archive:
+            if sum(entry.file_size for entry in archive.infolist()) > MAX_UNPACKED_BYTES:
+                raise ReportError(TOO_BIG)
         workbook = load_workbook(io.BytesIO(content), read_only=True, data_only=True)
     except (zipfile.BadZipFile, KeyError, ValueError, OSError) as exc:
         raise ReportError("No se pudo leer el archivo: sube el reporte como Excel (.xlsx)") from exc
     try:
         sheet = workbook.worksheets[0]
         sheet.reset_dimensions()
-        return list(sheet.iter_rows(min_row=1, values_only=True))
+        table: list[tuple[Any, ...]] = []
+        for cells in sheet.iter_rows(min_row=1, values_only=True):
+            if len(table) > MAX_ROWS or len(cells) > MAX_COLUMNS:
+                raise ReportError(TOO_BIG)
+            table.append(cells)
+        return table
     except (zipfile.BadZipFile, KeyError, ValueError, OSError, IndexError) as exc:
         raise ReportError("No se pudo leer el archivo: sube el reporte como Excel (.xlsx)") from exc
     finally:

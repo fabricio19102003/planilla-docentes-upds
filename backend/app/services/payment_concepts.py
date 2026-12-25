@@ -92,6 +92,22 @@ def _latest(db: Session, before: Optional[Period] = None) -> list[PaymentConcept
     return _rows(db, (found[0], found[1])) if found else []
 
 
+def _ordered(rows: list) -> dict[str, Concept]:
+    order = {code: position for position, code in enumerate(CONCEPT_CODES)}
+    return {row.code: _concept(row) for row in sorted(rows, key=lambda row: order[row.code])}
+
+
+def _inherited(db: Session, period: Period) -> dict[str, Concept]:
+    """What a period not stored yet starts with: the latest earlier one, else the defaults."""
+    return _ordered(_latest(db, before=period)) or defaults()
+
+
+def read(db: Session, period: Period) -> dict[str, Concept]:
+    """The concepts of a period without storing it: a period is only stored when a window uses it or someone edits
+    it, so that it still follows later changes of the earlier one."""
+    return _ordered(_rows(db, period)) or _inherited(db, period)
+
+
 def for_period(db: Optional[Session], period: Optional[Period]) -> dict[str, Concept]:
     """The concepts of a period, stored the first time it is needed: a copy of the latest earlier period, else the
     defaults. Without a period, those of the latest stored one; without a session, the defaults. Flushes only."""
@@ -101,7 +117,7 @@ def for_period(db: Optional[Session], period: Optional[Period]) -> dict[str, Con
         return {row.code: _concept(row) for row in _latest(db)} or defaults()
     rows = _rows(db, period)
     if not rows:
-        source = {row.code: _concept(row) for row in _latest(db, before=period)} or defaults()
+        source = _inherited(db, period)
         try:
             with db.begin_nested():
                 db.add_all(PaymentConcept(payment_year=period[0], payment_period=period[1], **asdict(concept))
@@ -109,8 +125,7 @@ def for_period(db: Optional[Session], period: Optional[Period]) -> dict[str, Con
         except IntegrityError:  # another request stored the same period meanwhile
             pass
         rows = _rows(db, period)
-    order = {code: position for position, code in enumerate(CONCEPT_CODES)}
-    return {row.code: _concept(row) for row in sorted(rows, key=lambda row: order[row.code])}
+    return _ordered(rows)
 
 
 def update(db: Session, period: Period, code: str, amount: Optional[Decimal] = None, cuotas: Optional[int] = None,

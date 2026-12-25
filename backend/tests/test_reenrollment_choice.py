@@ -18,6 +18,9 @@ from tests.test_reenrollment_student_gates import (  # noqa: F401  (world is a f
 )
 from tests.test_student_accounts import _as
 
+# These tests start from a request Finance has in order: the plantillas are not what they check.
+pytestmark = pytest.mark.usefixtures("finance_in_order")
+
 PT = {"Accept-Language": "pt-BR"}
 LOCKED = ("Tu solicitud está en revisión por Registro: no puedes cambiar el grupo ni las materias. "
           "Si necesitas cambiarla, acércate a Registro.")
@@ -565,7 +568,7 @@ def test_the_computed_due_speaks_portuguese_on_request(client, unpaid):
     due = _view(client, unpaid[1], PT).json()["payment"]["due"]
 
     assert [line["label"] for line in due["lines"]] == [
-        "Parcela 1 do plano Sin beca", "Parcela 1 de disciplinas reprovadas"]
+        "Parcela 1 do plano Sem bolsa", "Parcela 1 de disciplinas reprovadas"]
 
 
 def test_the_payment_status_of_a_student_not_al_dia_is_unchanged(client, unpaid):

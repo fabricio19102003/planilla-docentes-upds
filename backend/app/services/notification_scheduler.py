@@ -122,7 +122,7 @@ def _term_ending_notices(db: Session, today: date) -> dict[str, int]:
     cuotas = reenrollment_payments.cuotas_by_document(db, [r.student.document_number for r in due])
     unpaid = [
         request for request in due
-        if not reenrollment_seat.first_cuotas_paid(
+        if not reenrollment_seat.valid_payment(
             reenrollment_payments.window_period(request.window),
             cuotas.get(normalize_document(request.student.document_number), []), tomorrow)
     ]

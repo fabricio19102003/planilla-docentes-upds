@@ -6,6 +6,7 @@ from decimal import Decimal
 import pytest
 import sqlalchemy as sa
 
+from app.services import payment_concepts
 from app.models.activity_log import ActivityLog
 from app.models.payment_concepts import PaymentConcept
 from app.models.student_portal import ReenrollmentRequest
@@ -32,15 +33,15 @@ def _edit(client, code, body, period=P2027):
     return client.patch(f"{CONCEPTS}/{code}", params=period, json=body)
 
 
-def test_a_new_period_gets_the_default_concepts_and_keeps_them(client, db_session):
+def test_a_period_nobody_uses_shows_the_default_concepts_without_storing_them(client, db_session):
     items = _items(client)
 
     assert len(items) == 10
     assert items["sin_beca"] == {"code": "sin_beca", "label": "Sin beca", "amount": 1650, "cuotas": 5,
                                  "total": 8250, "active": True, "applies_to": "plan"}
     assert items["carnet_universitario"]["applies_to"] == "todos" and items["rotacion"]["applies_to"] == "asignados"
-    assert db_session.query(PaymentConcept).count() == 10
-    _items(client)
+    assert db_session.query(PaymentConcept).count() == 0
+    assert _edit(client, "sin_beca", {"amount": "1650"}).status_code == 200
     assert db_session.query(PaymentConcept).count() == 10
 
 
@@ -57,7 +58,8 @@ def test_a_new_period_copies_the_latest_earlier_one_and_never_a_later_one(client
 
 
 def test_editing_a_concept_is_logged_and_only_touches_that_period(client, db_session):
-    _items(client, 2027, 2)
+    payment_concepts.for_period(db_session, (2027, 2))  # a window already uses it
+    db_session.commit()
 
     edited = _edit(client, "rotacion", {"amount": "450", "cuotas": 2, "applies_to": "todos"})
 
@@ -100,7 +102,8 @@ def test_the_concepts_are_for_admins_only(client, world):
 
 
 def test_the_database_refuses_broken_concepts(client, db_session):
-    _items(client)
+    payment_concepts.for_period(db_session, (2027, 1))
+    db_session.commit()
     base = {"payment_year": 2027, "payment_period": 1, "code": "sin_beca", "amount": Decimal("1"), "cuotas": 1,
             "active": True, "applies_to": "plan"}
 

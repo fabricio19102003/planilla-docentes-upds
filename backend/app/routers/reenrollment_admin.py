@@ -319,7 +319,7 @@ def _ticket_detail(db: Session, found):
     today = reenrollment.bolivia_today()
     migration = migration_documents.status(db, found.student, today)
     payment = reenrollment_payments.status_for_students(db, found.window, [found.student])[found.student_id]
-    return {**reenrollment.serialize_request(found, db), **detail, "migration": migration, "payment": payment,
+    return {**reenrollment.staff_request(found, db), **detail, "migration": migration, "payment": payment,
             "assignee": reenrollment_tickets.assignee_payload(found),
             "document": student_documents.summary(db, found.student, today),
             "open_financial_ticket": reenrollment.open_financial_ticket(db, found.id)}
@@ -405,7 +405,7 @@ def assign_item_group(request_id: int, item_id: int, payload: ItemGroupChange, r
              f"Asignó el grupo {item.group.code} a {item.subject_code} en una solicitud de rematrícula",
              {"request_id": found.id, "student_id": found.student_id, "item_id": item.id, "group_id": item.group.id})
     db.commit()
-    return {**reenrollment.serialize_request(found, db), "assignee": reenrollment_tickets.assignee_payload(found)}
+    return {**reenrollment.staff_request(found, db), "assignee": reenrollment_tickets.assignee_payload(found)}
 
 
 @router.get("/requests/{request_id}/events")
@@ -425,7 +425,7 @@ def add_note(request_id: int, payload: NoteCreate, request: Request, db: Session
 
 
 def _staff_payload(db: Session, found):
-    return {**reenrollment.serialize_request(found, db), "assignee": reenrollment_tickets.assignee_payload(found)}
+    return {**reenrollment.staff_request(found, db), "assignee": reenrollment_tickets.assignee_payload(found)}
 
 
 def _transition(db: Session, request: Request, admin: User, request_id: int, status: str, action: str,

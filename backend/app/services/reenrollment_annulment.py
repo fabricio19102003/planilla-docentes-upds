@@ -17,6 +17,8 @@ from app.services.reenrollment_notices import Notices
 
 ALREADY_DONE = "La rematrícula ya fue realizada: primero reábrela como pendiente"
 NOT_ANNULLED = "La solicitud no está anulada"
+RELEASED_UNPAID = ("No hay un pago registrado: el estudiante puede volver a elegir mientras la rematrícula esté "
+                   "abierta")
 PAYMENT_CLOSED = "El plazo de pago de la ventana ya venció y esta solicitud no tiene un pago registrado"
 
 
@@ -41,7 +43,7 @@ def annul(db: Session, request_id: int, actor: User, reason: str, now: datetime)
         raise HTTPException(status_code=409, detail=ALREADY_DONE)
     if request.status == "anulada":
         raise HTTPException(status_code=409, detail=reenrollment.REQUEST_CANCELLED)
-    paid = reenrollment_progress.choice_is_paid(db, request)
+    paid = reenrollment_progress.Facts(db, [request]).money(request)
     reenrollment._lock_groups(db, _group_ids(request))
     request.status = "anulada"
     request.term_started_on = request.term_ends_on = request.term_paused = request.released_at = None
@@ -80,26 +82,32 @@ def _take_seats(db: Session, request: ReenrollmentRequest) -> None:
 
 
 def restore(db: Session, request_id: int, actor: User, now: datetime) -> ReenrollmentRequest:
-    """Reopen a request Registro annulled. It waits for payment with a new term and reaches the inbox by itself when
-    it may (S19); its money ticket closes. An unpaid one only while the window still takes payments. Flushes only."""
+    """Reopen a request Registro annulled, or one whose seat the system released with its payment usable or paid (S28).
+    It waits for payment with a new term and reaches the inbox by itself when it may (S19); its money tickets close. An
+    unpaid one only while the window still takes payments. Flushes only."""
     request = _locked(db, request_id)
     if request.status != "anulada":
         raise HTTPException(status_code=409, detail=NOT_ANNULLED)
-    if request.annulled_at is None:
+    if request.annulled_at is None and request.released_at is None:
         raise HTTPException(
             status_code=409,
             detail=reenrollment.cancelled_detail(request, reenrollment.CANCELLED_BY_STUDENT))
+    if reenrollment_progress.payment_is_not_usable(db, request):
+        raise HTTPException(status_code=409, detail=financial_tickets.PAYMENT_NOT_USABLE)
     today = reenrollment.bolivia_today()
-    paid = reenrollment_progress.choice_is_paid(db, request)
+    paid = reenrollment_progress.Facts(db, [request]).money(request)
+    if not paid and request.released_at is not None:
+        raise HTTPException(status_code=409, detail=RELEASED_UNPAID)
     if not paid and today > reenrollment_progress.deadline_of(request.window):
         raise HTTPException(status_code=409, detail=PAYMENT_CLOSED)
     _take_seats(db, request)
     request.status = WAITING_STATUS
-    request.annulled_at = request.handled_at = request.handled_by = None
+    request.annulled_at = request.released_at = request.handled_at = request.handled_by = None
     # A payment already made counts whenever it came; an unpaid choice keeps the window's payment deadline.
     reenrollment_progress.start_term(request, today, restarted=paid)
     db.flush()
-    financial_tickets.close_unenrolled(db, request.student_id, None, now, request_id=request.id)
+    financial_tickets.close_money_tickets(
+        db, request.student_id, None, now, request_id=request.id, kinds=reenrollment_progress.MONEY_KINDS)
     reenrollment_tickets.record_event(db, request, "reopened", actor=actor)
     notices = Notices()
     notices.restored(request)

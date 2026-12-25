@@ -21,6 +21,9 @@ from tests.test_reenrollment_tickets import _send, world as reenrollment_world  
 from tests.test_reenrollment_tickets import frozen_today as reenrollment_today  # noqa: F401
 from tests.test_student_accounts import _as
 
+# These tests start from a request Finance has in order: the plantillas are not what they check.
+pytestmark = pytest.mark.usefixtures("finance_in_order")
+
 ENDS = date(2026, 12, 20)  # the window of the tickets world runs 2026-12-01 .. 2026-12-20
 HISTORY = [("Anatomía Humana II MRF-0200", "Aprobado", 75, I_2026)]
 

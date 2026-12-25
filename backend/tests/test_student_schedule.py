@@ -19,6 +19,9 @@ from tests.test_reenrollment_api import _assign, _drop_ready, _group, _ready, _s
 from tests.test_reenrollment_eligibility import I_2026, _load
 from tests.test_student_accounts import _as
 
+# These tests start from a request Finance has in order: the plantillas are not what they check.
+pytestmark = pytest.mark.usefixtures("finance_in_order")
+
 ADMIN = "/api/admin/reenrollment"
 PORTAL = "/api/student-portal"
 URL = f"{PORTAL}/schedule"

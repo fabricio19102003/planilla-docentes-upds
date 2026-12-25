@@ -235,7 +235,7 @@ def test_a_late_payment_annuls_the_request_and_opens_one_ticket_only(client, db_
     assert detail["expected"] == [{"concept": "intensivo", "label": "Inglés Técnico I (LIN 0130)", "amount": 1650.0,
                                    "cuotas": 1}]
     assert detail["assigned"] == [{"concept": "intensivo", "plantilla": PLANTILLA, "amount": 150.0, "cuotas": 1}]
-    resolved = client.post(f"{TICKETS}/{ticket['id']}/resolve", json={"reason": "Devuelto por Finanzas"})
+    resolved = client.post(f"{TICKETS}/{ticket['id']}/resolve", json={"reason": "Devuelto por Finanzas", "payment": "not_usable"})
     assert resolved.status_code == 200, resolved.text
 
     assert _intensive(_cut(client, "IC-FAIL", "IC-X", paid_at="24/12/2026 09:00:00 a. m.")) == _effects()

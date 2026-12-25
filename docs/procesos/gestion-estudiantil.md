@@ -104,7 +104,7 @@ Las becas exigen **no haber reprobado nunca una materia**; el promedio es el del
 
 ### 6. Asignar las plantillas
 
-Finanzas usa una plantilla por concepto y los nombres varían. En **Pagos → Plantillas** indicá el concepto de cada una (también podés **Agregar plantilla** antes de que llegue en un reporte). La pantalla **sugiere** un concepto por el nombre, pero no guarda nada hasta que lo aceptás. Se compara por concepto, nunca por monto. Las plantillas de cursos intensivos no llevan concepto.
+Finanzas usa una plantilla por concepto y los nombres varían. En **Pagos → Plantillas** indicá el concepto de cada una (también podés **Agregar plantilla** antes de que llegue en un reporte). La pantalla **sugiere** un concepto por el nombre, pero no guarda nada hasta que lo aceptás. Se compara por concepto, nunca por monto. Las plantillas de cursos intensivos no llevan concepto. **Mientras el período no tenga ninguna plantilla asignada no se envía ninguna solicitud**, se haya pagado lo que se haya pagado; la vista previa de la importación lista las plantillas sin concepto.
 
 ### 7. Abrir la ventana
 
@@ -118,17 +118,24 @@ Finanzas usa una plantilla por concepto y los nombres varían. En **Pagos → Pl
 
 1. **Documento.** El extranjero sube su documento migratorio y el nacional su **cédula de identidad** (anverso y reverso). Para elegir basta *En revisión* o *Aprobado*.
 2. **Elección** de grupo y materias. La solicitud queda **Esperando pago**, con su plan, sus montos y su lugar reservado. Registro no la ve en el tablero, la tabla, los indicadores, el Excel ni la búsqueda global.
-3. **Pago** en el portal de pagos.
+3. **Pago** en el portal de pagos. El portal muestra **qué falta pagar**: cada línea de su elección (plan, reprobadas, carnet) y lo que además exige el reporte (la Cuota 1 de otras plantillas, como **Rotación**, y las cuotas vencidas de períodos anteriores), cada una como pendiente o pagada. La lista **Esperando pago** muestra lo mismo a Registro. Solo cuando no falta nada el portal dice que el pago está registrado.
 4. **Solicitud.** Pasa sola a *Pendiente* cuando el pago es válido (al día y Cuota 1 pagada en plazo), el plan coincide o Registro cerró su ticket financiero, y el documento lo permite (extranjero: *Aprobado*; nacional: subido y no rechazado). Se revisa al importar un corte, al decidir un documento, al cerrar un ticket y al elegir.
 
-Hasta que paga la Cuota 1 de algo que su elección espera (una plantilla sin concepto también cuenta) puede cambiar o anular mientras la ventana esté abierta; cada cambio recalcula el plan. Una vez pagada o enviada ya no la cambia ni la anula: solo Registro puede anularla (paso 13). Elegir se cierra con la ventana; pagar y validar, no.
+**Cualquier Cuota 1 pagada del período es dinero de la solicitud** (salvo la de un curso intensivo), sea del plan elegido, de otro, del carnet o sin concepto:
+
+- Con algo pagado ya **no puede anular**: solo Registro (paso 13).
+- La elección **se congela** si lo pagado es un plan de semestre, una reprobada o una plantilla sin concepto. El carnet o la rotación solos no la congelan.
+- Para que cambie una elección congelada que espera pago, **Observar** con **Cambio de materias** (paso 12).
+
+Elegir se cierra con la ventana; pagar y validar, no. Si el estudiante guarda una elección mientras se aplica un corte, espera a que termine y se evalúa con esos datos.
 
 **La reserva del lugar:**
 
-- Dura los días de reserva y **nunca pasa la fecha límite**. Cambiar la elección no la alarga.
+- Dura los días de reserva y **nunca pasa la fecha límite**. Cambiar la elección no la alarga, tampoco pasando por una que no coincide y volviendo.
 - **Se detiene** con un ticket financiero abierto o, en extranjeros, con el documento *En revisión*. Al terminar la pausa vuelve a correr completa, aunque pase la fecha límite.
-- Solo la libera un **corte completo** cuyos archivos se exportaron **después** del último día de pago y sin pago válido: la solicitud queda *Anulada*, el estudiante recibe el aviso y puede volver a elegir si la ventana sigue abierta. Cuenta la **Fecha Pago** (hora de Bolivia), no la de importación.
-- Un pago posterior a la liberación abre **Pago fuera de plazo**; si vuelve a elegir, el ticket se cierra solo y ese pago se usa.
+- Solo la libera un **corte completo** cuyos archivos se exportaron **después** del último día de pago y sin pago válido (falta una Cuota 1 en plazo o hay una cuota vencida de antes): la solicitud queda *Anulada*, el estudiante recibe el aviso, que **nombra lo que faltaba**, y puede volver a elegir si la ventana sigue abierta. Cuenta la **Fecha Pago** (hora de Bolivia), no la de importación. Si algo estaba pagado, se abre un ticket de dinero.
+- Un pago posterior a la liberación abre **Pago fuera de plazo**; si vuelve a elegir mientras el ticket está abierto (o Registro lo cerró como *usable*), ese pago se usa.
+- Una solicitud pagada que su documento no deja enviar, pasada la fecha límite, abre **Pago sin inscripción**. Al aprobar el documento se envía sola y el ticket se cierra.
 
 ### 9. Revisar los documentos (todos los días)
 
@@ -144,8 +151,10 @@ El extranjero sube **una** de estas alternativas: **Tarjeta vecinal fronteriza**
 
 1. Descargá del portal de pagos **un archivo por plantilla** (.xlsx) con las columnas `Plantilla`, `Año`, `Periodo`, `Documento de Identidad`, `Monto`, `Código Cuota`, `Cuota`, `Estado Pago Nombre` y `Fecha Pago`, y anotá qué día los exportaste.
 2. En **Pagos → Importar** subilos **juntos** (hasta 20, 10 MB cada uno) y poné la **Fecha en que exportaste los archivos**. Con una fecha equivocada se puede liberar el lugar de quien sí pagó.
-3. **Ver qué pasará** no guarda nada: muestra filas, pagos nuevos, documentos desconocidos, plantillas sin concepto (con su sugerencia) o faltantes, y los efectos (enviadas, lugares liberados, tickets, cursos).
-4. **Confirmar importación**. Todo o nada; si algo cambió desde la vista previa, la vuelve a mostrar.
+3. **Ver qué pasará** no guarda nada: muestra filas, pagos nuevos, documentos desconocidos, plantillas sin concepto (con su sugerencia) o faltantes, y los efectos (enviadas, lugares liberados, tickets, cursos). Avisa si la fecha de exportación es **anterior a la del último corte**.
+4. **Confirmar importación**. Todo o nada. Si cambiaron los archivos, la configuración o **quiénes** pierden su lugar desde la vista previa, no se aplica nada y se muestra la vista nueva.
+
+Los archivos juntos no pueden pasar de **20 MB**. Un libro con más de 100.000 filas, 100 columnas o 80 MB descomprimidos se rechaza.
 
 El corte es **completo** si trae todas las plantillas necesarias del período. Uno **parcial** guarda pagos y puede enviar solicitudes, pero no libera lugares ni abre tickets financieros. Reimportar no duplica (manda el **Código Cuota**) y una cuota que figuró *PAGADO* queda pagada aunque después aparezca distinta (se muestra como alerta).
 
@@ -165,6 +174,11 @@ Con al menos un corte completo se compara lo que la elección espera (plan, repr
 
 En **Tickets financieros** abrí cada uno, **tomalo** o asignalo, arreglá con Finanzas y esperá el siguiente corte completo (se cierra solo cuando coincide) o cerralo con **Cerrar ticket** y un motivo (5 a 500 caracteres), aunque sigan sin coincidir: no se reabre por lo mismo.
 
+Al cerrar un ticket de dinero (**Pago fuera de plazo**, **Pago sin inscripción**, **Curso no abierto**) hay que decidir **qué pasa con el pago**:
+
+- **Puede usarlo:** el pago cuenta para esa inscripción, aunque sea tardío. El estudiante puede volver a elegir o solicitar el curso, y podés **Reabrir** la solicitud.
+- **No puede usarlo** (devuelto o trasladado): no puede inscribirse con él en esa ventana o curso, ni podés reabrirla. Si la solicitud todavía esperaba, pierde su lugar. Un pago nuevo no levanta este bloqueo.
+
 ### 12. Atender la lista de espera y las solicitudes
 
 **Rematrícula** tiene tres pestañas: **Solicitudes** (ya pagadas), **Esperando pago** (estudiante, grupo, plan, primer pago, fin de la reserva y motivo de pausa; solo se puede **Anular**) y **Configuración del período**.
@@ -174,16 +188,16 @@ En **Tickets financieros** abrí cada uno, **tomalo** o asignalo, arreglá con F
 3. Al abrir una solicitud revisá **Pago**, el documento (**Documentos migratorios** o **Cédula de identidad**), **Materias y grupos**, montos, contacto e **Historial y notas internas** (las notas no llegan al estudiante). **Tomar** o **Asignar a** define el responsable.
 4. En **Materias de recursado y pendientes** asigná el grupo de cada materia: UPDS Cobija verifica que esté habilitado, tenga cupo, no choque y las correlativas. **Cambiar grupo** mueve el grupo principal con un motivo que el estudiante lee.
 5. Registrá la rematrícula en el sistema académico anterior y tocá **Marcar como realizada**: pide documento aprobado (también la cédula), ningún ticket abierto, pago *Al día*, correlativas y grupo en cada materia. Si algo falta, el botón queda deshabilitado, dice qué es y lleva a resolverlo. El estudiante recibe el comprobante (**Descargar comprobante (PDF)**) y su horario.
-6. **Observar** pide **Motivo** y **Mensaje para el estudiante** (mínimo 5 caracteres). Con **Cambio de materias** el estudiante puede cambiar grupo y materias mientras la ventana siga abierta, sin perder el lugar al guardar; si coincide y está pagado vuelve a *Pendiente*, si no espera en **Esperando pago**. Con **Documento de identidad**, **Pago pendiente** u **Otro** solo puede reenviar lo mismo. **Reabrir como pendiente** deshace una realizada u observada.
+6. **Observar** pide **Motivo** y **Mensaje para el estudiante** (mínimo 5 caracteres). Con **Cambio de materias** el estudiante puede cambiar grupo y materias mientras la ventana siga abierta, sin perder el lugar al guardar; si coincide y está pagado vuelve a *Pendiente*, si no espera en **Esperando pago**. También sirve para una solicitud que **espera pago** (sigue esperando, pero deja de estar congelada). Con la ventana cerrada se rechaza: extendé antes las fechas. Con **Documento de identidad**, **Pago pendiente** u **Otro** solo puede reenviar lo mismo. **Reabrir como pendiente** deshace una realizada u observada.
 
 ### 13. Anular o reabrir una rematrícula
 
 **Anular** está en la solicitud (*Pendiente* u *Observada*) y en **Esperando pago**, con la ventana abierta o cerrada. Pide un motivo (5 a 500 caracteres), muestra las consecuencias y pide confirmación. Una *Realizada* primero se reabre como pendiente.
 
 - Se libera el cupo, se cierran los tickets de plan abiertos y el estudiante recibe un aviso **sin el motivo**, que queda solo en el historial.
-- Si la Cuota 1 de su elección está pagada se abre **Pago sin inscripción**. También si ese pago llega en un corte completo posterior, tanto si la anuló Registro como el propio estudiante. Un cupo liberado por falta de pago conserva su regla (**Pago fuera de plazo**).
-- **Quién puede volver a elegir.** El estudiante que anuló sin pagar puede; si el pago aparece después, al elegir de nuevo se usa y el ticket se cierra solo. No puede quien tiene una solicitud pagada que Registro anuló, ni quien tiene ese ticket ya cerrado por Registro (por ejemplo, tras una devolución): el portal le dice que se acerque a Registro, no le ofrece elegir y no le llegan recordatorios.
-- **Reabrir** (solo las que anuló Registro) vuelve a ocupar el cupo: el grupo principal debe seguir habilitado y con lugar (si no, cargá más cupo), y una materia cuyo grupo se llenó vuelve a «Por asignar». Se cierra el ticket abierto y la solicitud sigue el recorrido normal: si ya está pagada y el documento lo permite vuelve a *Pendiente*; si no, espera en **Esperando pago** con un plazo nuevo. Sin pago registrado solo se puede reabrir hasta la fecha límite de pago.
+- Si alguna Cuota 1 del período está pagada se abre **Pago sin inscripción**. También si ese pago llega en un corte completo posterior, tanto si la anuló Registro como el propio estudiante. Un cupo liberado por falta de pago conserva su regla (**Pago fuera de plazo**).
+- **Quién puede volver a elegir.** El estudiante que anuló sin pagar puede; si el pago aparece después, al elegir de nuevo se usa y el ticket se cierra solo. No puede quien tiene una solicitud pagada que Registro anuló (mientras el ticket está abierto), ni aquel cuyo pago Registro cerró como **no utilizable**: el portal le dice que se acerque a Registro, no le ofrece elegir y no le llegan recordatorios. Cerrado como **usable**, puede volver a elegir.
+- **Reabrir** (las que anuló Registro y las que perdieron el lugar con un pago usable o sin decidir) vuelve a ocupar el cupo: el grupo principal debe seguir habilitado y con lugar (si no, cargá más cupo), y una materia cuyo grupo se llenó vuelve a «Por asignar». Se cierra el ticket abierto y la solicitud sigue el recorrido normal: si ya está pagada y el documento lo permite vuelve a *Pendiente*; si no, espera en **Esperando pago** con un plazo nuevo. Sin pago registrado solo se puede reabrir hasta la fecha límite de pago.
 
 ## Cursos intensivos, de la apertura al cierre
 
@@ -194,8 +208,10 @@ En **Tickets financieros** abrí cada uno, **tomalo** o asignalo, arreglá con F
 3. Cada curso necesita **su propia plantilla** (ni la de otro curso ni la de un concepto). Sin plantilla nadie puede pagarlo.
 4. **Inscritos necesarios** = pago docente (horas × tarifa) ÷ precio, hacia arriba. Ejemplo: 51 h de teoría a 80 Bs y 34 h de práctica a 60 Bs = 6.120 Bs → 4. Solo cuentan los pagados. El estudiante ve «Faltan N inscritos para abrir el curso» y, al cubrirse, «Curso confirmado» (sigue confirmado aunque después baje). No hay cupo máximo; la ficha avisa si superan el aula más chica.
 5. El estudiante con documento *En revisión* o *Aprobado* solicita el curso (una troncal o dos complementarias, contando las sin pagar) y queda **Por pagar**; se le pide pagar cuando el documento está aprobado. Con la **Cuota 1** pagada en plazo queda **inscrito** solo y aparece en **Solicitudes** para Registro.
-6. **Cerrar** (después del plazo de pago; antes solo para confirmar un curso que ya cubre su costo): **Confirmar curso** (se dicta aunque falten; los pagos a tiempo aún no reportados siguen en camino) o **No abrir** (se anulan las solicitudes, cada pago abre **Curso no abierto** y todos reciben el aviso).
+6. **Cerrar** (después del plazo de pago; antes solo para confirmar un curso que ya cubre su costo): **Confirmar curso** (se dicta aunque falten; los pagos a tiempo aún no reportados siguen en camino) o **No abrir** (se anulan las solicitudes, cada pago abre **Curso no abierto** y todos reciben el aviso; si ya cubría su costo dice que Registro decidió no abrirlo). Una solicitud pagada que su documento no deja inscribir abre **Pago sin inscripción** al cerrar el curso o con un corte posterior al plazo; al aprobar el documento queda inscrita y el ticket se cierra.
 7. Las solicitudes sin pago a tiempo las anula un corte que traiga la plantilla del curso y exportado después del último día de pago.
+
+La **plantilla** de un curso no se puede cambiar ni quitar cuando ya tiene pagos. **Reabrir** vale para una inscripción pagada que anuló Registro o el plazo de pago, salvo que el pago se haya cerrado como no utilizable.
 
 **Anular** (con motivo) una solicitud sin pagar avisa al estudiante; una inscripción pagada abre **Pago sin inscripción**. Las cuotas de un curso nunca cuentan para la rematrícula, y ningún pago de un estudiante queda sin revisar: sin inscripción activa abre un ticket, que se cierra solo si vuelve a solicitar el curso.
 
@@ -213,7 +229,14 @@ Qué significa cada mensaje y qué hacer.
 | Situación | Qué pasa | Qué hacer |
 |-----------|----------|-----------|
 | El estudiante elige sin haber subido su documento (o lo tiene rechazado) | «Para elegir tu grupo primero tienes que subir tu documento de identidad» | Que suba el documento migratorio o la cédula |
-| El estudiante cambia o anula después de pagar | «Ya registramos tu pago: no puedes cambiar ni anular tu elección» | Ticket financiero u observación **Cambio de materias** |
+| El estudiante cambia una elección congelada, o la anula | «Ya registramos tu pago: no puedes cambiar ni anular tu elección» | Observación **Cambio de materias**, o anulala vos |
+| El estudiante anula con solo el carnet o la rotación pagados | «Ya registramos un pago tuyo: solo Registro puede anular tu elección» | Anulala vos si corresponde |
+| **Observar** con **Cambio de materias** con la ventana cerrada | «La rematrícula está cerrada: el estudiante ya no podría cambiar sus materias. Extiende la ventana antes de pedir el cambio» | **Cambiar fechas** y observá de nuevo |
+| **Reabrir** una que perdió el lugar sin pago | «No hay un pago registrado: el estudiante puede volver a elegir mientras la rematrícula esté abierta» | Importá el reporte si pagó |
+| **Reabrir** con el pago cerrado como no utilizable | «Registro cerró ese pago como no utilizable: el estudiante no puede inscribirse con él» | No corresponde |
+| Cerrás un ticket de dinero sin decidir sobre el pago | «Indica qué pasa con el pago: el estudiante puede usarlo o no» | Elegí una opción |
+| Cambiás la plantilla de un curso con pagos | «No se puede cambiar ni quitar la plantilla «…»: ya hay pagos registrados en ella y dejarían de contar para este curso» | Dejá la plantilla |
+| Los reportes suman más de 20 MB | «Los archivos suman más de 20 MB: exporta reportes más acotados y vuelve a subirlos juntos» | Exportá menos datos por plantilla |
 | Cambia grupo o materias de una solicitud ya enviada | «Tu solicitud está en revisión por Registro: no puedes cambiar el grupo ni las materias. Si necesitas cambiarla, acércate a Registro.» | Observá con **Cambio de materias** |
 | Reenvía una solicitud observada sin estar al día | «Para reenviar tu solicitud tienes que estar al día en el portal de pagos: …» | Que regularice el pago e importá el reporte |
 | Un extranjero la reenvía sin documento aprobado | «Para reenviar tu solicitud tienes que tener aprobado un documento migratorio.» | Revisá su documento |

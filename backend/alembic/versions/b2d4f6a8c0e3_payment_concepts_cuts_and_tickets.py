@@ -26,6 +26,8 @@ IMPORT_COLUMNS = (
 DIGEST_INDEX = "uq_payment_portal_import_digest"
 NEW_TABLES = ("payment_concepts", "payment_plantilla_mappings", "payment_portal_cut_periods", "financial_tickets")
 
+ASKS_PAYMENT = ("resolved_via IS NOT NULL AND resolved_via = 'registro' AND "
+                "kind IN ('pago_fuera_de_plazo', 'curso_no_abierto', 'pago_sin_inscripcion')")
 PLAN_CODES = ("'sin_beca', 'beca_desafio', 'beca_fundador', 'dif_20', 'dif_50', "
               "'reprobada_1', 'reprobada_2', 'reprobada_3'")
 
@@ -112,6 +114,7 @@ def upgrade() -> None:
         sa.Column("resolved_via", sa.String(10), nullable=True),
         _user("resolved_by_id"),
         sa.Column("resolution_reason", sa.String(500), nullable=True),
+        sa.Column("payment_outcome", sa.String(10), nullable=True),
         sa.Column("resolved_at", sa.DateTime(), nullable=True),
         _user("assigned_to_id"),
         sa.Column("opened_at", sa.DateTime(), nullable=False),
@@ -129,6 +132,10 @@ def upgrade() -> None:
             "resolved_via IN ('reporte', 'registro'))", name="ck_financial_ticket_resolution"),
         sa.CheckConstraint("resolved_via IS NULL OR resolved_via <> 'registro' OR resolution_reason IS NOT NULL",
                            name="ck_financial_ticket_reason"),
+        sa.CheckConstraint(
+            f"(payment_outcome IS NULL AND NOT ({ASKS_PAYMENT})) OR (payment_outcome IS NOT NULL AND "
+            f"payment_outcome IN ('usable', 'not_usable') AND {ASKS_PAYMENT})",
+            name="ck_financial_ticket_payment"),
     )
     open_only = sa.text("status = 'abierto'")
     for name, columns in (("uq_financial_ticket_open_request", ["reenrollment_request_id", "kind"]),
@@ -137,6 +144,8 @@ def upgrade() -> None:
         op.create_index(name, "financial_tickets", columns, unique=True,
                         sqlite_where=open_only, postgresql_where=open_only)
     op.create_index("ix_financial_tickets_status_opened", "financial_tickets", ["status", "opened_at", "id"])
+    for column in ("reenrollment_request_id", "intensive_enrollment_id"):
+        op.create_index(f"ix_financial_tickets_{column}", "financial_tickets", [column])
     op.create_index("ix_financial_tickets_student_id", "financial_tickets", ["student_id"])
     op.create_index("ix_financial_tickets_intensive_course_id", "financial_tickets", ["intensive_course_id"])
     op.create_index("ix_financial_tickets_assigned_to_id", "financial_tickets", ["assigned_to_id"])

@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session, contains_eager, joinedload
 
 from app.models.academic_records import Student
 from app.models.student_portal import WAITING_STATUS, ReenrollmentRequest
-from app.services import reenrollment, reenrollment_progress
+from app.services import reenrollment, reenrollment_dues, reenrollment_progress
 
 
 def waiting_list(db: Session, window_id: Optional[int], search: Optional[str], page: int,
@@ -32,13 +32,14 @@ def waiting_list(db: Session, window_id: Optional[int], search: Optional[str], p
         .order_by(last_day.is_(None), last_day, ReenrollmentRequest.id)
         .offset((page - 1) * page_size).limit(page_size).all()
     )
+    facts = reenrollment_progress.Facts(db, rows)
     return {
         "window": reenrollment.window_payload(window), "total": total, "page": page, "page_size": page_size,
-        "items": [_item(request) for request in rows],
+        "items": [_item(request, facts.due(request)) for request in rows],
     }
 
 
-def _item(request: ReenrollmentRequest) -> dict[str, Any]:
+def _item(request: ReenrollmentRequest, due: Optional[reenrollment_dues.Due]) -> dict[str, Any]:
     plan = reenrollment.semester_plan_of(request)
     return {
         "id": request.id, "student_id": request.student_id, "document_number": request.student.document_number,
@@ -48,5 +49,5 @@ def _item(request: ReenrollmentRequest) -> dict[str, Any]:
         "plan": {"category": plan.get("category"), "label": plan.get("label")},
         "first_payment": (request.snapshot or {}).get("first_payment"),
         "term_ends_on": reenrollment_progress.last_payment_day(request), "paused_reason": request.term_paused,
-        "chosen_at": request.submitted_at,
+        "chosen_at": request.submitted_at, "to_pay": None if due is None else due.payload(),
     }

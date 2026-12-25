@@ -7,7 +7,7 @@ can pay it.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from decimal import Decimal
 from typing import Any, Iterable
@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 
 from app.models.intensive_courses import IntensiveEnrollment
 from app.models.payment_portal import PaymentPortalInstallment
-from app.services import notification_copy, student_documents
+from app.services import financial_tickets, notification_copy, student_documents
 from app.services.payment_portal_report import normalize_document, plantilla_key
 from app.services.reenrollment_payments import first_cuotas_paid_by
 
@@ -71,7 +71,13 @@ def payments_for(db: Session, enrollments: Iterable[IntensiveEnrollment]) -> dic
         document = normalize_document(enrollment.student.document_number)
         return course_payment(cuotas.get((document, key), []), enrollment.course.payment_ends_on)
 
-    return {enrollment.id: of(enrollment) for enrollment in enrollments}
+    payments = {enrollment.id: of(enrollment) for enrollment in enrollments}
+    late = [e for e in enrollments if payments[e.id].late]
+    if late:  # money Registro said the student may use counts, however late it was paid (S28)
+        usable = financial_tickets.usable_course_payments(db, [e.student_id for e in late])
+        payments.update({e.id: replace(payments[e.id], on_time=True) for e in late
+                         if (e.student_id, e.course_id) in usable})
+    return payments
 
 
 def money_text(value: Decimal) -> str:

@@ -168,6 +168,7 @@
     }
   },
   "request": null,
+  "to_pay": null,
   "window": {
     "ends_on": "2026-12-20",
     "id": 1,

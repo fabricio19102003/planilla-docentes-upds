@@ -26,6 +26,10 @@ OBSERVATION = {"reason": "pago_pendiente", "message": "Falta el pago de la prime
 STUDENT = "/api/student-portal"
 
 
+# These tests start from a request Finance has in order: the plantillas are not what they check.
+pytestmark = pytest.mark.usefixtures("finance_in_order")
+
+
 def _after_sending(notifications):
     """Without the notice that the request was sent, which every request of these tests gets first."""
     return [n for n in notifications if n.notification_type != "reenrollment_request_sent"]

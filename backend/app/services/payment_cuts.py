@@ -20,7 +20,7 @@ from sqlalchemy.orm import Session
 from app.models.academic_records import Student
 from app.models.payment_portal import PaymentPortalCutPeriod, PaymentPortalImport, PaymentPortalInstallment
 from app.models.user import User
-from app.services import payment_concepts, payment_effects, payment_mapping
+from app.services import payment_concepts, payment_effects, payment_mapping, reenrollment_payments
 from app.services.payment_concepts import Period
 from app.services.payment_portal_report import (
     MAX_ERRORS, ROWS_INVALID, ReportError, ReportRow, normalize_document, plantilla_key, read_report,
@@ -113,20 +113,32 @@ def _periods_of(files: list[ReadFile]) -> list[Period]:
     return sorted({(row.year, row.period) for f in files for row in f.rows})
 
 
-def _state_digest(db: Session, files: list[ReadFile], report_date: Optional[date]) -> str:
-    """The files plus everything that changes what applying them does: their date, concepts, mapping, the last cut."""
+@dataclass(frozen=True)
+class _State:
+    """What is read before writing a cut."""
+
+    digest: str  # the files plus everything that changes what applying them does
+    intensive: set[str]
+    older_than_last_cut: bool
+
+
+def _state(db: Session, files: list[ReadFile], report_date: Optional[date]) -> _State:
+    """The digest covers the files, their date, concepts, mapping and the last cut."""
     found = sorted(payment_mapping.mappings(db, _periods_of(files)).items())
     mappings = [[*period, key, row.concept_code] for period, rows in found for key, row in sorted(rows.items())]
     concepts = [  # they only matter where something is mapped
         [*period, c.code, format(c.amount, ".2f"), c.cuotas, c.active, c.applies_to]
         for period, rows in found if rows for c in payment_concepts.for_period(db, period).values()
     ]
+    intensive = payment_mapping.intensive_keys(db)
+    last_import, last_report = db.query(
+        func.max(PaymentPortalImport.id), func.max(PaymentPortalImport.report_date)).one()
     state = {
-        "files": _files_digest(files), "report_date": report_date and report_date.isoformat(), "concepts": concepts, "mappings": mappings,
-        "intensive": sorted(payment_mapping.intensive_keys(db)),
-        "last_import": db.query(func.max(PaymentPortalImport.id)).scalar(),
+        "files": _files_digest(files), "report_date": report_date and report_date.isoformat(), "concepts": concepts,
+        "mappings": mappings, "intensive": sorted(intensive), "last_import": last_import,
     }
-    return _sha256(json.dumps(state, sort_keys=True).encode())
+    older = bool(report_date and last_report and report_date < last_report.date())
+    return _State(_sha256(json.dumps(state, sort_keys=True).encode()), intensive, older)
 
 
 # ── Writing ──────────────────────────────────────────────────────────────────
@@ -185,9 +197,8 @@ def _unknown_documents(db: Session, rows: list[ReportRow]) -> list[str]:
     return list(unknown.values())
 
 
-def _period_reports(db: Session, rows: list[ReportRow]) -> list[dict[str, Any]]:
+def _period_reports(db: Session, rows: list[ReportRow], intensive: set[str]) -> list[dict[str, Any]]:
     """Per payment period of the cut: complete or partial, and the unmapped and missing plantillas."""
-    intensive = payment_mapping.intensive_keys(db)
     in_cut: dict[Period, dict[str, str]] = {}
     for row in rows:
         key = plantilla_key(row.plantilla)
@@ -219,13 +230,13 @@ def _period_reports(db: Session, rows: list[ReportRow]) -> list[dict[str, Any]]:
     return reports
 
 
-def _write(db: Session, files: list[ReadFile], file_name: Optional[str], digest: str, actor: User, now: datetime,
-           report_date: Optional[date]) -> tuple[PaymentPortalImport, dict[str, Any]]:
+def _write(db: Session, files: list[ReadFile], file_name: Optional[str], state: _State, digest: str, actor: User,
+           now: datetime, report_date: Optional[date]) -> tuple[PaymentPortalImport, dict[str, Any]]:
     """The cut's data and its batch, without effects."""
     rows = [row for f in files for row in f.rows]
     written = _upsert(db, rows, now)
     unknown = _unknown_documents(db, rows)
-    periods = _period_reports(db, rows)
+    periods = _period_reports(db, rows, state.intensive)
     batch = PaymentPortalImport(
         file_name=file_name[:255] if file_name else None, actor_id=actor.id, imported_at=now,
         report_date=datetime.combine(report_date, time()) if report_date else None,
@@ -245,14 +256,21 @@ def _write(db: Session, files: list[ReadFile], file_name: Optional[str], digest:
         "new": written["nuevas"], "updated": written["actualizadas"], "newly_paid": written["pagadas_nuevas"],
         "alerts": written["alertas"], "alerts_count": len(written["alertas"]),
         "unknown_documents": unknown, "unknown_documents_count": len(unknown), "periods": periods,
+        "older_than_last_cut": state.older_than_last_cut,
     }
     return batch, summary
 
 
-def _commit_cut(db: Session, files: list[ReadFile], file_name: Optional[str], digest: str, actor: User, now: datetime,
-                report_date: Optional[date]) -> tuple[PaymentPortalImport, dict[str, Any]]:
-    batch, summary = _write(db, files, file_name, digest, actor, now, report_date)
-    summary["effects"] = payment_effects.apply(db, batch, now)
+def _shown_digest(state: str, lost: set) -> str:
+    """What a preview showed: the state it read and who loses a place (S31), in the 64 characters of a digest."""
+    return state[:32] + _sha256(json.dumps(sorted(lost)).encode())[:32]
+
+
+def _commit_cut(db: Session, files: list[ReadFile], file_name: Optional[str], state: _State, digest: str, actor: User,
+                now: datetime, report_date: Optional[date],
+                lost: set) -> tuple[PaymentPortalImport, dict[str, Any]]:
+    batch, summary = _write(db, files, file_name, state, digest, actor, now, report_date)
+    summary["effects"] = payment_effects.apply(db, batch, now, lost)
     # Stored to answer a repeated confirm; document numbers are not kept twice.
     batch.summary = {**summary, "alerts": [], "unknown_documents": []}
     db.flush()
@@ -271,10 +289,11 @@ def preview(db: Session, files: list[ReadFile], actor: User, now: datetime,
     lock(db)
     savepoint = db.begin_nested()
     try:
-        digest = _state_digest(db, files, report_date)
-        batch, summary = _write(db, files, _file_names(files), digest, actor, now, report_date)
-        summary["effects"] = payment_effects.preview(db, batch, now)
-        return {"digest": digest, **summary}
+        state = _state(db, files, report_date)
+        batch, summary = _write(db, files, _file_names(files), state, state.digest, actor, now, report_date)
+        lost: set = set()
+        summary["effects"] = payment_effects.preview(db, batch, now, lost)
+        return {"digest": _shown_digest(state.digest, lost), **summary}
     finally:
         savepoint.rollback()
 
@@ -293,10 +312,19 @@ def confirm(db: Session, files: list[ReadFile], digest: str, actor: User,
         PaymentPortalImport.digest == digest, PaymentPortalImport.files_digest == _files_digest(files)).one_or_none()
     if done is not None:
         return answer(done, done.summary, True), False
-    if _state_digest(db, files, report_date) != digest:
-        raise CutChanged(preview(db, files, actor, now, report_date))
-    batch, summary = _commit_cut(db, files, _file_names(files), digest, actor, now, report_date)
-    return answer(batch, summary, False), True
+    state = _state(db, files, report_date)
+    if digest[:32] == state.digest[:32]:
+        savepoint = db.begin_nested()
+        # Taken inside the savepoint, so a refusal releases it before the new preview. A choice being saved waits for
+        # this cut and is then advanced with its data.
+        reenrollment_payments.data_lock(db, exclusive=True)
+        lost: set = set()
+        batch, summary = _commit_cut(db, files, _file_names(files), state, digest, actor, now, report_date, lost)
+        if _shown_digest(state.digest, lost) == digest:
+            savepoint.commit()
+            return answer(batch, summary, False), True
+        savepoint.rollback()
+    raise CutChanged(preview(db, files, actor, now, report_date))
 
 
 def import_report(db: Session, content: bytes, file_name: Optional[str], actor: User) -> dict[str, Any]:
@@ -304,8 +332,10 @@ def import_report(db: Session, content: bytes, file_name: Optional[str], actor: 
     Flushes only."""
     files = [ReadFile(file_name or "reporte.xlsx", _sha256(content), read_report(content))]
     lock(db)
+    reenrollment_payments.data_lock(db, exclusive=True)
     now = datetime.utcnow()
-    _batch, summary = _commit_cut(db, files, file_name, _state_digest(db, files, None), actor, now, None)
+    state = _state(db, files, None)
+    _batch, summary = _commit_cut(db, files, file_name, state, state.digest, actor, now, None, set())
     return {"filas_leidas": summary["rows"], "nuevas": summary["new"], "actualizadas": summary["updated"],
             "pagadas_nuevas": summary["newly_paid"], "alertas": summary["alerts"],
             "documentos_no_reconocidos": summary["unknown_documents"], "imported_at": now}

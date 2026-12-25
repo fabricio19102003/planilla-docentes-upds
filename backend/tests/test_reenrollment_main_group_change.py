@@ -16,6 +16,9 @@ from tests.test_reenrollment_clashes import _add_block
 from tests.test_reenrollment_eligibility import I_2026, _load
 from tests.test_student_accounts import _as
 
+# These tests start from a request Finance has in order: the plantillas are not what they check.
+pytestmark = pytest.mark.usefixtures("finance_in_order")
+
 T = time
 PT = {"Accept-Language": "pt-BR"}
 REASON = "El grupo M-01 se quedó sin cupos"

@@ -19,6 +19,9 @@ from tests.test_reenrollment_api import PORTAL, TODAY, _group, _ready, _student_
 from tests.test_reenrollment_eligibility import I_2026, _codes, _load
 from tests.test_student_accounts import _as
 
+# These tests start from a request Finance has in order: the plantillas are not what they check.
+pytestmark = pytest.mark.usefixtures("finance_in_order")
+
 
 def _evaluate(db, student, *args):
     """The eligibility with the amounts of the default prices, as the student sees it."""
