@@ -11,22 +11,12 @@ import { TableCard } from '@/components/shared/TableCard'
 import { useBackups, downloadBackup, useDeleteBackup } from '@/api/hooks/useBackup'
 import type { BackupEntry } from '@/api/hooks/useBackup'
 import { apiErrorMessage } from '@/lib/userCredentials'
+import { formatDateTimeInBolivia } from '@/lib/boliviaDates'
 
 function formatFileSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`
-}
-
-function formatDate(iso: string): string {
-  const d = new Date(iso)
-  return d.toLocaleString('es-BO', {
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-  })
 }
 
 export function BackupPage() {
@@ -117,7 +107,7 @@ export function BackupPage() {
                 <TableCell className="px-4 py-3 text-right tabular-nums text-muted-foreground">
                   {formatFileSize(backup.file_size)}
                 </TableCell>
-                <TableCell className="px-4 py-3 tabular-nums text-muted-foreground">{formatDate(backup.created_at)}</TableCell>
+                <TableCell className="px-4 py-3 tabular-nums text-muted-foreground">{formatDateTimeInBolivia(backup.created_at)}</TableCell>
                 <TableCell className="px-4 py-3">
                   <div className="flex items-center gap-2">
                     <Button
@@ -159,7 +149,7 @@ export function BackupPage() {
                 rows: [
                   { label: 'Archivo', value: confirmDelete.filename },
                   { label: 'Tamaño', value: formatFileSize(confirmDelete.file_size) },
-                  { label: 'Creado', value: formatDate(confirmDelete.created_at) },
+                  { label: 'Creado', value: formatDateTimeInBolivia(confirmDelete.created_at) },
                 ],
                 consequence: 'El archivo se borra del servidor y no se puede recuperar.',
               }

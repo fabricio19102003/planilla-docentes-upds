@@ -5,7 +5,9 @@ import test from 'node:test'
 import { eventTitle, metricTiles } from '../src/lib/reenrollmentBoard.ts'
 import {
   addDays, firstPaymentText, observationHint, seatTermView, waitingQueryParams, windowDaysProblem, windowDaysText,
+  owedView, subjectChangeBlock,
 } from '../src/lib/reenrollmentWaiting.ts'
+import { canReopen, reopenNotice } from '../src/lib/reenrollmentAnnulment.ts'
 import { OBSERVATION_REASONS } from '../src/lib/reenrollmentState.ts'
 
 test('S15 the waiting list sends the window, the search and the page', () => {
@@ -57,4 +59,30 @@ test('S15-S19 the history names the new events', () => {
 test('S15 the metrics of the board never add the waiting ones', () => {
   const metrics = { by_status: { pendiente: 1, observada: 0, realizada: 0, anulada: 0 }, pending_unassigned: 1, median_hours_to_handle: null, waiting_payment: 7 }
   assert.ok(!metricTiles(metrics).some((tile) => tile.value === '7'))
+})
+
+test('S29 the waiting list says what each student still owes', () => {
+  const lines = [{ label: 'Cuota 1 del plan Sin beca', amount: 1650, state: 'paid', source: 'choice' }, { label: 'Cuota 1 de MEDICINAROT', amount: 400, state: 'pending', source: 'report' }]
+  assert.deepEqual(owedView({ to_pay: { amount: 400, lines, complete: false }, first_payment: null }),
+    { amount: '400 Bs', detail: ['Cuota 1 de MEDICINAROT', 'Ya pagó 1.650 Bs'] })
+  assert.deepEqual(owedView({ to_pay: { amount: 0, lines: [], complete: true }, first_payment: null }), { amount: 'Nada', detail: ['Todo pagado, en validación'] })
+  assert.deepEqual(owedView({ to_pay: { amount: null, lines, complete: false }, first_payment: null }), { amount: '—', detail: ['En revisión con Finanzas'] })
+  assert.deepEqual(owedView({ first_payment: { amount: 1900, source: 'computed', lines: [] } }), { amount: '1.900 Bs', detail: [] })
+})
+
+test('S26 «Cambio de materias» is refused, with the reason, when the window is closed', () => {
+  assert.equal(subjectChangeBlock('cambio_materias', false), 'La rematrícula está cerrada: el estudiante ya no podría cambiar su elección.')
+  assert.equal(subjectChangeBlock('cambio_materias', true), null)
+  assert.equal(subjectChangeBlock('cambio_materias', undefined), null)
+  assert.equal(subjectChangeBlock('otro', false), null)
+})
+
+test('S25/S28 Registro reopens what it annulled and what the system released, not what the student cancelled', () => {
+  assert.equal(canReopen({ status: 'anulada', annulled_at: '2027-01-08T10:00:00', released_at: null }), true)
+  assert.equal(canReopen({ status: 'anulada', released_at: '2027-01-16T10:00:00' }), true)
+  assert.equal(canReopen({ status: 'anulada', released_at: null }), false)
+  assert.equal(canReopen({ status: 'pendiente', released_at: '2027-01-16T10:00:00' }), false)
+  assert.equal(reopenNotice({ released_at: '2027-01-16T10:00:00' }).title, 'Lugar liberado por falta de pago')
+  assert.match(reopenNotice({ released_at: '2027-01-16T10:00:00' }).text, /pago.*cupo|cupo.*pago/s)
+  assert.equal(reopenNotice({ annulled_at: '2027-01-08T10:00:00' }).title, 'Anulada por Registro')
 })

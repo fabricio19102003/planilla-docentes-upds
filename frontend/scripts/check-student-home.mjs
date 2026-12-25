@@ -351,3 +351,24 @@ test('Home shows the four steps from the same source as the re-enrollment page',
   assert.match(home('RequestStepper.tsx'), /enablementSteps\(/)
   assert.match(page, /<RequestStepper view=\{data\}/)
 })
+
+test('S29 Home says what is still missing, and never that Registro is validating a part payment', () => {
+  const lines = [{ label: 'Cuota 1 del plan Sin beca', amount: 1650, state: 'paid', source: 'choice' }, { label: 'Cuota 1 de MEDICINAROT', amount: 400, state: 'pending', source: 'report' }]
+  const state = gates('pago', { can_edit: false, can_cancel: false, payment_registered: true })
+  const part = hero({ request: waiting(), gates: state, to_pay: { amount: 400, lines, complete: false } })
+  assert.match(part.lead, /\*\*Te falta pagar 400 Bs\*\* hasta el \d\d\/\d\d\/\d{4} inclusive/)
+  assert.doesNotMatch(part.lead, /validando/)
+  assert.equal(part.cta.label, 'Ver cuánto pagar')
+  const done = hero({ request: waiting(), gates: state, to_pay: { amount: 0, lines: lines.map((line) => ({ ...line, state: 'paid' })), complete: true } })
+  assert.match(done.lead, /validando/)
+  const review = hero({ request: waiting(), gates: state, financial_status: 'en_revision', to_pay: { amount: null, lines, complete: false } })
+  assert.match(review.lead, /No pagues todavía/)
+  assert.doesNotMatch(review.lead, /400|validando/)
+})
+
+test('S30 Home tells a paid foreign student that only the document is missing', () => {
+  const lines = [{ label: 'Cuota 1 del plan Sin beca', amount: 1650, state: 'paid', source: 'choice' }]
+  const view = hero({ request: waiting(), gates: gates('documento', { is_foreign: true, document_status: 'en_revision' }), to_pay: { amount: 0, lines, complete: true } })
+  assert.match(view.lead, /cuando Registro apruebe tu documento/)
+  assert.doesNotMatch(view.lead, /No pagues/)
+})

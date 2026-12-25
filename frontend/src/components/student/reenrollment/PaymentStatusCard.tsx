@@ -6,7 +6,7 @@ import { Eyebrow, Meter, Sheet } from '@/components/student'
 import { useStudentT } from '@/i18n/student/useStudentLanguage'
 import type { PaymentSummary } from '@/lib/reenrollmentState'
 import { PAYMENTS_URL } from '@/lib/studentPortalState'
-import { waitingPayment, type WaitingPaymentInput } from '@/lib/studentSteps'
+import { waitingPayment, type PaymentLine, type WaitingPaymentInput } from '@/lib/studentSteps'
 import '@/styles/student/gates.css'
 import { paidBlock } from './reenrollment-view'
 
@@ -46,8 +46,26 @@ function AlreadyPaid({ payment }: { payment?: PaymentSummary }) {
   )
 }
 
+function DueLines({ title, lines, state }: { title: string; lines: PaymentLine[]; state: 'pending' | 'paid' }) {
+  const t = useStudentT()
+  if (lines.length === 0) return null
+  return (
+    <section className="gt-due-group" data-state={state}>
+      <h3 className="gt-money-title">{title}</h3>
+      <ul className="gt-due-lines" aria-label={title}>
+        {lines.map((line) => (
+          <li key={line.label}>
+            <span>{line.label}{line.fromReport && <small className="gt-due-source">{t('due.fromReport')}</small>}</span>
+            <b>{line.amount}</b>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
 /**
- * «Por pagar»: the first payment of the saved choice with every line, the last day to pay (or why not to pay yet), the one
+ * «Por pagar»: what the saved choice still owes and what is already paid, line by line, the last day to pay (or why not to pay yet), the one
  * place to pay, and changing or cancelling the choice while the server allows it.
  */
 export function PaymentStatusCard({ view, notice = null, editing, onToggleEdit, children }: PaymentStatusCardProps) {
@@ -69,7 +87,7 @@ export function PaymentStatusCard({ view, notice = null, editing, onToggleEdit, 
         </header>
         {due.amount && (
           <div className="gt-due-figure">
-            <p className="gt-due-amount"><span className="gt-sr">{t('due.amountLabel')}: </span>{due.amount}</p>
+            <p className="gt-due-amount"><span className="gt-sr">{due.amountLabel}: </span>{due.amount}</p>
             <p className="gt-due-date">{due.lastDay ? t('due.until', { date: due.lastDay }) : t('due.noDate')}</p>
           </div>
         )}
@@ -77,7 +95,12 @@ export function PaymentStatusCard({ view, notice = null, editing, onToggleEdit, 
         <div className="gt-due-notes" aria-live="polite">
           {due.notes.map((note) => <p key={note} className="gt-due-note">{note}</p>)}
         </div>
-        {due.lines.length > 0 && (
+        {view.to_pay ? (
+          <>
+            <DueLines title={t('due.pendingLines')} lines={due.lines} state="pending" />
+            <DueLines title={t('due.paidLines')} lines={due.paidLines} state="paid" />
+          </>
+        ) : due.lines.length > 0 && (
           <ul className="gt-due-lines" aria-label={t('due.lines')}>
             {due.lines.map((line) => <li key={line.label}><span>{line.label}</span><b>{line.amount}</b></li>)}
           </ul>
@@ -96,7 +119,7 @@ export function PaymentStatusCard({ view, notice = null, editing, onToggleEdit, 
             <p className="gt-pay-note">{t('paycard.note')}</p>
           </div>
         )}
-        {!hold && <AlreadyPaid payment={view.payment} />}
+        {!hold && !view.to_pay && <AlreadyPaid payment={view.payment} />}
         {(due.canEdit || due.canCancel) && (
           <div className="gt-due-actions">
             {due.canEdit && (

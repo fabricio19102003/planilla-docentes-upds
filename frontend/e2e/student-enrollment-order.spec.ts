@@ -3,7 +3,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { es } from '../src/i18n/student/es'
 import { ptBR } from '../src/i18n/student/pt-BR'
 import {
-  annulledNotice, blockedNotice, intensive, listing, mocks, releasedNotification, request, states, view, gates, window as openWindow,
+  annulledNotice, blockedNotice, choiceLines, intensive, listing, mocks, partlyPaid, releasedNotification, request, states, toPay, view, gates, window as openWindow,
 } from './support/student-enrollment'
 import { reviewShots } from './support/shots'
 
@@ -132,11 +132,12 @@ test('S15/S16 confirming the choice leads to «Por pagar» with amount, last day
   await expect(due(page)).toContainText(es['sent.chosen.title'])
   await expect(due(page).getByRole('heading', { name: es['due.title'] })).toBeVisible()
   await expect(due(page).locator('.gt-due-amount')).toContainText('2.140 Bs')
+  await expect(due(page).getByRole('list', { name: es['due.pendingLines'] })).toBeVisible()
   await expect(due(page)).toContainText('Último día para pagar: 15/01/2027')
   await expect(due(page).locator('.gt-due-lines li')).toHaveCount(3)
   await expect(payLink(page)).toHaveAttribute('href', 'https://pagos.upds.edu.bo/')
   await expect(stepOf(page, 2)).toHaveAttribute('aria-current', 'step')
-  await expect(stepOf(page, 2)).toContainText('Paga 2.140 Bs hasta el 15/01/2027.')
+  await expect(stepOf(page, 2)).toContainText('Paga 2.140 Bs hasta el 15/01/2027 inclusive.')
   expect(await fits(page)).toBe(true)
 })
 
@@ -177,7 +178,7 @@ test('S16 a foreign student with the document in review must not pay yet', async
 
 test('S17 with the window closed a waiting choice says until when it can still pay', async ({ page }) => {
   await openState(page, states.cerradaPorPagar)
-  await expect(due(page)).toContainText('La rematrícula ya cerró, pero puedes pagar hasta el 15/01/2027.')
+  await expect(due(page)).toContainText('La rematrícula ya cerró, pero puedes pagar hasta el 15/01/2027 inclusive.')
   await expect(payLink(page)).toBeVisible()
   await expect(due(page).getByRole('button')).toHaveCount(0)
 })
@@ -185,7 +186,8 @@ test('S17 with the window closed a waiting choice says until when it can still p
 test('S15 a registered payment freezes the choice', async ({ page }) => {
   await openState(page, states.pagoRegistrado)
   await expect(due(page).getByRole('heading', { name: es['due.paidTitle'] })).toBeVisible()
-  await expect(due(page)).toContainText('Tu elección ya no se puede cambiar.')
+  await expect(due(page)).toContainText(es['due.validating'])
+  await expect(due(page)).toContainText(es['due.locked'])
   await expect(due(page).getByRole('button')).toHaveCount(0)
 })
 
@@ -349,3 +351,70 @@ for (const [name, state] of [['cancelled by the student', states.cancelada], ['r
     await expect(page.getByRole('link', { name: es['cta.choose'] })).toBeVisible()
   })
 }
+
+test('S29 a part payment says what is missing, until when and what is already paid, on Rematrícula and Home', async ({ page }) => {
+  await openState(page, states.parcial)
+  await expect(due(page).getByRole('heading', { name: es['due.partTitle'] })).toBeVisible()
+  await expect(due(page).locator('.gt-due-amount')).toContainText('400 Bs')
+  await expect(due(page)).toContainText('Último día para pagar: 15/01/2027')
+  const pending = due(page).getByRole('list', { name: es['due.pendingLines'] })
+  await expect(pending.getByRole('listitem')).toHaveCount(1)
+  await expect(pending).toContainText('Cuota 1 de MEDICINAROT')
+  await expect(pending).toContainText(es['due.fromReport'])
+  await expect(due(page).getByRole('list', { name: es['due.paidLines'] }).getByRole('listitem')).toHaveCount(3)
+  await expect(due(page)).toContainText('Ya registramos 2.140 Bs')
+  await expect(due(page)).not.toContainText(es['due.validating'])
+  await expect(payLink(page)).toBeVisible()
+  await expect(stepOf(page, 2)).toContainText('Te falta pagar 400 Bs: hasta el 15/01/2027 inclusive.')
+  // S26: why it cannot be cancelled, and who to ask.
+  await expect(due(page)).toContainText(es['due.locked'])
+  await expect(due(page).getByRole('button')).toHaveCount(0)
+  expect(await fits(page)).toBe(true)
+  await reviewShots(page, 'student-partly-paid', { fullPage: true })
+
+  await page.goto('/estudiante')
+  const hero = page.locator('.sph-hero-copy')
+  await expect(hero).toContainText('Te falta pagar 400 Bs')
+  await expect(hero).not.toContainText('validando')
+  await expect(page.getByRole('list', { name: es['stepper.label'] })).toContainText(es['enab.pay.part'])
+  await reviewShots(page, 'student-home-partly-paid')
+})
+
+test('S5 under review the card names no plantilla, reason nor amount', async ({ page }) => {
+  await openState(page, states.revision)
+  await expect(due(page).getByRole('heading', { name: es['due.hold'] })).toBeVisible()
+  await expect(due(page)).not.toContainText(/MEDICINAROT|MED SIN BECA|Sin beca|\bBs\b/)
+  await expect(due(page).getByRole('list')).toHaveCount(0)
+  await expect(due(page)).toContainText(es['due.locked'].split(':')[1].trim().slice(0, 10), { ignoreCase: true })
+  await reviewShots(page, 'student-under-review', { fullPage: true })
+})
+
+test('S26 Registro unlocks a partly paid choice: it can be changed, not cancelled', async ({ page }) => {
+  const unlocked = view({
+    request: request('por_pagar', { observation_reason: 'cambio_materias' }), to_pay: toPay(partlyPaid),
+    gates: gates('pago', { can_edit: true, can_cancel: false, payment_registered: true }),
+  })
+  await openState(page, unlocked)
+  await expect(due(page)).toContainText(es['due.unlocked'])
+  await expect(due(page)).toContainText(es['due.noCancel'])
+  await expect(due(page).getByRole('button', { name: es['due.change'] })).toBeVisible()
+  await expect(due(page).getByRole('button', { name: es['rm.cancelButton'] })).toHaveCount(0)
+})
+
+test('S29 the choice being made sums what the quote says is pending', async ({ page }) => {
+  const owed = toPay([...choiceLines('pending'), { label: 'Cuota 1 de MEDICINAROT', amount: 400, state: 'pending', source: 'report' }])
+  await openState(page, view({ to_pay: owed }))
+  await expect(page.locator('.rm-first')).toContainText('Cuota 1 de MEDICINAROT')
+  await expect(page.locator('.rm-first-total')).toContainText('2.540 Bs')
+})
+
+test('S29 without to_pay the card shows the first payment of the choice', async ({ page }) => {
+  await openState(page, view({ request: request('por_pagar'), gates: gates('pago', { can_cancel: true }) }))
+  await expect(due(page).locator('.gt-due-amount')).toContainText('2.140 Bs')
+  await expect(due(page).getByRole('list', { name: es['due.lines'] }).getByRole('listitem')).toHaveCount(3)
+})
+
+test('S22 a timestamp after 20:00 in Cobija keeps its day', async ({ page }) => {
+  await openState(page, view({ request: request('pendiente', { submitted_at: '2027-01-13T00:30:00' }), gates: gates('enviada', { can_edit: false }) }))
+  await expect(page.locator('.rm-flow')).toContainText('12/01/2027')
+})

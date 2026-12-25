@@ -7,7 +7,7 @@ import { formatExpiry } from './migrationDocumentsState.ts'
 import { latestSubmission, rejectionReason } from './migrationSubmissions.ts'
 import type { PeriodAverage } from './studentHistorySummary.ts'
 import type { ScheduleEntry } from './studentScheduleState.ts'
-import type { StudentGates } from './studentReenrollmentTypes.ts'
+import type { StudentGates, ToPay } from './studentReenrollmentTypes.ts'
 import { waitingPayment, type WaitingPaymentInput } from './studentSteps.ts'
 
 const BOLIVIA_TIME_ZONE = 'America/La_Paz'
@@ -97,7 +97,9 @@ export interface HomeHeroInput {
   window: { is_open: boolean; term_code: string; ends_on: string } | null | undefined
   request: (NonNullable<WaitingPaymentInput['request']> & { observation_reason?: string | null; observation_label?: string | null }) | null
   gates?: StudentGates
+  financial_status?: string
   financial_message?: string | null
+  to_pay?: ToPay | null
 }
 
 export interface HomeHero {
@@ -112,17 +114,22 @@ const SCHEDULE = '/estudiante/horario'
 /** A waiting choice: what to pay and until when, or why not yet. */
 function waitingHero(input: HomeHeroInput, term: string, t: Translate): HomeHero {
   const gates = input.gates ?? { is_foreign: false }
-  const due = waitingPayment({ window: input.window ?? null, request: input.request, gates, financial_message: input.financial_message ?? null }, t)
+  const due = waitingPayment({
+    window: input.window ?? null, request: input.request, gates, to_pay: input.to_pay,
+    financial_status: input.financial_status, financial_message: input.financial_message ?? null,
+  }, t)
   const view = (key: 'cta.upload' | 'cta.pay' | 'cta.view') => ({ label: t(key), to: REENROLL })
-  if (gates.step === 'revision_pago') return { lead: t('home.hero.hold', { term }), cta: view('cta.view') }
+  if (gates.step === 'revision_pago' || input.financial_status === 'en_revision') return { lead: t('home.hero.hold', { term }), cta: view('cta.view') }
   if (gates.step === 'documento') {
+    if (input.to_pay?.complete && gates.document_status === 'en_revision') return { lead: t('home.hero.paidDocument', { term }), cta: view('cta.view') }
     return gates.is_foreign && gates.document_status === 'en_revision'
       ? { lead: t('home.hero.holdDocument', { term }), cta: view('cta.view') }
       : { lead: t('home.hero.uploadAgain', { term }), cta: view('cta.upload') }
   }
   if (due?.tone === 'paid') return { lead: t('home.hero.paid', { term }), cta: view('cta.view') }
+  const partly = (due?.paidLines.length ?? 0) > 0
   const lead = due?.amount && due.lastDay
-    ? t('home.hero.due', { term, amount: due.amount, date: due.lastDay })
+    ? t(partly ? 'home.hero.part' : 'home.hero.due', { term, amount: due.amount, date: due.lastDay })
     : t('home.hero.dueOpen', { term })
   return { lead, cta: view('cta.pay') }
 }

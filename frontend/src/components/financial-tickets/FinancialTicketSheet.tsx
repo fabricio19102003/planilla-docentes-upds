@@ -5,6 +5,7 @@ import { Link } from 'react-router-dom'
 import { useAssignFinancialTicket, useFinancialTicket, useResolveFinancialTicket } from '@/api/hooks/useFinancialTickets'
 import { useStaff } from '@/api/hooks/useReenrollment'
 import { AssigneeAvatar, SectionCard, SectionHeader } from '@/components/reenrollment/TicketParts'
+import { DisabledReason } from '@/components/shared/DisabledReason'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -14,8 +15,8 @@ import { Sheet, SheetDescription, SheetHeader, SheetPanel, SheetPopup, SheetTitl
 import { Textarea } from '@/components/ui/textarea'
 import { useAuth } from '@/context/AuthContext'
 import {
-  REASON_MAX, financialStatus, kindHelp, kindLabel, planComparison, resolutionText, resolveConsequence, resolveProblem, ticketSource,
-  type FinancialTicketDetail,
+  PAYMENT_CHOICES, REASON_MAX, asksPayment, financialStatus, kindHelp, kindLabel, paymentOutcome, planComparison, resolutionText, resolveBlockReason,
+  resolveConsequence, resolvePayload, resolveProblem, ticketSource, type FinancialTicketDetail, type TicketPayment,
 } from '@/lib/financialTickets'
 import { paymentPeriodName } from '@/lib/payments'
 import { assigneeLabel, canTake } from '@/lib/reenrollmentBoard'
@@ -76,16 +77,33 @@ function Lines({ title, lines, empty }: { title: string; lines: string[]; empty:
 function ResolveForm({ ticket }: { ticket: FinancialTicketDetail }) {
   const resolve = useResolveFinancialTicket()
   const [reason, setReason] = useState('')
+  const [payment, setPayment] = useState<TicketPayment | null>(null)
   const problem = resolveProblem(reason)
+  const blocked = resolveBlockReason(ticket.kind, reason, payment)
   return (
     <form
       className="space-y-3"
-      onSubmit={(event) => { event.preventDefault(); if (!problem) resolve.mutate({ id: ticket.id, reason: reason.trim() }) }}
+      onSubmit={(event) => { event.preventDefault(); if (!blocked) resolve.mutate({ id: ticket.id, ...resolvePayload(ticket.kind, reason, payment) }) }}
     >
       <Alert variant="warning" role="note">
         <AlertTitle>Qué pasa al cerrarlo</AlertTitle>
         <AlertDescription>{resolveConsequence(ticket)}</AlertDescription>
       </Alert>
+      {asksPayment(ticket.kind) && (
+        <fieldset className="space-y-2">
+          <legend className="mb-1 text-sm font-medium text-foreground">Qué pasa con el pago</legend>
+          {PAYMENT_CHOICES.map((choice) => (
+            <label key={choice.value} className="flex cursor-pointer items-start gap-2.5 rounded-lg border px-3 py-2 has-checked:border-primary has-checked:bg-primary/8">
+              <input type="radio" name="ticket-payment" value={choice.value} checked={payment === choice.value} required className="mt-0.5 size-4 shrink-0 accent-primary"
+                aria-describedby={`payment-${choice.value}-hint`} onChange={() => { resolve.reset(); setPayment(choice.value) }} />
+              <span className="min-w-0">
+                <span className="block text-sm font-medium text-foreground">{choice.label}</span>
+                <span id={`payment-${choice.value}-hint`} className="block text-xs text-muted-foreground">{choice.consequence}</span>
+              </span>
+            </label>
+          ))}
+        </fieldset>
+      )}
       <div>
         <Label htmlFor="resolve-reason">Motivo</Label>
         <Textarea id="resolve-reason" value={reason} maxLength={REASON_MAX} aria-describedby="resolve-reason-hint"
@@ -95,7 +113,10 @@ function ResolveForm({ ticket }: { ticket: FinancialTicketDetail }) {
         </p>
       </div>
       {resolve.isError && <Alert variant="error"><AlertTitle>{apiErrorMessage(resolve.error, 'No se pudo cerrar el ticket.')}</AlertTitle></Alert>}
-      <Button type="submit" disabled={problem !== null} loading={resolve.isPending}>Cerrar ticket</Button>
+      <div className="flex flex-wrap items-center gap-3">
+        <Button type="submit" disabled={blocked !== null} aria-describedby={blocked ? 'resolve-block-reason' : undefined} loading={resolve.isPending}>Cerrar ticket</Button>
+        <DisabledReason id="resolve-block-reason">{blocked}</DisabledReason>
+      </div>
     </form>
   )
 }
@@ -142,6 +163,7 @@ function Body({ ticket }: { ticket: FinancialTicketDetail }) {
         {ticket.status === 'abierto' ? <ResolveForm ticket={ticket} /> : (
           <div className="space-y-1 text-sm">
             <p className="font-medium text-foreground">{resolutionText(ticket)}</p>
+            {paymentOutcome(ticket.payment) && <p className="font-semibold text-foreground">{paymentOutcome(ticket.payment)}</p>}
             {ticket.reason && <p className="whitespace-pre-wrap rounded-md border bg-muted/60 px-2.5 py-1.5">{ticket.reason}</p>}
             <p className="text-muted-foreground">
               {ticket.resolved_at && formatImportTime(ticket.resolved_at)}{ticket.resolved_by && ` · ${ticket.resolved_by.full_name}`}

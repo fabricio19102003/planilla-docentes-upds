@@ -1,16 +1,4 @@
-const dateFormatter = new Intl.DateTimeFormat('es-BO', {
-  day: '2-digit',
-  month: '2-digit',
-  year: 'numeric',
-})
-
-const dateTimeFormatter = new Intl.DateTimeFormat('es-BO', {
-  day: '2-digit',
-  month: '2-digit',
-  year: 'numeric',
-  hour: '2-digit',
-  minute: '2-digit',
-})
+import { formatDateTimeInBolivia } from './boliviaDates.ts'
 
 const currencyFormatter = new Intl.NumberFormat('es-BO', {
   minimumFractionDigits: 2,
@@ -50,20 +38,8 @@ export function getCurrentPeriod() {
   }
 }
 
-export function formatDate(value?: string | null) {
-  if (!value) {
-    return '--'
-  }
-
-  return dateFormatter.format(new Date(value))
-}
-
 export function formatDateTime(value?: string | null) {
-  if (!value) {
-    return '--'
-  }
-
-  return dateTimeFormatter.format(new Date(value))
+  return value ? formatDateTimeInBolivia(value) : '--'
 }
 
 export function formatCurrency(value?: number | string | null) {

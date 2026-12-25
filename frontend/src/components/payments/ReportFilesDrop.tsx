@@ -37,7 +37,7 @@ export function ReportFilesDrop({ files, onChange, disabled }: { files: File[]; 
       >
         <span aria-hidden="true" className="grid size-11 place-items-center rounded-full bg-primary/10 text-tone-primary-foreground"><Upload className="size-5" /></span>
         <p className="text-sm font-medium text-foreground">Arrastra aquí los reportes del portal de pagos</p>
-        <p className="text-xs text-muted-foreground">Un archivo .xlsx por plantilla, hasta {MAX_REPORT_FILES} de 10 MB cada uno.</p>
+        <p className="text-xs text-muted-foreground">Un archivo .xlsx por plantilla: hasta {MAX_REPORT_FILES}, de 10 MB cada uno y 20 MB entre todos.</p>
         <Button type="button" variant="outline" size="sm" disabled={disabled} onClick={() => input.current?.click()}>Elegir archivos</Button>
         <input
           ref={input} type="file" multiple accept={ACCEPT} className="sr-only" tabIndex={-1} aria-label="Reportes del portal de pagos (.xlsx)"

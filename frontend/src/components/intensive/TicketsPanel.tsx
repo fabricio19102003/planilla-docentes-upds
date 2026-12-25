@@ -96,7 +96,7 @@ export function TicketsPanel() {
 
       {tickets.isError && <Alert variant="error" role="alert"><AlertTitle>{apiErrorMessage(tickets.error, 'No se pudieron cargar las solicitudes.')}</AlertTitle></Alert>}
       {page && page.items.length === 0 ? (
-        <EmptyState illustration="empty-search" icon={Inbox} title="No hay solicitudes con estos filtros" description="Las inscripciones pagadas aparecen aquí. Las que todavía no pagaron se ven con el estado «Esperando pago»." />
+        <EmptyState illustration="empty-search" icon={Inbox} title="No hay solicitudes con estos filtros" description="Las inscripciones pagadas aparecen aquí. Las que esperan su pago se ven con el estado «Esperando pago»." />
       ) : (
         <TicketsViewport
           label="Solicitudes de cursos intensivos"

@@ -7,6 +7,7 @@ import { formatBs, type Assignee, type BadgeVariant } from './reenrollmentState.
 export const TICKET_KINDS = ['plan_distinto', 'cobro_faltante', 'pago_fuera_de_plazo', 'curso_no_abierto', 'pago_sin_inscripcion'] as const
 export type FinancialTicketKind = (typeof TICKET_KINDS)[number]
 export type FinancialTicketStatus = 'abierto' | 'resuelto'
+export type TicketPayment = 'usable' | 'not_usable'
 export type TicketSourceType = 'rematricula' | 'intensivo'
 
 export interface FinancialTicket {
@@ -21,6 +22,8 @@ export interface FinancialTicket {
   opened_at: string
   resolved_at: string | null
   resolved_via: 'reporte' | 'registro' | 'eleccion' | null
+  /** What Registro decided about the money of a closed ticket; null for any other. */
+  payment: TicketPayment | null
 }
 
 export interface ExpectedConcept { concept: string; label: string; amount: number; cuotas: number }
@@ -79,11 +82,11 @@ const KINDS: Record<FinancialTicketKind, { label: string; help: string }> = {
   },
   curso_no_abierto: {
     label: 'Curso no abierto',
-    help: 'El estudiante pagó un curso intensivo que no se abrió. Hay que devolver o trasladar su pago con Finanzas.',
+    help: 'El estudiante pagó un curso intensivo que no se abrió. Hay que ver con Finanzas qué pasa con su pago.',
   },
   pago_sin_inscripcion: {
     label: 'Pago sin inscripción',
-    help: 'Hay un pago de un curso intensivo sin una inscripción vigente: anulada, cancelada antes de importar el pago o nunca pedida.',
+    help: 'Hay un pago de un curso intensivo sin una inscripción confirmada: anulada, cancelada antes de importar el pago, nunca pedida o frenada porque su documento no está aprobado.',
   },
 }
 
@@ -91,10 +94,10 @@ export function kindLabel(kind: string): string {
   return KINDS[kind as FinancialTicketKind]?.label ?? kind.replaceAll('_', ' ')
 }
 
-const ANNULLED_REENROLLMENT_HELP = 'La solicitud de rematrícula anulada tiene la Cuota 1 pagada. Hay que devolver o trasladar ese pago con Finanzas.'
+const UNUSED_REENROLLMENT_HELP = 'Hay dinero pagado de una rematrícula sin efecto: solicitud anulada, lugar liberado o documento sin aprobar. Hay que ver con Finanzas qué pasa con ese pago.'
 
 export function kindHelp(kind: string, source?: FinancialTicket['source']): string {
-  if (kind === 'pago_sin_inscripcion' && source?.type === 'rematricula') return ANNULLED_REENROLLMENT_HELP
+  if (kind === 'pago_sin_inscripcion' && source?.type === 'rematricula') return UNUSED_REENROLLMENT_HELP
   return KINDS[kind as FinancialTicketKind]?.help ?? 'Revisa el caso con Finanzas.'
 }
 
@@ -140,6 +143,11 @@ function listed(names: string[]): string {
   return names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} y ${names.at(-1)}`
 }
 
+function charges(concept: string | null): string {
+  if (!concept) return 'no tiene concepto asignado'
+  return concept === 'intensivo' ? 'cobra un curso intensivo' : `cobra ${conceptLabel(concept)}`
+}
+
 /** What the choice expects against what Finanzas subscribed, in sentences. */
 export function planComparison({ expected, assigned }: Pick<FinancialTicketDetail, 'expected' | 'assigned'>) {
   const wanted = new Set(expected.map((item) => item.concept))
@@ -154,8 +162,7 @@ export function planComparison({ expected, assigned }: Pick<FinancialTicketDetai
   }
   return {
     expected: expected.map((item) => `${item.label}: ${money(item.amount, item.cuotas)}`),
-    assigned: assigned.map((item) =>
-      `«${item.plantilla}» ${item.concept ? `cobra ${conceptLabel(item.concept)}` : 'no tiene concepto asignado'}: ${money(item.amount, item.cuotas)}`),
+    assigned: assigned.map((item) => `«${item.plantilla}» ${charges(item.concept)}: ${money(item.amount, item.cuotas)}`),
     summary,
   }
 }
@@ -170,24 +177,42 @@ export function resolveProblem(reason: string): string | null {
   return length < REASON_MIN || length > REASON_MAX ? `El motivo debe tener entre ${REASON_MIN} y ${REASON_MAX} caracteres.` : null
 }
 
-export function resolveConsequence(ticket: Pick<FinancialTicket, 'kind' | 'source'>): string {
-  const course = ticket.source?.type === 'intensivo'
-  switch (ticket.kind) {
-    case 'plan_distinto':
-    case 'cobro_faltante':
-      return 'La solicitud sigue su curso aunque las plantillas no coincidan: se da por buena la suscripción actual y, si ya está pagada y el documento lo permite, se envía a Registro.'
-    case 'pago_fuera_de_plazo':
-      return course
-        ? 'Solo cierra el ticket: no lo inscribe en el curso ni devuelve el pago. Anota lo acordado con Finanzas.'
-        : 'Solo cierra el ticket: no recupera el cupo liberado ni devuelve el pago. Anota lo acordado con Finanzas.'
-    case 'pago_sin_inscripcion':
-      if (ticket.source?.type === 'rematricula') {
-        return 'Solo cierra el ticket: la devolución o el traslado del pago se hace con Finanzas, fuera de este sistema. Una vez cerrado, el estudiante ya no podrá volver a elegir con ese pago. Si la anuló Registro, todavía puede reabrirla desde la solicitud.'
-      }
-      return 'Solo cierra el ticket: la devolución o el traslado del pago se hace con Finanzas, fuera de este sistema. Una vez cerrado, el estudiante ya no podrá usar ese pago para volver a inscribirse.'
-    default:
-      return 'Solo cierra el ticket: la devolución o el traslado del pago se hace con Finanzas, fuera de este sistema.'
-  }
+// Closing a ticket about money (S28) decides whether that payment still counts.
+const MONEY_KINDS: string[] = ['pago_fuera_de_plazo', 'pago_sin_inscripcion', 'curso_no_abierto']
+
+export function asksPayment(kind: string): boolean {
+  return MONEY_KINDS.includes(kind)
+}
+
+export const PAYMENT_CHOICES: { value: TicketPayment; label: string; consequence: string }[] = [
+  {
+    value: 'usable', label: 'El estudiante puede usar este pago para inscribirse',
+    consequence: 'Puede inscribirse con él sin pagar de nuevo. Si se liberó su lugar, puedes reabrir la solicitud, si el grupo tiene cupo.',
+  },
+  {
+    value: 'not_usable', label: 'El pago ya no sirve para inscribirse, por ejemplo porque se devolvió',
+    consequence: 'El estudiante no podrá inscribirse con este pago.',
+  },
+]
+
+export function resolveConsequence(ticket: Pick<FinancialTicket, 'kind'>): string {
+  return asksPayment(ticket.kind)
+    ? 'La devolución o el traslado del dinero se hace con Finanzas, fuera de este sistema. Aquí solo queda anotado si ese pago todavía sirve.'
+    : 'La solicitud sigue su curso aunque las plantillas no coincidan: se da por buena la suscripción actual y, si ya está pagada y el documento lo permite, se envía a Registro.'
+}
+
+export function resolveBlockReason(kind: string, reason: string, payment: TicketPayment | null): string | null {
+  return resolveProblem(reason) ?? (asksPayment(kind) && !payment ? 'Elige qué pasa con el pago.' : null)
+}
+
+/** The body of the resolve call: only the money kinds say what happens to the payment. */
+export function resolvePayload(kind: string, reason: string, payment: TicketPayment | null): { reason: string; payment?: TicketPayment } {
+  return { reason: reason.trim(), ...(asksPayment(kind) && payment ? { payment } : {}) }
+}
+
+export function paymentOutcome(payment: TicketPayment | null | undefined): string | null {
+  if (!payment) return null
+  return payment === 'usable' ? 'El pago quedó disponible para inscribirse' : 'El pago ya no sirve para inscribirse'
 }
 
 // ── Filters ──────────────────────────────────────────────────────────────────

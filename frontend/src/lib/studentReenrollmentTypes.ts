@@ -22,6 +22,21 @@ export interface FirstPayment {
   lines: { label: string; amount: number }[]
 }
 
+export interface ToPayLine {
+  label: string
+  amount: number
+  state: 'pending' | 'paid'
+  /** `report`: what the payment report demands besides the choice (rotación, an overdue cuota). */
+  source: 'choice' | 'report'
+}
+
+/** What the choice still owes; `amount` sums the pending lines and is null while Finance reviews the payment. */
+export interface ToPay {
+  amount: number | null
+  lines: ToPayLine[]
+  complete: boolean
+}
+
 /** The reservation of a waiting choice; `term_ends_on` is null while the term is stopped. */
 export interface Seat {
   term_ends_on: string | null

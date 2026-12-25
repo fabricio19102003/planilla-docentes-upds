@@ -11,7 +11,7 @@ import { intensiveRefetchInterval, normalizeSchedule, type RawScheduleView, type
 import type { SubjectChoice } from '@/lib/reenrollmentChoice'
 import { receiptFilename, type ReceiptDownloadRequest } from '@/lib/reenrollmentPlans'
 import type { GroupOption, PaymentSummary, ReenrollmentPlans, ReenrollmentQuote } from '@/lib/reenrollmentState'
-import type { ChargeLine, FirstPayment, StudentEligibility, StudentGates, StudentReenrollmentRequest, StudentWindow } from '@/lib/studentReenrollmentTypes'
+import type { ChargeLine, FirstPayment, StudentEligibility, StudentGates, StudentReenrollmentRequest, StudentWindow, ToPay } from '@/lib/studentReenrollmentTypes'
 import { reenrollmentRefetchInterval } from '@/lib/studentSteps'
 
 const key = ['student-portal'] as const
@@ -30,6 +30,8 @@ export interface StudentReenrollment {
   /** The additional charges and the first payment of the default choice. */
   charges?: ChargeLine[]
   first_payment?: FirstPayment | null
+  /** What the choice still owes, with what the payment report demands besides it. */
+  to_pay?: ToPay | null
   /** `en_revision` while Registro resolves something with Finance; the message is neutral. */
   financial_status?: string
   financial_message?: string | null
@@ -37,7 +39,7 @@ export interface StudentReenrollment {
   gates: StudentGates
 }
 
-type ReenrollmentQuoteWithPayment = ReenrollmentQuote & { charges?: ChargeLine[]; first_payment?: FirstPayment | null }
+type ReenrollmentQuoteWithPayment = ReenrollmentQuote & { charges?: ChargeLine[]; first_payment?: FirstPayment | null; to_pay?: ToPay | null }
 
 function useSession() {
   const queryClient = useQueryClient()

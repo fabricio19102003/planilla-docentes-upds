@@ -55,6 +55,7 @@ import { StatusBadge } from '@/components/shared/StatusBadge'
 import { TableCard } from '@/components/shared/TableCard'
 import { TONE_CHIP, TONE_TEXT, type Tone } from '@/components/shared/tones'
 import { cn } from '@/lib/utils'
+import { formatDateTimeInBolivia, formatShortDateInBolivia } from '@/lib/boliviaDates'
 
 const MONTH_NAMES: Record<number, string> = {
   1: 'Enero', 2: 'Febrero', 3: 'Marzo', 4: 'Abril',
@@ -85,11 +86,6 @@ function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
-}
-
-function formatDate(dateStr: string): string {
-  const d = new Date(dateStr)
-  return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
 }
 
 function formatMoney(value: number): string {
@@ -215,7 +211,7 @@ function AttendancePreview({ data }: { data: any }) {
           {data.records_sample.map((rec: any) => (
             <TableRow key={`${rec.record_kind}:${rec.source_key}:${rec.date}:${rec.scheduled_start}`}>
               <TableCell className="tabular-nums text-muted-foreground">
-                {rec.date ? new Date(rec.date).toLocaleDateString('es-BO', { day: '2-digit', month: '2-digit' }) : '—'}
+                {formatShortDateInBolivia(rec.date ?? null)}
               </TableCell>
               <TableCell className="font-mono text-xs">{rec.teacher_ci}</TableCell>
               <TableCell className="text-muted-foreground">{rec.record_kind === 'practice' ? 'Práctica' : 'Regular'}</TableCell>
@@ -812,7 +808,7 @@ export function ReportsPage() {
               <AlertDescription>
                 {lastGenerated.description}
                 <span className="block text-xs tabular-nums text-muted-foreground">
-                  {formatBytes(lastGenerated.file_size)} · {formatDate(lastGenerated.generated_at)}
+                  {formatBytes(lastGenerated.file_size)} · {formatDateTimeInBolivia(lastGenerated.generated_at)}
                 </span>
               </AlertDescription>
             </div>
@@ -913,7 +909,7 @@ export function ReportsPage() {
                 <TableCell className="text-muted-foreground">
                   <span className="inline-flex items-center gap-1.5 tabular-nums">
                     <Clock className="size-3" aria-hidden="true" />
-                    {formatDate(report.generated_at)}
+                    {formatDateTimeInBolivia(report.generated_at)}
                   </span>
                 </TableCell>
                 <TableCell>

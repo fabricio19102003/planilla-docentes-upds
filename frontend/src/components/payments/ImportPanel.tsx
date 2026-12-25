@@ -12,7 +12,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { getTodayInBolivia } from '@/lib/boliviaDates'
-import { cutConflict, cutRefusal, destructiveWarning, importBlockReason, type CutPreview } from '@/lib/payments'
+import { cutChanges, cutConflict, cutRefusal, destructiveWarning, importBlockReason, type CutPreview } from '@/lib/payments'
 import { apiErrorMessage } from '@/lib/userCredentials'
 
 function Failure({ error, fallback }: { error: unknown; fallback: string }) {
@@ -44,7 +44,7 @@ export function ImportPanel() {
   const [files, setFiles] = useState<File[]>([])
   const [date, setDate] = useState(today)
   const [preview, setPreview] = useState<CutPreview | null>(null)
-  const [changed, setChanged] = useState<string | null>(null)
+  const [changed, setChanged] = useState<{ message: string; lines: string[] } | null>(null)
   const [confirming, setConfirming] = useState(false)
   const review = usePreviewCut()
   const confirm = useConfirmCut()
@@ -74,7 +74,7 @@ export function ImportPanel() {
         const conflict = cutConflict(error)
         if (conflict) {
           setPreview(conflict.preview)
-          setChanged(conflict.message)
+          setChanged({ message: conflict.message, lines: cutChanges(preview.effects, conflict.preview.effects) })
         }
       },
       onSettled: () => setConfirming(false),
@@ -121,7 +121,11 @@ export function ImportPanel() {
             {changed && (
               <Alert variant="warning">
                 <TriangleAlert aria-hidden="true" />
-                <AlertTitle>{changed}</AlertTitle>
+                <AlertTitle>{changed.message}</AlertTitle>
+                <AlertDescription>
+                  <span>Qué cambió (no se aplicó nada):</span>
+                  <ul aria-label="Qué cambió" className="list-disc pl-5">{changed.lines.map((line) => <li key={line}>{line}</li>)}</ul>
+                </AlertDescription>
               </Alert>
             )}
             <CutSummaryView summary={preview} preview onMapped={ask} />

@@ -169,7 +169,7 @@ test('S12: a request to pay shows the steps, the amount and the last day once th
   const view = ticketView(ticket(), at())
   assert.deepEqual(view.steps, ['Solicitud', 'Pago', 'Inscripción'])
   assert.deepEqual([view.label, view.tone, view.current], ['Por pagar', 'warn', 1])
-  assert.deepEqual(view.payment, { kind: 'due', tone: 'bad', title: 'Paga 1.650 Bs hasta el 13/01/2027', note: es['ci.pay.single'], showLink: true, documentLink: false })
+  assert.deepEqual(view.payment, { kind: 'due', tone: 'bad', title: 'Paga 1.650 Bs hasta el 13/01/2027 inclusive', note: es['ci.pay.single'], showLink: true, documentLink: false })
   assert.equal(view.canCancel, true)
   assert.equal(ticketView(ticket(), at(), pt).payment.title, ptBR['ci.pay.due'].replace('{amount}', '1.650').replace('{date}', '13/01/2027'))
 })

@@ -66,6 +66,7 @@ function CourseFormBody({ target, settings, onClose }: { target: CourseDialogTar
   ]
   const teacherItems = (teachers.data?.items ?? []).map((teacher) => ({ value: teacher.ci, label: `${teacher.full_name} (${teacher.ci})` }))
   const refusedPlantilla = plantillaProblem(save.error)
+  const hasPayments = target.mode === 'edit' && target.course.paid_enrolled > 0
   const problem = courseFormProblem(form, editing ? 'edit' : 'create') ?? (editing ? null : unclassifiedProblem(form.subject_code, categories))
 
   const submit = () => {
@@ -174,6 +175,7 @@ function CourseFormBody({ target, settings, onClose }: { target: CourseDialogTar
             {refusedPlantilla && <p id="course-plantilla-error" role="alert" className="mt-1 text-xs font-medium text-destructive-foreground">{refusedPlantilla}</p>}
             <p id="course-plantilla-hint" className="mt-1 text-xs text-muted-foreground">
               Nombre exacto de la plantilla en el portal de pagos. Cada curso usa la suya: sin plantilla nadie puede pagar.
+              {hasPayments && ' Este curso ya tiene pagos: el sistema no deja cambiarla, porque esos pagos están en la plantilla actual.'}
             </p>
           </div>
           {editing && (

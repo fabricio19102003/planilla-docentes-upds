@@ -18,7 +18,8 @@ import {
   shiftIconName,
   shiftTurnoName,
 } from '../src/components/student/reenrollment/reenrollment-view.ts'
-import { reenrollmentRefetchInterval, seatEndsOn, waitingPayment } from '../src/lib/studentSteps.ts'
+import { loadStudentDictionary, makeTranslator } from '../src/i18n/student/core.ts'
+import { paymentLineLabel, reenrollmentRefetchInterval, seatEndsOn, shownPayment, waitingPayment } from '../src/lib/studentSteps.ts'
 
 // S1-S3 (T6): Rematrícula in the editorial style of artboard 03: turno cards with a seats meter, recursado switch +
 // custom combobox, subject chips, summary sheet with the receipt and a sticky glass submit bar.
@@ -380,7 +381,7 @@ test('S14: an unknown step falls back to the request and never breaks', () => {
 
 test('S16-S18: the payment step says until when, that the term is paused or that the student must not pay yet', () => {
   const pay = (input) => enablementSteps(input).steps[2]
-  assert.equal(pay({ request: choiceRequest(), gates: gates({ step: 'pago' }) }).text, 'Paga 2.140 Bs hasta el 15/01/2027.')
+  assert.equal(pay({ request: choiceRequest(), gates: gates({ step: 'pago' }) }).text, 'Paga 2.140 Bs hasta el 15/01/2027 inclusive.')
   const review = pay({ request: choiceRequest(), gates: gates({ step: 'revision_pago' }) })
   assert.deepEqual([review.status, review.tone], ['No pagues todavía', 'warn'])
   const foreignReview = pay({ request: choiceRequest(), gates: gates({ step: 'documento', is_foreign: true, document_status: 'en_revision' }) })
@@ -403,7 +404,7 @@ test('S16/S17: «Por pagar» shows the first payment of the choice, never the du
 
   const paid = waitingPayment(view({ gates: gates({ step: 'pago', can_edit: false, can_cancel: false, payment_registered: true }) }))
   assert.equal(paid.tone, 'paid')
-  assert.match(paid.notes.join(' '), /ya no se puede cambiar/)
+  assert.match(paid.notes.join(' '), /no puedes cambiar ni anular/)
 
   const review = waitingPayment(view({ gates: gates({ step: 'revision_pago' }), financial_message: 'Registro está revisando tu situación. No pagues todavía.' }))
   assert.deepEqual([review.tone, review.title, review.showLink], ['hold', 'No pagues todavía', false])
@@ -689,7 +690,7 @@ test('S5 the confirm dialog is the portal\'s own; the mobile bar is one compact 
 
 test('the choice step says the deadline itself and the page shows no second box while the window is open', () => {
   const steps = enablementSteps({ gates: gates(), request: null, windowEnds: '20/12/2026' }).steps
-  assert.equal(steps[1].text, 'Elige tu grupo y tus materias, revisa tu plan y confirma. Tienes tiempo hasta el 20/12/2026.')
+  assert.equal(steps[1].text, 'Elige tu grupo y tus materias, revisa tu plan y confirma. Tienes tiempo hasta el 20/12/2026 inclusive.')
   assert.match(page, /!request && !window\?\.is_open && <NextActionPanel/)
 })
 
@@ -785,4 +786,128 @@ test('S25: an annulment by Registro is said with the server words, and a blocked
   const choice = steps.find((step) => step.key === 'eleccion')
   assert.equal(choice.state, 'locked')
   assert.match(`${choice.status} ${choice.text}`, /acércate a Registro/)
+})
+
+// enrollment-order S26, S29: the shape of `to_pay` as the server sends it; `amount` is the sum of the pending lines.
+const toPay = (lines, over = {}) => ({
+  amount: lines.filter((line) => line.state === 'pending').reduce((sum, line) => sum + line.amount, 0),
+  lines, complete: lines.every((line) => line.state === 'paid'), ...over,
+})
+const line = (label, amount, state = 'pending', source = 'choice') => ({ label, amount, state, source })
+const owing = (lines, over = {}) => ({
+  window: { is_open: true }, request: choiceRequest(), gates: gates({ step: 'pago', can_edit: true, can_cancel: false }),
+  financial_status: 'en_orden', financial_message: null, payment: { status: 'no_al_dia', reasons: ['Cuota 1 de MEDICINAROT sin pagar'] },
+  to_pay: toPay(lines), ...over,
+})
+const PARTLY = [
+  line('Cuota 1 del plan Sin beca', 1650, 'paid'), line('Carnet universitario', 250, 'paid'), line('Cuota 1 de MEDICINAROT', 400, 'pending', 'report'),
+]
+
+test('S29 «Por pagar» shows what is missing, what is paid and what the report asks besides the choice', () => {
+  const due = waitingPayment(owing(PARTLY))
+  assert.deepEqual([due.tone, due.title, due.amountLabel, due.amount, due.lastDay, due.showLink], ['due', 'Te falta pagar', 'Te falta pagar', '400 Bs', '15/01/2027', true])
+  assert.deepEqual(due.lines, [{ label: 'Cuota 1 de MEDICINAROT', amount: '400 Bs', fromReport: true }])
+  assert.deepEqual(due.paidLines.map((item) => [item.label, item.amount, item.fromReport]), [['Cuota 1 del plan Sin beca', '1.650 Bs', false], ['Carnet universitario', '250 Bs', false]])
+  assert.deepEqual(due.reasons, [], 'the lines already say what is missing')
+  const notes = due.notes.join(' ')
+  assert.match(notes, /Ya registramos 1\.900 Bs/)
+  assert.doesNotMatch(notes, /validando/)
+})
+
+test('S29 «Registro lo está validando» only when nothing is missing', () => {
+  const done = waitingPayment(owing(PARTLY.map((item) => ({ ...item, state: 'paid' })), { gates: gates({ step: 'pago', can_edit: false, can_cancel: false }) }))
+  assert.deepEqual([done.tone, done.title, done.amount, done.showLink], ['paid', 'Registramos tu pago', null, false])
+  assert.match(done.notes.join(' '), /Registro lo está validando/)
+  const nothing = waitingPayment(owing([line('Cuota 1 del plan Sin beca', 1650)]))
+  assert.deepEqual([nothing.tone, nothing.title, nothing.amount], ['due', 'Por pagar', '1.650 Bs'])
+  assert.doesNotMatch(nothing.notes.join(' '), /validando|Ya registramos/)
+  const closed = waitingPayment(owing(PARTLY, { window: { is_open: false } }))
+  assert.match(closed.notes.join(' '), /puedes pagar hasta el 15\/01\/2027 inclusive/)
+})
+
+test('S26 money paid says why the choice cannot be cancelled and who to ask', () => {
+  const editable = waitingPayment(owing(PARTLY)).notes.join(' ')
+  assert.match(editable, /no puedes anular tu elección por tu cuenta: acércate a Registro/)
+  assert.doesNotMatch(editable, /cambiar ni anular/)
+  const frozen = waitingPayment(owing(PARTLY, { gates: gates({ step: 'pago', can_edit: false, can_cancel: false }) })).notes.join(' ')
+  assert.match(frozen, /no puedes cambiar ni anular tu elección por tu cuenta: acércate a Registro/)
+  const unlocked = waitingPayment(owing(PARTLY, { request: choiceRequest({ observation_reason: 'cambio_materias' }) })).notes.join(' ')
+  assert.match(unlocked, /Registro habilitó el cambio de tu elección/)
+  assert.doesNotMatch(waitingPayment(owing([line('A', 10)], { gates: gates({ step: 'pago', can_cancel: true }) })).notes.join(' '), /por tu cuenta/)
+})
+
+test('S5 while Finance reviews the payment the card names no plantilla, reason nor amount', () => {
+  for (const over of [
+    { gates: gates({ step: 'revision_pago' }) },
+    { financial_status: 'en_revision' },
+  ]) {
+    const held = waitingPayment(owing(PARTLY, { ...over, financial_status: 'en_revision', to_pay: toPay(PARTLY, { amount: null }) }))
+    assert.deepEqual([held.tone, held.amount, held.lines, held.paidLines, held.reasons, held.showLink], ['hold', null, [], [], [], false])
+    assert.doesNotMatch(JSON.stringify(held), /MEDICINAROT|Sin beca|1\.650/)
+  }
+  const old = waitingPayment(owing([], { to_pay: undefined, gates: gates({ step: 'revision_pago' }) }))
+  assert.deepEqual([old.amount, old.lines, old.reasons], [null, [], []])
+})
+
+test('S29 without to_pay the card keeps showing the first payment of the choice', () => {
+  const due = waitingPayment(owing([], { to_pay: undefined }))
+  assert.deepEqual([due.amountLabel, due.amount, due.paidLines], ['Primer pago', '2.140 Bs', []])
+})
+
+test('S29 the payment step follows to_pay, also for a choice Registro sent back', () => {
+  const pay = (input) => enablementSteps(input).steps[2]
+  const part = pay(owing(PARTLY))
+  assert.deepEqual([part.state, part.status, part.text], ['current', 'Falta una parte', 'Te falta pagar 400 Bs: hasta el 15/01/2027 inclusive.'])
+  const done = pay(owing(PARTLY.map((item) => ({ ...item, state: 'paid' }))))
+  assert.deepEqual([done.state, done.status, done.text], ['waiting', 'Pago registrado', 'Registro lo está validando.'])
+  const observed = pay(owing(PARTLY, { request: choiceRequest({ status: 'observada', observation_reason: 'cambio_materias' }) }))
+  assert.equal(observed.status, 'Falta una parte')
+  assert.doesNotMatch(pay(owing(PARTLY, { financial_status: 'en_revision', to_pay: toPay(PARTLY, { amount: null }) })).text, /400/)
+})
+
+test('S29 the summary of a choice shows what is pending, and the first payment only without to_pay', () => {
+  const shown = shownPayment(toPay(PARTLY), firstPayment)
+  assert.deepEqual(shown, { amount: 400, lines: [{ label: 'Cuota 1 de MEDICINAROT', amount: 400 }] })
+  assert.equal(shownPayment(toPay(PARTLY, { amount: null }), firstPayment), null)
+  assert.equal(shownPayment(undefined, firstPayment).amount, 2140)
+  assert.equal(shownPayment(undefined, null), null)
+})
+
+test('S22 the server lines of a plan read with one Portuguese name per scholarship', async () => {
+  await loadStudentDictionary('pt-BR')
+  const pt = makeTranslator('pt-BR')
+  assert.equal(paymentLineLabel('Cuota 1 del plan Beca Fundador', pt), 'Parcela 1 do plano Bolsa Fundador')
+  assert.equal(paymentLineLabel('Cuota 1 del plan Beca Desafío', pt), 'Parcela 1 do plano Bolsa Desafio')
+  assert.equal(paymentLineLabel('Cuota 1 de materias reprobadas', pt), 'Parcela 1 das disciplinas reprovadas')
+  assert.equal(paymentLineLabel('Cuota 1 de MEDICINAROT', pt), 'Cuota 1 de MEDICINAROT')
+  assert.equal(paymentLineLabel('Cuota 1 del plan Beca Fundador'), 'Cuota 1 del plan Beca Fundador')
+})
+
+test('S22 a student who cannot choose is never told that they can', () => {
+  for (const document_status of ['en_revision']) {
+    for (const input of [
+      { request: { status: 'anulada' }, gates: gates({ step: 'anulada', document_status, can_edit: false }) },
+      { request: choiceRequest(), gates: gates({ step: 'revision_pago', document_status }) },
+      { request: null, gates: gates({ step: 'cerrada', document_status, can_edit: false }) },
+    ]) {
+      for (const is_foreign of [false, true]) {
+        assert.doesNotMatch(enablementSteps({ ...input, gates: { ...input.gates, is_foreign } }).steps[0].text, /Ya puedes|paga/i)
+      }
+    }
+  }
+  assert.match(enablementSteps({ request: null, gates: gates({ step: 'eleccion', document_status: 'en_revision' }) }).steps[0].text, /Ya puedes elegir/)
+})
+
+test('S29/S30 a student who paid everything is never told not to pay, whatever the document', async () => {
+  const paid = PARTLY.map((item) => ({ ...item, state: 'paid' }))
+  for (const [document_status, expected] of [['en_revision', /cuando Registro apruebe tu documento/], ['rechazado', /Sube tu documento de nuevo/]]) {
+    const view = owing(paid, { gates: gates({ step: 'documento', is_foreign: true, document_status, can_edit: false }) })
+    const due = waitingPayment(view)
+    assert.deepEqual([due.tone, due.showLink], ['paid', false])
+    assert.match(due.notes.join(' '), expected)
+    assert.doesNotMatch(due.notes.join(' '), /No pagues|plazo para pagar/)
+    const step = enablementSteps(view).steps[2]
+    assert.deepEqual([step.status, step.state], ['Pago registrado', 'waiting'])
+    assert.doesNotMatch(step.text, /No pagues/)
+  }
 })

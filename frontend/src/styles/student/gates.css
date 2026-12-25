@@ -231,6 +231,9 @@
 .gt-pay-item-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.25rem 0.75rem; font-size: 0.9375rem; color: var(--sp-ink); }
 .gt-pay-item-head span { font-weight: 700; color: var(--sp-ink-2); }
 .gt-pay-item-amount { font-size: 0.8125rem; color: var(--sp-ink-2); font-variant-numeric: tabular-nums; }
+.gt-due-group .gt-money-title { margin-bottom: 0.25rem; }
+.gt-due-group[data-state='paid'] .gt-due-lines b { font-weight: 500; }
+.gt-due-source { display: block; font-size: 0.75rem; opacity: 0.8; }
 .gt-due-lines { display: grid; gap: 0.375rem; margin: 0.375rem 0; padding: 0; list-style: none; }
 .gt-due-lines li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.125rem 0.75rem; padding-bottom: 0.375rem; border-bottom: 1px dashed var(--sp-line); font-size: 0.875rem; color: var(--sp-ink); }
 .gt-due-lines b { font-variant-numeric: tabular-nums; }

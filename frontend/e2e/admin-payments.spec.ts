@@ -24,6 +24,7 @@ const preview = (digest: string, unmapped: string[], over: Record<string, unknow
   digest, files: [{ name: 'sin-beca.xlsx', rows: 1220 }, { name: 'desafio.xlsx', rows: 410 }], rows: 1630, new: 1500, updated: 130, newly_paid: 87,
   alerts: [], alerts_count: 0, unknown_documents: ['99999999'], unknown_documents_count: 1,
   periods: [{ ...PERIOD, is_complete: unmapped.length === 0, unmapped_plantillas: unmapped, unmapped_suggestions: Object.fromEntries(unmapped.map((name) => [name, name === 'MEDICINAROT' ? 'rotacion' : null])), missing_plantillas: [{ plantilla: 'MEDICINA REPROBADA1', concept: 'reprobada_1' }] }],
+  older_than_last_cut: false,
   effects: { rematriculas_enviadas: 40, cupos_liberados: 3, intensivo_anulados: 2, intensivo_inscritos: 1, intensivo_sin_inscripcion: 1, plan_distinto_abiertos: 4, cobro_faltante_resueltos: 2 },
   ...over,
 })
@@ -71,7 +72,7 @@ async function mockPayments(page: Page, options: Options = {}) {
     if (path === '/cuts/confirm') {
       if (conflict) {
         conflict = false
-        return json({ message: 'Los datos cambiaron desde la vista previa: revísala de nuevo antes de confirmar', preview: preview('digest-new', [], { newly_paid: 90 }) }, 409)
+        return json({ message: 'Los datos cambiaron desde la vista previa: revísala de nuevo antes de confirmar', preview: preview('digest-new', [], { newly_paid: 90, effects: { rematriculas_enviadas: 40, cupos_liberados: 1, intensivo_anulados: 2 } }) }, 409)
       }
       return json({ ...preview('x', []), digest: undefined, batch_id: 5, imported_at: '2027-01-12T10:00:00', already_applied: false })
     }
@@ -147,6 +148,8 @@ test('when the data changed since the preview, the new one is shown and nothing 
   await page.getByRole('alertdialog').getByRole('button', { name: 'Confirmar importación' }).click()
   await expect(page.getByRole('alert').filter({ hasText: 'Los datos cambiaron desde la vista previa' })).toBeVisible()
   await expect(page.getByRole('region', { name: 'Archivos y filas' })).toContainText('90')
+  await expect(page.getByRole('list', { name: 'Qué cambió' })).toContainText('Cupos liberados: antes 3, ahora 1.')
+  await reviewShots(page, 'payments-changed', { fullPage: true })
   await expect(page.getByText('Importación confirmada')).toHaveCount(0)
 })
 
@@ -224,4 +227,41 @@ test('the preview suggests a concept by name and saves it only when the person a
   await page.getByRole('button', { name: 'Usar «Rotación»' }).click()
   await expect.poll(() => calls.find((call) => call.method === 'PUT')?.body).toContain('"concept":"rotacion"')
   await expect(page.getByRole('region', { name: 'Año 2027 · Período 1: corte completo' })).toBeVisible()
+})
+
+test('S27 with no plantilla mapped the preview warns that nothing will be sent, and old files are flagged', async ({ page }) => {
+  await mockPayments(page)
+  await page.route('**/api/admin/payments/plantillas**', (route) => route.fulfill({ json: { ...PERIOD, items: plantillas().map((item) => ({ ...item, concept: null })) } }))
+  await page.route('**/api/admin/payments/cuts/preview', (route) => route.fulfill({ json: preview('d', ['MEDICINAROT'], { older_than_last_cut: true }) }))
+  await page.goto('/payments')
+  await chooseFiles(page)
+  await page.getByRole('button', { name: 'Ver qué pasará' }).click()
+  const warning = page.getByRole('alert').filter({ hasText: 'No se enviará ninguna rematrícula' })
+  await expect(warning).toContainText('Año 2027 · Período 1')
+  await expect(warning.getByRole('link', { name: 'Ir a «Plantillas»' })).toHaveAttribute('href', '/payments?tab=plantillas&year=2027&period=1')
+  await expect(page.getByRole('alert').filter({ hasText: 'más antiguos que el último corte' })).toBeVisible()
+  await reviewShots(page, 'payments-nothing-mapped', { fullPage: true })
+})
+
+test('S27 with a plantilla mapped there is no such warning', async ({ page }) => {
+  await mockPayments(page)
+  await page.goto('/payments')
+  await chooseFiles(page)
+  await page.getByRole('button', { name: 'Ver qué pasará' }).click()
+  await expect(page.getByRole('region', { name: 'Efectos del corte' })).toBeVisible()
+  await expect(page.getByText('No se enviará ninguna rematrícula')).toHaveCount(0)
+  await expect(page.getByText('más antiguos que el último corte')).toHaveCount(0)
+})
+
+test('S4 files that pass 20 MB together are refused before uploading', async ({ page }) => {
+  const calls = await mockPayments(page)
+  await page.goto('/payments')
+  await page.getByLabel('Reportes del portal de pagos (.xlsx)').setInputFiles(
+    ['a', 'b', 'c'].map((name) => ({ ...report(`${name}.xlsx`), buffer: Buffer.alloc(8 * 1024 * 1024) })),
+  )
+  await expect(page.getByRole('alert').filter({ hasText: '«c.xlsx» no entra: todos los archivos juntos no pueden pasar de 20 MB' })).toBeVisible()
+  await expect(page.getByRole('list', { name: 'Archivos elegidos' }).getByRole('listitem')).toHaveCount(2)
+  await expect(page.getByText('20 MB entre todos')).toBeVisible()
+  expect(calls.some((call) => call.path.includes('/cuts/'))).toBe(false)
+  await reviewShots(page, 'payments-too-big')
 })

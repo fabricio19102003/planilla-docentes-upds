@@ -373,6 +373,25 @@ test('a plantilla another course uses is refused with the server reason', async 
   await shot(page, 'course-plantilla-refused')
 })
 
+test('a plantilla with payments cannot be changed: it says so before and beside the field when refused', async ({ page }) => {
+  await mockAdmin(page, { course7: { paid_enrolled: 3 } })
+  const detail = 'No se puede cambiar la plantilla: el curso ya tiene pagos en ella'
+  await page.route('**/api/admin/intensive-courses/7', (route) => (
+    route.request().method() === 'PUT' ? route.fulfill({ status: 409, json: { detail } }) : route.fallback()
+  ))
+  await page.goto('/intensive-courses')
+  await page.getByRole('button', { name: 'Biología' }).click()
+  await page.getByRole('button', { name: 'Editar curso' }).click()
+  const dialog = page.getByRole('dialog').last()
+  const field = dialog.getByLabel('Plantilla de pago')
+  await expect(field).toHaveAccessibleDescription(/Este curso ya tiene pagos: el sistema no deja cambiarla/)
+  await field.fill('OTRA PLANTILLA')
+  await dialog.getByRole('button', { name: 'Guardar cambios' }).click()
+  await expect(dialog.getByRole('alert').filter({ hasText: detail })).toBeVisible()
+  await expect(field).toHaveAccessibleDescription(new RegExp(detail))
+  await reviewShots(page, 'course-plantilla-paid', { show: field })
+})
+
 test('a ticket without an enrollment links to its course', async ({ page }) => {
   await mockAdmin(page)
   await page.goto('/intensive-courses?course=7')

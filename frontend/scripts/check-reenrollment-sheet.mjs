@@ -16,7 +16,7 @@ import {
   statusTone,
   windowGroupLabel,
 } from '../src/lib/reenrollmentState.ts'
-import { annulmentSummary, canAnnul, canReopenAnnulled } from '../src/lib/reenrollmentAnnulment.ts'
+import { annulmentSummary, canAnnul, canReopen } from '../src/lib/reenrollmentAnnulment.ts'
 import { eventTitle } from '../src/lib/reenrollmentBoard.ts'
 
 const root = resolve(import.meta.dirname, '..')
@@ -225,9 +225,9 @@ test('S25 only a waiting, pending or observed request is annulled', () => {
 })
 
 test('S25 only a request Registro annulled is reopened', () => {
-  assert.equal(canReopenAnnulled({ status: 'anulada', annulled_at: '2026-12-11T10:00:00' }), true)
-  assert.equal(canReopenAnnulled({ status: 'anulada' }), false)
-  assert.equal(canReopenAnnulled({ status: 'pendiente', annulled_at: null }), false)
+  assert.equal(canReopen({ status: 'anulada', annulled_at: '2026-12-11T10:00:00' }), true)
+  assert.equal(canReopen({ status: 'anulada' }), false)
+  assert.equal(canReopen({ status: 'pendiente', annulled_at: null }), false)
 })
 
 test('S25 the confirmation says who, the reason and what happens to the seat, the notice and a payment', () => {

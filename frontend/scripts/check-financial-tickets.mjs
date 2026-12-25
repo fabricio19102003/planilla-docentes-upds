@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import test from 'node:test'
 
 import {
-  TICKET_KINDS, emptyFinancialFilters, financialQueryParams, kindHelp, kindLabel, openTicketsLabel, planComparison,
+  PAYMENT_CHOICES, TICKET_KINDS, asksPayment, paymentOutcome, resolveBlockReason, resolvePayload, emptyFinancialFilters, financialQueryParams, kindHelp, kindLabel, openTicketsLabel, planComparison,
   resolutionText, resolveConsequence, resolveProblem, ticketSource, withFinancialFilter,
 } from '../src/lib/financialTickets.ts'
 
@@ -71,16 +71,19 @@ test('S5 the reason to close has 5 to 500 characters', () => {
   assert.equal(resolveProblem('a'.repeat(501)), 'El motivo debe tener entre 5 y 500 caracteres.')
 })
 
-test('S5 closing says its consequence for each kind and process', () => {
+test('S5/S28 closing says its consequence for each kind and process', () => {
   const ticket = (kind, type = 'rematricula') => ({ kind, source: { type, id: 1 } })
   assert.match(resolveConsequence(ticket('plan_distinto')), /se envía a Registro/)
   assert.match(resolveConsequence(ticket('cobro_faltante')), /se envía a Registro/)
-  assert.match(resolveConsequence(ticket('pago_fuera_de_plazo')), /no recupera el cupo/)
-  assert.match(resolveConsequence(ticket('pago_fuera_de_plazo', 'intensivo')), /no lo inscribe/)
-  assert.match(resolveConsequence(ticket('curso_no_abierto', 'intensivo')), /devolución/)
-  assert.match(resolveConsequence(ticket('pago_sin_inscripcion', 'intensivo')), /devolución/)
-  assert.match(resolveConsequence(ticket('pago_sin_inscripcion', 'intensivo')), /ya no podrá usar ese pago para volver a inscribirse/)
-  assert.doesNotMatch(resolveConsequence(ticket('curso_no_abierto', 'intensivo')), /volver a inscribirse/)
+  for (const kind of ['pago_fuera_de_plazo', 'curso_no_abierto', 'pago_sin_inscripcion']) {
+    for (const type of ['rematricula', 'intensivo']) {
+      assert.match(resolveConsequence(ticket(kind, type)), /devolución o el traslado.*todavía sirve/)
+      assert.doesNotMatch(resolveConsequence(ticket(kind, type)), /se envía a Registro/)
+    }
+  }
+  const [usable, refused] = PAYMENT_CHOICES
+  assert.match(usable.consequence, /sin pagar de nuevo.*reabrir la solicitud/)
+  assert.match(refused.consequence, /no podrá inscribirse con este pago/)
 })
 
 test('S5 a closed ticket says how it was closed', () => {
@@ -107,14 +110,40 @@ test('S19 an open financial ticket blocks completing, in the words of the server
   assert.equal(financialTicketPath(7), '/financial-tickets?ticket=7')
 })
 
-test('S25 money of an annulled re-enrollment reads as such, not as a course', () => {
-  const source = { type: 'rematricula', id: 12 }
-  const help = kindHelp('pago_sin_inscripcion', source)
-  assert.match(help, /rematrícula anulada/)
+test('S25/S30 money of a re-enrollment without effect reads as such, not as a course', () => {
+  const help = kindHelp('pago_sin_inscripcion', { type: 'rematricula', id: 12 })
+  assert.match(help, /rematrícula sin efecto.*anulada.*lugar liberado.*documento sin aprobar/)
   assert.doesNotMatch(help, /curso/)
-  const consequence = resolveConsequence({ kind: 'pago_sin_inscripcion', source })
-  assert.match(consequence, /ya no podrá volver a elegir con ese pago/)
-  assert.match(consequence, /reabrirla/)
-  assert.doesNotMatch(consequence, /inscribirse/)
-  assert.match(kindHelp('pago_sin_inscripcion', { type: 'intensivo', id: 9 }), /curso intensivo/)
+  assert.match(kindHelp('pago_sin_inscripcion', { type: 'intensivo', id: 9 }), /curso intensivo.*documento no está aprobado/)
+})
+
+test('S28 closing a money ticket asks what happens to the payment; the other kinds do not', () => {
+  const money = ['pago_fuera_de_plazo', 'pago_sin_inscripcion', 'curso_no_abierto']
+  for (const kind of TICKET_KINDS) assert.equal(asksPayment(kind), money.includes(kind), kind)
+  assert.deepEqual(PAYMENT_CHOICES.map((item) => [item.value, item.label]), [
+    ['usable', 'El estudiante puede usar este pago para inscribirse'],
+    ['not_usable', 'El pago ya no sirve para inscribirse, por ejemplo porque se devolvió'],
+  ])
+  for (const item of PAYMENT_CHOICES) assert.ok(item.consequence.length > 30)
+})
+
+test('S28 the choice is required for money tickets and only sent for them', () => {
+  assert.equal(resolveBlockReason('pago_sin_inscripcion', 'Devuelto', null), 'Elige qué pasa con el pago.')
+  assert.equal(resolveBlockReason('pago_sin_inscripcion', 'no', 'usable'), 'El motivo debe tener entre 5 y 500 caracteres.')
+  assert.equal(resolveBlockReason('pago_sin_inscripcion', 'Devuelto', 'usable'), null)
+  assert.equal(resolveBlockReason('plan_distinto', 'Aceptado', null), null)
+  assert.deepEqual(resolvePayload('curso_no_abierto', '  Devuelto  ', 'not_usable'), { reason: 'Devuelto', payment: 'not_usable' })
+  assert.deepEqual(resolvePayload('plan_distinto', 'Aceptado', 'usable'), { reason: 'Aceptado' })
+})
+
+test('S28 the outcome is told afterwards', () => {
+  assert.equal(paymentOutcome('usable'), 'El pago quedó disponible para inscribirse')
+  assert.equal(paymentOutcome('not_usable'), 'El pago ya no sirve para inscribirse')
+  assert.equal(paymentOutcome(null), null)
+  assert.equal(paymentOutcome(undefined), null)
+})
+
+test('S22 a course plantilla is named as a course, not as a concept charged', () => {
+  const view = planComparison({ expected: [], assigned: [{ concept: 'intensivo', plantilla: 'VERANO', amount: 1650, cuotas: 1 }] })
+  assert.deepEqual(view.assigned, ['«VERANO» cobra un curso intensivo: 1.650 Bs × 1 cuota'])
 })

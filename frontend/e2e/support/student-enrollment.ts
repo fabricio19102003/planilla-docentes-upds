@@ -1,4 +1,5 @@
 // Payloads of each step and state of the enrollment order (document → choice → payment → request) for the mocked API.
+import type { ToPay, ToPayLine } from '../../src/lib/studentReenrollmentTypes'
 
 const group = (id: number, code: string, shift: string, taken: number) => ({
   id, code, shift, semester: 4, capacity: 40, taken, free: 40 - taken, is_full: false,
@@ -24,6 +25,14 @@ export const firstPayment = {
     { label: 'Carnet universitario', amount: 250 },
   ],
 }
+
+/** `to_pay` as the server sends it: `amount` sums the pending lines. */
+export const toPay = (lines: ToPayLine[], over: Partial<ToPay> = {}): ToPay => ({
+  amount: lines.filter((line) => line.state === 'pending').reduce((sum, line) => sum + line.amount, 0),
+  lines, complete: lines.every((line) => line.state === 'paid'), ...over,
+})
+export const choiceLines = (state: ToPayLine['state']): ToPayLine[] => firstPayment.lines.map((line) => ({ ...line, state, source: 'choice' }))
+export const partlyPaid: ToPayLine[] = [...choiceLines('paid'), { label: 'Cuota 1 de MEDICINAROT', amount: 400, state: 'pending', source: 'report' }]
 
 const eligibility = {
   last_term: 'II/2026', graded_term: 'II/2026', primary_semester: 3, target_semester: 4,
@@ -79,19 +88,25 @@ export const releasedNotification = {
 export const states = {
   documento: view({ gates: gates('documento', { document_status: 'sin_documento', can_edit: false }) }),
   eleccion: view(),
-  porPagar: view({ request: request('por_pagar'), gates: gates('pago', { can_cancel: true }) }),
+  porPagar: view({ request: request('por_pagar'), to_pay: toPay(choiceLines('pending')), gates: gates('pago', { can_cancel: true }) }),
+  parcial: view({
+    request: request('por_pagar'), to_pay: toPay(partlyPaid), gates: gates('pago', { can_edit: false, can_cancel: false, payment_registered: true }),
+    payment: { ...payment, status: 'no_al_dia', reasons: ['Cuota 1 de MEDICINAROT sin pagar'] },
+  }),
   enPausa: view({
-    request: request('por_pagar', { seat: paused }),
+    request: request('por_pagar', { seat: paused }), to_pay: toPay(choiceLines('pending')),
     gates: gates('documento', { is_foreign: true, document_status: 'en_revision', can_cancel: true }),
   }),
   revision: view({
-    request: request('por_pagar', { seat: paused }), gates: gates('revision_pago', { can_cancel: true }), financial_status: 'en_revision',
+    request: request('por_pagar', { seat: paused }), gates: gates('revision_pago', { can_cancel: false, payment_registered: true }), financial_status: 'en_revision',
+    to_pay: toPay(partlyPaid, { amount: null }), payment: { ...payment, status: 'no_al_dia', reasons: ['Cuota 1 de MED SIN BECA sin pagar'] },
     financial_message: 'Registro está revisando tu situación de pagos con Finanzas. No pagues todavía; te avisaremos.',
   }),
   cerradaPorPagar: view({
     window: { ...window, is_open: false }, request: request('por_pagar'), gates: gates('pago', { can_edit: false, can_cancel: false }),
+    to_pay: toPay(choiceLines('pending')),
   }),
-  pagoRegistrado: view({ request: request('por_pagar'), gates: gates('pago', { can_edit: false, can_cancel: false, payment_registered: true }) }),
+  pagoRegistrado: view({ request: request('por_pagar'), to_pay: toPay(choiceLines('paid')), gates: gates('pago', { can_edit: false, can_cancel: false, payment_registered: true }) }),
   liberado: view({ request: request('anulada', { seat_released: releasedNotification.message }) }),
   enviada: view({ request: request('pendiente'), gates: gates('enviada', { can_edit: false }) }),
   cambioMaterias: view({

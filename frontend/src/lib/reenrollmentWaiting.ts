@@ -4,6 +4,7 @@ import { formatDateInBolivia } from './boliviaDates.ts'
 import {
   formatBs, type BadgeVariant, type ObservationReason, type PaymentDue, type ReenrollmentWindow,
 } from './reenrollmentState.ts'
+import type { ToPay } from './studentReenrollmentTypes.ts'
 
 export const WAITING_PAGE_SIZE = 25
 
@@ -18,6 +19,8 @@ export interface WaitingRow {
   main_group_shift: string
   plan: { category: string | null; label: string | null }
   first_payment: PaymentDue | null
+  /** What the student still owes, with what the payment report demands besides the choice. */
+  to_pay?: ToPay | null
   term_ends_on: string | null
   paused_reason: 'ticket' | 'documento' | null
   chosen_at: string
@@ -47,6 +50,22 @@ export function seatTermView(row: Pick<WaitingRow, 'term_ends_on' | 'paused_reas
 
 export function firstPaymentText(due: PaymentDue | null): string {
   return due ? formatBs(due.amount) : '—'
+}
+
+export function owedView({ to_pay: toPay, first_payment: first }: Pick<WaitingRow, 'to_pay' | 'first_payment'>): { amount: string; detail: string[] } {
+  if (!toPay) return { amount: firstPaymentText(first), detail: [] }
+  if (toPay.complete) return { amount: 'Nada', detail: ['Todo pagado, en validación'] }
+  if (toPay.amount === null) return { amount: '—', detail: ['En revisión con Finanzas'] }
+  const paid = toPay.lines.filter((line) => line.state === 'paid').reduce((sum, line) => sum + line.amount, 0)
+  const missing = toPay.lines.filter((line) => line.state === 'pending').map((line) => line.label)
+  return { amount: formatBs(toPay.amount), detail: paid > 0 ? [...missing, `Ya pagó ${formatBs(paid)}`] : missing }
+}
+
+/** «Cambio de materias» unlocks a choice the student can only change while the window is open. */
+export function subjectChangeBlock(reason: ObservationReason | '', windowOpen: boolean | undefined): string | null {
+  return reason === 'cambio_materias' && windowOpen === false
+    ? 'La rematrícula está cerrada: el estudiante ya no podría cambiar su elección.'
+    : null
 }
 
 // ── Window days ──────────────────────────────────────────────────────────────

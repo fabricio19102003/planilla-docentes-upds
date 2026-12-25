@@ -14,7 +14,7 @@ const window = {
 const waiting = (id: number, name: string, over: Record<string, unknown> = {}) => ({
   id, student_id: id, document_number: String(8000000 + id), full_name: name, is_foreign: false, target_semester: 3, main_group_code: 'M-01', main_group_shift: 'M',
   plan: { category: 'sin_beca', label: 'Sin beca' }, first_payment: { amount: 1900, source: 'computed', lines: [] }, term_ends_on: '2099-01-08',
-  paused_reason: null, chosen_at: '2027-01-06T14:00:00', ...over,
+  paused_reason: null, chosen_at: '2027-01-06T14:00:00', to_pay: null as unknown, ...over,
 })
 
 interface Calls { method: string; path: string; search: URLSearchParams; body: unknown }
@@ -39,8 +39,12 @@ async function mockOrder(page: Page) {
     }
     if (url.pathname === '/api/admin/reenrollment/waiting') {
       record()
-      const items = [waiting(900, 'Elena Choque Rios'), waiting(901, 'Jorge Arias Luna', { is_foreign: true, term_ends_on: null, paused_reason: 'documento' })]
-      return json({ window, items, total: 2, page: 1, page_size: 25 })
+      const owed = { amount: 400, complete: false, lines: [
+        { label: 'Cuota 1 del plan Sin beca', amount: 1650, state: 'paid', source: 'choice' },
+        { label: 'Cuota 1 de MEDICINAROT', amount: 400, state: 'pending', source: 'report' },
+      ] }
+      const items = [waiting(900, 'Elena Choque Rios'), waiting(902, 'Rosa Vaca Suarez', { to_pay: owed }), waiting(901, 'Jorge Arias Luna', { is_foreign: true, term_ends_on: null, paused_reason: 'documento' })]
+      return json({ window, items, total: 3, page: 1, page_size: 25 })
     }
     if (url.pathname === '/api/admin/reenrollment/payments/imports') return json([])
     if (url.pathname === '/api/admin/reenrollment/windows/1/readiness') return json({ window_id: 1, term_code: 'I/2027', ready_groups: 2, not_ready: [], unassigned_electives: [] })
@@ -69,14 +73,18 @@ test('«Esperando pago» is its own list with its counter, and none of it reache
   await expect(elena).toContainText('1.900 Bs')
   await expect(elena).toContainText('Reserva hasta el 08/01/2099')
   await expect(page.getByRole('row', { name: /Jorge Arias Luna/ })).toContainText('Plazo detenido: documento en revisión')
-  await expect(page.getByText('Se puede pagar hasta el 25/01/2027.')).toBeVisible()
+  await expect(page.getByText('Se puede pagar hasta el 25/01/2027 inclusive.')).toBeVisible()
+  const rosa = page.getByRole('row', { name: /Rosa Vaca Suarez/ })
+  await expect(rosa).toContainText('400 Bs')
+  await expect(rosa).toContainText('Cuota 1 de MEDICINAROT')
+  await expect(rosa).toContainText('Ya pagó 1.650 Bs')
   await reviewShots(page, 'reenrollment-waiting', { fullPage: true })
   await page.getByRole('searchbox', { name: 'Buscar', exact: true }).fill('Elena')
   await expect.poll(() => calls.some((call) => call.search.get('search') === 'Elena' && call.search.get('window_id') === '1')).toBe(true)
 
   await page.getByRole('button', { name: 'Elena Choque Rios', exact: true }).click()
   const sheet = page.getByRole('dialog')
-  await expect(sheet.getByText('El estudiante todavía no pagó')).toBeVisible()
+  await expect(sheet.getByText('El estudiante todavía no completó su pago')).toBeVisible()
   await expect(sheet.getByRole('list', { name: 'Historial' })).toContainText('Eligió grupo y materias')
   await expect(sheet.getByRole('list', { name: 'Historial' })).toContainText('Abrió un ticket financiero (Falta un cobro)')
   for (const name of ['Marcar como realizada', 'Observar', 'Tomar', 'Descargar comprobante (PDF)']) await expect(sheet.getByRole('button', { name })).toHaveCount(0)
@@ -217,3 +225,45 @@ for (const [status, annulled_at, offered] of [['pendiente', null, ['Anular', 'Ob
     }
   })
 }
+
+test('S26 «Cambio de materias» is sent from «Esperando pago» with its message', async ({ page }) => {
+  const calls = await mockOrder(page)
+  await page.goto('/reenrollment')
+  await page.getByRole('tab', { name: /Esperando pago/ }).click()
+  await page.getByRole('button', { name: 'Cambio de materias de Elena Choque Rios' }).click()
+  const sheet = page.getByRole('dialog')
+  await expect(sheet.getByRole('combobox', { name: 'Motivo' })).toHaveCount(0)
+  const message = sheet.getByLabel('Mensaje para el estudiante')
+  await expect(message).toBeFocused()
+  await message.fill('Falta la electiva.')
+  await reviewShots(page, 'reenrollment-waiting-subjects', { show: message })
+  await sheet.getByRole('button', { name: 'Enviar observación' }).click()
+  await expect.poll(() => calls.find((call) => call.path.endsWith('/900/observe'))?.body).toEqual({ reason: 'cambio_materias', message: 'Falta la electiva.' })
+})
+
+test('S26 with the window closed the refusal of «Cambio de materias» is explained', async ({ page }) => {
+  await mockOrder(page)
+  await page.route((url) => url.pathname === '/api/admin/reenrollment/windows', (route) => route.fulfill({ json: [{ ...window, is_open: false }] }))
+  await page.goto('/reenrollment?request=900')
+  const sheet = page.getByRole('dialog')
+  await sheet.getByRole('button', { name: 'Cambio de materias' }).click()
+  await sheet.getByLabel('Mensaje para el estudiante').fill('Falta la electiva.')
+  const send = sheet.getByRole('button', { name: 'Enviar observación' })
+  await expect(send).toBeDisabled()
+  await expect(send).toHaveAccessibleDescription('La rematrícula está cerrada: el estudiante ya no podría cambiar su elección.')
+})
+
+test('S28 a request whose seat was released can be reopened, and a refusal is shown as the server says it', async ({ page }) => {
+  await mockOrder(page)
+  await page.route((url) => url.pathname === '/api/admin/reenrollment/requests/900', (route) => (
+    route.fulfill({ json: { ...requestDetail(900), status: 'anulada', released_at: '2027-01-16T12:00:00' } })
+  ))
+  const detail = 'El pago de esta solicitud se cerró como no utilizable'
+  await page.route((url) => url.pathname === '/api/admin/reenrollment/requests/900/reopen', (route) => route.fulfill({ status: 409, json: { detail } }))
+  await page.goto('/reenrollment?request=900')
+  const sheet = page.getByRole('dialog')
+  await expect(sheet.getByText('Lugar liberado por falta de pago')).toBeVisible()
+  await sheet.getByRole('button', { name: 'Reabrir', exact: true }).click()
+  await expect(sheet.getByRole('alert').filter({ hasText: detail })).toBeVisible()
+  await reviewShots(page, 'reenrollment-reopen-released')
+})

@@ -71,7 +71,8 @@ test('M-2 while Registro reviews the request the page shows «Tu solicitud» wit
   await expect(page.getByRole('main').getByRole('checkbox')).toHaveCount(0)
   await expect(page.getByRole('heading', { name: 'Semestre 4: elige tu grupo' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Confirmar elección' })).toHaveCount(0)
-  await expect(page.getByRole('button', { name: es['rm.cancelButton'] })).toBeVisible()
+  // S25: once sent, only Registro can annul it.
+  await expect(page.getByRole('button', { name: es['rm.cancelButton'] })).toHaveCount(0)
   expect(await noHorizontalOverflow(page)).toBe(true)
 })
 

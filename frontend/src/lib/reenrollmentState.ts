@@ -265,6 +265,8 @@ export interface ReenrollmentRequest {
   handled_at: string | null
   /** Sent only while Registro has it annulled. */
   annulled_at?: string | null
+  /** When the system released the seat for lack of payment. */
+  released_at?: string | null
 }
 
 /** The staff badge of a request whose plan Registro must review; null for any other plan. */
@@ -280,6 +282,7 @@ export function planReviewNotice(plan: Pick<SemesterPlan, 'label' | 'review_requ
 }
 
 export interface InboxRow {
+  released_at?: string | null
   id: number
   student_id: number
   document_number: string

@@ -6,7 +6,7 @@ import test from 'node:test'
 import {
   addReportFiles, conceptForm, conceptGroups, conceptLabel, conceptPatch, conceptProblem, cutConflict, cutForm, cutRefusal,
   defaultPaymentPeriod, destructiveWarning, effectLines, effectTiles, importBlockReason, mappingSummary, paymentPeriodFromParams,
-  periodCompleteness, reportDateProblem,
+  periodCompleteness, reportDateProblem, cutChanges, nothingMapped,
 } from '../src/lib/payments.ts'
 
 const concept = (over = {}) => ({ code: 'sin_beca', label: 'Sin beca', amount: 1650, cuotas: 5, total: 8250, active: true, applies_to: 'plan', ...over })
@@ -174,4 +174,28 @@ test('S25 the preview says the tickets for money of annulled re-enrollments and 
   const effects = { pago_sin_inscripcion_abiertos: 2 }
   assert.deepEqual(effectLines(effects).map(({ tone, text }) => [tone, text]), [['warning', '2 tickets «Pago sin inscripción» que se abren']])
   assert.equal(effectTiles(effects).find((tile) => tile.id === 'abiertos').value, 2)
+})
+
+test('S4 all the files together never pass 20 MB, said before uploading', () => {
+  const big = (name) => file(name, 8 * 1024 * 1024)
+  const { files, problems } = addReportFiles([], [big('a.xlsx'), big('b.xlsx'), big('c.xlsx'), file('d.xlsx', 1024)])
+  assert.deepEqual(files.map((item) => item.name), ['a.xlsx', 'b.xlsx', 'd.xlsx'])
+  assert.deepEqual(problems, ['«c.xlsx» no entra: todos los archivos juntos no pueden pasar de 20 MB'])
+  assert.equal(addReportFiles([], [file('x.xlsx', 10 * 1024 * 1024), file('y.xlsx', 10 * 1024 * 1024)]).files.length, 2)
+  assert.deepEqual(addReportFiles(files, [big('e.xlsx')]).files.length, 3)
+})
+
+test('S31 a refused confirm says what changed between both previews', () => {
+  assert.deepEqual(cutChanges({ cupos_liberados: 1, intensivo_anulados: 0, rematriculas_enviadas: 2 }, { cupos_liberados: 0, intensivo_anulados: 3, rematriculas_enviadas: 2 }), [
+    'Cupos liberados: antes 1, ahora 0.',
+    'Solicitudes de cursos anuladas: antes 0, ahora 3.',
+  ])
+  assert.deepEqual(cutChanges({ rematriculas_enviadas: 2 }, { rematriculas_enviadas: 4 }), ['Rematrículas enviadas a Registro: antes 2, ahora 4.'])
+  assert.deepEqual(cutChanges({ cupos_liberados: 1 }, { cupos_liberados: 1 }), ['Los totales son los mismos, pero cambió a quiénes se aplican.'])
+})
+
+test('S27 with no plantilla mapped in a period nothing will be sent', () => {
+  assert.equal(nothingMapped([{ concept: null, intensive: false }, { concept: null, intensive: true }]), true)
+  assert.equal(nothingMapped([]), true)
+  assert.equal(nothingMapped([{ concept: null, intensive: false }, { concept: 'sin_beca', intensive: false }]), false)
 })

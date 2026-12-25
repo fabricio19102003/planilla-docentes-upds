@@ -59,7 +59,7 @@ test('Registro must choose the observation reason: nothing is preselected and th
   assert.match(sheet, /useState<ObservationReason \| ''>\(''\)/)
   assert.match(sheet, /<Select value=\{reason \|\| null\}/)
   assert.match(sheet, /<SelectValue placeholder="Elige el motivo" \/>/)
-  assert.match(sheet, /disabled=\{handle\.isPending \|\| !observationReady\(reason, message\)\}/)
+  assert.match(sheet, /disabled=\{handle\.isPending \|\| closedReason !== null \|\| !observationReady\(reason, message\)\}/)
 })
 
 test('portal account status covers every state', () => {

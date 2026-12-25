@@ -1,12 +1,14 @@
 import { CircleAlert, CircleCheck, TicketCheck, TicketPlus, TriangleAlert } from 'lucide-react'
 
-import { useMapPlantilla } from '@/api/hooks/usePayments'
+import { Link } from 'react-router-dom'
+
+import { useMapPlantilla, usePlantillas } from '@/api/hooks/usePayments'
 import { ConceptSelect } from '@/components/payments/ConceptSelect'
 import { ConceptSuggestion } from '@/components/payments/ConceptSuggestion'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import {
-  conceptLabel, destructiveWarning, effectLines, effectTiles, periodCompleteness, suggestedConcept, type CutPeriod, type CutSummary, type EffectTone,
+  conceptLabel, destructiveWarning, effectLines, effectTiles, nothingMapped, paymentPeriodName, periodCompleteness, suggestedConcept, type CutPeriod, type CutSummary, type EffectTone,
 } from '@/lib/payments'
 import { apiErrorMessage } from '@/lib/userCredentials'
 import { cn } from '@/lib/utils'
@@ -73,10 +75,27 @@ function Unmapped({ period, plantilla, onMapped }: { period: CutPeriod; plantill
   )
 }
 
+/** No plantilla of the period has a concept: whatever was paid, no request is sent. */
+function NothingMapped({ period }: { period: CutPeriod }) {
+  const plantillas = usePlantillas({ year: period.year, period: period.period })
+  if (!plantillas.data || !nothingMapped(plantillas.data.items)) return null
+  return (
+    <Alert variant="error">
+      <TriangleAlert aria-hidden="true" />
+      <AlertTitle>No se enviará ninguna rematrícula</AlertTitle>
+      <AlertDescription>
+        <span>Ninguna plantilla de {paymentPeriodName(period)} tiene concepto asignado, así que no se envía ninguna solicitud aunque esté pagada.</span>
+        <Link to={`/payments?tab=plantillas&year=${period.year}&period=${period.period}`} className="font-medium text-info-foreground underline underline-offset-4">Ir a «Plantillas»</Link>
+      </AlertDescription>
+    </Alert>
+  )
+}
+
 function Period({ period, onMapped }: { period: CutPeriod; onMapped?: () => void }) {
   const state = periodCompleteness(period)
   return (
     <section aria-label={state.title} className="space-y-2">
+      <NothingMapped period={period} />
       <Alert variant={period.is_complete ? 'success' : 'warning'} role="status">
         {period.is_complete ? <CircleCheck aria-hidden="true" /> : <CircleAlert aria-hidden="true" />}
         <AlertTitle>{state.title}</AlertTitle>
@@ -155,6 +174,13 @@ export function CutSummaryView({ summary, preview = false, onMapped }: { summary
   const warning = preview ? destructiveWarning(summary.effects) : null
   return (
     <div className="space-y-5">
+      {preview && summary.older_than_last_cut && (
+        <Alert variant="warning">
+          <TriangleAlert aria-hidden="true" />
+          <AlertTitle>Estos archivos son más antiguos que el último corte importado</AlertTitle>
+          <AlertDescription>Confirmarlos puede volver a abrir tickets que ya se habían cerrado. Revisa los archivos y la fecha de exportación antes de confirmar.</AlertDescription>
+        </Alert>
+      )}
       {warning && (
         <Alert variant="error">
           <TriangleAlert aria-hidden="true" />

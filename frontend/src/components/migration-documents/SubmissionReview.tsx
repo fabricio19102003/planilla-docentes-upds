@@ -8,7 +8,6 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
-import { formatExpiry } from '@/lib/migrationDocumentsState'
 import { SIDE_LABELS, decidedBy, isProof, type DocumentSide } from '@/lib/migrationReviewQueue'
 import {
   MAX_REASON_LENGTH,
@@ -19,6 +18,7 @@ import {
   type StaffSubmission,
 } from '@/lib/migrationSubmissions'
 import { apiErrorMessage } from '@/lib/userCredentials'
+import { formatDateInBolivia } from '@/lib/boliviaDates'
 
 type Mode = 'approve' | 'reject' | null
 
@@ -92,7 +92,7 @@ function SubmissionItem({ item, showStudent }: { item: StaffSubmission; showStud
         <div className="min-w-0">
           {showStudent && <p className="text-sm font-medium">{item.student_name} <span className="font-normal text-muted-foreground">· {item.student_document_number}</span></p>}
           <p className="text-sm">{item.alternative_label}</p>
-          <p className="text-xs text-muted-foreground">{item.original_name} · {formatSize(item.size_bytes)} · subido el {formatExpiry(item.created_at.slice(0, 10))}</p>
+          <p className="text-xs text-muted-foreground">{item.original_name} · {formatSize(item.size_bytes)} · subido el {formatDateInBolivia(item.created_at)}</p>
           {item.status !== 'en_revision' && (
             <p className="whitespace-pre-line text-xs text-muted-foreground">
               {staffStatusText(item)}{'\n'}Decidió {decidedBy({ decision_source: item.decision_source, reviewed_by_name: null })}.

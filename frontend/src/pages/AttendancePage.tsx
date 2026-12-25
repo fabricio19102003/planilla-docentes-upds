@@ -24,6 +24,7 @@ import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from '@/c
 import { Skeleton } from '@/components/ui/skeleton'
 import type { AttendanceWithDetails } from '@/api/types'
 import type { Column } from '@/components/shared/DataTable'
+import { formatDateInBolivia } from '@/lib/boliviaDates'
 import { Users, AlertTriangle, XCircle, Clock } from 'lucide-react'
 
 const MONTH_NAMES: Record<number, string> = {
@@ -33,9 +34,7 @@ const MONTH_NAMES: Record<number, string> = {
 }
 
 function formatDate(dateStr: string): string {
-  if (!dateStr) return '—'
-  const d = new Date(dateStr)
-  return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`
+  return dateStr ? formatDateInBolivia(dateStr) : '—'
 }
 
 function formatIsoDate(isoDate: string): string {

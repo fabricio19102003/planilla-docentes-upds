@@ -1,10 +1,10 @@
 // Pure rules of the order document → choice → payment → request: the seat, what to pay and when to ask again.
 // No React and no alias imports, so node --test can run them.
 
-import { tEs, type Translate } from '../i18n/student/core.ts'
+import { tEs, type MessageKey, type Translate } from '../i18n/student/core.ts'
 import { formatDateInBolivia } from './boliviaDates.ts'
 import { formatBs, type PaymentSummary } from './reenrollmentState.ts'
-import type { FirstPayment, Seat, StudentGates } from './studentReenrollmentTypes.ts'
+import type { FirstPayment, Seat, StudentGates, ToPay, ToPayLine } from './studentReenrollmentTypes.ts'
 
 /** How often the portal asks again while something outside it may change. */
 export const STUDENT_REFETCH_MS = 60_000
@@ -29,56 +29,122 @@ export function reenrollmentRefetchInterval(view: RefreshableView | undefined): 
 
 export interface WaitingPaymentInput {
   window: { is_open: boolean } | null
-  request: { status: string; seat?: Seat | null; snapshot?: { first_payment?: FirstPayment | null } } | null
+  request: {
+    status: string; observation_reason?: string | null; seat?: Seat | null; snapshot?: { first_payment?: FirstPayment | null }
+  } | null
   gates: StudentGates
   first_payment?: FirstPayment | null
+  to_pay?: ToPay | null
+  financial_status?: string
   financial_message?: string | null
   payment?: Pick<PaymentSummary, 'status' | 'reasons'>
 }
 
+export interface PaymentLine {
+  label: string
+  amount: string
+  /** Demanded by the payment report besides the choice. */
+  fromReport: boolean
+}
+
 export interface WaitingPayment {
-  /** `due`: pay it; `hold`: do not pay yet; `paid`: a payment is registered and Registro is validating it. */
+  /** `due`: pay what is missing; `hold`: do not pay yet; `paid`: nothing is missing and Registro is validating it. */
   tone: 'due' | 'hold' | 'paid'
   title: string
+  amountLabel: string
   amount: string | null
-  lines: { label: string; amount: string }[]
+  /** What is pending (without `to_pay`, the whole first payment). */
+  lines: PaymentLine[]
+  paidLines: PaymentLine[]
   /** Formatted last day to pay; null while the term is stopped. */
   lastDay: string | null
   notes: string[]
-  /** What the last payment report says is still owed besides this payment. */
+  /** What the last payment report says is still owed besides this payment (only without `to_pay`). */
   reasons: string[]
   showLink: boolean
   canEdit: boolean
   canCancel: boolean
 }
 
-/** «Por pagar»: what a waiting choice has to pay, until when, or why not yet. Null for any other request. */
+const PLAN_LINE = /^Cuota 1 del plan (.+)$/
+const PLAN_NAMES: Record<string, MessageKey> = {
+  'Sin beca': 'scholarship.sin_beca', 'Beca Desafío': 'scholarship.desafio', 'Beca Fundador': 'scholarship.fundador',
+}
+
+/** The lines the server writes in Spanish for a plan, in the student's language; any other label as it came. */
+export function paymentLineLabel(label: string, t: Translate = tEs): string {
+  const plan = PLAN_LINE.exec(label)?.[1]
+  if (plan) return t('line.plan', { plan: Object.hasOwn(PLAN_NAMES, plan) ? t(PLAN_NAMES[plan]) : plan })
+  return label === 'Cuota 1 de materias reprobadas' ? t('line.failed') : label
+}
+
+/** What a choice being made pays: what is pending of `to_pay`, and the first payment without it. */
+export function shownPayment(toPay: ToPay | null | undefined, first: FirstPayment | null | undefined, t: Translate = tEs): FirstPayment | null {
+  const translated = (line: { label: string; amount: number }) => ({ label: paymentLineLabel(line.label, t), amount: line.amount })
+  if (!toPay) return first ? { ...first, lines: first.lines.map(translated) } : null
+  return toPay.amount === null ? null : { amount: toPay.amount, lines: toPay.lines.filter((line) => line.state === 'pending').map(translated) }
+}
+
+/** Why a student with money paid cannot cancel (nor, when frozen, change) the choice, and who to ask. */
+function lockNote(hasMoney: boolean, gates: StudentGates, t: Translate): string | null {
+  if (!hasMoney || gates.can_cancel) return null
+  return t(gates.can_edit ? 'due.noCancel' : 'due.locked')
+}
+
+/** «Por pagar»: what a waiting choice still has to pay, until when, or why not yet. Null for any other request. */
 export function waitingPayment(view: WaitingPaymentInput, t: Translate = tEs): WaitingPayment | null {
   const { request, gates, window } = view
   if (!request || request.status !== 'por_pagar') return null
-  // The first payment of the choice as it was reserved, never the `due` of the report.
+  const toPay = view.to_pay ?? null
+  // Without `to_pay`: the first payment of the choice as it was reserved, never the `due` of the report.
   const first = request.seat?.first_payment ?? request.snapshot?.first_payment ?? view.first_payment ?? null
   const lastDay = request.seat?.term_ends_on ? formatDateInBolivia(request.seat.term_ends_on) : null
   const open = window?.is_open ?? false
+  const toLine = (line: { label: string; amount: number; source?: ToPayLine['source'] | string }): PaymentLine => (
+    { label: paymentLineLabel(line.label, t), amount: formatBs(line.amount), fromReport: line.source === 'report' }
+  )
+  const paidLines = toPay?.lines.filter((line) => line.state === 'paid') ?? []
+  const pending = toPay ? (toPay.amount === null ? null : formatBs(toPay.amount)) : first ? formatBs(first.amount) : null
+  const complete = toPay ? toPay.complete : gates.payment_registered === true
+  const lock = lockNote(paidLines.length > 0 || gates.payment_registered === true, gates, t)
   const base = {
-    amount: first ? formatBs(first.amount) : null,
-    lines: (first?.lines ?? []).map((line) => ({ label: line.label, amount: formatBs(line.amount) })),
+    amountLabel: t(toPay ? 'due.pendingLabel' : 'due.amountLabel'),
+    amount: toPay && complete ? null : pending,
+    lines: (toPay ? toPay.lines.filter((line) => line.state === 'pending') : first?.lines ?? []).map(toLine),
+    paidLines: paidLines.map(toLine),
     lastDay,
-    reasons: view.payment?.status === 'no_al_dia' ? view.payment.reasons : [],
+    reasons: !toPay && view.payment?.status === 'no_al_dia' ? view.payment.reasons : [],
     canEdit: gates.can_edit === true,
     canCancel: gates.can_cancel === true,
   }
-  const hold = (notes: string[]): WaitingPayment => ({ ...base, tone: 'hold', title: t('due.hold'), notes, showLink: false })
-  if (gates.step === 'revision_pago') {
-    return hold([view.financial_message ?? t('due.holdReview'), ...(lastDay ? [] : [t('due.paused')])])
+  // While Finance and Registro look at the payments, nothing of them is shown: no plantilla, reason nor amount.
+  const hold = (notes: string[], over: Partial<WaitingPayment> = {}): WaitingPayment => (
+    { ...base, ...over, tone: 'hold', title: t('due.hold'), notes: lock ? [...notes, lock] : notes, showLink: false }
+  )
+  if (gates.step === 'revision_pago' || view.financial_status === 'en_revision') {
+    return hold([view.financial_message ?? t('due.holdReview'), ...(lastDay ? [] : [t('due.paused')])],
+      { amount: null, lines: [], paidLines: [], reasons: [] })
   }
-  if (gates.step === 'documento' && gates.is_foreign && gates.document_status === 'en_revision') return hold([t('due.holdDocument')])
+  // With everything paid there is nothing to hold back: only the document is missing.
+  const allPaid = toPay?.complete === true
+  const inReview = gates.step === 'documento' && gates.document_status === 'en_revision'
+  if (inReview && gates.is_foreign && !allPaid) return hold([t('due.holdDocument')])
 
-  const paid = gates.payment_registered === true
+  const partly = !complete && paidLines.length > 0
   const notes: string[] = []
-  if (gates.step === 'documento') notes.push(t('due.uploadAgain'))
-  if (paid) notes.push(t('due.paidNote'))
-  else if (!open && lastDay) notes.push(t('due.closed', { date: lastDay }))
+  if (gates.step === 'documento' && !(allPaid && inReview)) notes.push(t(allPaid ? 'due.uploadAgainPaid' : 'due.uploadAgain'))
+  if (complete) notes.push(t(gates.step === 'documento' ? 'due.paidAll' : 'due.validating'))
+  if (allPaid && inReview) notes.push(t('due.paidWaitDocument'))
+  if (partly) notes.push(t('due.part', { paid: formatBs(paidLines.reduce((sum, line) => sum + line.amount, 0)) }))
+  if (!complete && !open && lastDay) notes.push(t('due.closed', { date: lastDay }))
   if (!lastDay) notes.push(view.financial_message ?? t('due.paused'))
-  return { ...base, tone: paid ? 'paid' : 'due', title: t(paid ? 'due.paidTitle' : 'due.title'), notes, showLink: true }
+  if (base.canEdit && request.observation_reason === 'cambio_materias') notes.push(t('due.unlocked'))
+  if (lock) notes.push(lock)
+  return {
+    ...base,
+    tone: complete ? 'paid' : 'due',
+    title: t(complete ? 'due.paidTitle' : partly ? 'due.partTitle' : 'due.title'),
+    notes,
+    showLink: !(toPay && complete),
+  }
 }

@@ -313,7 +313,7 @@ test('Rematrícula shows the comprobante as a receipt ticket with the plan, show
   const first = page.locator('.rm-first')
   await expect(first).toContainText('Carnet universitario')
   await expect(first).toContainText('2.050 Bs')
-  await expect(first).toContainText(/Tu lugar queda reservado hasta el \d{2}\/\d{2}\/\d{4}\./)
+  await expect(first).toContainText(/Tu lugar queda reservado hasta el \d{2}\/\d{2}\/\d{4} inclusive\./)
   await page.getByRole('main').getByRole('radio').check()
   await page.getByRole('button', { name: 'Confirmar elección' }).click()
   // A confirmation dialog summarizes the choice and the plan before sending.

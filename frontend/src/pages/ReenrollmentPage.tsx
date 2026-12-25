@@ -346,7 +346,8 @@ export function ReenrollmentPage() {
           </TabsContent>
           <TabsContent value="waiting" className="pt-4">
             <WaitingPanel key={activeId} windowId={activeId} onOpen={(id) => setOpenRequest({ id, observe: false })}
-              onAnnul={(id) => setOpenRequest({ id, observe: false, annul: true })} />
+              onAnnul={(id) => setOpenRequest({ id, observe: false, annul: true })}
+              onChangeSubjects={(id) => setOpenRequest({ id, observe: true })} />
           </TabsContent>
           <TabsContent value="requests" className={cn('space-y-3 pt-3', VIEWPORT_TAB, 'lg:gap-1 lg:pt-0')}>
           <div className="space-y-3 lg:space-y-0">
@@ -480,7 +481,7 @@ export function ReenrollmentPage() {
                           {row.scholarship_label ?? '—'}
                           {planReviewBadge(row) && <p className="mt-1"><Badge variant="warning" size="sm" title={row.review_reason ?? undefined}>{planReviewBadge(row)?.label}</Badge></p>}
                         </TableCell>
-                        <TableCell className="px-4 py-3"><Badge variant={status.variant}>{status.label}</Badge></TableCell>
+                        <TableCell className="px-4 py-3"><Badge variant={status.variant}>{status.label}</Badge>{row.status === 'anulada' && row.released_at && <p className="mt-1 text-xs text-muted-foreground">Lugar liberado</p>}</TableCell>
                         <TableCell className="px-4 py-3">
                           <Badge variant={payment.variant} size="sm" title={row.payment.reasons.join('; ') || undefined}>{payment.label}</Badge>
                           {row.payment.manual_review.length > 0 && <p className="mt-1 text-xs text-muted-foreground">Revisión manual</p>}

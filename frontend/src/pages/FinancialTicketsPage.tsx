@@ -19,7 +19,7 @@ import { TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/compon
 import { useDebouncedValue } from '@/hooks/use-debounced-value'
 import {
   KIND_ITEMS, TICKET_KINDS, emptyFinancialFilters, financialStatus, kindLabel, ticketSource, withFinancialFilter,
-  type FinancialCounters, type FinancialFilters,
+  type FinancialCounters, type FinancialFilters, paymentOutcome,
 } from '@/lib/financialTickets'
 import { assigneeLabel } from '@/lib/reenrollmentBoard'
 import { formatImportTime } from '@/lib/reenrollmentState'
@@ -145,7 +145,10 @@ export function FinancialTicketsPage() {
                   </TableCell>
                   <TableCell className="px-4 py-3 whitespace-normal">{kindLabel(ticket.kind)}</TableCell>
                   <TableCell className="px-4 py-3 whitespace-normal">{ticketSource(ticket).label}</TableCell>
-                  <TableCell className="px-4 py-3"><Badge variant={status.variant}>{status.label}</Badge></TableCell>
+                  <TableCell className="px-4 py-3">
+                    <Badge variant={status.variant}>{status.label}</Badge>
+                    {paymentOutcome(ticket.payment) && <p className="mt-1 text-xs whitespace-normal text-muted-foreground">{paymentOutcome(ticket.payment)}</p>}
+                  </TableCell>
                   <TableCell className="px-4 py-3">
                     <span className="inline-flex items-center gap-1.5 text-sm"><AssigneeAvatar assignee={ticket.assignee} />{assigneeLabel(ticket.assignee)}</span>
                   </TableCell>

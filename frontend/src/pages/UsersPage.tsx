@@ -54,6 +54,7 @@ import type { AuthUser, UserCreate } from '@/api/types'
 import { cn } from '@/lib/utils'
 import { ROW_ICON_BUTTON } from '@/lib/touchTarget'
 import { apiErrorMessage, PASSWORD_RULES, passwordIssues } from '@/lib/userCredentials'
+import { formatDateInBolivia } from '@/lib/boliviaDates'
 
 const MONTH_NAMES: Record<number, string> = {
   1: 'Ene', 2: 'Feb', 3: 'Mar', 4: 'Abr', 5: 'May', 6: 'Jun',
@@ -79,8 +80,8 @@ const ACTIVE_FILTER_ITEMS = [
 
 function formatDateTime(dt: string | null) {
   if (!dt) return '—'
-  const d = new Date(dt)
-  return `${String(d.getDate()).padStart(2, '0')} ${MONTH_NAMES[d.getMonth() + 1]} ${d.getFullYear()}`
+  const [day, month, year] = formatDateInBolivia(dt).split('/')
+  return `${day} ${MONTH_NAMES[Number(month)]} ${year}`
 }
 
 function PasswordChecklist({ value }: { value: string }) {

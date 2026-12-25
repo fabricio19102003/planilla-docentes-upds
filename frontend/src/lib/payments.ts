@@ -52,6 +52,8 @@ export interface CutSummary {
   unknown_documents_count: number
   periods: CutPeriod[]
   effects: CutEffects
+  /** The files are older than the last cut imported. */
+  older_than_last_cut?: boolean
 }
 
 export interface CutPreview extends CutSummary { digest: string }
@@ -160,10 +162,16 @@ export function suggestedConcept(period: Pick<CutPeriod, 'unmapped_suggestions'>
   return period.unmapped_suggestions?.[plantilla] ?? null
 }
 
+/** Without a plantilla with a concept no request of the period is sent, whatever was paid. */
+export function nothingMapped(items: Pick<PlantillaItem, 'concept' | 'intensive'>[]): boolean {
+  return !items.some((item) => !item.intensive && item.concept !== null)
+}
+
 // ── Files and date ───────────────────────────────────────────────────────────
 
 export const MAX_REPORT_FILES = 20
 export const MAX_REPORT_BYTES = 10 * 1024 * 1024
+export const MAX_REPORT_TOTAL_BYTES = 20 * 1024 * 1024
 
 export function addReportFiles<T extends { name: string; size: number }>(current: T[], incoming: T[]): { files: T[]; problems: string[] } {
   const files = [...current]
@@ -172,7 +180,9 @@ export function addReportFiles<T extends { name: string; size: number }>(current
     if (!file.name.toLowerCase().endsWith('.xlsx')) problems.push(`«${file.name}» no es un archivo .xlsx`)
     else if (file.size > MAX_REPORT_BYTES) problems.push(`«${file.name}» supera el límite de 10 MB`)
     else if (files.some((known) => known.name === file.name && known.size === file.size)) continue
-    else if (files.length === MAX_REPORT_FILES) {
+    else if (files.reduce((sum, known) => sum + known.size, file.size) > MAX_REPORT_TOTAL_BYTES) {
+      problems.push(`«${file.name}» no entra: todos los archivos juntos no pueden pasar de 20 MB`)
+    } else if (files.length === MAX_REPORT_FILES) {
       problems.push(`Sube como máximo ${MAX_REPORT_FILES} archivos a la vez`)
       break
     } else files.push(file)
@@ -265,6 +275,18 @@ export function destructiveWarning(effects: CutEffects): string | null {
   if (parts.length === 0) return null
   const sentence = parts.join(' y ')
   return `${sentence[0].toUpperCase()}${sentence.slice(1)}. Los estudiantes reciben un aviso y esto no se deshace.`
+}
+
+/** What differs between the preview that was confirmed and the one the server now answers. */
+export function cutChanges(before: CutEffects, after: CutEffects): string[] {
+  const names: Record<string, string> = { cupos_liberados: 'Cupos liberados', intensivo_anulados: 'Solicitudes de cursos anuladas' }
+  const known = Object.keys(EFFECT_WORDS)
+  const ids = [...known, ...Object.keys({ ...before, ...after }).filter((id) => !known.includes(id))]
+  const lines = ids.filter((id) => (before[id] ?? 0) !== (after[id] ?? 0)).map((id) => {
+    const words = EFFECT_WORDS[id]?.words[1] ?? id.replaceAll('_', ' ')
+    return `${names[id] ?? words[0].toUpperCase() + words.slice(1)}: antes ${before[id] ?? 0}, ahora ${after[id] ?? 0}.`
+  })
+  return lines.length > 0 ? lines : ['Los totales son los mismos, pero cambió a quiénes se aplican.']
 }
 
 export function periodCompleteness(period: Pick<CutPeriod, 'year' | 'period' | 'is_complete'>): { title: string; detail: string } {

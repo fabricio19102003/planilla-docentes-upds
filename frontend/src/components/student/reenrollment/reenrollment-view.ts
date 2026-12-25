@@ -8,7 +8,7 @@ import { planLines, planReview, plansTotal, planName, type PlanReview } from '..
 import {
   formatBs, formatImportTime, type GroupBlock, type GroupOption, type PaymentSummary, type ReenrollmentPlans, type RequestItem,
 } from '../../../lib/reenrollmentState.ts'
-import type { FirstPayment, Seat, StudentGates, StudentObservationReason } from '../../../lib/studentReenrollmentTypes.ts'
+import type { FirstPayment, Seat, StudentGates, StudentObservationReason, ToPay } from '../../../lib/studentReenrollmentTypes.ts'
 import { PAYMENTS_URL, shiftLabel, type GroupChoices } from '../../../lib/studentPortalState.ts'
 import { formatCompletedDate } from '../../../lib/studentReceipt.ts'
 import type { StudentConfirmSummary } from '../confirm-dialog.ts'
@@ -353,6 +353,8 @@ export interface EnablementRequest {
 export interface EnablementView {
   request: EnablementRequest | null
   gates?: StudentGates
+  to_pay?: ToPay | null
+  financial_status?: string
   window?: { is_open?: boolean } | null
   /** Last day of the open window, already formatted; the choice step says it. */
   windowEnds?: string
@@ -373,14 +375,18 @@ const step = (state: EnablementState, status: string, text: string, tone?: 'bad'
 
 const SENT_STATUSES: string[] = ['pendiente', 'observada', 'realizada']
 
-function documentStep(gates: StudentGates | undefined, submissions: SubmissionLike[], t: Translate): StepBody {
+function documentStep({ gates, request }: EnablementView, submissions: SubmissionLike[], t: Translate): StepBody {
   const foreign = gates?.is_foreign === true
   const latest = latestSubmission(submissions)
   switch (gates?.document_status) {
     case 'aprobado':
       return step('done', t('enab.mig.approved'), t(foreign ? 'enab.doc.approvedForeign' : 'enab.doc.approvedCedula'))
-    case 'en_revision':
-      return step('waiting', t('enab.mig.review'), t(foreign ? 'enab.doc.reviewForeign' : 'enab.doc.reviewCedula'))
+    case 'en_revision': {
+      // «Ya puedes elegir» only to a student who still can: never once chosen, held, closed or blocked.
+      const canChoose = (!request || request.status === 'anulada') && gates.step !== 'anulada' && gates.step !== 'cerrada'
+      const key = !canChoose ? 'enab.doc.reviewOnly' : foreign ? 'enab.doc.reviewForeign' : 'enab.doc.reviewCedula'
+      return step('waiting', t('enab.mig.review'), t(key))
+    }
     case 'sin_documento':
       return step('current', t('enab.mig.missing'), t(foreign ? 'enab.doc.missingForeign' : 'enab.doc.missingCedula'))
     case 'rechazado':
@@ -411,25 +417,30 @@ function choiceStep({ request, gates, windowEnds }: EnablementView, t: Translate
   return step('current', t('enab.choice.pending'), `${t('enab.choice.pendingText')}${until}`)
 }
 
-function waitingPaymentStep({ request, gates }: EnablementView, t: Translate): StepBody {
+function waitingPaymentStep({ request, gates, to_pay: toPay, financial_status: financialStatus }: EnablementView, t: Translate): StepBody {
   const holdsDocument = gates?.step === 'documento'
-  if (gates?.step === 'revision_pago') return step('current', t('due.hold'), t('enab.pay.review'), 'warn')
+  if (gates?.step === 'revision_pago' || financialStatus === 'en_revision') return step('current', t('due.hold'), t('enab.pay.review'), 'warn')
+  if (toPay?.complete && holdsDocument) return step('waiting', t('enab.pay.registered'), t('due.paidAll'))
   if (holdsDocument && gates.is_foreign && gates.document_status === 'en_revision') return step('locked', t('due.hold'), t('enab.pay.holdDocument'))
   if (holdsDocument) return step('locked', t('enab.pay.due'), t('due.uploadAgain'))
-  if (gates?.payment_registered) return step('waiting', t('enab.pay.registered'), t('due.paidNote'))
+  if (toPay ? toPay.complete : gates?.payment_registered) return step('waiting', t('enab.pay.registered'), t('due.validating'))
   const seat = request?.seat
+  const amount = toPay ? toPay.amount : seat?.first_payment?.amount ?? null
+  const partly = toPay?.lines.some((line) => line.state === 'paid') ?? false
   let text = t('enab.pay.dueNoDate')
   if (seat && seat.term_ends_on === null) text = t('due.paused')
-  else if (seat?.term_ends_on && seat.first_payment) {
-    text = t('enab.pay.dueText', { amount: formatBs(seat.first_payment.amount), date: formatDateInBolivia(seat.term_ends_on) })
+  else if (seat?.term_ends_on && amount !== null) {
+    text = t(partly ? 'enab.pay.partText' : 'enab.pay.dueText', { amount: formatBs(amount), date: formatDateInBolivia(seat.term_ends_on) })
   }
-  return step('current', t('enab.pay.due'), text)
+  return step('current', t(partly ? 'enab.pay.part' : 'enab.pay.due'), text)
 }
 
 function paymentStep(view: EnablementView, t: Translate): StepBody {
-  const { request } = view
+  const { request, to_pay: toPay } = view
   if (request?.status === 'por_pagar') return waitingPaymentStep(view, t)
   if (!request || !SENT_STATUSES.includes(request.status)) return step('locked', t('enab.pay.locked'), t('enab.pay.afterChoice'))
+  // A choice Registro sent back before it was fully paid.
+  if (request.status === 'observada' && toPay && !toPay.complete) return waitingPaymentStep(view, t)
   return step('done', t('enab.pay.confirmed'), t('enab.pay.confirmedText'))
 }
 
@@ -448,7 +459,7 @@ function requestStep({ request }: EnablementView, t: Translate): StepBody {
 /** Document → choice → payment → request, each with its state. Shared by Home and the Rematrícula page. */
 export function enablementSteps(view: EnablementView, submissions: SubmissionLike[] = [], t: Translate = tEs): Enablement {
   const steps: EnablementStep[] = [
-    { key: 'documento', label: t('enab.document'), ...documentStep(view.gates, submissions, t) },
+    { key: 'documento', label: t('enab.document'), ...documentStep(view, submissions, t) },
     { key: 'eleccion', label: t('enab.choice'), ...choiceStep(view, t) },
     { key: 'pago', label: t('enab.payment'), ...paymentStep(view, t) },
     { key: 'solicitud', label: t('enab.request'), ...requestStep(view, t) },

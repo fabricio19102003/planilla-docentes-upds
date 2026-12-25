@@ -10,9 +10,10 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { accountStatus, type PortalAccount, type TemporaryCredential } from '@/lib/reenrollmentState'
 import { apiErrorMessage } from '@/lib/userCredentials'
+import { formatDateTimeInBolivia } from '@/lib/boliviaDates'
 
 function formatDateTime(value: string | null) {
-  return value ? new Date(`${value}Z`).toLocaleString('es-BO', { dateStyle: 'short', timeStyle: 'short' }) : '—'
+  return value ? formatDateTimeInBolivia(value) : '—'
 }
 
 export function PortalAccountCard({ studentId, account }: { studentId: number; account: PortalAccount | null }) {

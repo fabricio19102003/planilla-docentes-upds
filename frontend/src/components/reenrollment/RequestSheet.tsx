@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 
 import {
-  useAddNote, useAssignRequest, useDownloadRequestReceipt, useHandleRequest, useRequestDetail, useRequestEvents, useStaff,
+  useAddNote, useAssignRequest, useDownloadRequestReceipt, useHandleRequest, useReenrollmentWindows, useRequestDetail, useRequestEvents, useStaff,
 } from '@/api/hooks/useReenrollment'
 import { useAuth } from '@/context/AuthContext'
 import { assigneeLabel, canTake, eventTitle } from '@/lib/reenrollmentBoard'
@@ -17,13 +17,13 @@ import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from '@/c
 import { Sheet, SheetDescription, SheetFooter, SheetHeader, SheetPanel, SheetPopup, SheetTitle } from '@/components/ui/sheet'
 import { Textarea } from '@/components/ui/textarea'
 import { financialTicketPath, kindLabel, openTicketBlockReason } from '@/lib/financialTickets'
-import { REOPEN_CONSEQUENCE, canAnnul, canReopenAnnulled } from '@/lib/reenrollmentAnnulment'
+import { canAnnul, canReopen, reopenNotice } from '@/lib/reenrollmentAnnulment'
 import { completeBlockReason, documentBadge, formatExpiry, identityBadge, identityBlockReason, regularizadoBadge } from '@/lib/migrationDocumentsState'
 import {
   formatBs, formatImportTime, groupCodeShift, lastImportLabel, mainGroupChangeOf, manualReviewText, paymentBadge, paymentBlockReason, paymentTone, planReviewNotice, requestStatus,
   OBSERVATION_REASONS, observationBlockReason, observationReady, type Assignee, type ObservationReason, type SheetTone,
 } from '@/lib/reenrollmentState'
-import { observationHint } from '@/lib/reenrollmentWaiting'
+import { observationHint, subjectChangeBlock } from '@/lib/reenrollmentWaiting'
 import { apiErrorMessage } from '@/lib/userCredentials'
 import { cn } from '@/lib/utils'
 
@@ -173,10 +173,14 @@ export function RequestSheet({ requestId, onClose, startObserving = false, start
   const receipt = useDownloadRequestReceipt()
   const [observing, setObserving] = useState(startObserving)
   const [annulling, setAnnulling] = useState(startAnnulling)
-  const [reason, setReason] = useState<ObservationReason | ''>('')
+  const [chosenReason, setReason] = useState<ObservationReason | ''>('')
   const [message, setMessage] = useState('')
+  const windows = useReenrollmentWindows()
   const data = detail.data
   const waiting = (data?.status as string | undefined) === 'por_pagar'
+  // A choice still waiting for its payment can only be sent back to change its subjects.
+  const reason = waiting ? 'cambio_materias' : chosenReason
+  const closedReason = subjectChangeBlock(reason, windows.data?.find((item) => item.id === data?.window_id)?.is_open)
   const planReview = planReviewNotice(data?.snapshot.plans?.semester)
   const blockReason = completeBlockReason(data?.migration)
   const identityReason = identityBlockReason(data?.document)
@@ -190,7 +194,7 @@ export function RequestSheet({ requestId, onClose, startObserving = false, start
 
   // «Observar» takes you to the form (it is the last card of a long sheet) and puts the focus on its first field.
   useEffect(() => {
-    if (observing && data) goToSection('request-observe', 'observation-reason')
+    if (observing && data) goToSection('request-observe', waiting ? 'observation-message' : 'observation-reason')
   }, [observing, data?.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
@@ -211,11 +215,11 @@ export function RequestSheet({ requestId, onClose, startObserving = false, start
   const footerTarget = blockReason ? BLOCK_TARGETS.migration : identityReason ? BLOCK_TARGETS.identity : paymentReason ? BLOCK_TARGETS.payment : BLOCK_TARGETS.schedule
   // The ticket is solved on its own page; every other block in a section of this sheet.
   const ticketPath = ticket && !blockReason && !identityReason ? financialTicketPath(ticket.id) : null
-  const observeReason = observing ? observationBlockReason(reason, message) : null
-  const reopenAnnulled = data ? canReopenAnnulled(data) : false
+  const observeReason = observing ? closedReason ?? observationBlockReason(reason, message) : null
+  const reopenable = data ? canReopen(data) : false
   const annullable = data ? canAnnul(data.status) : false
   // A request the student cancelled, or that lost its seat, has no staff action.
-  const actionable = data !== undefined && (data.status !== 'anulada' || reopenAnnulled) && !annulling
+  const actionable = data !== undefined && (data.status !== 'anulada' || reopenable) && !annulling
   const annulButton = annullable && (
     <Button variant="destructive-outline" onClick={() => { setObserving(false); setAnnulling(true) }}>Anular</Button>
   )
@@ -257,8 +261,8 @@ export function RequestSheet({ requestId, onClose, startObserving = false, start
             <>
               {waiting && (
                 <Alert variant="info">
-                  <AlertTitle>El estudiante todavía no pagó</AlertTitle>
-                  <AlertDescription>Puede cambiar su elección. La solicitud llega sola al tablero cuando el pago se valida.</AlertDescription>
+                  <AlertTitle>El estudiante todavía no completó su pago</AlertTitle>
+                  <AlertDescription>La solicitud llega sola al tablero cuando el pago completo se valida. Si ya pagó una parte y necesita otras materias, envíale «Cambio de materias».</AlertDescription>
                 </Alert>
               )}
               {data.status === 'observada' && (
@@ -267,11 +271,11 @@ export function RequestSheet({ requestId, onClose, startObserving = false, start
                   <AlertDescription>{data.observation_message}</AlertDescription>
                 </Alert>
               )}
-              {reopenAnnulled && (
+              {reopenable && (
                 <Alert variant="info">
                   <Ban aria-hidden="true" />
-                  <AlertTitle>Anulada por Registro</AlertTitle>
-                  <AlertDescription>{REOPEN_CONSEQUENCE}</AlertDescription>
+                  <AlertTitle>{reopenNotice(data).title}</AlertTitle>
+                  <AlertDescription>{reopenNotice(data).text}</AlertDescription>
                 </Alert>
               )}
               {planReview && (
@@ -376,9 +380,9 @@ export function RequestSheet({ requestId, onClose, startObserving = false, start
               </Section>
               <HistorySection requestId={data.id} />
               {observing && (
-                <Section id="request-observe" title="Observar solicitud" icon={FileCheck2} tone="destructive">
+                <Section id="request-observe" title={waiting ? 'Cambio de materias' : 'Observar solicitud'} icon={FileCheck2} tone="destructive">
                   <div className="space-y-3">
-                    <div>
+                    {waiting ? <p className="text-sm text-muted-foreground">{observationHint(reason)}</p> : <div>
                       <Label htmlFor="observation-reason">Motivo</Label>
                       <Select value={reason || null} items={OBSERVATION_REASONS} onValueChange={(value) => setReason((value ?? '') as ObservationReason | '')}>
                         <SelectTrigger id="observation-reason"><SelectValue placeholder="Elige el motivo" /></SelectTrigger>
@@ -387,7 +391,7 @@ export function RequestSheet({ requestId, onClose, startObserving = false, start
                         </SelectPopup>
                       </Select>
                       {observationHint(reason) && <p className="mt-1 text-xs text-muted-foreground">{observationHint(reason)}</p>}
-                    </div>
+                    </div>}
                     <div>
                       <Label htmlFor="observation-message">Mensaje para el estudiante</Label>
                       <Textarea id="observation-message" value={message} onChange={(event) => setMessage(event.target.value)}
@@ -419,10 +423,15 @@ export function RequestSheet({ requestId, onClose, startObserving = false, start
               </div>
             )}
             <DisabledReason id="observe-block-reason" className="sm:mr-auto sm:max-w-md">{observeReason}</DisabledReason>
-            {waiting ? annulButton : observing ? (
+            {observing ? (
               <>
                 <Button variant="outline" onClick={() => setObserving(false)}>Cancelar</Button>
-                <Button disabled={handle.isPending || !observationReady(reason, message)} aria-describedby={observing ? 'observe-block-reason' : undefined} onClick={() => act('observe')}>Enviar observación</Button>
+                <Button disabled={handle.isPending || closedReason !== null || !observationReady(reason, message)} aria-describedby={observing ? 'observe-block-reason' : undefined} onClick={() => act('observe')}>Enviar observación</Button>
+              </>
+            ) : waiting ? (
+              <>
+                {annulButton}
+                <Button variant="outline" onClick={() => setObserving(true)}>Cambio de materias</Button>
               </>
             ) : data.status === 'pendiente' ? (
               <>
@@ -440,7 +449,7 @@ export function RequestSheet({ requestId, onClose, startObserving = false, start
               <>
                 {annulButton}
                 <Button variant="outline" disabled={handle.isPending} onClick={() => act('reopen')}>
-                  {reopenAnnulled ? 'Reabrir' : 'Reabrir como pendiente'}
+                  {reopenable ? 'Reabrir' : 'Reabrir como pendiente'}
                 </Button>
               </>
             )}

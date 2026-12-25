@@ -11,7 +11,8 @@ const staff = [{ id: 1, full_name: 'E2E Admin' }, { id: 2, full_name: 'Rosa Regi
 const ticket = (id: number, kind: string, name: string, source: Record<string, unknown>, over: Record<string, unknown> = {}) => ({
   id, kind, status: 'abierto', source, term_code: source.type === 'rematricula' ? 'I/2027' : 'VER/2027',
   student: { id: 100 + id, full_name: name, document_number: String(7000000 + id) }, assignee: null as unknown,
-  opened_at: '2027-01-12T14:00:00', resolved_at: null as string | null, resolved_via: null as string | null, ...over,
+  opened_at: '2027-01-12T14:00:00', resolved_at: null as string | null, resolved_via: null as string | null,
+  payment: null as 'usable' | 'not_usable' | null, ...over,
 })
 const makeTickets = () => [
   ticket(1, 'plan_distinto', 'Lucía Vargas Rojas', { type: 'rematricula', id: 12 }),
@@ -47,7 +48,7 @@ async function mockTickets(page: Page) {
       const found = tickets.find((item) => item.id === Number(action[1]))!
       if (action[2] === 'assignee') found.assignee = staff.find((member) => member.id === body?.user_id) ?? null
       else {
-        Object.assign(found, { status: 'resuelto', resolved_via: 'registro', resolved_at: '2027-01-15T10:00:00' })
+        Object.assign(found, { status: 'resuelto', resolved_via: 'registro', resolved_at: '2027-01-15T10:00:00', payment: body?.payment ?? null })
         facts[found.id] = { ...facts[found.id], reason: body?.reason, resolved_by: staff[0] }
       }
       return json(detail(found.id))
@@ -139,4 +140,37 @@ test('a payment without an enrollment links to the course, and ?ticket opens its
   await page.keyboard.press('Escape')
   await expect(page).not.toHaveURL(/ticket=/)
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1)
+})
+
+test('S28 closing a money ticket asks what happens to the payment, with no default, and shows it afterwards', async ({ page }) => {
+  const calls = await mockTickets(page)
+  await page.goto('/financial-tickets?ticket=2')
+  const sheet = page.getByRole('dialog')
+  const usable = sheet.getByRole('radio', { name: 'El estudiante puede usar este pago para inscribirse' })
+  const refused = sheet.getByRole('radio', { name: 'El pago ya no sirve para inscribirse, por ejemplo porque se devolvió' })
+  await expect(usable).not.toBeChecked()
+  await expect(refused).not.toBeChecked()
+  await expect(refused).toHaveAccessibleDescription('El estudiante no podrá inscribirse con este pago.')
+  const close = sheet.getByRole('button', { name: 'Cerrar ticket' })
+  await sheet.getByLabel('Motivo').fill('Finanzas devolvió el dinero')
+  await expect(close).toBeDisabled()
+  await expect(close).toHaveAccessibleDescription('Elige qué pasa con el pago.')
+  // by keyboard: the group is one stop and the arrows move between the two options
+  await usable.focus()
+  await page.keyboard.press('ArrowDown')
+  await expect(refused).toBeChecked()
+  await reviewShots(page, 'ticket-money-choice')
+  await close.click()
+  await expect.poll(() => calls.find((call) => call.method === 'POST')?.body).toEqual({ reason: 'Finanzas devolvió el dinero', payment: 'not_usable' })
+  await expect(sheet).toContainText('El pago ya no sirve para inscribirse')
+  await expect(sheet.getByRole('radio')).toHaveCount(0)
+  await reviewShots(page, 'ticket-money-resolved')
+})
+
+test('S28 a plan ticket asks nothing about the payment', async ({ page }) => {
+  await mockTickets(page)
+  await page.goto('/financial-tickets?ticket=1')
+  const sheet = page.getByRole('dialog')
+  await expect(sheet.getByRole('button', { name: 'Cerrar ticket' })).toBeVisible()
+  await expect(sheet.getByRole('radio')).toHaveCount(0)
 })

@@ -16,6 +16,7 @@ import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from '@/c
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
 import type { Observation } from '@/api/types'
 import type { Column } from '@/components/shared/DataTable'
+import { formatDateInBolivia } from '@/lib/boliviaDates'
 
 const MONTH_NAMES: Record<number, string> = {
   1: 'Enero', 2: 'Febrero', 3: 'Marzo', 4: 'Abril',
@@ -24,9 +25,7 @@ const MONTH_NAMES: Record<number, string> = {
 }
 
 function formatDate(dateStr: string): string {
-  if (!dateStr) return '—'
-  const d = new Date(dateStr)
-  return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`
+  return dateStr ? formatDateInBolivia(dateStr) : '—'
 }
 
 function formatTime(t: string): string {

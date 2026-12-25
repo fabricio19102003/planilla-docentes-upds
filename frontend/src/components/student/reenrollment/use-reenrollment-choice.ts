@@ -9,6 +9,7 @@ import {
 } from '@/lib/reenrollmentChoice'
 import type { Eligibility, ReenrollmentPlans } from '@/lib/reenrollmentState'
 import type { FirstPayment, StudentEligibility } from '@/lib/studentReenrollmentTypes'
+import { shownPayment } from '@/lib/studentSteps'
 import { apiErrorMessage } from '@/lib/userCredentials'
 
 /** The student stops touching the checkboxes for this long before the plan is asked again. */
@@ -25,7 +26,7 @@ export interface ReenrollmentChoiceState {
   toggle: (kind: ChoiceKind, code: string) => void
   /** The plans of the choice; null while there is no choice to price. */
   plans: ReenrollmentPlans | null
-  /** What the choice pays first; null while it is not known. */
+  /** What the choice has to pay first (what is pending of it); null while it is not known. */
   firstPayment: FirstPayment | null
   /** The plan is being asked again after a change. */
   updating: boolean
@@ -74,7 +75,9 @@ export function useReenrollmentChoice(view: StudentReenrollment, studentId: numb
     firstPayment = null
   } else {
     plans = (needsQuote ? quote.data?.plans : undefined) ?? view.plans ?? null
-    firstPayment = (needsQuote ? quote.data?.first_payment : view.first_payment) ?? null
+    // Without a quote, `view.to_pay` is the saved choice's when there is one: the default choice then shows its first payment.
+    const toPay = needsQuote ? quote.data?.to_pay : saved ? null : view.to_pay
+    firstPayment = shownPayment(toPay, (needsQuote ? quote.data?.first_payment : view.first_payment) ?? null, t)
   }
 
   return {
