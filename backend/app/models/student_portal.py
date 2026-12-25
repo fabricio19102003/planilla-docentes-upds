@@ -106,7 +106,7 @@ class ReenrollmentRequest(TimestampedCatalog, Base):
             name="ck_reenrollment_request_reason",
         ),
         CheckConstraint(
-            "term_paused IS NULL OR (term_paused IN ('ticket', 'documento') AND term_ends_on IS NULL)",
+            "term_paused IS NULL OR (term_paused IN ('ticket', 'documento', 'mapeo') AND term_ends_on IS NULL)",
             name="ck_reenrollment_request_pause",
         ),
         # A waiting request always has a running term or a reason why it is stopped.

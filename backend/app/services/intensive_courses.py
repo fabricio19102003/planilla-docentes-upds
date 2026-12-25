@@ -18,7 +18,7 @@ from app.models.payment_portal import PaymentPortalInstallment
 from app.models.student_portal import StudentAccount
 from app.models.teacher import Teacher
 from app.models.user import User
-from app.services import academic_records_service, financial_tickets
+from app.services import academic_records_service, enrollment_progress, financial_tickets
 from app.services import intensive_payments, intensive_pricing, intensive_progress, intensive_tickets
 from app.services import notification_copy, payment_cuts, payment_mapping, student_documents, subject_categories
 from app.services import reenrollment_eligibility as eligibility
@@ -52,6 +52,11 @@ CANCELLED = "El curso intensivo fue cancelado"
 CANCEL_REASON = "El curso no se abrió por falta de inscritos"
 DECIDED_REASON = "Registro decidió no abrir el curso"
 REOPENED_REASON = "Registro reabrió la inscripción"
+NOT_ANNULLED = "La inscripción no está anulada"
+NOT_OPENED_NO_REOPEN = ("El curso no se abrió: no se puede reabrir la inscripción. Resuelve el pago con Finanzas "
+                        "(devolución o traslado) y ciérralo en su ticket")
+NOTHING_TO_REOPEN = ("Se reabre solo con un pago que Registro pueda usar: cierra el ticket del pago como utilizable; "
+                     "sin pago, el estudiante puede volver a solicitar el curso mientras la inscripción esté abierta")
 PLANTILLA_PAID = ("No se puede cambiar ni quitar la plantilla «{plantilla}»: ya hay pagos registrados en ella y "
                   "dejarían de contar para este curso")
 ALREADY_PAID = "Ya registramos tu pago: solo Registro puede anular esta inscripción"
@@ -160,7 +165,8 @@ def admin_payload(course: IntensiveCourse, settings: IntensiveCourseSettings,
         **_base_payload(course, settings, taken["paid"]),
         "teacher": {"ci": course.teacher.ci, "full_name": course.teacher.full_name},
         "teacher_pay": float(intensive_pricing.teacher_pay(settings, course.theory_hours, course.practice_hours)),
-        "requested": taken["requested"], "final_enrolled": course.final_enrolled,
+        "requested": taken["requested"], "waiting_document_paid": taken["waiting_document_paid"],
+        "final_enrolled": course.final_enrolled,
         "room_capacity": room, "over_room_capacity": room is not None and taken["paid"] > room,
         "covered_at": course.covered_at, "closed_at": course.closed_at,
         "payment_plantilla": course.payment_plantilla,
@@ -281,7 +287,7 @@ def list_courses(db: Session, term_code: Optional[str], status: Optional[str]) -
         query = query.filter(IntensiveCourse.status == status)
     courses = query.order_by(IntensiveCourse.term_code.desc(), IntensiveCourse.id).all()
     settings = intensive_pricing.get_settings(db)
-    taken = intensive_progress.counts(db, [c.id for c in courses])
+    taken = intensive_progress.staff_counts(db, [c.id for c in courses], datetime.utcnow())
     return [admin_payload(c, settings, taken[c.id]) for c in courses]
 
 
@@ -292,7 +298,7 @@ def course_detail(db: Session, course_id: int) -> dict[str, Any]:
         .filter(IntensiveEnrollment.course_id == course.id, IntensiveEnrollment.status != "anulada")
         .order_by(IntensiveEnrollment.id).all()
     )
-    taken = intensive_progress.counts(db, [course.id])[course.id]
+    taken = intensive_progress.staff_counts(db, [course.id], datetime.utcnow())[course.id]
     return {
         **admin_payload(course, intensive_pricing.get_settings(db), taken),
         "students": [
@@ -376,6 +382,7 @@ def create_course(db: Session, data: dict[str, Any], actor: User) -> IntensiveCo
     duplicate = f"Ya existe un curso intensivo de {subject.code} para {data['term_code']}"
     if data.get("payment_plantilla"):
         payment_cuts.lock(db)
+        enrollment_progress.before_course_plantilla_change(db)
     if db.query(IntensiveCourse.id).filter_by(term_code=data["term_code"], subject_id=subject.id).first():
         raise HTTPException(status_code=409, detail=duplicate)
     if data.get("payment_plantilla"):
@@ -393,6 +400,8 @@ def create_course(db: Session, data: dict[str, Any], actor: User) -> IntensiveCo
     except IntegrityError as exc:  # the same course opened twice at once
         db.rollback()
         raise HTTPException(status_code=409, detail=duplicate) from exc
+    if course.payment_plantilla:
+        enrollment_progress.after_course_plantilla_change(db, datetime.utcnow())
     db.refresh(course)
     return course
 
@@ -427,6 +436,7 @@ def update_course(db: Session, course_id: int, changes: dict[str, Any]) -> Inten
     """Apply the given fields; a closed course only takes the schedule and the plantilla (see ``SCHEDULE_FIELDS``)."""
     if "payment_plantilla" in changes:
         payment_cuts.lock(db)  # before the course row, the order a cut takes them
+        enrollment_progress.before_course_plantilla_change(db)
     course = _one(db, course_id, lock=True)
     if course.status == "cancelled":
         raise HTTPException(status_code=409, detail=CANCELLED)
@@ -457,6 +467,7 @@ def update_course(db: Session, course_id: int, changes: dict[str, Any]) -> Inten
     if plantilla and plantilla_key(plantilla) != course.payment_plantilla_key:
         _check_plantilla(db, plantilla, course.id)
     payment_changed = (plantilla, payment_ends) != (course.payment_plantilla, course.payment_ends_on)
+    plantilla_changed = plantilla != course.payment_plantilla
     if teacher_ci != course.teacher_ci:
         course.teacher_ci = teacher_ci
         db.flush()
@@ -471,6 +482,8 @@ def update_course(db: Session, course_id: int, changes: dict[str, Any]) -> Inten
     if "blocks" in changes:
         db.expire(course, ["blocks"])
     now = datetime.utcnow()
+    if plantilla_changed:
+        enrollment_progress.after_course_plantilla_change(db, now)
     if payment_changed:  # a payment already imported may count now
         intensive_progress.advance_many(db, _requests(db, course.id), now)
     intensive_progress.check_coverage(db, [course], now)
@@ -512,6 +525,10 @@ def close_course(db: Session, course_id: int, actor: User, decision: Optional[st
     return course
 
 
+def closing_numbers(db: Session, course_id: int) -> dict[str, int]:
+    return intensive_progress.closing_numbers(db, _one(db, course_id), datetime.utcnow())
+
+
 def _do_not_open(db: Session, course: IntensiveCourse, actor: User, now: datetime) -> None:
     pay = intensive_pricing.teacher_pay(intensive_pricing.get_settings(db), course.theory_hours, course.practice_hours)
     covered = course.final_enrolled >= intensive_pricing.required_enrolled(pay, course.price)
@@ -520,9 +537,10 @@ def _do_not_open(db: Session, course: IntensiveCourse, actor: User, now: datetim
     held = intensive_progress.lock_enrollments(
         db, IntensiveEnrollment.course_id == course.id, IntensiveEnrollment.status != "anulada")
     payments = intensive_payments.payments_for(db, held)
-    paid = [e for e in held if e.status in ENROLLED_STATUSES or payments[e.id].paid]
+    paid = intensive_progress.paid_of_a_course(held, payments)
     intensive_progress.turn_into_not_opened(db, held)
-    intensive_progress.open_missing_tickets(db, intensive_progress.NOT_OPENED_TICKET, paid, payments, now)
+    intensive_progress.open_missing_tickets(
+        db, intensive_progress.NOT_OPENED_TICKET, paid, payments, now, again=True)
     intensive_tickets.annul_many(db, held, actor=actor, reason="curso_cancelado", message=reason,
                                  details={"reason": "course_cancelled"})
     paid_ids = {e.id for e in paid}
@@ -567,21 +585,23 @@ def annul_request(db: Session, enrollment_id: int, actor: User, reason: str) -> 
 
 
 def restore(db: Session, enrollment_id: int, actor: User) -> IntensiveEnrollment:
-    """Registro takes back an annulment that left paid money: its own, or the payment deadline's (S28). The money
-    tickets close; a late payment is then the student's to use."""
+    """Registro takes back an annulment that left paid money (its own or the payment deadline's), or a cancellation
+    whose payment it said is usable (S28, S35), whether the enrollment dates passed or not. The money tickets close; a
+    late payment is then the student's to use."""
     found = intensive_tickets.get_enrollment(db, enrollment_id)
     intensive_progress.lock_student(db, found.student_id)
     course = _one(db, found.course_id, lock=True)
     enrollment = intensive_tickets.get_enrollment(db, enrollment_id, lock=True)
-    annulled = enrollment.status == "anulada" and (
-        enrollment.handled_by is not None or enrollment.observation_reason == intensive_progress.EXPIRED_REASON)
-    payment = intensive_payments.payments_for(db, [enrollment])[enrollment.id] if annulled else None
-    if payment is None or not payment.paid:
-        raise HTTPException(status_code=409, detail=intensive_tickets.ANULADA)
+    if enrollment.status != "anulada":
+        raise HTTPException(status_code=409, detail=NOT_ANNULLED)
     if course.status == "cancelled":
-        raise HTTPException(status_code=409, detail=CANCELLED)
+        raise HTTPException(status_code=409, detail=NOT_OPENED_NO_REOPEN)
     if financial_tickets.payment_is_registros(db, enrollment.student_id, course.id, False):
         raise HTTPException(status_code=409, detail=financial_tickets.PAYMENT_NOT_USABLE)
+    payment = intensive_payments.payments_for(db, [enrollment])[enrollment.id]
+    by_student = enrollment.handled_by is None and enrollment.observation_reason != intensive_progress.EXPIRED_REASON
+    if not payment.paid or (by_student and not financial_tickets.payment_is_usable(db, enrollment.student_id, course.id)):
+        raise HTTPException(status_code=409, detail=NOTHING_TO_REOPEN)
     reason = limit_message(_held_subjects(db, enrollment.student_id, course.term_code), course.subject, course.term_code)
     if reason is not None:
         raise HTTPException(status_code=409, detail=reason)

@@ -49,7 +49,7 @@ NEW_CHECKS = {
     },
     REQUESTS: {
         "ck_reenrollment_request_pause":
-            "term_paused IS NULL OR (term_paused IN ('ticket', 'documento') AND term_ends_on IS NULL)",
+            "term_paused IS NULL OR (term_paused IN ('ticket', 'documento', 'mapeo') AND term_ends_on IS NULL)",
         "ck_reenrollment_request_term":
             "status <> 'por_pagar' OR term_ends_on IS NOT NULL OR term_paused IS NOT NULL",
     },

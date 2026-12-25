@@ -89,6 +89,10 @@ class FinancialTicket(Base):
     resolved_by_id: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     resolution_reason: Mapped[Optional[str]] = mapped_column(String(REASON_MAX))
     payment_outcome: Mapped[Optional[str]] = mapped_column(String(10))
+    # The codes of the paid cuotas that existed when Registro decided: the decision covers those and no later one.
+    covered_codes: Mapped[Optional[list]] = mapped_column(JSON)
+    # The outcomes Registro corrected, oldest first.
+    outcome_history: Mapped[Optional[list]] = mapped_column(JSON)
     resolved_at: Mapped[Optional[datetime]] = mapped_column(DateTime)
     assigned_to_id: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), index=True)
     opened_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)

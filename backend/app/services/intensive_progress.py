@@ -151,30 +151,48 @@ def open_money_ticket(db: Session, kind: str, money: CourseMoney, now: datetime)
                    "amount": float(payment.amount), "cuotas": payment.cuotas}])
 
 
-def _open_missing(db: Session, kind: str, found: list[CourseMoney], now: datetime) -> int:
-    """One ticket of ``kind`` per student and course, unless one already accounts for the money (a resolved ticket is
-    never reopened; one closed because the student requested the course again no longer counts)."""
+def _without_ticket(db: Session, kind: str, found: list[CourseMoney], again: bool) -> list[CourseMoney]:
+    """Whose money nothing accounts for yet: no open ticket, and no ticket Registro closed about these very payments
+    (S34). ``again``: Registro just took an action that leaves even decided money stranded, so only an open one stops
+    it. A ticket closed because the student requested the course again never counts."""
     if not found:
-        return 0
+        return []
     course_id = func.coalesce(FinancialTicket.intensive_course_id, IntensiveEnrollment.course_id)
-    had = set(
-        db.query(FinancialTicket.student_id, course_id)
+    waiting: set[tuple[int, int]] = set()
+    decided: dict[tuple[int, int], set[str]] = {}
+    for student_id, course, status, codes in (
+        db.query(FinancialTicket.student_id, course_id, FinancialTicket.status, FinancialTicket.covered_codes)
         .outerjoin(IntensiveEnrollment, IntensiveEnrollment.id == FinancialTicket.intensive_enrollment_id)
         .filter(FinancialTicket.kind.in_(ACCOUNTED_BY[kind]),
                 FinancialTicket.student_id.in_([m.student_id for m in found]),
                 course_id.in_({m.course.id for m in found}),
                 or_(FinancialTicket.resolved_via.is_(None), FinancialTicket.resolved_via != "eleccion"))
-        .all()
-    )
-    missing = [m for m in found if (m.student_id, m.course.id) not in had]
+    ):
+        if status == "abierto":
+            waiting.add((student_id, course))
+        else:
+            decided.setdefault((student_id, course), set()).update(codes or [])
+
+    def stranded(money: CourseMoney) -> bool:
+        key = (money.student_id, money.course.id)
+        if key in waiting:
+            return False
+        return again or key not in decided or not money.payment.codes <= decided[key]
+
+    return [money for money in found if stranded(money)]
+
+
+def _open_missing(db: Session, kind: str, found: list[CourseMoney], now: datetime, again: bool = False) -> int:
+    """One ticket of ``kind`` per student and course whose money nothing accounts for."""
+    missing = _without_ticket(db, kind, found, again)
     for money in missing:
         open_money_ticket(db, kind, money, now)
     return len(missing)
 
 
 def open_missing_tickets(db: Session, kind: str, enrollments: list[IntensiveEnrollment],
-                         payments: dict[int, CoursePayment], now: datetime) -> int:
-    return _open_missing(db, kind, _money(enrollments, payments), now)
+                         payments: dict[int, CoursePayment], now: datetime, again: bool = False) -> int:
+    return _open_missing(db, kind, _money(enrollments, payments), now, again)
 
 
 def _never_requested(db: Session, batch: PaymentPortalImport, courses: list[IntensiveCourse]) -> list[CourseMoney]:
@@ -244,15 +262,70 @@ def _advance(db: Session, enrollments: list[IntensiveEnrollment], payments: dict
     return len(ready), tickets
 
 
-def _ticket_document_blocked(db: Session, enrollments: list[IntensiveEnrollment],
-                             payments: dict[int, CoursePayment], now: datetime) -> int:
-    """Paid requests their document keeps out once the course is closed or its deadline passed (S30)."""
+def _document_blocked(db: Session, enrollments: list[IntensiveEnrollment],
+                      payments: dict[int, CoursePayment], now: datetime) -> list[IntensiveEnrollment]:
+    """The requests paid on time that their document keeps out."""
     paid = [e for e in enrollments if e.status == "por_pagar" and payments[e.id].on_time]
     if not paid:
-        return 0
+        return []
     documents = student_documents.statuses(db, [e.student for e in paid], migration_rules.bolivia_date(now))
-    blocked = [e for e in paid if documents[e.student_id].status != student_documents.APROBADO]
-    return open_missing_tickets(db, UNENROLLED_TICKET, blocked, payments, now)
+    return [e for e in paid if documents[e.student_id].status != student_documents.APROBADO]
+
+
+def _ticket_document_blocked(db: Session, enrollments: list[IntensiveEnrollment],
+                             payments: dict[int, CoursePayment], now: datetime) -> int:
+    """Ticket them once the course is closed or its deadline passed (S30)."""
+    return open_missing_tickets(
+        db, UNENROLLED_TICKET, _document_blocked(db, enrollments, payments, now), payments, now)
+
+
+def paid_of_a_course(enrollments: list[IntensiveEnrollment],
+                     payments: dict[int, CoursePayment]) -> list[IntensiveEnrollment]:
+    """Whose money Registro has to solve when a course does not open."""
+    return [e for e in enrollments if e.status in ENROLLED_STATUSES or payments[e.id].paid]
+
+
+def _waiting(db: Session, enrollments: list[IntensiveEnrollment], payments: dict[int, CoursePayment],
+             now: datetime) -> tuple[list[IntensiveEnrollment], list[IntensiveEnrollment]]:
+    """The requests not yet enrolled that owe their payment, and the ones paid on time their document keeps out."""
+    requests = [e for e in enrollments if e.status == "por_pagar"]
+    unpaid = [e for e in requests if not payments[e.id].paid]
+    return unpaid, _document_blocked(db, requests, payments, now)
+
+
+def staff_counts(db: Session, course_ids: list[int], now: datetime) -> dict[int, dict[str, int]]:
+    """``counts`` as Registro reads them: ``requested`` is only who still has to pay, and ``waiting_document_paid``
+    who paid and is held by the document (S37). A fixed number of queries."""
+    taken = counts(db, course_ids)
+    if not taken:
+        return taken
+    waiting = (db.query(IntensiveEnrollment)
+               .options(joinedload(IntensiveEnrollment.student), joinedload(IntensiveEnrollment.course))
+               .filter(IntensiveEnrollment.course_id.in_(taken), IntensiveEnrollment.status == "por_pagar").all())
+    unpaid, blocked = _waiting(db, waiting, intensive_payments.payments_for(db, waiting), now)
+    for numbers in taken.values():
+        numbers.update(requested=0, waiting_document_paid=0)
+    for key, found in (("requested", unpaid), ("waiting_document_paid", blocked)):
+        for enrollment in found:
+            taken[enrollment.course_id][key] += 1
+    return taken
+
+
+def closing_numbers(db: Session, course: IntensiveCourse, now: datetime) -> dict[str, int]:
+    """What closing the course would do, counted with the selections the close itself uses (S37). Read only."""
+    held = db.query(IntensiveEnrollment).options(joinedload(IntensiveEnrollment.student)).filter(
+        IntensiveEnrollment.course_id == course.id, IntensiveEnrollment.status != "anulada").all()
+    payments = intensive_payments.payments_for(db, held)
+    unpaid, blocked = _waiting(db, held, payments, now)
+    stranded = paid_of_a_course(held, payments)
+    return {
+        "paid": sum(1 for e in held if e.status in ENROLLED_STATUSES),
+        "held_by_document": len(blocked),
+        "unpaid": len(unpaid),
+        "paid_late": sum(1 for e in held if e.status == "por_pagar" and payments[e.id].late),
+        "tickets_on_confirm": len(_without_ticket(db, UNENROLLED_TICKET, _money(blocked, payments), False)),
+        "tickets_on_not_open": len(_without_ticket(db, NOT_OPENED_TICKET, _money(stranded, payments), True)),
+    }
 
 
 def ticket_closed_course(db: Session, course: IntensiveCourse, now: datetime) -> None:
@@ -324,6 +397,11 @@ def on_document_approved(db: Session, student_id: int, now: datetime) -> None:
     lock_student(db, student_id)
     advance_many(db, db.query(IntensiveEnrollment).filter(
         IntensiveEnrollment.student_id == student_id, IntensiveEnrollment.status == "por_pagar").all(), now)
+
+
+def after_foreign_documents_change(db: Session, now: datetime) -> None:
+    advance_many(db, db.query(IntensiveEnrollment).join(Student, Student.id == IntensiveEnrollment.student_id)
+                 .filter(IntensiveEnrollment.status == "por_pagar", Student.is_foreign.is_(True)).all(), now)
 
 
 # ── Cuts ─────────────────────────────────────────────────────────────────────

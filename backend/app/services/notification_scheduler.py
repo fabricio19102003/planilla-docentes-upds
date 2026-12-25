@@ -17,10 +17,8 @@ from app.models.intensive_courses import IntensiveCourse, IntensiveEnrollment
 from app.models.push_notifications import NotificationMarker
 from app.models.student_portal import WAITING_STATUS, ReenrollmentRequest, ReenrollmentWindow, StudentAccount
 from app.services import (
-    intensive_courses, notification_copy as copy, push_notifications, reenrollment, reenrollment_payments,
-    reenrollment_progress, reenrollment_seat,
+    intensive_courses, notification_copy as copy, push_notifications, reenrollment, reenrollment_progress,
 )
-from app.services.payment_portal_report import normalize_document
 from app.services.reenrollment_notices import Notices
 
 logger = logging.getLogger(__name__)
@@ -119,13 +117,12 @@ def _term_ending_notices(db: Session, today: date) -> dict[str, int]:
         ).order_by(ReenrollmentRequest.id).all()
     if not due:
         return {"term_ending": 0}
-    cuotas = reenrollment_payments.cuotas_by_document(db, [r.student.document_number for r in due])
-    unpaid = [
-        request for request in due
-        if not reenrollment_seat.valid_payment(
-            reenrollment_payments.window_period(request.window),
-            cuotas.get(normalize_document(request.student.document_number), []), tomorrow)
-    ]
+    facts = reenrollment_progress.Facts(db, due)
+    unpaid = []
+    for request in due:
+        owed = facts.situation(request, tomorrow)
+        if owed is None or not owed.complete:
+            unpaid.append(request)
     try:
         with db.begin_nested():
             # The paid ones are marked too: they are not read again on every cycle of the day.

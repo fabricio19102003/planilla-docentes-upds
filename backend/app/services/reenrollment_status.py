@@ -9,7 +9,9 @@ from app.models.financial_tickets import FinancialTicket
 from app.models.student_portal import (
     SUBJECT_CHANGE_REASON, WAITING_STATUS, ReenrollmentRequest, ReenrollmentRequestEvent,
 )
-from app.services import notification_copy, reenrollment_dues, reenrollment_progress, reenrollment_seat as seat
+from app.services import (
+    notification_copy, reenrollment_progress, reenrollment_seat as seat, reenrollment_situation as situations,
+)
 
 # A request Registro has keeps its group and subjects, unless it was observed to change them.
 LOCKED_STATUSES = ("pendiente", "observada")
@@ -17,7 +19,9 @@ IN_ORDER, IN_REVIEW = "en_orden", "en_revision"
 # Neutral on purpose: never the plantillas, the reasons nor Registro's notes.
 PLAN_IN_REVIEW_MESSAGE = ("Registro está revisando tu situación de pagos con Finanzas. No pagues todavía; "
                           "te avisaremos.")
+PAYMENT_IN_REVIEW_MESSAGE = "Recibimos tu pago y Registro lo está revisando. No pagues todavía; te avisaremos."
 FINANCES_IN_REVIEW_MESSAGE = "Registro está revisando tu situación de pagos con Finanzas. Te avisaremos."
+CHANGE_UNLOCKED_MESSAGE = "Registro habilitó el cambio: ya puedes cambiar tus materias."
 _SENT_STEPS = {"pendiente": "enviada", "observada": "observada", "realizada": "realizada"}
 
 
@@ -72,7 +76,28 @@ def annulled_notice(request: Optional[ReenrollmentRequest], blocked: bool) -> Op
     return notification_copy.ANNULLED_NOTICE
 
 
-def step(status: Optional[str], document_status: str, is_foreign: bool, plan_ticket_open: bool,
+def review_message(status: Optional[str], review: Optional[str], ticket_kinds: set[str]) -> Optional[str]:
+    """What the student reads while Registro looks at their payments; neutral, never the reasons."""
+    if status == WAITING_STATUS:
+        if review is None:
+            return None
+        return PAYMENT_IN_REVIEW_MESSAGE if review == situations.BY_MAPPING else PLAN_IN_REVIEW_MESSAGE
+    if not ticket_kinds:
+        return None
+    plan_open = bool(ticket_kinds & set(reenrollment_progress.PLAN_KINDS))
+    return PLAN_IN_REVIEW_MESSAGE if plan_open else FINANCES_IN_REVIEW_MESSAGE
+
+
+def with_choice(financial: dict[str, Any], due: Optional[situations.Situation]) -> dict[str, Any]:
+    """``financial`` once a choice that is not the stored one is looked at, ``due`` being what it owes: the same
+    predicate and texts as for a saved choice (S33)."""
+    review = situations.under_review(False, due)
+    if review is None or financial["financial_status"] == IN_REVIEW:
+        return financial
+    return {"financial_status": IN_REVIEW, "financial_message": review_message(WAITING_STATUS, review, set())}
+
+
+def step(status: Optional[str], document_status: str, is_foreign: bool, under_review: bool,
          window_open: bool) -> str:
     """The one thing the portal shows next: ``documento``, ``eleccion``, ``cerrada``, ``pago``, ``revision_pago``,
     ``enviada``, ``observada`` or ``realizada`` (``anulada`` is ``student_progress``'s, when the student cannot choose
@@ -85,25 +110,24 @@ def step(status: Optional[str], document_status: str, is_foreign: bool, plan_tic
         return _SENT_STEPS[status]
     if not seat.document_allows_sending(is_foreign, document_status):
         return "documento"
-    return "revision_pago" if plan_ticket_open else "pago"
+    return "revision_pago" if under_review else "pago"
 
 
 def student_progress(db: Session, request: Optional[ReenrollmentRequest], document_status: str, is_foreign: bool,
-                     window_open: bool) -> tuple[dict[str, Any], dict[str, Any], Optional[reenrollment_dues.Due]]:
+                     window_open: bool) -> tuple[dict[str, Any], dict[str, Any], Optional[situations.Situation]]:
     """The keys of ``gates`` about the order of the steps, the neutral financial status and, for a waiting choice,
     what it still has to pay."""
     kinds = set()
     if request is not None:
         kinds = {kind for (kind,) in db.query(FinancialTicket.kind).filter(
             FinancialTicket.reenrollment_request_id == request.id, FinancialTicket.status == "abierto")}
-    plan_open = bool(kinds & set(reenrollment_progress.PLAN_KINDS))
     status = request.status if request is not None else None
     money = frozen = False
     due = None
     if status == WAITING_STATUS:
         facts = reenrollment_progress.Facts(db, [request])
-        money, frozen, due = facts.money(request), facts.frozen(request), facts.due(request)
-    unclear = due is not None and due.unclear
+        money, frozen, due = facts.money(request), facts.frozen(request), facts.situation(request)
+    review = situations.under_review(bool(kinds), due) if status == WAITING_STATUS else None
     blocked = reenrollment_progress.payment_is_registros(db, request)
     if blocked:
         can_edit = False
@@ -115,13 +139,13 @@ def student_progress(db: Session, request: Optional[ReenrollmentRequest], docume
         can_edit = window_open and status == "observada" and not is_locked(request)
     gates = {
         "document_status": document_status,
-        "step": "anulada" if blocked else step(
-            status, document_status, is_foreign, plan_open or unclear, window_open),
+        "step": "anulada" if blocked else step(status, document_status, is_foreign, review is not None, window_open),
         "can_edit": can_edit,
         "can_cancel": window_open and status == WAITING_STATUS and not money,
         "payment_registered": due is not None and due.complete,
     }
-    message = None
-    if kinds or unclear:
-        message = PLAN_IN_REVIEW_MESSAGE if plan_open or unclear else FINANCES_IN_REVIEW_MESSAGE
-    return gates, {"financial_status": IN_REVIEW if message else IN_ORDER, "financial_message": message}, due
+    message = review_message(status, review, kinds)
+    financial = IN_REVIEW if message else IN_ORDER
+    if message and can_edit and request is not None and request.observation_reason == SUBJECT_CHANGE_REASON:
+        message = f"{message} {CHANGE_UNLOCKED_MESSAGE}"
+    return gates, {"financial_status": financial, "financial_message": message}, due

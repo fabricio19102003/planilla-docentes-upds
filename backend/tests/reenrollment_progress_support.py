@@ -11,8 +11,8 @@ from datetime import date, datetime, time
 import pytest
 
 from app.models.student_portal import ReenrollmentRequest, ReenrollmentRequestEvent
-from app.routers import financial_tickets_admin, reenrollment_admin
-from app.services import migration_submissions, payment_cuts, reenrollment
+from app.routers import financial_tickets_admin, migration_documents_admin, payments_admin, reenrollment_admin
+from app.services import intensive_courses, migration_submissions, payment_cuts, reenrollment
 from tests.cuts_support import apply_cut, map_plantilla
 from tests.notification_support import student_notifications
 from tests.payments_support import row, upload, xlsx
@@ -48,7 +48,8 @@ def clock(monkeypatch):
             return datetime.combine(current.day, time(16, 0))
 
     monkeypatch.setattr(reenrollment, "bolivia_today", lambda: current.day)
-    for module in (reenrollment, payment_cuts, migration_submissions, financial_tickets_admin, reenrollment_admin):
+    for module in (reenrollment, payment_cuts, migration_submissions, financial_tickets_admin, reenrollment_admin,
+                   migration_documents_admin, payments_admin, intensive_courses):
         monkeypatch.setattr(module, "datetime", _Now)
     return current
 
@@ -130,12 +131,12 @@ class Flow:
         return self.client.get(f"{ADMIN}/waiting", params=params).json()
 
     # ── Finance ──
-    def rows(self, plantilla, who="ana", paid=None, cuota="Cuota 1"):
+    def rows(self, plantilla, who="ana", paid=None, cuota="Cuota 1", monto=None):
         """A cuota of the student: paid on ``paid`` (a day or the report's text), else still pending."""
         stamp = paid_on(paid) if isinstance(paid, date) else paid
         number = next(self._codes)
         return row(plantilla=plantilla, document=self.students[who].document_number, code=f"{plantilla}-{who}-{cuota}",
-                   cuota=cuota, estado="PAGADO" if stamp else "PENDIENTE", paid_at=stamp, monto=f"{number}.00")
+                   cuota=cuota, estado="PAGADO" if stamp else "PENDIENTE", paid_at=stamp, monto=monto or f"{number}.00")
 
     def cut(self, *rows, complete=True, exported="today"):
         """One file per plantilla. A complete cut brings every mapped plantilla (a stranger fills the missing ones)."""

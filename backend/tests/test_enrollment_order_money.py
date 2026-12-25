@@ -222,7 +222,8 @@ def _old_debt(flow):
 def test_the_student_sees_the_rotation_and_the_old_debt_besides_the_choice(flow):  # noqa: F811
     map_plantilla(flow.client, ROT, "rotacion")
     flow.chosen()
-    flow.cut(*(flow.rows(name, paid=DAY) for name in PLAN), flow.rows(ROT), _old_debt(flow))
+    flow.cut(*(flow.rows(name, paid=DAY, monto=amount) for name, amount in zip(PLAN, ("825.00", "250.00"))),
+             flow.rows(ROT), _old_debt(flow))
 
     view = flow.view()
 

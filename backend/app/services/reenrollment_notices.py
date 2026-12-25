@@ -25,9 +25,13 @@ class Notices:
                                   ends_on=copy.day(last_day) if last_day else "", missing=missing)
         self._pending.setdefault((title, message, kind), []).append(request.student_id)
 
-    def saved(self, request: ReenrollmentRequest, last_day: Optional[date]) -> None:
-        self.add(request, copy.CHOICE_SAVED_TITLE, copy.CHOICE_SAVED if last_day else copy.CHOICE_SAVED_PAUSED,
-                 "reenrollment_choice_saved", last_day)
+    def saved(self, request: ReenrollmentRequest, last_day: Optional[date], paid: bool) -> None:
+        """``paid``: nothing is left to pay, so only the document keeps it waiting."""
+        if paid:
+            template = copy.CHOICE_SAVED_PAID
+        else:
+            template = copy.CHOICE_SAVED if last_day else copy.CHOICE_SAVED_PAUSED
+        self.add(request, copy.CHOICE_SAVED_TITLE, template, "reenrollment_choice_saved", last_day)
 
     def under_review(self, request: ReenrollmentRequest) -> None:
         self.add(request, copy.PLAN_REVIEW_TITLE, copy.PLAN_REVIEW, "reenrollment_plan_review")

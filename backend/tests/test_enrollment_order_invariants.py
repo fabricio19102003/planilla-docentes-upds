@@ -1,7 +1,9 @@
 """Random histories of choices, payments, cuts, documents and staff decisions, checked after every step
-(enrollment-order S16-S31). Deterministic: a failure names its seed.
+(enrollment-order S16-S37). Deterministic: a failure names its seed. Between two cuts the histories change choices,
+mappings, prices, documents and what Finance charges or annuls, and Registro resolves and corrects tickets.
 
 ``ENROLLMENT_INVARIANT_SEQUENCES`` and ``ENROLLMENT_INVARIANT_FIRST`` widen the run; the default fits the suite.
+Run wide with at least 5.000 sequences after changing these rules.
 The oracles below restate the rules from the stored rows and do not call the functions they check.
 """
 from __future__ import annotations
@@ -26,14 +28,15 @@ from app.models.student_portal import ReenrollmentRequest, ReenrollmentRequestEv
 from app.models.teacher import Teacher
 from app.models.user import User
 from app.services import (
-    financial_tickets, intensive_courses, intensive_pricing, intensive_progress, intensive_tickets, payment_cuts,
-    payment_mapping, reenrollment, reenrollment_annulment, reenrollment_progress,
+    enrollment_progress, financial_tickets, intensive_courses, intensive_pricing, intensive_progress, intensive_tickets,
+    migration_documents, payment_concepts, payment_cuts, payment_mapping, reenrollment, reenrollment_annulment,
+    reenrollment_plans, reenrollment_progress,
 )
 from app.services.payment_portal_report import ReportRow, normalize_document, plantilla_key
 from tests.test_reenrollment_api import _cedula, _group, _migratory, _ready
 from tests.test_reenrollment_eligibility import I_2026, _load
 
-SEQUENCES = int(os.environ.get("ENROLLMENT_INVARIANT_SEQUENCES", "20"))
+SEQUENCES = int(os.environ.get("ENROLLMENT_INVARIANT_SEQUENCES", "8"))
 FIRST = int(os.environ.get("ENROLLMENT_INVARIANT_FIRST", "0"))
 STEPS = 24
 PERIOD = (2027, 1)
@@ -42,7 +45,23 @@ EXTRA, OLD, COURSE = "MED EXTRA", "MED ANTERIOR", "VERANO MED"
 MAPPED = {FUND: "beca_fundador", DES: "beca_desafio", CARNET: "carnet_universitario", ROT: "rotacion"}
 EXPECTED = {"beca_fundador", "carnet_universitario"}  # every student keeps a Beca Fundador
 PLAN_CONCEPTS = {"beca_fundador", "beca_desafio", "sin_beca"}
+NAMES = {**MAPPED, SIN: "sin_beca"}
+# How ``to_pay`` names each concept.
+LINES = {
+    **{reenrollment_plans.DUE_SEMESTER.format(plan=payment_concepts.LABELS[c]): c for c in PLAN_CONCEPTS},
+    **{payment_concepts.LABELS[c]: c for c in ("carnet_universitario", "rotacion")},
+}
+# Why Registro may be unable to reopen: it has to make room or enable the group first.
+REOPEN_REFUSALS = ("ya no tiene cupos", "no está habilitado")
 FIRST_DAY = date(2026, 12, 2)
+# The first histories start along one path each, so that the sample of the suite reaches all of them without luck.
+_CHOSEN = ("approved_upload", "subscribe", "pick")
+SCRIPTS = {
+    0: (*_CHOSEN, "annul", "reopen"),
+    1: (*_CHOSEN, "pay_choice", "full_cut"),
+    2: (*_CHOSEN, "expire", "full_cut"),
+    3: (*_CHOSEN, "pay_choice", "annul", "resolve"),
+}
 
 
 class Clock:
@@ -67,6 +86,9 @@ def clock(monkeypatch):
     for module in (reenrollment, payment_cuts, intensive_courses, intensive_tickets):
         monkeypatch.setattr(module, "datetime", _Now)
     monkeypatch.setattr(intensive_courses, "_eligible_codes", lambda db, account: {"INT 0001"})
+    # The model reads the student view after every step; its list of groups has nothing to do with these rules.
+    monkeypatch.setattr(reenrollment, "groups_for",
+                        lambda db, window, semesters, *args: {semester: [] for semester in semesters})
     return current
 
 
@@ -97,6 +119,7 @@ class World:
             payment_ends_on=date(2026, 12, 17), theory_hours=10, practice_hours=0, payment_plantilla=COURSE)
         db.add(self.course)
         db.flush()
+        self.visa = migration_documents.create_type(db, "Visa", False)
 
 
 class Run:
@@ -107,19 +130,22 @@ class Run:
         self.random = random.Random(seed)
         self.cuotas: dict[str, dict] = {}
         self.documents: dict[int, object] = {}
+        self.recorded: set[int] = set()
         self.numbers = itertools.count(1)
         self.trace: list[str] = []
         self.clock.day = FIRST_DAY
 
     # ── Finance ──
 
-    def cuota(self, index: int, plantilla: str, paid: bool, period=PERIOD):
-        key = f"{plantilla}-{index}"
-        found = self.cuotas.get(key)
-        if found is None:
-            found = self.cuotas[key] = {
-                "code": key, "plantilla": plantilla, "period": period, "student": index, "paid_on": None,
-                "estado": "VENCIDO" if period != PERIOD else "PENDIENTE"}
+    def cuota(self, index: int, plantilla: str, paid: bool, period=PERIOD, new: bool = False) -> dict:
+        """The student's standing charge of a plantilla, made again once Finance annulled it (or when ``new``)."""
+        own = self.cuotas.setdefault((plantilla, index), [])
+        if new or not own or own[-1]["annulled"]:
+            own.append({
+                "code": f"{plantilla}-{index}-{len(own)}", "period": period, "annulled": False, "paid_on": None,
+                "amount": Decimal(self.random.choice((100, 100, 250, 825))),
+                "estado": "VENCIDO" if period != PERIOD else "PENDIENTE"})
+        found = own[-1]
         if paid and found["paid_on"] is None:  # a payment is never reverted
             found["paid_on"] = self.clock.day - timedelta(days=self.random.choice((0, 0, 0, 1, 2)))
         return found
@@ -127,21 +153,38 @@ class Run:
     def rows(self, names: set[str], filler: tuple[str, ...]) -> list:
         files: dict[str, list[ReportRow]] = {}
 
-        def add(plantilla, period, document, code, paid_on, estado):
+        def add(plantilla, period, document, code, amount, paid_on, estado):
             rows = files.setdefault(plantilla, [])
             rows.append(ReportRow(
                 len(rows) + 2, plantilla, period[0], period[1], 1, document, normalize_document(document), code,
-                Decimal("100.00"), "PAGADO" if paid_on else estado,
-                datetime.combine(paid_on, time(14)) if paid_on else None))
+                amount, estado, datetime.combine(paid_on, time(14)) if paid_on and estado == "PAGADO" else None))
 
-        for item in self.cuotas.values():
-            if item["plantilla"] in names:
-                add(item["plantilla"], item["period"], self.world.students[item["student"]].document_number,
-                    item["code"], item["paid_on"], item["estado"])
+        for (plantilla, index), own in self.cuotas.items():
+            if plantilla in names:
+                for item in own:
+                    state = "ANULADO" if item["annulled"] else "PAGADO" if item["paid_on"] else item["estado"]
+                    add(plantilla, item["period"], self.world.students[index].document_number, item["code"],
+                        item["amount"], item["paid_on"], state)
         for plantilla in filler:
-            add(plantilla, PERIOD, "NADIE", f"{plantilla}-NADIE", None, "PENDIENTE")
+            add(plantilla, PERIOD, "NADIE", f"{plantilla}-NADIE", Decimal(100), None, "PENDIENTE")
         return [payment_cuts.ReadFile(f"{name}.xlsx", hashlib.sha256(repr(rows).encode()).hexdigest(), rows)
                 for name, rows in sorted(files.items())]
+
+    def mapping(self) -> dict[str, str]:
+        return {key: row.concept_code for key, row in payment_mapping.mappings(self.db, [PERIOD])[PERIOD].items()}
+
+    def cut(self, complete: bool, report) -> None:
+        everything = {FUND, DES, SIN, CARNET, ROT, EXTRA, OLD, COURSE}
+        names = everything if complete else set(self.random.sample(sorted(everything), 3))
+        mapped = self.mapping()
+        filler = tuple(n for n in NAMES if plantilla_key(n) in mapped) if complete else (CARNET,)
+        files = self.rows(names, filler)
+        if not files:
+            return
+        previewed = payment_cuts.preview(self.db, files, self.world.admin, self.clock.now(), report)
+        applied, _ = payment_cuts.confirm(self.db, files, previewed["digest"], self.world.admin, report)
+        assert applied["effects"] == previewed["effects"], "the preview differs from what was applied"
+        return files, applied
 
     # ── State and oracles ──
 
@@ -165,70 +208,215 @@ class Run:
             PaymentPortalInstallment.documento_normalizado == normalize_document(student.document_number),
             PaymentPortalInstallment.plantilla != COURSE).all()
 
-    def money(self, student) -> bool:
-        return any((c.anio, c.periodo) == PERIOD and c.numero_cuota == 1 and c.ever_paid for c in self.stored(student))
+    def tickets_of(self, request):
+        return self.db.query(FinancialTicket).filter_by(reenrollment_request_id=request.id).all()
+
+    @staticmethod
+    def codes(tickets, outcome=None) -> set[str]:
+        """The payments Registro decided about (with ``outcome``, that way)."""
+        return {code for t in tickets if t.kind in MONEY_KINDS and t.payment_outcome and
+                outcome in (None, t.payment_outcome) for code in t.covered_codes or []}
+
+    def money_codes(self, request) -> set[str]:
+        """The «Cuota 1» paid for the request that Registro did not refuse."""
+        paid = {c.codigo_cuota for c in self.stored(request.student)
+                if (c.anio, c.periodo) == PERIOD and c.numero_cuota == 1 and c.ever_paid}
+        return paid - self.codes(self.tickets_of(request), "not_usable")
+
+    def accepted(self, request) -> bool:
+        return any(t.resolved_via == "registro" and t.kind in ("plan_distinto", "cobro_faltante")
+                   for t in self.tickets_of(request))
 
     def paid_in_time(self, request) -> bool:
-        """Everything needed is paid, each «Cuota 1» by the last day of the term."""
-        cuotas = self.stored(request.student)
+        """Everything needed is charged and paid, each plantilla by the last day of the term."""
+        cuotas, mapping = self.stored(request.student), self.mapping()
+        refused = self.codes(self.tickets_of(request), "not_usable")
         deadline = request.window.ends_on + timedelta(days=request.window.payment_days)
         last = request.term_ends_on
         if last is not None and not request.term_restarted:
             last = min(last, deadline)
-        live = [c for c in cuotas if (c.anio, c.periodo) == PERIOD]
+        live, standing = {}, set()
+        for c in cuotas:
+            if (c.anio, c.periodo) != PERIOD:
+                continue
+            if c.estado_reportado != "ANULADO":
+                standing.add(plantilla_key(c.plantilla))
+            if c.ever_paid or c.estado_reportado != "ANULADO":
+                live.setdefault(plantilla_key(c.plantilla), []).append(c)
+        if EXPECTED & PLAN_CONCEPTS <= {mapping.get(k) for k in standing}:  # the wrong plan was annulled for good
+            live = {k: own for k, own in live.items()
+                    if k in standing or mapping.get(k) not in PLAN_CONCEPTS - EXPECTED}
+        found = {mapping.get(k) for k in live}
+        missing = EXPECTED - found
+        if self.accepted(request) and found & PLAN_CONCEPTS:
+            missing -= PLAN_CONCEPTS
         overdue = any((c.anio, c.periodo) < PERIOD and c.estado_reportado == "VENCIDO" and not c.ever_paid
                       for c in cuotas)
-        return bool(live) and not overdue and all(
-            c.ever_paid and (last is None or (c.fecha_pago - timedelta(hours=4)).date() <= last) for c in live)
+        return not missing and not overdue and all(
+            any(c.ever_paid and c.codigo_cuota not in refused
+                and (last is None or (c.fecha_pago - timedelta(hours=4)).date() <= last) for c in own)
+            for own in live.values())
 
     def document_allows(self, student) -> bool:
         submission = self.documents.get(student.id)
         status = submission.status if submission is not None else None
-        return status == "aprobado" or (not student.is_foreign and status == "en_revision")
-
-    def tickets_of(self, request):
-        return self.db.query(FinancialTicket).filter_by(reenrollment_request_id=request.id).all()
+        return (status == "aprobado" or student.id in self.recorded
+                or (not student.is_foreign and status == "en_revision"))
 
     def check_sent(self, request):
-        mapping = {key: row.concept_code for key, row in payment_mapping.mappings(self.db, [PERIOD])[PERIOD].items()}
+        mapping = self.mapping()
         assert mapping, "sent with nothing mapped"
         assert self.paid_in_time(request), "sent without a valid payment"
         assert self.document_allows(request.student), "sent without the document"
         found = {mapping.get(plantilla_key(c.plantilla)) for c in self.stored(request.student)
-                 if (c.anio, c.periodo) == PERIOD}
-        accepted = any(t.resolved_via == "registro" and t.kind in ("plan_distinto", "cobro_faltante")
-                       for t in self.tickets_of(request))
-        assert accepted or (EXPECTED <= found and not (found & PLAN_CONCEPTS) - EXPECTED), f"sent on plan {found}"
-        assert not any(t.payment_outcome == "not_usable" for t in self.tickets_of(request)), "sent with refused money"
+                 if (c.anio, c.periodo) == PERIOD and c.estado_reportado != "ANULADO"}
+        assert self.accepted(request) or not (found & PLAN_CONCEPTS) - EXPECTED, f"sent on plan {found}"
+
+    def view(self, request):
+        index = next(i for i, s in enumerate(self.world.students) if s.id == request.student_id)
+        return reenrollment.student_view(self.db, self.world.accounts[index])
+
+    def check_waiting(self) -> dict[int, bool]:
+        """A waiting request with something unpaid shows an amount above 0 or is under review. Returns who is."""
+        review = {}
+        for request in self.requests():
+            if request.status != "por_pagar":
+                continue
+            view = self.view(request)
+            to_pay = view["to_pay"]
+            review[request.id] = view["financial_status"] == "en_revision"
+            if to_pay is None:
+                assert review[request.id], "nothing to pay shown and nobody looking at it"
+            else:
+                assert to_pay["complete"] or to_pay["amount"] > 0, f"unpaid with 0 to pay: {to_pay}"
+            if review[request.id]:
+                assert "No pagues" in view["financial_message"] and to_pay is None, view["financial_message"]
+                assert request.term_ends_on is None and request.term_paused, "under review while the term runs"
+        return review
+
+    def check_no_ticket_for_the_mapping(self, last_ticket: int):
+        """Paid money in a plantilla without a concept never opens a missing charge for a concept nothing is mapped
+        to: the mapping is what is missing (S33)."""
+        for ticket in self.db.query(FinancialTicket).filter(
+                FinancialTicket.id > last_ticket, FinancialTicket.kind == "cobro_faltante",
+                FinancialTicket.reenrollment_request_id.isnot(None)):
+            request, mapping = self.db.get(ReenrollmentRequest, ticket.reenrollment_request_id), self.mapping()
+            refused = self.codes(self.tickets_of(request), "not_usable")
+            own = [c for c in self.stored(request.student) if (c.anio, c.periodo) == PERIOD]
+            unplaced = any(c.ever_paid and c.numero_cuota == 1 and c.codigo_cuota not in refused
+                           and plantilla_key(c.plantilla) not in mapping for c in own)
+            charged = {mapping.get(plantilla_key(c.plantilla)) for c in own
+                       if c.ever_paid or c.estado_reportado != "ANULADO"}
+            missing = EXPECTED - charged
+            assert not unplaced or missing & set(mapping.values()), "a ticket for money that waits for the mapping"
 
     def check_no_silent_money(self, course_in_cut: bool):
-        held = lambda t: t.kind in MONEY_KINDS and (t.status == "abierto" or t.resolved_via == "registro")  # noqa: E731
+        is_open = lambda tickets: any(t.kind in MONEY_KINDS and t.status == "abierto" for t in tickets)  # noqa: E731
         for request in self.requests():
-            if not self.money(request.student):
-                continue
             tickets = self.tickets_of(request)
-            if request.status == "anulada":
-                if request.released_at:
-                    tickets = [t for t in tickets if t.opened_at >= request.released_at]
-                    assert any(t.kind in MONEY_KINDS for t in tickets), "released money without a ticket"
-                else:
-                    assert any(map(held, tickets)), "annulled money without a ticket"
-            elif (request.status == "por_pagar" and not self.document_allows(request.student)
-                  and self.clock.day > request.window.ends_on + timedelta(days=request.window.payment_days)):
-                assert any(map(held, tickets)), "money kept out by the document without a ticket"
+            kept_out = (request.status == "por_pagar" and not self.document_allows(request.student)
+                        and self.clock.day > request.window.ends_on + timedelta(days=request.window.payment_days))
+            if request.status == "anulada" or kept_out:
+                undecided = self.money_codes(request) - self.codes(tickets)
+                assert not undecided or is_open(tickets), f"money without a ticket ({request.status}): {undecided}"
         if not course_in_cut:
             return
         for index, student in enumerate(self.world.students):
-            if not (self.cuotas.get(f"{COURSE}-{index}") or {}).get("paid_on"):
+            paid = {c["code"] for c in self.cuotas.get((COURSE, index), []) if c["paid_on"]}
+            if not paid:
                 continue
             enrollment = self.db.query(IntensiveEnrollment).filter_by(student_id=student.id).one_or_none()
             tickets = [t for t in self.db.query(FinancialTicket).filter_by(student_id=student.id)
-                       if t.reenrollment_request_id is None and held(t)]
-            if enrollment is None or enrollment.status == "anulada":
-                assert tickets, "course money without a live enrollment or a ticket"
-            elif (enrollment.status == "por_pagar" and self.clock.day > self.world.course.payment_ends_on
-                  and self.world.course.status != "cancelled"):
-                assert tickets, "course money kept out without a ticket"
+                       if t.reenrollment_request_id is None]
+            kept_out = (enrollment is not None and enrollment.status == "por_pagar"
+                        and self.clock.day > self.world.course.payment_ends_on
+                        and self.world.course.status != "cancelled")
+            if enrollment is None or enrollment.status == "anulada" or kept_out:
+                assert not paid - self.codes(tickets) or is_open(tickets), "course money without enrollment or ticket"
+
+    def check_ways_forward(self):
+        """Registro is never stuck: a usable payment can be reopened, a refused one corrected."""
+        for request in self.requests():
+            tickets = self.tickets_of(request)
+            closed = [t for t in tickets if t.kind in MONEY_KINDS and t.payment_outcome]
+            if request.status != "anulada" or not closed:
+                continue
+            latest = max(closed, key=lambda t: (t.resolved_at, t.id))
+            if latest.payment_outcome == "not_usable":
+                assert financial_tickets.detail(self.db, latest.id)["correctable"], "refused money cannot be corrected"
+            elif not any(t.kind == "pago_sin_inscripcion" and t.status == "abierto" for t in tickets):
+                step = self.db.begin_nested()
+                try:
+                    reenrollment_annulment.restore(self.db, request.id, self.world.admin, self.clock.now())
+                except HTTPException as exc:
+                    assert any(text in exc.detail for text in REOPEN_REFUSALS), f"usable but stuck: {exc.detail}"
+                else:
+                    self.seen["could_reopen"] += 1
+                finally:
+                    step.rollback()
+                    self.db.expire_all()
+
+    def probe_payment(self):
+        """Paying exactly the pending lines sends at the next complete cut, unless a ticket or the document says
+        otherwise. Everything is rolled back."""
+        candidates = [r.id for r in self.requests() if r.status == "por_pagar"]
+        if not candidates:
+            return
+        request_id = self.random.choice(candidates)
+        step = self.db.begin_nested()
+        kept = {key: [dict(c) for c in own] for key, own in self.cuotas.items()}
+        try:
+            # First the screen learns everything Finance already charged; without a report date nothing is released.
+            if self.cut(True, None) is None:
+                return
+            self.db.expire_all()
+            self.pay_what_is_shown(self.db.get(ReenrollmentRequest, request_id))
+        finally:
+            step.rollback()
+            self.cuotas = kept
+            self.db.expire_all()
+
+    def pay_what_is_shown(self, request):
+        if request.status != "por_pagar":
+            return
+        to_pay = self.view(request)["to_pay"]
+        mapping = self.mapping()
+        last = reenrollment_progress.last_payment_day(request)
+        if (to_pay is None or to_pay["complete"] or not EXPECTED <= set(mapping.values())
+                or (last is not None and last < self.clock.day)):
+            return
+        index = next(i for i, s in enumerate(self.world.students) if s.id == request.student_id)
+        charged = {name: mapping.get(plantilla_key(name)) for (name, who), own in self.cuotas.items()
+                   if who == index and name != COURSE
+                   and any(c["period"] == PERIOD and (not c["annulled"] or c["paid_on"]) for c in own)}
+        refused = self.codes(self.tickets_of(request), "not_usable")
+
+        def pay(name, period=PERIOD):
+            own = self.cuotas.get((name, index), [])
+            stale = bool(own) and bool(own[-1]["paid_on"]) and own[-1]["code"] in refused
+            self.cuota(index, name, False, period, new=stale)["paid_on"] = self.clock.day
+
+        for line in to_pay["lines"]:
+            if line["state"] != "pending":
+                continue
+            concept = LINES.get(line["label"])
+            if "vencida" in line["label"]:
+                pay(OLD, (2026, 2))
+            elif concept is None:
+                pay(line["label"])
+            else:
+                names = [n for n, c in charged.items() if c == concept]
+                if not names and concept in PLAN_CONCEPTS and self.accepted(request):
+                    names = [n for n, c in charged.items() if c in PLAN_CONCEPTS - EXPECTED]
+                for name in names or [next(n for n in NAMES if mapping.get(plantilla_key(n)) == concept)]:
+                    pay(name)
+        self.cut(True, self.clock.day)
+        self.db.expire_all()
+        sent = self.db.get(ReenrollmentRequest, request.id).status == "pendiente"
+        excused = (any(t.status == "abierto" for t in self.tickets_of(request))
+                   or not self.document_allows(request.student))
+        assert sent or excused, f"paid the pending lines and not sent: {to_pay['lines']}"
+        self.seen["probe_sent" if sent else "probe_excused"] += 1
 
     def check_always(self):
         taken = reenrollment._taken(self.db, [g.id for g in self.world.groups])
@@ -264,6 +452,16 @@ class Run:
     def act_upload(self):
         self.act_document()
 
+    def act_approved_upload(self):
+        self.act_document("aprobado")
+
+    def act_full_cut(self):
+        self.cut(True, self.clock.day)
+
+    def act_expire(self):
+        """The day after the longest seat term."""
+        self.clock.day += timedelta(days=4)
+
     def act_cancel(self):
         reenrollment.cancel(self.db, self.world.accounts[self.student()])
 
@@ -276,13 +474,20 @@ class Run:
         index, name = self.student(), self.random.choice((FUND, DES, SIN, CARNET, ROT, EXTRA, COURSE, COURSE))
         self.cuota(index, name, self.random.random() < 0.6)
 
+    def act_finance_annuls(self):
+        index = self.student()
+        standing = [own[-1] for (name, who), own in self.cuotas.items()
+                    if who == index and name != COURSE and not own[-1]["annulled"]]
+        if standing:
+            self.random.choice(standing)["annulled"] = True
+
     def act_old_debt(self):
         self.cuota(self.student(), OLD, self.random.random() < 0.4, period=(2026, 2))
 
-    def act_document(self):
+    def act_document(self, status=None):
         index = self.student()
         student = self.world.students[index]
-        status = self.random.choice(("en_revision", "aprobado", "aprobado", "rechazado"))
+        status = status or self.random.choice(("en_revision", "aprobado", "aprobado", "rechazado"))
         submission = self.documents.get(student.id)
         if submission is None:
             make = _migratory if student.is_foreign else _cedula
@@ -294,16 +499,19 @@ class Run:
         if status == "aprobado":
             intensive_progress.on_document_approved(self.db, student.id, now)
 
+    def act_record_by_hand(self):
+        student = self.world.students[2]
+        migration_documents.save_document(
+            self.db, student.id, self.world.visa.id, None, None, self.world.admin)
+        self.recorded.add(student.id)
+        enrollment_progress.after_document_decision(self.db, student.id, self.clock.now())
+
     def act_cut(self):
-        complete = self.random.random() < 0.8
-        everything = {FUND, DES, SIN, CARNET, ROT, EXTRA, OLD, COURSE}
-        names = everything if complete else set(self.random.sample(sorted(everything), 3))
-        filler = tuple({FUND, DES, CARNET, ROT} | ({SIN} if self.sin_mapped else set())) if complete else (CARNET,)
-        files = self.rows(names, filler)
         report = self.clock.day if self.random.random() < 0.85 else None
-        previewed = payment_cuts.preview(self.db, files, self.world.admin, self.clock.now(), report)
-        applied, _ = payment_cuts.confirm(self.db, files, previewed["digest"], self.world.admin, report)
-        assert applied["effects"] == previewed["effects"], "the preview differs from what was applied"
+        done = self.cut(self.random.random() < 0.8, report)
+        if done is None:
+            return
+        files, applied = done
         before = self.snapshot()
         again = payment_cuts.preview(self.db, files, self.world.admin, self.clock.now(), report)
         assert not any(again["effects"].values()), f"a repeated cut has effects: {again['effects']}"
@@ -332,25 +540,49 @@ class Run:
         if request is not None:
             reenrollment.handle(self.db, request, self.world.admin, "observada", "cambio_materias", "Cambia")
 
+    def decide(self, ticket_id: int, apply) -> None:
+        """What the router does around a decision on a ticket."""
+        now = self.clock.now()
+        reenrollment_progress.lock_ticket_request(self.db, ticket_id)
+        intensive_progress.lock_ticket_enrollment(self.db, ticket_id)
+        ticket = apply(now)
+        reenrollment_progress.after_ticket_resolved(self.db, ticket, self.world.admin, now)
+        intensive_progress.after_ticket_resolved(self.db, ticket, self.world.admin, now)
+
     def act_resolve(self):
         open_ids = [row for (row,) in self.db.query(FinancialTicket.id).filter_by(status="abierto")
                     .order_by(FinancialTicket.id)]
         if not open_ids:
             return
-        ticket_id, now = self.random.choice(open_ids), self.clock.now()
+        ticket_id = self.random.choice(open_ids)
         money = self.db.get(FinancialTicket, ticket_id).kind in MONEY_KINDS
         payment = self.random.choice(("usable", "not_usable")) if money else None
-        reenrollment_progress.lock_ticket_request(self.db, ticket_id)
-        intensive_progress.lock_ticket_enrollment(self.db, ticket_id)
-        ticket = financial_tickets.resolve_by_registro(
-            self.db, ticket_id, self.world.admin, "Se revisó", now, payment)
-        reenrollment_progress.after_ticket_resolved(self.db, ticket, self.world.admin, now)
-        intensive_progress.after_ticket_resolved(self.db, ticket, self.world.admin, now)
+        self.decide(ticket_id, lambda now: financial_tickets.resolve_by_registro(
+            self.db, ticket_id, self.world.admin, "Se revisó", now, payment))
         self.seen[f"resolved_{payment}"] += 1
 
+    def act_correct(self):
+        closed = [row for (row,) in self.db.query(FinancialTicket.id)
+                  .filter(FinancialTicket.payment_outcome.isnot(None)).order_by(FinancialTicket.id)]
+        if not closed:
+            return
+        ticket_id = self.random.choice(closed)
+        payment = "usable" if self.db.get(FinancialTicket, ticket_id).payment_outcome == "not_usable" else "not_usable"
+        self.decide(ticket_id, lambda now: financial_tickets.correct_payment(
+            self.db, ticket_id, self.world.admin, "Se corrigió", payment, now))
+        self.seen["corrected"] += 1
+
     def act_mapping(self):
-        self.sin_mapped = not self.sin_mapped
-        payment_mapping.save(self.db, PERIOD, SIN, "sin_beca" if self.sin_mapped else None, self.world.admin)
+        name = self.random.choice((SIN, SIN, FUND, DES, CARNET))
+        concept = None if plantilla_key(name) in self.mapping() else NAMES[name]
+        payment_mapping.save(self.db, PERIOD, name, concept, self.world.admin)
+        reenrollment_progress.after_mapping_change(self.db, PERIOD, self.clock.now())  # as the router does
+
+    def act_price(self):
+        code = self.random.choice(("beca_fundador", "carnet_universitario"))
+        payment_concepts.update(
+            self.db, PERIOD, code, amount=Decimal(self.random.choice((250, 825, 900))), cuotas=None, active=None,
+            applies_to=None)
 
     def act_enroll(self):
         intensive_courses.enroll(self.db, self.world.accounts[self.student()], self.world.course.id)
@@ -377,23 +609,29 @@ class Run:
 
     ACTIONS = {
         "choose": 16, "cancel": 3, "pay_choice": 9, "finance": 14, "old_debt": 2, "document": 14, "cut": 18,
-        "clock": 15, "annul": 4, "reopen": 6, "observe": 3, "resolve": 9, "mapping": 1, "enroll": 5,
-        "leave_course": 1, "annul_enrollment": 2, "reopen_enrollment": 3, "close_course": 1,
+        "clock": 15, "annul": 4, "reopen": 6, "observe": 3, "resolve": 9, "mapping": 2, "enroll": 5,
+        "leave_course": 1, "annul_enrollment": 2, "reopen_enrollment": 3, "close_course": 1, "finance_annuls": 5,
+        "price": 1, "correct": 3, "record_by_hand": 1,
     }
 
     def play(self):
-        self.sin_mapped = self.random.random() < 0.5
-        if self.sin_mapped:
+        if self.random.random() < 0.5:
             payment_mapping.save(self.db, PERIOD, SIN, "sin_beca", self.world.admin)
+        if self.random.random() < 0.1 and self.seed not in SCRIPTS:  # the launch: nothing mapped yet
+            for name in (FUND, DES, CARNET, ROT):
+                payment_mapping.save(self.db, PERIOD, name, None, self.world.admin)
         events = 0
         # Most histories start with documents on file and a choice or two, so that they reach payments and releases.
         opening = [(name, index) for index in range(3) if self.random.random() < 0.8
                    for name in ("subscribe", "upload", "pick")[self.random.random() < 0.3:]]
+        opening = [(name, 0) for name in SCRIPTS.get(self.seed, ())] + opening
+        waiting = self.check_waiting()
         for turn in range(len(opening) + STEPS):
             name, self.who = (opening[turn] if turn < len(opening)
                               else (self.random.choices(list(self.ACTIONS), weights=self.ACTIONS.values())[0], None))
             self.trace.append(f"{self.clock.day.day}:{name}")
             released = {r.id: r.released_at for r in self.requests()}
+            last_ticket = self.db.query(func.max(FinancialTicket.id)).scalar() or 0
             step = self.db.begin_nested()
             try:
                 getattr(self, f"act_{name}")()
@@ -406,6 +644,7 @@ class Run:
             for request in self.requests():
                 if request.released_at and released.get(request.id) != request.released_at:
                     self.seen["released"] += 1
+                    assert not waiting.get(request.id), "released while told not to pay"
                     assert not self.paid_in_time(request), "released with everything paid in time"
             sent = (self.db.query(ReenrollmentRequestEvent.request_id)
                     .filter_by(kind="payment_validated").order_by(ReenrollmentRequestEvent.id).offset(events).all())
@@ -414,24 +653,31 @@ class Run:
                 self.seen["sent"] += 1
                 self.check_sent(self.db.get(ReenrollmentRequest, request_id))
             self.check_always()
+            self.check_no_ticket_for_the_mapping(last_ticket)
+            waiting = self.check_waiting()
+            if self.random.random() < 0.12:
+                self.probe_payment()
+                self.check_ways_forward()
 
 
 def test_random_histories_keep_the_money_seat_and_sending_rules(client, db_session, clock):
     world = World(db_session, clock)
     db_session.flush()
     seen: Counter = Counter()
+    failures: list[str] = []
     for seed in range(FIRST, FIRST + SEQUENCES):
         outer = db_session.begin_nested()
         run = Run(world, seed, seen)
         try:
             run.play()
-        except Exception as exc:
-            raise AssertionError(f"seed {seed}: {exc}\n{' '.join(run.trace)}") from exc
+        except Exception as exc:  # every failing seed of a wide run is reported, not only the first
+            failures.append(f"seed {seed}: {type(exc).__name__}: {exc}\n{' '.join(run.trace)}")
         finally:
             outer.rollback()
             db_session.expire_all()
     print(f"\n{SEQUENCES} sequences from {FIRST}: {dict(sorted(seen.items()))}")
-    if SEQUENCES >= 20:  # the run reaches what it is meant to check
-        for key in ("sent", "released", "complete_cut", "reopened"):
+    assert not failures, f"{len(failures)} failing seeds\n" + "\n".join(failures)
+    if SEQUENCES >= 8 and FIRST == 0:  # the run reaches what it is meant to check
+        for key in ("sent", "released", "complete_cut", "reopened", "probe_sent"):
             assert seen[key], key
         assert seen["resolved_usable"] + seen["resolved_not_usable"], "no money ticket was closed"

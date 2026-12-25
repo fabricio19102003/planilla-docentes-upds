@@ -19,7 +19,13 @@ ALREADY_DONE = "La rematrícula ya fue realizada: primero reábrela como pendien
 NOT_ANNULLED = "La solicitud no está anulada"
 RELEASED_UNPAID = ("No hay un pago registrado: el estudiante puede volver a elegir mientras la rematrícula esté "
                    "abierta")
-PAYMENT_CLOSED = "El plazo de pago de la ventana ya venció y esta solicitud no tiene un pago registrado"
+PAYMENT_CLOSED = ("El plazo de pago de la ventana ya venció y esta solicitud no tiene un pago registrado: extiende la "
+                  "ventana para reabrirla")
+CANCELLED_WITHOUT_PAYMENT = ("La solicitud fue anulada por el estudiante. Se reabre solo con un pago que Registro haya "
+                             "cerrado como utilizable en su ticket; sin pago, puede volver a elegir mientras la "
+                             "rematrícula esté abierta")
+NO_ROOM = "{detail}. Amplía el cupo del grupo y vuelve a reabrir la solicitud"
+GROUP_DISABLED = "{detail}. Habilita el grupo {code} (cupo y horario publicado) y vuelve a reabrir la solicitud"
 
 
 def _locked(db: Session, request_id: int) -> ReenrollmentRequest:
@@ -69,8 +75,12 @@ def _take_seats(db: Session, request: ReenrollmentRequest) -> None:
     ready = reenrollment.ready_group_ids(db, request.window.term_code)
     main = groups[request.main_group_id]
     if not main.active or main.id not in ready:
-        raise HTTPException(status_code=422, detail=reenrollment.GROUP_NOT_ENABLED)
-    reenrollment._ensure_places(db, groups, {main.id}, request.id)
+        raise HTTPException(status_code=422, detail=GROUP_DISABLED.format(
+            detail=reenrollment.GROUP_NOT_ENABLED, code=main.code))
+    try:
+        reenrollment._ensure_places(db, groups, {main.id}, request.id)
+    except HTTPException as exc:
+        raise HTTPException(status_code=exc.status_code, detail=NO_ROOM.format(detail=exc.detail)) from exc
     taken = reenrollment._taken(db, list(group_ids), request.id)
     for item in request.items:
         group = groups.get(item.group_id)
@@ -82,16 +92,16 @@ def _take_seats(db: Session, request: ReenrollmentRequest) -> None:
 
 
 def restore(db: Session, request_id: int, actor: User, now: datetime) -> ReenrollmentRequest:
-    """Reopen a request Registro annulled, or one whose seat the system released with its payment usable or paid (S28).
-    It waits for payment with a new term and reaches the inbox by itself when it may (S19); its money tickets close. An
-    unpaid one only while the window still takes payments. Flushes only."""
+    """Reopen a request Registro annulled, one whose seat the system released with its payment usable or paid, or one
+    the student cancelled whose payment Registro said is usable (S28, S35), whether the window is open or not. It waits
+    for payment with a new term and reaches the inbox by itself when it may (S19); its money tickets close. An unpaid
+    one only while the window still takes payments. Flushes only."""
     request = _locked(db, request_id)
     if request.status != "anulada":
         raise HTTPException(status_code=409, detail=NOT_ANNULLED)
-    if request.annulled_at is None and request.released_at is None:
-        raise HTTPException(
-            status_code=409,
-            detail=reenrollment.cancelled_detail(request, reenrollment.CANCELLED_BY_STUDENT))
+    cancelled = request.annulled_at is None and request.released_at is None
+    if cancelled and not financial_tickets.payment_is_usable(db, request.student_id, None, request_id=request.id):
+        raise HTTPException(status_code=409, detail=CANCELLED_WITHOUT_PAYMENT)
     if reenrollment_progress.payment_is_not_usable(db, request):
         raise HTTPException(status_code=409, detail=financial_tickets.PAYMENT_NOT_USABLE)
     today = reenrollment.bolivia_today()

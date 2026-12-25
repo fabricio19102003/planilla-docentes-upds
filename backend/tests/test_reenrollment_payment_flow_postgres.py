@@ -16,18 +16,20 @@ from fastapi import HTTPException
 from sqlalchemy.orm import sessionmaker
 
 from app.config import settings
-from app.models.academic_management import AcademicGroup
+from app.models.academic_management import AcademicGroup, AcademicSubject
 from app.models.academic_records import CurriculumPlan, Student
 from app.models.financial_tickets import FinancialTicket
+from app.models.intensive_courses import IntensiveCourse, IntensiveEnrollment
 from app.models.migration_documents import StudentMigrationSubmission
 from app.models.push_notifications import StudentNotification
 from app.models.student_portal import (
     ReenrollmentRequest, ReenrollmentRequestEvent, ReenrollmentWindow, StudentAccount,
 )
+from app.models.teacher import Teacher
 from app.models.user import User
 from app.services import (
-    financial_tickets, migration_submissions, payment_concepts, payment_cuts, payment_mapping, reenrollment,
-    reenrollment_annulment, reenrollment_progress,
+    financial_tickets, intensive_courses, intensive_pricing, intensive_progress, migration_submissions,
+    payment_concepts, payment_cuts, payment_mapping, reenrollment, reenrollment_annulment, reenrollment_progress,
 )
 from tests import test_reenrollment_payment_flow_migration as flow_migration
 from tests.payments_support import row, xlsx
@@ -367,6 +369,125 @@ def test_reopening_and_another_choice_never_share_the_last_seat(database):
 
     with Session() as db:
         assert reenrollment._taken(db, [first_group]) == {first_group: 1}
+
+
+# ── The cut takes its data lock after writing the cuotas (S31) ──────────────
+
+def test_a_choice_saved_while_a_cut_is_writing_is_advanced_with_its_data(database, monkeypatch):
+    Session, first_group, _second, accounts, staff_id = _setup(database)
+    exported = reenrollment.bolivia_today()
+    with Session() as db:
+        files = _cut_files(db, accounts[0], paid=True)
+        digest = payment_cuts.preview(db, files, db.get(User, staff_id), datetime.utcnow(), exported)["digest"]
+        db.rollback()
+    written, chosen = threading.Event(), threading.Event()
+    write = payment_cuts._write
+
+    def write_then_wait(*args, **kwargs):
+        result = write(*args, **kwargs)
+        written.set()
+        assert chosen.wait(20), "the choice waited for the cut while it was only writing the cuotas"
+        return result
+
+    monkeypatch.setattr(payment_cuts, "_write", write_then_wait)
+
+    def confirm():
+        with Session.begin() as db:
+            return payment_cuts.confirm(db, files, digest, db.get(User, staff_id), exported)[0]["effects"]
+
+    def choose():
+        assert written.wait(20)
+        _choose(Session, accounts[0], first_group)
+        chosen.set()
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        cut, choice = pool.submit(confirm), pool.submit(choose)
+        choice.result(timeout=60)
+        effects = cut.result(timeout=60)
+
+    assert effects["rematriculas_enviadas"] == 1
+    with Session() as db:
+        assert db.query(ReenrollmentRequest.status).scalar() == "pendiente"
+
+
+WRITTEN_BY_A_CUT = (
+    "payment_portal_installments", "payment_portal_imports", "payment_portal_cut_periods", "financial_tickets",
+    "reenrollment_requests", "reenrollment_request_events", "student_notifications",
+)
+
+
+def _rows_of(engine):
+    with engine.connect() as connection:
+        return {table: sorted(repr(tuple(row)) for row in connection.execute(sa.text(f"SELECT * FROM {table}")))
+                for table in WRITTEN_BY_A_CUT}
+
+
+def test_a_preview_writes_nothing_and_its_confirm_applies_what_it_showed(database):
+    Session, group_id, _second, _accounts, staff_id = _setup(database)
+    with Session.begin() as db:
+        payment_mapping.save(db, PERIOD, DES, "beca_desafio", db.get(User, staff_id))
+    files = _crowd(Session, group_id, 8)  # two paid, two expired, two on another plan, two running
+    exported = reenrollment.bolivia_today()
+    before = _rows_of(database)
+
+    with Session.begin() as db:  # committed on purpose: whatever the preview left would stay
+        previewed = payment_cuts.preview(db, files, db.get(User, staff_id), datetime.utcnow(), exported)
+
+    assert _rows_of(database) == before
+    effects = previewed["effects"]
+    assert (effects["rematriculas_enviadas"], effects["cupos_liberados"], effects["plan_distinto_abiertos"]) == (2, 2, 2)
+    with Session.begin() as db:
+        applied, _ = payment_cuts.confirm(db, files, previewed["digest"], db.get(User, staff_id), exported)
+    assert applied["effects"] == effects and applied["periods"] == previewed["periods"]
+
+
+def test_a_course_plantilla_set_while_a_document_is_approved_does_not_deadlock(database, monkeypatch):
+    Session, first_group, _second, accounts, staff_id = _setup(database)
+    with Session.begin() as db:
+        staff = db.get(User, staff_id)
+        student = db.get(StudentAccount, accounts[0]).student
+        db.query(StudentMigrationSubmission).filter_by(student_id=student.id).delete()
+        student.is_foreign = True
+        submission_id = _migratory(db, student, status="en_revision").id
+        subject = AcademicSubject(code="INT 0001", name="Intensiva", category="troncal")
+        db.add_all([subject, Teacher(ci="T-INV", full_name="Docente")])
+        config = intensive_pricing.get_settings(db)
+        config.theory_hourly_rate, config.practice_hourly_rate = 100, 60
+        db.flush()
+        course = IntensiveCourse(
+            term_code="VER/2027", subject_id=subject.id, teacher_ci="T-INV", price=1650,
+            enrollment_starts_on=date.today(), enrollment_ends_on=date.today() + timedelta(days=10),
+            payment_ends_on=date.today() + timedelta(days=13), theory_hours=10, practice_hours=0)
+        db.add(course)
+        db.flush()
+        db.add(IntensiveEnrollment(course_id=course.id, student_id=student.id, status="por_pagar"))
+        course_id, staff_id = course.id, staff.id
+    _choose(Session, accounts[0], first_group)
+    holding, started = threading.Event(), threading.Event()
+    advance_courses = intensive_progress.on_document_approved
+
+    def pause_between_requests_and_courses(db, *args):
+        holding.set()  # the decision holds the request row and has not reached the course yet
+        assert started.wait(20)
+        time.sleep(1.5)
+        return advance_courses(db, *args)
+
+    monkeypatch.setattr(intensive_progress, "on_document_approved", pause_between_requests_and_courses)
+
+    def approve():
+        with Session.begin() as db:
+            migration_submissions.approve(db, submission_id, None, date.today(), db.get(User, staff_id))
+
+    def set_plantilla():
+        assert holding.wait(20)
+        with Session.begin() as db:
+            started.set()
+            intensive_courses.update_course(db, course_id, {"payment_plantilla": "VERANO MED"})
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        futures = [pool.submit(approve), pool.submit(set_plantilla)]
+        for future in futures:
+            future.result(timeout=60)
 
 
 # ── A cut with thousands of waiting requests ─────────────────────────────────

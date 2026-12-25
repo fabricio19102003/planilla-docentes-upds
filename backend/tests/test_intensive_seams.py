@@ -447,7 +447,8 @@ def test_only_an_enrollment_registro_annulled_after_paying_is_reopened(client, d
     token, body = _request(client, world, course)
     reopen = f"{ADMIN}/enrollments/{body['enrollment']['id']}/reopen"
     assert client.post(f"{PORTAL}/{course['id']}/cancel", headers=_as(token)).status_code == 200
-    assert (client.post(reopen).status_code, client.post(reopen).json()["detail"]) == (409, "La inscripción fue anulada")
+    refused = client.post(reopen)
+    assert refused.status_code == 409 and refused.json()["detail"].startswith("Se reabre solo con un pago")
     assert _enroll_again(client, course, token).status_code == 200  # nothing paid: free to request again
     assert _annul(client, body["enrollment"]["id"]).status_code == 200
     assert client.post(reopen).status_code == 409

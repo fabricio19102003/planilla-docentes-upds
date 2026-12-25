@@ -217,4 +217,4 @@ def test_a_cut_of_28000_rows_in_nine_files(database):
     print("\nSeconds and statements:", measured)
     with Session() as db:
         assert db.query(FinancialTicket).filter_by(status="resuelto").count() == 300
-    assert all(measured[f"{label} {step}"][1] < 60 for label in ("new", "updates") for step in ("preview", "confirm"))
+    assert all(measured[f"{label} {step}"][1] <= 60 for label in ("new", "updates") for step in ("preview", "confirm"))

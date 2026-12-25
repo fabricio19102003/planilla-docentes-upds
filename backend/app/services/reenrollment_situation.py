@@ -1,0 +1,214 @@
+"""The situation of a waiting re-enrollment choice (enrollment-order S16, S18, S26, S27, S29, S32, S33). Pure: no
+database, no clock.
+
+The only answer to what the choice owes, whether Registro has to look at its payments and whether it is complete. The
+screen, the notices, the waiting list, the seat term, sending and releasing all read it.
+
+The lines of the choice are always there, with the report's amount once Finance charged them, plus what the report also
+demands: «Cuota 1» of the other live plantillas and overdue cuotas of earlier periods. A semester plan that was not
+chosen is not asked for while it is a matter for the plan check; once Registro accepted what the report charges, it is.
+"""
+from __future__ import annotations
+
+from dataclasses import asdict, dataclass
+from datetime import date
+from typing import Any, Iterable, Mapping, Optional
+
+from app.models.payment_concepts import PLAN_CODES, REPROBADA_CODES
+from app.services import reenrollment_payments
+from app.services.payment_concepts import LABELS, number
+from app.services.payment_plan_check import ANNULLED, live
+from app.services.payment_portal_report import plantilla_key
+from app.services.reenrollment_plans import CONCEPT_OF_CATEGORY, DUE_REPROBADAS, DUE_SEMESTER
+
+PENDING, PAID = "pending", "paid"
+CHOICE, REPORT = "choice", "report"
+# Why Registro has to look at the payments: a financial ticket, or money the mapping cannot place.
+BY_TICKET, BY_MAPPING = "ticket", "mapeo"
+# Names for texts that must not carry a plantilla name.
+OTHER_CHARGE = "Otro cobro del reporte"
+OLD_DEBT = "Cuotas vencidas de un período anterior"
+ONE_OVERDUE = "1 cuota vencida de {plantilla} ({term})"
+MANY_OVERDUE = "{count} cuotas vencidas de {plantilla} ({term})"
+
+ChoiceLine = tuple[str, str, Any]  # concept code, label, amount of the period
+Period = tuple[int, int]
+
+
+@dataclass(frozen=True)
+class Line:
+    label: str
+    amount: float
+    state: str
+    source: str
+    neutral: str  # the label without any plantilla name
+
+
+@dataclass(frozen=True)
+class ToPay:
+    """``to_pay`` as the payloads carry it; ``amount`` is what is still owed."""
+
+    amount: float
+    lines: list[dict[str, Any]]
+    complete: bool
+
+
+@dataclass(frozen=True)
+class Situation:
+    lines: tuple[Line, ...]
+    wrong_money: bool  # money on a plan that was not chosen: it needs its ticket
+    unplaced_money: bool  # money in a plantilla without a concept while something of the choice is missing
+
+    @property
+    def complete(self) -> bool:
+        """Everything needed is paid and nothing has to be looked at."""
+        return (not self.wrong_money and not self.unplaced_money and bool(self.lines)
+                and all(line.state == PAID for line in self.lines))
+
+    def payload(self) -> dict[str, Any]:
+        lines = [{"label": line.label, "amount": line.amount, "state": line.state, "source": line.source}
+                 for line in self.lines]
+        owed = sum(line.amount for line in self.lines if line.state == PENDING)
+        return asdict(ToPay(number_of(owed), lines, self.complete))
+
+    def missing(self) -> list[str]:
+        return list(dict.fromkeys(line.neutral for line in self.lines if line.state == PENDING))
+
+
+def under_review(ticket_open: bool, situation: Optional[Situation]) -> Optional[str]:
+    """Why Registro is looking at the payments of a waiting choice, or None. The one answer behind «No pagues
+    todavía», a null ``to_pay`` and the stopped term (S33)."""
+    if ticket_open or (situation is not None and situation.wrong_money):
+        return BY_TICKET
+    return BY_MAPPING if situation is not None and situation.unplaced_money else None
+
+
+def number_of(value: float) -> Any:
+    value = round(value, 2)
+    return int(value) if value == int(value) else value
+
+
+def choice_lines(plans: Mapping[str, Any], charges: Iterable[Mapping[str, Any]]) -> list[ChoiceLine]:
+    semester, reprobadas = plans["semester"], plans.get("reprobadas")
+    lines = [(CONCEPT_OF_CATEGORY[semester["category"]], DUE_SEMESTER.format(plan=semester["label"]),
+              semester["cuota"])]
+    if reprobadas:
+        lines.append((f"reprobada_{reprobadas['charged']}", DUE_REPROBADAS, reprobadas["cuota"]))
+    return lines + [(charge["code"], charge["label"], charge["amount"]) for charge in charges]
+
+
+def counted(period: Period, cuotas: Iterable[Any], mapping: Mapping[str, str], chosen: Iterable[str]) -> list[Any]:
+    """The student's cuotas that still say something about the choice of ``chosen`` concepts: a payment on a plan that
+    was not chosen stops counting once Finance annulled its whole plantilla and charged the chosen plan instead
+    (S33)."""
+    cuotas = list(cuotas)
+    wanted = {code for code in chosen if code in PLAN_CODES}
+    standing: set[str] = set()
+    seen: set[str] = set()
+    for cuota in cuotas:
+        if (cuota.anio, cuota.periodo) == period:
+            seen.add(plantilla_key(cuota.plantilla))
+            if cuota.estado_reportado != ANNULLED:
+                standing.add(plantilla_key(cuota.plantilla))
+    charged = {mapping.get(key) for key in standing}
+
+    def replaced(code: str) -> bool:
+        """The chosen plans that take the place of ``code`` (its family's, else all of them) are charged."""
+        instead = {w for w in wanted if _family(w) == _family(code)} or wanted
+        return bool(instead) and instead <= charged
+
+    superseded = {key for key in seen - standing
+                  if mapping.get(key) in PLAN_CODES and mapping[key] not in wanted and replaced(mapping[key])}
+    return [c for c in cuotas
+            if (c.anio, c.periodo) != period or plantilla_key(c.plantilla) not in superseded]
+
+
+def _concept_label(code: str) -> str:
+    if code.startswith("reprobada"):
+        return DUE_REPROBADAS
+    return DUE_SEMESTER.format(plan=LABELS[code]) if code in PLAN_CODES else LABELS[code]
+
+
+def _family(code: str) -> str:
+    if code in REPROBADA_CODES:
+        return "reprobada"
+    return "semester" if code in PLAN_CODES else code
+
+
+def _first(cuotas: list[Any]) -> Any:
+    return min(cuotas, key=lambda c: (c.numero_cuota != 1, c.numero_cuota, c.codigo_cuota))
+
+
+def _term(year: int, term: int) -> str:
+    return f"{'I' if term == 1 else 'II'}/{year}" if term in (1, 2) else f"{year}/{term}"
+
+
+def _overdue(period: Period, cuotas: Iterable[Any]) -> list[Line]:
+    owed: dict[tuple[int, int, str], list[Any]] = {}
+    for c in cuotas:
+        if c.anio is not None and (c.anio, c.periodo) < period and c.estado_reportado == "VENCIDO" and not c.ever_paid:
+            owed.setdefault((c.anio, c.periodo, c.plantilla.strip()), []).append(c)
+    return [
+        Line((ONE_OVERDUE if len(own) == 1 else MANY_OVERDUE).format(
+            count=len(own), plantilla=name, term=_term(year, term)),
+            number(sum(c.monto for c in own)), PENDING, REPORT, OLD_DEBT)
+        for (year, term, name), own in sorted(owed.items())
+    ]
+
+
+def situation(period: Period, cuotas: Iterable[Any], mapping: Mapping[str, str], choice: list[ChoiceLine], *,
+              accepted: bool = False, last_day: Optional[date] = None) -> Situation:
+    """``cuotas`` are the ones that count (``counted``, without the payments Registro refused), ``mapping`` is
+    plantilla key -> concept of the period. ``accepted``: Registro closed a plan ticket about this very situation, so
+    the plan the report charges stands in for the chosen one it lacks. ``last_day`` counts only the payments made by
+    then."""
+    cuotas = list(cuotas)
+    plantillas: dict[str, list[Any]] = {}
+    for c in cuotas:
+        if (c.anio, c.periodo) == period and live(c):
+            plantillas.setdefault(plantilla_key(c.plantilla), []).append(c)
+
+    def paid(key: str) -> bool:
+        # A payment the report does not date is not taken as late: nothing is released on a doubt.
+        return any(c.numero_cuota == 1 and c.ever_paid
+                   and (last_day is None or c.fecha_pago is None or reenrollment_payments.paid_by(c, last_day))
+                   for c in plantillas[key])
+
+    chosen = {code for code, _label, _amount in choice}
+    charged: dict[str, list[str]] = {code: [k for k in plantillas if mapping.get(k) == code] for code in chosen}
+    if accepted:  # the plan Finance charges instead of a chosen one that no plantilla brings
+        for code in chosen:
+            if code in PLAN_CODES and not charged[code]:
+                charged[code] = [k for k in plantillas if mapping.get(k) in PLAN_CODES and mapping[k] not in chosen
+                                 and _family(mapping[k]) == _family(code)]
+
+    lines: list[Line] = []
+    covered: set[str] = set()
+    # A concept of the choice that the student is not charged and no plantilla of the period is mapped to: one of the
+    # student's unmapped plantillas may be it.
+    unplaced = any(not charged[code] and code not in mapping.values() for code in chosen)
+    for code, label, amount in choice:
+        keys = sorted(charged[code])
+        covered.update(keys)
+        unpaid = [k for k in keys if not paid(k)]
+        reported = sum(_first(plantillas[k]).monto for k in (unpaid or keys))  # the report's amount wins
+        lines.append(Line(label, number(reported) if reported else amount,
+                          PAID if keys and not unpaid else PENDING, CHOICE, label))
+    choice_paid = all(line.state == PAID for line in lines)
+    other_plans = [] if accepted else [k for k in plantillas if k not in covered and mapping.get(k) in PLAN_CODES]
+
+    for key in sorted(plantillas):
+        code = mapping.get(key)
+        if key in covered or key in other_plans or (code is None and unplaced):
+            continue
+        first = _first(plantillas[key])
+        if not first.monto and not paid(key):  # exonerated: nothing to pay
+            continue
+        lines.append(Line(_concept_label(code) if code else first.plantilla.strip(), number(first.monto),
+                          PAID if paid(key) else PENDING, REPORT, _concept_label(code) if code else OTHER_CHARGE))
+    return Situation(
+        lines=tuple(lines + _overdue(period, cuotas)),
+        wrong_money=bool(other_plans) and (choice_paid or any(map(paid, other_plans))),
+        unplaced_money=(not accepted and not choice_paid
+                        and any(mapping.get(k) is None and paid(k) for k in plantillas)),
+    )

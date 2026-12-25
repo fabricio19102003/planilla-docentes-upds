@@ -623,7 +623,9 @@ def test_an_annulled_ticket_cannot_be_handled(client, db_session, world):
     for path, body in (("complete", None), ("reopen", None),
                        ("observe", {"reason": "otro", "message": "Mensaje válido"})):
         refused = client.post(f"{ADMIN}/enrollments/{ticket['id']}/{path}", json=body)
-        assert (refused.status_code, refused.json()["detail"]) == (409, "La inscripción fue anulada"), path
+        detail = refused.json()["detail"]
+        assert refused.status_code == 409, path
+        assert detail.startswith("Se reabre solo con un pago" if path == "reopen" else "La inscripción fue anulada")
     assert _db_state(db_session) == before
 
 

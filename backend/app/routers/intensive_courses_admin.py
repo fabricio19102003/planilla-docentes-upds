@@ -331,6 +331,12 @@ def update_course(course_id: int, payload: CourseUpdate, request: Request, db: S
     return service.course_detail(db, course.id)
 
 
+@router.get("/{course_id}/closing")
+def closing_numbers(course_id: int, db: Session = Depends(get_db), _admin: User = Depends(require_admin)):
+    """What closing the course would do, to show before deciding."""
+    return service.closing_numbers(db, course_id)
+
+
 @router.post("/{course_id}/close")
 def close_course(course_id: int, request: Request, payload: Optional[CloseDecision] = None,
                  db: Session = Depends(get_db), admin: User = Depends(require_admin)):

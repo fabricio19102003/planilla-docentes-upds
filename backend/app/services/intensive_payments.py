@@ -38,6 +38,7 @@ class CoursePayment:
     on_time: bool = False  # ... within the course's payment deadline
     amount: Decimal = Decimal(0)  # everything paid to the plantilla
     cuotas: int = 0
+    codes: frozenset = frozenset()  # the paid cuotas, to know which ones Registro already decided about
 
     @property
     def late(self) -> bool:
@@ -49,7 +50,8 @@ def course_payment(cuotas: Iterable[Any], last_day: date) -> CoursePayment:
     paid = [c for c in cuotas if c.ever_paid]
     return CoursePayment(
         paid=any(c.numero_cuota == 1 for c in paid), on_time=first_cuotas_paid_by(None, paid, last_day),
-        amount=sum((c.monto for c in paid), Decimal(0)), cuotas=len(paid))
+        amount=sum((c.monto for c in paid), Decimal(0)), cuotas=len(paid),
+        codes=frozenset(c.codigo_cuota for c in paid))
 
 
 def payments_for(db: Session, enrollments: Iterable[IntensiveEnrollment]) -> dict[int, CoursePayment]:
@@ -64,12 +66,15 @@ def payments_for(db: Session, enrollments: Iterable[IntensiveEnrollment]) -> dic
         ):
             cuotas.setdefault((cuota.documento_normalizado, plantilla_key(cuota.plantilla)), []).append(cuota)
 
+    refused = financial_tickets.refused_course_codes(db, [e.student_id for e in enrollments]) if cuotas else set()
+
     def of(enrollment: IntensiveEnrollment) -> CoursePayment:
         key = plantilla_key(enrollment.course.payment_plantilla or "")
         if not key:
             return CoursePayment()
         document = normalize_document(enrollment.student.document_number)
-        return course_payment(cuotas.get((document, key), []), enrollment.course.payment_ends_on)
+        own = [c for c in cuotas.get((document, key), []) if c.codigo_cuota not in refused]
+        return course_payment(own, enrollment.course.payment_ends_on)
 
     payments = {enrollment.id: of(enrollment) for enrollment in enrollments}
     late = [e for e in enrollments if payments[e.id].late]

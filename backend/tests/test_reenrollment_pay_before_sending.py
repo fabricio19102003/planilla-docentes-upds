@@ -85,7 +85,7 @@ def test_a_choice_reserves_the_seat_and_waits_for_payment_out_of_registros_sight
     [notice] = flow.notices()
     assert (notice.title, notice.message) == (
         "Guardamos tu elección",
-        "Tu lugar en el grupo M-01 queda reservado. Paga la Cuota 1 hasta el 13/12/2026.")
+        "Tu lugar en el grupo M-01 queda reservado. Completa tu primer pago hasta el 13/12/2026.")
     view = flow.view()
     assert view["gates"] == {**view["gates"], "step": "pago", "can_edit": True, "can_cancel": True}
     assert (view["financial_status"], view["financial_message"]) == ("en_orden", None)
@@ -663,7 +663,8 @@ def test_before_the_first_complete_cut_only_a_matching_plan_is_sent(flow, paid):
         flow.one_file(flow.rows(plantilla, paid=_day(10)))
 
     assert _status(flow, request_id) == "por_pagar"
-    assert flow.tickets() == []
+    # Money on a plan that was not chosen is ticketed as soon as it is known (S33).
+    assert flow.tickets() == ([] if paid == (CARNET,) else [("plan_distinto", "abierto", None)])
     flow.one_file(flow.rows(FUND, paid=_day(10)))
     assert _status(flow, request_id) == ("pendiente" if paid == (CARNET,) else "por_pagar")
 
@@ -795,7 +796,7 @@ def test_the_student_is_warned_once_the_day_before_the_term_ends(flow):
     notice = flow.notices(kind="reenrollment_term_ending")[0]
     assert (notice.title, notice.message) == (
         "Mañana vence tu plazo de pago",
-        "Paga la Cuota 1 de tu rematrícula hasta el 13/12/2026 para no perder tu lugar en el grupo M-01.")
+        "Completa el primer pago de tu rematrícula hasta el 13/12/2026 para no perder tu lugar en el grupo M-01.")
 
 
 def test_a_new_term_is_warned_again(flow):

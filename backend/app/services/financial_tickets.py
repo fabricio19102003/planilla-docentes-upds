@@ -2,10 +2,10 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any, Literal, Optional, Union
+from typing import Any, Iterable, Literal, Optional, Union
 
 from fastapi import HTTPException
-from sqlalchemy import and_, false, func, or_, true
+from sqlalchemy import func, or_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload
 
@@ -13,18 +13,25 @@ from app.models.academic_records import Student
 from app.models.financial_tickets import (
     MONEY_KINDS, PAYMENT_OUTCOMES, REASON_MAX, REASON_MIN, TICKET_KINDS, TICKET_STATUSES, FinancialTicket,
 )
-from app.models.intensive_courses import IntensiveCourse, IntensiveEnrollment
+from app.models.intensive_courses import ENROLLED_STATUSES, IntensiveCourse, IntensiveEnrollment
+from app.models.payment_portal import PaymentPortalInstallment
 from app.models.student_portal import ReenrollmentRequest
 from app.models.user import User
-from app.services import reenrollment_tickets
+from app.services import reenrollment_payments, reenrollment_tickets
 from app.services.payment_concepts import Period
+from app.services.payment_portal_report import normalize_document, plantilla_key
 
 NOT_FOUND = "Ticket financiero no encontrado"
 ALREADY_RESOLVED = "El ticket ya está resuelto"
 BAD_REASON = f"El motivo debe tener entre {REASON_MIN} y {REASON_MAX} caracteres"
 PAYMENT_REQUIRED = "Indica qué pasa con el pago: el estudiante puede usarlo o no"
 PAYMENT_NOT_ASKED = "Este ticket no es sobre un pago: no indiques qué pasa con él"
-PAYMENT_NOT_USABLE = "Registro cerró ese pago como no utilizable: el estudiante no puede inscribirse con él"
+PAYMENT_NOT_USABLE = ("Registro cerró ese pago como no utilizable: el estudiante no puede inscribirse con él. Si fue un "
+                      "error, corrige el resultado en el ticket; si el estudiante paga de nuevo, cierra el ticket del "
+                      "nuevo pago como utilizable")
+NOT_CORRECTABLE = "Solo se puede corregir un ticket sobre un pago que Registro cerró"
+SAME_OUTCOME = "El ticket ya tiene ese resultado"
+PAYMENT_USED = "Una inscripción ya usó ese pago: no se puede marcar como no utilizable"
 UNENROLLED_PAYMENT = "pago_sin_inscripcion"
 LATE_PAYMENT = "pago_fuera_de_plazo"
 USABLE, NOT_USABLE = PAYMENT_OUTCOMES
@@ -138,20 +145,67 @@ def _money_tickets(db: Session, student_id: int, course_id: Optional[int], reque
         FinancialTicket.student_id == student_id, FinancialTicket.kind.in_(MONEY_KINDS), source)
 
 
+def _closed_money(tickets: Iterable[FinancialTicket]) -> list[FinancialTicket]:
+    return [t for t in tickets if t.kind in MONEY_KINDS and t.payment_outcome is not None]
+
+
+def refused_codes(tickets: Iterable[FinancialTicket]) -> set[str]:
+    """The payments Registro said cannot be used (refunded or moved)."""
+    return {code for t in _closed_money(tickets) if t.payment_outcome == NOT_USABLE for code in t.covered_codes or []}
+
+
+def decided_codes(tickets: Iterable[FinancialTicket]) -> set[str]:
+    """The payments Registro already decided about, one way or the other."""
+    return {code for t in _closed_money(tickets) for code in t.covered_codes or []}
+
+
+def held(tickets: Iterable[FinancialTicket], annulled_by_staff: bool) -> bool:
+    """Whether the money of one source is not the student's to use: Registro's latest decision is that it cannot be
+    used (a refund, for example), or it is looking at it after annulling the enrollment."""
+    tickets = list(tickets)
+    if annulled_by_staff and any(t.status == "abierto" and t.kind == UNENROLLED_PAYMENT for t in tickets):
+        return True
+    closed = _closed_money(tickets)
+    return bool(closed) and max(closed, key=lambda t: (t.resolved_at, t.id)).payment_outcome == NOT_USABLE
+
+
+def usable(tickets: Iterable[FinancialTicket]) -> bool:
+    """Registro's latest decision about the money of one source is that the student may use it."""
+    tickets = list(tickets)
+    return bool(_closed_money(tickets)) and not held(tickets, False)
+
+
+def payment_is_usable(db: Session, student_id: int, course_id: Optional[int], *,
+                      request_id: Optional[int] = None) -> bool:
+    return usable(_money_tickets(db, student_id, course_id, request_id).all())
+
+
 def payment_is_registros(db: Session, student_id: int, course_id: Optional[int], annulled_by_staff: bool, *,
                          request_id: Optional[int] = None) -> bool:
-    """Whether the money paid is not the student's to use: Registro decided so (a refund, for example) or is looking at
-    it after annulling the enrollment."""
-    held = registro_has_payment(true() if annulled_by_staff else false())
-    return _money_tickets(db, student_id, course_id, request_id).filter(held).first() is not None
+    """``held`` for the money of a student in a course, or in the re-enrollment ``request_id``."""
+    return held(_money_tickets(db, student_id, course_id, request_id).all(), annulled_by_staff)
 
 
-def registro_has_payment(annulled_by_staff):
-    """SQL condition on a ticket of money: Registro decided it cannot be used, or has it. The argument is the SQL
-    condition «Registro annulled it»."""
-    return or_(
-        FinancialTicket.payment_outcome == NOT_USABLE,
-        and_(FinancialTicket.status == "abierto", FinancialTicket.kind == UNENROLLED_PAYMENT, annulled_by_staff))
+def refused_course_codes(db: Session, student_ids: list[int]) -> set[str]:
+    """Every payment of these students Registro refused; a course reads only those of its own plantilla."""
+    return refused_codes(db.query(FinancialTicket).filter(
+        FinancialTicket.student_id.in_(student_ids), FinancialTicket.payment_outcome == NOT_USABLE))
+
+
+def _paid_codes(db: Session, ticket: FinancialTicket) -> list[str]:
+    """The paid cuotas this decision is about: the ones of the request's period, or of the course's plantilla."""
+    document = ticket.student.document_number
+    if ticket.reenrollment_request_id is not None:
+        period = reenrollment_payments.window_period(ticket.request.window)
+        cuotas = reenrollment_payments.cuotas_by_document(db, [document]).get(normalize_document(document), [])
+        return sorted(c.codigo_cuota for c in cuotas if c.ever_paid and (c.anio, c.periodo) == period)
+    course = ticket.course or ticket.enrollment.course
+    key = plantilla_key(course.payment_plantilla or "")
+    return sorted(
+        code for code, plantilla in db.query(PaymentPortalInstallment.codigo_cuota, PaymentPortalInstallment.plantilla)
+        .filter(PaymentPortalInstallment.documento_normalizado == normalize_document(document),
+                PaymentPortalInstallment.ever_paid.is_(True))
+        if plantilla_key(plantilla) == key)
 
 
 def close_money_tickets(db: Session, student_id: int, course_id: Optional[int], now: datetime, *,
@@ -198,8 +252,52 @@ def resolve_by_registro(db: Session, ticket_id: int, actor: User, reason: str, n
     if ticket.kind not in MONEY_KINDS and payment is not None:
         raise HTTPException(status_code=422, detail=PAYMENT_NOT_ASKED)
     ticket.resolution_reason, ticket.resolved_by_id, ticket.payment_outcome = text, actor.id, payment
+    if ticket.kind in MONEY_KINDS:
+        ticket.covered_codes = _paid_codes(db, ticket)
     _close(ticket, "registro", now)
     db.flush()
+    return ticket
+
+
+def _used(db: Session, ticket: FinancialTicket) -> bool:
+    """An enrollment already went ahead with the payment Registro said could be used."""
+    if ticket.payment_outcome != USABLE:
+        return False
+    if ticket.reenrollment_request_id is not None:
+        return ticket.request.status in ("pendiente", "observada", "realizada")
+    course = ticket.course or ticket.enrollment.course
+    return db.query(IntensiveEnrollment.id).filter(
+        IntensiveEnrollment.course_id == course.id, IntensiveEnrollment.student_id == ticket.student_id,
+        IntensiveEnrollment.status.in_(ENROLLED_STATUSES)).first() is not None
+
+
+def _correctable(ticket: FinancialTicket) -> bool:
+    return ticket.kind in MONEY_KINDS and ticket.payment_outcome is not None
+
+
+def correct_payment(db: Session, ticket_id: int, actor: User, reason: str, payment: str,
+                    now: datetime) -> FinancialTicket:
+    """Registro corrects what it decided about the money, keeping the earlier decision in the history (S34).
+    Flushes only."""
+    ticket = _locked(db, ticket_id)
+    if not _correctable(ticket):
+        raise HTTPException(status_code=409, detail=NOT_CORRECTABLE)
+    text = reason.strip()
+    if not REASON_MIN <= len(text) <= REASON_MAX:
+        raise HTTPException(status_code=422, detail=BAD_REASON)
+    if payment not in PAYMENT_OUTCOMES:
+        raise HTTPException(status_code=422, detail=PAYMENT_REQUIRED)
+    if payment == ticket.payment_outcome:
+        raise HTTPException(status_code=409, detail=SAME_OUTCOME)
+    if _used(db, ticket):
+        raise HTTPException(status_code=409, detail=PAYMENT_USED)
+    ticket.outcome_history = [*(ticket.outcome_history or []), {
+        "payment": ticket.payment_outcome, "reason": ticket.resolution_reason,
+        "by": reenrollment_tickets.user_payload(ticket.resolved_by), "at": ticket.resolved_at.isoformat()}]
+    ticket.resolution_reason, ticket.resolved_by_id, ticket.payment_outcome = text, actor.id, payment
+    ticket.resolved_at = ticket.updated_at = now
+    db.flush()
+    db.expire(ticket, ["resolved_by"])
     return ticket
 
 
@@ -249,7 +347,8 @@ def detail(db: Session, ticket_id: int) -> dict[str, Any]:
     period = None if ticket.payment_year is None else {"year": ticket.payment_year, "period": ticket.payment_period}
     return {**_item(ticket), "expected": ticket.expected, "assigned": ticket.assigned, "payment_period": period,
             "reason": ticket.resolution_reason,
-            "resolved_by": reenrollment_tickets.user_payload(ticket.resolved_by)}
+            "resolved_by": reenrollment_tickets.user_payload(ticket.resolved_by),
+            "history": ticket.outcome_history or [], "correctable": _correctable(ticket) and not _used(db, ticket)}
 
 
 def counters(db: Session) -> dict[str, Any]:

@@ -117,7 +117,8 @@ def test_the_preview_reports_without_writing_anything(client, db_session, world)
                              {"name": "OTRA.xlsx", "rows": 1}]
     assert body["periods"] == [{
         "year": 2027, "period": 1, "is_complete": False, "unmapped_plantillas": ["OTRA"],
-        "unmapped_suggestions": {"OTRA": None}, "missing_plantillas": [{"plantilla": CARNET, "concept": "carnet_universitario"}]}]
+        "unmapped_suggestions": {"OTRA": None}, "missing_plantillas": [{"plantilla": CARNET, "concept": "carnet_universitario"}],
+        "waiting_mapping": 0}]
     assert body["effects"] == effects()
     assert len(body["digest"]) == 64
     assert _stored(db_session) == (0, 0, 0)
@@ -262,7 +263,7 @@ def test_intensive_plantillas_need_no_mapping(client, db_session):
     body = preview(client, [*_standard_files(), report(COURSE, "D-1")]).json()
 
     assert body["periods"][0] == {"year": 2027, "period": 1, "is_complete": True, "unmapped_plantillas": [],
-                                  "unmapped_suggestions": {}, "missing_plantillas": []}
+                                  "unmapped_suggestions": {}, "missing_plantillas": [], "waiting_mapping": 0}
 
 
 def test_the_single_file_import_keeps_its_contract_and_is_a_one_file_cut(client, db_session):

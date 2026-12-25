@@ -25,11 +25,11 @@ from app.models.student_portal import (
 from app.models.user import User
 from app.services import migration_documents, notification_copy, push_notifications
 from app.services import (
-    curriculum_prerequisites, payment_concepts, payment_mapping, reenrollment_dues, reenrollment_electives,
-    reenrollment_payments, reenrollment_plans, reenrollment_progress, reenrollment_status, reenrollment_tickets,
-    student_documents,
+    curriculum_prerequisites, payment_concepts, payment_mapping, reenrollment_electives, reenrollment_payments,
+    reenrollment_plans, reenrollment_progress, reenrollment_status, reenrollment_tickets, student_documents,
 )
 from app.services import reenrollment_seat as seat
+from app.services import financial_tickets, reenrollment_situation as situations
 from app.services import reenrollment_eligibility as eligibility
 from app.services.reenrollment_clashes import Block, clash_message, first_clash, sort_key
 from app.services.payment_portal_report import normalize_document
@@ -437,29 +437,35 @@ def _request_for(db: Session, student_id: int, window: ReenrollmentWindow) -> Op
     )
 
 
-def _to_pay_of_plans(db: Session, window: ReenrollmentWindow, student: Student, plans: dict[str, Any],
-                     prices: dict) -> Optional[reenrollment_dues.Due]:
-    """``to_pay`` of a choice not stored yet; none without a payment period."""
+def _to_pay_of_plans(db: Session, window: ReenrollmentWindow, request: Optional[ReenrollmentRequest],
+                     student: Student, plans: dict[str, Any], prices: dict) -> Optional[situations.Situation]:
+    """The situation of a choice not stored yet; none without a payment period. ``request`` is the one it would replace:
+    what Registro refused of it is not money, and what Registro accepted of the same concepts stays accepted."""
     period = reenrollment_payments.window_period(window)
     if period is None:
         return None
     document = student.document_number
     cuotas = reenrollment_payments.cuotas_by_document(db, [document]).get(normalize_document(document), [])
     mapping = {key: row.concept_code for key, row in payment_mapping.mappings(db, [period])[period].items()}
-    return reenrollment_dues.to_pay(
-        period, cuotas, mapping, reenrollment_dues.choice_lines(plans, reenrollment_plans.charges(prices)))
+    lines = situations.choice_lines(plans, reenrollment_plans.charges(prices))
+    concepts = [code for code, _label, _amount in lines]
+    accepted = False
+    if request is not None:
+        facts = reenrollment_progress.Facts(db, [request])
+        cuotas = reenrollment_payments.without_refused(
+            cuotas, financial_tickets.refused_codes(facts.tickets.get(request.id, [])))
+        accepted = (request.status != "anulada"
+                    and concepts == [code for code, _label, _amount in facts.choice(request, period)]
+                    and facts.accepted_by_registro(request, period))
+    cuotas = situations.counted(period, cuotas, mapping, concepts)
+    return situations.situation(period, cuotas, mapping, lines, accepted=accepted)
 
 
-def _to_pay_payload(due: Optional[reenrollment_dues.Due]) -> Optional[dict[str, Any]]:
-    return None if due is None or due.unclear else due.payload()
-
-
-def _in_review(db: Session, request: ReenrollmentRequest) -> bool:
-    """Registro has to look at its payments: an open ticket, or money that does not fit the waiting choice."""
-    if reenrollment_progress.has_open_ticket(db, request.id):
-        return True
-    due = reenrollment_progress.Facts(db, [request]).due(request) if request.status == WAITING_STATUS else None
-    return due is not None and due.unclear
+def _to_pay_payload(financial: dict[str, Any], due: Optional[situations.Situation]) -> Optional[dict[str, Any]]:
+    """Nothing is asked for while Registro looks at the payments, nor for a choice it would have to look at."""
+    if due is None or financial["financial_status"] == reenrollment_status.IN_REVIEW:
+        return None
+    return None if situations.under_review(False, due) else due.payload()
 
 
 def student_view(db: Session, account: StudentAccount) -> dict[str, Any]:
@@ -511,12 +517,11 @@ def student_view(db: Session, account: StudentAccount) -> dict[str, Any]:
         bool(window) and window_payload(window)["is_open"])
     status = request.status if request else None
     if status in (None, "anulada") and window and plans and gates["step"] != "anulada":
-        due = _to_pay_of_plans(db, window, student, plans, prices)
-    to_pay = _to_pay_payload(due)
+        due = _to_pay_of_plans(db, window, request, student, plans, prices)
+    to_pay = _to_pay_payload(financial, due)
     due_now = due_for(db, student, window, plans, report_lines)
     if financial["financial_status"] == reenrollment_status.IN_REVIEW:
         # Nothing about what Finance assigned while Registro looks at it: no plantilla names, no amounts to pay.
-        to_pay = None
         payment = {**payment, "reasons": [], "manual_review": [],
                    "paid": reenrollment_payments.paid_summary(None, [])}
         due_now = due_for(db, student, window, plans, (False, []))
@@ -676,10 +681,13 @@ def quote(db: Session, account: StudentAccount, regular: Optional[list[str]],
     plans = reenrollment_plans.plans_for(
         result["scholarship"], len(chosen_regular), len(chosen_recursado), result["semester_size"], prices)
     request = _request_for(db, account.student_id, window)
-    in_review = request is not None and _in_review(db, request)
-    to_pay = None if in_review else _to_pay_payload(_to_pay_of_plans(db, window, account.student, plans, prices))
-    return {"plans": plans, "due": due_for(db, account.student, window, plans), "to_pay": to_pay,
-            **_first_payment(plans, prices)}
+    document = student_documents.status(db, account.student, bolivia_today()).status
+    _gates, financial, _due = reenrollment_status.student_progress(
+        db, request, document, account.student.is_foreign, window_payload(window)["is_open"])
+    due = _to_pay_of_plans(db, window, request, account.student, plans, prices)
+    financial = reenrollment_status.with_choice(financial, due)
+    return {"plans": plans, "due": due_for(db, account.student, window, plans),
+            "to_pay": _to_pay_payload(financial, due), **financial, **_first_payment(plans, prices)}
 
 
 def _same_choice(existing: ReenrollmentRequest, main_group_id: int,
@@ -836,7 +844,10 @@ def submit(db: Session, account: StudentAccount, main_group_id: int,
             db, request, datetime.utcnow(), today=bolivia_today(), chosen=changed or new_seat, fresh=new_seat)
         if request.status == WAITING_STATUS and (new_seat or group_changed):
             notices = Notices()
-            notices.saved(request, reenrollment_progress.last_payment_day(request))
+            facts = reenrollment_progress.Facts(db, [request])
+            owed = facts.situation(request)
+            paid = owed is not None and owed.complete and facts.review(request, owed) is None
+            notices.saved(request, reenrollment_progress.last_payment_day(request), paid)
             notices.send(db)
     return request
 

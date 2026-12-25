@@ -14,7 +14,7 @@ from app.services import reenrollment_payments
 from app.services.payment_portal_report import plantilla_key
 from app.services.student_documents import APROBADO, EN_REVISION
 
-PAUSED_BY_TICKET, PAUSED_BY_DOCUMENT = "ticket", "documento"
+PAUSED_BY_DOCUMENT = "documento"
 
 
 def payment_deadline(window_ends_on: date, payment_days: int) -> date:
@@ -33,11 +33,12 @@ def last_payment_day(term_ends_on: Optional[date], restarted: bool, deadline: da
     return min(term_ends_on, deadline)
 
 
-def pause_reason(ticket_open: bool, is_foreign: bool, document_status: str) -> Optional[str]:
-    """Why the term does not run. A review only stops it for foreign students, who cannot be sent before the approval;
-    a rejected document does not stop it."""
-    if ticket_open:
-        return PAUSED_BY_TICKET
+def pause_reason(review: Optional[str], is_foreign: bool, document_status: str) -> Optional[str]:
+    """Why the term does not run: Registro is looking at the payments (``reenrollment_situation.under_review``), or the
+    document. A document review only stops it for foreign students, who cannot be sent before the approval; a rejected
+    document does not stop it."""
+    if review:
+        return review
     return PAUSED_BY_DOCUMENT if is_foreign and document_status == EN_REVISION else None
 
 
@@ -50,31 +51,10 @@ def document_allows_sending(is_foreign: bool, document_status: str) -> bool:
     return document_status == APROBADO if is_foreign else may_choose(document_status)
 
 
-def _dated_within(cuota: Any, last_day: Optional[date]) -> bool:
-    """A payment the report does not date is not taken as late: nothing is released on a doubt."""
-    return cuota.ever_paid and (last_day is None or cuota.fecha_pago is None
-                                or reenrollment_payments.paid_by(cuota, last_day))
-
-
-def first_cuotas_paid(period: tuple[int, int], cuotas: Iterable[Any], last_day: Optional[date]) -> bool:
-    """Every live plantilla of the period had its «Cuota 1» paid in time."""
-    current = [c for c in cuotas if (c.anio, c.periodo) == period
-               and (c.ever_paid or c.estado_reportado != "ANULADO")]
-    wanted = {plantilla_key(c.plantilla) for c in current}
-    paid = {plantilla_key(c.plantilla) for c in current if c.numero_cuota == 1 and _dated_within(c, last_day)}
-    return bool(wanted) and wanted == paid
-
-
 def paid_late(period: tuple[int, int], cuotas: Iterable[Any], last_day: date) -> bool:
-    """Some «Cuota 1» of the period was paid after the last day."""
-    return any((c.anio, c.periodo) == period and c.numero_cuota == 1 and c.ever_paid
-               and not _dated_within(c, last_day) for c in cuotas)
-
-
-def valid_payment(period: tuple[int, int], cuotas: list[Any], last_day: Optional[date]) -> bool:
-    """What sending needs: al día in the portal (today's rule) and the first cuotas paid in time."""
-    return (reenrollment_payments.payment_status(period, cuotas)["status"] == "al_dia"
-            and first_cuotas_paid(period, cuotas, last_day))
+    """Some «Cuota 1» of the period was paid after the last day; a payment without a date is not taken as late."""
+    return any((c.anio, c.periodo) == period and c.numero_cuota == 1 and c.ever_paid and c.fecha_pago is not None
+               and not reenrollment_payments.paid_by(c, last_day) for c in cuotas)
 
 
 def money_paid(period: tuple[int, int], cuotas: Iterable[Any]) -> bool:

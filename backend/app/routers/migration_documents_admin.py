@@ -1,7 +1,7 @@
 """Staff API for the migration documents foreign students must present and the identity documents students upload."""
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime
 from typing import Any, Literal, Optional
 
 from fastapi import APIRouter, Depends, Query, Request
@@ -14,7 +14,7 @@ from app.models.user import User
 from app.services import migration_documents as service
 from app.services import migration_review_queue as review_queue
 from app.services import migration_submissions as submissions
-from app.services import reenrollment, student_documents
+from app.services import enrollment_progress, reenrollment, student_documents
 from app.services.activity_logger import log_activity
 from app.utils.auth import require_admin
 
@@ -81,6 +81,7 @@ def update_type(type_id: int, payload: TypeUpdate, request: Request, db: Session
                 admin: User = Depends(require_admin)):
     changes = {key: value for key, value in payload.model_dump().items() if value is not None}
     before, doc_type = service.update_type(db, type_id, changes)
+    enrollment_progress.after_document_types_change(db, datetime.utcnow())
     after = service.type_payload(doc_type)
     _log(db, request, admin, "update_migration_document_type", f"Cambió el documento migratorio {doc_type.name}",
          {"type_id": doc_type.id, "before": before, "after": after})
@@ -92,6 +93,7 @@ def update_type(type_id: int, payload: TypeUpdate, request: Request, db: Session
 def deactivate_type(type_id: int, request: Request, db: Session = Depends(get_db),
                     admin: User = Depends(require_admin)):
     before, doc_type = service.deactivate_type(db, type_id)
+    enrollment_progress.after_document_types_change(db, datetime.utcnow())
     after = service.type_payload(doc_type)
     _log(db, request, admin, "deactivate_migration_document_type",
          f"Desactivó el documento migratorio {doc_type.name}", {"type_id": doc_type.id, "before": before, "after": after})
@@ -108,6 +110,7 @@ def get_student(student_id: int, db: Session = Depends(get_db), _admin: User = D
 def save_document(student_id: int, type_id: int, payload: DocumentPayload, request: Request,
                   db: Session = Depends(get_db), admin: User = Depends(require_admin)):
     student, before, after = service.save_document(db, student_id, type_id, payload.expires_on, payload.notes, admin)
+    enrollment_progress.after_document_decision(db, student.id, datetime.utcnow())
     _log(db, request, admin, "save_migration_document",
          f"Registró un documento migratorio del estudiante {student.document_number}",
          {"student_id": student.id, "document_type_id": type_id, "before": _logged(before), "after": _logged(after)})
@@ -119,6 +122,7 @@ def save_document(student_id: int, type_id: int, payload: DocumentPayload, reque
 def remove_document(student_id: int, type_id: int, request: Request, db: Session = Depends(get_db),
                     admin: User = Depends(require_admin)):
     student, before = service.remove_document(db, student_id, type_id)
+    enrollment_progress.after_document_decision(db, student.id, datetime.utcnow())
     _log(db, request, admin, "remove_migration_document",
          f"Quitó un documento migratorio del estudiante {student.document_number}",
          {"student_id": student.id, "document_type_id": type_id, "before": _logged(before), "after": None})

@@ -25,6 +25,11 @@ class Resolution(BaseModel):
     payment: Optional[str] = None  # usable | not_usable, for tickets about money
 
 
+class Correction(BaseModel):
+    reason: str
+    payment: str  # usable | not_usable
+
+
 class AssigneeChange(BaseModel):
     user_id: Optional[int] = None  # none frees the ticket
 
@@ -65,6 +70,23 @@ def resolve_ticket(ticket_id: int, payload: Resolution, request: Request, db: Se
     log_activity(db, action="resolve_financial_ticket", category=CATEGORY, description="Resolvió un ticket financiero",
                  user=admin, request=request,
                  details={"ticket_id": ticket.id, "student_id": ticket.student_id, "kind": ticket.kind,
+                          "reason": ticket.resolution_reason, "payment": ticket.payment_outcome})
+    db.commit()
+    return financial_tickets.detail(db, ticket_id)
+
+
+@router.post("/{ticket_id}/correct")
+def correct_ticket(ticket_id: int, payload: Correction, request: Request, db: Session = Depends(get_db),
+                   admin: User = Depends(require_admin)):
+    now = datetime.utcnow()
+    reenrollment_progress.lock_ticket_request(db, ticket_id)
+    intensive_progress.lock_ticket_enrollment(db, ticket_id)
+    ticket = financial_tickets.correct_payment(db, ticket_id, admin, payload.reason, payload.payment, now)
+    reenrollment_progress.after_ticket_resolved(db, ticket, admin, now)
+    intensive_progress.after_ticket_resolved(db, ticket, admin, now)
+    log_activity(db, action="correct_financial_ticket", category=CATEGORY,
+                 description="Corrigió el resultado del pago de un ticket financiero", user=admin, request=request,
+                 details={"ticket_id": ticket.id, "student_id": ticket.student_id,
                           "reason": ticket.resolution_reason, "payment": ticket.payment_outcome})
     db.commit()
     return financial_tickets.detail(db, ticket_id)

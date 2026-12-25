@@ -8,7 +8,8 @@ from sqlalchemy.orm import Session, contains_eager, joinedload
 
 from app.models.academic_records import Student
 from app.models.student_portal import WAITING_STATUS, ReenrollmentRequest
-from app.services import reenrollment, reenrollment_dues, reenrollment_progress
+from app.services import reenrollment, reenrollment_progress
+from app.services import reenrollment_situation as situations
 
 
 def waiting_list(db: Session, window_id: Optional[int], search: Optional[str], page: int,
@@ -16,11 +17,14 @@ def waiting_list(db: Session, window_id: Optional[int], search: Optional[str], p
     """One page of the window's waiting requests, the ones whose term ends first at the top (stopped ones last)."""
     window = reenrollment.get_window(db, window_id) if window_id else reenrollment.current_window(db)
     if window is None:
-        return {"window": None, "items": [], "total": 0, "page": page, "page_size": page_size}
+        return {"window": None, "items": [], "total": 0, "page": page, "page_size": page_size,
+                "waiting_for_mapping": 0}
     query = (
         db.query(ReenrollmentRequest).join(Student, Student.id == ReenrollmentRequest.student_id)
         .filter(ReenrollmentRequest.window_id == window.id, ReenrollmentRequest.status == WAITING_STATUS)
     )
+    mapping_waits = query.filter(ReenrollmentRequest.term_paused == situations.BY_MAPPING) \
+        .with_entities(func.count(ReenrollmentRequest.id)).scalar()  # of the whole window, whatever is searched
     if search and search.strip():
         like = f"%{search.strip()}%"
         query = query.filter(or_(Student.document_number.ilike(like), Student.first_names.ilike(like),
@@ -35,11 +39,15 @@ def waiting_list(db: Session, window_id: Optional[int], search: Optional[str], p
     facts = reenrollment_progress.Facts(db, rows)
     return {
         "window": reenrollment.window_payload(window), "total": total, "page": page, "page_size": page_size,
-        "items": [_item(request, facts.due(request)) for request in rows],
+        "waiting_for_mapping": mapping_waits,
+        "items": [_item(request, facts) for request in rows],
     }
 
 
-def _item(request: ReenrollmentRequest, due: Optional[reenrollment_dues.Due]) -> dict[str, Any]:
+def _item(request: ReenrollmentRequest, facts: reenrollment_progress.Facts) -> dict[str, Any]:
+    due = facts.situation(request)
+    if facts.review(request, due):
+        due = None  # nothing to ask for until Registro has looked at it
     plan = reenrollment.semester_plan_of(request)
     return {
         "id": request.id, "student_id": request.student_id, "document_number": request.student.document_number,

@@ -22,6 +22,11 @@ class PlanCheck:
     assigned: list[dict[str, Any]]  # one entry per live plantilla, as a ticket stores it
 
 
+def live(cuota: Any) -> bool:
+    """A cuota still speaks for its plantilla unless it was annulled before being paid."""
+    return cuota.ever_paid or cuota.estado_reportado != ANNULLED
+
+
 def expected_concepts(plans: Mapping[str, Any], concepts: Mapping[str, Any]) -> list[str]:
     """The concepts of a choice: its semester plan, its reprobadas plan and every charge that applies to all."""
     codes = [reenrollment_plans.CONCEPT_OF_CATEGORY[plans["semester"]["category"]]]
@@ -39,14 +44,14 @@ def describe(codes: Iterable[str], concepts: Mapping[str, Any]) -> list[dict[str
 def check(expected: Iterable[str], cuotas: Iterable[Any], mapping: Mapping[str, str]) -> PlanCheck:
     """``cuotas`` are the student's of one payment period; ``mapping`` is plantilla key -> concept of that period.
 
-    A plantilla counts when it has a cuota that is not annulled. Any plan concept assigned but not chosen (two semester
+    A plantilla counts when it has a ``live`` cuota. Any plan concept assigned but not chosen (two semester
     plans at once included) is a different plan; otherwise any expected concept absent is a missing charge. Other
     charges (``asignados``) are never compared.
     """
     expected = list(expected)
     plantillas: dict[str, list[Any]] = {}
     for cuota in cuotas:
-        if cuota.estado_reportado != ANNULLED:
+        if live(cuota):
             plantillas.setdefault(plantilla_key(cuota.plantilla), []).append(cuota)
     assigned, unmapped = [], []
     for key, own in sorted(plantillas.items()):

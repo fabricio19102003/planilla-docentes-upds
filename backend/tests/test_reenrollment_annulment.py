@@ -297,7 +297,8 @@ def test_an_unpaid_choice_is_not_reopened_after_the_payment_deadline(flow):
     response = _reopen(flow, request_id)
 
     assert (response.status_code, response.json()["detail"]) == (
-        409, "El plazo de pago de la ventana ya venció y esta solicitud no tiene un pago registrado")
+        409, "El plazo de pago de la ventana ya venció y esta solicitud no tiene un pago registrado: extiende la "
+             "ventana para reabrirla")
     assert _snapshot(flow, request_id) == before and _taken(flow) == {}
 
 
@@ -311,7 +312,8 @@ def test_reopening_needs_a_place_in_the_group(flow):
 
     response = _reopen(flow, request_id)
 
-    assert (response.status_code, response.json()["detail"]) == (409, "El grupo M-01 ya no tiene cupos")
+    assert (response.status_code, response.json()["detail"]) == (
+        409, "El grupo M-01 ya no tiene cupos. Amplía el cupo del grupo y vuelve a reabrir la solicitud")
     assert _snapshot(flow, request_id) == before
     # Luis chose after a complete cut without any cuota of his, so he has a ticket of his own.
     assert flow.tickets() == [(UNENROLLED, "abierto", None), ("cobro_faltante", "abierto", None)]
@@ -329,7 +331,8 @@ def test_reopening_a_request_whose_group_is_no_longer_enabled_is_refused(flow):
     response = _reopen(flow, request_id)
 
     assert (response.status_code, response.json()["detail"]) == (
-        422, "El grupo no está habilitado para la rematrícula")
+        422, "El grupo no está habilitado para la rematrícula. Habilita el grupo M-01 (cupo y horario publicado) y "
+             "vuelve a reabrir la solicitud")
     assert flow.request(request_id).status == "anulada"
 
 
@@ -363,7 +366,8 @@ def test_a_subject_group_that_cannot_take_the_student_goes_back_to_registro_on_r
 
 
 @pytest.mark.parametrize("how, detail", [
-    ("student", "La solicitud fue anulada por el estudiante"),
+    ("student", "La solicitud fue anulada por el estudiante. Se reabre solo con un pago que Registro haya cerrado "
+                "como utilizable en su ticket; sin pago, puede volver a elegir mientras la rematrícula esté abierta"),
     ("released", "No hay un pago registrado: el estudiante puede volver a elegir mientras la rematrícula esté abierta"),
 ])
 def test_registro_reopens_only_what_it_annulled(flow, how, detail):

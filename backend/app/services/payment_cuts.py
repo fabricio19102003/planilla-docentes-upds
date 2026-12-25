@@ -20,7 +20,9 @@ from sqlalchemy.orm import Session
 from app.models.academic_records import Student
 from app.models.payment_portal import PaymentPortalCutPeriod, PaymentPortalImport, PaymentPortalInstallment
 from app.models.user import User
-from app.services import payment_concepts, payment_effects, payment_mapping, reenrollment_payments
+from app.services import (
+    payment_concepts, payment_effects, payment_mapping, reenrollment_payments, reenrollment_progress,
+)
 from app.services.payment_concepts import Period
 from app.services.payment_portal_report import (
     MAX_ERRORS, ROWS_INVALID, ReportError, ReportRow, normalize_document, plantilla_key, read_report,
@@ -261,6 +263,12 @@ def _write(db: Session, files: list[ReadFile], file_name: Optional[str], state: 
     return batch, summary
 
 
+def _count_waiting(db: Session, summary: dict[str, Any]) -> None:
+    """Per period, how many waiting requests have money the mapping cannot place (S33)."""
+    for report in summary["periods"]:
+        report["waiting_mapping"] = reenrollment_progress.waiting_for_mapping(db, (report["year"], report["period"]))
+
+
 def _shown_digest(state: str, lost: set) -> str:
     """What a preview showed: the state it read and who loses a place (S31), in the 64 characters of a digest."""
     return state[:32] + _sha256(json.dumps(sorted(lost)).encode())[:32]
@@ -270,7 +278,11 @@ def _commit_cut(db: Session, files: list[ReadFile], file_name: Optional[str], st
                 now: datetime, report_date: Optional[date],
                 lost: set) -> tuple[PaymentPortalImport, dict[str, Any]]:
     batch, summary = _write(db, files, file_name, state, digest, actor, now, report_date)
+    # Taken only now, so choices are not held while the cuotas are written. One saved meanwhile read the earlier data
+    # and has committed, so the effects below find it and advance it with this cut's (S31).
+    reenrollment_payments.data_lock(db, exclusive=True)
     summary["effects"] = payment_effects.apply(db, batch, now, lost)
+    _count_waiting(db, summary)
     # Stored to answer a repeated confirm; document numbers are not kept twice.
     batch.summary = {**summary, "alerts": [], "unknown_documents": []}
     db.flush()
@@ -292,7 +304,8 @@ def preview(db: Session, files: list[ReadFile], actor: User, now: datetime,
         state = _state(db, files, report_date)
         batch, summary = _write(db, files, _file_names(files), state, state.digest, actor, now, report_date)
         lost: set = set()
-        summary["effects"] = payment_effects.preview(db, batch, now, lost)
+        summary["effects"] = payment_effects.apply(db, batch, now, lost)
+        _count_waiting(db, summary)
         return {"digest": _shown_digest(state.digest, lost), **summary}
     finally:
         savepoint.rollback()
@@ -314,10 +327,7 @@ def confirm(db: Session, files: list[ReadFile], digest: str, actor: User,
         return answer(done, done.summary, True), False
     state = _state(db, files, report_date)
     if digest[:32] == state.digest[:32]:
-        savepoint = db.begin_nested()
-        # Taken inside the savepoint, so a refusal releases it before the new preview. A choice being saved waits for
-        # this cut and is then advanced with its data.
-        reenrollment_payments.data_lock(db, exclusive=True)
+        savepoint = db.begin_nested()  # a refusal also releases the data lock before the new preview
         lost: set = set()
         batch, summary = _commit_cut(db, files, _file_names(files), state, digest, actor, now, report_date, lost)
         if _shown_digest(state.digest, lost) == digest:
@@ -332,7 +342,6 @@ def import_report(db: Session, content: bytes, file_name: Optional[str], actor: 
     Flushes only."""
     files = [ReadFile(file_name or "reporte.xlsx", _sha256(content), read_report(content))]
     lock(db)
-    reenrollment_payments.data_lock(db, exclusive=True)
     now = datetime.utcnow()
     state = _state(db, files, None)
     _batch, summary = _commit_cut(db, files, file_name, state, state.digest, actor, now, None, set())

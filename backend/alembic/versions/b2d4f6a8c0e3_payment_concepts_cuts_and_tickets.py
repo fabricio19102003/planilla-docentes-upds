@@ -115,6 +115,8 @@ def upgrade() -> None:
         _user("resolved_by_id"),
         sa.Column("resolution_reason", sa.String(500), nullable=True),
         sa.Column("payment_outcome", sa.String(10), nullable=True),
+        sa.Column("covered_codes", sa.JSON(), nullable=True),
+        sa.Column("outcome_history", sa.JSON(), nullable=True),
         sa.Column("resolved_at", sa.DateTime(), nullable=True),
         _user("assigned_to_id"),
         sa.Column("opened_at", sa.DateTime(), nullable=False),

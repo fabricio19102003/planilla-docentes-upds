@@ -13,7 +13,9 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models.user import User
-from app.services import payment_concepts, payment_cuts, payment_mapping, reenrollment
+from app.services import (
+    payment_concepts, payment_cuts, payment_mapping, reenrollment, reenrollment_payments, reenrollment_progress,
+)
 from app.services.activity_logger import log_activity
 from app.services.payment_portal_report import ReportError
 from app.utils.auth import require_admin
@@ -88,7 +90,9 @@ def map_plantilla(payload: PlantillaMapping, request: Request, db: Session = Dep
                   admin: User = Depends(require_admin)):
     period = payment_concepts.validate_period(payload.year, payload.period)
     payment_cuts.lock(db)
+    reenrollment_payments.data_lock(db, exclusive=True)  # a choice being saved is then read with this mapping
     item = payment_mapping.save(db, period, payload.plantilla, payload.concept, admin)
+    reenrollment_progress.after_mapping_change(db, period, datetime.utcnow())
     _log(db, request, admin, "map_payment_plantilla",
          f"Cambió el concepto de la plantilla «{item['plantilla']}» del período {period[0]}/{period[1]}",
          {"year": period[0], "period": period[1], "plantilla": item["plantilla"], "concept": item["concept"]})

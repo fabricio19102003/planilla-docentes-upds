@@ -1,7 +1,8 @@
 """What an applied cut changes besides the cuotas (enrollment-order S4, S18).
 
-``apply`` runs after the cut's data is written, in the same transaction; ``preview`` runs that same code and rolls it
-back, so both can never differ. Each effect is an explicit call in ``apply`` that returns its counts.
+``apply`` runs after the cut's data is written, in the same transaction; a preview runs that same code inside a
+savepoint it rolls back, so both can never differ. Each effect is an explicit call in ``apply`` that returns its
+counts.
 """
 from __future__ import annotations
 
@@ -68,12 +69,3 @@ def apply(db: Session, batch: PaymentPortalImport, now: datetime, lost: set) -> 
     counts.update(intensive_progress.after_cut(db, batch, now, annulled))
     lost.update(("intensivo", enrollment_id) for enrollment_id in annulled)
     return dict(counts)
-
-
-def preview(db: Session, batch: PaymentPortalImport, now: datetime, lost: set) -> dict[str, int]:
-    """The counts ``apply`` would give, leaving nothing changed."""
-    savepoint = db.begin_nested()
-    try:
-        return apply(db, batch, now, lost)
-    finally:
-        savepoint.rollback()

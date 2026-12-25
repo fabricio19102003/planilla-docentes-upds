@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import re
 from datetime import date, datetime, timedelta, timezone
+from types import SimpleNamespace
 from typing import Any, Iterable, Optional
 
 from fastapi import HTTPException
@@ -174,6 +175,17 @@ def first_cuotas_paid_by(period: Optional[Period], installments: Iterable[Any], 
     wanted = {_key(c.plantilla) for c in current}
     paid = {_key(c.plantilla) for c in current if c.numero_cuota == 1 and paid_by(c, last_day)}
     return bool(wanted) and wanted == paid
+
+
+def without_refused(cuotas: Iterable[Any], codes: set[str]) -> list[Any]:
+    """The cuotas with the payments Registro refused (refunded or moved) read as still unpaid (S34)."""
+    def unpaid(cuota: Any) -> Any:
+        state = "PENDIENTE" if cuota.estado_reportado == "PAGADO" else cuota.estado_reportado
+        fields = ("codigo_cuota", "plantilla", "anio", "periodo", "numero_cuota", "monto")
+        return SimpleNamespace(**{name: getattr(cuota, name) for name in fields}, estado_reportado=state,
+                               ever_paid=False, fecha_pago=None)
+
+    return [unpaid(c) if c.codigo_cuota in codes else c for c in cuotas]
 
 
 def data_lock(db: Session, *, exclusive: bool = False) -> None:

@@ -14,8 +14,9 @@ from fastapi import HTTPException, Request
 
 from app.services import (
     intensive_courses, intensive_payments, intensive_progress, intensive_tickets, migration_documents,
-    migration_rules, migration_submissions, notification_copy, payment_concepts, reenrollment, reenrollment_dues,
-    reenrollment_payments, reenrollment_plans, reenrollment_status, student_accounts, student_schedule,
+    migration_rules, migration_submissions, notification_copy, payment_concepts, reenrollment,
+    reenrollment_payments, reenrollment_plans, reenrollment_situation, reenrollment_status, student_accounts,
+    student_schedule,
 )
 from app.services.reenrollment_clashes import WEEKDAYS_ES
 
@@ -97,11 +98,20 @@ _PAIRS: list[tuple[str, str]] = [
     (payment_concepts.LABELS["sin_beca"], "Sem bolsa"),
     (payment_concepts.LABELS["beca_desafio"], "Bolsa Desafio"),
     (payment_concepts.LABELS["beca_fundador"], "Bolsa Fundador"),
-    (reenrollment_dues.OTHER_CHARGE, "Outra cobrança do relatório"),
-    (reenrollment_dues.OLD_DEBT, "Parcelas vencidas de um período anterior"),
+    (reenrollment_situation.OTHER_CHARGE, "Outra cobrança do relatório"),
+    (reenrollment_situation.OLD_DEBT, "Parcelas vencidas de um período anterior"),
+    (reenrollment_situation.ONE_OVERDUE, "1 parcela vencida de {plantilla} ({term})"),
+    (reenrollment_situation.MANY_OVERDUE, "{count} parcelas vencidas de {plantilla} ({term})"),
     (reenrollment.OBSERVATION_LABELS["cambio_materias"], "Mudança de disciplinas"),
-    (reenrollment_status.PLAN_IN_REVIEW_MESSAGE,
-     "O Registro está analisando sua situação de pagamentos com o Financeiro. Não pague ainda; avisaremos você."),
+    *((es if not unlocked else f"{es} {reenrollment_status.CHANGE_UNLOCKED_MESSAGE}",
+       pt if not unlocked else f"{pt} O Registro liberou a mudança: você já pode mudar suas disciplinas.")
+      for unlocked in (False, True)
+      for es, pt in (
+          (reenrollment_status.PLAN_IN_REVIEW_MESSAGE,
+           "O Registro está analisando sua situação de pagamentos com o Financeiro. Não pague ainda; "
+           "avisaremos você."),
+          (reenrollment_status.PAYMENT_IN_REVIEW_MESSAGE,
+           "Recebemos seu pagamento e o Registro está analisando. Não pague ainda; avisaremos você."))),
     (reenrollment_status.FINANCES_IN_REVIEW_MESSAGE,
      "O Registro está analisando sua situação de pagamentos com o Financeiro. Avisaremos você."),
     # additional charges
