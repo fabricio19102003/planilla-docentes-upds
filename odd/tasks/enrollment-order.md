@@ -49,6 +49,11 @@ Production has no windows, submissions, intensive courses or imported cuotas (20
 - S40 The amount of the report wins also when it is 0 (amends S32): a Cuota 1 charged at 0 Bs is settled, is shown as «Sin costo» and never asks for the price of the period.
 - S41 New concept `otro` («Otro cobro»), for plantillas that are not part of the enrollment (an insurance): it never pauses the term nor counts as money of the choice; as today, its unpaid Cuota 1 is still listed among what the report demands.
 - S42 Changing the mapping never opens tickets nor sends notices by itself: affected waiting requests are under review (term paused) and the next cut opens what still differs. A correct mapping keeps sending complete requests at once. Removing or changing a mapping in use says first how many waiting requests it affects and asks to confirm.
+- S43 Money that cannot be placed always stops the term (amends S33, S38): also when Registro had accepted a missing charge. An acceptance never hides a payment.
+- S44 An accepted difference lasts while its replacement stands (amends S38): when Finance annuls the plan that stood in for the chosen one and the chosen one is not charged, it is a missing charge again: its ticket opens and the term pauses. The acceptance of a charge that is missing without a replacement stays.
+- S45 About one payment, the latest decision of Registro wins (amends S34, S39): a payment covered by several closed tickets follows the last one closed or corrected. Correcting an old ticket never changes payments that a later decision covers, and the dialog says first when it will annul a live request.
+- S46 A course Cuota 1 charged at 0 Bs is settled (amends S40): the student is enrolled, reads «Sin costo» and does not count towards covering the teacher's pay; the staff sheet says so.
+- S47 Closing a plan ticket promises only what happens: the difference is accepted and the student still owes what the screen lists. The amount line names the plan that is charged, and a released seat names the missing charge with the same name the portal used.
 - S21 Every state change locks its row; seats are checked under the group locks; no external calls. Cuts of 3.000 students are processed in batches with a fixed number of queries.
 - S22 Staff copy in «tú»; student copy es and pt-BR; light, dark, desktop and mobile. «Cédula de identidad» is the document, «carnet universitario» the charge.
 - S23 docs/procesos/gestion-estudiantil.md and notificaciones.md describe the new flow.
@@ -69,7 +74,9 @@ Production has no windows, submissions, intensive courses or imported cuotas (20
 - [x] T11 [S32-S37, L23] Corrections of the second verification, backend and frontend.
 - [x] T12 Third verification: NO-GO. Report: private-output/enrollment-order/verification-3.md.
 - [x] T13 [S38-S42, L26] Corrections of the third verification, backend and frontend, with the complete Playwright suite and the load measurement.
-- [ ] T14 Fourth verification, focused on S26-S42 money and on PostgreSQL.
+- [x] T14 Fourth verification: NO-GO. Report: private-output/enrollment-order/verification-4.md.
+- [ ] T15 [S43-S47, L29] Corrections of the fourth verification.
+- [ ] T16 Fifth verification, focused on seats lost and money after any decision of Registro.
 - [ ] T7 [all] Independent verification on a production-like database, QA environment refreshed with cases, supervised operator prepared.
 Delivery: chained PRs, one per task, only when the user asks.
 
@@ -109,3 +116,4 @@ Delivery: chained PRs, one per task, only when the user asks.
 - L26 (T12, third verification of f0a46fc): NO-GO. New: an accepted plan forgotten when any charge arrives (1.475 shown, 1.970 charged), a refunded cuota paid again with the same code is silent, 0 Bs charged at full price, a plantilla without a possible concept pausing forever, mapping edits opening tickets. Clean: browser with the real backend, two API processes in storms, migrations, backend and checks. Not run: whole Playwright, PostgreSQL-only tests, load, 2.100 sequences. Rules added: S38-S42.
 - L27 (T13, backend, interrupted by a pause): S38-S42 and the table of combinations done; backend 4306 passed, 3.040 random sequences without failures (640 on PostgreSQL). Pending: PostgreSQL-only tests, load, guides, frontend, whole Playwright.
 - L28 (T13): S38-S42 complete in backend, frontend and guides. Backend 4316, PostgreSQL 188, Playwright whole suite 1246 passed 0 failed, CSP 32, 3.540 random sequences. Load with 28.000 rows, 3.000 waiting, 30 savers: no 503, nothing lost or duplicated; a mapping change blocks saves 3,4-4,7 s (rare action, kept atomic); saves over 3 s only while a cut or mapping runs. `executemany_mode=values_plus_batch` now applies to the whole app. Accepted: confirm counts may differ from the preview; only who loses a seat is protected.
+- L29 (T14, fourth verification of f2946e6): NO-GO, three ways of losing a seat unfairly, all after a decision of Registro: money in an unmapped plantilla once a missing charge was accepted, an accepted plan that Finance annuls, a payment refused and later declared usable. Clean: real browser, migrations with the production dump, races, capacity, silent money. After launch the downgrade refuses to run once there are rows: going back means restoring the backup.
