@@ -88,6 +88,26 @@ def assert_checks(engine):
         f"resolved_via, resolved_at, opened_at, updated_at) VALUES (901, 'plan_distinto', 901, '[]', '[]', "
         f"'resuelto', 'reporte', {AT}, {AT}, {AT})",
     )
+    # S48: only an expired term Registro closed says what it decided, until when, and only a release the money.
+    def ticket(kind, decision="NULL", until="NULL", payment="NULL", via="'registro'"):
+        return ("INSERT INTO financial_tickets (student_id, kind, reenrollment_request_id, expected, assigned, status, "
+                "resolved_via, resolved_at, resolution_reason, decision, extended_until, payment_outcome, opened_at, "
+                f"updated_at) VALUES (901, '{kind}', 901, '[]', '[]', 'resuelto', {via}, {AT}, 'Visto', {decision}, "
+                f"{until}, {payment}, {AT}, {AT})")
+
+    refused += (
+        ticket("plazo_vencido"), ticket("plazo_vencido", "'otra'"), ticket("plazo_vencido", "'extend'"),
+        ticket("plazo_vencido", "'release'", "'2026-12-28'"),
+        ticket("plazo_vencido", "'extend'", "'2026-12-28'", "'usable'"),
+        ticket("plazo_vencido", "'release'", via="'reporte'"), ticket("plan_distinto", "'release'"),
+        ticket("plan_distinto", payment="'usable'"), ticket("pago_sin_inscripcion"),
+    )
+    accepted += (
+        ticket("plazo_vencido", "'release'"), ticket("plazo_vencido", "'release'", payment="'not_usable'"),
+        ticket("plazo_vencido", "'extend'", "'2026-12-28'"), ticket("plazo_vencido", via="'reporte'"),
+        ticket("plazo_vencido", via="'eleccion'"), ticket("pago_sin_inscripcion", payment="'usable'"),
+        "UPDATE reenrollment_request_events SET kind = 'term_extended'",
+    )
     assert [statement for statement in refused if attempt(statement)] == []
     assert [statement for statement in accepted if not attempt(statement)] == []
 

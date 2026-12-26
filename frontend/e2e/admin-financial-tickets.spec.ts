@@ -34,6 +34,7 @@ async function mockTickets(page: Page) {
   const tickets = makeTickets()
   const detail = (id: number) => ({
     expected: [], assigned: [], payment_period: null, reason: null, resolved_by: null, history: [], correctable: false,
+    not_usable_annuls: false, term: null, decision: null, extended_until: null,
     ...facts[id], ...tickets.find((item) => item.id === id),
   })
   await authenticateAdmin(page)
@@ -232,4 +233,68 @@ test('S34 a ticket whose payment was used cannot be corrected', async ({ page })
   const sheet = page.getByRole('dialog')
   await expect(sheet.getByText('El pago quedó disponible para inscribirse')).toBeVisible()
   await expect(sheet.getByRole('button', { name: 'Corregir resultado' })).toHaveCount(0)
+})
+
+// S45, S48: the expired term Registro decides, and the warning before a refusal that annuls.
+
+async function openExpiredTerm(page: Page) {
+  const expired = ticket(1, 'plazo_vencido', 'Lucía Vargas Rojas', { type: 'rematricula', id: 12 })
+  const bodies: unknown[] = []
+  await mockTickets(page)
+  const detail = {
+    ...expired, expected: [], assigned: [], payment_period: null, reason: null, resolved_by: null, history: [], correctable: false,
+    decision: null, extended_until: null, not_usable_annuls: true,
+    term: {
+      last_day: '2026-12-13', money: true,
+      paid: [{ plantilla: 'MED CARNET', installment: 1, amount: 250, paid_on: '2026-12-10' }],
+      missing: [{ label: 'Cuota 1 del plan Beca Fundador', amount: 825 }],
+      decisions: [{
+        id: 9, kind: 'plan_distinto', resolved_via: 'registro', decision: null, extended_until: null, payment: null,
+        reason: 'Finanzas confirmó', resolved_at: '2026-12-11T14:00:00', resolved_by: staff[0],
+      }],
+    },
+  }
+  await page.route((url) => url.pathname.startsWith('/api/admin/financial-tickets/1'), async (route) => {
+    if (route.request().method() === 'POST') bodies.push(route.request().postDataJSON())
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(detail) })
+  })
+  await page.goto('/financial-tickets')
+  await page.getByRole('button', { name: 'Abrir ticket de Lucía Vargas Rojas' }).click()
+  return { sheet: page.getByRole('dialog'), bodies }
+}
+
+test('an expired term offers two options without default and gives more time until a day', async ({ page }) => {
+  const { sheet, bodies } = await openExpiredTerm(page)
+  await expect(sheet.getByRole('heading', { name: 'Plazo vencido con pago o ticket' })).toBeVisible()
+  await expect(sheet).toContainText('El plazo terminó el 13/12/2026.')
+  await expect(sheet).toContainText('«MED CARNET»: 250 Bs el 10/12/2026')
+  await expect(sheet).toContainText('Cuota 1 del plan Beca Fundador: 825 Bs')
+  await expect(sheet).toContainText('Finanzas confirmó')
+  const options = sheet.getByRole('group', { name: 'Qué decides' })
+  const release = options.getByRole('radio', { name: 'Liberar el lugar' })
+  const extend = options.getByRole('radio', { name: 'Dar más plazo' })
+  await expect(release).not.toBeChecked()
+  await expect(extend).not.toBeChecked()
+  await sheet.getByLabel('Motivo').fill('Visto con Finanzas')
+  const close = sheet.getByRole('button', { name: 'Cerrar ticket' })
+  await expect(close).toBeDisabled()
+  await extend.check()
+  await expect(sheet.getByRole('group', { name: 'Qué pasa con el pago' })).toHaveCount(0)
+  await expect(close).toBeDisabled()
+  await sheet.getByLabel('Último día para pagar').fill('2099-12-20')
+  await reviewShots(page, 'ticket-expired-term')
+  await close.click()
+  await expect.poll(() => bodies[0]).toEqual({ reason: 'Visto con Finanzas', decision: 'extend', last_day: '2099-12-20' })
+})
+
+test('releasing asks what happens to the money and says first that it annuls', async ({ page }) => {
+  const { sheet, bodies } = await openExpiredTerm(page)
+  await sheet.getByRole('radio', { name: 'Liberar el lugar' }).check()
+  await sheet.getByLabel('Motivo').fill('Visto con Finanzas')
+  const close = sheet.getByRole('button', { name: 'Cerrar ticket' })
+  await expect(close).toBeDisabled()
+  await sheet.getByRole('radio', { name: 'El pago ya no sirve para inscribirse, por ejemplo porque se devolvió' }).check()
+  await expect(sheet.getByRole('alert')).toContainText('se anula su solicitud')
+  await close.click()
+  await expect.poll(() => bodies[0]).toEqual({ reason: 'Visto con Finanzas', decision: 'release', payment: 'not_usable' })
 })

@@ -1,10 +1,10 @@
 """Financial situations Registro has to solve before an enrollment can go on (enrollment-order S5)."""
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import Optional
 
-from sqlalchemy import JSON, CheckConstraint, DateTime, ForeignKey, Index, Integer, String, text
+from sqlalchemy import JSON, CheckConstraint, Date, DateTime, ForeignKey, Index, Integer, String, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
@@ -14,14 +14,22 @@ from app.models.payment_concepts import in_list
 from app.models.student_portal import ReenrollmentRequest
 from app.models.user import User
 
-TICKET_KINDS = ("plan_distinto", "cobro_faltante", "pago_fuera_de_plazo", "curso_no_abierto", "pago_sin_inscripcion")
+TICKET_KINDS = ("plan_distinto", "cobro_faltante", "pago_fuera_de_plazo", "curso_no_abierto", "pago_sin_inscripcion",
+                "plazo_vencido")
 TICKET_STATUSES = ("abierto", "resuelto")
 # ``eleccion``: the choice or enrollment changed (chosen again, cancelled, annulled, reopened).
 RESOLUTION_SOURCES = ("reporte", "registro", "eleccion")
 # Tickets about money: closing one by hand says what happens to the payment.
 MONEY_KINDS = ("pago_fuera_de_plazo", "curso_no_abierto", "pago_sin_inscripcion")
 PAYMENT_OUTCOMES = ("usable", "not_usable")
-_ASKS_PAYMENT = f"resolved_via IS NOT NULL AND resolved_via = 'registro' AND {in_list('kind', MONEY_KINDS)}"
+# A term that ran out on a request that is not clean: Registro releases the seat or gives more time (S48).
+EXPIRED_TERM = "plazo_vencido"
+TERM_DECISIONS = ("release", "extend")
+# The kinds whose closing may say what happens to money: a release of an expired term does when there is money.
+OUTCOME_KINDS = (*MONEY_KINDS, EXPIRED_TERM)
+_BY_REGISTRO = "resolved_via IS NOT NULL AND resolved_via = 'registro'"
+_ASKS_PAYMENT = f"{_BY_REGISTRO} AND {in_list('kind', MONEY_KINDS)}"
+_MAY_SAY_PAYMENT = f"({_ASKS_PAYMENT}) OR (decision IS NOT NULL AND decision = 'release')"
 REASON_MIN, REASON_MAX = 5, 500
 OPEN_ONLY = text("status = 'abierto'")
 SOURCE_COLUMNS = ("reenrollment_request_id", "intensive_enrollment_id", "intensive_course_id")
@@ -49,8 +57,17 @@ class FinancialTicket(Base):
         ),
         CheckConstraint(
             f"(payment_outcome IS NULL AND NOT ({_ASKS_PAYMENT})) OR (payment_outcome IS NOT NULL AND "
-            f"{in_list('payment_outcome', PAYMENT_OUTCOMES)} AND {_ASKS_PAYMENT})",
+            f"{in_list('payment_outcome', PAYMENT_OUTCOMES)} AND ({_MAY_SAY_PAYMENT}))",
             name="ck_financial_ticket_payment",
+        ),
+        CheckConstraint(
+            f"CASE WHEN kind = '{EXPIRED_TERM}' AND {_BY_REGISTRO} THEN decision IS NOT NULL AND "
+            f"{in_list('decision', TERM_DECISIONS)} ELSE decision IS NULL END",
+            name="ck_financial_ticket_decision",
+        ),
+        CheckConstraint(
+            "(extended_until IS NOT NULL) = (decision IS NOT NULL AND decision = 'extend')",
+            name="ck_financial_ticket_extension",
         ),
         # The cuts read every ticket of a source, open or not.
         Index("ix_financial_tickets_reenrollment_request_id", "reenrollment_request_id"),
@@ -95,6 +112,9 @@ class FinancialTicket(Base):
     accepted: Mapped[Optional[dict]] = mapped_column(JSON(none_as_null=True))
     # The outcomes Registro corrected, oldest first.
     outcome_history: Mapped[Optional[list]] = mapped_column(JSON)
+    # Of an expired term Registro decided: «release» or «extend», and until when the payment may now be made.
+    decision: Mapped[Optional[str]] = mapped_column(String(10))
+    extended_until: Mapped[Optional[date]] = mapped_column(Date)
     resolved_at: Mapped[Optional[datetime]] = mapped_column(DateTime)
     assigned_to_id: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), index=True)
     opened_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)

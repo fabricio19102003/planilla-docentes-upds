@@ -23,12 +23,12 @@ const room = { id: 4, code: 'A-101', name: 'Aula 101' }
 const makeCourses = () => [
   {
     ...baseCourse, id: 7, term_code: 'VER/2027', subject: subject(1, 'BIO 0100', 'Biología'), paid_enrolled: 1, missing_enrolled: 3, is_covered: false,
-    requested: 1, waiting_document_paid: 0, is_enrollment_open: true, status: 'open',
+    requested: 1, waiting_document_paid: 0, free_enrolled: 0, is_enrollment_open: true, status: 'open',
     blocks: [{ id: 1, weekday: 1, start_time: '08:00', end_time: '10:00', classroom: room }],
   },
   {
     ...baseCourse, id: 8, term_code: 'INV/2026', subject: subject(2, 'QUI 0200', 'Química'), paid_enrolled: 6, missing_enrolled: 0, is_covered: true,
-    requested: 0, waiting_document_paid: 0, is_enrollment_open: false, status: 'closed', closed_at: '2026-07-20T12:00:00', final_enrolled: 6, payment_plantilla: 'INVIERNO 2026',
+    requested: 0, waiting_document_paid: 0, free_enrolled: 0, is_enrollment_open: false, status: 'closed', closed_at: '2026-07-20T12:00:00', final_enrolled: 6, payment_plantilla: 'INVIERNO 2026',
     blocks: [{ id: 2, weekday: 3, start_time: '14:00', end_time: '16:00', classroom: null }, { id: 3, weekday: 6, start_time: '08:00', end_time: '12:00', classroom: room }],
   },
 ]
@@ -110,7 +110,7 @@ async function mockAdmin(page: Page, { extraTickets = 0, course7 = {} as Record<
     const closingMatch = /^\/(\d+)\/closing$/.exec(path)
     if (closingMatch && method === 'GET') {
       const target = courses.find((candidate) => candidate.id === Number(closingMatch[1]))!
-      return json({ paid: target.paid_enrolled, held_by_document: target.waiting_document_paid, unpaid: target.requested, paid_late: 0, tickets_on_confirm: 0, tickets_on_not_open: target.paid_enrolled })
+      return json({ paid: target.paid_enrolled, free: target.free_enrolled, held_by_document: target.waiting_document_paid, unpaid: target.requested, paid_late: 0, tickets_on_confirm: 0, tickets_on_not_open: target.paid_enrolled })
     }
     const closeMatch = /^\/(\d+)\/close$/.exec(path)
     if (closeMatch && method === 'POST') {
@@ -958,4 +958,13 @@ test('M-10 «Enviar observación» of a ticket says what is missing and shows no
   await ticket.getByLabel('Mensaje para el estudiante').fill('Falta pagar la cuota del curso.')
   await expect(send).toBeEnabled()
   await expect(ticket.getByRole('status').filter({ hasText: 'estudiante (al menos' })).toHaveCount(0)
+})
+
+test('a free enrollment is shown apart: it covers nothing of the teacher pay', async ({ page }) => {
+  await mockAdmin(page, { course7: { free_enrolled: 1 } })
+  await page.goto('/intensive-courses')
+  await page.getByRole('button', { name: 'Biología' }).click()
+  const sheet = page.getByRole('dialog')
+  await expect(sheet.getByRole('list', { name: 'Inscritos para abrir' })).toContainText('Sin costo')
+  await expect(sheet).toContainText('1 inscrito sin costo: no cuenta para cubrir el pago docente.')
 })

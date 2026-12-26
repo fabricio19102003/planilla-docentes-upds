@@ -24,7 +24,9 @@ La facturación publicada mantiene además sus avisos por WhatsApp y correo, sin
 | Estamos revisando tu pago | Un pago en una plantilla sin concepto detiene el plazo: que no pague todavía | `/estudiante/rematricula` |
 | Plan de pago listo | El ticket se cierra (por el reporte o por Registro), o se asigna el concepto que faltaba, y falta pagar. A un extranjero con el documento en revisión se le dice que todavía no pague | `/estudiante/rematricula` |
 | Validamos tu pago | La solicitud pasa a *Pendiente* y llega a Registro | `/estudiante/rematricula` |
-| Se liberó tu lugar | Un corte completo posterior al plazo no muestra pago válido; nombra lo que faltaba pagar, sin nombres de plantillas. Ofrece volver a elegir solo si la ventana sigue abierta | `/estudiante/rematricula` |
+| Se liberó tu lugar | Un corte completo posterior al plazo libera una solicitud sin ningún pago ni ticket (nombra lo que faltaba, con los mismos nombres que el portal), o Registro libera un plazo vencido (dice que Registro lo liberó, sin el motivo). Ofrece volver a elegir solo si la ventana sigue abierta | `/estudiante/rematricula` |
+| Registro está revisando tu caso | Termina el plazo de una solicitud con algún pago o ticket: su lugar sigue reservado y no debe pagar todavía | `/estudiante/rematricula` |
+| Registro te dio más plazo | Registro da más plazo: dice hasta qué día puede pagar (o que todavía no pague si queda otra revisión). Si ya estaba completa, solo recibe **Validamos tu pago** | `/estudiante/rematricula` |
 | Mañana vence tu plazo de pago | El día anterior al último día de pago, a quien no completó el primer pago; una vez por plazo | `/estudiante/rematricula` |
 | Registro anuló tu solicitud de rematrícula | Registro anula una elección o una solicitud. No incluye el motivo; si estaba pagada dice que revisará el pago con Finanzas | `/estudiante/rematricula` |
 | Registro reabrió tu solicitud de rematrícula | Registro reabre una que anuló, una que perdió el lugar con el pago usable o sin decidir, o una que anuló el estudiante con un pago usable | `/estudiante/rematricula` |

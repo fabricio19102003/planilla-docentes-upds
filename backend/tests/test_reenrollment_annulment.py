@@ -519,16 +519,16 @@ def _released(flow, *rows):
     return request_id, done["effects"]
 
 
-def test_a_seat_released_with_only_part_of_it_paid_opens_a_ticket(flow):
+def test_a_seat_with_only_part_of_it_paid_is_never_released_and_opens_a_ticket(flow):
     paid_part = [flow.rows(PLAN[0], paid=date(2026, 12, 12)), *(flow.rows(name) for name in PLAN[1:])]
+    request_id = flow.chosen()
+    flow.clock.on(14)
 
-    request_id, effects = _released(flow, *paid_part)
+    effects = flow.cut(*paid_part)["effects"]
 
-    assert effects["pago_sin_inscripcion_abiertos"] == 1
-    assert flow.tickets() == [("pago_sin_inscripcion", "abierto", None)]
-    assert flow.cut(*paid_part)["effects"]["pago_sin_inscripcion_abiertos"] == 0  # once
-    assert flow.choose().status_code == 200  # the student may still choose again, and the money has where to go
-    assert flow.tickets() == [("pago_sin_inscripcion", "resuelto", "eleccion")]
+    assert (effects["cupos_liberados"], effects["cupos_a_registro"]) == (0, 1)
+    assert flow.tickets() == [("plazo_vencido", "abierto", None)]
+    assert flow.cut(*paid_part)["effects"]["cupos_a_registro"] == 0  # once
     assert flow.request(request_id).status == "por_pagar"
 
 

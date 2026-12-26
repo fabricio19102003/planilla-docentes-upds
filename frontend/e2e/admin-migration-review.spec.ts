@@ -808,3 +808,18 @@ test('on a phone a cédula shows one side at a time', async ({ page }, testInfo)
   await expect(viewer.getByRole('img', { name: /\(reverso\)/ })).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1)
 })
+
+test('at 1366 px the approve bar sits below the panel content and never over it', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop-chromium', 'a desktop width')
+  await page.setViewportSize({ width: 1366, height: 768 })
+  await open(page)
+  await rows(page).filter({ hasText: 'Joao Pedro' }).click()
+  await decision(page).getByRole('button', { name: /Aprobar/ }).first().click()
+  // Stacked at this width, the bar sticks while there is more to read: at the panel's end it covers nothing.
+  await expect.poll(() => decision(page).evaluate((panel) => {
+    panel.scrollIntoView({ block: 'end' })
+    const footer = panel.querySelector('footer')!
+    const content = footer.previousElementSibling!.lastElementChild!
+    return content.getBoundingClientRect().bottom - footer.getBoundingClientRect().top
+  })).toBeLessThanOrEqual(1)
+})

@@ -19,6 +19,13 @@ def released_template(missing: list, closed: bool) -> str:
     return copy.SEAT_RELEASED_MISSING if missing else copy.SEAT_RELEASED
 
 
+def registro_released_template(closed: bool, blocked: bool) -> str:
+    """The text of a seat Registro released (S48); ``blocked``: the student cannot choose again."""
+    if blocked:
+        return copy.REGISTRO_RELEASED
+    return copy.REGISTRO_RELEASED_CLOSED if closed else copy.REGISTRO_RELEASED_OPEN
+
+
 class Notices:
     """Notices collected during a step and stored together: one query for the accounts and one insert per distinct
     text, however many students share it."""
@@ -61,6 +68,18 @@ class Notices:
         """``closed``: the window is over, so there is no choosing again."""
         self.add(request, copy.SEAT_RELEASED_TITLE, released_template(missing, closed), "reenrollment_seat_released",
                  last_day, copy.MISSING_SEPARATOR.join(missing))
+
+    def term_review(self, request: ReenrollmentRequest, last_day: date) -> None:
+        self.add(request, copy.TERM_REVIEW_TITLE, copy.TERM_REVIEW, "reenrollment_term_review", last_day)
+
+    def term_extended(self, request: ReenrollmentRequest, last_day: date, stopped: bool) -> None:
+        """``stopped``: something else is still under review, so there is nothing to pay yet."""
+        self.add(request, copy.TERM_EXTENDED_TITLE, copy.TERM_EXTENDED_PAUSED if stopped else copy.TERM_EXTENDED,
+                 "reenrollment_term_extended", last_day)
+
+    def released_by_registro(self, request: ReenrollmentRequest, last_day: date, closed: bool) -> None:
+        self.add(request, copy.SEAT_RELEASED_TITLE, registro_released_template(closed, False),
+                 "reenrollment_seat_released", last_day)
 
     def annulled(self, request: ReenrollmentRequest, paid: bool) -> None:
         self.add(request, copy.REQUEST_ANNULLED_TITLE, copy.REQUEST_ANNULLED_PAID if paid else copy.REQUEST_ANNULLED,

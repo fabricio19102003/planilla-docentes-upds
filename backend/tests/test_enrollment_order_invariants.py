@@ -1,7 +1,7 @@
 """Random histories of choices, payments, cuts, documents and staff decisions, checked after every step
-(enrollment-order S16-S42). Deterministic: a failure names its seed. Between two cuts the histories change choices,
+(enrollment-order S16-S48). Deterministic: a failure names its seed. Between two cuts the histories change choices,
 mappings, prices, documents and what Finance charges (0 Bs included), annuls, returns and collects again with the same
-code, and Registro resolves and corrects tickets.
+code, and Registro resolves and corrects tickets, releases expired terms or gives them more time.
 
 ``ENROLLMENT_INVARIANT_SEQUENCES`` and ``ENROLLMENT_INVARIANT_FIRST`` widen the run; the default fits the suite.
 Run wide with at least 5.000 sequences after changing these rules.
@@ -22,7 +22,7 @@ from fastapi import HTTPException
 from sqlalchemy import func
 
 from app.models.academic_management import AcademicSubject
-from app.models.financial_tickets import MONEY_KINDS, FinancialTicket
+from app.models.financial_tickets import EXPIRED_TERM, MONEY_KINDS, OUTCOME_KINDS, FinancialTicket
 from app.models.intensive_courses import IntensiveCourse, IntensiveEnrollment
 from app.models.payment_portal import PaymentPortalInstallment
 from app.models.push_notifications import StudentNotification
@@ -65,8 +65,18 @@ SCRIPTS = {
     0: (*_CHOSEN, "annul", "reopen"),
     1: (*_CHOSEN, "pay_choice", "full_cut"),
     2: (*_CHOSEN, "expire", "full_cut"),
-    3: (*_CHOSEN, "pay_choice", "annul", "resolve"),
+    3: (*_CHOSEN, "pay_choice", "full_cut", "annul", "resolve"),
+    4: (*_CHOSEN, "pay_part", "full_cut", "expire", "full_cut", "extend"),
+    5: (*_CHOSEN, "pay_part", "full_cut", "expire", "full_cut", "release"),
 }
+# Paths to a second decision about the same money, which luck alone rarely reaches. A share of the histories follows one
+# before going on at random: an expired term, a refund and a new payment, and what Registro decides in between.
+_AGAIN = ("finance_returns", "full_cut", "clock", "finance_collects_again", "full_cut")
+FOLLOW_UPS = (
+    ("pay_part", "full_cut", "expire", "full_cut", "resolve", *_AGAIN, "expire", "full_cut", "resolve", "correct"),
+    ("pay_choice", "annul", "resolve", "reopen", *_AGAIN, "annul", "resolve", "correct", "reopen"),
+    ("pay_part", "annul", "resolve", "reopen", *_AGAIN, "expire", "full_cut", "resolve", "correct"),
+)
 
 
 class Clock:
@@ -226,10 +236,19 @@ class Run:
         return self.db.query(FinancialTicket).filter_by(reenrollment_request_id=request.id).all()
 
     @staticmethod
-    def decided(tickets, outcome=None) -> set[str]:
-        """The payments («code|date») Registro decided about (with ``outcome``, that way)."""
-        return {key for t in tickets if t.kind in MONEY_KINDS and t.payment_outcome and
-                outcome in (None, t.payment_outcome) for key in t.covered_payments or []}
+    def in_order(tickets):
+        """The tickets with a decision about money, oldest decision first (a correction keeps its place)."""
+        def first_taken(t):
+            history = t.outcome_history
+            return (datetime.fromisoformat(history[0]["at"]) if history else t.resolved_at, t.id)
+
+        return sorted((t for t in tickets if t.payment_outcome), key=first_taken)
+
+    @classmethod
+    def decided(cls, tickets, outcome=None) -> set[str]:
+        """The payments («code|date») Registro decided about (with ``outcome``: the latest about it says so)."""
+        standing = {key: t.payment_outcome for t in cls.in_order(tickets) for key in t.covered_payments or []}
+        return {key for key, said in standing.items() if outcome in (None, said)}
 
     @staticmethod
     def key(cuota) -> str:
@@ -368,7 +387,7 @@ class Run:
                 continue
             expected = {e["concept"] for e in ticket.expected}
             found = {a["concept"] for a in ticket.assigned}
-            missing, plans, stand_ins = set(), set(), {}
+            missing, plans, stand_ins, replaced = set(), set(), {}, set()
             for earlier in closed:
                 was = {a["concept"] for a in earlier.assigned}
                 gone = {e["concept"] for e in earlier.expected} - was
@@ -376,15 +395,18 @@ class Run:
                 for plan in (was & PLAN_CONCEPTS) - expected:
                     if gone & PLAN_CONCEPTS:
                         stand_ins[plan] = gone & PLAN_CONCEPTS
+                        replaced |= gone & PLAN_CONCEPTS
                     else:
                         plans.add(plan)
             usable = plans | {plan for plan, chosen in stand_ins.items() if not chosen <= found}
+            standing = {code for plan, chosen in stand_ins.items() if plan in found for code in chosen}
+            missing = (missing - replaced) | standing
             new = ((found & PLAN_CONCEPTS) - expected - usable) | (expected - found - missing)
             assert new, f"a ticket about an accepted difference: {ticket.kind} {sorted(x for x in found if x)}"
             self.seen["new_difference"] += 1
 
     def check_no_silent_money(self, course_in_cut: bool):
-        is_open = lambda tickets: any(t.kind in MONEY_KINDS and t.status == "abierto" for t in tickets)  # noqa: E731
+        is_open = lambda tickets: any(t.kind in OUTCOME_KINDS and t.status == "abierto" for t in tickets)  # noqa: E731
         for request in self.requests():
             tickets = self.tickets_of(request)
             kept_out = (request.status == "por_pagar" and not self.document_allows(request.student)
@@ -397,7 +419,8 @@ class Run:
         for index, student in enumerate(self.world.students):
             paid = {self.key(c) for c in self.db.query(PaymentPortalInstallment).filter(
                 PaymentPortalInstallment.documento_normalizado == normalize_document(student.document_number),
-                PaymentPortalInstallment.plantilla == COURSE, PaymentPortalInstallment.ever_paid.is_(True))}
+                PaymentPortalInstallment.plantilla == COURSE, PaymentPortalInstallment.ever_paid.is_(True),
+                PaymentPortalInstallment.monto > 0)}  # a charge of 0 Bs is no money (S46)
             if not paid:
                 continue
             enrollment = self.db.query(IntensiveEnrollment).filter_by(student_id=student.id).one_or_none()
@@ -413,10 +436,10 @@ class Run:
         """Registro is never stuck: a usable payment can be reopened, a refused one corrected."""
         for request in self.requests():
             tickets = self.tickets_of(request)
-            closed = [t for t in tickets if t.kind in MONEY_KINDS and t.payment_outcome]
+            closed = self.in_order(tickets)
             if request.status != "anulada" or not closed:
                 continue
-            latest = max(closed, key=lambda t: (t.resolved_at, t.id))
+            latest = closed[-1]
             if latest.payment_outcome == "not_usable":
                 assert financial_tickets.detail(self.db, latest.id)["correctable"], "refused money cannot be corrected"
             elif not any(t.kind == "pago_sin_inscripcion" and t.status == "abierto" for t in tickets):
@@ -504,7 +527,24 @@ class Run:
         assert sent or excused, f"paid the pending lines and not sent: {to_pay['lines']}"
         self.seen["probe_sent" if sent else "probe_excused"] += 1
 
+    def check_release(self, request, decided: bool):
+        """Nobody with a payment or a ticket loses the seat without a decision of Registro (S48); the system never
+        releases who was told not to pay or paid everything in time."""
+        if decided:
+            self.seen["released_by_registro"] += 1
+            return
+        self.seen["released"] += 1
+        assert not self.tickets_of(request), "released by itself with a ticket"
+        mapping = self.mapping()
+        paid = [c for c in self.stored(request.student) if (c.anio, c.periodo) == PERIOD and c.ever_paid
+                and mapping.get(plantilla_key(c.plantilla)) != "otro"]
+        assert not paid, "released by itself with a payment"
+        assert not self.paid_in_time(request), "released with everything paid in time"
+
     def check_always(self):
+        held = {r.id: r.status for r in self.requests()}  # an expired term waiting for Registro keeps its seat
+        for ticket in self.db.query(FinancialTicket).filter_by(kind=EXPIRED_TERM, status="abierto"):
+            assert held[ticket.reenrollment_request_id] == "por_pagar", "an expired term without its seat"
         taken = reenrollment._taken(self.db, [g.id for g in self.world.groups])
         for group in self.world.groups:
             assert taken.get(group.id, 0) <= group.expected_size, "over capacity"
@@ -555,6 +595,11 @@ class Run:
         index = self.student()
         for name in (FUND, CARNET):
             self.cuota(index, name, True)
+
+    def act_pay_part(self):
+        """Only the carnet: money that does not fix the choice."""
+        self.cuota(self.student(), FUND, False)
+        self.cuota(self.student(), CARNET, True)
 
     def act_finance(self):
         index = self.student()
@@ -652,17 +697,29 @@ class Run:
         reenrollment_progress.after_ticket_resolved(self.db, ticket, self.world.admin, now)
         intensive_progress.after_ticket_resolved(self.db, ticket, self.world.admin, now)
 
-    def act_resolve(self):
-        open_ids = [row for (row,) in self.db.query(FinancialTicket.id).filter_by(status="abierto")
-                    .order_by(FinancialTicket.id)]
+    def act_extend(self):
+        self.act_resolve(EXPIRED_TERM, "extend")
+
+    def act_release(self):
+        self.act_resolve(EXPIRED_TERM, "release")
+
+    def act_resolve(self, kind=None, decided=None):
+        query = self.db.query(FinancialTicket.id).filter_by(status="abierto", **({"kind": kind} if kind else {}))
+        open_ids = [row for (row,) in query.order_by(FinancialTicket.id)]
         if not open_ids:
             return
         ticket_id = self.random.choice(open_ids)
-        money = self.db.get(FinancialTicket, ticket_id).kind in MONEY_KINDS
+        ticket = self.db.get(FinancialTicket, ticket_id)
+        money, decision, last_day = ticket.kind in MONEY_KINDS, None, None
+        if ticket.kind == EXPIRED_TERM:
+            decision = decided or self.random.choice(("release", "extend"))
+            money = decision == "release" and bool(financial_tickets.paid_payments(self.db, ticket))
+            if decision == "extend":
+                last_day = self.clock.day + timedelta(days=self.random.choice((0, 1, 3, 8)))
         payment = self.random.choice(("usable", "not_usable")) if money else None
         self.decide(ticket_id, lambda now: financial_tickets.resolve_by_registro(
-            self.db, ticket_id, self.world.admin, "Se revisó", now, payment))
-        self.seen[f"resolved_{payment}"] += 1
+            self.db, ticket_id, self.world.admin, "Se revisó", now, payment, decision, last_day))
+        self.seen[f"resolved_{decision or payment}"] += 1
 
     def act_correct(self):
         closed = [row for (row,) in self.db.query(FinancialTicket.id)
@@ -725,9 +782,9 @@ class Run:
 
     ACTIONS = {
         "choose": 16, "cancel": 3, "pay_choice": 9, "finance": 14, "old_debt": 2, "document": 14, "cut": 18,
-        "clock": 15, "annul": 4, "reopen": 6, "observe": 3, "resolve": 9, "mapping": 2, "enroll": 5,
+        "clock": 15, "annul": 4, "reopen": 6, "observe": 3, "resolve": 14, "mapping": 2, "enroll": 5,
         "leave_course": 1, "annul_enrollment": 2, "reopen_enrollment": 3, "close_course": 1, "finance_annuls": 5,
-        "price": 1, "correct": 3, "record_by_hand": 1, "finance_returns": 5, "finance_collects_again": 6,
+        "price": 1, "correct": 7, "record_by_hand": 1, "finance_returns": 8, "finance_collects_again": 9,
     }
 
     def play(self):
@@ -744,6 +801,10 @@ class Run:
         opening = [(name, index) for index in range(3) if self.random.random() < 0.8
                    for name in ("subscribe", "upload", "pick")[self.random.random() < 0.3:]]
         opening = [(name, 0) for name in SCRIPTS.get(self.seed, ())] + opening
+        if self.seed not in SCRIPTS and self.random.random() < 0.4:
+            index = self.random.randrange(3)
+            start = ("subscribe", "approved_upload", "pick", *self.random.choice(FOLLOW_UPS))
+            opening = [(name, index) for name in start] + opening
         waiting = self.check_waiting()
         for turn in range(len(opening) + STEPS):
             name, self.who = (opening[turn] if turn < len(opening)
@@ -762,9 +823,11 @@ class Run:
                 continue
             for request in self.requests():
                 if request.released_at and released.get(request.id) != request.released_at:
-                    self.seen["released"] += 1
-                    assert not waiting.get(request.id), "released while told not to pay"
-                    assert not self.paid_in_time(request), "released with everything paid in time"
+                    if request.handled_by is None:
+                        assert not waiting.get(request.id), "released while told not to pay"
+                    self.check_release(request, request.handled_by is not None)
+                    if request.handled_by is not None:
+                        assert name in ("resolve", "release"), f"a release of Registro without a decision: {name}"
             sent = (self.db.query(ReenrollmentRequestEvent.request_id)
                     .filter_by(kind="payment_validated").order_by(ReenrollmentRequestEvent.id).offset(events).all())
             events += len(sent)
@@ -798,6 +861,7 @@ def test_random_histories_keep_the_money_seat_and_sending_rules(client, db_sessi
     print(f"\n{SEQUENCES} sequences from {FIRST} on {db_session.get_bind().dialect.name}: {dict(sorted(seen.items()))}")
     assert not failures, f"{len(failures)} failing seeds\n" + "\n".join(failures)
     if SEQUENCES >= 8 and FIRST == 0:  # the run reaches what it is meant to check
-        for key in ("sent", "released", "complete_cut", "reopened", "probe_sent"):
+        for key in ("sent", "released", "complete_cut", "reopened", "probe_sent", "resolved_extend",
+                    "released_by_registro"):
             assert seen[key], key
         assert seen["resolved_usable"] + seen["resolved_not_usable"], "no money ticket was closed"

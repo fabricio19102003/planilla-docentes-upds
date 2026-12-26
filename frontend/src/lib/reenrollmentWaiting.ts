@@ -23,7 +23,7 @@ export interface WaitingRow {
   /** What the student still owes, with what the payment report demands besides the choice. */
   to_pay: ToPay | null
   term_ends_on: string | null
-  paused_reason: 'ticket' | 'documento' | 'mapeo' | null
+  paused_reason: 'ticket' | 'documento' | 'mapeo' | 'plazo_vencido' | null
   /** The last day passed without everything paid by then. */
   term_over: boolean
   chosen_at: string
@@ -52,6 +52,7 @@ export function waitingQueryParams(windowId: number, search: string, page: numbe
 }
 
 export function seatTermView(row: Pick<WaitingRow, 'term_ends_on' | 'paused_reason'>, today: string): { label: string; variant: BadgeVariant } {
+  if (row.paused_reason === 'plazo_vencido') return { label: 'Decide Registro: el plazo terminó', variant: 'error' }
   if (row.paused_reason === 'ticket') return { label: 'Plazo detenido: ticket financiero abierto', variant: 'error' }
   if (row.paused_reason === 'mapeo') return { label: 'Plazo detenido: falta el concepto de una plantilla', variant: 'error' }
   if (row.paused_reason === 'documento' || !row.term_ends_on) return { label: 'Plazo detenido: documento en revisión', variant: 'outline' }
@@ -71,7 +72,7 @@ export function owedView(
   Pick<WaitingRow, 'to_pay' | 'first_payment'> & Partial<Pick<WaitingRow, 'paused_reason' | 'term_over'>>,
 ): { amount: string; detail: string[] } {
   if (!toPay) {
-    return paused === 'ticket' || paused === 'mapeo'
+    return paused === 'ticket' || paused === 'mapeo' || paused === 'plazo_vencido'
       ? { amount: '—', detail: ['En revisión: no se le pide pagar'] }
       : { amount: firstPaymentText(first), detail: [] }
   }

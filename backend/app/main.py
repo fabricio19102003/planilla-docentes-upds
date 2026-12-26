@@ -11,10 +11,11 @@ from fastapi.exception_handlers import http_exception_handler
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
+from sqlalchemy.exc import OperationalError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.config import settings
-from app.database import SessionLocal, create_tables, engine
+from app.database import SessionLocal, busy_error, create_tables, engine, is_wait_timeout
 from app.routers import (
     teachers_router,
     biometric_router,
@@ -449,6 +450,14 @@ async def student_localized_http_exception(request: Request, exc: StarletteHTTPE
     if isinstance(exc, HTTPException):
         exc = student_i18n.localized_error(request, exc)
     return await http_exception_handler(request, exc)
+
+
+@app.exception_handler(OperationalError)
+async def busy_database(request: Request, exc: OperationalError):
+    """A save that waited too long for a lock answers like a full pool (503), not as a server error."""
+    if not is_wait_timeout(exc):
+        raise exc
+    return await student_localized_http_exception(request, busy_error())
 
 
 # CORS middleware — allows frontend dev servers to call the API

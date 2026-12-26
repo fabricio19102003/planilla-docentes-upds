@@ -1104,6 +1104,7 @@ export const es = {
   "ci.step.enrolled": "Inscripción",
   "ci.hint.por_pagar": "Tu solicitud está guardada. Te confirmamos en el curso cuando validemos tu pago.",
   "ci.hint.paid": "Tu solicitud está guardada y ya registramos tu pago.",
+  "ci.hint.free": "Tu solicitud está guardada: este curso no tiene costo para ti.",
   "ci.hint.unknown": "Registro tiene tu solicitud.",
   "ci.cancelNote.paid": "Ya registramos tu pago: solo Registro puede anularla.",
   "ci.pay.holdUpload": "No pagues todavía: sube tu documento",

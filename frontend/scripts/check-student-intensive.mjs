@@ -394,3 +394,14 @@ test('a request whose payment is registered reads as paid, not «Por pagar»', (
   assert.doesNotMatch(view.hint, /cuando validemos tu pago/)
   assert.equal(ticketView(ticket(), at()).label, 'Por pagar')
 })
+
+test('S46: a course charged at 0 Bs reads «Sin costo», never «ya registramos tu pago»', () => {
+  const free = payment({ status: 'pagado', amount: 0, label: 'Sin costo' })
+  const enrolled = ticketView(ticket({}, { status: 'pendiente', payment: free, can_cancel: false }), at())
+  assert.deepEqual([enrolled.payment.title, enrolled.cancelNote], ['Sin costo', null])
+  const held = ticketView(ticket({}, { payment: free, can_cancel: true }), at('en_revision'))
+  assert.deepEqual([held.label, held.payment.title, held.canCancel], ['Sin costo', 'Sin costo', true])
+  assert.match(held.payment.note, /cuando Registro apruebe tu documento/)
+  assert.doesNotMatch(held.hint, /pago/)
+  assert.equal(paymentDue([ticket({}, { payment: free })], 'aprobado', '2027-01-05'), null)
+})

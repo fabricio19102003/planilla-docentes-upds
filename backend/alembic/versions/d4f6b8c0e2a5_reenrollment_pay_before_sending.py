@@ -58,7 +58,7 @@ NEW_CHECKS = {
 
 _OLD_EVENTS = ("'submitted', 'resubmitted', 'cancelled', 'completed', 'observed', 'reopened', 'assigned', "
                "'unassigned', 'note', 'scheduled'")
-_NEW_EVENTS = f"{_OLD_EVENTS}, 'chosen', 'expired', 'payment_validated', 'plan_ticket_opened', 'plan_ticket_resolved', 'annulled'"
+_NEW_EVENTS = f"{_OLD_EVENTS}, 'chosen', 'expired', 'payment_validated', 'plan_ticket_opened', 'plan_ticket_resolved', 'annulled', 'term_extended'"
 
 
 def _resolution(sources: str) -> str:
@@ -127,7 +127,7 @@ def downgrade() -> None:
     used = bind.scalar(sa.text(
         f"SELECT (SELECT count(*) FROM {REQUESTS} WHERE status = 'por_pagar' OR observation_reason = 'cambio_materias')"
         f" + (SELECT count(*) FROM {EVENTS} WHERE kind IN ('chosen', 'expired', 'payment_validated', "
-        "'plan_ticket_opened', 'plan_ticket_resolved', 'annulled'))"
+        "'plan_ticket_opened', 'plan_ticket_resolved', 'annulled', 'term_extended'))"
         f" + (SELECT count(*) FROM {TICKETS} WHERE resolved_via = 'eleccion')"))
     if used:
         raise RuntimeError(f"Cannot downgrade {revision}: {used} rows use the pay-before-sending flow")

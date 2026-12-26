@@ -49,7 +49,8 @@ def difference(expected: Iterable[str], assigned: Iterable[Mapping[str, Any]]) -
 @dataclass(frozen=True)
 class Accepted:
     """Everything Registro accepted about one choice. It never goes away by new charges of other concepts, partial
-    cuts or price changes; another plan, or a change of the choice, is a new difference."""
+    cuts or price changes; another plan, or a change of the choice, is a new difference. A plan accepted in place of
+    the chosen one covers it only while it is charged (S44)."""
 
     missing: frozenset = frozenset()
     stand_ins: frozenset = frozenset()  # (plan, the chosen concept it replaces or None)
@@ -67,10 +68,20 @@ class Accepted:
         charged = set(charged)
         return {plan for plan, instead in self.stand_ins if instead is None or instead not in charged}
 
+    def covered(self, charged: Iterable[Optional[str]]) -> set[str]:
+        """The concepts accepted as not charged: those nothing replaces, and a replaced one while its replacement is
+        ``charged``."""
+        charged = set(charged)
+        replaced = {instead for _plan, instead in self.stand_ins if instead is not None}
+        standing = {instead for plan, instead in self.stand_ins if instead is not None and plan in charged}
+        return (set(self.missing) - replaced) | standing
+
     def left(self, found: PlanCheck) -> tuple[str, tuple[str, ...]]:
         """The result of a check once what is accepted is set aside, and the charges still missing."""
-        missing = tuple(code for code in found.missing if code not in self.missing)
-        beside = self.plans(entry["concept"] for entry in found.assigned)
+        charged = [entry["concept"] for entry in found.assigned]
+        covered = self.covered(charged)
+        missing = tuple(code for code in found.missing if code not in covered)
+        beside = self.plans(charged)
         result = DIFFERENT_PLAN if set(found.unexpected) - beside else MISSING_CHARGE if missing else MATCHES
         return result, missing
 

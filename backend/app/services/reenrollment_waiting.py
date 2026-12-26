@@ -8,6 +8,7 @@ from sqlalchemy import func, or_
 from sqlalchemy.orm import Session, contains_eager, joinedload
 
 from app.models.academic_records import Student
+from app.models.financial_tickets import EXPIRED_TERM
 from app.models.student_portal import WAITING_STATUS, ReenrollmentRequest
 from app.services import reenrollment, reenrollment_progress
 from app.services import reenrollment_situation as situations
@@ -58,7 +59,9 @@ def _item(request: ReenrollmentRequest, facts: reenrollment_progress.Facts, toda
         "main_group_shift": request.main_group.shift,
         "plan": {"category": plan.get("category"), "label": plan.get("label")},
         "first_payment": (request.snapshot or {}).get("first_payment"),
-        "term_ends_on": reenrollment_progress.last_payment_day(request), "paused_reason": request.term_paused,
+        "term_ends_on": reenrollment_progress.last_payment_day(request),
+        # An expired term waiting for Registro's decision says so (S48), whatever else stops it.
+        "paused_reason": EXPIRED_TERM if EXPIRED_TERM in facts.open_tickets(request) else request.term_paused,
         "term_over": facts.term_over(request, today),
         "chosen_at": request.submitted_at, "to_pay": None if due is None else due.payload(),
     }

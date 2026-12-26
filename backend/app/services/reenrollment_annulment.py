@@ -57,7 +57,7 @@ def annul(db: Session, request_id: int, actor: User, reason: str, now: datetime)
     request.annulled_at = request.handled_at = now
     request.handled_by = actor.id
     db.flush()
-    reenrollment_progress.close_plan_tickets(db, request, now)
+    reenrollment_progress.close_review_tickets(db, request, now)
     if paid:
         reenrollment_progress.open_unenrolled_ticket(db, request, now)
     reenrollment_tickets.record_event(db, request, "annulled", actor=actor, message=text)
@@ -106,7 +106,8 @@ def restore(db: Session, request_id: int, actor: User, now: datetime) -> Reenrol
         raise HTTPException(status_code=409, detail=financial_tickets.PAYMENT_NOT_USABLE)
     today = reenrollment.bolivia_today()
     paid = reenrollment_progress.Facts(db, [request]).money(request)
-    if not paid and request.released_at is not None:
+    # A seat the system released clean is chosen again by the student; one Registro released, it may take back (S48).
+    if not paid and request.released_at is not None and request.handled_by is None:
         raise HTTPException(status_code=409, detail=RELEASED_UNPAID)
     if not paid and today > reenrollment_progress.deadline_of(request.window):
         raise HTTPException(status_code=409, detail=PAYMENT_CLOSED)

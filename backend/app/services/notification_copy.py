@@ -91,6 +91,20 @@ SEAT_RELEASED_MISSING_CLOSED = ("Se liberó tu lugar en el grupo {code} porque n
 SEAT_RELEASED_BLOCKED = "Se liberó tu lugar en el grupo {code} porque no registramos tu pago hasta el {ends_on}."
 MISSING_SEPARATOR = "; "
 
+TERM_REVIEW_TITLE = "Registro está revisando tu caso"
+TERM_REVIEW = ("Tu plazo para pagar la rematrícula de {term_code} terminó el {ends_on}. Registro está revisando tu caso "
+               "y tu lugar en el grupo {code} sigue reservado. No pagues todavía; te avisaremos.")
+TERM_EXTENDED_TITLE = "Registro te dio más plazo"
+TERM_EXTENDED = "Puedes pagar tu rematrícula de {term_code} hasta el {ends_on}."
+TERM_EXTENDED_PAUSED = ("Registro te dio plazo hasta el {ends_on} para tu rematrícula de {term_code}. No pagues "
+                        "todavía: hay una revisión pendiente y te avisaremos.")
+REGISTRO_RELEASED = ("Registro liberó tu lugar en el grupo {code}: el plazo para pagar terminó el {ends_on}. Si tienes "
+                     "dudas, acércate a Registro.")
+REGISTRO_RELEASED_OPEN = ("Registro liberó tu lugar en el grupo {code}: el plazo para pagar terminó el {ends_on}. "
+                          "Puedes volver a elegir mientras la rematrícula esté abierta.")
+REGISTRO_RELEASED_CLOSED = ("Registro liberó tu lugar en el grupo {code}: el plazo para pagar terminó el {ends_on}. La "
+                            "rematrícula ya cerró: si tienes dudas, acércate a Registro.")
+
 
 TERM_OVER = ("Tu lugar en el grupo {code} sigue reservado por ahora, pero el plazo para pagar terminó el {ends_on}. "
              "Si pagaste hasta ese día, el próximo reporte de pagos lo valida. Si no, tu lugar puede liberarse, y si "
@@ -199,6 +213,24 @@ STUDENT_PAIRS: list[tuple[str, str]] = [
     (REQUEST_SENT_TITLE, "Validamos seu pagamento"),
     (REQUEST_SENT, "Validamos seu pagamento e enviamos sua solicitação de rematrícula de {term_code} ao Registro."),
     (SEAT_RELEASED_TITLE, "Sua vaga foi liberada"),
+    (TERM_REVIEW_TITLE, "O Registro está analisando seu caso"),
+    (TERM_REVIEW,
+     "Seu prazo para pagar a rematrícula de {term_code} terminou em {ends_on}. O Registro está analisando seu caso e "
+     "sua vaga na turma {code} continua reservada. Não pague ainda; avisaremos você."),
+    (TERM_EXTENDED_TITLE, "O Registro deu mais prazo a você"),
+    (TERM_EXTENDED_PAUSED,
+     "O Registro deu prazo até {ends_on} para sua rematrícula de {term_code}. Não pague ainda: há uma análise "
+     "pendente e avisaremos você."),
+    (TERM_EXTENDED, "Você pode pagar sua rematrícula de {term_code} até {ends_on}."),
+    (REGISTRO_RELEASED_OPEN,
+     "O Registro liberou sua vaga na turma {code}: o prazo para pagar terminou em {ends_on}. Você pode escolher de "
+     "novo enquanto a rematrícula estiver aberta."),
+    (REGISTRO_RELEASED_CLOSED,
+     "O Registro liberou sua vaga na turma {code}: o prazo para pagar terminou em {ends_on}. A rematrícula já "
+     "encerrou: se tiver dúvidas, procure o Registro."),
+    (REGISTRO_RELEASED,
+     "O Registro liberou sua vaga na turma {code}: o prazo para pagar terminou em {ends_on}. Se tiver dúvidas, "
+     "procure o Registro."),
     # The longer variant first: the shorter templates would also match its text.
     (SEAT_RELEASED_MISSING_CLOSED,
      "Sua vaga na turma {code} foi liberada porque não registramos seu pagamento até {ends_on}. Faltava: {missing}. "

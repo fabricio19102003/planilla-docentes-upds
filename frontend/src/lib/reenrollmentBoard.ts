@@ -139,6 +139,7 @@ const EVENT_LABELS: Record<RequestEvent['kind'], string> = {
   plan_ticket_opened: 'Abrió un ticket financiero',
   plan_ticket_resolved: 'Cerró un ticket financiero',
   annulled: 'Anuló la solicitud',
+  term_extended: 'Dio más plazo',
 }
 
 /** One line of the history: «Ana Pérez · Observó la solicitud (Pago pendiente)». */
@@ -147,6 +148,7 @@ export function eventTitle(event: Pick<RequestEvent, 'kind' | 'actor_name' | 'de
   let suffix = ''
   if (event.kind === 'observed' && typeof details.label === 'string') suffix = ` (${details.label})`
   if (event.kind === 'assigned' && typeof details.assignee_name === 'string') suffix = ` a ${details.assignee_name}`
+  if (event.kind === 'term_extended' && typeof details.last_payment_day === 'string') suffix = ` hasta el ${formatDateInBolivia(details.last_payment_day)}`
   if (event.kind === 'expired' && typeof details.last_payment_day === 'string') suffix = `: no pagó hasta el ${formatDateInBolivia(details.last_payment_day)}`
   if ((event.kind === 'plan_ticket_opened' || event.kind === 'plan_ticket_resolved') && typeof details.kind === 'string') suffix = ` (${kindLabel(details.kind)})`
   return `${event.actor_name} · ${EVENT_LABELS[event.kind]}${suffix}`

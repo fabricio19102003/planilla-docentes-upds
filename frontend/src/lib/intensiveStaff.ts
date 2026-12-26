@@ -32,6 +32,7 @@ export interface Course {
   requested: number
   /** Requests paid on time that their document keeps from enrolling. */
   waiting_document_paid: number
+  free_enrolled: number
   enrollment_starts_on: string
   enrollment_ends_on: string
   payment_ends_on: string
@@ -241,9 +242,9 @@ export function courseStatusView(course: Pick<Course, 'status' | 'is_enrollment_
   return course.status === 'cancelled' ? { label: 'No abierto', variant: 'error' as const } : staffCourseStatus(course, today)
 }
 
-export function roomWarning(course: Pick<Course, 'over_room_capacity' | 'paid_enrolled' | 'room_capacity'>): string | null {
+export function roomWarning(course: Pick<Course, 'over_room_capacity' | 'paid_enrolled' | 'free_enrolled' | 'room_capacity'>): string | null {
   return course.over_room_capacity
-    ? `Hay ${course.paid_enrolled} inscritos y el aula más pequeña del horario tiene ${course.room_capacity} lugares.`
+    ? `Hay ${course.paid_enrolled + course.free_enrolled} inscritos y el aula más pequeña del horario tiene ${course.room_capacity} lugares.`
     : null
 }
 
@@ -290,6 +291,8 @@ export function closeOptions(course: CloseInput, today: string) {
 /** What closing the course would do, as the server counts it (GET /{id}/closing). */
 export interface ClosingNumbers {
   paid: number
+  /** Enrolled with a charge of 0 Bs: they cover nothing (S46). */
+  free: number
   held_by_document: number
   unpaid: number
   paid_late: number
@@ -300,9 +303,17 @@ export interface ClosingNumbers {
 export function closingRows(numbers: ClosingNumbers, decision: CloseDecision): { label: string; value: string }[] {
   const tickets = decision === 'confirm' ? numbers.tickets_on_confirm : numbers.tickets_on_not_open
   return [
-    ['Inscritos que pagaron', numbers.paid], ['Pagaron, frenados por su documento', numbers.held_by_document],
+    ['Inscritos que pagaron', numbers.paid], ...(numbers.free > 0 ? [['Inscritos sin costo', numbers.free] as const] : []),
+    ['Pagaron, frenados por su documento', numbers.held_by_document],
     ['Pagaron fuera de plazo', numbers.paid_late], ['Sin pagar', numbers.unpaid], ['Tickets financieros que se abren', tickets],
   ].map(([label, value]) => ({ label: String(label), value: String(value) }))
+}
+
+export function freeNote(count: number): string | null {
+  if (!count) return null
+  return count === 1
+    ? '1 inscrito sin costo: no cuenta para cubrir el pago docente.'
+    : `${count} inscritos sin costo: no cuentan para cubrir el pago docente.`
 }
 
 const paidEnrolled = (count: number) => (count === 1 ? '1 inscrito pagado' : `${count} inscritos pagados`)
@@ -315,7 +326,8 @@ export function closeConsequence(course: Pick<Course, 'required_enrolled'>, numb
     const missing = Math.max(0, course.required_enrolled - paid)
     const tickets = numbers.tickets_on_confirm
     return [
-      `El curso se dicta con ${paidEnrolled(paid)}${missing > 0 ? `, aunque faltan ${missing} para cubrir el pago docente` : ''}.`,
+      `El curso se dicta con ${paidEnrolled(paid)}${missing > 0 ? `, aunque ${missing === 1 ? 'falta 1' : `faltan ${missing}`} para cubrir el pago docente` : ''}.`,
+      ...(numbers.free > 0 ? [freeNote(numbers.free)!] : []),
       'Se cierra la inscripción y se avisa a quienes lo pidieron. Ya no podrás editar el precio, las fechas ni el docente.',
       ...(held > 0 ? [`${held === 1 ? '1 pagó, pero su documento no está aprobado: queda inscrito' : `${held} pagaron, pero su documento no está aprobado: quedan inscritos`} cuando se apruebe.`] : []),
       ...(tickets > 0 ? [`${opens(tickets, 'Pago sin inscripción')}, para verlo con Finanzas.`] : []),

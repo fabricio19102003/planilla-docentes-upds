@@ -99,8 +99,6 @@ _PAIRS: list[tuple[str, str]] = [
     (payment_concepts.LABELS["sin_beca"], "Sem bolsa"),
     (payment_concepts.LABELS["beca_desafio"], "Bolsa Desafio"),
     (payment_concepts.LABELS["beca_fundador"], "Bolsa Fundador"),
-    (reenrollment_situation.OTHER_CHARGE, "Outra cobrança do relatório"),
-    (reenrollment_situation.OLD_DEBT, "Parcelas vencidas de um período anterior"),
     (reenrollment_situation.ONE_OVERDUE, "1 parcela vencida de {plantilla} ({term})"),
     (reenrollment_situation.MANY_OVERDUE, "{count} parcelas vencidas de {plantilla} ({term})"),
     (reenrollment.OBSERVATION_LABELS["cambio_materias"], "Mudança de disciplinas"),
@@ -111,6 +109,9 @@ _PAIRS: list[tuple[str, str]] = [
           (reenrollment_status.PLAN_IN_REVIEW_MESSAGE,
            "O Registro está analisando sua situação de pagamentos com o Financeiro. Não pague ainda; "
            "avisaremos você."),
+          (reenrollment_status.TERM_IN_REVIEW_MESSAGE,
+           "Seu prazo para pagar terminou. O Registro está analisando seu caso e sua vaga continua reservada. Não "
+           "pague ainda; avisaremos você."),
           (reenrollment_status.PAYMENT_IN_REVIEW_MESSAGE,
            "Recebemos seu pagamento e o Registro está analisando. Não pague ainda; avisaremos você."))),
     (database.BUSY, "O serviço está ocupado; tente novamente em alguns segundos."),
@@ -193,6 +194,7 @@ _PAIRS: list[tuple[str, str]] = [
     (intensive_tickets.OBSERVATION_LABELS["documentos"], "Documentos do estudante"),
     (intensive_tickets.OBSERVATION_LABELS["curso_cancelado"], "Cancelamento do curso"),
     (intensive_payments.PAID, "Pagamento registrado"),
+    (intensive_payments.FREE, "Sem custo"),
     (intensive_payments.NO_CONTROL, "Sem controle de pagamentos"),
     (intensive_payments.DUE, "Falta pagar {amount} Bs até {date}"),
     (intensive_payments.WAIT_DOCUMENT, "Pague quando seu documento for aprovado"),

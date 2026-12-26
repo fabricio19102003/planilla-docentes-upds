@@ -161,6 +161,7 @@ export function ImportPanel() {
             { label: 'Archivos', value: String(preview.files.length) },
             { label: 'Exportados el', value: date.split('-').reverse().join('/') },
             { label: 'Cupos liberados', value: String(preview.effects.cupos_liberados ?? 0) },
+            { label: 'Plazos que decide Registro', value: String(preview.effects.cupos_a_registro ?? 0) },
             { label: 'Solicitudes de cursos anuladas', value: String(preview.effects.intensivo_anulados ?? 0) },
           ],
           consequence: warning,

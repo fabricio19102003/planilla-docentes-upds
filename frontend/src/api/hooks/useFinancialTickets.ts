@@ -1,7 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { api } from '@/api/client'
-import { financialQueryParams, type FinancialFilters, type FinancialTicketDetail, type FinancialTicketPage, type TicketPayment } from '@/lib/financialTickets'
+import { financialQueryParams, type FinancialFilters, type FinancialTicketDetail, type FinancialTicketPage, type TermDecision, type TicketPayment } from '@/lib/financialTickets'
 
 const root = '/admin/financial-tickets'
 const key = ['financial-tickets'] as const
@@ -47,7 +47,7 @@ function useInvalidate() {
 export function useResolveFinancialTicket() {
   const invalidate = useInvalidate()
   return useMutation({
-    mutationFn: async ({ id, ...body }: { id: number; reason: string; payment?: TicketPayment }) =>
+    mutationFn: async ({ id, ...body }: { id: number; reason: string; payment?: TicketPayment; decision?: TermDecision; last_day?: string }) =>
       (await api.post<FinancialTicketDetail>(`${root}/${id}/resolve`, body)).data,
     onSettled: invalidate,
   })

@@ -1106,6 +1106,7 @@ export const ptBR = {
   "ci.step.enrolled": "Inscrição",
   "ci.hint.por_pagar": "Sua solicitação está salva. Confirmamos sua entrada no curso quando validarmos o pagamento.",
   "ci.hint.paid": "Sua solicitação está salva e já registramos seu pagamento.",
+  "ci.hint.free": "Sua solicitação está salva: este curso não tem custo para você.",
   "ci.hint.unknown": "O Registro está com sua solicitação.",
   "ci.cancelNote.paid": "Já registramos seu pagamento: somente o Registro pode anular.",
   "ci.pay.holdUpload": "Não pague ainda: envie seu documento",

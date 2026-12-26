@@ -581,6 +581,7 @@ CHANGE_WINDOW_CLOSED = ("La rematrícula está cerrada: el estudiante ya no podr
                         "ventana antes de pedir el cambio")
 AWAITING_PAYMENT = "La solicitud todavía espera el pago del estudiante"
 SEAT_RELEASED_REQUEST = "La solicitud perdió su cupo por falta de pago"
+SEAT_RELEASED_BY_REGISTRO = "Registro liberó el cupo de la solicitud"
 CEDULA_PENDING = "No se puede completar: falta aprobar la cédula de identidad del estudiante"
 OPEN_FINANCIAL_TICKET = "No se puede completar: hay un ticket financiero abierto"
 ALREADY_DONE = "Tu rematrícula ya fue realizada"
@@ -880,7 +881,7 @@ def cancel(db: Session, account: StudentAccount) -> ReenrollmentRequest:
     request.handled_by = None
     request.handled_at = None
     db.flush()
-    reenrollment_progress.close_plan_tickets(db, request, datetime.utcnow())
+    reenrollment_progress.close_review_tickets(db, request, datetime.utcnow())
     reenrollment_tickets.record_event(db, request, "cancelled", actor_name=account.student.full_name)
     return request
 
@@ -1049,7 +1050,7 @@ def _ensure_scheduled(request: ReenrollmentRequest) -> None:
 def cancelled_detail(request: ReenrollmentRequest, cancelled: str) -> str:
     """Why an annulled request is not Registro's to work on: released, annulled by Registro, else ``cancelled``."""
     if request.released_at:
-        return SEAT_RELEASED_REQUEST
+        return SEAT_RELEASED_BY_REGISTRO if request.handled_by else SEAT_RELEASED_REQUEST
     return ANNULLED_BY_REGISTRO if request.annulled_at and cancelled == CANCELLED_BY_STUDENT else cancelled
 
 

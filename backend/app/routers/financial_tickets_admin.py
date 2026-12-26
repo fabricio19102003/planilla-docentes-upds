@@ -1,7 +1,7 @@
 """Staff API of the financial tickets (enrollment-order S5)."""
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, Query, Request
@@ -23,6 +23,8 @@ CATEGORY = "payments"
 class Resolution(BaseModel):
     reason: str  # validated by the service, so every refusal is a plain-text 422
     payment: Optional[str] = None  # usable | not_usable, for tickets about money
+    decision: Optional[str] = None  # release | extend, for an expired term
+    last_day: Optional[date] = None  # the last day to pay, when extending
 
 
 class Correction(BaseModel):
@@ -38,7 +40,7 @@ class AssigneeChange(BaseModel):
 def list_tickets(
     status: Optional[Literal["abierto", "resuelto"]] = None,
     kind: Optional[Literal["plan_distinto", "cobro_faltante", "pago_fuera_de_plazo", "curso_no_abierto",
-                           "pago_sin_inscripcion"]] = None,
+                           "pago_sin_inscripcion", "plazo_vencido"]] = None,
     source: Optional[Literal["rematricula", "intensivo"]] = None,
     assignee: Optional[str] = Query(None, max_length=10),
     search: Optional[str] = Query(None, max_length=120),
@@ -64,13 +66,16 @@ def resolve_ticket(ticket_id: int, payload: Resolution, request: Request, db: Se
     # The source first (request or course), then the ticket: the order every path takes.
     reenrollment_progress.lock_ticket_request(db, ticket_id)
     intensive_progress.lock_ticket_enrollment(db, ticket_id)
-    ticket = financial_tickets.resolve_by_registro(db, ticket_id, admin, payload.reason, now, payload.payment)
+    ticket = financial_tickets.resolve_by_registro(
+        db, ticket_id, admin, payload.reason, now, payload.payment, payload.decision, payload.last_day)
     reenrollment_progress.after_ticket_resolved(db, ticket, admin, now)
     intensive_progress.after_ticket_resolved(db, ticket, admin, now)
     log_activity(db, action="resolve_financial_ticket", category=CATEGORY, description="Resolvió un ticket financiero",
                  user=admin, request=request,
                  details={"ticket_id": ticket.id, "student_id": ticket.student_id, "kind": ticket.kind,
-                          "reason": ticket.resolution_reason, "payment": ticket.payment_outcome})
+                          "reason": ticket.resolution_reason, "payment": ticket.payment_outcome,
+                          "decision": ticket.decision,
+                          "last_day": ticket.extended_until and ticket.extended_until.isoformat()})
     db.commit()
     return financial_tickets.detail(db, ticket_id)
 

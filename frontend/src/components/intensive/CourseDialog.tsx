@@ -66,7 +66,7 @@ function CourseFormBody({ target, settings, onClose }: { target: CourseDialogTar
   ]
   const teacherItems = (teachers.data?.items ?? []).map((teacher) => ({ value: teacher.ci, label: `${teacher.full_name} (${teacher.ci})` }))
   const refusedPlantilla = plantillaProblem(save.error)
-  const hasPayments = target.mode === 'edit' && target.course.paid_enrolled > 0
+  const hasPayments = target.mode === 'edit' && target.course.paid_enrolled + target.course.free_enrolled > 0
   const problem = courseFormProblem(form, editing ? 'edit' : 'create') ?? (editing ? null : unclassifiedProblem(form.subject_code, categories))
 
   const submit = () => {

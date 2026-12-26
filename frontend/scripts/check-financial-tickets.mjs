@@ -5,12 +5,13 @@ import test from 'node:test'
 
 import {
   PAYMENT_CHOICES, TICKET_KINDS, correctionSummary, otherOutcome, paymentChoices, asksPayment, paymentOutcome, resolveBlockReason, resolvePayload, emptyFinancialFilters, financialQueryParams, kindHelp, kindLabel, openTicketsLabel, planComparison,
-  resolutionText, resolveConsequence, resolveProblem, ticketSource, withFinancialFilter,
+  resolutionText, resolveConsequence, resolveProblem, ticketSource, withFinancialFilter, TERM_CHOICES, refusalWarning, decisionText,
 } from '../src/lib/financialTickets.ts'
 
 test('S5 every kind reads in Spanish, with what it means', () => {
   assert.deepEqual(TICKET_KINDS.map(kindLabel), [
     'Plan distinto al elegido', 'Falta un cobro', 'Pago fuera de plazo', 'Curso no abierto', 'Pago sin inscripción',
+    'Plazo vencido con pago o ticket',
   ])
   for (const kind of TICKET_KINDS) assert.ok(kindHelp(kind).length > 20, kind)
   assert.equal(kindLabel('otro_tipo'), 'otro tipo')
@@ -73,8 +74,12 @@ test('S5 the reason to close has 5 to 500 characters', () => {
 
 test('S5/S28 closing says its consequence for each kind and process', () => {
   const ticket = (kind, type = 'rematricula') => ({ kind, source: { type, id: 1 } })
-  assert.match(resolveConsequence(ticket('plan_distinto')), /se envía a Registro/)
-  assert.match(resolveConsequence(ticket('cobro_faltante')), /se envía a Registro/)
+  // S47: closing a plan ticket promises only what happens.
+  for (const kind of ['plan_distinto', 'cobro_faltante']) {
+    assert.match(resolveConsequence(ticket(kind)), /diferencia queda aceptada.*sigue debiendo lo que muestra su pantalla/)
+    assert.doesNotMatch(resolveConsequence(ticket(kind)), /suscripción actual/)
+  }
+  assert.match(resolveConsequence(ticket('plazo_vencido')), /sigue reservado.*hasta que decidas/)
   for (const kind of ['pago_fuera_de_plazo', 'curso_no_abierto', 'pago_sin_inscripcion']) {
     for (const type of ['rematricula', 'intensivo']) {
       assert.match(resolveConsequence(ticket(kind, type)), /devolución o el traslado.*todavía sirve/)
@@ -167,4 +172,36 @@ test('S35 a usable payment of a course that did not open does not promise to reo
   assert.match(usable.consequence, /no se puede reabrir/)
   assert.doesNotMatch(usable.consequence, /puedes reabrir/)
   assert.match(paymentChoices('pago_sin_inscripcion')[0].consequence, /puedes reabrir la solicitud/)
+})
+
+test('S48 an expired term offers two options, neither chosen, each with its consequence', () => {
+  assert.deepEqual(TERM_CHOICES.map(({ value, label }) => [value, label]), [['release', 'Liberar el lugar'], ['extend', 'Dar más plazo']])
+  assert.match(TERM_CHOICES[0].consequence, /pierde su lugar/)
+  assert.match(TERM_CHOICES[1].consequence, /pagos hechos hasta ese día/)
+  const term = (over = {}) => ({ decision: null, lastDay: '', money: true, today: '2026-12-15', ...over })
+  const block = (over, payment = null) => resolveBlockReason('plazo_vencido', 'Visto con Finanzas', payment, term(over))
+  assert.equal(block({}), 'Elige si liberas el lugar o das más plazo.')
+  assert.equal(block({ decision: 'extend' }), 'Indica hasta qué día puede pagar, desde hoy en adelante.')
+  assert.equal(block({ decision: 'extend', lastDay: '2026-12-14' }), 'Indica hasta qué día puede pagar, desde hoy en adelante.')
+  assert.equal(block({ decision: 'extend', lastDay: '2026-12-15' }), null)
+  assert.equal(block({ decision: 'release' }), 'Elige qué pasa con el pago.')
+  assert.equal(block({ decision: 'release' }, 'usable'), null)
+  assert.equal(block({ decision: 'release', money: false }), null)
+  assert.deepEqual(resolvePayload('plazo_vencido', ' Visto ', 'usable', term({ decision: 'extend', lastDay: '2026-12-20' })),
+    { reason: 'Visto', decision: 'extend', last_day: '2026-12-20' })
+  assert.deepEqual(resolvePayload('plazo_vencido', 'Visto', 'usable', term({ decision: 'release' })),
+    { reason: 'Visto', decision: 'release', payment: 'usable' })
+  assert.deepEqual(resolvePayload('plazo_vencido', 'Visto', 'usable', term({ decision: 'release', money: false })),
+    { reason: 'Visto', decision: 'release' })
+  assert.equal(decisionText({ decision: 'release', extended_until: null }), 'Registro liberó el lugar')
+  assert.equal(decisionText({ decision: 'extend', extended_until: '2026-12-28' }), 'Registro dio plazo hasta el 28/12/2026')
+  assert.equal(decisionText({ decision: null, extended_until: null }), null)
+})
+
+test('S45 the dialog says first when refusing the money annuls a live request', () => {
+  assert.match(refusalWarning({ not_usable_annuls: true }, 'not_usable'), /se anula su solicitud.*pierde su lugar/)
+  assert.equal(refusalWarning({ not_usable_annuls: true }, 'usable'), null)
+  assert.equal(refusalWarning({ not_usable_annuls: false }, 'not_usable'), null)
+  const summary = correctionSummary({ kind: 'pago_sin_inscripcion', payment: 'usable', not_usable_annuls: true }, 'Se devolvió')
+  assert.match(summary.consequence, /se anula su solicitud/)
 })

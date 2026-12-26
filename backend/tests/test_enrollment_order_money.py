@@ -31,9 +31,10 @@ def _observe(flow, request_id, reason="cambio_materias"):
 
 
 def _late_release(flow, **options):
-    """A seat released with everything paid one day after the term."""
+    """A seat released unpaid, with everything paid one day after the term arriving after the release."""
     request_id = flow.chosen(**options)
     flow.clock.on(14)
+    flow.cut(*(flow.rows(name) for name in PLAN))
     flow.cut(*(flow.rows(name, paid=date(2026, 12, 14)) for name in PLAN))
     return request_id
 
@@ -254,20 +255,19 @@ def test_the_quote_answers_what_to_pay(flow):  # noqa: F811
 def test_an_old_debt_releases_the_seat_and_the_notice_names_what_was_missing(flow):  # noqa: F811
     map_plantilla(flow.client, ROT, "rotacion")
     request_id = flow.chosen()
-    paid = [flow.rows(name, paid=DAY) for name in PLAN]
-    flow.cut(*paid, flow.rows(ROT), _old_debt(flow))
+    unpaid = (*(flow.rows(name) for name in PLAN), flow.rows(ROT, monto="400.00"), _old_debt(flow))
+    flow.cut(*unpaid)
     flow.clock.on(14)
 
-    result = flow.cut(*paid, flow.rows(ROT), _old_debt(flow))
+    result = flow.cut(*unpaid)
 
     assert result["effects"]["cupos_liberados"] == 1
     assert flow.request(request_id).status == "anulada"
-    assert flow.tickets() == [("pago_sin_inscripcion", "abierto", None)]
-    message = flow.notices()[-1].message
-    assert "Faltaba: Rotación; Cuotas vencidas de un período anterior." in message
-    assert flow.view()["request"]["seat_released"] == (
-        "Se liberó tu lugar en el grupo M-01 porque no registramos tu pago hasta el 13/12/2026. Puedes volver a "
-        "elegir mientras la rematrícula esté abierta.")  # in review: nothing about the report
+    assert flow.tickets() == []
+    missing = ("Faltaba: Cuota 1 del plan Beca Fundador; Carnet universitario; Rotación; "
+               "1 cuota vencida de MED SIN BECA 2026 (II/2026).")
+    assert missing in flow.notices()[-1].message
+    assert missing in flow.view()["request"]["seat_released"]
 
 
 def test_the_release_notice_is_translated_with_what_was_missing(flow):  # noqa: F811

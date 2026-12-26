@@ -160,9 +160,8 @@ def test_new_money_closed_as_usable_lets_the_student_choose_again(flow):  # noqa
 
     assert flow.choose().status_code == 200
 
-    # The refunded carnet is not money any more: only what Registro accepted counts.
-    assert flow.request(request_id).status == "por_pagar"
-    assert _amounts(flow.view())[1][1] == "pending"
+    # The later decision covers the carnet payment too, and the latest one about a payment wins (S45).
+    assert flow.request(request_id).status == "pendiente"
 
 
 def test_registro_corrects_an_outcome_and_the_history_keeps_both(flow):  # noqa: F811
@@ -544,8 +543,9 @@ def test_money_paid_after_the_term_is_reviewed_by_registro_when_the_seat_is_rele
 
     flow.cut(*late)
 
-    assert flow.request(request_id).status == "anulada"
-    assert flow.tickets() == [("pago_fuera_de_plazo", "abierto", None)]
+    # A late payment of a request that still holds its seat is Registro's to decide in the expired term (S48).
+    assert flow.request(request_id).status == "por_pagar"
+    assert flow.tickets() == [("plazo_vencido", "abierto", None)]
 
 
 def test_a_payment_by_the_last_day_is_not_an_overdue_term_while_the_document_holds_it(flow):  # noqa: F811

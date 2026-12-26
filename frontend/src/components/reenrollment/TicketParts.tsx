@@ -164,4 +164,5 @@ export const EVENT_ICONS: Record<RequestEventKind, { icon: IconComponent; tone: 
   plan_ticket_opened: { icon: TicketPlus, tone: 'bg-warning/16 text-warning-foreground' },
   plan_ticket_resolved: { icon: TicketCheck, tone: 'bg-success/16 text-success-foreground' },
   annulled: { icon: Ban, tone: 'bg-destructive/16 text-destructive-foreground' },
+  term_extended: { icon: CalendarClock, tone: 'bg-info/16 text-info-foreground' },
 }

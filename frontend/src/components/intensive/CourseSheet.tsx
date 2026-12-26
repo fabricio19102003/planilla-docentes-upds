@@ -19,7 +19,7 @@ import { Sheet, SheetDescription, SheetFooter, SheetHeader, SheetPanel, SheetPop
 import { formatDateInBolivia, getTodayInBolivia } from '@/lib/boliviaDates'
 import { classesLabel, courseSeason, coursePaymentCounts } from '@/lib/intensiveCourses'
 import { termLabel } from '@/lib/intensiveCoursesState'
-import { closeOptions, courseStatusView, openingView, roomWarning, waitingCounts, type CloseDecision, type Course } from '@/lib/intensiveStaff'
+import { closeOptions, courseStatusView, openingView, roomWarning, waitingCounts, type CloseDecision, type Course, freeNote } from '@/lib/intensiveStaff'
 import { emptyTicketFilters } from '@/lib/intensiveTickets'
 import { formatBs, formatImportTime, type SheetTone } from '@/lib/reenrollmentState'
 import { apiErrorMessage } from '@/lib/userCredentials'
@@ -103,6 +103,7 @@ function CourseBody({ data, onOpenTicket }: { data: Course; onOpenTicket: (ticke
         <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3" aria-label="Inscritos para abrir">
           <CountTile label="Necesarios" value={data.required_enrolled} tone="neutral" />
           <CountTile label="Pagados" value={data.paid_enrolled} tone="success" />
+          {data.free_enrolled > 0 && <CountTile label="Sin costo" value={data.free_enrolled} tone="info" />}
           <CountTile label="Faltan" value={data.missing_enrolled} tone={data.missing_enrolled > 0 ? 'warning' : 'neutral'} />
           <CountTile label="Esperando pago" value={data.requested} tone="info" />
           <CountTile label="Pagaron, falta documento" value={data.waiting_document_paid} tone={data.waiting_document_paid > 0 ? 'warning' : 'neutral'} />
@@ -111,6 +112,7 @@ function CourseBody({ data, onOpenTicket }: { data: Course; onOpenTicket: (ticke
         <p className="text-xs text-muted-foreground">
           Pago docente {formatBs(data.teacher_pay)} entre {formatBs(data.price)} por estudiante: hacen falta {data.required_enrolled}. Solo cuentan las inscripciones pagadas.
         </p>
+        {freeNote(data.free_enrolled) && <p className="text-xs font-semibold text-foreground">{freeNote(data.free_enrolled)}</p>}
       </Section>
       <Section title="Horario" icon={CalendarDays} tone={SEASON_BAND[season].tone}>
         {data.blocks.length === 0 ? <p className="text-sm font-medium text-muted-foreground">Por definir</p> : <WeekGrid blocks={data.blocks} tone={season} />}
@@ -119,7 +121,7 @@ function CourseBody({ data, onOpenTicket }: { data: Course; onOpenTicket: (ticke
           <Fact label="Horas">{data.theory_hours} de teoría · {data.practice_hours} de práctica</Fact>
         </dl>
       </Section>
-      <Section title={`Inscripciones (${tickets.data?.total ?? data.paid_enrolled})`} icon={Users} tone="info">
+      <Section title={`Inscripciones (${tickets.data?.total ?? data.paid_enrolled + data.free_enrolled})`} icon={Users} tone="info">
         {tickets.isError && <Alert variant="error"><AlertTitle>{apiErrorMessage(tickets.error, 'No se pudieron cargar las inscripciones.')}</AlertTitle></Alert>}
         {!tickets.data && !tickets.isError && <p role="status" className="text-sm text-muted-foreground">Cargando inscripciones…</p>}
         {tickets.data && rows.length === 0 && <p className="text-sm text-muted-foreground">Todavía no hay inscripciones pagadas.</p>}
@@ -155,7 +157,7 @@ function CourseBody({ data, onOpenTicket }: { data: Course; onOpenTicket: (ticke
           <Fact label="Fechas">{formatDateInBolivia(data.enrollment_starts_on)} al {formatDateInBolivia(data.enrollment_ends_on)}</Fact>
           {data.closed_at && <Fact label="Decidido el">{formatImportTime(data.closed_at)}</Fact>}
         </dl>
-        {data.status === 'closed' && <Alert variant="info" role="status"><AlertTitle>Curso confirmado con {data.final_enrolled ?? data.paid_enrolled} inscritos.</AlertTitle></Alert>}
+        {data.status === 'closed' && <Alert variant="info" role="status"><AlertTitle>Curso confirmado con {(data.final_enrolled ?? data.paid_enrolled) + data.free_enrolled} inscritos.</AlertTitle></Alert>}
       </Section>
     </>
   )

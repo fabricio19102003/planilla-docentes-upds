@@ -113,7 +113,7 @@ test('S4 the effects read in words, the destructive ones first, and nothing unkn
 
 test('S4 the tiles total requests sent, seats released, tickets and enrollments', () => {
   assert.deepEqual(effectTiles(effects).map(({ id, value }) => [id, value]), [
-    ['enviadas', 2], ['liberados', 1], ['abiertos', 4], ['cerrados', 1], ['inscritos', 1], ['anulados', 3],
+    ['enviadas', 2], ['liberados', 1], ['registro', 0], ['abiertos', 4], ['cerrados', 1], ['inscritos', 1], ['anulados', 3],
   ])
 })
 
@@ -215,4 +215,13 @@ test('S41 «Otro cobro» is a concept a plantilla can have, and it never gets a 
   assert.deepEqual(CONCEPT_ITEMS.find((item) => item.value === 'otro'), { value: 'otro', label: 'Otro cobro' })
   const other = concept({ code: 'otro', label: 'Otro cobro', amount: 0, cuotas: 1, total: 0, applies_to: 'asignados' })
   assert.deepEqual(conceptGroups([concept(), other]).flatMap((group) => group.items.map((item) => item.code)), ['sin_beca'])
+})
+
+test('S48 the seats that go to Registro are counted apart from the released ones and are not destructive', () => {
+  assert.deepEqual(effectLines({ cupos_a_registro: 1 }).map(({ tone, text }) => [tone, text]),
+    [['warning', '1 cupo con plazo vencido: no se libera, lo decide Registro']])
+  assert.equal(effectLines({ cupos_a_registro: 3 })[0].text, '3 cupos con plazo vencido: no se liberan, los decide Registro')
+  assert.equal(effectTiles({ cupos_a_registro: 3 }).find((tile) => tile.id === 'registro').value, 3)
+  assert.equal(destructiveWarning({ cupos_a_registro: 3 }), null)
+  assert.deepEqual(cutChanges({ cupos_a_registro: 1 }, { cupos_a_registro: 2 }), ['Plazos que decide Registro: antes 1, ahora 2.'])
 })

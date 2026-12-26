@@ -119,3 +119,11 @@ test('S40 a waiting choice that costs nothing reads «Sin costo», never «0 Bs�
   assert.equal(owedView({ to_pay: { amount: 0, lines: [free], complete: true }, first_payment: null }).amount, 'Sin costo')
   assert.equal(owedView({ to_pay: null, first_payment: { amount: 0, source: 'computed', lines: [] } }).amount, 'Sin costo')
 })
+
+test('S48 an expired term with money or a ticket reads «Decide Registro»', () => {
+  assert.deepEqual(seatTermView({ term_ends_on: null, paused_reason: 'plazo_vencido' }, '2026-12-24'),
+    { label: 'Decide Registro: el plazo terminó', variant: 'error' })
+  const first_payment = { amount: 1900, source: 'computed', lines: [] }
+  assert.deepEqual(owedView({ to_pay: null, first_payment, paused_reason: 'plazo_vencido' }),
+    { amount: '—', detail: ['En revisión: no se le pide pagar'] })
+})

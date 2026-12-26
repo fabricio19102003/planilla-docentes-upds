@@ -6,6 +6,7 @@ from datetime import date, datetime, time, timedelta
 from typing import Any, Optional
 
 from fastapi import HTTPException
+from sqlalchemy import or_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload, selectinload
 
@@ -142,6 +143,7 @@ def blocks_payload(course: IntensiveCourse) -> list[dict[str, Any]]:
 
 
 def _base_payload(course: IntensiveCourse, settings: IntensiveCourseSettings, paid: int) -> dict[str, Any]:
+    """``paid``: the enrolled students whose money covers the teacher's pay; one charged 0 Bs is not among them."""
     pay = intensive_pricing.teacher_pay(settings, course.theory_hours, course.practice_hours)
     required = intensive_pricing.required_enrolled(pay, course.price)
     return {
@@ -166,8 +168,9 @@ def admin_payload(course: IntensiveCourse, settings: IntensiveCourseSettings,
         "teacher": {"ci": course.teacher.ci, "full_name": course.teacher.full_name},
         "teacher_pay": float(intensive_pricing.teacher_pay(settings, course.theory_hours, course.practice_hours)),
         "requested": taken["requested"], "waiting_document_paid": taken["waiting_document_paid"],
+        "free_enrolled": taken["free"],
         "final_enrolled": course.final_enrolled,
-        "room_capacity": room, "over_room_capacity": room is not None and taken["paid"] > room,
+        "room_capacity": room, "over_room_capacity": room is not None and taken["paid"] + taken["free"] > room,
         "covered_at": course.covered_at, "closed_at": course.closed_at,
         "payment_plantilla": course.payment_plantilla,
         "payment_warning": None if course.payment_plantilla else NO_PLANTILLA_WARNING,
@@ -413,7 +416,7 @@ def _anyone_paid(db: Session, course_id: int) -> bool:
     )
     if any(e.status in ENROLLED_STATUSES for e in enrollments):
         return True
-    return any(payment.paid for payment in intensive_payments.payments_for(db, enrollments).values())
+    return any(payment.settled for payment in intensive_payments.payments_for(db, enrollments).values())
 
 
 def _ensure_plantilla_free_to_leave(db: Session, course: IntensiveCourse, plantilla: Optional[str]) -> None:
@@ -422,8 +425,9 @@ def _ensure_plantilla_free_to_leave(db: Session, course: IntensiveCourse, planti
     if not old or (plantilla and plantilla_key(plantilla) == old):
         return
     cuota = PaymentPortalInstallment
-    if any(plantilla_key(name) == old
-           for (name,) in db.query(cuota.plantilla).filter(cuota.ever_paid.is_(True)).distinct()):
+    if any(plantilla_key(name) == old  # paid, or settled at 0 Bs
+           for (name,) in db.query(cuota.plantilla).filter(or_(cuota.ever_paid.is_(True), cuota.monto == 0))
+           .distinct()):
         raise HTTPException(status_code=409, detail=PLANTILLA_PAID.format(plantilla=course.payment_plantilla))
 
 
@@ -566,7 +570,7 @@ def annul_request(db: Session, enrollment_id: int, actor: User, reason: str) -> 
     if enrollment.status == "anulada":
         raise HTTPException(status_code=409, detail=intensive_tickets.ANULADA)
     payment = intensive_payments.payments_for(db, [enrollment])[enrollment.id]
-    paid = enrollment.status in ENROLLED_STATUSES or payment.paid
+    paid = bool(intensive_progress.paid_of_a_course([enrollment], {enrollment.id: payment}))
     subject = notification_copy.subject_label(course.subject)
     intensive_tickets.annul_many(db, [enrollment], actor=actor, reason="otro", message=reason)
     if paid:
@@ -600,7 +604,7 @@ def restore(db: Session, enrollment_id: int, actor: User) -> IntensiveEnrollment
         raise HTTPException(status_code=409, detail=financial_tickets.PAYMENT_NOT_USABLE)
     payment = intensive_payments.payments_for(db, [enrollment])[enrollment.id]
     by_student = enrollment.handled_by is None and enrollment.observation_reason != intensive_progress.EXPIRED_REASON
-    if not payment.paid or (by_student and not financial_tickets.payment_is_usable(db, enrollment.student_id, course.id)):
+    if not payment.settled or (by_student and not financial_tickets.payment_is_usable(db, enrollment.student_id, course.id)):
         raise HTTPException(status_code=409, detail=NOTHING_TO_REOPEN)
     reason = limit_message(_held_subjects(db, enrollment.student_id, course.term_code), course.subject, course.term_code)
     if reason is not None:

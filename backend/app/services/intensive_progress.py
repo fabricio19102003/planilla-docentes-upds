@@ -6,6 +6,7 @@ fixed number of queries; only the exceptional financial tickets are written one 
 """
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Any, Iterable, Optional
@@ -67,8 +68,9 @@ def lock_enrollments(db: Session, *criteria: Any) -> list[IntensiveEnrollment]:
 
 
 def counts(db: Session, course_ids: Iterable[int]) -> dict[int, dict[str, int]]:
-    """Course id -> paid (enrolled) and requested (por_pagar) students."""
-    result = {course_id: {"paid": 0, "requested": 0} for course_id in course_ids}
+    """Course id -> enrolled students who paid (``paid``, the ones that cover the teacher's pay), enrolled ones charged
+    0 Bs (``free``, S46) and ``requested`` (por_pagar) ones."""
+    result = {course_id: {"paid": 0, "free": 0, "requested": 0} for course_id in course_ids}
     if not result:
         return result
     for course_id, status, count in (
@@ -77,7 +79,29 @@ def counts(db: Session, course_ids: Iterable[int]) -> dict[int, dict[str, int]]:
         .group_by(IntensiveEnrollment.course_id, IntensiveEnrollment.status)
     ):
         result[course_id]["paid" if status in ENROLLED_STATUSES else "requested"] += count
+    for course_id, count in _free_enrolled(db, list(result)).items():
+        result[course_id]["paid"] -= count
+        result[course_id]["free"] = count
     return result
+
+
+def _free_enrolled(db: Session, course_ids: list[int]) -> Counter:
+    """Course id -> enrolled students charged 0 Bs who paid nothing. Such charges are rare: with none, one query."""
+    cuota = PaymentPortalInstallment
+    zero = {(document, plantilla_key(plantilla)) for document, plantilla in db.query(
+        cuota.documento_normalizado, cuota.plantilla).filter(cuota.monto == 0, cuota.numero_cuota == 1)}
+    if not zero:
+        return Counter()
+    charged_nothing = [
+        e for e in db.query(IntensiveEnrollment)
+        .options(joinedload(IntensiveEnrollment.student), joinedload(IntensiveEnrollment.course))
+        .filter(IntensiveEnrollment.course_id.in_(course_ids),
+                IntensiveEnrollment.status.in_(ENROLLED_STATUSES))
+        if (normalize_document(e.student.document_number),
+            plantilla_key(e.course.payment_plantilla or "")) in zero
+    ]
+    payments = intensive_payments.payments_for(db, charged_nothing)
+    return Counter(e.course_id for e in charged_nothing if not payments[e.id].amount)
 
 
 def notify(db: Session, enrollments: list[IntensiveEnrollment], *, title: str, message: str,
@@ -275,21 +299,22 @@ def _document_blocked(db: Session, enrollments: list[IntensiveEnrollment],
 def _ticket_document_blocked(db: Session, enrollments: list[IntensiveEnrollment],
                              payments: dict[int, CoursePayment], now: datetime) -> int:
     """Ticket them once the course is closed or its deadline passed (S30)."""
-    return open_missing_tickets(
-        db, UNENROLLED_TICKET, _document_blocked(db, enrollments, payments, now), payments, now)
+    paid = [e for e in _document_blocked(db, enrollments, payments, now) if payments[e.id].paid]
+    return open_missing_tickets(db, UNENROLLED_TICKET, paid, payments, now)
 
 
 def paid_of_a_course(enrollments: list[IntensiveEnrollment],
                      payments: dict[int, CoursePayment]) -> list[IntensiveEnrollment]:
-    """Whose money Registro has to solve when a course does not open."""
-    return [e for e in enrollments if e.status in ENROLLED_STATUSES or payments[e.id].paid]
+    """Whose money Registro has to solve when a course does not open or an enrollment is annulled."""
+    return [e for e in enrollments
+            if payments[e.id].paid or (e.status in ENROLLED_STATUSES and not payments[e.id].free)]
 
 
 def _waiting(db: Session, enrollments: list[IntensiveEnrollment], payments: dict[int, CoursePayment],
              now: datetime) -> tuple[list[IntensiveEnrollment], list[IntensiveEnrollment]]:
     """The requests not yet enrolled that owe their payment, and the ones paid on time their document keeps out."""
     requests = [e for e in enrollments if e.status == "por_pagar"]
-    unpaid = [e for e in requests if not payments[e.id].paid]
+    unpaid = [e for e in requests if not payments[e.id].settled]
     return unpaid, _document_blocked(db, requests, payments, now)
 
 
@@ -318,12 +343,14 @@ def closing_numbers(db: Session, course: IntensiveCourse, now: datetime) -> dict
     payments = intensive_payments.payments_for(db, held)
     unpaid, blocked = _waiting(db, held, payments, now)
     stranded = paid_of_a_course(held, payments)
+    taken = counts(db, [course.id])[course.id]
     return {
-        "paid": sum(1 for e in held if e.status in ENROLLED_STATUSES),
+        "paid": taken["paid"], "free": taken["free"],
         "held_by_document": len(blocked),
         "unpaid": len(unpaid),
         "paid_late": sum(1 for e in held if e.status == "por_pagar" and payments[e.id].late),
-        "tickets_on_confirm": len(_without_ticket(db, UNENROLLED_TICKET, _money(blocked, payments), False)),
+        "tickets_on_confirm": len(_without_ticket(
+            db, UNENROLLED_TICKET, _money([e for e in blocked if payments[e.id].paid], payments), False)),
         "tickets_on_not_open": len(_without_ticket(db, NOT_OPENED_TICKET, _money(stranded, payments), True)),
     }
 
@@ -361,7 +388,8 @@ def after_ticket_resolved(db: Session, ticket: FinancialTicket, actor: User, now
     enrollment = ticket.enrollment
     if enrollment is None or enrollment.status != "por_pagar":
         return
-    if ticket.payment_outcome != financial_tickets.NOT_USABLE:
+    if (ticket.payment_outcome != financial_tickets.NOT_USABLE
+            or not financial_tickets.refuses_current_money(db, ticket)):  # S45
         advance(db, enrollment, now)
         return
     intensive_tickets.annul_many(db, [enrollment], actor=actor, message=None, details={"reason": "payment_refused"})

@@ -1,4 +1,4 @@
-import { ArrowUpRight, Link2, Scale, TicketCheck, UserRound } from 'lucide-react'
+import { ArrowUpRight, Hourglass, Link2, Scale, TicketCheck, UserRound } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 
@@ -10,18 +10,20 @@ import { DisabledReason } from '@/components/shared/DisabledReason'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Sheet, SheetDescription, SheetHeader, SheetPanel, SheetPopup, SheetTitle } from '@/components/ui/sheet'
 import { Textarea } from '@/components/ui/textarea'
 import { useAuth } from '@/context/AuthContext'
 import {
-  REASON_MAX, asksPayment, correctionSummary, financialStatus, kindHelp, kindLabel, otherOutcome, paymentChoices, paymentOutcome, planComparison, resolutionText, resolveBlockReason,
-  resolveConsequence, resolvePayload, resolveProblem, ticketSource, type FinancialTicketDetail, type TicketPayment,
+  REASON_MAX, TERM_CHOICES, asksPayment, correctionSummary, decisionText, financialStatus, kindHelp, kindLabel, otherOutcome, paymentChoices, paymentOutcome, planComparison, refusalWarning, resolutionText, resolveBlockReason,
+  resolveConsequence, resolvePayload, resolveProblem, ticketSource, type FinancialTicketDetail, type TermDecision, type TermForm, type TicketPayment,
 } from '@/lib/financialTickets'
+import { formatDateInBolivia, getTodayInBolivia } from '@/lib/boliviaDates'
 import { paymentPeriodName } from '@/lib/payments'
 import { assigneeLabel, canTake } from '@/lib/reenrollmentBoard'
-import { formatImportTime, type SheetTone } from '@/lib/reenrollmentState'
+import { formatBs, formatImportTime, type SheetTone } from '@/lib/reenrollmentState'
 import { apiErrorMessage } from '@/lib/userCredentials'
 
 function Section({ title, icon, tone = 'neutral', children }: {
@@ -75,36 +77,62 @@ function Lines({ title, lines, empty }: { title: string; lines: string[]; empty:
   )
 }
 
+function Choices<Value extends string>({ legend, name, choices, value, onChange }: {
+  legend: string; name: string; choices: { value: Value; label: string; consequence: string }[]; value: Value | null; onChange: (value: Value) => void
+}) {
+  return (
+    <fieldset className="space-y-2">
+      <legend className="mb-1 text-sm font-medium text-foreground">{legend}</legend>
+      {choices.map((choice) => (
+        <label key={choice.value} className="flex cursor-pointer items-start gap-2.5 rounded-lg border px-3 py-2 has-checked:border-primary has-checked:bg-primary/8">
+          <input type="radio" name={name} value={choice.value} checked={value === choice.value} required className="mt-0.5 size-4 shrink-0 accent-primary"
+            aria-describedby={`${name}-${choice.value}-hint`} onChange={() => onChange(choice.value)} />
+          <span className="min-w-0">
+            <span className="block text-sm font-medium text-foreground">{choice.label}</span>
+            <span id={`${name}-${choice.value}-hint`} className="block text-xs text-muted-foreground">{choice.consequence}</span>
+          </span>
+        </label>
+      ))}
+    </fieldset>
+  )
+}
+
 function ResolveForm({ ticket }: { ticket: FinancialTicketDetail }) {
   const resolve = useResolveFinancialTicket()
   const [reason, setReason] = useState('')
   const [payment, setPayment] = useState<TicketPayment | null>(null)
+  const [decision, setDecision] = useState<TermDecision | null>(null)
+  const [lastDay, setLastDay] = useState('')
+  const today = getTodayInBolivia()
+  const term: TermForm | undefined = ticket.term ? { decision, lastDay, money: ticket.term.money, today } : undefined
   const problem = resolveProblem(reason)
-  const blocked = resolveBlockReason(ticket.kind, reason, payment)
+  const blocked = resolveBlockReason(ticket.kind, reason, payment, term)
+  const warning = asksPayment(ticket.kind, term) ? refusalWarning(ticket, payment) : null
   return (
     <form
       className="space-y-3"
-      onSubmit={(event) => { event.preventDefault(); if (!blocked) resolve.mutate({ id: ticket.id, ...resolvePayload(ticket.kind, reason, payment) }) }}
+      onSubmit={(event) => { event.preventDefault(); if (!blocked) resolve.mutate({ id: ticket.id, ...resolvePayload(ticket.kind, reason, payment, term) }) }}
     >
       <Alert variant="warning" role="note">
         <AlertTitle>Qué pasa al cerrarlo</AlertTitle>
         <AlertDescription>{resolveConsequence(ticket)}</AlertDescription>
       </Alert>
-      {asksPayment(ticket.kind) && (
-        <fieldset className="space-y-2">
-          <legend className="mb-1 text-sm font-medium text-foreground">Qué pasa con el pago</legend>
-          {paymentChoices(ticket.kind).map((choice) => (
-            <label key={choice.value} className="flex cursor-pointer items-start gap-2.5 rounded-lg border px-3 py-2 has-checked:border-primary has-checked:bg-primary/8">
-              <input type="radio" name="ticket-payment" value={choice.value} checked={payment === choice.value} required className="mt-0.5 size-4 shrink-0 accent-primary"
-                aria-describedby={`payment-${choice.value}-hint`} onChange={() => { resolve.reset(); setPayment(choice.value) }} />
-              <span className="min-w-0">
-                <span className="block text-sm font-medium text-foreground">{choice.label}</span>
-                <span id={`payment-${choice.value}-hint`} className="block text-xs text-muted-foreground">{choice.consequence}</span>
-              </span>
-            </label>
-          ))}
-        </fieldset>
+      {ticket.term && (
+        <Choices legend="Qué decides" name="term-decision" choices={TERM_CHOICES} value={decision}
+          onChange={(value) => { resolve.reset(); setDecision(value) }} />
       )}
+      {decision === 'extend' && (
+        <div>
+          <Label htmlFor="term-last-day">Último día para pagar</Label>
+          <Input id="term-last-day" type="date" min={today} value={lastDay} required
+            onChange={(event) => { resolve.reset(); setLastDay(event.target.value) }} />
+        </div>
+      )}
+      {asksPayment(ticket.kind, term) && (
+        <Choices legend="Qué pasa con el pago" name="ticket-payment" choices={paymentChoices(ticket.kind)} value={payment}
+          onChange={(value) => { resolve.reset(); setPayment(value) }} />
+      )}
+      {warning && <Alert variant="error" role="alert"><AlertTitle>{warning}</AlertTitle></Alert>}
       <div>
         <Label htmlFor="resolve-reason">Motivo</Label>
         <Textarea id="resolve-reason" value={reason} maxLength={REASON_MAX} aria-describedby="resolve-reason-hint"
@@ -119,6 +147,24 @@ function ResolveForm({ ticket }: { ticket: FinancialTicketDetail }) {
         <DisabledReason id="resolve-block-reason">{blocked}</DisabledReason>
       </div>
     </form>
+  )
+}
+
+/** What was paid, what is missing and what Registro decided before, to decide about an expired term. */
+function ExpiredTermFacts({ term }: { term: NonNullable<FinancialTicketDetail['term']> }) {
+  return (
+    <>
+      {term.last_day && <p className="text-sm font-semibold text-foreground">El plazo terminó el {formatDateInBolivia(term.last_day)}.</p>}
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Lines title="Lo que pagó" empty="No hay pagos de este período."
+          lines={term.paid.map((item) => `«${item.plantilla}»: ${formatBs(item.amount)}${item.paid_on ? ` el ${formatDateInBolivia(item.paid_on)}` : ''}`)} />
+        <Lines title="Lo que falta" empty="No falta nada." lines={term.missing.map((item) => `${item.label}: ${formatBs(item.amount)}`)} />
+      </div>
+      <Lines title="Decisiones anteriores de la solicitud" empty="No hay decisiones anteriores."
+        lines={term.decisions.map((item) => [
+          kindLabel(item.kind), decisionText(item) ?? resolutionText(item), paymentOutcome(item.payment), item.reason, item.resolved_by?.full_name,
+        ].filter(Boolean).join(' · '))} />
+    </>
   )
 }
 
@@ -216,11 +262,15 @@ function Body({ ticket }: { ticket: FinancialTicketDetail }) {
           </div>
         </Section>
       )}
+      {ticket.term && (
+        <Section title="Plazo vencido" icon={Hourglass} tone="warning"><ExpiredTermFacts term={ticket.term} /></Section>
+      )}
       <Section title="Responsable" icon={UserRound}><Assignee ticket={ticket} /></Section>
       <Section title={ticket.status === 'abierto' ? 'Cerrar el ticket' : 'Cómo se cerró'} icon={TicketCheck} tone={ticket.status === 'abierto' ? 'warning' : 'success'}>
         {ticket.status === 'abierto' ? <ResolveForm ticket={ticket} /> : (
           <div className="space-y-1 text-sm">
             <p className="font-medium text-foreground">{resolutionText(ticket)}</p>
+            {decisionText(ticket) && <p className="font-semibold text-foreground">{decisionText(ticket)}</p>}
             {paymentOutcome(ticket.payment) && <p className="font-semibold text-foreground">{paymentOutcome(ticket.payment)}</p>}
             {ticket.reason && <p className="whitespace-pre-wrap rounded-md border bg-muted/60 px-2.5 py-1.5">{ticket.reason}</p>}
             <p className="text-muted-foreground">

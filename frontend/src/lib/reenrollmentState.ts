@@ -315,7 +315,7 @@ export interface Assignee {
 
 export type RequestEventKind =
   | 'submitted' | 'resubmitted' | 'cancelled' | 'completed' | 'observed' | 'reopened' | 'assigned' | 'unassigned' | 'note' | 'scheduled'
-  | 'chosen' | 'expired' | 'payment_validated' | 'plan_ticket_opened' | 'plan_ticket_resolved' | 'annulled'
+  | 'chosen' | 'expired' | 'payment_validated' | 'plan_ticket_opened' | 'plan_ticket_resolved' | 'annulled' | 'term_extended'
 
 /** One entry of a request's history; notes are internal and never reach the student. */
 export interface RequestEvent {

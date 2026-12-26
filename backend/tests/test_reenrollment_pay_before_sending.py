@@ -314,8 +314,8 @@ def test_payments_are_dated_in_bolivia_up_to_midnight(flow):
     flow.cut(*[flow.rows(name, paid=paid_on(_day(13), "11:59:00 p. m.")) for name in PLAN],
              *[flow.rows(name, "luis", paid=paid_on(_day(14), "12:01:00 a. m.")) for name in PLAN])
 
-    assert (_status(flow, inside), _status(flow, late)) == ("pendiente", "anulada")
-    assert flow.tickets() == [("pago_fuera_de_plazo", "abierto", None)]
+    assert (_status(flow, inside), _status(flow, late)) == ("pendiente", "por_pagar")
+    assert flow.tickets() == [("plazo_vencido", "abierto", None)]  # paid late while holding the seat (S48)
 
 
 def test_the_window_closes_but_the_extra_days_still_count(flow):

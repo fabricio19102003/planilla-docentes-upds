@@ -205,7 +205,7 @@ def student_payload(enrollment: IntensiveEnrollment, payment: dict[str, Any]) ->
     """The ticket as its student sees it: status, observation and what is due; history and notes stay with staff."""
     return {"id": enrollment.id, "status": enrollment.status, "observation": observation_payload(enrollment),
             "payment": intensive_payments.student_payment(payment), "enrolled_at": enrollment.enrolled_at,
-            "can_cancel": enrollment.status == "por_pagar" and payment["status"] != "pagado"}
+            "can_cancel": enrollment.status == "por_pagar" and (payment["status"] != "pagado" or payment["free"])}
 
 
 def _rows(db: Session, enrollments: list[IntensiveEnrollment]) -> list[dict[str, Any]]:

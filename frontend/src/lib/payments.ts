@@ -238,6 +238,7 @@ const closed = (title: string): Words => [`ticket «${title}» que se cierra sol
 const EFFECT_WORDS: Record<string, { tone: EffectTone; words: Words }> = {
   cupos_liberados: { tone: 'destructive', words: ['cupo liberado: se anula la solicitud de rematrícula sin pago', 'cupos liberados: se anulan las solicitudes de rematrícula sin pago'] },
   intensivo_anulados: { tone: 'destructive', words: ['solicitud de curso intensivo anulada por falta de pago', 'solicitudes de cursos intensivos anuladas por falta de pago'] },
+  cupos_a_registro: { tone: 'warning', words: ['cupo con plazo vencido: no se libera, lo decide Registro', 'cupos con plazo vencido: no se liberan, los decide Registro'] },
   plan_distinto_abiertos: { tone: 'warning', words: opened('Plan distinto al elegido') },
   cobro_faltante_abiertos: { tone: 'warning', words: opened('Falta un cobro') },
   pago_fuera_de_plazo_abiertos: { tone: 'warning', words: opened('Pago fuera de plazo') },
@@ -267,6 +268,7 @@ export function effectLines(effects: CutEffects): EffectLine[] {
 const TILES: { id: string; label: string; keys: string[] }[] = [
   { id: 'enviadas', label: 'Rematrículas enviadas', keys: ['rematriculas_enviadas'] },
   { id: 'liberados', label: 'Cupos liberados', keys: ['cupos_liberados'] },
+  { id: 'registro', label: 'Plazos que decide Registro', keys: ['cupos_a_registro'] },
   { id: 'abiertos', label: 'Tickets que se abren', keys: ['plan_distinto_abiertos', 'cobro_faltante_abiertos', 'pago_fuera_de_plazo_abiertos', 'pago_sin_inscripcion_abiertos', 'intensivo_no_abierto', 'intensivo_sin_inscripcion'] },
   { id: 'cerrados', label: 'Tickets que se cierran', keys: ['plan_distinto_resueltos', 'cobro_faltante_resueltos'] },
   { id: 'inscritos', label: 'Inscripciones a cursos', keys: ['intensivo_inscritos'] },
@@ -291,7 +293,9 @@ export function destructiveWarning(effects: CutEffects): string | null {
 
 /** What differs between the preview that was confirmed and the one the server now answers. */
 export function cutChanges(before: CutEffects, after: CutEffects): string[] {
-  const names: Record<string, string> = { cupos_liberados: 'Cupos liberados', intensivo_anulados: 'Solicitudes de cursos anuladas' }
+  const names: Record<string, string> = {
+    cupos_liberados: 'Cupos liberados', cupos_a_registro: 'Plazos que decide Registro', intensivo_anulados: 'Solicitudes de cursos anuladas',
+  }
   const known = Object.keys(EFFECT_WORDS)
   const ids = [...known, ...Object.keys({ ...before, ...after }).filter((id) => !known.includes(id))]
   const lines = ids.filter((id) => (before[id] ?? 0) !== (after[id] ?? 0)).map((id) => {

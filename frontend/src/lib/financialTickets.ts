@@ -3,11 +3,14 @@
 import { conceptLabel, isChargeConcept } from './payments.ts'
 import { requestPath } from './reenrollmentRequestLink.ts'
 import { formatBs, type Assignee, type BadgeVariant } from './reenrollmentState.ts'
+import { formatDateInBolivia } from './boliviaDates.ts'
 
-export const TICKET_KINDS = ['plan_distinto', 'cobro_faltante', 'pago_fuera_de_plazo', 'curso_no_abierto', 'pago_sin_inscripcion'] as const
+export const TICKET_KINDS = ['plan_distinto', 'cobro_faltante', 'pago_fuera_de_plazo', 'curso_no_abierto', 'pago_sin_inscripcion', 'plazo_vencido'] as const
 export type FinancialTicketKind = (typeof TICKET_KINDS)[number]
 export type FinancialTicketStatus = 'abierto' | 'resuelto'
 export type TicketPayment = 'usable' | 'not_usable'
+/** What Registro decides about an expired term (S48). */
+export type TermDecision = 'release' | 'extend'
 export type TicketSourceType = 'rematricula' | 'intensivo'
 
 export interface FinancialTicket {
@@ -24,10 +27,35 @@ export interface FinancialTicket {
   resolved_via: 'reporte' | 'registro' | 'eleccion' | null
   /** What Registro decided about the money of a closed ticket; null for any other. */
   payment: TicketPayment | null
+  decision: TermDecision | null
+  extended_until: string | null
 }
 
 export interface ExpectedConcept { concept: string; label: string; amount: number; cuotas: number }
 export interface AssignedPlantilla { concept: string | null; plantilla: string; amount: number; cuotas: number }
+
+/** Another closed ticket of the same request, as the expired term shows it. */
+export interface EarlierDecision {
+  id: number
+  kind: FinancialTicketKind
+  resolved_via: FinancialTicket['resolved_via']
+  decision: TermDecision | null
+  extended_until: string | null
+  payment: TicketPayment | null
+  reason: string | null
+  resolved_at: string
+  resolved_by: Assignee | null
+}
+
+/** What was paid and what is missing when a term ran out. */
+export interface ExpiredTerm {
+  last_day: string | null
+  /** There is money of the choice, so releasing also says what happens to it. */
+  money: boolean
+  paid: { plantilla: string; installment: number | null; amount: number; paid_on: string | null }[]
+  missing: { label: string; amount: number }[]
+  decisions: EarlierDecision[]
+}
 
 /** An earlier decision about the money, kept when Registro corrects it. */
 export interface OutcomeDecision { payment: TicketPayment; reason: string | null; by: Assignee | null; at: string }
@@ -41,6 +69,9 @@ export interface FinancialTicketDetail extends FinancialTicket {
   history: OutcomeDecision[]
   /** False once an enrollment used the payment. */
   correctable: boolean
+  /** Saying the money cannot be used would annul a live request. */
+  not_usable_annuls: boolean
+  term: ExpiredTerm | null
 }
 
 export interface FinancialCounters {
@@ -93,6 +124,10 @@ const KINDS: Record<FinancialTicketKind, { label: string; help: string }> = {
   pago_sin_inscripcion: {
     label: 'Pago sin inscripción',
     help: 'Hay un pago de un curso intensivo sin una inscripción confirmada: anulada, cancelada antes de importar el pago, nunca pedida o frenada porque su documento no está aprobado.',
+  },
+  plazo_vencido: {
+    label: 'Plazo vencido con pago o ticket',
+    help: 'Terminó el plazo para pagar de un estudiante que ya pagó algo o tuvo un ticket, así que su lugar no se libera solo. Decide tú si se libera o si le das más plazo.',
   },
 }
 
@@ -186,7 +221,22 @@ export function resolveProblem(reason: string): string | null {
 // Closing a ticket about money (S28) decides whether that payment still counts.
 const MONEY_KINDS: string[] = ['pago_fuera_de_plazo', 'pago_sin_inscripcion', 'curso_no_abierto']
 
-export function asksPayment(kind: string): boolean {
+export const TERM_CHOICES: { value: TermDecision; label: string; consequence: string }[] = [
+  {
+    value: 'release', label: 'Liberar el lugar',
+    consequence: 'El estudiante pierde su lugar en el grupo y se le avisa. Para revertirlo, reabre la solicitud.',
+  },
+  {
+    value: 'extend', label: 'Dar más plazo',
+    consequence: 'Conserva su lugar hasta el día que elijas, y los pagos hechos hasta ese día cuentan: si ya está completo, se envía a Registro enseguida.',
+  },
+]
+
+/** What the two-option form of an expired term holds, and what the server said about it. */
+export interface TermForm { decision: TermDecision | null; lastDay: string; money: boolean; today: string }
+
+export function asksPayment(kind: string, term?: TermForm): boolean {
+  if (kind === 'plazo_vencido') return term?.decision === 'release' && term.money
   return MONEY_KINDS.includes(kind)
 }
 
@@ -214,7 +264,7 @@ export function otherOutcome(payment: TicketPayment): TicketPayment {
 }
 
 /** The confirmation of a correction: what was decided, what it becomes and what that means. */
-export function correctionSummary(ticket: Pick<FinancialTicket, 'kind' | 'payment'>, reason: string) {
+export function correctionSummary(ticket: Pick<FinancialTicket, 'kind' | 'payment'> & { not_usable_annuls?: boolean }, reason: string) {
   const before = ticket.payment ?? 'usable'
   const after = otherOutcome(before)
   return {
@@ -224,23 +274,49 @@ export function correctionSummary(ticket: Pick<FinancialTicket, 'kind' | 'paymen
       { label: 'Antes', value: paymentOutcome(before)! }, { label: 'Ahora', value: paymentOutcome(after)! },
       { label: 'Motivo', value: reason.trim() },
     ],
-    consequence: paymentChoices(ticket.kind).find((choice) => choice.value === after)!.consequence,
+    consequence: [paymentChoices(ticket.kind).find((choice) => choice.value === after)!.consequence, refusalWarning(ticket, after)]
+      .filter(Boolean).join(' '),
   }
 }
 
+/** Said before confirming that refusing the money takes a live request with it (S45). */
+export function refusalWarning(ticket: { not_usable_annuls?: boolean }, payment: TicketPayment | null): string | null {
+  return payment === 'not_usable' && ticket.not_usable_annuls
+    ? 'Al confirmar, se anula su solicitud y el estudiante pierde su lugar.'
+    : null
+}
+
 export function resolveConsequence(ticket: Pick<FinancialTicket, 'kind'>): string {
+  if (ticket.kind === 'plazo_vencido') return 'El lugar sigue reservado y el plazo detenido hasta que decidas.'
   return asksPayment(ticket.kind)
     ? 'La devolución o el traslado del dinero se hace con Finanzas, fuera de este sistema. Aquí solo queda anotado si ese pago todavía sirve.'
-    : 'La solicitud sigue su curso aunque las plantillas no coincidan: se da por buena la suscripción actual y, si ya está pagada y el documento lo permite, se envía a Registro.'
+    : 'La diferencia queda aceptada: el estudiante sigue debiendo lo que muestra su pantalla. La solicitud se envía a Registro cuando eso esté pagado y el documento lo permita.'
 }
 
-export function resolveBlockReason(kind: string, reason: string, payment: TicketPayment | null): string | null {
-  return resolveProblem(reason) ?? (asksPayment(kind) && !payment ? 'Elige qué pasa con el pago.' : null)
+export function resolveBlockReason(kind: string, reason: string, payment: TicketPayment | null, term?: TermForm): string | null {
+  const problem = resolveProblem(reason)
+  if (problem) return problem
+  if (kind === 'plazo_vencido') {
+    if (!term?.decision) return 'Elige si liberas el lugar o das más plazo.'
+    if (term.decision === 'extend' && (!term.lastDay || term.lastDay < term.today)) return 'Indica hasta qué día puede pagar, desde hoy en adelante.'
+  }
+  return asksPayment(kind, term) && !payment ? 'Elige qué pasa con el pago.' : null
 }
 
-/** The body of the resolve call: only the money kinds say what happens to the payment. */
-export function resolvePayload(kind: string, reason: string, payment: TicketPayment | null): { reason: string; payment?: TicketPayment } {
-  return { reason: reason.trim(), ...(asksPayment(kind) && payment ? { payment } : {}) }
+/** The body of the resolve call: only what this ticket takes. */
+export function resolvePayload(kind: string, reason: string, payment: TicketPayment | null, term?: TermForm) {
+  const decision = kind === 'plazo_vencido' ? term?.decision : null
+  return {
+    reason: reason.trim(),
+    ...(decision ? { decision } : {}),
+    ...(decision === 'extend' ? { last_day: term!.lastDay } : {}),
+    ...(asksPayment(kind, term) && payment ? { payment } : {}),
+  }
+}
+
+export function decisionText({ decision, extended_until: until }: Pick<FinancialTicket, 'decision' | 'extended_until'>): string | null {
+  if (decision === 'release') return 'Registro liberó el lugar'
+  return decision === 'extend' && until ? `Registro dio plazo hasta el ${formatDateInBolivia(until)}` : null
 }
 
 export function paymentOutcome(payment: TicketPayment | null | undefined): string | null {

@@ -4,7 +4,7 @@ import test from 'node:test'
 
 import {
   annulConsequence, annulProblem, closeConsequence, closeOptions, closingRows, courseFormFrom, courseFormProblem, createPayload, emptyCourseForm,
-  openingView, plantillaProblem, roomWarning, settingsFormFrom, settingsPayload, settingsProblem, settingsSummary, updatePayload, waitingCounts, withEnrollmentEnd,
+  openingView, freeNote, plantillaProblem, roomWarning, settingsFormFrom, settingsPayload, settingsProblem, settingsSummary, updatePayload, waitingCounts, withEnrollmentEnd,
 } from '../src/lib/intensiveStaff.ts'
 import { canReopen, completeBlockReason, reopenBlockReason, ticketStatusView } from '../src/lib/intensiveTickets.ts'
 
@@ -17,7 +17,7 @@ const course = (over = {}) => ({
   price: 1650, required_enrolled: 4, paid_enrolled: 1, missing_enrolled: 3, is_covered: false, requested: 2, waiting_document_paid: 0,
   enrollment_starts_on: '2027-01-04', enrollment_ends_on: '2027-01-10', payment_ends_on: '2027-01-13', is_enrollment_open: true,
   theory_hours: 51, practice_hours: 34, status: 'open', classes_start_on: null, classes_end_on: null, blocks: [], cancel_reason: null,
-  teacher_pay: 6120, final_enrolled: null, room_capacity: null, over_room_capacity: false, covered_at: null, closed_at: null,
+  teacher_pay: 6120, final_enrolled: null, room_capacity: null, over_room_capacity: false, free_enrolled: 0, covered_at: null, closed_at: null,
   payment_plantilla: 'CURSO DE VERANO 2027', payment_warning: null, ...over,
 })
 
@@ -199,4 +199,14 @@ test('S37 without a plantilla a paid request held by its document also blocks co
   const held = { payment_ends_on: '2027-01-13', paid_enrolled: 4, required_enrolled: 4, requested: 0, waiting_document_paid: 1, payment_plantilla: null }
   assert.equal(closeOptions(held, '2027-01-14').confirm.allowed, false)
   assert.equal(closeOptions({ ...held, waiting_document_paid: 0 }, '2027-01-14').confirm.allowed, true)
+})
+
+test('S46 free enrollments are said apart: they cover nothing', () => {
+  assert.equal(freeNote(0), null)
+  assert.equal(freeNote(1), '1 inscrito sin costo: no cuenta para cubrir el pago docente.')
+  assert.equal(freeNote(2), '2 inscritos sin costo: no cuentan para cubrir el pago docente.')
+  const confirm = closeConsequence(course(), numbers({ free: 2 }), 'confirm').join(' ')
+  assert.match(confirm, /2 inscritos sin costo: no cuentan/)
+  assert.ok(closingRows(numbers({ free: 2 }), 'confirm').some((row) => row.label === 'Inscritos sin costo' && row.value === '2'))
+  assert.match(closeConsequence(course(), numbers({ paid: 3 }), 'confirm')[0], /aunque falta 1 para cubrir/)
 })

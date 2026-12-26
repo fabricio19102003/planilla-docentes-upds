@@ -288,7 +288,8 @@ function ReviewBoard({ view, onViewChange: setView }: ReviewWorkspaceProps) {
             <Button variant="outline" onClick={() => { setView('list'); if (selected) focusOn(selected.id) }}><ArrowLeft aria-hidden="true" />Bandeja</Button>
             <b className="truncate">{selected?.student.full_name}</b>
           </div>
-          <div className="grid gap-3 lg:h-full lg:overflow-y-auto @3xl:grid-cols-[minmax(0,1fr)_20rem] @3xl:grid-rows-[minmax(0,1fr)]">
+          {/* Stacked, each row takes its content: a stretched-to-fit row would squash the decision panel to nothing. */}
+          <div className="grid auto-rows-max gap-3 lg:h-full lg:overflow-y-auto @3xl:grid-cols-[minmax(0,1fr)_20rem] @3xl:grid-rows-[minmax(0,1fr)]">
             {selected ? (
               <>
                 <section aria-label="Vista del documento" className="flex min-h-0 min-w-0 flex-col overflow-hidden rounded-2xl border bg-card shadow-xs/5 @max-3xl:h-[min(36rem,72dvh)] @3xl:h-full">

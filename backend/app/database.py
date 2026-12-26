@@ -5,6 +5,7 @@ from weakref import WeakKeyDictionary
 import anyio
 from fastapi import HTTPException
 from sqlalchemy import DDL, create_engine, event
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session, sessionmaker, DeclarativeBase
 
@@ -59,6 +60,17 @@ SessionLocal = sessionmaker(
 
 
 BUSY = "El servicio está ocupado; intenta de nuevo en unos segundos."
+# PostgreSQL's codes for a wait that was given up: lock_timeout and statement_timeout.
+_WAIT_TIMEOUT_CODES = ("55P03", "57014")
+
+
+def busy_error() -> HTTPException:
+    return HTTPException(status_code=503, detail=BUSY, headers={"Retry-After": "2"})
+
+
+def is_wait_timeout(exc: OperationalError) -> bool:
+    """Whether the statement only waited too long, usually for a lock: nothing was saved and trying again works."""
+    return getattr(exc.orig, "pgcode", None) in _WAIT_TIMEOUT_CODES
 _session_slots: Optional[anyio.Semaphore] = None
 
 
@@ -75,7 +87,7 @@ async def _acquire_slot() -> None:
         with anyio.fail_after(settings.DB_POOL_TIMEOUT):
             await _slots().acquire()
     except TimeoutError:
-        raise HTTPException(status_code=503, detail=BUSY, headers={"Retry-After": "2"}) from None
+        raise busy_error() from None
 
 
 class _SlotHold:

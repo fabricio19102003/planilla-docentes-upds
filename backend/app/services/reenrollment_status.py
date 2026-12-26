@@ -6,14 +6,14 @@ from typing import Any, Optional
 
 from sqlalchemy.orm import Session
 
-from app.models.financial_tickets import FinancialTicket
+from app.models.financial_tickets import EXPIRED_TERM, FinancialTicket
 from app.models.student_portal import (
     SUBJECT_CHANGE_REASON, WAITING_STATUS, ReenrollmentRequest, ReenrollmentRequestEvent,
 )
 from app.services import (
     notification_copy, reenrollment_progress, reenrollment_seat as seat, reenrollment_situation as situations,
 )
-from app.services.reenrollment_notices import released_template
+from app.services.reenrollment_notices import registro_released_template, released_template
 
 # A request Registro has keeps its group and subjects, unless it was observed to change them.
 LOCKED_STATUSES = ("pendiente", "observada")
@@ -21,6 +21,8 @@ IN_ORDER, IN_REVIEW = "en_orden", "en_revision"
 # Neutral on purpose: never the plantillas, the reasons nor Registro's notes.
 PLAN_IN_REVIEW_MESSAGE = ("Registro está revisando tu situación de pagos con Finanzas. No pagues todavía; "
                           "te avisaremos.")
+TERM_IN_REVIEW_MESSAGE = ("Tu plazo para pagar terminó. Registro está revisando tu caso y tu lugar sigue reservado. "
+                          "No pagues todavía; te avisaremos.")
 PAYMENT_IN_REVIEW_MESSAGE = "Recibimos tu pago y Registro lo está revisando. No pagues todavía; te avisaremos."
 FINANCES_IN_REVIEW_MESSAGE = "Registro está revisando tu situación de pagos con Finanzas. Te avisaremos."
 DOCUMENT_IN_REVIEW_MESSAGE = "No pagues todavía: Registro está revisando tu documento. Te avisaremos."
@@ -45,13 +47,16 @@ def seat_payload(request: ReenrollmentRequest) -> Optional[dict[str, Any]]:
 
 
 def released_notice(db: Optional[Session], request: ReenrollmentRequest, today: date) -> Optional[str]:
-    """Why the student has no seat: it was released for lack of payment. None when they cancelled it themselves.
-    What was missing is named, unless Registro has the payment in its hands."""
+    """Why the student has no seat: it was released, by the system for lack of payment or by Registro. None when they
+    cancelled it themselves. The system names what was missing, unless Registro has the payment in its hands."""
     if request.status != "anulada" or request.released_at is None:
         return None
     facts = {"code": request.main_group.code,
              "ends_on": notification_copy.day(reenrollment_progress.last_payment_day(request))}
     closed = today > request.window.ends_on
+    if request.handled_by is not None:  # Registro released it: it is not about a payment nobody saw
+        blocked = db is not None and reenrollment_progress.payment_is_registros(db, request)
+        return registro_released_template(closed, blocked).format(**facts)
     if db is None:
         return released_template([], closed).format(**facts)
     if reenrollment_progress.payment_is_registros(db, request):
@@ -85,6 +90,8 @@ def review_message(status: Optional[str], review: Optional[str], ticket_kinds: s
     if status == WAITING_STATUS:
         if review is None:
             return None
+        if EXPIRED_TERM in ticket_kinds:
+            return TERM_IN_REVIEW_MESSAGE
         return PAYMENT_IN_REVIEW_MESSAGE if review == situations.BY_MAPPING and received else PLAN_IN_REVIEW_MESSAGE
     if not ticket_kinds:
         return None

@@ -46,6 +46,7 @@ ITEM_KINDS = ("recursado", "pendiente")
 EVENT_KINDS = (
     "submitted", "resubmitted", "cancelled", "completed", "observed", "reopened", "assigned", "unassigned", "note",
     "scheduled", "chosen", "expired", "payment_validated", "plan_ticket_opened", "plan_ticket_resolved", "annulled",
+    "term_extended",
 )
 
 
@@ -200,7 +201,7 @@ class ReenrollmentRequestEvent(Base):
         CheckConstraint(
             "kind IN ('submitted', 'resubmitted', 'cancelled', 'completed', 'observed', 'reopened', "
             "'assigned', 'unassigned', 'note', 'scheduled', 'chosen', 'expired', 'payment_validated', "
-            "'plan_ticket_opened', 'plan_ticket_resolved', 'annulled')",
+            "'plan_ticket_opened', 'plan_ticket_resolved', 'annulled', 'term_extended')",
             name="ck_reenrollment_event_kind",
         ),
     )

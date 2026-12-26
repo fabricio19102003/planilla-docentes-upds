@@ -26,8 +26,9 @@ IMPORT_COLUMNS = (
 DIGEST_INDEX = "uq_payment_portal_import_digest"
 NEW_TABLES = ("payment_concepts", "payment_plantilla_mappings", "payment_portal_cut_periods", "financial_tickets")
 
-ASKS_PAYMENT = ("resolved_via IS NOT NULL AND resolved_via = 'registro' AND "
-                "kind IN ('pago_fuera_de_plazo', 'curso_no_abierto', 'pago_sin_inscripcion')")
+BY_REGISTRO = "resolved_via IS NOT NULL AND resolved_via = 'registro'"
+ASKS_PAYMENT = f"{BY_REGISTRO} AND kind IN ('pago_fuera_de_plazo', 'curso_no_abierto', 'pago_sin_inscripcion')"
+MAY_SAY_PAYMENT = f"({ASKS_PAYMENT}) OR (decision IS NOT NULL AND decision = 'release')"
 PLAN_CODES = ("'sin_beca', 'beca_desafio', 'beca_fundador', 'dif_20', 'dif_50', "
               "'reprobada_1', 'reprobada_2', 'reprobada_3'")
 
@@ -118,12 +119,14 @@ def upgrade() -> None:
         sa.Column("covered_payments", sa.JSON(), nullable=True),
         sa.Column("accepted", sa.JSON(), nullable=True),
         sa.Column("outcome_history", sa.JSON(), nullable=True),
+        sa.Column("decision", sa.String(10), nullable=True),
+        sa.Column("extended_until", sa.Date(), nullable=True),
         sa.Column("resolved_at", sa.DateTime(), nullable=True),
         _user("assigned_to_id"),
         sa.Column("opened_at", sa.DateTime(), nullable=False),
         sa.Column("updated_at", sa.DateTime(), nullable=False),
         sa.CheckConstraint("kind IN ('plan_distinto', 'cobro_faltante', 'pago_fuera_de_plazo', 'curso_no_abierto', "
-                           "'pago_sin_inscripcion')", name="ck_financial_ticket_kind"),
+                           "'pago_sin_inscripcion', 'plazo_vencido')", name="ck_financial_ticket_kind"),
         sa.CheckConstraint("status IN ('abierto', 'resuelto')", name="ck_financial_ticket_status"),
         sa.CheckConstraint(
             "(CASE WHEN reenrollment_request_id IS NULL THEN 0 ELSE 1 END) + "
@@ -137,8 +140,13 @@ def upgrade() -> None:
                            name="ck_financial_ticket_reason"),
         sa.CheckConstraint(
             f"(payment_outcome IS NULL AND NOT ({ASKS_PAYMENT})) OR (payment_outcome IS NOT NULL AND "
-            f"payment_outcome IN ('usable', 'not_usable') AND {ASKS_PAYMENT})",
+            f"payment_outcome IN ('usable', 'not_usable') AND ({MAY_SAY_PAYMENT}))",
             name="ck_financial_ticket_payment"),
+        sa.CheckConstraint(
+            f"CASE WHEN kind = 'plazo_vencido' AND {BY_REGISTRO} THEN decision IS NOT NULL AND "
+            "decision IN ('release', 'extend') ELSE decision IS NULL END", name="ck_financial_ticket_decision"),
+        sa.CheckConstraint("(extended_until IS NOT NULL) = (decision IS NOT NULL AND decision = 'extend')",
+                           name="ck_financial_ticket_extension"),
     )
     open_only = sa.text("status = 'abierto'")
     for name, columns in (("uq_financial_ticket_open_request", ["reenrollment_request_id", "kind"]),
