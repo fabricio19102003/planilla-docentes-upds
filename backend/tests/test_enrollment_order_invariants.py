@@ -311,7 +311,8 @@ class Run:
 
     def check_waiting(self) -> dict[int, bool]:
         """A waiting request with something unpaid shows an amount above 0 or is under review, and the portal, the
-        waiting list and the quote say the same. Returns who is under review."""
+        waiting list and the quote say the same, except that a document hold hides the amount from the student only.
+        Returns who is under review."""
         review = {}
         listed = {item["id"]: item for item in reenrollment_waiting.waiting_list(
             self.db, self.world.window.id, None, 1, 100)["items"]}
@@ -321,7 +322,12 @@ class Run:
             view = self.view(request)
             to_pay = view["to_pay"]
             review[request.id] = view["financial_status"] == "en_revision"
-            assert listed[request.id]["to_pay"] == to_pay, f"waiting list {listed[request.id]['to_pay']} != {to_pay}"
+            owed = listed[request.id]["to_pay"]
+            if to_pay is None and request.term_paused == "documento":
+                # Told not to pay because of the document: Registro still reads what will be owed.
+                assert request.student.is_foreign and owed is not None and not owed["complete"], f"waiting list {owed}"
+            else:
+                assert owed == to_pay, f"waiting list {owed} != {to_pay}"
             if not self.repriced:  # a quote prices what is not charged yet as the period does today
                 index = self.index_of(request)
                 quoted = reenrollment.quote(self.db, self.world.accounts[index], None, None)

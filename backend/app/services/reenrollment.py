@@ -521,8 +521,10 @@ def student_view(db: Session, account: StudentAccount) -> dict[str, Any]:
     due_now = due_for(db, student, window, plans, report_lines)
     if financial["financial_status"] == reenrollment_status.IN_REVIEW:
         # Nothing about what Finance assigned while Registro looks at it: no plantilla names, no amounts to pay.
-        payment = {**payment, "reasons": [], "manual_review": [],
-                   "paid": reenrollment_payments.paid_summary(None, [])}
+        payment = {**payment, "reasons": [], "manual_review": []}
+        # A document hold is no review of the payments: what the report shows paid is still told.
+        if financial["financial_message"] != reenrollment_status.DOCUMENT_IN_REVIEW_MESSAGE:
+            payment["paid"] = reenrollment_payments.paid_summary(None, [])
         due_now = due_for(db, student, window, plans, (False, []))
     serialized = serialize_request(request, db, term)
     if serialized and serialized["seat"]:

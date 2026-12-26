@@ -68,7 +68,7 @@ Production has no windows, submissions, intensive courses or imported cuotas (20
 - [x] T10 Second verification: NO-GO. Report: private-output/enrollment-order/verification-2.md.
 - [x] T11 [S32-S37, L23] Corrections of the second verification, backend and frontend.
 - [x] T12 Third verification: NO-GO. Report: private-output/enrollment-order/verification-3.md.
-- [ ] T13 [S38-S42, L26] Corrections of the third verification, backend and frontend, with the complete Playwright suite and the load measurement.
+- [x] T13 [S38-S42, L26] Corrections of the third verification, backend and frontend, with the complete Playwright suite and the load measurement.
 - [ ] T14 Fourth verification, focused on S26-S42 money and on PostgreSQL.
 - [ ] T7 [all] Independent verification on a production-like database, QA environment refreshed with cases, supervised operator prepared.
 Delivery: chained PRs, one per task, only when the user asks.
@@ -108,3 +108,4 @@ Delivery: chained PRs, one per task, only when the user asks.
 - L25 (T11, last part): the view answers under review also before a choice is saved; «Plazo vencido» between the last payment day and the releasing cut; course counters split. Backend 3818 passed, checks 109, touched Playwright 403. QA prepared and stopped (private-output/qa), to be started only when the user asks. Registro must map every plantilla before opening the window.
 - L26 (T12, third verification of f0a46fc): NO-GO. New: an accepted plan forgotten when any charge arrives (1.475 shown, 1.970 charged), a refunded cuota paid again with the same code is silent, 0 Bs charged at full price, a plantilla without a possible concept pausing forever, mapping edits opening tickets. Clean: browser with the real backend, two API processes in storms, migrations, backend and checks. Not run: whole Playwright, PostgreSQL-only tests, load, 2.100 sequences. Rules added: S38-S42.
 - L27 (T13, backend, interrupted by a pause): S38-S42 and the table of combinations done; backend 4306 passed, 3.040 random sequences without failures (640 on PostgreSQL). Pending: PostgreSQL-only tests, load, guides, frontend, whole Playwright.
+- L28 (T13): S38-S42 complete in backend, frontend and guides. Backend 4316, PostgreSQL 188, Playwright whole suite 1246 passed 0 failed, CSP 32, 3.540 random sequences. Load with 28.000 rows, 3.000 waiting, 30 savers: no 503, nothing lost or duplicated; a mapping change blocks saves 3,4-4,7 s (rare action, kept atomic); saves over 3 s only while a cut or mapping runs. `executemany_mode=values_plus_batch` now applies to the whole app. Accepted: confirm counts may differ from the preview; only who loses a seat is protected.

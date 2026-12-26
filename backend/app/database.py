@@ -31,6 +31,8 @@ def engine_options(database_url: str, config: Settings = settings) -> dict[str, 
         "pool_recycle": config.DB_POOL_RECYCLE,
     }
     if make_url(database_url).get_backend_name() == "postgresql":
+        # A batch of thousands of updates is otherwise one round trip per row, under the lock every save waits for.
+        options["executemany_mode"] = "values_plus_batch"
         session_limits = {
             "statement_timeout": config.DB_STATEMENT_TIMEOUT_MS,
             "idle_in_transaction_session_timeout": config.DB_IDLE_IN_TRANSACTION_TIMEOUT_MS,

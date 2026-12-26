@@ -14,6 +14,7 @@ import zipfile
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
+from functools import lru_cache
 from typing import Any, Optional
 
 COL_PLANTILLA = "Plantilla"
@@ -91,6 +92,7 @@ def normalize_document(value: str) -> str:
     return "".join(ch for ch in value.strip().upper() if ch.isalnum())
 
 
+@lru_cache(maxsize=4096)  # a few dozen names, asked for once per cuota of every student in a batch
 def plantilla_key(value: str) -> str:
     """How plantillas are matched: no case, accents or repeated spaces."""
     decomposed = unicodedata.normalize("NFKD", value)

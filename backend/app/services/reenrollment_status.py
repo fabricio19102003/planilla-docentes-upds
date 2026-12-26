@@ -23,6 +23,7 @@ PLAN_IN_REVIEW_MESSAGE = ("Registro está revisando tu situación de pagos con F
                           "te avisaremos.")
 PAYMENT_IN_REVIEW_MESSAGE = "Recibimos tu pago y Registro lo está revisando. No pagues todavía; te avisaremos."
 FINANCES_IN_REVIEW_MESSAGE = "Registro está revisando tu situación de pagos con Finanzas. Te avisaremos."
+DOCUMENT_IN_REVIEW_MESSAGE = "No pagues todavía: Registro está revisando tu documento. Te avisaremos."
 CHANGE_UNLOCKED_MESSAGE = "Registro habilitó el cambio: ya puedes cambiar tus materias."
 _SENT_STEPS = {"pendiente": "enviada", "observada": "observada", "realizada": "realizada"}
 
@@ -153,7 +154,11 @@ def student_progress(
         "payment_registered": due is not None and due.complete,
     }
     message = review_message(status, review, kinds, due is not None and due.unplaced_money)
-    financial = IN_REVIEW if message else IN_ORDER
     if message and can_edit and request is not None and request.observation_reason == SUBJECT_CHANGE_REASON:
         message = f"{message} {CHANGE_UNLOCKED_MESSAGE}"
+    # The document stops the term (S16): nothing still owed is asked for meanwhile (S33).
+    held_by_document = seat.pause_reason(None, is_foreign, document_status) is not None
+    if not message and held_by_document and due is not None and not due.complete:
+        message = DOCUMENT_IN_REVIEW_MESSAGE
+    financial = IN_REVIEW if message else IN_ORDER
     return gates, {"financial_status": financial, "financial_message": message}, due, over

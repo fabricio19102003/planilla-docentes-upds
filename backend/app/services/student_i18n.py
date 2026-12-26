@@ -12,6 +12,7 @@ from typing import Any, Optional
 
 from fastapi import HTTPException, Request
 
+from app import database
 from app.services import (
     intensive_courses, intensive_payments, intensive_progress, intensive_tickets, migration_documents,
     migration_rules, migration_submissions, notification_copy, payment_concepts, reenrollment,
@@ -112,6 +113,9 @@ _PAIRS: list[tuple[str, str]] = [
            "avisaremos você."),
           (reenrollment_status.PAYMENT_IN_REVIEW_MESSAGE,
            "Recebemos seu pagamento e o Registro está analisando. Não pague ainda; avisaremos você."))),
+    (database.BUSY, "O serviço está ocupado; tente novamente em alguns segundos."),
+    (reenrollment_status.DOCUMENT_IN_REVIEW_MESSAGE,
+     "Não pague ainda: o Registro está analisando seu documento. Avisaremos você."),
     (reenrollment_status.FINANCES_IN_REVIEW_MESSAGE,
      "O Registro está analisando sua situação de pagamentos com o Financeiro. Avisaremos você."),
     # additional charges

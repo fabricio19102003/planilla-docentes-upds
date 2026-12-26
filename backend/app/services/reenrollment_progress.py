@@ -294,7 +294,8 @@ class _Batch(Facts):
         awaits_mapping = money.unplaced_money and not set(missing) & set(_codes(self.mappings[period]).values())
         resolved = False
         for kind in PLAN_KINDS:
-            if differs and kind in current:  # what Registro reads, and accepts on closing, is the present situation
+            # What Registro reads, and accepts on closing, is the present situation, also after a partial cut.
+            if kind in current and (differs or not full):
                 self.put_ticket(request, kind, period, expected, found.assigned, current[kind])
             if kind == result:
                 if kind in current or silent:
@@ -451,7 +452,9 @@ class _Batch(Facts):
                 and not request.mapping_review):
             self.notices.payment_review(request)
         last_day = last_payment_day(request)
-        in_time = self.situation(request, last_day)
+        # With no day to count by, or nothing paid, the payments in time are the ones already looked at.
+        dated = last_day is not None and any(c.ever_paid for c in self.period_cuotas(request))
+        in_time = self.situation(request, last_day) if dated else now
         paid = in_time is not None and in_time.complete
         if paid and not review and allows:
             self.send(request)

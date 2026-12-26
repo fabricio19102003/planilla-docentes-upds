@@ -5,7 +5,7 @@ import re
 from typing import Any, Iterable, Optional
 
 from fastapi import HTTPException
-from sqlalchemy import func
+from sqlalchemy import func, literal
 from sqlalchemy.orm import Session
 
 from app.models.intensive_courses import IntensiveCourse
@@ -47,6 +47,21 @@ def intensive_keys(db: Session) -> set[str]:
     """Keys of the plantillas that charge an intensive course."""
     return {plantilla_key(name) for (name,) in db.query(IntensiveCourse.payment_plantilla)
             .filter(IntensiveCourse.payment_plantilla.isnot(None)).distinct()}
+
+
+def keys_left_out(db: Session, period: Optional[Period]) -> tuple[set[str], set[str]]:
+    """``intensive_keys`` and the keys mapped to «Otro cobro» in the period (S41), in one statement."""
+    query = db.query(literal(True), IntensiveCourse.payment_plantilla).filter(
+        IntensiveCourse.payment_plantilla.isnot(None))
+    if period is not None:
+        query = query.union_all(db.query(literal(False), PaymentPlantillaMapping.plantilla).filter(
+            PaymentPlantillaMapping.payment_year == period[0], PaymentPlantillaMapping.payment_period == period[1],
+            PaymentPlantillaMapping.concept_code == OTHER_CONCEPT))
+    intensive: set[str] = set()
+    other: set[str] = set()
+    for of_course, name in query:
+        (intensive if of_course else other).add(plantilla_key(name))
+    return intensive, other
 
 
 def mapping_of(db: Session, key: str) -> Optional[PaymentPlantillaMapping]:

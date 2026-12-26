@@ -12,7 +12,7 @@ from tests.reenrollment_progress_support import (  # noqa: F401
     ADMIN, CARNET, DES, FUND, PORTAL, ROT, SIN, TICKETS, clock, flow, paid_on,
 )
 from tests.test_enrollment_order_second_round import DAY, _close
-from tests.test_intensive_courses_api import catalog, configured, frozen_today, world  # noqa: F401 - fixtures
+from tests.test_intensive_courses_api import TODAY, catalog, configured, frozen_today, set_today, world  # noqa: F401 - fixtures
 from tests.test_intensive_payment_flow import ADMIN as COURSES, _course, _cut, _request, _tickets
 from tests.test_student_accounts import _as
 
@@ -320,3 +320,114 @@ def test_a_refunded_course_payment_made_again_opens_a_new_ticket(client, db_sess
     _cut(client, document, paid_at="12/12/2026 09:00:00 a. m.")  # the same code, another payment
 
     assert [(t["kind"], t["status"]) for t in _tickets(client, status="abierto")] == [("pago_sin_inscripcion", "abierto")]
+
+
+def test_a_ticket_a_partial_cut_leaves_open_shows_the_present_charges(flow):  # noqa: F811
+    """Registro accepts what the ticket shows, so it never accepts a difference Finance already corrected."""
+    flow.chosen()
+    flow.cut(flow.rows(DES, monto="1320.00"), flow.rows(CARNET, monto="250.00"))
+    annulled = flow.rows(DES, monto="1320.00")
+    annulled[7] = "ANULADO"
+    flow.cut(annulled, flow.rows(FUND, monto="825.00"), complete=False)  # corrected; only a complete cut closes it
+    found = flow.client.get(TICKETS, params={"status": "abierto"}).json()["items"][0]
+    ticket = flow.client.get(f"{TICKETS}/{found['id']}").json()
+    assert [a["concept"] for a in ticket["assigned"] if a["concept"] != "carnet_universitario"] == ["beca_fundador"]
+    _close(flow)
+    annulled_fundador = flow.rows(FUND, monto="825.00")
+    annulled_fundador[7] = "ANULADO"
+    flow.cut(flow.rows(DES, monto="1320.00"), annulled_fundador, flow.rows(CARNET, monto="250.00"))
+    assert _open(flow) == ["plan_distinto"], "the old Desafío charge was never accepted"
+
+
+# ── A foreign student whose document is in review ────────────────────────────
+
+def _foreign_in_review(flow):  # noqa: F811
+    from tests.test_reenrollment_api import _migratory
+
+    flow.students["ana"].is_foreign = True
+    flow.db.commit()
+    _migratory(flow.db, flow.students["ana"], "en_revision")
+    return flow.chosen(document=False)
+
+
+def test_a_foreign_student_in_document_review_is_told_not_to_pay_and_shown_no_amount(flow):  # noqa: F811
+    _foreign_in_review(flow)
+    view = flow.view()
+    assert view["gates"]["step"] == "documento" and view["request"]["seat"]["paused"] is True
+    assert view["financial_status"] == "en_revision" and view["to_pay"] is None
+    assert view["financial_message"] == (
+        "No pagues todavía: Registro está revisando tu documento. Te avisaremos.")
+    assert flow.view(language="pt-BR")["financial_message"] == (
+        "Não pague ainda: o Registro está analisando seu documento. Avisaremos você.")
+    assert flow.waiting()["items"][0]["to_pay"]["amount"] > 0  # Registro still reads what is owed
+
+
+def test_a_foreign_student_in_document_review_who_paid_everything_reads_what_was_paid(flow):  # noqa: F811
+    _foreign_in_review(flow)
+    flow.cut(flow.rows(FUND, paid=DAY), flow.rows(CARNET, paid=DAY))
+    view = flow.view()
+    assert view["financial_status"] == "en_orden" and view["financial_message"] is None
+    assert view["to_pay"]["complete"] is True and view["to_pay"]["amount"] == 0
+
+
+def test_what_the_report_shows_paid_is_still_told_while_the_document_is_reviewed(flow):  # noqa: F811
+    _foreign_in_review(flow)
+    flow.cut(flow.rows(FUND), flow.rows(CARNET, monto="250.00", paid=DAY))
+    view = flow.view()
+    assert view["financial_status"] == "en_revision" and view["to_pay"] is None
+    assert view["payment"]["paid"]["totals"]["monto_pagado"] == 250  # «Ya registramos un pago tuyo»
+    assert view["payment"]["reasons"] == []
+
+
+def test_money_outside_the_enrollment_is_not_shown_as_paid_for_it(flow):  # noqa: F811
+    _insurance(flow)
+    flow.chosen()
+    flow.cut(flow.rows(FUND), flow.rows(CARNET), flow.rows(INSURANCE, monto="80.00", paid=DAY))
+    paid = flow.view()["payment"]["paid"]
+    assert paid["totals"]["monto_pagado"] == 0
+    assert INSURANCE not in [item["plantilla"] for item in paid["plantillas"]]
+
+
+def test_a_national_in_document_review_still_pays(flow):  # noqa: F811
+    flow.cedula("ana", "en_revision")
+    flow.chosen(document=False)
+    view = flow.view()
+    assert view["financial_status"] == "en_orden" and view["to_pay"]["amount"] > 0
+
+
+# ── S39: other ways a course payment has no enrollment ───────────────────────
+
+def _close_course_ticket(client, payment):
+    ticket = _tickets(client, status="abierto")[0]
+    body = {"reason": "Revisado con Finanzas", "payment": payment}
+    assert client.post(f"{TICKETS}/{ticket['id']}/resolve", json=body).status_code == 200
+
+
+def test_a_refunded_payment_of_a_course_never_requested_made_again_opens_a_new_ticket(
+        client, db_session, world, configured):  # noqa: F811
+    _course(client)
+    document = world["failing"].document_number
+    _cut(client, document)
+    _close_course_ticket(client, "not_usable")
+    _cut(client, document, estado="PENDIENTE")
+    _cut(client, document)  # the same export as before: the payment already refused
+    assert _tickets(client, status="abierto") == []
+    _cut(client, document, paid_at="12/12/2026 09:00:00 a. m.")
+    assert [t["kind"] for t in _tickets(client, status="abierto")] == ["pago_sin_inscripcion"]
+
+
+def test_a_refunded_payment_of_a_course_not_opened_made_again_opens_a_new_ticket(
+        client, db_session, world, configured, frozen_today):  # noqa: F811
+    course = _course(client)
+    _token, enrolled = _request(client, world, course)
+    document = world["failing"].document_number
+    _cut(client, document)
+    set_today(date(2027, 1, 20))
+    closed = client.post(f"{COURSES}/{course['id']}/close", json={"decision": "not_open"})
+    assert closed.status_code == 200, closed.text
+    set_today(TODAY)
+    _close_course_ticket(client, "not_usable")
+    _cut(client, document, estado="PENDIENTE")
+    assert _tickets(client, status="abierto") == []
+    _cut(client, document, paid_at="12/12/2026 09:00:00 a. m.")
+    assert len(_tickets(client, status="abierto")) == 1

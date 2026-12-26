@@ -216,13 +216,16 @@ def last_import_at(db: Session) -> Optional[datetime]:
     return db.query(func.max(PaymentPortalImport.imported_at)).scalar()
 
 
-def cuotas_by_document(db: Session, document_numbers: Iterable[str]) -> dict[str, list[PaymentPortalInstallment]]:
-    """Normalized document -> its cuotas, without those of intensive courses (S6)."""
+def cuotas_by_document(db: Session, document_numbers: Iterable[str],
+                       intensive: Optional[set[str]] = None) -> dict[str, list[PaymentPortalInstallment]]:
+    """Normalized document -> its cuotas, without those of intensive courses (S6). ``intensive``: their plantilla
+    keys, when the caller already read them."""
     documents = sorted({normalize_document(number) for number in document_numbers})
     by_document: dict[str, list[PaymentPortalInstallment]] = {}
     if not documents:
         return by_document
-    intensive = payment_mapping.intensive_keys(db)
+    if intensive is None:
+        intensive = payment_mapping.intensive_keys(db)
     for start in range(0, len(documents), LOOKUP_CHUNK):
         for cuota in db.query(PaymentPortalInstallment).filter(
             PaymentPortalInstallment.documento_normalizado.in_(documents[start:start + LOOKUP_CHUNK])
@@ -233,10 +236,11 @@ def cuotas_by_document(db: Session, document_numbers: Iterable[str]) -> dict[str
 
 
 def _installments_by_document(db: Session, period: Optional[Period], imported_at: Optional[datetime],
-                             students: list[Student]) -> dict[str, list[PaymentPortalInstallment]]:
+                             students: list[Student],
+                             intensive: Optional[set[str]] = None) -> dict[str, list[PaymentPortalInstallment]]:
     if period is None or imported_at is None:
         return {}
-    return cuotas_by_document(db, [s.document_number for s in students])
+    return cuotas_by_document(db, [s.document_number for s in students], intensive)
 
 
 def _statuses(period: Optional[Period], imported_at: Optional[datetime],
@@ -270,12 +274,16 @@ def due_for_student(db: Session, window: Optional[ReenrollmentWindow], student: 
 def status_and_due_for_student(
     db: Session, window: Optional[ReenrollmentWindow], student: Student,
 ) -> tuple[dict[str, Any], tuple[bool, list[dict[str, Any]]]]:
-    """The payment status and the ``due_lines`` of one student from a single read of the last import."""
+    """The payment status and the ``due_lines`` of one student from a single read of the last import. ``paid`` leaves
+    out «Otro cobro»: that is no money of the enrollment (S41)."""
     imported_at = last_import_at(db)
     period = window_period(window)
-    by_document = _installments_by_document(db, period, imported_at, [student])
-    due = due_lines(period, by_document.get(normalize_document(student.document_number), []))
-    return _statuses(period, imported_at, by_document, [student])[student.id], due
+    intensive, other = payment_mapping.keys_left_out(db, period)
+    by_document = _installments_by_document(db, period, imported_at, [student], intensive)
+    cuotas = by_document.get(normalize_document(student.document_number), [])
+    status = _statuses(period, imported_at, by_document, [student])[student.id]
+    status["paid"] = paid_summary(period, [c for c in cuotas if _key(c.plantilla) not in other])
+    return status, due_lines(period, cuotas)
 
 
 # ── Window configuration ─────────────────────────────────────────────────────
