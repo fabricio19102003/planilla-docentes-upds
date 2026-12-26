@@ -512,12 +512,13 @@ def student_view(db: Session, account: StudentAccount) -> dict[str, Any]:
         plans = reenrollment_plans.plans_for(
             result["scholarship"], len(default_regular), len(default_recursado), result["semester_size"], prices)
     payment, report_lines = reenrollment_payments.status_and_due_for_student(db, window, student)
-    gates, financial, due = reenrollment_status.student_progress(
+    gates, financial, due, term_over = reenrollment_status.student_progress(
         db, request, student_documents.status(db, student, bolivia_today()).status, student.is_foreign,
-        bool(window) and window_payload(window)["is_open"])
+        bool(window) and window_payload(window)["is_open"], bolivia_today())
     status = request.status if request else None
     if status in (None, "anulada") and window and plans and gates["step"] != "anulada":
         due = _to_pay_of_plans(db, window, request, student, plans, prices)
+        financial = reenrollment_status.with_choice(financial, due)
     to_pay = _to_pay_payload(financial, due)
     due_now = due_for(db, student, window, plans, report_lines)
     if financial["financial_status"] == reenrollment_status.IN_REVIEW:
@@ -526,6 +527,8 @@ def student_view(db: Session, account: StudentAccount) -> dict[str, Any]:
                    "paid": reenrollment_payments.paid_summary(None, [])}
         due_now = due_for(db, student, window, plans, (False, []))
     serialized = serialize_request(request, db, term)
+    if serialized and serialized["seat"]:
+        serialized = {**serialized, "seat": {**serialized["seat"], "term_over": term_over}}
     notice = reenrollment_status.annulled_notice(request, gates["step"] == "anulada")
     if notice:
         serialized = {**serialized, "annulled_notice": notice}
@@ -682,8 +685,8 @@ def quote(db: Session, account: StudentAccount, regular: Optional[list[str]],
         result["scholarship"], len(chosen_regular), len(chosen_recursado), result["semester_size"], prices)
     request = _request_for(db, account.student_id, window)
     document = student_documents.status(db, account.student, bolivia_today()).status
-    _gates, financial, _due = reenrollment_status.student_progress(
-        db, request, document, account.student.is_foreign, window_payload(window)["is_open"])
+    _gates, financial, _due, _over = reenrollment_status.student_progress(
+        db, request, document, account.student.is_foreign, window_payload(window)["is_open"], bolivia_today())
     due = _to_pay_of_plans(db, window, request, account.student, plans, prices)
     financial = reenrollment_status.with_choice(financial, due)
     return {"plans": plans, "due": due_for(db, account.student, window, plans),
@@ -847,7 +850,8 @@ def submit(db: Session, account: StudentAccount, main_group_id: int,
             facts = reenrollment_progress.Facts(db, [request])
             owed = facts.situation(request)
             paid = owed is not None and owed.complete and facts.review(request, owed) is None
-            notices.saved(request, reenrollment_progress.last_payment_day(request), paid)
+            notices.saved(request, reenrollment_progress.last_payment_day(request), paid,
+                          facts.term_over(request, bolivia_today()))
             notices.send(db)
     return request
 

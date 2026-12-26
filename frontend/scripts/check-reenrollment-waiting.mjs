@@ -20,7 +20,7 @@ test('S16 the term says until when the seat is held, or why it is stopped', () =
   assert.deepEqual(seatTermView({ term_ends_on: '2026-12-27', paused_reason: null }, today), { label: 'Reserva hasta el 27/12/2026', variant: 'info' })
   assert.deepEqual(seatTermView({ term_ends_on: today, paused_reason: null }, today), { label: 'Reserva hasta hoy', variant: 'warning' })
   assert.deepEqual(seatTermView({ term_ends_on: '2026-12-23', paused_reason: null }, today),
-    { label: 'Venció el 23/12/2026: espera un corte completo', variant: 'warning' })
+    { label: 'Plazo vencido el 23/12/2026: espera un corte completo', variant: 'warning' })
   assert.deepEqual(seatTermView({ term_ends_on: null, paused_reason: 'ticket' }, today), { label: 'Plazo detenido: ticket financiero abierto', variant: 'error' })
   assert.deepEqual(seatTermView({ term_ends_on: null, paused_reason: 'documento' }, today), { label: 'Plazo detenido: documento en revisión', variant: 'outline' })
 })
@@ -66,7 +66,6 @@ test('S29 the waiting list says what each student still owes', () => {
   assert.deepEqual(owedView({ to_pay: { amount: 400, lines, complete: false }, first_payment: null }),
     { amount: '400 Bs', detail: ['Cuota 1 de MEDICINAROT', 'Ya pagó 1.650 Bs'] })
   assert.deepEqual(owedView({ to_pay: { amount: 0, lines: [], complete: true }, first_payment: null }), { amount: 'Nada', detail: ['Todo pagado, en validación'] })
-  assert.deepEqual(owedView({ to_pay: { amount: null, lines, complete: false }, first_payment: null }), { amount: '—', detail: ['En revisión con Finanzas'] })
   assert.deepEqual(owedView({ first_payment: { amount: 1900, source: 'computed', lines: [] } }), { amount: '1.900 Bs', detail: [] })
 })
 
@@ -106,4 +105,11 @@ test('S33 a term stopped for the mapping says so, and nothing is asked while Reg
 test('S32 the waiting list never asks for «0 Bs»', () => {
   const lines = [{ label: 'Cuota 1 del plan Sin beca', amount: 1650, state: 'paid', source: 'choice' }]
   assert.deepEqual(owedView({ to_pay: { amount: 0, lines, complete: false }, first_payment: null }), { amount: 'Nada', detail: ['Todo pagado, en validación'] })
+})
+
+test('S16 Registro reads «Plazo vencido», and money paid after the term is not «en validación»', () => {
+  assert.deepEqual(seatTermView({ term_ends_on: '2026-12-13', paused_reason: null }, '2026-12-14'),
+    { label: 'Plazo vencido el 13/12/2026: espera un corte completo', variant: 'warning' })
+  assert.deepEqual(owedView({ to_pay: { amount: 0, lines: [], complete: true }, first_payment: null, term_over: true }),
+    { amount: 'Nada', detail: ['Pagó después del plazo: Registro lo revisará'] })
 })

@@ -32,7 +32,10 @@ interface Calls { method: string; path: string; search: URLSearchParams; body: u
 async function mockTickets(page: Page) {
   const calls: Calls[] = []
   const tickets = makeTickets()
-  const detail = (id: number) => ({ expected: [], assigned: [], payment_period: null, reason: null, resolved_by: null, ...facts[id], ...tickets.find((item) => item.id === id) })
+  const detail = (id: number) => ({
+    expected: [], assigned: [], payment_period: null, reason: null, resolved_by: null, history: [], correctable: false,
+    ...facts[id], ...tickets.find((item) => item.id === id),
+  })
   await authenticateAdmin(page)
   await page.route((url) => url.pathname.startsWith('/api/admin/financial-tickets') || url.pathname.startsWith('/api/admin/reenrollment'), async (route) => {
     const request = route.request()
@@ -49,7 +52,7 @@ async function mockTickets(page: Page) {
       if (action[2] === 'assignee') found.assignee = staff.find((member) => member.id === body?.user_id) ?? null
       else {
         Object.assign(found, { status: 'resuelto', resolved_via: 'registro', resolved_at: '2027-01-15T10:00:00', payment: body?.payment ?? null })
-        facts[found.id] = { ...facts[found.id], reason: body?.reason, resolved_by: staff[0] }
+        facts[found.id] = { ...facts[found.id], reason: body?.reason, resolved_by: staff[0], correctable: Boolean(body?.payment) }
       }
       return json(detail(found.id))
     }

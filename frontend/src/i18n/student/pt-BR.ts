@@ -977,6 +977,8 @@ export const ptBR = {
   "due.eyebrow": "Rematrícula {term}",
   "due.title": "A pagar",
   "due.hold": "Não pague ainda",
+  "due.over": "Prazo vencido",
+  "due.overText": "O prazo para pagar terminou em {date}. Se você pagou até esse dia, o próximo relatório de pagamentos confirma. Se não, sua vaga pode ser liberada, e se você pagar agora, o Registro vai analisar esse pagamento.",
   "due.paidTitle": "Registramos seu pagamento",
   "due.amountLabel": "Primeiro pagamento",
   "due.until": "Último dia para pagar: {date}",

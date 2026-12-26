@@ -259,7 +259,7 @@ test('M-8 previous behaviour: a student with a single period has nothing folded 
 
 const course = (id: number, name: string) => ({
   id, term_code: 'VER/2027', subject: { id, code: `BIO ${id}`, name }, teacher: { ci: '1', full_name: 'Ana Docente' }, price: 1650, required_enrolled: 4, paid_enrolled: 1, missing_enrolled: 3,
-  is_covered: false, requested: 0, payment_ends_on: '2027-01-23', room_capacity: null, over_room_capacity: false, payment_warning: null, enrollment_starts_on: '2027-01-10', enrollment_ends_on: '2027-01-20',
+  is_covered: false, requested: 0, waiting_document_paid: 0, payment_ends_on: '2027-01-23', room_capacity: null, over_room_capacity: false, payment_warning: null, enrollment_starts_on: '2027-01-10', enrollment_ends_on: '2027-01-20',
   is_enrollment_open: true, status: 'open', closed_at: null, cancel_reason: null, blocks: [], theory_hours: 48, practice_hours: 16, teacher_pay: 2000,
   classes_start_on: '2027-01-25', classes_end_on: '2027-02-26', payment_plantilla: 'VERANO 2027',
 })

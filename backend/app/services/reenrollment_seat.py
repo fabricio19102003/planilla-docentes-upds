@@ -33,6 +33,12 @@ def last_payment_day(term_ends_on: Optional[date], restarted: bool, deadline: da
     return min(term_ends_on, deadline)
 
 
+def term_over(last_day: Optional[date], today: date, paid_in_time: bool) -> bool:
+    """The term ran out without everything paid by its last day. The seat stays until a complete report releases it
+    (S16), and a payment made meanwhile does not count: Registro reviews it then (S17)."""
+    return last_day is not None and today > last_day and not paid_in_time
+
+
 def pause_reason(review: Optional[str], is_foreign: bool, document_status: str) -> Optional[str]:
     """Why the term does not run: Registro is looking at the payments (``reenrollment_situation.under_review``), or the
     document. A document review only stops it for foreign students, who cannot be sent before the approval; a rejected

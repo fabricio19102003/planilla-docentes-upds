@@ -24,8 +24,9 @@ const reenrollment = {
     recursado_fee: {},
   },
   main_groups: [], groups_by_semester: {}, request: null,
+  to_pay: null, financial_status: 'en_orden', financial_message: null,
   payment: { status: 'al_dia', reasons: [], manual_review: [], last_import_at: null, paid: { plantillas: [], totals: { monto_total: 0, monto_pagado: 0, monto_pendiente: 0 } } },
-  gates: { is_foreign: false, migration_regularizado: null, document_status: 'aprobado', step: 'eleccion', can_edit: true, can_cancel: false },
+  gates: { is_foreign: false, migration_regularizado: null, document_status: 'aprobado', step: 'eleccion', can_edit: true, can_cancel: false, payment_registered: false },
 }
 
 async function mockStudent(page: Page, extra: Record<string, unknown> = {}) {
@@ -241,7 +242,8 @@ const reenrollmentWithRecursado = {
   groups_by_semester: { '2': [group(3, 'R-01', 2)] },
   request: null,
   payment: alDia,
-  gates: { is_foreign: false, migration_regularizado: null, document_status: 'aprobado', step: 'eleccion', can_edit: true, can_cancel: true },
+  to_pay: null, financial_status: 'en_orden', financial_message: null,
+  gates: { is_foreign: false, migration_regularizado: null, document_status: 'aprobado', step: 'eleccion', can_edit: true, can_cancel: true, payment_registered: false },
 }
 const debtPayment = {
   status: 'no_al_dia', reasons: ['Cuota 1 de MED SIN BECA sin pagar'], manual_review: [], last_import_at: '2026-12-07T12:35:00',
@@ -429,7 +431,10 @@ test('S12 unchecking a subject asks the quote and shows its plan; the choice sur
     const body = route.request().postDataJSON() as { regular: string[]; recursado: string[] }
     quotes.push(body)
     const plans = plansOf(body.recursado.length)
-    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ plans, first_payment: firstPaymentOf(body.recursado.length) }) })
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({
+      plans, first_payment: firstPaymentOf(body.recursado.length), due: { amount: 0, source: 'report', lines: [] },
+      to_pay: null, financial_status: 'en_orden', financial_message: null,
+    }) })
   })
   await page.goto('/estudiante/rematricula')
 
@@ -589,7 +594,10 @@ test('S2 the subject limit: «N de 10 materias», the default is capped, an extr
   await page.route((url) => url.pathname === '/api/student-portal/reenrollment/quote', async (route) => {
     const body = route.request().postDataJSON() as { regular: string[]; recursado: string[] }
     quotes.push(body)
-    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ plans: plansOf(body.recursado.length), due: { amount: 1320, source: 'report', lines: [] } }) })
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({
+      plans: plansOf(body.recursado.length), due: { amount: 1320, source: 'report', lines: [] },
+      to_pay: null, financial_status: 'en_orden', financial_message: null,
+    }) })
   })
   await page.goto('/estudiante/rematricula')
 
@@ -1279,7 +1287,7 @@ test('S3 the dialog respects reduced motion and reads in Portuguese and in dark 
 
 test('S3 cancelling the request asks first in the same dialog, in the danger tone, and sends the cancel on confirm', async ({ page }) => {
   let cancelled = 0
-  const waiting = pendingRequest({ status: 'por_pagar', locked: false, seat: { term_ends_on: '2027-01-15', paused: false, payment_deadline: '2027-01-30', first_payment: firstPaymentOf(1) } })
+  const waiting = pendingRequest({ status: 'por_pagar', locked: false, seat: { term_ends_on: '2027-01-15', paused: false, term_over: false, payment_deadline: '2027-01-30', first_payment: firstPaymentOf(1) } })
   const gates = { ...reenrollmentWithRecursado.gates, step: 'pago' }
   await mockStudent(page, { '/api/student-portal/reenrollment': { ...reenrollmentWithRecursado, request: waiting, gates } })
   await page.route((url) => url.pathname === '/api/student-portal/reenrollment/request/cancel', async (route) => {

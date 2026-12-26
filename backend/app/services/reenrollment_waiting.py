@@ -1,6 +1,7 @@
 """«Esperando pago»: the chosen requests Registro does not see yet (enrollment-order S15)."""
 from __future__ import annotations
 
+from datetime import date
 from typing import Any, Optional
 
 from sqlalchemy import func, or_
@@ -37,14 +38,15 @@ def waiting_list(db: Session, window_id: Optional[int], search: Optional[str], p
         .offset((page - 1) * page_size).limit(page_size).all()
     )
     facts = reenrollment_progress.Facts(db, rows)
+    today = reenrollment.bolivia_today()
     return {
         "window": reenrollment.window_payload(window), "total": total, "page": page, "page_size": page_size,
         "waiting_for_mapping": mapping_waits,
-        "items": [_item(request, facts) for request in rows],
+        "items": [_item(request, facts, today) for request in rows],
     }
 
 
-def _item(request: ReenrollmentRequest, facts: reenrollment_progress.Facts) -> dict[str, Any]:
+def _item(request: ReenrollmentRequest, facts: reenrollment_progress.Facts, today: date) -> dict[str, Any]:
     due = facts.situation(request)
     if facts.review(request, due):
         due = None  # nothing to ask for until Registro has looked at it
@@ -57,5 +59,6 @@ def _item(request: ReenrollmentRequest, facts: reenrollment_progress.Facts) -> d
         "plan": {"category": plan.get("category"), "label": plan.get("label")},
         "first_payment": (request.snapshot or {}).get("first_payment"),
         "term_ends_on": reenrollment_progress.last_payment_day(request), "paused_reason": request.term_paused,
+        "term_over": facts.term_over(request, today),
         "chosen_at": request.submitted_at, "to_pay": None if due is None else due.payload(),
     }

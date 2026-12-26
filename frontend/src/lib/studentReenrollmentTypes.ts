@@ -30,9 +30,9 @@ export interface ToPayLine {
   source: 'choice' | 'report'
 }
 
-/** What the choice still owes; `amount` sums the pending lines and is null while Finance reviews the payment. */
+/** What the choice still owes; `amount` sums the pending lines. While Finance reviews the payment there is none at all. */
 export interface ToPay {
-  amount: number | null
+  amount: number
   lines: ToPayLine[]
   complete: boolean
 }
@@ -41,6 +41,8 @@ export interface ToPay {
 export interface Seat {
   term_ends_on: string | null
   paused: boolean
+  /** The last day passed without everything paid; the seat waits for a complete report to be released. */
+  term_over?: boolean
   payment_deadline: string
   first_payment: FirstPayment | null
 }

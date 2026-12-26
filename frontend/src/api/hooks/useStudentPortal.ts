@@ -39,7 +39,9 @@ export interface StudentReenrollment {
   gates: StudentGates
 }
 
-type ReenrollmentQuoteWithPayment = ReenrollmentQuote & { charges?: ChargeLine[]; first_payment?: FirstPayment | null; to_pay?: ToPay | null }
+type ReenrollmentQuoteWithPayment = ReenrollmentQuote & {
+  charges?: ChargeLine[]; first_payment?: FirstPayment | null; to_pay?: ToPay | null
+} & Pick<StudentReenrollment, 'financial_status' | 'financial_message'>
 
 function useSession() {
   const queryClient = useQueryClient()

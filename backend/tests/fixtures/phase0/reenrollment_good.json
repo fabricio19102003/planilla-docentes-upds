@@ -85,8 +85,8 @@
     "semester_size": 7,
     "target_semester": 3
   },
-  "financial_message": null,
-  "financial_status": "en_orden",
+  "financial_message": "Recibimos tu pago y Registro lo está revisando. No pagues todavía; te avisaremos.",
+  "financial_status": "en_revision",
   "first_payment": {
     "amount": 1075,
     "lines": [
@@ -128,26 +128,23 @@
   ],
   "payment": {
     "due": {
-      "amount": 0,
-      "lines": [],
-      "source": "report"
+      "amount": 825,
+      "lines": [
+        {
+          "amount": 825,
+          "label": "Cuota 1 del plan Beca Fundador"
+        }
+      ],
+      "source": "computed"
     },
     "last_import_at": "<datetime>",
     "manual_review": [],
     "paid": {
-      "plantillas": [
-        {
-          "cuotas": 1,
-          "monto_pagado": 150.0,
-          "monto_total": 150.0,
-          "pagadas": 1,
-          "plantilla": "MED SIN BECA"
-        }
-      ],
+      "plantillas": [],
       "totals": {
-        "monto_pagado": 150.0,
+        "monto_pagado": 0.0,
         "monto_pendiente": 0.0,
-        "monto_total": 150.0
+        "monto_total": 0.0
       }
     },
     "reasons": [],

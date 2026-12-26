@@ -37,7 +37,7 @@ import { documentNeeded } from '@/lib/studentDocument'
 import { buildSubmission, shiftLabel, submissionProblem } from '@/lib/studentPortalState'
 import type { StudentCourse } from '@/lib/studentIntensive'
 import { buildReceipt } from '@/lib/studentReceipt'
-import { seatEndsOn } from '@/lib/studentSteps'
+import { seatEndsOn, termOverText } from '@/lib/studentSteps'
 import { apiErrorMessage } from '@/lib/userCredentials'
 import '@/styles/student/reenrollment.css'
 
@@ -59,7 +59,11 @@ interface FormProps {
 function seatUntil(view: StudentReenrollment, today: string): string | null | undefined {
   const { gates, request, window } = view
   if (gates.is_foreign && gates.document_status === 'en_revision') return null
-  if (request?.status === 'por_pagar') return request.seat?.term_ends_on ? formatDateInBolivia(request.seat.term_ends_on) : null
+  if (request?.status === 'por_pagar') {
+    const last = request.seat?.term_ends_on
+    // A day already gone promises nothing.
+    return !last ? null : last < today ? undefined : formatDateInBolivia(last)
+  }
   if (!window?.seat_days || !window.payment_deadline) return undefined
   return formatDateInBolivia(seatEndsOn(today, window.seat_days, window.payment_deadline))
 }
@@ -69,14 +73,13 @@ function Form({ view, student, courses, selection, choosing, submit, onSend }: F
   const [confirming, setConfirming] = useState(false)
   const [mainGroup, setMainGroup] = useState<number | null>(view.request?.main_group.id ?? null)
   const { eligibility, request } = view
-  const { choice, plans, shown, firstPayment } = selection
+  const { choice, plans, shown, firstPayment, review } = selection
   const today = getTodayInBolivia(useNow())
   // While Registro reviews the request the group and the subjects are read-only.
   const reviewing = requestLocked(request)
   const locked = !choosing || !view.window?.is_open || reviewing
   const saved = request && request.status !== 'anulada' ? request : null
   const observed = saved?.status === 'observada'
-  const underReview = view.financial_status === 'en_revision'
   const kept = choosing ? seatUntil(view, today) : undefined
   const receipt = buildReceipt({
     eligibility: { ...shown, target_semester: eligibility.target_semester }, choice, plans,
@@ -92,6 +95,9 @@ function Form({ view, student, courses, selection, choosing, submit, onSend }: F
     ...shown.recursado.filter((subject) => subject.code && choice.recursado.includes(subject.code)).map((subject) => t('rm.extraLine.recursado', { name: subject.name })),
     ...shown.pending.map((subject) => t('rm.extraLine.pendiente', { name: subject.name })),
   ]
+  const over = saved?.status === 'por_pagar' ? termOverText(saved.seat, t) : null
+  const hold = review ? { title: t('due.hold'), text: review } : over ? { title: t('due.over'), text: over } : null
+  const payNow = over ? null : firstPayment
   const planText = planLines(plans, t).map((line) => `${line.label}: ${line.formula}`).join('; ')
   const kind = submitKind(request)
   const extraCount = choice.recursado.length + shown.pending.length
@@ -122,7 +128,7 @@ function Form({ view, student, courses, selection, choosing, submit, onSend }: F
         </div>
         <aside className="rm-side" aria-label={t('sum.aside')}>
           <SummarySheet plans={plans} updating={selection.updating} error={selection.error}
-            firstPayment={choosing ? firstPayment : null} seatUntil={kept}>
+            firstPayment={choosing ? payNow : null} hold={choosing ? hold : null} seatUntil={kept}>
             <ReceiptTicket receipt={receipt} />
           </SummarySheet>
         </aside>
@@ -145,7 +151,7 @@ function Form({ view, student, courses, selection, choosing, submit, onSend }: F
       {!locked && (
         <SubmitBar state={!saved ? t('sbar.new') : observed ? t('sbar.request', { status: requestFlow(saved.status, t).label.toLowerCase() }) : t('sbar.changing')}
           summary={chosenSummary(view.main_groups.find((group) => group.id === mainGroup), extraCount, t)}
-          total={firstPayment ? (firstPayment.amount === 0 ? t('first.paid') : formatBs(firstPayment.amount)) : '—'} problem={problem ?? clash} loading={submit.isPending}
+          total={payNow ? (payNow.amount === 0 ? t('first.paid') : formatBs(payNow.amount)) : '—'} problem={problem ?? clash} loading={submit.isPending}
           label={t(saved ? 'confirm.save' : 'confirm.choose')} />
       )}
       <StudentConfirmDialog
@@ -153,7 +159,7 @@ function Form({ view, student, courses, selection, choosing, submit, onSend }: F
           kind, semester: eligibility.target_semester,
           groupLabel: mainOption ? `${mainOption.code} · ${shiftLabel(mainOption.shift, t)}` : t('chosen.none'),
           extras: extraLines, total: formatBs(estimate.total), plan: planText || null,
-          firstPayment, seatUntil: kept, observed, underReview,
+          firstPayment: payNow, seatUntil: kept, observed, underReview: review !== null, reviewText: review, overText: over,
         }, t) : null}
         cancelLabel={t('rm.back')}
         onConfirm={() => {
@@ -271,6 +277,7 @@ function ReenrollmentContent({ view, student }: { view: StudentReenrollment; stu
     if (editing) document.getElementById('rm-choice')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }, [editing])
   useDocumentAnchor()
+  const notice = changing ? selection.review : view.financial_message
   const released = request?.seat_released ?? null
   const submissions = useStudentMigrationSubmissions()
   const enablement = enablementSteps(
@@ -294,7 +301,8 @@ function ReenrollmentContent({ view, student }: { view: StudentReenrollment; stu
         </NextActionPanel>
       )}
       {!request && !window?.is_open && <NextActionPanel {...panel} request={null} />}
-      {!waiting && view.financial_message && <Alert variant="warning" role="status"><AlertTitle>{view.financial_message}</AlertTitle></Alert>}
+      {/* While choosing, the message is the one of the choice on screen. */}
+      {!waiting && notice && <Alert variant="warning" role="status"><AlertTitle>{notice}</AlertTitle></Alert>}
       {saved && !done && <GroupChangeNotice change={saved.group_change} />}
       {window && !done && <EnablementTracker enablement={enablement} />}
       {/* Without a window, and after completing, the document is still needed for the courses. */}

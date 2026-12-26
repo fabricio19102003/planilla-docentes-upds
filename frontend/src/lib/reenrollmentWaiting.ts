@@ -20,9 +20,11 @@ export interface WaitingRow {
   plan: { category: string | null; label: string | null }
   first_payment: PaymentDue | null
   /** What the student still owes, with what the payment report demands besides the choice. */
-  to_pay?: ToPay | null
+  to_pay: ToPay | null
   term_ends_on: string | null
   paused_reason: 'ticket' | 'documento' | 'mapeo' | null
+  /** The last day passed without everything paid by then. */
+  term_over: boolean
   chosen_at: string
 }
 
@@ -33,7 +35,7 @@ export interface WaitingList {
   page: number
   page_size: number
   /** Requests whose payment is in a plantilla without a concept. */
-  waiting_for_mapping?: number
+  waiting_for_mapping: number
 }
 
 export function mappingWaitText(count: number | undefined): string | null {
@@ -55,7 +57,7 @@ export function seatTermView(row: Pick<WaitingRow, 'term_ends_on' | 'paused_reas
   if (row.term_ends_on === today) return { label: 'Reserva hasta hoy', variant: 'warning' }
   return row.term_ends_on > today
     ? { label: `Reserva hasta el ${formatDateInBolivia(row.term_ends_on)}`, variant: 'info' }
-    : { label: `Venció el ${formatDateInBolivia(row.term_ends_on)}: espera un corte completo`, variant: 'warning' }
+    : { label: `Plazo vencido el ${formatDateInBolivia(row.term_ends_on)}: espera un corte completo`, variant: 'warning' }
 }
 
 export function firstPaymentText(due: PaymentDue | null): string {
@@ -63,15 +65,17 @@ export function firstPaymentText(due: PaymentDue | null): string {
 }
 
 export function owedView(
-  { to_pay: toPay, first_payment: first, paused_reason: paused }: Pick<WaitingRow, 'to_pay' | 'first_payment'> & Partial<Pick<WaitingRow, 'paused_reason'>>,
+  { to_pay: toPay, first_payment: first, paused_reason: paused, term_over: over }:
+  Pick<WaitingRow, 'to_pay' | 'first_payment'> & Partial<Pick<WaitingRow, 'paused_reason' | 'term_over'>>,
 ): { amount: string; detail: string[] } {
   if (!toPay) {
     return paused === 'ticket' || paused === 'mapeo'
       ? { amount: '—', detail: ['En revisión: no se le pide pagar'] }
       : { amount: firstPaymentText(first), detail: [] }
   }
-  if (toPay.complete || toPay.amount === 0) return { amount: 'Nada', detail: ['Todo pagado, en validación'] }
-  if (toPay.amount === null) return { amount: '—', detail: ['En revisión con Finanzas'] }
+  if (toPay.complete || toPay.amount === 0) {
+    return { amount: 'Nada', detail: [over ? 'Pagó después del plazo: Registro lo revisará' : 'Todo pagado, en validación'] }
+  }
   const paid = toPay.lines.filter((line) => line.state === 'paid').reduce((sum, line) => sum + line.amount, 0)
   const missing = toPay.lines.filter((line) => line.state === 'pending').map((line) => line.label)
   return { amount: formatBs(toPay.amount), detail: paid > 0 ? [...missing, `Ya pagó ${formatBs(paid)}`] : missing }

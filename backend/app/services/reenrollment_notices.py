@@ -25,9 +25,12 @@ class Notices:
                                   ends_on=copy.day(last_day) if last_day else "", missing=missing)
         self._pending.setdefault((title, message, kind), []).append(request.student_id)
 
-    def saved(self, request: ReenrollmentRequest, last_day: Optional[date], paid: bool) -> None:
-        """``paid``: nothing is left to pay, so only the document keeps it waiting."""
-        if paid:
+    def saved(self, request: ReenrollmentRequest, last_day: Optional[date], paid: bool, over: bool) -> None:
+        """``paid``: nothing is left to pay, so only the document keeps it waiting. ``over``: the term already ran out,
+        which changing the choice does not extend."""
+        if over:
+            template = copy.TERM_OVER
+        elif paid:
             template = copy.CHOICE_SAVED_PAID
         else:
             template = copy.CHOICE_SAVED if last_day else copy.CHOICE_SAVED_PAUSED
@@ -36,9 +39,9 @@ class Notices:
     def under_review(self, request: ReenrollmentRequest) -> None:
         self.add(request, copy.PLAN_REVIEW_TITLE, copy.PLAN_REVIEW, "reenrollment_plan_review")
 
-    def plan_ready(self, request: ReenrollmentRequest, last_day: Optional[date]) -> None:
-        self.add(request, copy.PLAN_READY_TITLE, copy.PLAN_READY if last_day else copy.PLAN_READY_PAUSED,
-                 "reenrollment_plan_ready", last_day)
+    def plan_ready(self, request: ReenrollmentRequest, last_day: Optional[date], over: bool) -> None:
+        template = copy.TERM_OVER if over else copy.PLAN_READY if last_day else copy.PLAN_READY_PAUSED
+        self.add(request, copy.PLAN_READY_TITLE, template, "reenrollment_plan_ready", last_day)
 
     def sent(self, request: ReenrollmentRequest) -> None:
         self.add(request, copy.REQUEST_SENT_TITLE, copy.REQUEST_SENT, "reenrollment_request_sent")

@@ -28,8 +28,10 @@ export interface Course {
   paid_enrolled: number
   missing_enrolled: number
   is_covered: boolean
-  /** Requests waiting for their payment. */
+  /** Requests that still owe their payment. */
   requested: number
+  /** Requests paid on time that their document keeps from enrolling. */
+  waiting_document_paid: number
   enrollment_starts_on: string
   enrollment_ends_on: string
   payment_ends_on: string
@@ -252,19 +254,29 @@ export function plantillaProblem(error: unknown): string | null {
   return response?.status === 409 && typeof detail === 'string' && /plantilla/i.test(detail) ? detail : null
 }
 
+type Waiting = Pick<Course, 'requested' | 'waiting_document_paid'>
+
+/** The requests not yet enrolled, unpaid apart from paid ones; empty without any. */
+export function waitingCounts({ requested, waiting_document_paid: held }: Waiting): string[] {
+  return [
+    ...(requested > 0 ? [`${requested} esperando pago`] : []),
+    ...(held > 0 ? [held === 1 ? '1 pagó, frenado por su documento' : `${held} pagaron, frenados por su documento`] : []),
+  ]
+}
+
 // ── Closing ──────────────────────────────────────────────────────────────────
 
 export type CloseDecision = 'confirm' | 'not_open'
 
 export const DECISION_LABELS: Record<CloseDecision, string> = { confirm: 'Confirmar curso', not_open: 'No abrir' }
 
-type CloseInput = Pick<Course, 'payment_ends_on' | 'paid_enrolled' | 'required_enrolled' | 'requested' | 'payment_plantilla'>
+type CloseInput = Pick<Course, 'payment_ends_on' | 'paid_enrolled' | 'required_enrolled' | 'payment_plantilla'> & Waiting
 
 export function closeOptions(course: CloseInput, today: string) {
   const after = today > course.payment_ends_on
   const covered = course.paid_enrolled >= course.required_enrolled
   const last = formatDateInBolivia(course.payment_ends_on)
-  const noPlantilla = !course.payment_plantilla && course.requested > 0
+  const noPlantilla = !course.payment_plantilla && course.requested + course.waiting_document_paid > 0
   const confirmReason = noPlantilla
     ? 'Indica la plantilla de pago: las solicitudes en espera nunca podrían pagarse.'
     : after || covered ? null : `Sin los inscritos necesarios podrás confirmarlo cuando venza el plazo de pago (${last}).`

@@ -23,12 +23,12 @@ const room = { id: 4, code: 'A-101', name: 'Aula 101' }
 const makeCourses = () => [
   {
     ...baseCourse, id: 7, term_code: 'VER/2027', subject: subject(1, 'BIO 0100', 'Biología'), paid_enrolled: 1, missing_enrolled: 3, is_covered: false,
-    requested: 1, is_enrollment_open: true, status: 'open',
+    requested: 1, waiting_document_paid: 0, is_enrollment_open: true, status: 'open',
     blocks: [{ id: 1, weekday: 1, start_time: '08:00', end_time: '10:00', classroom: room }],
   },
   {
     ...baseCourse, id: 8, term_code: 'INV/2026', subject: subject(2, 'QUI 0200', 'Química'), paid_enrolled: 6, missing_enrolled: 0, is_covered: true,
-    requested: 0, is_enrollment_open: false, status: 'closed', closed_at: '2026-07-20T12:00:00', final_enrolled: 6, payment_plantilla: 'INVIERNO 2026',
+    requested: 0, waiting_document_paid: 0, is_enrollment_open: false, status: 'closed', closed_at: '2026-07-20T12:00:00', final_enrolled: 6, payment_plantilla: 'INVIERNO 2026',
     blocks: [{ id: 2, weekday: 3, start_time: '14:00', end_time: '16:00', classroom: null }, { id: 3, weekday: 6, start_time: '08:00', end_time: '12:00', classroom: room }],
   },
 ]
@@ -110,7 +110,7 @@ async function mockAdmin(page: Page, { extraTickets = 0, course7 = {} as Record<
     const closingMatch = /^\/(\d+)\/closing$/.exec(path)
     if (closingMatch && method === 'GET') {
       const target = courses.find((candidate) => candidate.id === Number(closingMatch[1]))!
-      return json({ paid: target.paid_enrolled, held_by_document: 0, unpaid: target.requested, paid_late: 0, tickets_on_confirm: 0, tickets_on_not_open: target.paid_enrolled })
+      return json({ paid: target.paid_enrolled, held_by_document: target.waiting_document_paid, unpaid: target.requested, paid_late: 0, tickets_on_confirm: 0, tickets_on_not_open: target.paid_enrolled })
     }
     const closeMatch = /^\/(\d+)\/close$/.exec(path)
     if (closeMatch && method === 'POST') {
@@ -497,6 +497,21 @@ test('S37 the close dialog shows the numbers of the server, after loading them, 
   await reviewShots(page, 'closing-not-open', { show: confirm.getByRole('button', { name: 'Cancelar' }) })
 })
 
+test('S37 paid requests held by their document are counted apart and keep the waiting list on screen', async ({ page }) => {
+  await mockAdmin(page, { course7: { requested: 0, waiting_document_paid: 1 } })
+  await page.goto('/intensive-courses')
+  await expect(page.getByRole('row', { name: /Biología/ })).toContainText('1 de 4 pagados · 1 pagó, frenado por su documento')
+  await expect(page.getByRole('row', { name: /Biología/ })).not.toContainText('esperando pago')
+  await page.getByRole('button', { name: 'Biología' }).click()
+  const sheet = page.getByRole('dialog')
+  const counts = sheet.getByRole('list', { name: 'Inscritos para abrir' })
+  await expect(counts.getByRole('listitem').filter({ hasText: 'Esperando pago' })).toContainText('0')
+  await expect(counts.getByRole('listitem').filter({ hasText: 'Pagaron, falta documento' })).toContainText('1')
+  await expect(sheet.getByRole('heading', { name: 'Solicitudes en espera' })).toBeVisible()
+  await expect(sheet).toContainText('Pedro Quisbert Lima')
+  await reviewShots(page, 'course-held-by-document', { show: sheet.getByRole('heading', { name: 'Solicitudes en espera' }) })
+})
+
 test('the course sheet lists its tickets and realizar works once the payment is paid', async ({ page }) => {
   const calls = await mockAdmin(page)
   await page.goto('/intensive-courses')
@@ -726,7 +741,7 @@ test('the course sheet has a season band, stat chips, section cards, a week grid
   await expect(chips).toContainText('Ana Docente')
   await expect(chips).toContainText('25/01 al 26/02')
 
-  for (const title of ['Apertura', 'Horario', 'Inscripciones (1)', 'Esperando pago', 'Pagos', 'Inscripción']) {
+  for (const title of ['Apertura', 'Horario', 'Inscripciones (1)', 'Solicitudes en espera', 'Pagos', 'Inscripción']) {
     await expect(sheet.getByRole('heading', { name: title, level: 3, exact: true })).toBeVisible()
   }
   const opening = sheet.getByRole('list', { name: 'Inscritos para abrir' })

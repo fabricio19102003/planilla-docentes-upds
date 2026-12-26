@@ -3,7 +3,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { es } from '../src/i18n/student/es'
 import { ptBR } from '../src/i18n/student/pt-BR'
 import {
-  annulledNotice, blockedNotice, choiceLines, intensive, listing, mocks, partlyPaid, releasedNotification, request, states, toPay, view, gates, window as openWindow,
+  annulledNotice, blockedNotice, choiceLines, firstPayment, intensive, listing, mocks, partlyPaid, plans, releasedNotification, request, states, toPay, view, gates, window as openWindow,
 } from './support/student-enrollment'
 import { reviewShots } from './support/shots'
 
@@ -450,6 +450,68 @@ test('S33 changing a choice under review asks for no amount and promises no term
   const dialog = page.getByRole('alertdialog')
   await expect(dialog).toContainText(es['confirm.reviewConsequence'])
   await expect(dialog).not.toContainText(es['confirm.firstPayment'])
+})
+
+test('S33 before saving, money to look at means «No pagues todavía» on the form, the dialog and Home, with no amount', async ({ page }) => {
+  const unsaved = view({ financial_status: 'en_revision', financial_message: MAPPING_REVIEW })
+  const portal = await openState(page, unsaved, {}, { '/reenrollment/request': { body: request('por_pagar') } })
+  await page.getByRole('radio', { name: /M-01/ }).check()
+  const summary = page.locator('.rm-summary')
+  await expect(summary.getByRole('status')).toContainText(es['due.hold'])
+  await expect(summary.getByRole('status')).toContainText(MAPPING_REVIEW)
+  await expect(page.locator('.rm-first-total')).toHaveCount(0)
+  await expect(page.locator('.rm-sbar-total b')).toHaveText('—')
+  await expect(stepOf(page, 2)).toContainText(es['due.hold'])
+  await expect(stepOf(page, 2)).toContainText(MAPPING_REVIEW)
+  expect(await fits(page)).toBe(true)
+  await reviewShots(page, 'student-unsaved-review', { fullPage: true })
+  await page.getByRole('button', { name: es['confirm.choose'] }).click()
+  const dialog = page.getByRole('alertdialog')
+  await expect(dialog).toContainText(MAPPING_REVIEW)
+  await expect(dialog).not.toContainText(es['confirm.firstPayment'])
+  await dialog.getByRole('button', { name: es['confirm.choose'] }).click()
+  await expect.poll(() => portal.posts.map((post) => post.path)).toEqual(['/reenrollment/request'])
+  await page.goto('/estudiante')
+  await expect(page.locator('.sp-lead')).toContainText(MAPPING_REVIEW)
+  await expect(page.locator('.sph-stepper')).toContainText(es['due.hold'])
+  await reviewShots(page, 'student-home-unsaved-review')
+})
+
+test('S33 the quote of another choice decides whether that choice may be paid', async ({ page }) => {
+  const held = { plans, first_payment: firstPayment, to_pay: null, financial_status: 'en_revision', financial_message: MAPPING_REVIEW }
+  await openState(page, states.eleccion, {}, { '/reenrollment/quote': { body: held } })
+  await expect(page.locator('.rm-first-total')).toContainText('2.140 Bs')
+  await page.getByRole('checkbox', { name: /Lingüística/ }).uncheck()
+  await expect(page.locator('.rm-summary').getByRole('status')).toContainText(MAPPING_REVIEW)
+  await expect(page.locator('.rm-first-total')).toHaveCount(0)
+  await expect(page.locator('.rm-sbar-total b')).toHaveText('—')
+  await expect(page.getByRole('status').filter({ hasText: MAPPING_REVIEW }).first()).toBeVisible()
+  await page.getByRole('checkbox', { name: /Lingüística/ }).click({ force: true })
+  await expect(page.locator('.rm-first-total')).toContainText('2.140 Bs')
+  await expect(page.getByText(MAPPING_REVIEW)).toHaveCount(0)
+})
+
+test('S16 after the term the screens say it ended and ask for nothing, also while changing the choice', async ({ page }) => {
+  const over = es['due.overText'].replace('{date}', '15/01/2027')
+  const seat = { term_ends_on: '2027-01-15', paused: false, term_over: true, payment_deadline: '2027-01-30', first_payment: firstPayment }
+  await openState(page, view({ request: request('por_pagar', { seat }), to_pay: toPay(choiceLines('pending')), gates: gates('pago', { can_cancel: true }) }))
+  await expect(due(page)).toContainText(es['due.over'])
+  await expect(due(page)).toContainText(over)
+  await expect(due(page).locator('.gt-due-amount')).toHaveCount(0)
+  await expect(payLink(page)).toHaveCount(0)
+  await expect(stepOf(page, 2)).toContainText(over)
+  await reviewShots(page, 'student-term-over', { fullPage: true })
+  await page.getByRole('button', { name: es['due.change'] }).click()
+  await expect(page.locator('.rm-summary').getByRole('status')).toContainText(over)
+  await expect(page.locator('.rm-first-total')).toHaveCount(0)
+  await expect(page.locator('.rm-sbar-total b')).toHaveText('—')
+  await page.getByRole('button', { name: es['confirm.save'] }).click()
+  const dialog = page.getByRole('alertdialog')
+  await expect(dialog).toContainText(over)
+  await expect(dialog).not.toContainText(es['confirm.firstPayment'])
+  await page.goto('/estudiante')
+  await expect(page.locator('.sp-lead')).toContainText(over)
+  await expect(page.locator('.sph-pill')).toHaveText(es['due.over'])
 })
 
 test('S32 a choice with everything paid never says «0 Bs», on the form, the bar or the dialog', async ({ page }) => {

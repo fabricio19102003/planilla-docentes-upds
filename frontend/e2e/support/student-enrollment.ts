@@ -53,12 +53,13 @@ const payment = {
 }
 
 export const gates = (step: string, over: Record<string, unknown> = {}) => ({
-  is_foreign: false, migration_regularizado: null, document_status: 'aprobado', step, can_edit: true, can_cancel: false, ...over,
+  is_foreign: false, migration_regularizado: null, document_status: 'aprobado', step, can_edit: true, can_cancel: false, payment_registered: false,
+  ...over,
 })
 
 export const view = (over: Record<string, unknown> = {}) => ({
   window, eligibility, plans, charges, first_payment: firstPayment, main_groups: [group(11, 'M-01', 'M', 12), group(21, 'T-01', 'T', 30)],
-  groups_by_semester: {}, request: null, payment, financial_status: 'en_orden', financial_message: null, gates: gates('eleccion'), ...over,
+  groups_by_semester: {}, request: null, payment, to_pay: null, financial_status: 'en_orden', financial_message: null, gates: gates('eleccion'), ...over,
 })
 
 export const request = (status: string, over: Record<string, unknown> = {}) => ({
@@ -68,12 +69,12 @@ export const request = (status: string, over: Record<string, unknown> = {}) => (
   unscheduled_count: 1, observation_reason: null, observation_label: null, observation_message: null,
   snapshot: { ...eligibility, plans, charges, first_payment: firstPayment },
   seat: status === 'por_pagar'
-    ? { term_ends_on: '2027-01-15', paused: false, payment_deadline: '2027-01-30', first_payment: firstPayment }
+    ? { term_ends_on: '2027-01-15', paused: false, term_over: false, payment_deadline: '2027-01-30', first_payment: firstPayment }
     : null,
   submitted_at: '2027-01-12T10:00:00', handled_at: null, receipt_available: false, ...over,
 })
 
-const paused = { term_ends_on: null, paused: true, payment_deadline: '2027-01-30', first_payment: firstPayment }
+const paused = { term_ends_on: null, paused: true, term_over: false, payment_deadline: '2027-01-30', first_payment: firstPayment }
 
 export const annulledNotice = 'Registro anuló tu solicitud de rematrícula. Si tienes dudas, acércate a Registro.'
 export const blockedNotice = 'Registro tiene a cargo el pago de tu solicitud anulada: no puedes volver a elegir. Acércate a Registro.'
@@ -99,7 +100,7 @@ export const states = {
   }),
   revision: view({
     request: request('por_pagar', { seat: paused }), gates: gates('revision_pago', { can_cancel: false, payment_registered: true }), financial_status: 'en_revision',
-    to_pay: toPay(partlyPaid, { amount: null }), payment: { ...payment, status: 'no_al_dia', reasons: ['Cuota 1 de MED SIN BECA sin pagar'] },
+    to_pay: null, payment: { ...payment, status: 'no_al_dia' },
     financial_message: 'Registro está revisando tu situación de pagos con Finanzas. No pagues todavía; te avisaremos.',
   }),
   cerradaPorPagar: view({
@@ -121,6 +122,7 @@ export const states = {
   bloqueada: view({
     request: request('anulada', { annulled_at: '2027-01-13T10:00:00', annulled_notice: blockedNotice }),
     gates: gates('anulada', { can_edit: false }), financial_status: 'en_revision',
+    financial_message: 'Registro está revisando tu situación de pagos con Finanzas. Te avisaremos.',
   }),
   cancelada: view({ request: request('anulada') }),
 }

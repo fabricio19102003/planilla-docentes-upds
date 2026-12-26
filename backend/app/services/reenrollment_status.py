@@ -1,6 +1,7 @@
 """What a student sees about where the request stands (enrollment-order S5, S14-S17, S20). Read only."""
 from __future__ import annotations
 
+from datetime import date
 from typing import Any, Optional
 
 from sqlalchemy.orm import Session
@@ -113,20 +114,23 @@ def step(status: Optional[str], document_status: str, is_foreign: bool, under_re
     return "revision_pago" if under_review else "pago"
 
 
-def student_progress(db: Session, request: Optional[ReenrollmentRequest], document_status: str, is_foreign: bool,
-                     window_open: bool) -> tuple[dict[str, Any], dict[str, Any], Optional[situations.Situation]]:
+def student_progress(
+        db: Session, request: Optional[ReenrollmentRequest], document_status: str, is_foreign: bool,
+        window_open: bool, today: date,
+) -> tuple[dict[str, Any], dict[str, Any], Optional[situations.Situation], bool]:
     """The keys of ``gates`` about the order of the steps, the neutral financial status and, for a waiting choice,
-    what it still has to pay."""
+    what it still has to pay and whether its term ran out."""
     kinds = set()
     if request is not None:
         kinds = {kind for (kind,) in db.query(FinancialTicket.kind).filter(
             FinancialTicket.reenrollment_request_id == request.id, FinancialTicket.status == "abierto")}
     status = request.status if request is not None else None
-    money = frozen = False
+    money = frozen = over = False
     due = None
     if status == WAITING_STATUS:
         facts = reenrollment_progress.Facts(db, [request])
         money, frozen, due = facts.money(request), facts.frozen(request), facts.situation(request)
+        over = facts.term_over(request, today)
     review = situations.under_review(bool(kinds), due) if status == WAITING_STATUS else None
     blocked = reenrollment_progress.payment_is_registros(db, request)
     if blocked:
@@ -148,4 +152,4 @@ def student_progress(db: Session, request: Optional[ReenrollmentRequest], docume
     financial = IN_REVIEW if message else IN_ORDER
     if message and can_edit and request is not None and request.observation_reason == SUBJECT_CHANGE_REASON:
         message = f"{message} {CHANGE_UNLOCKED_MESSAGE}"
-    return gates, {"financial_status": financial, "financial_message": message}, due
+    return gates, {"financial_status": financial, "financial_message": message}, due, over

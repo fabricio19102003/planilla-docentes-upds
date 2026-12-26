@@ -242,6 +242,11 @@ class Facts:
             period, self.period_cuotas(request), _codes(self.mappings[period]), choice,
             accepted=self.accepted_by_registro(request, period), last_day=last_day)
 
+    def term_over(self, request: ReenrollmentRequest, today: date) -> bool:
+        last_day = last_payment_day(request)
+        in_time = None if last_day is None else self.situation(request, last_day)
+        return seat.term_over(last_day, today, in_time is not None and in_time.complete)
+
     def review(self, request: ReenrollmentRequest, situation: Optional[situations.Situation]) -> Optional[str]:
         return situations.under_review(bool(self.open_tickets(request)), situation)
 
@@ -429,7 +434,7 @@ class _Batch(Facts):
             self.release(request, period)
             return
         if (resolved or was_unplaced) and not review and not paid:
-            self.notices.plan_ready(request, last_day)
+            self.notices.plan_ready(request, last_day, over=self.term_over(request, self.today))
         if (period is not None and not allows and (cut is None or complete_now)
                 and self.kept_out_by_document(request, period)):
             # The ticket stops the term at once.

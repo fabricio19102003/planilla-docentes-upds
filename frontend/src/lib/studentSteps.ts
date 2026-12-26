@@ -82,7 +82,17 @@ export function paymentLineLabel(label: string, t: Translate = tEs): string {
 export function shownPayment(toPay: ToPay | null | undefined, first: FirstPayment | null | undefined, t: Translate = tEs): FirstPayment | null {
   const translated = (line: { label: string; amount: number }) => ({ label: paymentLineLabel(line.label, t), amount: line.amount })
   if (!toPay) return first ? { ...first, lines: first.lines.map(translated) } : null
-  return toPay.amount === null ? null : { amount: toPay.amount, lines: toPay.lines.filter((line) => line.state === 'pending').map(translated) }
+  return { amount: toPay.amount, lines: toPay.lines.filter((line) => line.state === 'pending').map(translated) }
+}
+
+/** The server's message while Registro looks at the payments of the choice; null when nothing holds them. */
+export function reviewMessage(answer: { financial_status?: string; financial_message?: string | null }, t: Translate = tEs): string | null {
+  return answer.financial_status === 'en_revision' ? answer.financial_message ?? t('due.holdReview') : null
+}
+
+/** What a waiting choice reads once its term ran out; null while it runs, is stopped or was paid in time. */
+export function termOverText(seat: Seat | null | undefined, t: Translate = tEs): string | null {
+  return seat?.term_over && seat.term_ends_on ? t('due.overText', { date: formatDateInBolivia(seat.term_ends_on) }) : null
 }
 
 /** Nothing left to pay: never shown as «0 Bs». */
@@ -109,7 +119,7 @@ export function waitingPayment(view: WaitingPaymentInput, t: Translate = tEs): W
     { label: paymentLineLabel(line.label, t), amount: formatBs(line.amount), fromReport: line.source === 'report' }
   )
   const paidLines = toPay?.lines.filter((line) => line.state === 'paid') ?? []
-  const pending = toPay ? (toPay.amount === null ? null : formatBs(toPay.amount)) : first ? formatBs(first.amount) : null
+  const pending = toPay ? formatBs(toPay.amount) : first ? formatBs(first.amount) : null
   const complete = toPay ? owesNothing(toPay) : gates.payment_registered === true
   const lock = lockNote(paidLines.length > 0 || gates.payment_registered === true, gates, t)
   const base = {
@@ -124,11 +134,16 @@ export function waitingPayment(view: WaitingPaymentInput, t: Translate = tEs): W
   }
   // While Finance and Registro look at the payments, nothing of them is shown: no plantilla, reason nor amount.
   const hold = (notes: string[], over: Partial<WaitingPayment> = {}): WaitingPayment => (
-    { ...base, ...over, tone: 'hold', title: t('due.hold'), notes: lock ? [...notes, lock] : notes, showLink: false }
+    { ...base, tone: 'hold', title: t('due.hold'), ...over, notes: lock ? [...notes, lock] : notes, showLink: false }
   )
   if (gates.step === 'revision_pago' || view.financial_status === 'en_revision') {
     return hold([view.financial_message ?? t('due.holdReview'), ...(lastDay ? [] : [t('due.paused')])],
       { amount: null, lines: [], paidLines: [], reasons: [] })
+  }
+  const over = termOverText(request.seat, t)
+  if (over) {
+    const notes = gates.step === 'documento' ? [over, t('due.uploadAgainPaid')] : [over]
+    return hold(notes, { title: t('due.over'), amount: null, lines: [], paidLines: [], reasons: [] })
   }
   // With everything paid there is nothing to hold back: only the document is missing.
   const allPaid = toPay !== null && owesNothing(toPay)

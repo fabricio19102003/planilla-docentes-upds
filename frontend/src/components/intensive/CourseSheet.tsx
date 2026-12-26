@@ -19,7 +19,7 @@ import { Sheet, SheetDescription, SheetFooter, SheetHeader, SheetPanel, SheetPop
 import { formatDateInBolivia, getTodayInBolivia } from '@/lib/boliviaDates'
 import { classesLabel, courseSeason, coursePaymentCounts } from '@/lib/intensiveCourses'
 import { termLabel } from '@/lib/intensiveCoursesState'
-import { closeOptions, courseStatusView, openingView, roomWarning, type CloseDecision, type Course } from '@/lib/intensiveStaff'
+import { closeOptions, courseStatusView, openingView, roomWarning, waitingCounts, type CloseDecision, type Course } from '@/lib/intensiveStaff'
 import { emptyTicketFilters } from '@/lib/intensiveTickets'
 import { formatBs, formatImportTime, type SheetTone } from '@/lib/reenrollmentState'
 import { apiErrorMessage } from '@/lib/userCredentials'
@@ -100,11 +100,12 @@ function CourseBody({ data, onOpenTicket }: { data: Course; onOpenTicket: (ticke
         </Alert>
       )}
       <Section title="Apertura" icon={Target} tone={opening.variant === 'success' ? 'success' : 'warning'}>
-        <ul className="grid grid-cols-2 gap-2 sm:grid-cols-4" aria-label="Inscritos para abrir">
+        <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3" aria-label="Inscritos para abrir">
           <CountTile label="Necesarios" value={data.required_enrolled} tone="neutral" />
           <CountTile label="Pagados" value={data.paid_enrolled} tone="success" />
           <CountTile label="Faltan" value={data.missing_enrolled} tone={data.missing_enrolled > 0 ? 'warning' : 'neutral'} />
           <CountTile label="Esperando pago" value={data.requested} tone="info" />
+          <CountTile label="Pagaron, falta documento" value={data.waiting_document_paid} tone={data.waiting_document_paid > 0 ? 'warning' : 'neutral'} />
         </ul>
         <EnrollmentMeter course={data} />
         <p className="text-xs text-muted-foreground">
@@ -128,8 +129,9 @@ function CourseBody({ data, onOpenTicket }: { data: Course; onOpenTicket: (ticke
           </ul>
         )}
       </Section>
-      {data.requested > 0 && (
-        <Section title="Esperando pago" icon={Hourglass} tone="cyan">
+      {waitingCounts(data).length > 0 && (
+        <Section title="Solicitudes en espera" icon={Hourglass} tone="cyan">
+          <p className="text-xs text-muted-foreground">{waitingCounts(data).join(' · ')}</p>
           <WaitingRequests courseId={data.id} onOpen={onOpenTicket} />
         </Section>
       )}

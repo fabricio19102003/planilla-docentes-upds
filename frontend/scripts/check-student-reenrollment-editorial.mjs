@@ -841,7 +841,7 @@ test('S5 while Finance reviews the payment the card names no plantilla, reason n
     { gates: gates({ step: 'revision_pago' }) },
     { financial_status: 'en_revision' },
   ]) {
-    const held = waitingPayment(owing(PARTLY, { ...over, financial_status: 'en_revision', to_pay: toPay(PARTLY, { amount: null }) }))
+    const held = waitingPayment(owing(PARTLY, { ...over, financial_status: 'en_revision', to_pay: null }))
     assert.deepEqual([held.tone, held.amount, held.lines, held.paidLines, held.reasons, held.showLink], ['hold', null, [], [], [], false])
     assert.doesNotMatch(JSON.stringify(held), /MEDICINAROT|Sin beca|1\.650/)
   }
@@ -862,13 +862,12 @@ test('S29 the payment step follows to_pay, also for a choice Registro sent back'
   assert.deepEqual([done.state, done.status, done.text], ['waiting', 'Pago registrado', 'Registro lo está validando.'])
   const observed = pay(owing(PARTLY, { request: choiceRequest({ status: 'observada', observation_reason: 'cambio_materias' }) }))
   assert.equal(observed.status, 'Falta una parte')
-  assert.doesNotMatch(pay(owing(PARTLY, { financial_status: 'en_revision', to_pay: toPay(PARTLY, { amount: null }) })).text, /400/)
+  assert.doesNotMatch(pay(owing(PARTLY, { financial_status: 'en_revision', to_pay: null })).text, /400/)
 })
 
 test('S29 the summary of a choice shows what is pending, and the first payment only without to_pay', () => {
   const shown = shownPayment(toPay(PARTLY), firstPayment)
   assert.deepEqual(shown, { amount: 400, lines: [{ label: 'Cuota 1 de MEDICINAROT', amount: 400 }] })
-  assert.equal(shownPayment(toPay(PARTLY, { amount: null }), firstPayment), null)
   assert.equal(shownPayment(undefined, firstPayment).amount, 2140)
   assert.equal(shownPayment(undefined, null), null)
 })

@@ -361,7 +361,7 @@ test('S29 Home says what is still missing, and never that Registro is validating
   assert.equal(part.cta.label, 'Ver cuánto pagar')
   const done = hero({ request: waiting(), gates: state, to_pay: { amount: 0, lines: lines.map((line) => ({ ...line, state: 'paid' })), complete: true } })
   assert.match(done.lead, /validando/)
-  const review = hero({ request: waiting(), gates: state, financial_status: 'en_revision', to_pay: { amount: null, lines, complete: false } })
+  const review = hero({ request: waiting(), gates: state, financial_status: 'en_revision', to_pay: null })
   assert.match(review.lead, /No pagues todavía/)
   assert.doesNotMatch(review.lead, /400|validando/)
 })
@@ -386,4 +386,83 @@ test('S33 Home under review says what the server says of the payment, with no am
 test('S32 Home never says «Paga 0 Bs»', () => {
   const view = hero({ request: waiting(), gates: gates('pago'), to_pay: { amount: 0, lines: [], complete: false } })
   assert.doesNotMatch(view.lead, /0 Bs|Paga/)
+})
+
+// ---- enrollment-order S33: before saving a choice, the screens read the server's review too. ----
+
+import { confirmSubmitSummary, enablementSteps } from '../src/components/student/reenrollment/reenrollment-view.ts'
+import { reviewMessage } from '../src/lib/studentSteps.ts'
+
+const REVIEW = 'Recibimos tu pago y Registro lo está revisando. No pagues todavía; te avisaremos.'
+const reviewing = { financial_status: 'en_revision', financial_message: REVIEW }
+
+test('S33 the review of an answer is the server message, and nothing when the money is in order', () => {
+  assert.equal(reviewMessage(reviewing), REVIEW)
+  assert.match(reviewMessage({ financial_status: 'en_revision' }), /revisando tu situación de pagos/)
+  assert.equal(reviewMessage({ financial_status: 'en_orden', financial_message: null }), null)
+  assert.equal(reviewMessage({}), null)
+})
+
+test('S33 without a saved choice the payment step says not to pay yet and the choice stays the current step', () => {
+  for (const request of [null, { status: 'anulada' }]) {
+    const view = enablementSteps({ request, gates: gates('eleccion'), ...reviewing })
+    assert.deepEqual(view.steps[2], { key: 'pago', label: 'Pago', state: 'locked', status: 'No pagues todavía', text: REVIEW, tone: 'warn' })
+    assert.equal(view.current, 'eleccion')
+  }
+  assert.equal(enablementSteps({ request: null, gates: gates('eleccion') }).steps[2].status, 'Bloqueado')
+})
+
+test('S33 Home keeps the next step and adds the review message while nothing is saved', () => {
+  const choose = hero({ ...reviewing })
+  assert.match(plain(choose.lead), /Elige tu grupo/)
+  assert.ok(choose.lead.endsWith(REVIEW))
+  assert.equal(choose.cta.label, 'Elige tu grupo')
+  const upload = hero({ ...reviewing, gates: gates('documento', { document_status: 'sin_documento' }) })
+  assert.match(plain(upload.lead), /Sube tu cédula de identidad/)
+  assert.ok(upload.lead.endsWith(REVIEW))
+  assert.doesNotMatch(hero({ financial_status: 'en_orden' }).lead, /revisando/)
+})
+
+test('S33 the confirmation of a first choice under review says the server message and no first payment', () => {
+  const input = { kind: 'elegida', semester: 4, groupLabel: 'M-01', extras: [], total: '8.250 Bs', firstPayment: { amount: 1900, lines: [] } }
+  const first = confirmSubmitSummary({ ...input, underReview: true, reviewText: REVIEW })
+  assert.equal(first.consequence, REVIEW)
+  assert.equal(first.rows.some((row) => row.label === 'Primer pago'), false)
+  const change = confirmSubmitSummary({ ...input, kind: 'guardada', underReview: true, reviewText: REVIEW })
+  assert.match(change.consequence, /^Guardamos los cambios\. No pagues todavía/)
+})
+
+// ---- enrollment-order S16, S17: the term ran out and the seat is not released yet. ----
+
+import { waitingPayment } from '../src/lib/studentSteps.ts'
+import { makeTranslator as translator } from '../src/i18n/student/core.ts'
+
+const overRequest = () => waiting({ seat: { term_ends_on: '2026-12-13', paused: false, payment_deadline: '2026-12-25', term_over: true, first_payment: { amount: 1900, lines: [] } } })
+const OVER = 'El plazo para pagar terminó el 13/12/2026. Si pagaste hasta ese día, el próximo reporte de pagos lo valida. Si no, tu lugar puede liberarse, y si pagas ahora, Registro revisará ese pago.'
+
+test('S16 an overdue term asks for no amount and shows no payment link, however complete the report looks', () => {
+  const late = { amount: 0, lines: [{ label: 'x', amount: 825, state: 'paid', source: 'choice' }], complete: true }
+  for (const to_pay of [undefined, late]) {
+    const due = waitingPayment({ window: OPEN, request: overRequest(), gates: gates('pago'), to_pay })
+    assert.deepEqual([due.tone, due.title, due.amount, due.showLink], ['hold', 'Plazo vencido', null, false])
+    assert.deepEqual([due.lines, due.paidLines], [[], []])
+    assert.equal(due.notes[0], OVER)
+  }
+})
+
+test('S16 Home and the payment step say the term is over, in both languages', () => {
+  const input = { request: overRequest(), gates: gates('pago') }
+  assert.ok(plain(hero(input).lead).endsWith(OVER))
+  assert.doesNotMatch(plain(hero(input).lead), /1\.900/)
+  const step = enablementSteps(input).steps[2]
+  assert.deepEqual([step.status, step.text, step.tone], ['Plazo vencido', OVER, 'warn'])
+  const pt = enablementSteps(input, [], translator('pt-BR')).steps[2]
+  assert.equal(pt.status, 'Prazo vencido')
+  assert.match(pt.text, /13\/12\/2026.*o Registro vai analisar esse pagamento/)
+})
+
+test('S16 the confirmation of a change after the term promises no date nor first payment', () => {
+  const summary = confirmSubmitSummary({ kind: 'guardada', semester: 4, groupLabel: 'M-01', extras: [], total: '1 Bs', firstPayment: { amount: 1900, lines: [] }, overText: OVER })
+  assert.equal(summary.consequence, OVER)
+  assert.equal(summary.rows.some((row) => row.label === 'Primer pago'), false)
 })

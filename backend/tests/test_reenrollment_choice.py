@@ -10,6 +10,7 @@ from openpyxl import load_workbook
 
 from app.models.payment_portal import PaymentPortalInstallment
 from app.models.student_portal import ReenrollmentRequest
+from tests.cuts_support import CARNET, map_plantilla
 from tests.payments_support import NEW_PLANTILLA, PREVIOUS_PLANTILLA, pay_document, row, upload, xlsx
 from tests.test_reenrollment_api import ADMIN, PORTAL, _group, _ready, _student_token
 from tests.test_reenrollment_eligibility import I_2026, _load
@@ -476,6 +477,7 @@ def test_a_completed_request_is_still_refused_as_before(client, world):
 # ── S7 · «te falta pagar» ────────────────────────────────────────────────────
 
 def test_an_al_dia_student_owes_nothing(client, world):
+    assert map_plantilla(client, NEW_PLANTILLA, "sin_beca").status_code == 200  # unmapped money is under review
     payment = _view(client, world["token"]).json()["payment"]
 
     assert payment["status"] == "al_dia"
@@ -486,6 +488,7 @@ def test_an_al_dia_student_owes_nothing(client, world):
 def test_the_due_from_the_report_is_cuota_one_per_plantilla_plus_overdue_cuotas_of_earlier_periods(client, unpaid):
     student, token = unpaid
     doc = student.document_number
+    assert map_plantilla(client, CARNET, "carnet_universitario").status_code == 200  # unmapped money is under review
     report = xlsx([
         row(plantilla=NEW_PLANTILLA, document=doc, code="D-1", monto="825.00", cuota="Cuota 1", estado="PENDIENTE"),
         row(plantilla=NEW_PLANTILLA, document=doc, code="D-2", monto="825.00", cuota="Cuota 2", estado="PENDIENTE"),

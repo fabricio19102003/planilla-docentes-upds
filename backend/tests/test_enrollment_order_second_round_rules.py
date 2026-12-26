@@ -9,6 +9,7 @@ from app.models.academic_management import AcademicSubject
 from app.models.intensive_courses import IntensiveCourse
 from app.models.teacher import Teacher
 from app.services import intensive_pricing, notification_copy
+from app.services.student_i18n import translate
 from app.services import reenrollment_situation as situations
 from tests.cuts_support import map_plantilla, preview
 from tests.payments_support import xlsx
@@ -486,6 +487,89 @@ def test_a_quote_of_the_choice_whose_plan_registro_accepted_reads_like_the_view(
 
     assert _status_of(_quote(flow)) == _status_of(flow.view())
     assert _quote(flow)["financial_status"] == "en_orden"
+
+
+@pytest.mark.parametrize("plantilla, message", (
+    (DES, "Registro está revisando tu situación de pagos con Finanzas. No pagues todavía; te avisaremos."),
+    (CARNET, PAYMENT_RECEIVED),
+), ids=("wrong-plan", "unmapped"))
+def test_the_view_without_a_saved_choice_reads_like_the_quote(flow, plantilla, message):  # noqa: F811
+    if plantilla == CARNET:
+        map_plantilla(flow.client, CARNET, None)
+    flow.cedula()
+    flow.cut(flow.rows(plantilla, paid=DAY), complete=False)
+
+    view = flow.view()
+
+    assert _status_of(view) == _status_of(_quote(flow)) == ("en_revision", message, None)
+    assert view["request"] is None and view["gates"]["can_edit"] and view["gates"]["step"] == "eleccion"
+    assert not view["payment"]["reasons"] and not view["payment"]["manual_review"]
+    assert not view["payment"]["paid"]["plantillas"] and view["payment"]["due"]["source"] == "computed"
+    assert flow.choose().status_code in (200, 201)
+    assert _status_of(flow.view()) == ("en_revision", message, None)
+
+
+def test_the_view_of_a_cancelled_choice_with_money_to_look_at_asks_for_nothing(flow):  # noqa: F811
+    flow.chosen()
+    assert flow.cancel().status_code == 200
+    flow.cut(flow.rows(DES, paid=DAY), complete=False)
+
+    view = flow.view(language="pt-BR")
+
+    assert (view["financial_status"], view["to_pay"]) == ("en_revision", None)
+    assert view["financial_message"].startswith("O Registro está")
+
+
+# ── S16, S17: the term ran out and no complete report has released the seat yet ──
+
+def _term_over(flow):  # noqa: F811
+    return flow.view()["request"]["seat"]["term_over"], flow.waiting()["items"][0]["term_over"]
+
+
+def test_the_term_is_over_only_after_its_last_day_and_without_the_payment(flow):  # noqa: F811
+    flow.chosen()  # on the 10th: the last day to pay is the 13th
+
+    flow.clock.on(13)
+    assert _term_over(flow) == (False, False)
+    flow.clock.on(14)
+    assert _term_over(flow) == (True, True)
+    flow.cut(flow.rows(FUND, paid=date(2026, 12, 14)), flow.rows(CARNET, paid=date(2026, 12, 14)), complete=False)
+    assert _term_over(flow) == (True, True)  # paid late: the report shows it, the choice still did not pay in time
+
+
+def test_money_paid_after_the_term_is_reviewed_by_registro_when_the_seat_is_released(flow):  # noqa: F811
+    request_id = flow.chosen()
+    flow.clock.on(15)  # past the term, before the payment deadline
+    late = (flow.rows(FUND, paid=date(2026, 12, 14)), flow.rows(CARNET, paid=date(2026, 12, 14)))
+
+    flow.cut(*late)
+
+    assert flow.request(request_id).status == "anulada"
+    assert flow.tickets() == [("pago_fuera_de_plazo", "abierto", None)]
+
+
+def test_a_payment_by_the_last_day_is_not_an_overdue_term_while_the_document_holds_it(flow):  # noqa: F811
+    cedula = flow.cedula()
+    flow.chosen(document=False)
+    cedula.status = "rechazado"
+    flow.db.commit()
+    flow.cut(flow.rows(FUND, paid=DAY), flow.rows(CARNET, paid=DAY), complete=False)
+    flow.clock.on(14)
+
+    assert _term_over(flow) == (False, False)
+
+
+def test_a_change_made_after_the_term_does_not_ask_to_pay_by_a_day_already_gone(flow):  # noqa: F811
+    flow.chosen()
+    flow.clock.on(14)
+
+    assert flow.choose(group=flow.other).status_code == 200
+
+    spanish = flow.notices()[-1].message
+    assert "el plazo para pagar terminó el 13/12/2026" in spanish and "Registro revisará ese pago" in spanish
+    assert "Completa tu primer pago" not in spanish
+    assert translate(spanish, "pt-BR").startswith("Sua vaga na turma N-01")
+    assert "terminou em 13/12/2026" in translate(spanish, "pt-BR")
 
 
 # ── S37: paid requests held by their document are not «waiting for payment» ─

@@ -82,6 +82,9 @@ SEAT_RELEASED_MISSING = ("Se liberó tu lugar en el grupo {code} porque no regis
                          "Faltaba: {missing}. Puedes volver a elegir mientras la rematrícula esté abierta.")
 SEAT_RELEASED_BLOCKED = "Se liberó tu lugar en el grupo {code} porque no registramos tu pago hasta el {ends_on}."
 MISSING_SEPARATOR = "; "
+TERM_OVER = ("Tu lugar en el grupo {code} sigue reservado por ahora, pero el plazo para pagar terminó el {ends_on}. "
+             "Si pagaste hasta ese día, el próximo reporte de pagos lo valida. Si no, tu lugar puede liberarse, y si "
+             "pagas ahora, Registro revisará ese pago.")
 TERM_ENDING_TITLE = "Mañana vence tu plazo de pago"
 TERM_ENDING = ("Completa el primer pago de tu rematrícula hasta el {ends_on} para no perder tu lugar en el grupo "
                "{code}.")
@@ -166,6 +169,10 @@ STUDENT_PAIRS: list[tuple[str, str]] = [
      "Registro quando seu documento for aprovado."),
     (CHOICE_SAVED_PAUSED,
      "Sua vaga na turma {code} fica reservada. O prazo para pagar começa quando o Registro terminar a análise."),
+    (TERM_OVER,
+     "Sua vaga na turma {code} continua reservada por enquanto, mas o prazo para pagar terminou em {ends_on}. Se você "
+     "pagou até esse dia, o próximo relatório de pagamentos confirma. Se não, sua vaga pode ser liberada, e se você "
+     "pagar agora, o Registro vai analisar esse pagamento."),
     (PLAN_REVIEW_TITLE, "Seu plano de pagamento está em análise"),
     (PLAN_REVIEW,
      "O Registro está analisando com o Financeiro seu plano de pagamento de {term_code}. Não pague ainda; "

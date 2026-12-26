@@ -180,7 +180,7 @@ test('without the periods endpoint the schedules still open, on the period of th
 
 const subjectOf = (id: number, code: string, name: string) => ({ id, code, name })
 const course = (id: number, term: string, name: string) => ({
-  id, term_code: term, subject: subjectOf(id, `C-${id}`, name), teacher: { ci: '123', full_name: 'Ana Docente' }, price: 1650, required_enrolled: 4, paid_enrolled: 1, missing_enrolled: 3, is_covered: false, requested: 0,
+  id, term_code: term, subject: subjectOf(id, `C-${id}`, name), teacher: { ci: '123', full_name: 'Ana Docente' }, price: 1650, required_enrolled: 4, paid_enrolled: 1, missing_enrolled: 3, is_covered: false, requested: 0, waiting_document_paid: 0,
   is_enrollment_open: true, status: 'open', payment_ends_on: '2027-01-23', room_capacity: null, over_room_capacity: false, payment_warning: null,
   enrollment_starts_on: '2027-01-10', enrollment_ends_on: '2027-01-20', theory_hours: 48, practice_hours: 16, teacher_pay: 2000, closed_at: null,
   classes_start_on: '2027-01-25', classes_end_on: '2027-02-26', payment_plantilla: null, cancel_reason: null, blocks: [],

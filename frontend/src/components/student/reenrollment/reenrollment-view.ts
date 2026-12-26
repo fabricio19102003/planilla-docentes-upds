@@ -11,7 +11,7 @@ import {
 import type { FirstPayment, Seat, StudentGates, StudentObservationReason, ToPay } from '../../../lib/studentReenrollmentTypes.ts'
 import { PAYMENTS_URL, shiftLabel, type GroupChoices } from '../../../lib/studentPortalState.ts'
 import { formatCompletedDate } from '../../../lib/studentReceipt.ts'
-import { owesNothing } from '../../../lib/studentSteps.ts'
+import { owesNothing, reviewMessage, termOverText } from '../../../lib/studentSteps.ts'
 import type { StudentConfirmSummary } from '../confirm-dialog.ts'
 import { requestStatusView, type RequestStatus } from '../status.ts'
 import { blockLine, itemGroupText, itemScheduleText, paymentText, shiftTurno, weekdayName } from '../student-labels.ts'
@@ -272,6 +272,10 @@ export interface ConfirmSubmitInput {
   observed?: boolean
   /** Registro is looking at the payments of this request: no amount nor term is promised. */
   underReview?: boolean
+  /** The server's message of that review, told on a first choice (there are no changes to speak of yet). */
+  reviewText?: string | null
+  /** The term of the saved choice ran out: saving does not extend it, so no date nor first payment. */
+  overText?: string | null
 }
 
 function choiceConsequence(seatUntil: string | null | undefined, t: Translate): string {
@@ -280,11 +284,12 @@ function choiceConsequence(seatUntil: string | null | undefined, t: Translate): 
 }
 
 /** The summary the confirmation dialog shows: the choice, the plan, the first payment and until when the seat is kept. */
-export function confirmSubmitSummary({ kind, semester, groupLabel, extras, plan, total, firstPayment, seatUntil, observed, underReview }: ConfirmSubmitInput, t: Translate = tEs): StudentConfirmSummary {
+export function confirmSubmitSummary({ kind, semester, groupLabel, extras, plan, total, firstPayment, seatUntil, observed, underReview, reviewText, overText }: ConfirmSubmitInput, t: Translate = tEs): StudentConfirmSummary {
   const first = kind === 'elegida'
   const label = t(first ? 'confirm.choose' : 'confirm.save')
   const paid = firstPayment?.amount === 0
-  const consequence = underReview ? t('confirm.reviewConsequence')
+  const consequence = underReview ? (first && reviewText) || t('confirm.reviewConsequence')
+    : overText ? overText
     : observed ? t('confirm.resubmitConsequence')
     : !first ? t('confirm.saveConsequence')
     : paid ? t('confirm.choosePaid') : choiceConsequence(seatUntil, t)
@@ -300,7 +305,7 @@ export function confirmSubmitSummary({ kind, semester, groupLabel, extras, plan,
       { label: t('confirm.extras'), value: extras.length > 0 ? extras.join(', ') : t('confirm.none') },
       ...(plan ? [{ label: t('confirm.plan'), value: plan }] : []),
       { label: t('confirm.total'), value: total },
-      ...(firstPayment && !underReview ? [
+      ...(firstPayment && !underReview && !overText ? [
         ...firstPayment.lines.map((line) => ({ label: line.label, value: formatBs(line.amount) })),
         { label: t('confirm.firstPayment'), value: paid ? t('first.paid') : formatBs(firstPayment.amount) },
       ] : []),
@@ -430,6 +435,8 @@ function waitingPaymentStep({ request, gates, to_pay: toPay, financial_status: f
   const holdsDocument = gates?.step === 'documento'
   const nothingOwed = toPay ? owesNothing(toPay) : false
   if (gates?.step === 'revision_pago' || financialStatus === 'en_revision') return step('current', t('due.hold'), message ?? t('enab.pay.review'), 'warn')
+  const over = termOverText(request?.seat, t)
+  if (over) return step('current', t('due.over'), over, 'warn')
   if (nothingOwed && holdsDocument) return step('waiting', t('enab.pay.registered'), t('due.paidAll'))
   if (holdsDocument && gates.is_foreign && gates.document_status === 'en_revision') return step('locked', t('due.hold'), t('enab.pay.holdDocument'))
   if (holdsDocument) return step('locked', t('enab.pay.due'), t('due.uploadAgain'))
@@ -448,7 +455,10 @@ function waitingPaymentStep({ request, gates, to_pay: toPay, financial_status: f
 function paymentStep(view: EnablementView, t: Translate): StepBody {
   const { request, to_pay: toPay } = view
   if (request?.status === 'por_pagar') return waitingPaymentStep(view, t)
-  if (!request || !SENT_STATUSES.includes(request.status)) return step('locked', t('enab.pay.locked'), t('enab.pay.afterChoice'))
+  if (!request || !SENT_STATUSES.includes(request.status)) {
+    const review = reviewMessage(view, t)
+    return review ? step('locked', t('due.hold'), review, 'warn') : step('locked', t('enab.pay.locked'), t('enab.pay.afterChoice'))
+  }
   // A choice Registro sent back before it was fully paid.
   if (request.status === 'observada' && toPay && !toPay.complete) return waitingPaymentStep(view, t)
   return step('done', t('enab.pay.confirmed'), t('enab.pay.confirmedText'))

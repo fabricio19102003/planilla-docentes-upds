@@ -4,7 +4,7 @@ import test from 'node:test'
 
 import {
   annulConsequence, annulProblem, closeConsequence, closeOptions, closingRows, courseFormFrom, courseFormProblem, createPayload, emptyCourseForm,
-  openingView, plantillaProblem, roomWarning, settingsFormFrom, settingsPayload, settingsProblem, settingsSummary, updatePayload, withEnrollmentEnd,
+  openingView, plantillaProblem, roomWarning, settingsFormFrom, settingsPayload, settingsProblem, settingsSummary, updatePayload, waitingCounts, withEnrollmentEnd,
 } from '../src/lib/intensiveStaff.ts'
 import { canReopen, completeBlockReason, reopenBlockReason, ticketStatusView } from '../src/lib/intensiveTickets.ts'
 
@@ -14,7 +14,7 @@ const settings = (over = {}) => ({
 })
 const course = (over = {}) => ({
   id: 7, term_code: 'VER/2027', subject: { id: 1, code: 'BIO 0100', name: 'Biología' }, teacher: { ci: '123', full_name: 'Ana Docente' },
-  price: 1650, required_enrolled: 4, paid_enrolled: 1, missing_enrolled: 3, is_covered: false, requested: 2,
+  price: 1650, required_enrolled: 4, paid_enrolled: 1, missing_enrolled: 3, is_covered: false, requested: 2, waiting_document_paid: 0,
   enrollment_starts_on: '2027-01-04', enrollment_ends_on: '2027-01-10', payment_ends_on: '2027-01-13', is_enrollment_open: true,
   theory_hours: 51, practice_hours: 34, status: 'open', classes_start_on: null, classes_end_on: null, blocks: [], cancel_reason: null,
   teacher_pay: 6120, final_enrolled: null, room_capacity: null, over_room_capacity: false, covered_at: null, closed_at: null,
@@ -181,4 +181,16 @@ test('S35 an annulled enrollment with its payment can be reopened, whoever annul
 test('S35 a course that was not opened says what to do with the payment instead of reopening', () => {
   assert.match(reopenBlockReason({ status: 'anulada' }, 'cancelled'), /devolución o traslado.*en su ticket/)
   assert.equal(reopenBlockReason({ status: 'anulada' }, 'closed'), null)
+})
+
+test('S37 unpaid requests and paid ones held by their document are named apart', () => {
+  assert.deepEqual(waitingCounts({ requested: 2, waiting_document_paid: 1 }), ['2 esperando pago', '1 pagó, frenado por su documento'])
+  assert.deepEqual(waitingCounts({ requested: 0, waiting_document_paid: 3 }), ['3 pagaron, frenados por su documento'])
+  assert.deepEqual(waitingCounts({ requested: 0, waiting_document_paid: 0 }), [])
+})
+
+test('S37 without a plantilla a paid request held by its document also blocks confirming, as the server does', () => {
+  const held = { payment_ends_on: '2027-01-13', paid_enrolled: 4, required_enrolled: 4, requested: 0, waiting_document_paid: 1, payment_plantilla: null }
+  assert.equal(closeOptions(held, '2027-01-14').confirm.allowed, false)
+  assert.equal(closeOptions({ ...held, waiting_document_paid: 0 }, '2027-01-14').confirm.allowed, true)
 })

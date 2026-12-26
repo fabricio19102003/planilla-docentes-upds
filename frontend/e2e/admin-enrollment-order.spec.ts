@@ -15,7 +15,7 @@ const window = {
 const waiting = (id: number, name: string, over: Record<string, unknown> = {}) => ({
   id, student_id: id, document_number: String(8000000 + id), full_name: name, is_foreign: false, target_semester: 3, main_group_code: 'M-01', main_group_shift: 'M',
   plan: { category: 'sin_beca', label: 'Sin beca' }, first_payment: { amount: 1900, source: 'computed', lines: [] }, term_ends_on: '2099-01-08',
-  paused_reason: null, chosen_at: '2027-01-06T14:00:00', to_pay: null as unknown, ...over,
+  paused_reason: null, term_over: false, chosen_at: '2027-01-06T14:00:00', to_pay: null as unknown, ...over,
 })
 
 interface Calls { method: string; path: string; search: URLSearchParams; body: unknown }
@@ -45,7 +45,7 @@ async function mockOrder(page: Page) {
         { label: 'Cuota 1 de MEDICINAROT', amount: 400, state: 'pending', source: 'report' },
       ] }
       const items = [waiting(900, 'Elena Choque Rios'), waiting(902, 'Rosa Vaca Suarez', { to_pay: owed }), waiting(901, 'Jorge Arias Luna', { is_foreign: true, term_ends_on: null, paused_reason: 'documento' })]
-      return json({ window, items, total: 3, page: 1, page_size: 25 })
+      return json({ window, items, total: 3, page: 1, page_size: 25, waiting_for_mapping: 0 })
     }
     if (url.pathname === '/api/admin/reenrollment/payments/imports') return json([])
     if (url.pathname === '/api/admin/reenrollment/windows/1/readiness') return json({ window_id: 1, term_code: 'I/2027', ready_groups: 2, not_ready: [], unassigned_electives: [] })
@@ -290,7 +290,7 @@ test('the waiting list shows its actions without cutting them off from 1024 to 1
   test.skip(testInfo.project.name !== 'desktop-chromium', 'Desktop widths')
   await mockOrder(page)
   await page.route((url) => url.pathname === '/api/admin/reenrollment/waiting', (route) => route.fulfill({ json: {
-    window, total: 1, page: 1, page_size: 25,
+    window, total: 1, page: 1, page_size: 25, waiting_for_mapping: 0,
     items: [waiting(902, 'Maria Fernanda Gutierrez Villarroel de la Fuente', { is_foreign: true, term_ends_on: null, paused_reason: 'mapeo' })],
   } }))
   await page.goto('/reenrollment')

@@ -8,7 +8,7 @@ import { latestSubmission, rejectionReason } from './migrationSubmissions.ts'
 import type { PeriodAverage } from './studentHistorySummary.ts'
 import type { ScheduleEntry } from './studentScheduleState.ts'
 import type { StudentGates, ToPay } from './studentReenrollmentTypes.ts'
-import { waitingPayment, type WaitingPaymentInput } from './studentSteps.ts'
+import { reviewMessage, termOverText, waitingPayment, type WaitingPaymentInput } from './studentSteps.ts'
 
 const BOLIVIA_TIME_ZONE = 'America/La_Paz'
 
@@ -123,6 +123,8 @@ function waitingHero(input: HomeHeroInput, term: string, t: Translate): HomeHero
     const message = input.financial_message
     return { lead: message ? t('home.hero.review', { term, message }) : t('home.hero.hold', { term }), cta: view('cta.view') }
   }
+  const over = termOverText(input.request?.seat, t)
+  if (over) return { lead: t('home.hero.review', { term, message: over }), cta: view('cta.view') }
   if (gates.step === 'documento') {
     if (due?.tone === 'paid' && gates.document_status === 'en_revision') return { lead: t('home.hero.paidDocument', { term }), cta: view('cta.view') }
     return gates.is_foreign && gates.document_status === 'en_revision'
@@ -171,7 +173,10 @@ export function homeHero(input: HomeHeroInput, submissions: SubmissionLike[] = [
   if (request && request.status !== 'anulada') return { lead: t('home.hero.unknown', { term }), cta: view(t('cta.view')) }
 
   if (gates?.step === 'anulada') return { lead: t('home.hero.annulled', { term }), cta: view(t('cta.view')) }
-  if (gates?.step === 'documento') return documentHero(gates, submissions, term, t)
-  if (!window.is_open || gates?.step === 'cerrada') return { lead: t('home.hero.closedNone', { term }), cta: view(t('cta.view')) }
-  return { lead: t('home.hero.choose', { term, date: formatDateInBolivia(window.ends_on) }), cta: view(t('cta.choose')) }
+  const hero = gates?.step === 'documento' ? documentHero(gates, submissions, term, t)
+    : !window.is_open || gates?.step === 'cerrada' ? { lead: t('home.hero.closedNone', { term }), cta: view(t('cta.view')) }
+      : { lead: t('home.hero.choose', { term, date: formatDateInBolivia(window.ends_on) }), cta: view(t('cta.choose')) }
+  // Nothing saved yet: the next step stays, followed by why nothing should be paid.
+  const review = reviewMessage(input, t)
+  return review ? { ...hero, lead: `${hero.lead} ${review}` } : hero
 }

@@ -9,7 +9,7 @@ import {
 } from '@/lib/reenrollmentChoice'
 import type { Eligibility, ReenrollmentPlans } from '@/lib/reenrollmentState'
 import type { FirstPayment, StudentEligibility } from '@/lib/studentReenrollmentTypes'
-import { shownPayment } from '@/lib/studentSteps'
+import { reviewMessage, shownPayment } from '@/lib/studentSteps'
 import { apiErrorMessage } from '@/lib/userCredentials'
 
 /** The student stops touching the checkboxes for this long before the plan is asked again. */
@@ -28,6 +28,8 @@ export interface ReenrollmentChoiceState {
   plans: ReenrollmentPlans | null
   /** What the choice has to pay first (what is pending of it); null while it is not known. */
   firstPayment: FirstPayment | null
+  /** The server's message when the choice must not be paid yet; null when nothing holds it. */
+  review: string | null
   /** The plan is being asked again after a change. */
   updating: boolean
   error: string | null
@@ -59,12 +61,15 @@ export function useReenrollmentChoice(view: StudentReenrollment, studentId: numb
   const debounced = useDebouncedValue(choice, QUOTE_DELAY_MS)
 
   const problem = choiceProblem(choice, shown, t)
-  // The plans of the page load are those of the default choice: only another choice needs the quote.
+  // The page load answers for the default choice, unless another one is saved: what it says then is about that one.
+  const answeredByView = !saved || sameChoice(debounced, choiceFromRequest(saved, eligibility))
   const needsQuote = !readOnly && (term?.is_open ?? false) && choiceProblem(debounced, eligibility) === null
-    && !(isDefaultChoice(debounced, eligibility) && view.plans !== undefined && !defaultIsCapped(eligibility))
+    && !(answeredByView && isDefaultChoice(debounced, eligibility) && view.plans !== undefined && !defaultIsCapped(eligibility))
   const quote = useReenrollmentQuote(debounced, needsQuote)
   const failed = needsQuote && quote.isError
 
+  const answer = needsQuote ? quote.data : undefined
+  const review = reviewMessage(answer ?? view, t)
   let plans: ReenrollmentPlans | null
   let firstPayment: FirstPayment | null
   if (readOnly && saved) {
@@ -74,12 +79,12 @@ export function useReenrollmentChoice(view: StudentReenrollment, studentId: numb
     plans = null
     firstPayment = null
   } else {
-    plans = (needsQuote ? quote.data?.plans : undefined) ?? view.plans ?? null
+    plans = answer?.plans ?? view.plans ?? null
     // While Registro looks at the payments nothing is asked for.
     // Without a quote, `view.to_pay` is the saved choice's when there is one: the default choice then shows its first payment.
-    const toPay = needsQuote ? quote.data?.to_pay : saved ? null : view.to_pay
-    firstPayment = view.financial_status === 'en_revision' ? null
-      : shownPayment(toPay, (needsQuote ? quote.data?.first_payment : view.first_payment) ?? null, t)
+    const toPay = needsQuote ? answer?.to_pay : saved ? null : view.to_pay
+    firstPayment = review !== null ? null
+      : shownPayment(toPay, (needsQuote ? answer?.first_payment : view.first_payment) ?? null, t)
   }
 
   return {
@@ -98,6 +103,7 @@ export function useReenrollmentChoice(view: StudentReenrollment, studentId: numb
     },
     plans,
     firstPayment,
+    review,
     updating: !readOnly && problem === null && (!sameChoice(choice, debounced) || (needsQuote && quote.isFetching)),
     error: failed ? apiErrorMessage(quote.error, t('money.plans.error')) : null,
     reset: () => {

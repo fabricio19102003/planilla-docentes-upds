@@ -39,7 +39,8 @@ export const reenrollment = {
     recursado_fee: { per_subject: 1200, subjects: 1, charged_subjects: 1, total: 1200 },
   },
   plans, first_payment: firstPayment, main_groups: manyGroups, groups_by_semester: {}, request: null, payment: alDia,
-  gates: { is_foreign: false, migration_regularizado: null, document_status: 'aprobado', step: 'eleccion', can_edit: true, can_cancel: true },
+  to_pay: null, financial_status: 'en_orden', financial_message: null,
+  gates: { is_foreign: false, migration_regularizado: null, document_status: 'aprobado', step: 'eleccion', can_edit: true, can_cancel: true, payment_registered: false },
 }
 
 export const request = (over: Record<string, unknown> = {}) => ({

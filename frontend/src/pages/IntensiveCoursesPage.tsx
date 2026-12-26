@@ -23,7 +23,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useIntensiveTerm } from '@/hooks/useIntensiveTerm'
 import { formatShortDateInBolivia, getTodayInBolivia } from '@/lib/boliviaDates'
 import type { StaffCourseFilters, StaffCourseStatus } from '@/lib/intensiveCourses'
-import { courseStatusView, openingView, roomWarning } from '@/lib/intensiveStaff'
+import { courseStatusView, openingView, roomWarning, waitingCounts } from '@/lib/intensiveStaff'
 import { formatBs } from '@/lib/reenrollmentState'
 import { apiErrorMessage } from '@/lib/userCredentials'
 import { cn } from '@/lib/utils'
@@ -138,7 +138,7 @@ export function IntensiveCoursesPage() {
                     <TableCell className="px-4 py-3 whitespace-normal">
                       <p className={cn('font-medium', opening.variant === 'success' ? 'text-success-foreground' : opening.variant === 'error' ? 'text-destructive-foreground' : 'text-warning-foreground')}>{opening.label}</p>
                       <p className="text-xs tabular-nums text-muted-foreground">
-                        {course.paid_enrolled} de {course.required_enrolled} pagados{course.requested > 0 && ` · ${course.requested} esperando pago`}
+                        {[`${course.paid_enrolled} de ${course.required_enrolled} pagados`, ...waitingCounts(course)].join(' · ')}
                       </p>
                       <p className="text-xs text-muted-foreground">Inscripción {formatShortDateInBolivia(course.enrollment_starts_on)} al {formatShortDateInBolivia(course.enrollment_ends_on)} · paga hasta {formatShortDateInBolivia(course.payment_ends_on)}</p>
                       {(room || course.payment_warning) && (
