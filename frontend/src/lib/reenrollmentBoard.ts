@@ -37,8 +37,15 @@ export type DropAction =
 /** What dropping a card of column ``from`` on column ``to`` asks for; the API keeps enforcing every rule. */
 export function dropAction(from: RequestStatusValue, to: RequestStatusValue): DropAction {
   if (from === to) return { kind: 'none' }
-  if (from === 'anulada') return { kind: 'refuse', reason: 'La solicitud fue anulada por el estudiante y no se puede mover.' }
-  if (to === 'anulada') return { kind: 'refuse', reason: 'Solo el estudiante puede anular su solicitud.' }
+  if (from === 'anulada') return { kind: 'refuse', reason: 'La solicitud está anulada y el tablero no la mueve: ábrela para ver si se puede reabrir.' }
+  if (to === 'anulada') {
+    return {
+      kind: 'refuse',
+      reason: from === 'realizada'
+        ? 'Para anular una rematrícula realizada, ábrela, reábrela como pendiente y usa «Anular».'
+        : 'El tablero no anula solicitudes: ábrela y usa «Anular».',
+    }
+  }
   if (to === 'realizada') return { kind: 'complete' }
   if (to === 'observada') return { kind: 'observe' }
   return { kind: 'reopen' }

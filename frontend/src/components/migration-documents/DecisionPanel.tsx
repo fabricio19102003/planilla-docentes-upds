@@ -296,7 +296,11 @@ export function DecisionPanel(props: DecisionPanelProps) {
   const dateRef = useRef<HTMLInputElement>(null)
   const reasonRef = useRef<HTMLTextAreaElement>(null)
   const inReview = item.status === 'en_revision'
-  const problem = decisionProblem({ mode, expiry: props.expiry, reason: props.reason, today: props.today, previewBlocked, proof: proofDates(item, props.issuedOn, props.validityDays), optionalExpiry: hasOptionalExpiry(item.alternative) })
+  const proof = proofDates(item, props.issuedOn, props.validityDays)
+  const optionalExpiry = hasOptionalExpiry(item.alternative)
+  const problem = decisionProblem({ mode, expiry: props.expiry, reason: props.reason, today: props.today, previewBlocked, proof, optionalExpiry })
+  // The one pending choice with no message of its own: dates and reasons show theirs beside their fields.
+  const needsExpiry = mode === 'approve' && !previewBlocked && !proof && !optionalExpiry && props.expiry === null
 
   // Choosing a decision moves the keyboard to its first field, so A / R followed by typing just works.
   useEffect(() => {
@@ -372,8 +376,9 @@ export function DecisionPanel(props: DecisionPanelProps) {
       {inReview && (
         <footer className="sticky bottom-0 z-10 grid shrink-0 gap-2 rounded-b-2xl border-t bg-card px-3.5 py-3 @3xl:static">
           {previewBlocked && props.previewHint !== null && <p id="approve-needs-preview" className="m-0 text-xs text-muted-foreground">{props.previewHint}</p>}
+          {needsExpiry && <p id="approve-needs-expiry" className="m-0 text-xs text-muted-foreground">{problem}</p>}
           {props.error && <p role="alert" className="m-0 text-sm text-destructive-foreground">{props.error}</p>}
-          <Button size="lg" variant={mode === 'reject' ? 'destructive' : 'default'} loading={pending} disabled={problem !== null} onClick={props.onSubmit}>
+          <Button size="lg" variant={mode === 'reject' ? 'destructive' : 'default'} loading={pending} disabled={problem !== null} aria-describedby={needsExpiry ? 'approve-needs-expiry' : undefined} onClick={props.onSubmit}>
             {mode === 'approve' ? 'Aprobar y siguiente' : mode === 'reject' ? 'Rechazar y siguiente' : 'Elige aprobar o rechazar'}
             {mode && <Kbd className="bg-white/20 text-white max-lg:hidden">Ctrl+Enter</Kbd>}
           </Button>

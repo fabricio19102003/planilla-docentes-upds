@@ -8,7 +8,7 @@ import { latestSubmission, rejectionReason } from './migrationSubmissions.ts'
 import type { PeriodAverage } from './studentHistorySummary.ts'
 import type { ScheduleEntry } from './studentScheduleState.ts'
 import type { StudentGates, ToPay } from './studentReenrollmentTypes.ts'
-import { reviewMessage, termOverText, waitingPayment, type WaitingPaymentInput } from './studentSteps.ts'
+import { costsNothing, hasPaidMoney, reviewMessage, termOverText, waitingPayment, type WaitingPaymentInput } from './studentSteps.ts'
 
 const BOLIVIA_TIME_ZONE = 'America/La_Paz'
 
@@ -131,8 +131,11 @@ function waitingHero(input: HomeHeroInput, term: string, t: Translate): HomeHero
       ? { lead: t('home.hero.holdDocument', { term }), cta: view('cta.view') }
       : { lead: t('home.hero.uploadAgain', { term }), cta: view('cta.upload') }
   }
-  if (due?.tone === 'paid') return { lead: t('home.hero.paid', { term }), cta: view('cta.view') }
-  const partly = (due?.paidLines.length ?? 0) > 0
+  if (due?.tone === 'paid') {
+    const free = input.to_pay ? costsNothing(input.to_pay) : false
+    return { lead: t(free ? 'home.hero.free' : 'home.hero.paid', { term }), cta: view('cta.view') }
+  }
+  const partly = input.to_pay ? hasPaidMoney(input.to_pay) : false
   const lead = due?.amount && due.lastDay
     ? t(partly ? 'home.hero.part' : 'home.hero.due', { term, amount: due.amount, date: due.lastDay })
     : t('home.hero.dueOpen', { term })

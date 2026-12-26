@@ -33,11 +33,14 @@ export function usePlantillas(period: PaymentPeriod) {
   })
 }
 
-/** Map a plantilla to a concept, or remove its mapping with `null`. */
+/**
+ * Map a plantilla to a concept, or remove its mapping with `null`. A change that affects waiting requests is refused
+ * with a 409 (`mappingConflict`) until it is sent again with `confirm`.
+ */
 export function useMapPlantilla() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: async (input: PaymentPeriod & { plantilla: string; concept: string | null }) =>
+    mutationFn: async (input: PaymentPeriod & { plantilla: string; concept: string | null; confirm?: boolean }) =>
       (await api.put<PlantillaItem>(`${root}/plantillas`, input)).data,
     // A concept changes what each waiting choice owes, and may send it or open its ticket.
     onSuccess: () => {

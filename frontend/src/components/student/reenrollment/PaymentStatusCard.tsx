@@ -98,7 +98,7 @@ export function PaymentStatusCard({ view, notice = null, editing, onToggleEdit, 
         {view.to_pay ? (
           <>
             <DueLines title={t('due.pendingLines')} lines={due.lines} state="pending" />
-            <DueLines title={t('due.paidLines')} lines={due.paidLines} state="paid" />
+            <DueLines title={due.paidTitle} lines={due.paidLines} state="paid" />
           </>
         ) : due.lines.length > 0 && (
           <ul className="gt-due-lines" aria-label={t('due.lines')}>

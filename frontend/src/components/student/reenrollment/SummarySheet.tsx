@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import { DisplayFigure, Eyebrow, InfoTip, Sheet } from '@/components/student'
 import { useStudentT } from '@/i18n/student/useStudentLanguage'
 import { formatBs, type ReenrollmentPlans } from '@/lib/reenrollmentState'
+import { costsNothing, priceText } from '@/lib/studentSteps'
 import { plansTotal } from '@/lib/reenrollmentPlans'
 import type { FirstPayment } from '@/lib/studentReenrollmentTypes'
 import { semesterEstimate } from './reenrollment-view'
@@ -58,14 +59,14 @@ export function SummarySheet({ plans, updating, error, firstPayment = null, hold
           <p className="rm-first-until">{hold.text}</p>
         </section>
       )}
-      {firstPayment?.amount === 0 && <p className="rm-first-until" role="status">{t('first.paidNote')}</p>}
-      {firstPayment && firstPayment.amount > 0 && (
+      {firstPayment?.amount === 0 && !costsNothing(firstPayment) && <p className="rm-first-until" role="status">{t('first.paidNote')}</p>}
+      {firstPayment && (firstPayment.amount > 0 || costsNothing(firstPayment)) && (
         <section className="rm-first" aria-labelledby="rm-first-title">
           <h3 id="rm-first-title" className="rm-first-title">{t('first.title')}</h3>
           <ul className="gt-due-lines">
-            {firstPayment.lines.map((line) => <li key={line.label}><span>{line.label}</span><b>{formatBs(line.amount)}</b></li>)}
+            {firstPayment.lines.map((line) => <li key={line.label}><span>{line.label}</span><b>{priceText(line.amount, t)}</b></li>)}
           </ul>
-          <p className="rm-first-total"><span>{t('receipt.total')}</span><b>{formatBs(firstPayment.amount)}</b></p>
+          <p className="rm-first-total"><span>{t('receipt.total')}</span><b>{priceText(firstPayment.amount, t)}</b></p>
           {seatUntil !== undefined && <p className="rm-first-until">{seatUntil === null ? t('first.paused') : t('first.until', { date: seatUntil })}</p>}
         </section>
       )}

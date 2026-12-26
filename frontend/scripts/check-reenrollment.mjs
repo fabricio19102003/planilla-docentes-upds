@@ -426,3 +426,12 @@ test('S8 the board card, the table row and the request sheet show the review hig
   assert.match(sheet, /planReviewNotice\(data\?\.snapshot\.plans\?\.semester\)/)
   assert.match(sheet, /\{planReview && \(\s*<Alert variant="warning" role="alert">/)
 })
+
+test('S25 the board never says only the student can annul, nor that every annulment was the student\'s', () => {
+  for (const [from, to] of [['pendiente', 'anulada'], ['observada', 'anulada'], ['realizada', 'anulada'], ['anulada', 'pendiente']]) {
+    assert.doesNotMatch(dropAction(from, to).reason, /estudiante/i, `${from} to ${to}`)
+  }
+  assert.equal(dropAction('pendiente', 'anulada').reason, 'El tablero no anula solicitudes: ábrela y usa «Anular».')
+  assert.equal(dropAction('realizada', 'anulada').reason, 'Para anular una rematrícula realizada, ábrela, reábrela como pendiente y usa «Anular».')
+  assert.equal(dropAction('anulada', 'pendiente').reason, 'La solicitud está anulada y el tablero no la mueve: ábrela para ver si se puede reabrir.')
+})

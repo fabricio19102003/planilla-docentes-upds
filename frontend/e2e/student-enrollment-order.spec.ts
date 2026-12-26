@@ -1,9 +1,10 @@
 import { expect, test, type Page } from '@playwright/test'
 
 import { es } from '../src/i18n/student/es'
+import type { ToPayLine } from '../src/lib/studentReenrollmentTypes'
 import { ptBR } from '../src/i18n/student/pt-BR'
 import {
-  annulledNotice, blockedNotice, choiceLines, firstPayment, intensive, listing, mocks, partlyPaid, plans, releasedNotification, request, states, toPay, view, gates, window as openWindow,
+  annulledNotice, blockedNotice, choiceLines, documentInReview, firstPayment, intensive, listing, mocks, partlyPaid, plans, releasedNotification, request, states, toPay, view, gates, window as openWindow,
 } from './support/student-enrollment'
 import { reviewShots } from './support/shots'
 
@@ -171,8 +172,9 @@ test('S16 in review the student is told not to pay yet, with no payment link', a
 test('S16 a foreign student with the document in review must not pay yet', async ({ page }) => {
   await openState(page, states.enPausa, { '/migration-submissions': listing('migratorio') })
   await expect(due(page).getByRole('heading', { name: es['due.hold'] })).toBeVisible()
-  await expect(due(page)).toContainText(es['due.holdDocument'])
-  await expect(due(page)).toContainText(es['due.noDate'])
+  await expect(due(page)).toContainText(documentInReview)
+  await expect(due(page)).toContainText(es['due.paused'])
+  await expect(due(page)).not.toContainText(/falta pagar|\bBs\b|situación de pagos/i)
   await expect(payLink(page)).toHaveCount(0)
 })
 
@@ -448,7 +450,7 @@ test('S33 changing a choice under review asks for no amount and promises no term
   await expect(page.locator('.rm-sbar-total b')).toHaveText('—')
   await page.getByRole('button', { name: es['confirm.save'] }).click()
   const dialog = page.getByRole('alertdialog')
-  await expect(dialog).toContainText(es['confirm.reviewConsequence'])
+  await expect(dialog).toContainText(es['confirm.reviewConsequence'].replace('{message}', underReview().financial_message as string))
   await expect(dialog).not.toContainText(es['confirm.firstPayment'])
 })
 
@@ -534,4 +536,76 @@ test('a paid course with a rejected document asks to upload it again', async ({ 
   await expect(page.getByText(es['ci.pay.awaitDocument'])).toHaveCount(0)
   await expect(page.getByLabel(es['ci.pay.label']).getByRole('link', { name: es['ci.pay.uploadDocument'] })).toBeVisible()
   await reviewShots(page, 'student-course-rejected-document', { fullPage: true })
+})
+
+const freePlan: ToPayLine = { label: 'Cuota 1 del plan Beca Fundador', amount: 0, state: 'paid', source: 'choice' }
+const owedCarnet: ToPayLine = { label: 'Carnet universitario', amount: 250, state: 'pending', source: 'choice' }
+
+test('S40 a line charged at 0 Bs reads «Sin costo» on the card, the stepper and Home', async ({ page }) => {
+  const free = view({ request: request('por_pagar'), to_pay: toPay([freePlan, owedCarnet]), gates: gates('pago', { can_cancel: true }) })
+  await openState(page, free)
+  await expect(due(page).locator('.gt-due-amount')).toContainText('250 Bs')
+  await expect(due(page).getByRole('list', { name: es['due.freeLines'] })).toContainText(es['line.free'])
+  await expect(due(page)).not.toContainText(/(^|[^\d.])0 Bs/)
+  await expect(due(page).getByRole('heading', { name: es['due.title'] })).toBeVisible()
+  await expect(stepOf(page, 2)).toContainText('Paga 250 Bs hasta el 15/01/2027 inclusive.')
+  await reviewShots(page, 'student-free-line', { fullPage: true })
+
+  await page.goto('/estudiante')
+  await expect(page.locator('.sph-hero-copy')).toContainText('Paga 250 Bs')
+  await expect(page.locator('.sph-hero-copy')).not.toContainText('Te falta pagar')
+})
+
+test('S40 the quote and the confirmation list the free line as «Sin costo»', async ({ page }) => {
+  await openState(page, view({ to_pay: toPay([freePlan, owedCarnet]) }))
+  const first = page.locator('.rm-first')
+  await expect(first.getByRole('listitem').filter({ hasText: 'Beca Fundador' })).toContainText(es['line.free'])
+  await expect(first.locator('.rm-first-total')).toContainText('250 Bs')
+  await reviewShots(page, 'student-free-quote', { fullPage: true })
+  await page.getByRole('radio', { name: /M-01/ }).check()
+  await page.locator('.rm-sbar').getByRole('button', { name: es['confirm.choose'] }).click()
+  const dialog = page.getByRole('alertdialog')
+  await expect(dialog).toContainText(es['line.free'])
+  await expect(dialog).not.toContainText(/(^|[^\d.])0 Bs/)
+  await reviewShots(page, 'student-free-dialog')
+})
+
+test('S16 a foreign student with the document in review is told why on the card, the stepper, Home and the dialog', async ({ page }) => {
+  const held = {
+    ...states.enPausa,
+    payment: { ...states.enPausa.payment, paid: { plantillas: [], totals: { monto_total: 2140, monto_pagado: 1650, monto_pendiente: 490 } } },
+  }
+  await openState(page, held, { '/migration-submissions': listing('migratorio') })
+  await expect(due(page)).toContainText(documentInReview)
+  await expect(due(page)).toContainText(es['due.registered'])
+  await expect(due(page)).not.toContainText(/falta pagar|\bBs\b|situación de pagos/i)
+  await expect(stepOf(page, 2)).toContainText(documentInReview)
+  await reviewShots(page, 'student-foreign-document-review', { fullPage: true })
+
+  await due(page).getByRole('button', { name: es['due.change'] }).click()
+  await page.getByRole('button', { name: es['confirm.save'] }).click()
+  const dialog = page.getByRole('alertdialog')
+  await expect(dialog).toContainText(es['confirm.reviewConsequence'].replace('{message}', documentInReview))
+  await expect(dialog).not.toContainText('situación de pagos')
+  await reviewShots(page, 'student-foreign-document-dialog')
+
+  await page.goto('/estudiante')
+  const hero = page.locator('.sph-hero-copy')
+  await expect(hero).toContainText('Registro está revisando tu documento')
+  await expect(hero).not.toContainText(/situación de pagos|falta pagar/i)
+  await reviewShots(page, 'student-home-foreign-document-review')
+})
+
+test('S16 a seat released after the window closed offers no new choice', async ({ page }) => {
+  const notice = 'Se liberó tu lugar en el grupo M-01 porque no registramos tu pago hasta el 15/01/2027. La rematrícula ya cerró: si tienes dudas, acércate a Registro.'
+  const closed = view({
+    window: { ...openWindow, is_open: false }, request: request('anulada', { seat_released: notice }),
+    gates: gates('cerrada', { can_edit: false }),
+  })
+  await openState(page, closed)
+  const main = page.getByRole('main')
+  await expect(main).toContainText(notice)
+  await expect(main).not.toContainText(/puedes (volver a )?elegir/i)
+  await expect(main.getByRole('radio')).toHaveCount(0)
+  await reviewShots(page, 'student-released-closed', { fullPage: true })
 })

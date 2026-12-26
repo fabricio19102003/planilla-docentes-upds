@@ -950,3 +950,85 @@ test('S33 a change saved under review promises no amount nor term', () => {
   assert.match(summary.consequence, /No pagues todavía/)
   assert.doesNotMatch(summary.consequence, /primer pago|plazo/)
 })
+
+// enrollment-order S40: a line charged at 0 Bs is «Sin costo», never «0 Bs» to pay and never money.
+const freePlan = { label: 'Cuota 1 del plan Beca Fundador', amount: 0, state: 'paid', source: 'choice' }
+const owedCarnet = { label: 'Carnet universitario', amount: 250, state: 'pending', source: 'choice' }
+const freeCarnet = { label: 'Carnet universitario', amount: 0, state: 'paid', source: 'choice' }
+const waitingView = (to_pay, over = {}) => ({
+  window: { is_open: false }, request: choiceRequest(), gates: gates({ step: 'pago', can_edit: false, can_cancel: false }), to_pay, ...over,
+})
+
+test('S40 the card says «Sin costo» for a free line and counts no money for it', () => {
+  const due = waitingPayment(waitingView({ amount: 250, lines: [freePlan, owedCarnet], complete: false }))
+  assert.deepEqual(due.paidLines.map((line) => line.amount), ['Sin costo'])
+  assert.equal(due.paidTitle, 'Sin costo para ti')
+  assert.equal(due.title, 'Por pagar')
+  assert.ok(!due.notes.some((note) => /Ya registramos|0 Bs/.test(note)), due.notes.join(' | '))
+  const paid = waitingPayment(waitingView({ amount: 250, lines: [{ ...freePlan, amount: 825 }, owedCarnet], complete: false }))
+  assert.equal(paid.paidTitle, 'Ya pagaste')
+  assert.equal(paid.title, 'Te falta pagar')
+})
+
+test('S40 a choice that costs nothing is titled «Sin costo», on the card and the stepper', () => {
+  const free = { amount: 0, lines: [freePlan, freeCarnet], complete: true }
+  assert.equal(waitingPayment(waitingView(free)).title, 'Sin costo')
+  const payment = enablementSteps(waitingView(free)).steps.find((step) => step.key === 'pago')
+  assert.equal(payment.status, 'Sin costo')
+  assert.ok(!payment.text.includes('0 Bs'))
+})
+
+test('S40 the stepper does not call a free line a part already paid', () => {
+  const view = waitingView({ amount: 250, lines: [freePlan, owedCarnet], complete: false })
+  const payment = enablementSteps(view).steps.find((step) => step.key === 'pago')
+  assert.equal(payment.status, 'Por pagar')
+  assert.equal(payment.text, 'Paga 250 Bs hasta el 15/01/2027 inclusive.')
+})
+
+test('S40 the quote and the dialog list the free line as «Sin costo»', () => {
+  const quoted = shownPayment({ amount: 250, lines: [freePlan, owedCarnet], complete: false }, null)
+  assert.deepEqual(quoted, { amount: 250, lines: [{ label: freePlan.label, amount: 0 }, { label: owedCarnet.label, amount: 250 }] })
+  const rows = confirmSubmitSummary({ kind: 'elegida', semester: 4, groupLabel: 'M-01', extras: [], total: '8.250 Bs', firstPayment: quoted, seatUntil: '15/01/2027' }).rows
+  assert.equal(rows.find((row) => row.label === freePlan.label).value, 'Sin costo')
+  assert.ok(!rows.some((row) => row.value === '0 Bs'))
+  const all = shownPayment({ amount: 0, lines: [freePlan, freeCarnet], complete: true }, null)
+  assert.equal(all.lines.length, 2)
+  const summary = confirmSubmitSummary({ kind: 'elegida', semester: 4, groupLabel: 'M-01', extras: [], total: '0', firstPayment: all, seatUntil: '15/01/2027' })
+  assert.equal(summary.rows.find((row) => row.label === 'Primer pago').value, 'Sin costo')
+  assert.equal(summary.consequence, 'Tu lugar queda reservado. Tu primer pago no tiene costo.')
+  // A choice already paid with money still reads «Ya pagado», free lines apart.
+  assert.deepEqual(shownPayment({ amount: 0, lines: [freePlan, { ...owedCarnet, state: 'paid' }], complete: true }, null), { amount: 0, lines: [] })
+})
+
+// The server's shape while the document of a foreign student is in review and something is still owed.
+const DOCUMENT_REVIEW = 'No pagues todavía: Registro está revisando tu documento. Te avisaremos.'
+const pausedSeat = { term_ends_on: null, paused: true, term_over: false, payment_deadline: '2027-01-30', first_payment: null }
+const documentHeld = (over = {}) => waitingView(null, {
+  window: { is_open: true }, request: choiceRequest({ seat: pausedSeat }), financial_status: 'en_revision', financial_message: DOCUMENT_REVIEW,
+  gates: gates({ step: 'documento', is_foreign: true, document_status: 'en_revision', can_cancel: true }), ...over,
+})
+const paidReport = (monto_pagado) => ({ status: 'no_al_dia', reasons: [], paid: { plantillas: [], totals: { monto_total: 2140, monto_pagado, monto_pendiente: 0 } } })
+
+test('S16 a foreign student with the document in review reads one thing, with no amount', () => {
+  const due = waitingPayment(documentHeld())
+  assert.deepEqual([due.tone, due.title, due.amount, due.lines, due.paidLines, due.showLink], ['hold', 'No pagues todavía', null, [], [], false])
+  assert.equal(due.notes[0], DOCUMENT_REVIEW)
+  assert.doesNotMatch(due.notes.join(' '), /situación de pagos|falta pagar|pago/i)
+})
+
+test('S16 money already in the report is said to be registered while the document is reviewed', () => {
+  const partly = documentHeld({ payment: paidReport(1650), gates: gates({ step: 'documento', is_foreign: true, document_status: 'en_revision', can_cancel: false }) })
+  const due = waitingPayment(partly)
+  assert.ok(due.notes.includes('Ya registramos un pago tuyo.'), due.notes.join(' | '))
+  assert.ok(due.notes.some((note) => /no puedes cambiar ni anular|no puedes anular/.test(note)), due.notes.join(' | '))
+  assert.equal(due.amount, null)
+  assert.ok(!waitingPayment(documentHeld({ payment: paidReport(0) })).notes.includes('Ya registramos un pago tuyo.'))
+  // A review of the payments keeps saying only what the server says.
+  const payments = documentHeld({ payment: paidReport(1650), gates: gates({ step: 'revision_pago', can_cancel: true }) })
+  assert.ok(!waitingPayment(payments).notes.includes('Ya registramos un pago tuyo.'))
+})
+
+test('S16 the dialog of a change under review gives the server reason, never a fixed one', () => {
+  const summary = confirmSubmitSummary({ kind: 'guardada', semester: 4, groupLabel: 'M-01', extras: [], total: '8.250 Bs', underReview: true, reviewText: DOCUMENT_REVIEW })
+  assert.equal(summary.consequence, `Guardamos los cambios. ${DOCUMENT_REVIEW}`)
+})

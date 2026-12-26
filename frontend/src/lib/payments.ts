@@ -95,8 +95,11 @@ const CONCEPT_LABELS: Record<string, string> = {
   sin_beca: 'Sin beca', beca_desafio: 'Beca Desafío', beca_fundador: 'Beca Fundador',
   dif_20: 'Diferenciado 20%', dif_50: 'Diferenciado 50%',
   reprobada_1: '1 materia reprobada', reprobada_2: '2 materias reprobadas', reprobada_3: '3 materias reprobadas',
-  carnet_universitario: 'Carnet universitario', rotacion: 'Rotación',
+  carnet_universitario: 'Carnet universitario', rotacion: 'Rotación', otro: 'Otro cobro',
 }
+
+/** Plantillas that are not part of the enrollment: it has no price (`amount` 0), so the prices screen leaves it out. */
+const OTHER_CONCEPT = 'otro'
 
 export const CONCEPT_ITEMS = Object.entries(CONCEPT_LABELS).map(([value, label]) => ({ value, label }))
 
@@ -119,10 +122,11 @@ export function appliesToLabel(value: AppliesTo): string {
 
 export function conceptGroups(items: PaymentConcept[]): { title: string; items: PaymentConcept[] }[] {
   const reprobada = (item: PaymentConcept) => item.code.startsWith('reprobada_')
+  const priced = items.filter((item) => item.code !== OTHER_CONCEPT)
   return [
-    { title: 'Planes del semestre', items: items.filter((item) => !reprobada(item) && !isChargeConcept(item.code)) },
-    { title: 'Materias reprobadas', items: items.filter(reprobada) },
-    { title: 'Cargos adicionales', items: items.filter((item) => isChargeConcept(item.code)) },
+    { title: 'Planes del semestre', items: priced.filter((item) => !reprobada(item) && !isChargeConcept(item.code)) },
+    { title: 'Materias reprobadas', items: priced.filter(reprobada) },
+    { title: 'Cargos adicionales', items: priced.filter((item) => isChargeConcept(item.code)) },
   ].filter((group) => group.items.length > 0)
 }
 
@@ -305,7 +309,14 @@ export function periodCompleteness(period: Pick<CutPeriod, 'year' | 'period' | '
 
 // ── Refusals ─────────────────────────────────────────────────────────────────
 
-type HttpError = { response?: { status?: number; data?: { message?: unknown; errors?: unknown; preview?: unknown } } }
+type HttpError = { response?: { status?: number; data?: { message?: unknown; errors?: unknown; preview?: unknown; affected_waiting?: unknown } } }
+
+/** The 409 of a mapping change that affects waiting requests (`{ message, affected_waiting }`); null for any other error. */
+export function mappingConflict(error: unknown): { affected: number } | null {
+  const response = (error as HttpError | null)?.response
+  const affected = response?.data?.affected_waiting
+  return response?.status === 409 && typeof affected === 'number' ? { affected } : null
+}
 
 export interface CutRefusal { message: string; files: { file: string; errors: string[] }[] }
 

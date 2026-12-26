@@ -5,10 +5,11 @@ import { Link } from 'react-router-dom'
 import { useMapPlantilla, usePlantillas } from '@/api/hooks/usePayments'
 import { ConceptSelect } from '@/components/payments/ConceptSelect'
 import { ConceptSuggestion } from '@/components/payments/ConceptSuggestion'
+import { MappingConfirm } from '@/components/payments/MappingConfirm'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import {
-  conceptLabel, destructiveWarning, effectLines, effectTiles, nothingMapped, paymentPeriodName, periodCompleteness, plantillasPath, suggestedConcept, type CutPeriod, type CutSummary, type EffectTone,
+  conceptLabel, destructiveWarning, effectLines, effectTiles, mappingConflict, nothingMapped, paymentPeriodName, periodCompleteness, plantillasPath, suggestedConcept, type CutPeriod, type CutSummary, type EffectTone,
 } from '@/lib/payments'
 import { mappingWaitText } from '@/lib/reenrollmentWaiting'
 import { apiErrorMessage } from '@/lib/userCredentials'
@@ -71,7 +72,8 @@ function Unmapped({ period, plantilla, onMapped }: { period: CutPeriod; plantill
           {suggestion && <ConceptSuggestion concept={suggestion} disabled={map.isPending} onAccept={save} />}
         </div>
       )}
-      {map.isError && <p role="alert" className="w-full text-sm text-destructive-foreground">{apiErrorMessage(map.error, 'No se pudo guardar el concepto.')}</p>}
+      {map.isError && !mappingConflict(map.error) && <p role="alert" className="w-full text-sm text-destructive-foreground">{apiErrorMessage(map.error, 'No se pudo guardar el concepto.')}</p>}
+      <MappingConfirm map={map} onSaved={onMapped} />
     </li>
   )
 }

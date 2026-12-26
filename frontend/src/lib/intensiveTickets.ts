@@ -41,8 +41,10 @@ export interface TicketDetail extends Ticket { events: RequestEvent[] }
 
 export interface TicketPage { items: Ticket[]; total: number; page: number; page_size: number }
 
-export function ticketStatusView(status: TicketStatus): { label: string; variant: BadgeVariant } {
-  return status === 'por_pagar' ? { label: 'Esperando pago', variant: 'info' } : requestStatus(status)
+/** A request that already paid and is not enrolled yet (its document, a late payment) waits for something else. */
+export function ticketStatusView(status: TicketStatus, payment?: TicketPaymentStatus): { label: string; variant: BadgeVariant } {
+  if (status !== 'por_pagar') return requestStatus(status)
+  return { label: payment === 'pagado' ? 'En espera' : 'Esperando pago', variant: 'info' }
 }
 
 // ── Payment ──────────────────────────────────────────────────────────────────

@@ -131,7 +131,7 @@ export function TicketsPanel() {
                     {ticket.course.subject.name}
                     <p className="text-xs text-muted-foreground">{ticket.course.subject.code} · {ticket.course.term_code}</p>
                   </TableCell>
-                  <TableCell className="px-4 py-3"><TicketStatusBadge status={ticket.status} /></TableCell>
+                  <TableCell className="px-4 py-3"><TicketStatusBadge status={ticket.status} payment={ticket.payment.status} /></TableCell>
                   <TableCell className="px-4 py-3"><TicketPaymentCell payment={ticket.payment} /></TableCell>
                   <TableCell className="px-4 py-3">
                     <span className="inline-flex items-center gap-1.5 text-sm"><AssigneeAvatar assignee={ticket.assignee} />{assigneeLabel(ticket.assignee)}</span>

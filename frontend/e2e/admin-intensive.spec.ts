@@ -54,12 +54,12 @@ const staff = [{ id: 1, full_name: 'E2E Admin' }, { id: 2, full_name: 'Rosa Regi
 
 interface Calls { method: string; path: string; search: URLSearchParams; body: unknown }
 
-async function mockAdmin(page: Page, { extraTickets = 0, course7 = {} as Record<string, unknown> } = {}) {
+async function mockAdmin(page: Page, { extraTickets = 0, course7 = {} as Record<string, unknown>, heldPaid = false } = {}) {
   const calls: Calls[] = []
   const courses = makeCourses()
   Object.assign(courses[0], course7)
   const tickets = [
-    ...makeTickets(), waitingRow(),
+    ...makeTickets(), heldPaid ? { ...waitingRow(), payment: { ...paid, label: 'Pago registrado' } } : waitingRow(),
     ...Array.from({ length: extraTickets }, (_, index) => ticketRow(100 + index, 8, `Inscrito de prueba ${index + 1}`, String(2000000 + index), paid)),
   ]
   const events = new Map<number, unknown[]>()
@@ -510,6 +510,20 @@ test('S37 paid requests held by their document are counted apart and keep the wa
   await expect(sheet.getByRole('heading', { name: 'Solicitudes en espera' })).toBeVisible()
   await expect(sheet).toContainText('Pedro Quisbert Lima')
   await reviewShots(page, 'course-held-by-document', { show: sheet.getByRole('heading', { name: 'Solicitudes en espera' }) })
+})
+
+test('S30 a student held by their document reads «En espera» beside «Pagado», never «Esperando pago»', async ({ page }) => {
+  await mockAdmin(page, { course7: { requested: 0, waiting_document_paid: 1 }, heldPaid: true })
+  await page.goto('/intensive-courses')
+  await page.getByRole('button', { name: 'Biología' }).click()
+  const sheet = page.getByRole('dialog')
+  const row = sheet.getByRole('button', { name: 'Abrir solicitud de Pedro Quisbert Lima' })
+  await expect(row).toContainText('En espera')
+  await expect(row).toContainText('Pagado')
+  await expect(row).not.toContainText('Esperando pago')
+  await reviewShots(page, 'course-held-paid', { show: row })
+  await row.click()
+  await expect(page.getByRole('dialog').last()).not.toContainText('Esperando pago')
 })
 
 test('the course sheet lists its tickets and realizar works once the payment is paid', async ({ page }) => {

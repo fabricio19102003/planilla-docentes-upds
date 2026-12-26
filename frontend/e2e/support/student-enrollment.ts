@@ -79,6 +79,8 @@ const paused = { term_ends_on: null, paused: true, term_over: false, payment_dea
 export const annulledNotice = 'Registro anuló tu solicitud de rematrícula. Si tienes dudas, acércate a Registro.'
 export const blockedNotice = 'Registro tiene a cargo el pago de tu solicitud anulada: no puedes volver a elegir. Acércate a Registro.'
 
+export const documentInReview = 'No pagues todavía: Registro está revisando tu documento. Te avisaremos.'
+
 /** One view per step and state the student can be in. */
 export const releasedNotification = {
   id: 90, notification_type: 'reenrollment_seat_released', title: 'Se liberó tu lugar',
@@ -94,8 +96,9 @@ export const states = {
     request: request('por_pagar'), to_pay: toPay(partlyPaid), gates: gates('pago', { can_edit: false, can_cancel: false, payment_registered: true }),
     payment: { ...payment, status: 'no_al_dia', reasons: ['Cuota 1 de MEDICINAROT sin pagar'] },
   }),
+  // A foreign student who still owes while the document is in review: nothing to pay is sent.
   enPausa: view({
-    request: request('por_pagar', { seat: paused }), to_pay: toPay(choiceLines('pending')),
+    request: request('por_pagar', { seat: paused }), to_pay: null, financial_status: 'en_revision', financial_message: documentInReview,
     gates: gates('documento', { is_foreign: true, document_status: 'en_revision', can_cancel: true }),
   }),
   revision: view({

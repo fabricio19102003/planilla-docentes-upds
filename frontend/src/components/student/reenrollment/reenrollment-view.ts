@@ -11,7 +11,9 @@ import {
 import type { FirstPayment, Seat, StudentGates, StudentObservationReason, ToPay } from '../../../lib/studentReenrollmentTypes.ts'
 import { PAYMENTS_URL, shiftLabel, type GroupChoices } from '../../../lib/studentPortalState.ts'
 import { formatCompletedDate } from '../../../lib/studentReceipt.ts'
-import { owesNothing, reviewMessage, termOverText } from '../../../lib/studentSteps.ts'
+import {
+  costsNothing, firstPaymentTotal, hasPaidMoney, owesNothing, priceText, reviewMessage, termOverText,
+} from '../../../lib/studentSteps.ts'
 import type { StudentConfirmSummary } from '../confirm-dialog.ts'
 import { requestStatusView, type RequestStatus } from '../status.ts'
 import { blockLine, itemGroupText, itemScheduleText, paymentText, shiftTurno, weekdayName } from '../student-labels.ts'
@@ -287,12 +289,15 @@ function choiceConsequence(seatUntil: string | null | undefined, t: Translate): 
 export function confirmSubmitSummary({ kind, semester, groupLabel, extras, plan, total, firstPayment, seatUntil, observed, underReview, reviewText, overText }: ConfirmSubmitInput, t: Translate = tEs): StudentConfirmSummary {
   const first = kind === 'elegida'
   const label = t(first ? 'confirm.choose' : 'confirm.save')
-  const paid = firstPayment?.amount === 0
-  const consequence = underReview ? (first && reviewText) || t('confirm.reviewConsequence')
+  const free = firstPayment ? costsNothing(firstPayment) : false
+  const paid = firstPayment?.amount === 0 && !free
+  // The server words the reason of a review (the payments, the document): a change quotes it, never a fixed one.
+  const reason = reviewText ?? t('enab.pay.review')
+  const consequence = underReview ? (first ? reason : t('confirm.reviewConsequence', { message: reason }))
     : overText ? overText
     : observed ? t('confirm.resubmitConsequence')
     : !first ? t('confirm.saveConsequence')
-    : paid ? t('confirm.choosePaid') : choiceConsequence(seatUntil, t)
+    : free ? t('confirm.chooseFree') : paid ? t('confirm.choosePaid') : choiceConsequence(seatUntil, t)
   return {
     tone: 'primary',
     icon: first ? 'send' : 'save',
@@ -306,8 +311,8 @@ export function confirmSubmitSummary({ kind, semester, groupLabel, extras, plan,
       ...(plan ? [{ label: t('confirm.plan'), value: plan }] : []),
       { label: t('confirm.total'), value: total },
       ...(firstPayment && !underReview && !overText ? [
-        ...firstPayment.lines.map((line) => ({ label: line.label, value: formatBs(line.amount) })),
-        { label: t('confirm.firstPayment'), value: paid ? t('first.paid') : formatBs(firstPayment.amount) },
+        ...firstPayment.lines.map((line) => ({ label: line.label, value: priceText(line.amount, t) })),
+        { label: t('confirm.firstPayment'), value: firstPaymentTotal(firstPayment, t) },
       ] : []),
     ],
     consequence,
@@ -437,13 +442,14 @@ function waitingPaymentStep({ request, gates, to_pay: toPay, financial_status: f
   if (gates?.step === 'revision_pago' || financialStatus === 'en_revision') return step('current', t('due.hold'), message ?? t('enab.pay.review'), 'warn')
   const over = termOverText(request?.seat, t)
   if (over) return step('current', t('due.over'), over, 'warn')
-  if (nothingOwed && holdsDocument) return step('waiting', t('enab.pay.registered'), t('due.paidAll'))
+  const free = toPay ? costsNothing(toPay) : false
+  if (nothingOwed && holdsDocument) return step('waiting', t(free ? 'line.free' : 'enab.pay.registered'), t(free ? 'due.freeAll' : 'due.paidAll'))
   if (holdsDocument && gates.is_foreign && gates.document_status === 'en_revision') return step('locked', t('due.hold'), t('enab.pay.holdDocument'))
   if (holdsDocument) return step('locked', t('enab.pay.due'), t('due.uploadAgain'))
-  if (toPay ? nothingOwed : gates?.payment_registered) return step('waiting', t('enab.pay.registered'), t('due.validating'))
+  if (toPay ? nothingOwed : gates?.payment_registered) return step('waiting', t(free ? 'line.free' : 'enab.pay.registered'), t('due.validating'))
   const seat = request?.seat
   const amount = toPay ? toPay.amount : seat?.first_payment?.amount ?? null
-  const partly = toPay?.lines.some((line) => line.state === 'paid') ?? false
+  const partly = toPay ? hasPaidMoney(toPay) : false
   let text = t('enab.pay.dueNoDate')
   if (seat && seat.term_ends_on === null) text = t('due.paused')
   else if (seat?.term_ends_on && amount !== null) {
@@ -531,14 +537,15 @@ export function paidBlock(payment: Partial<Pick<PaymentSummary, 'paid' | 'last_i
   const updated = payment?.last_import_at ? t('pay.lastImport', { date: formatImportTime(payment.last_import_at) }) : t('pay.noImport')
   return {
     title: t('money.paid.title'),
-    amount: formatBs(report.totals.monto_pagado),
+    amount: priceText(report.totals.monto_pagado, t),
     source: t('money.paid.source', { updated }),
     planLabel: t('money.plan'),
     plantillas: report.plantillas.map((item) => {
       const done = item.pagadas >= item.cuotas
       return {
         name: item.plantilla,
-        text: t('money.planText', { paid: item.pagadas, total: item.cuotas, paidAmount: formatBs(item.monto_pagado), totalAmount: formatBs(item.monto_total) }),
+        text: item.monto_total === 0 ? t('line.free')
+          : t('money.planText', { paid: item.pagadas, total: item.cuotas, paidAmount: formatBs(item.monto_pagado), totalAmount: formatBs(item.monto_total) }),
         done,
         pagadas: item.pagadas,
         cuotas: item.cuotas,

@@ -113,3 +113,9 @@ test('S16 Registro reads «Plazo vencido», and money paid after the term is not
   assert.deepEqual(owedView({ to_pay: { amount: 0, lines: [], complete: true }, first_payment: null, term_over: true }),
     { amount: 'Nada', detail: ['Pagó después del plazo: Registro lo revisará'] })
 })
+
+test('S40 a waiting choice that costs nothing reads «Sin costo», never «0 Bs»', () => {
+  const free = { label: 'Cuota 1 del plan Beca Fundador', amount: 0, state: 'paid', source: 'choice' }
+  assert.equal(owedView({ to_pay: { amount: 0, lines: [free], complete: true }, first_payment: null }).amount, 'Sin costo')
+  assert.equal(owedView({ to_pay: null, first_payment: { amount: 0, source: 'computed', lines: [] } }).amount, 'Sin costo')
+})

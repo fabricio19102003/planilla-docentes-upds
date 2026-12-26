@@ -160,6 +160,12 @@ test('S24 a refused plantilla is a 409 that names it, and nothing else is shown 
   assert.equal(plantillaProblem(null), null)
 })
 
+test('S30 a request that already paid is never «Esperando pago»', () => {
+  assert.equal(ticketStatusView('por_pagar', 'pagado').label, 'En espera')
+  assert.equal(ticketStatusView('por_pagar', 'pendiente').label, 'Esperando pago')
+  assert.equal(ticketStatusView('pendiente', 'pagado').label, ticketStatusView('pendiente').label)
+})
+
 test('S12 a request waiting for payment is not an enrollment yet', () => {
   assert.deepEqual(ticketStatusView('por_pagar'), { label: 'Esperando pago', variant: 'info' })
   assert.equal(ticketStatusView('pendiente').label, 'Pendiente')

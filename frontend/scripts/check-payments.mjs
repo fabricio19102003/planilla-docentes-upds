@@ -6,7 +6,7 @@ import test from 'node:test'
 import {
   addReportFiles, conceptForm, conceptGroups, conceptLabel, conceptPatch, conceptProblem, cutConflict, cutForm, cutRefusal,
   defaultPaymentPeriod, destructiveWarning, effectLines, effectTiles, importBlockReason, mappingSummary, paymentPeriodFromParams,
-  periodCompleteness, reportDateProblem, cutChanges, nothingMapped,
+  periodCompleteness, reportDateProblem, cutChanges, nothingMapped, mappingConflict, CONCEPT_ITEMS,
 } from '../src/lib/payments.ts'
 
 const concept = (over = {}) => ({ code: 'sin_beca', label: 'Sin beca', amount: 1650, cuotas: 5, total: 8250, active: true, applies_to: 'plan', ...over })
@@ -199,4 +199,20 @@ test('S27 with no plantilla mapped in a period nothing will be sent', () => {
   assert.equal(nothingMapped([{ concept: null, intensive: false }, { concept: null, intensive: true }]), true)
   assert.equal(nothingMapped([]), true)
   assert.equal(nothingMapped([{ concept: null, intensive: false }, { concept: 'sin_beca', intensive: false }]), false)
+})
+
+test('S42 only a 409 with `affected_waiting` asks to confirm a mapping; any other refusal stays as it was', () => {
+  const data = { message: 'Cambiar esta plantilla afecta a 3 solicitud(es) en espera: confirma para guardar.', affected_waiting: 3 }
+  assert.deepEqual(mappingConflict({ response: { status: 409, data } }), { affected: 3 })
+  assert.equal(mappingConflict({ response: { status: 409, data: { detail: 'La plantilla es de un curso intensivo: no necesita concepto' } } }), null)
+  assert.equal(mappingConflict({ response: { status: 422, data } }), null)
+  assert.equal(mappingConflict(new Error('Network Error')), null)
+  assert.equal(mappingConflict(null), null)
+})
+
+test('S41 «Otro cobro» is a concept a plantilla can have, and it never gets a price', () => {
+  assert.equal(conceptLabel('otro'), 'Otro cobro')
+  assert.deepEqual(CONCEPT_ITEMS.find((item) => item.value === 'otro'), { value: 'otro', label: 'Otro cobro' })
+  const other = concept({ code: 'otro', label: 'Otro cobro', amount: 0, cuotas: 1, total: 0, applies_to: 'asignados' })
+  assert.deepEqual(conceptGroups([concept(), other]).flatMap((group) => group.items.map((item) => item.code)), ['sin_beca'])
 })

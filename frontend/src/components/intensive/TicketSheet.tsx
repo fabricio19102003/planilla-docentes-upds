@@ -176,7 +176,7 @@ export function TicketSheet({ ticketId, onClose }: { ticketId: number | null; on
           <div className="flex flex-wrap items-center gap-2 pr-10">
             {data && (
               <span className={cn('inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold uppercase tracking-wide', band.pill)}>
-                <BandIcon aria-hidden className="size-3.5" />{ticketStatusView(data.status).label}
+                <BandIcon aria-hidden className="size-3.5" />{ticketStatusView(data.status, data.payment.status).label}
               </span>
             )}
             {data && <span className="rounded-md border bg-card/80 px-1.5 py-0.5 font-mono text-xs font-bold text-foreground">#{data.id}</span>}

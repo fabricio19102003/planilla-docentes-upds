@@ -33,6 +33,7 @@ import { formatDateInBolivia, getTodayInBolivia } from '@/lib/boliviaDates'
 import { choiceProblem } from '@/lib/reenrollmentChoice'
 import { planLines, requestLocked } from '@/lib/reenrollmentPlans'
 import { formatBs } from '@/lib/reenrollmentState'
+import { firstPaymentTotal } from '@/lib/studentSteps'
 import { documentNeeded } from '@/lib/studentDocument'
 import { buildSubmission, shiftLabel, submissionProblem } from '@/lib/studentPortalState'
 import type { StudentCourse } from '@/lib/studentIntensive'
@@ -151,7 +152,7 @@ function Form({ view, student, courses, selection, choosing, submit, onSend }: F
       {!locked && (
         <SubmitBar state={!saved ? t('sbar.new') : observed ? t('sbar.request', { status: requestFlow(saved.status, t).label.toLowerCase() }) : t('sbar.changing')}
           summary={chosenSummary(view.main_groups.find((group) => group.id === mainGroup), extraCount, t)}
-          total={payNow ? (payNow.amount === 0 ? t('first.paid') : formatBs(payNow.amount)) : '—'} problem={problem ?? clash} loading={submit.isPending}
+          total={payNow ? firstPaymentTotal(payNow, t) : '—'} problem={problem ?? clash} loading={submit.isPending}
           label={t(saved ? 'confirm.save' : 'confirm.choose')} />
       )}
       <StudentConfirmDialog

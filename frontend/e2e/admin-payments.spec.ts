@@ -30,12 +30,23 @@ const preview = (digest: string, unmapped: string[], over: Record<string, unknow
 })
 
 interface Calls { method: string; path: string; search: URLSearchParams; body: string | null }
-interface Options { conflict?: boolean; refused?: boolean }
+interface Options {
+  conflict?: boolean
+  refused?: boolean
+  /** Waiting requests that depend on the concept of «MED SIN BECA» (S42). */
+  waiting?: number
+  /** The period also has «Otro cobro» and an insurance plantilla (S41). */
+  other?: boolean
+}
 
 async function mockPayments(page: Page, options: Options = {}) {
   const calls: Calls[] = []
   const items = plantillas()
   const prices = concepts()
+  if (options.other) {
+    prices.push(concept('otro', 'Otro cobro', 0, 1, 'asignados'))
+    items.push({ plantilla: 'SEGURO MEDICO', rows: 30, concept: null, suggestion: 'otro', intensive: false })
+  }
   let mapped = false
   let conflict = options.conflict ?? false
   await authenticateAdmin(page)
@@ -56,7 +67,12 @@ async function mockPayments(page: Page, options: Options = {}) {
     }
     if (path === '/plantillas' && method === 'GET') return json({ ...PERIOD, items })
     if (path === '/plantillas' && method === 'PUT') {
-      const body = request.postDataJSON() as { plantilla: string; concept: string | null }
+      const body = request.postDataJSON() as { plantilla: string; concept: string | null; confirm?: boolean }
+      const current = items.find((item) => item.plantilla === body.plantilla)?.concept ?? null
+      if (options.waiting && current !== null && current !== body.concept && !body.confirm) {
+        const message = `Cambiar esta plantilla afecta a ${options.waiting} solicitud(es) en espera: confirma para guardar. Lo que quede distinto se revisa con el siguiente corte`
+        return json({ message, affected_waiting: options.waiting }, 409)
+      }
       if (body.plantilla === 'CURSO DE VERANO BIO') return json({ detail: 'La plantilla es de un curso intensivo: no necesita concepto' }, 409)
       mapped = true
       const found = items.find((item) => item.plantilla === body.plantilla)
@@ -123,6 +139,7 @@ test('the import previews what will happen, with the releases standing out, and 
   await expect(page.getByRole('option', { name: 'Sin concepto' })).toBeVisible()
   // the last option, by keyboard: on a phone the list scrolls
   await page.keyboard.press('End')
+  await page.keyboard.press('ArrowUp')
   await expect(page.getByRole('option', { name: 'Rotación' })).toHaveAttribute('data-highlighted', '')
   await page.keyboard.press('Enter')
   await expect(page.getByRole('region', { name: 'Año 2027 · Período 1: corte completo' })).toBeVisible()
@@ -283,4 +300,76 @@ test('S33 the preview and the result say how many wait for the mapping and link 
   await page.getByRole('button', { name: 'Confirmar importación' }).click()
   await expect(page.getByText('Importación confirmada')).toBeVisible()
   await expect(waits).toContainText('1 solicitud pagó y espera que asignes el concepto de una plantilla.')
+})
+
+const puts = (calls: Calls[]) => calls.filter((call) => call.method === 'PUT').map((call) => JSON.parse(call.body!) as Record<string, unknown>)
+
+test('S42 changing or removing a concept waiting requests use asks first; cancelling keeps the old one', async ({ page }) => {
+  const calls = await mockPayments(page, { waiting: 3 })
+  await page.goto('/payments?tab=plantillas')
+  const select = page.getByRole('combobox', { name: 'Concepto de MED SIN BECA' })
+  const pick = async (option: string) => {
+    await select.click()
+    await page.getByRole('option', { name: option }).click()
+  }
+  const dialog = page.getByRole('alertdialog')
+
+  await pick('Beca Fundador')
+  await expect(dialog).toContainText('Cambiar el concepto de una plantilla en uso')
+  await expect(dialog.getByText('Solicitudes en espera afectadas')).toBeVisible()
+  await expect(dialog).toContainText('3')
+  await expect(dialog).toContainText('Las que queden distintas pasan a revisión, con el plazo detenido, hasta el siguiente corte de pagos.')
+  await expect(dialog).toContainText('no abre tickets ni envía avisos')
+  await reviewShots(page, 'payments-mapping-confirm')
+  await dialog.getByRole('button', { name: 'Cancelar' }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(select).toContainText('Sin beca')
+  await expect(page.getByRole('table').getByRole('alert')).toHaveCount(0)
+  expect(puts(calls)).toEqual([{ ...PERIOD, plantilla: 'MED SIN BECA', concept: 'beca_fundador' }])
+
+  await pick('Beca Fundador')
+  await dialog.getByRole('button', { name: 'Cambiar el concepto' }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(select).toContainText('Beca Fundador')
+  expect(puts(calls).at(-1)).toEqual({ ...PERIOD, plantilla: 'MED SIN BECA', concept: 'beca_fundador', confirm: true })
+
+  await pick('Sin concepto')
+  await expect(dialog).toContainText('Quitar el concepto de una plantilla en uso')
+  await dialog.getByRole('button', { name: 'Quitar el concepto' }).click()
+  await expect(select).toContainText('Sin concepto')
+  expect(puts(calls).at(-1)).toEqual({ ...PERIOD, plantilla: 'MED SIN BECA', concept: null, confirm: true })
+})
+
+test('S42 the form that adds a plantilla asks the same, and clears only once it is saved', async ({ page }) => {
+  const calls = await mockPayments(page, { waiting: 1 })
+  await page.goto('/payments?tab=plantillas')
+  const name = page.getByLabel('Nombre exacto de la plantilla')
+  await name.fill('MED SIN BECA')
+  await page.getByRole('combobox', { name: 'Concepto de la plantilla nueva' }).click()
+  await page.getByRole('option', { name: 'Diferenciado 20%' }).click()
+  await page.getByRole('button', { name: 'Agregar plantilla' }).click()
+  const dialog = page.getByRole('alertdialog')
+  await dialog.getByRole('button', { name: 'Cancelar' }).click()
+  await expect(name).toHaveValue('MED SIN BECA')
+  await expect(name).not.toHaveAttribute('aria-invalid', 'true')
+
+  await page.getByRole('button', { name: 'Agregar plantilla' }).click()
+  await dialog.getByRole('button', { name: 'Cambiar el concepto' }).click()
+  await expect(name).toHaveValue('')
+  expect(puts(calls).at(-1)).toEqual({ ...PERIOD, plantilla: 'MED SIN BECA', concept: 'dif_20', confirm: true })
+})
+
+test('S41 «Otro cobro» is suggested and assigned like any concept, and has no price', async ({ page }) => {
+  const calls = await mockPayments(page, { other: true })
+  await page.goto('/payments?tab=plantillas')
+  const row = page.getByRole('table').getByRole('row', { name: /SEGURO MEDICO/ })
+  await row.getByRole('button', { name: 'Usar «Otro cobro»' }).click()
+  await expect(row.getByRole('combobox')).toContainText('Otro cobro')
+  expect(puts(calls)).toEqual([{ ...PERIOD, plantilla: 'SEGURO MEDICO', concept: 'otro' }])
+  await reviewShots(page, 'payments-other-concept', { fullPage: true })
+
+  await page.getByRole('tab', { name: 'Precios' }).click()
+  await expect(page.getByRole('row', { name: /^Sin beca/ })).toBeVisible()
+  await expect(page.getByText('Otro cobro')).toHaveCount(0)
+  await reviewShots(page, 'payments-prices-without-other', { fullPage: true })
 })

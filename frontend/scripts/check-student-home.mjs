@@ -429,7 +429,7 @@ test('S33 the confirmation of a first choice under review says the server messag
   assert.equal(first.consequence, REVIEW)
   assert.equal(first.rows.some((row) => row.label === 'Primer pago'), false)
   const change = confirmSubmitSummary({ ...input, kind: 'guardada', underReview: true, reviewText: REVIEW })
-  assert.match(change.consequence, /^Guardamos los cambios\. No pagues todavía/)
+  assert.equal(change.consequence, `Guardamos los cambios. ${REVIEW}`)
 })
 
 // ---- enrollment-order S16, S17: the term ran out and the seat is not released yet. ----
@@ -465,4 +465,14 @@ test('S16 the confirmation of a change after the term promises no date nor first
   const summary = confirmSubmitSummary({ kind: 'guardada', semester: 4, groupLabel: 'M-01', extras: [], total: '1 Bs', firstPayment: { amount: 1900, lines: [] }, overText: OVER })
   assert.equal(summary.consequence, OVER)
   assert.equal(summary.rows.some((row) => row.label === 'Primer pago'), false)
+})
+
+test('S40 Home never calls a line charged at 0 Bs a payment', () => {
+  const free = { label: 'Cuota 1 del plan Beca Fundador', amount: 0, state: 'paid', source: 'choice' }
+  const carnet = { label: 'Carnet universitario', amount: 250, state: 'pending', source: 'choice' }
+  const owing = hero({ request: waiting(), gates: gates('pago'), to_pay: { amount: 250, lines: [free, carnet], complete: false } })
+  assert.match(owing.lead, /\*\*Paga 250 Bs\*\*/)
+  const nothing = hero({ request: waiting(), gates: gates('pago'), to_pay: { amount: 0, lines: [free], complete: true } })
+  assert.match(nothing.lead, /\*\*Sin costo\*\*/)
+  assert.doesNotMatch(nothing.lead, /0 Bs|Registramos un pago/)
 })

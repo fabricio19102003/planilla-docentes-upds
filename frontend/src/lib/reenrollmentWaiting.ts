@@ -7,6 +7,7 @@ import {
 import type { ToPay } from './studentReenrollmentTypes.ts'
 
 export const WAITING_PAGE_SIZE = 25
+const FREE = 'Sin costo'
 
 export interface WaitingRow {
   id: number
@@ -61,7 +62,8 @@ export function seatTermView(row: Pick<WaitingRow, 'term_ends_on' | 'paused_reas
 }
 
 export function firstPaymentText(due: PaymentDue | null): string {
-  return due ? formatBs(due.amount) : '—'
+  if (!due) return '—'
+  return due.amount === 0 ? FREE : formatBs(due.amount)
 }
 
 export function owedView(
@@ -74,7 +76,8 @@ export function owedView(
       : { amount: firstPaymentText(first), detail: [] }
   }
   if (toPay.complete || toPay.amount === 0) {
-    return { amount: 'Nada', detail: [over ? 'Pagó después del plazo: Registro lo revisará' : 'Todo pagado, en validación'] }
+    const free = toPay.lines.length > 0 && toPay.lines.every((line) => line.amount === 0)
+    return { amount: free ? FREE : 'Nada', detail: [over ? 'Pagó después del plazo: Registro lo revisará' : 'Todo pagado, en validación'] }
   }
   const paid = toPay.lines.filter((line) => line.state === 'paid').reduce((sum, line) => sum + line.amount, 0)
   const missing = toPay.lines.filter((line) => line.state === 'pending').map((line) => line.label)
