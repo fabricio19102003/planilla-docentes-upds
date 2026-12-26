@@ -18,7 +18,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { useAuth } from '@/context/AuthContext'
 import {
   REASON_MAX, TERM_CHOICES, asksPayment, correctionSummary, decisionText, financialStatus, kindHelp, kindLabel, otherOutcome, paymentChoices, paymentOutcome, planComparison, refusalWarning, resolutionText, resolveBlockReason,
-  resolveConsequence, resolvePayload, resolveProblem, ticketSource, type FinancialTicketDetail, type TermDecision, type TermForm, type TicketPayment,
+  resolveConsequence, resolvePayload, resolveProblem, ticketSource, lastExtensionDay, paymentLineText, type FinancialTicketDetail, type TermDecision, type TermForm, type TicketPayment,
 } from '@/lib/financialTickets'
 import { formatDateInBolivia, getTodayInBolivia } from '@/lib/boliviaDates'
 import { paymentPeriodName } from '@/lib/payments'
@@ -100,7 +100,9 @@ function Choices<Value extends string>({ legend, name, choices, value, onChange 
 function ResolveForm({ ticket }: { ticket: FinancialTicketDetail }) {
   const resolve = useResolveFinancialTicket()
   const [reason, setReason] = useState('')
-  const [payment, setPayment] = useState<TicketPayment | null>(null)
+  // A choice about the money only holds for the payments it was made on: with others it is asked again (S49).
+  const [choice, setChoice] = useState<{ payment: TicketPayment; seen: string } | null>(null)
+  const payment = choice?.seen === ticket.seen ? choice.payment : null
   const [decision, setDecision] = useState<TermDecision | null>(null)
   const [lastDay, setLastDay] = useState('')
   const today = getTodayInBolivia()
@@ -111,7 +113,7 @@ function ResolveForm({ ticket }: { ticket: FinancialTicketDetail }) {
   return (
     <form
       className="space-y-3"
-      onSubmit={(event) => { event.preventDefault(); if (!blocked) resolve.mutate({ id: ticket.id, ...resolvePayload(ticket.kind, reason, payment, term) }) }}
+      onSubmit={(event) => { event.preventDefault(); if (!blocked) resolve.mutate({ id: ticket.id, ...resolvePayload(ticket.kind, reason, payment, term, ticket.seen) }) }}
     >
       <Alert variant="warning" role="note">
         <AlertTitle>Qué pasa al cerrarlo</AlertTitle>
@@ -124,13 +126,16 @@ function ResolveForm({ ticket }: { ticket: FinancialTicketDetail }) {
       {decision === 'extend' && (
         <div>
           <Label htmlFor="term-last-day">Último día para pagar</Label>
-          <Input id="term-last-day" type="date" min={today} value={lastDay} required
+          <Input id="term-last-day" type="date" min={today} max={lastExtensionDay(today)} value={lastDay} required
             onChange={(event) => { resolve.reset(); setLastDay(event.target.value) }} />
         </div>
       )}
+      {asksPayment(ticket.kind, term) && !ticket.term && (
+        <Lines title="Pagos que cubre este cierre" empty="No hay pagos registrados." lines={ticket.payments.map(paymentLineText)} />
+      )}
       {asksPayment(ticket.kind, term) && (
         <Choices legend="Qué pasa con el pago" name="ticket-payment" choices={paymentChoices(ticket.kind)} value={payment}
-          onChange={(value) => { resolve.reset(); setPayment(value) }} />
+          onChange={(value) => { resolve.reset(); setChoice({ payment: value, seen: ticket.seen }) }} />
       )}
       {warning && <Alert variant="error" role="alert"><AlertTitle>{warning}</AlertTitle></Alert>}
       <div>
@@ -155,9 +160,13 @@ function ExpiredTermFacts({ term }: { term: NonNullable<FinancialTicketDetail['t
   return (
     <>
       {term.last_day && <p className="text-sm font-semibold text-foreground">El plazo terminó el {formatDateInBolivia(term.last_day)}.</p>}
+      {term.reclassified.length > 0 && (
+        <p className="text-sm text-foreground">
+          Pagó en {term.reclassified.map((name) => `«${name}»`).join(', ')}, que ahora es «Otro cobro» o de un curso intensivo: ese pago ya no cuenta aquí.
+        </p>
+      )}
       <div className="grid gap-3 sm:grid-cols-2">
-        <Lines title="Lo que pagó" empty="No hay pagos de este período."
-          lines={term.paid.map((item) => `«${item.plantilla}»: ${formatBs(item.amount)}${item.paid_on ? ` el ${formatDateInBolivia(item.paid_on)}` : ''}`)} />
+        <Lines title="Lo que pagó" empty="No hay pagos de este período." lines={term.paid.map(paymentLineText)} />
         <Lines title="Lo que falta" empty="No falta nada." lines={term.missing.map((item) => `${item.label}: ${formatBs(item.amount)}`)} />
       </div>
       <Lines title="Decisiones anteriores de la solicitud" empty="No hay decisiones anteriores."

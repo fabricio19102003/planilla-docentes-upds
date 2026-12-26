@@ -11,7 +11,7 @@ from app.models.teacher import Teacher
 from app.services import intensive_pricing, notification_copy
 from app.services.student_i18n import translate
 from app.services import reenrollment_situation as situations
-from tests.cuts_support import map_plantilla, preview
+from tests.cuts_support import map_plantilla, preview, resolve_ticket
 from tests.payments_support import xlsx
 from tests.reenrollment_progress_support import CARNET, CONCEPTS, DES, FUND, TICKETS, clock, flow  # noqa: F401
 from tests.test_enrollment_order_courses import LATE_PAID_AT, _paid_without_document, _resolve  # noqa: F401
@@ -32,7 +32,7 @@ def _open(flow):  # noqa: F811
 def _close_ticket(flow, payment=None):  # noqa: F811
     ticket = _open(flow)
     body = {"reason": "Revisado con Finanzas", **({"payment": payment} if payment else {})}
-    response = flow.client.post(f"{TICKETS}/{ticket['id']}/resolve", json=body)
+    response = resolve_ticket(flow.client, ticket['id'], body)
     assert response.status_code == 200, response.text
     return ticket["id"]
 
@@ -346,7 +346,7 @@ def test_giving_the_plantilla_to_a_course_ends_the_mapping_wait(flow):  # noqa: 
     assert flow.request(request_id).term_paused == "mapeo"
     flow.clock.on(15)
 
-    response = flow.client.put(f"{ADMIN}/{course}", json={"payment_plantilla": "VERANO MED"})
+    response = flow.client.put(f"{ADMIN}/{course}", json={"payment_plantilla": "VERANO MED", "confirm": True})
 
     assert response.status_code == 200, response.text
     request = flow.request(request_id)

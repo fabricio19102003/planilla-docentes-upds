@@ -34,7 +34,7 @@ async function mockTickets(page: Page) {
   const tickets = makeTickets()
   const detail = (id: number) => ({
     expected: [], assigned: [], payment_period: null, reason: null, resolved_by: null, history: [], correctable: false,
-    not_usable_annuls: false, term: null, decision: null, extended_until: null,
+    not_usable_annuls: false, term: null, decision: null, extended_until: null, payments: [], seen: 'mark-1',
     ...facts[id], ...tickets.find((item) => item.id === id),
   })
   await authenticateAdmin(page)
@@ -165,7 +165,7 @@ test('S28 closing a money ticket asks what happens to the payment, with no defau
   await expect(refused).toBeChecked()
   await reviewShots(page, 'ticket-money-choice')
   await close.click()
-  await expect.poll(() => calls.find((call) => call.method === 'POST')?.body).toEqual({ reason: 'Finanzas devolvió el dinero', payment: 'not_usable' })
+  await expect.poll(() => calls.find((call) => call.method === 'POST')?.body).toEqual({ reason: 'Finanzas devolvió el dinero', payment: 'not_usable', seen: 'mark-1' })
   await expect(sheet).toContainText('El pago ya no sirve para inscribirse')
   await expect(sheet.getByRole('radio')).toHaveCount(0)
   await reviewShots(page, 'ticket-money-resolved')
@@ -244,8 +244,9 @@ async function openExpiredTerm(page: Page) {
   const detail = {
     ...expired, expected: [], assigned: [], payment_period: null, reason: null, resolved_by: null, history: [], correctable: false,
     decision: null, extended_until: null, not_usable_annuls: true,
+    payments: [{ plantilla: 'MED CARNET', installment: 1, amount: 250, paid_on: '2026-12-10' }], seen: 'mark-1',
     term: {
-      last_day: '2026-12-13', money: true,
+      last_day: '2026-12-13', money: true, reclassified: [] as string[],
       paid: [{ plantilla: 'MED CARNET', installment: 1, amount: 250, paid_on: '2026-12-10' }],
       missing: [{ label: 'Cuota 1 del plan Beca Fundador', amount: 825 }],
       decisions: [{
@@ -281,10 +282,11 @@ test('an expired term offers two options without default and gives more time unt
   await extend.check()
   await expect(sheet.getByRole('group', { name: 'Qué pasa con el pago' })).toHaveCount(0)
   await expect(close).toBeDisabled()
-  await sheet.getByLabel('Último día para pagar').fill('2099-12-20')
+  const day = (await sheet.getByLabel('Último día para pagar').getAttribute('max'))!
+  await sheet.getByLabel('Último día para pagar').fill(day)
   await reviewShots(page, 'ticket-expired-term')
   await close.click()
-  await expect.poll(() => bodies[0]).toEqual({ reason: 'Visto con Finanzas', decision: 'extend', last_day: '2099-12-20' })
+  await expect.poll(() => bodies[0]).toEqual({ reason: 'Visto con Finanzas', decision: 'extend', last_day: day })
 })
 
 test('releasing asks what happens to the money and says first that it annuls', async ({ page }) => {
@@ -296,5 +298,58 @@ test('releasing asks what happens to the money and says first that it annuls', a
   await sheet.getByRole('radio', { name: 'El pago ya no sirve para inscribirse, por ejemplo porque se devolvió' }).check()
   await expect(sheet.getByRole('alert')).toContainText('se anula su solicitud')
   await close.click()
-  await expect.poll(() => bodies[0]).toEqual({ reason: 'Visto con Finanzas', decision: 'release', payment: 'not_usable' })
+  await expect.poll(() => bodies[0]).toEqual({ reason: 'Visto con Finanzas', decision: 'release', payment: 'not_usable', seen: 'mark-1' })
+})
+
+test('S49 other payments than the ones shown: the sheet lists them and asks again about the money', async ({ page }) => {
+  await mockTickets(page)
+  const changed = 'Los pagos de este ticket cambiaron desde que lo abriste: revísalos y decide de nuevo'
+  const before = {
+    ...ticket(2, 'pago_sin_inscripcion', 'Carlos Flores Rivero', { type: 'rematricula', id: 12 }),
+    expected: [], assigned: [], payment_period: null, reason: null, resolved_by: null, history: [], correctable: false,
+    decision: null, extended_until: null, not_usable_annuls: false, term: null,
+    payments: [{ plantilla: 'MED CARNET', installment: 1, amount: 250, paid_on: '2026-12-10' }], seen: 'mark-1',
+  }
+  const after = { ...before, seen: 'mark-2', payments: [...before.payments, { plantilla: 'MED Beca Fundador', installment: 1, amount: 825, paid_on: '2026-12-15' }] }
+  let current = before
+  const bodies: { seen?: string }[] = []
+  await page.route((url) => url.pathname.startsWith('/api/admin/financial-tickets/2'), async (route) => {
+    if (route.request().method() !== 'POST') return route.fulfill({ json: current })
+    bodies.push(route.request().postDataJSON())
+    current = after
+    return bodies.length === 1
+      ? route.fulfill({ status: 409, json: { detail: changed, ticket: after } })
+      : route.fulfill({ json: after })
+  })
+  await page.goto('/financial-tickets?ticket=2')
+  const sheet = page.getByRole('dialog')
+  await expect(sheet).toContainText('«MED CARNET»: 250 Bs el 10/12/2026')
+  const refused = sheet.getByRole('radio', { name: 'El pago ya no sirve para inscribirse, por ejemplo porque se devolvió' })
+  const close = sheet.getByRole('button', { name: 'Cerrar ticket' })
+  await sheet.getByLabel('Motivo').fill('Finanzas devolvió el dinero')
+  await refused.check()
+  await close.click()
+
+  await expect(sheet.getByRole('alert').filter({ hasText: changed })).toBeVisible()
+  await expect(sheet).toContainText('«MED Beca Fundador»: 825 Bs el 15/12/2026')
+  await expect(refused).not.toBeChecked()
+  await expect(close).toBeDisabled()
+  await expect(sheet.getByLabel('Motivo')).toHaveValue('Finanzas devolvió el dinero')
+  await reviewShots(page, 'ticket-payments-changed')
+  await refused.check()
+  await close.click()
+  await expect.poll(() => bodies.map((body) => body.seen)).toEqual(['mark-1', 'mark-2'])
+})
+
+test('S51 the last day Registro can give is at most 60 days away', async ({ page }) => {
+  const { sheet, bodies } = await openExpiredTerm(page)
+  await sheet.getByRole('radio', { name: 'Dar más plazo' }).check()
+  await sheet.getByLabel('Motivo').fill('Visto con Finanzas')
+  const day = sheet.getByLabel('Último día para pagar')
+  await expect(day).toHaveAttribute('max', /^\d{4}-\d{2}-\d{2}$/)
+  await day.fill('2099-12-20')
+  const close = sheet.getByRole('button', { name: 'Cerrar ticket' })
+  await expect(close).toBeDisabled()
+  await expect(close).toHaveAccessibleDescription('Puedes dar plazo hasta 60 días desde hoy.')
+  expect(bodies).toEqual([])
 })

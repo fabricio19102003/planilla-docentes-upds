@@ -379,6 +379,35 @@ test('a plantilla another course uses is refused with the server reason', async 
   await shot(page, 'course-plantilla-refused')
 })
 
+test('S50 a plantilla re-enrolling students paid in says how many and asks before the course takes it', async ({ page }) => {
+  await mockAdmin(page)
+  const bodies: { confirm?: boolean }[] = []
+  await page.route('**/api/admin/intensive-courses/7', (route) => {
+    if (route.request().method() !== 'PUT') return route.fallback()
+    const body = route.request().postDataJSON() as { confirm?: boolean }
+    bodies.push(body)
+    return body.confirm
+      ? route.fallback()
+      : route.fulfill({ status: 409, json: { message: '1 estudiante en espera ya pagó en esta plantilla', affected_waiting: 1, paid_waiting: 1 } })
+  })
+  await page.goto('/intensive-courses')
+  await page.getByRole('button', { name: 'Biología' }).click()
+  await page.getByRole('button', { name: 'Editar curso' }).click()
+  const dialog = page.getByRole('dialog').last()
+  await dialog.getByLabel('Plantilla de pago').fill('MED CARNET 2')
+  await dialog.getByRole('button', { name: 'Guardar cambios' }).click()
+  const confirm = page.getByRole('alertdialog')
+  await expect(confirm).toContainText('Usar en un curso una plantilla con pagos')
+  await expect(confirm).toContainText('MED CARNET 2')
+  await expect(confirm).toContainText('Su lugar no se libera solo')
+  await confirm.getByRole('button', { name: 'Cancelar' }).click()
+  await expect(dialog.getByRole('alert')).toHaveCount(0)
+  await dialog.getByRole('button', { name: 'Guardar cambios' }).click()
+  await confirm.getByRole('button', { name: 'Usar en el curso' }).click()
+  await expect(page.getByLabel('Plantilla de pago')).toHaveCount(0)
+  expect(bodies.map((body) => body.confirm)).toEqual([undefined, undefined, true])
+})
+
 test('a plantilla with payments cannot be changed: it says so before and beside the field when refused', async ({ page }) => {
   await mockAdmin(page, { course7: { paid_enrolled: 3 } })
   const detail = 'No se puede cambiar la plantilla: el curso ya tiene pagos en ella'

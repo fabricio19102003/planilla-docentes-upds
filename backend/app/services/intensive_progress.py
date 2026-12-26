@@ -275,13 +275,13 @@ def _advance(db: Session, enrollments: list[IntensiveEnrollment], payments: dict
         ).with_for_update().populate_existing():
             financial_tickets.resolve_by_choice(ticket, now)
     db.flush()
-    by_course: dict[int, list[IntensiveEnrollment]] = {}
+    by_text: dict[tuple[int, bool], list[IntensiveEnrollment]] = {}
     for enrollment in ready:
-        by_course.setdefault(enrollment.course_id, []).append(enrollment)
-    for own in by_course.values():
+        by_text.setdefault((enrollment.course_id, payments[enrollment.id].free), []).append(enrollment)
+    for (_course_id, free), own in by_text.items():
+        template = notification_copy.INTENSIVE_ENROLLED_FREE if free else notification_copy.INTENSIVE_ENROLLED
         notify(db, own, title=notification_copy.INTENSIVE_ENROLLED_TITLE,
-               message=notification_copy.INTENSIVE_ENROLLED.format(
-                   subject=notification_copy.subject_label(own[0].course.subject)),
+               message=template.format(subject=notification_copy.subject_label(own[0].course.subject)),
                notification_type="intensive_enrollment_paid")
     return len(ready), tickets
 

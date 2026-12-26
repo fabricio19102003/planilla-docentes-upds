@@ -984,7 +984,7 @@ export const es = {
   "due.lines": "Detalle de tu primer pago",
   "due.holdReview": "Registro está revisando tu situación de pagos con Finanzas.",
   "due.holdDocument": "Registro está revisando tu documento. El plazo para pagar empieza de nuevo cuando lo apruebe.",
-  "due.paused": "El plazo está en pausa: empieza de nuevo cuando Registro termine su revisión.",
+  "due.paused": "El plazo está en pausa mientras Registro revisa tu caso.",
   "due.uploadAgain": "Sube tu documento de nuevo para que tu solicitud se pueda enviar. El plazo para pagar sigue corriendo.",
   "due.closed": "La rematrícula ya cerró, pero puedes pagar hasta el {date} inclusive.",
   "due.pendingLabel": "Te falta pagar",

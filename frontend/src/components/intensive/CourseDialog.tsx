@@ -5,6 +5,7 @@ import { useCurricula, useCurriculum } from '@/api/hooks/useAcademicRecords'
 import { useIntensiveSettings, useSaveIntensiveCourse } from '@/api/hooks/useIntensiveCourses'
 import { useTeachers } from '@/api/hooks/useTeachers'
 import { CLASSIFY_HINT, pickerSubject, unclassifiedProblem } from '@/components/academic/subjectCategory'
+import { ConfirmAlertDialog } from '@/components/shared/ConfirmAlertDialog'
 import { DisabledReason } from '@/components/shared/DisabledReason'
 import { CourseBlocksEditor } from '@/components/intensive/CourseBlocksEditor'
 import { Alert, AlertTitle } from '@/components/ui/alert'
@@ -27,6 +28,7 @@ import {
 } from '@/lib/intensiveStaff'
 import { termLabel } from '@/lib/intensiveCoursesState'
 import { TERM_SEASON_ITEMS, buildTermCode, parseTermCode, termYearOptions, type TermSeason } from '@/lib/intensiveTerms'
+import { mappingConflict, paidPlantillaSummary } from '@/lib/payments'
 import { formatBs } from '@/lib/reenrollmentState'
 import { apiErrorMessage } from '@/lib/userCredentials'
 
@@ -66,14 +68,16 @@ function CourseFormBody({ target, settings, onClose }: { target: CourseDialogTar
   ]
   const teacherItems = (teachers.data?.items ?? []).map((teacher) => ({ value: teacher.ci, label: `${teacher.full_name} (${teacher.ci})` }))
   const refusedPlantilla = plantillaProblem(save.error)
+  const paidPlantilla = mappingConflict(save.error)
   const hasPayments = target.mode === 'edit' && target.course.paid_enrolled + target.course.free_enrolled > 0
   const problem = courseFormProblem(form, editing ? 'edit' : 'create') ?? (editing ? null : unclassifiedProblem(form.subject_code, categories))
 
-  const submit = () => {
+  const submit = (confirm = false) => {
     if (problem) return
     const done = { onSuccess: onClose }
-    if (target.mode === 'edit') save.mutate({ id: target.course.id, payload: updatePayload(form) }, done)
-    else save.mutate({ payload: createPayload(form) }, done)
+    const confirmed = confirm ? { confirm } : {}
+    if (target.mode === 'edit') save.mutate({ id: target.course.id, payload: { ...updatePayload(form), ...confirmed } }, done)
+    else save.mutate({ payload: { ...createPayload(form), ...confirmed } }, done)
   }
   const hours = (id: string, label: string, field: 'theory_hours' | 'practice_hours', fromCurriculum: number | undefined) => (
     <div>
@@ -191,7 +195,13 @@ function CourseFormBody({ target, settings, onClose }: { target: CourseDialogTar
           {hours('course-practice', 'Horas de práctica', 'practice_hours', slot?.practice_hours)}
         </div>
         {!editing && <p className="text-xs text-muted-foreground">Deja las horas vacías para usar las de la malla curricular (HT y HP de la materia). Con ellas se calcula el pago docente y cuántos inscritos hacen falta.</p>}
-        {save.isError && !refusedPlantilla && <Alert variant="error"><AlertTitle>{apiErrorMessage(save.error, 'No se pudo guardar el curso.')}</AlertTitle></Alert>}
+        <ConfirmAlertDialog
+          summary={paidPlantilla?.paid ? paidPlantillaSummary(form.payment_plantilla.trim(), paidPlantilla.paid, 'course') : null}
+          pending={save.isPending}
+          onConfirm={() => submit(true)}
+          onCancel={() => save.reset()}
+        />
+        {save.isError && !refusedPlantilla && !paidPlantilla && <Alert variant="error"><AlertTitle>{apiErrorMessage(save.error, 'No se pudo guardar el curso.')}</AlertTitle></Alert>}
       </DialogPanel>
       <DialogFooter>
         <DisabledReason id="course-block-reason">{problem}</DisabledReason>

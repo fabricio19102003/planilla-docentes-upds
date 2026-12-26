@@ -388,8 +388,10 @@ def create_course(db: Session, data: dict[str, Any], actor: User) -> IntensiveCo
         enrollment_progress.before_course_plantilla_change(db)
     if db.query(IntensiveCourse.id).filter_by(term_code=data["term_code"], subject_id=subject.id).first():
         raise HTTPException(status_code=409, detail=duplicate)
+    reclassified: list[int] = []
     if data.get("payment_plantilla"):
         _check_plantilla(db, data["payment_plantilla"])
+        reclassified = enrollment_progress.before_course_takes(db, data["payment_plantilla"], data.get("confirm"))
     course = IntensiveCourse(
         term_code=data["term_code"], subject_id=subject.id, teacher_ci=teacher.ci, price=settings.price,
         enrollment_starts_on=starts, enrollment_ends_on=ends, payment_ends_on=payment_ends,
@@ -404,7 +406,7 @@ def create_course(db: Session, data: dict[str, Any], actor: User) -> IntensiveCo
         db.rollback()
         raise HTTPException(status_code=409, detail=duplicate) from exc
     if course.payment_plantilla:
-        enrollment_progress.after_course_plantilla_change(db, datetime.utcnow())
+        enrollment_progress.after_course_plantilla_change(db, datetime.utcnow(), reclassified, course.payment_plantilla)
     db.refresh(course)
     return course
 
@@ -436,7 +438,7 @@ def _requests(db: Session, course_id: int) -> list[IntensiveEnrollment]:
         IntensiveEnrollment.course_id == course_id, IntensiveEnrollment.status == "por_pagar").all()
 
 
-def update_course(db: Session, course_id: int, changes: dict[str, Any]) -> IntensiveCourse:
+def update_course(db: Session, course_id: int, changes: dict[str, Any], *, confirm: bool = False) -> IntensiveCourse:
     """Apply the given fields; a closed course only takes the schedule and the plantilla (see ``SCHEDULE_FIELDS``)."""
     if "payment_plantilla" in changes:
         payment_cuts.lock(db)  # before the course row, the order a cut takes them
@@ -468,8 +470,10 @@ def update_course(db: Session, course_id: int, changes: dict[str, Any]) -> Inten
     plantilla = changes.get("payment_plantilla", course.payment_plantilla)
     if "payment_plantilla" in changes:
         _ensure_plantilla_free_to_leave(db, course, plantilla)
+    reclassified: list[int] = []
     if plantilla and plantilla_key(plantilla) != course.payment_plantilla_key:
         _check_plantilla(db, plantilla, course.id)
+        reclassified = enrollment_progress.before_course_takes(db, plantilla, confirm)
     payment_changed = (plantilla, payment_ends) != (course.payment_plantilla, course.payment_ends_on)
     plantilla_changed = plantilla != course.payment_plantilla
     if teacher_ci != course.teacher_ci:
@@ -487,7 +491,7 @@ def update_course(db: Session, course_id: int, changes: dict[str, Any]) -> Inten
         db.expire(course, ["blocks"])
     now = datetime.utcnow()
     if plantilla_changed:
-        enrollment_progress.after_course_plantilla_change(db, now)
+        enrollment_progress.after_course_plantilla_change(db, now, reclassified, plantilla)
     if payment_changed:  # a payment already imported may count now
         intensive_progress.advance_many(db, _requests(db, course.id), now)
     intensive_progress.check_coverage(db, [course], now)
@@ -616,7 +620,8 @@ def restore(db: Session, enrollment_id: int, actor: User) -> IntensiveEnrollment
             intensive_progress.CourseMoney(enrollment.student_id, course, payment, enrollment), now)
         ticket = financial_tickets.open_ticket_of(db, enrollment, intensive_progress.LATE_TICKET)
         financial_tickets.resolve_by_registro(
-            db, ticket.id, actor, REOPENED_REASON, now, financial_tickets.USABLE)
+            db, ticket.id, actor, REOPENED_REASON, now, financial_tickets.USABLE,
+            seen=financial_tickets.seen_mark(db, ticket))
     financial_tickets.close_money_tickets(db, enrollment.student_id, course.id, now)
     approved = student_documents.status(db, enrollment.student, bolivia_today()).status == student_documents.APROBADO
     intensive_tickets.restore(db, enrollment, actor, "pendiente" if approved else "por_pagar")

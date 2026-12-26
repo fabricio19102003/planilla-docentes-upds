@@ -47,7 +47,8 @@ export function useIntensiveCourse(courseId: number | null) {
 export function useSaveIntensiveCourse() {
   const invalidate = useInvalidate()
   return useMutation({
-    mutationFn: async (input: { id: number; payload: CourseUpdatePayload } | { id?: undefined; payload: CourseCreatePayload }) =>
+    // A plantilla waiting students paid in is refused with a 409 (`mappingConflict`) until sent with `confirm`.
+    mutationFn: async (input: ({ id: number; payload: CourseUpdatePayload } | { id?: undefined; payload: CourseCreatePayload }) & { payload: { confirm?: boolean } }) =>
       input.id === undefined
         ? (await api.post<CourseDetail>(root, input.payload)).data
         : (await api.put<CourseDetail>(`${root}/${input.id}`, input.payload)).data,

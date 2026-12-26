@@ -5,6 +5,8 @@ from datetime import date, datetime
 from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, Query, Request
+from fastapi.encoders import jsonable_encoder
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
@@ -25,6 +27,7 @@ class Resolution(BaseModel):
     payment: Optional[str] = None  # usable | not_usable, for tickets about money
     decision: Optional[str] = None  # release | extend, for an expired term
     last_day: Optional[date] = None  # the last day to pay, when extending
+    seen: Optional[str] = None  # the ticket's ``seen``, required to close about money
 
 
 class Correction(BaseModel):
@@ -66,8 +69,14 @@ def resolve_ticket(ticket_id: int, payload: Resolution, request: Request, db: Se
     # The source first (request or course), then the ticket: the order every path takes.
     reenrollment_progress.lock_ticket_request(db, ticket_id)
     intensive_progress.lock_ticket_enrollment(db, ticket_id)
-    ticket = financial_tickets.resolve_by_registro(
-        db, ticket_id, admin, payload.reason, now, payload.payment, payload.decision, payload.last_day)
+    try:
+        ticket = financial_tickets.resolve_by_registro(
+            db, ticket_id, admin, payload.reason, now, payload.payment, payload.decision, payload.last_day,
+            payload.seen)
+    except financial_tickets.PaymentsChanged:  # nothing was written
+        db.rollback()
+        return JSONResponse(status_code=409, content=jsonable_encoder(
+            {"detail": financial_tickets.CHANGED, "ticket": financial_tickets.detail(db, ticket_id)}))
     reenrollment_progress.after_ticket_resolved(db, ticket, admin, now)
     intensive_progress.after_ticket_resolved(db, ticket, admin, now)
     log_activity(db, action="resolve_financial_ticket", category=CATEGORY, description="Resolvió un ticket financiero",

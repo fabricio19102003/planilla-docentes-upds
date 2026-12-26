@@ -60,8 +60,11 @@ class Accepted:
         """The differences accepted about this same choice of plans."""
         chosen = chosen_plans(expected)
         own = [d for d in differences if d["chosen"] == chosen]
-        return cls(frozenset(code for d in own for code in d["missing"]),
-                   frozenset((plan, instead) for d in own for plan, instead in d["plans"]))
+        # ``missing``: what some difference accepted as not charged with nothing standing in for it, which stays
+        # whatever a replacement accepted before or after does (S44, S49).
+        missing = frozenset(
+            code for d in own for code in set(d["missing"]) - {instead for _plan, instead in d["plans"]})
+        return cls(missing, frozenset((plan, instead) for d in own for plan, instead in d["plans"]))
 
     def plans(self, charged: Iterable[Optional[str]]) -> set[str]:
         """The accepted plans that were not chosen: one stands in only while the chosen one is not ``charged``."""
@@ -72,9 +75,8 @@ class Accepted:
         """The concepts accepted as not charged: those nothing replaces, and a replaced one while its replacement is
         ``charged``."""
         charged = set(charged)
-        replaced = {instead for _plan, instead in self.stand_ins if instead is not None}
-        standing = {instead for plan, instead in self.stand_ins if instead is not None and plan in charged}
-        return (set(self.missing) - replaced) | standing
+        return set(self.missing) | {instead for plan, instead in self.stand_ins
+                                    if instead is not None and plan in charged}
 
     def left(self, found: PlanCheck) -> tuple[str, tuple[str, ...]]:
         """The result of a check once what is accepted is set aside, and the charges still missing."""

@@ -22,6 +22,12 @@ def map_plantilla(client, plantilla, concept, period=P2027):
                       json={**period, "plantilla": plantilla, "concept": concept, "confirm": True})
 
 
+def resolve_ticket(client, ticket_id, body):
+    """As the screen does: close the ticket with the mark of what its sheet showed (S49)."""
+    ticket = f"/api/admin/financial-tickets/{ticket_id}"
+    return client.post(f"{ticket}/resolve", json={"seen": client.get(ticket).json().get("seen"), **body})
+
+
 def map_standard(client, names=(SIN, DES, CARNET)):
     for name in names:
         response = map_plantilla(client, name, STANDARD[name])

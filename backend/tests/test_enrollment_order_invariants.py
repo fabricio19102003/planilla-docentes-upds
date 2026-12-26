@@ -717,8 +717,9 @@ class Run:
             if decision == "extend":
                 last_day = self.clock.day + timedelta(days=self.random.choice((0, 1, 3, 8)))
         payment = self.random.choice(("usable", "not_usable")) if money else None
+        seen = financial_tickets.detail(self.db, ticket_id)["seen"]  # what Registro reads before deciding
         self.decide(ticket_id, lambda now: financial_tickets.resolve_by_registro(
-            self.db, ticket_id, self.world.admin, "Se revisó", now, payment, decision, last_day))
+            self.db, ticket_id, self.world.admin, "Se revisó", now, payment, decision, last_day, seen))
         self.seen[f"resolved_{decision or payment}"] += 1
 
     def act_correct(self):

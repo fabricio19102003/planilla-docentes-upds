@@ -12,6 +12,7 @@ from app.models.student_portal import ReenrollmentWindow
 from app.models.user import User
 from app.services import notification_scheduler, reenrollment
 from app.services.auth_service import auth_service
+from tests.cuts_support import resolve_ticket
 from tests.reenrollment_progress_support import (
     CARNET, DES, FUND, PLAN, TICKETS, clock, flow,  # noqa: F401  (fixtures)
 )
@@ -51,7 +52,7 @@ def _sent(flow, who="ana", **options) -> int:
 
 def _resolve(flow, ticket_id=None):
     ticket_id = ticket_id or flow.db.query(FinancialTicket.id).filter_by(status="abierto").scalar()
-    response = flow.client.post(f"{TICKETS}/{ticket_id}/resolve", json={"reason": "Se devolvió el pago", "payment": "not_usable"})
+    response = resolve_ticket(flow.client, ticket_id, {"reason": "Se devolvió el pago", "payment": "not_usable"})
     assert response.status_code == 200, response.text
 
 
@@ -268,7 +269,7 @@ def test_reopening_after_registro_decided_about_the_money_follows_that_decision(
     request_id = _sent(flow)
     _annul(flow, request_id)
     ticket = flow.client.get(TICKETS).json()["items"][0]
-    resolved = flow.client.post(f"{TICKETS}/{ticket['id']}/resolve", json={"reason": "Se revisó", "payment": payment})
+    resolved = resolve_ticket(flow.client, ticket['id'], {"reason": "Se revisó", "payment": payment})
     assert resolved.status_code == 200, resolved.text
 
     assert _reopen(flow, request_id).status_code == status

@@ -2,8 +2,10 @@
 later payment replaced (enrollment-order S45, S46)."""
 from __future__ import annotations
 
+import pytest
+
 from app.models.financial_tickets import FinancialTicket
-from tests.cuts_support import apply_cut
+from tests.cuts_support import apply_cut, resolve_ticket
 from tests.payments_support import row, xlsx
 from tests.test_intensive_courses_api import (  # noqa: F401 - fixtures
     ADMIN, CLOCK, PORTAL, catalog, configured, frozen_today, set_today, world,
@@ -73,7 +75,7 @@ def test_a_correction_never_annuls_for_money_a_newer_payment_replaced(client, db
     enrollment_id = client.get(f"{ADMIN}/enrollments", params={"status": "por_pagar"}).json()["items"][0]["id"]
     client.post(f"{ADMIN}/enrollments/{enrollment_id}/annul", json={"reason": "Lo pidió"})
     ticket = db_session.query(FinancialTicket).one().id
-    client.post(f"{TICKETS}/{ticket}/resolve", json={"reason": "Se puede usar", "payment": "usable"})
+    resolve_ticket(client, ticket, {"reason": "Se puede usar", "payment": "usable"})
     assert client.post(f"{ADMIN}/enrollments/{enrollment_id}/reopen").status_code == 200
     _cut(client, "IC-FAIL", estado="PENDIENTE", paid_at=None)  # returned
     _cut(client, "IC-FAIL", paid_at="11/12/2026 09:00:00 a. m.")
@@ -93,3 +95,20 @@ def test_the_numbers_before_closing_say_the_free_enrollments_apart(client, db_se
     numbers = client.get(f"{ADMIN}/{course['id']}/closing").json()
 
     assert (numbers["paid"], numbers["free"], numbers["unpaid"]) == (0, 1, 0)
+
+
+@pytest.mark.parametrize("language,expected", (
+    (None, "Quedaste inscrito en el curso intensivo de {}: no tenías nada que pagar."),
+    ("pt-BR", "Você está inscrito no curso intensivo de {}: não havia nada a pagar."),
+))
+def test_a_free_course_never_says_a_payment_was_validated(client, db_session, world, language, expected):
+    course = _course(client)
+    token, _body = _request(client, world, course)
+
+    _free(client, "IC-FAIL")
+
+    headers = {**_as(token), **({"Accept-Language": language} if language else {})}
+    items = client.get("/api/student-portal/notifications", headers=headers).json()
+    [message] = [n["message"] for n in items if n["notification_type"] == "intensive_enrollment_paid"]
+    start, _, end = expected.partition("{}")
+    assert message.startswith(start) and message.endswith(end), message

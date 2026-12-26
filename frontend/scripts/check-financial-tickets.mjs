@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import test from 'node:test'
 
 import {
-  PAYMENT_CHOICES, TICKET_KINDS, correctionSummary, otherOutcome, paymentChoices, asksPayment, paymentOutcome, resolveBlockReason, resolvePayload, emptyFinancialFilters, financialQueryParams, kindHelp, kindLabel, openTicketsLabel, planComparison,
+  PAYMENT_CHOICES, TICKET_KINDS, correctionSummary, otherOutcome, paymentChoices, asksPayment, paymentOutcome, resolveBlockReason, resolvePayload, lastExtensionDay, emptyFinancialFilters, financialQueryParams, kindHelp, kindLabel, openTicketsLabel, planComparison,
   resolutionText, resolveConsequence, resolveProblem, ticketSource, withFinancialFilter, TERM_CHOICES, refusalWarning, decisionText,
 } from '../src/lib/financialTickets.ts'
 
@@ -204,4 +204,21 @@ test('S45 the dialog says first when refusing the money annuls a live request', 
   assert.equal(refusalWarning({ not_usable_annuls: false }, 'not_usable'), null)
   const summary = correctionSummary({ kind: 'pago_sin_inscripcion', payment: 'usable', not_usable_annuls: true }, 'Se devolvió')
   assert.match(summary.consequence, /se anula su solicitud/)
+})
+
+test('S49 closing about money sends back the mark of the payments the sheet showed', () => {
+  assert.deepEqual(resolvePayload('pago_sin_inscripcion', 'Devuelto', 'not_usable', undefined, 'abc'), { reason: 'Devuelto', payment: 'not_usable', seen: 'abc' })
+  const term = (decision, money = true) => ({ decision, lastDay: '2026-12-20', money, today: '2026-12-15' })
+  assert.deepEqual(resolvePayload('plazo_vencido', 'Visto', 'usable', term('release'), 'abc'), { reason: 'Visto', decision: 'release', payment: 'usable', seen: 'abc' })
+  // A release with no money on screen is also refused if money arrived meanwhile.
+  assert.deepEqual(resolvePayload('plazo_vencido', 'Visto', null, term('release', false), 'abc'), { reason: 'Visto', decision: 'release', seen: 'abc' })
+  assert.deepEqual(resolvePayload('plazo_vencido', 'Visto', null, term('extend'), 'abc'), { reason: 'Visto', decision: 'extend', last_day: '2026-12-20' })
+  assert.deepEqual(resolvePayload('plan_distinto', 'Aceptado', null, undefined, 'abc'), { reason: 'Aceptado' })
+})
+
+test('S51 more time is at most 60 days from today', () => {
+  const block = (lastDay) => resolveBlockReason('plazo_vencido', 'Visto con Finanzas', null, { decision: 'extend', lastDay, money: false, today: '2026-12-15' })
+  assert.equal(lastExtensionDay('2026-12-15'), '2027-02-13')
+  assert.equal(block('2027-02-13'), null)
+  assert.equal(block('2027-02-14'), 'Puedes dar plazo hasta 60 días desde hoy.')
 })

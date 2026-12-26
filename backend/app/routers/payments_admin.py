@@ -12,6 +12,7 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app.database import get_db
+from app.models.payment_concepts import OTHER_CONCEPT
 from app.models.user import User
 from app.services import (
     payment_concepts, payment_cuts, payment_mapping, reenrollment, reenrollment_payments, reenrollment_progress,
@@ -95,19 +96,36 @@ def map_plantilla(payload: PlantillaMapping, request: Request, db: Session = Dep
     payment_cuts.lock(db)
     reenrollment_payments.data_lock(db, exclusive=True)  # a choice being saved is then read with this mapping
     current = payment_mapping.concept_of(db, period, payload.plantilla)
-    if current is not None and current != payload.concept and not payload.confirm:
+    changes = current is not None and current != payload.concept
+    reclassified: list[int] = []
+    try:
+        if payload.concept == OTHER_CONCEPT and current != OTHER_CONCEPT:
+            reclassified = reenrollment_progress.paid_in_plantilla(db, payload.plantilla, payload.confirm, period)
+    except reenrollment_progress.ReclassifiesPaidMoney as exc:
+        affected = (reenrollment_progress.waiting_with_plantilla(db, period, payload.plantilla) if changes
+                    else exc.count)
+        db.rollback()
+        return paid_money_refusal(exc, affected)
+    if changes and not payload.confirm:
         affected = reenrollment_progress.waiting_with_plantilla(db, period, payload.plantilla)
         if affected:
             db.rollback()
             return JSONResponse(status_code=409, content={
                 "message": CONFIRM_MAPPING.format(count=affected), "affected_waiting": affected})
     item = payment_mapping.save(db, period, payload.plantilla, payload.concept, admin)
+    reenrollment_progress.mark_reclassified(db, reclassified, item["plantilla"])
     reenrollment_progress.after_mapping_change(db, period, item["plantilla"], datetime.utcnow())
     _log(db, request, admin, "map_payment_plantilla",
          f"Cambió el concepto de la plantilla «{item['plantilla']}» del período {period[0]}/{period[1]}",
          {"year": period[0], "period": period[1], "plantilla": item["plantilla"], "concept": item["concept"]})
     db.commit()
     return item
+
+
+def paid_money_refusal(exc: reenrollment_progress.ReclassifiesPaidMoney, affected: int) -> JSONResponse:
+    """The 409 of a plantilla that waiting students paid in (enrollment-order S50)."""
+    return JSONResponse(status_code=409, content={
+        "message": str(exc), "affected_waiting": affected, "paid_waiting": exc.count})
 
 
 def _read_uploads(db: Session, files: list[UploadFile]) -> list[payment_cuts.ReadFile]:

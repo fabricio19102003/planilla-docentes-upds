@@ -304,8 +304,10 @@ export function DecisionPanel(props: DecisionPanelProps) {
 
   // Choosing a decision moves the keyboard to its first field, so A / R followed by typing just works.
   useEffect(() => {
-    if (mode === 'approve') dateRef.current?.focus()
-    if (mode === 'reject') reasonRef.current?.focus()
+    const field = mode === 'approve' ? dateRef.current : mode === 'reject' ? reasonRef.current : null
+    field?.focus({ preventScroll: true })
+    // Centred: scrolled only just into view, the shortcuts above it stay under the bar that sticks to the bottom.
+    field?.scrollIntoView({ block: 'center' })
   }, [mode])
 
   return (

@@ -35,6 +35,8 @@ interface Options {
   refused?: boolean
   /** Waiting requests that depend on the concept of «MED SIN BECA» (S42). */
   waiting?: number
+  /** Waiting students who paid in «MED SIN BECA» (S50). */
+  paid?: number
   /** The period also has «Otro cobro» and an insurance plantilla (S41). */
   other?: boolean
 }
@@ -69,6 +71,9 @@ async function mockPayments(page: Page, options: Options = {}) {
     if (path === '/plantillas' && method === 'PUT') {
       const body = request.postDataJSON() as { plantilla: string; concept: string | null; confirm?: boolean }
       const current = items.find((item) => item.plantilla === body.plantilla)?.concept ?? null
+      if (options.paid && body.concept === 'otro' && !body.confirm) {
+        return json({ message: `${options.paid} estudiantes en espera ya pagaron en esta plantilla`, affected_waiting: options.paid, paid_waiting: options.paid }, 409)
+      }
       if (options.waiting && current !== null && current !== body.concept && !body.confirm) {
         const message = `Cambiar esta plantilla afecta a ${options.waiting} solicitud(es) en espera: confirma para guardar. Lo que quede distinto se revisa con el siguiente corte`
         return json({ message, affected_waiting: options.waiting }, 409)
@@ -357,6 +362,22 @@ test('S42 the form that adds a plantilla asks the same, and clears only once it 
   await dialog.getByRole('button', { name: 'Cambiar el concepto' }).click()
   await expect(name).toHaveValue('')
   expect(puts(calls).at(-1)).toEqual({ ...PERIOD, plantilla: 'MED SIN BECA', concept: 'dif_20', confirm: true })
+})
+
+test('S50 moving a plantilla students paid in to «Otro cobro» says how many and asks first', async ({ page }) => {
+  const calls = await mockPayments(page, { paid: 2 })
+  await page.goto('/payments?tab=plantillas')
+  await page.getByRole('combobox', { name: 'Concepto de MED SIN BECA' }).click()
+  await page.getByRole('option', { name: 'Otro cobro' }).click()
+  const dialog = page.getByRole('alertdialog')
+  await expect(dialog).toContainText('Pasar a «Otro cobro» una plantilla con pagos')
+  await expect(dialog.getByText('Estudiantes en espera que ya pagaron en ella')).toBeVisible()
+  await expect(dialog).toContainText('2')
+  await expect(dialog).toContainText('Su lugar no se libera solo')
+  await reviewShots(page, 'payments-paid-plantilla-confirm')
+  await dialog.getByRole('button', { name: 'Pasar a «Otro cobro»' }).click()
+  await expect(dialog).toHaveCount(0)
+  expect(puts(calls).at(-1)).toEqual({ ...PERIOD, plantilla: 'MED SIN BECA', concept: 'otro', confirm: true })
 })
 
 test('S41 «Otro cobro» is suggested and assigned like any concept, and has no price', async ({ page }) => {

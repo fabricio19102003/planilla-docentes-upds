@@ -9,6 +9,7 @@ from openpyxl import Workbook
 
 from app.services import payment_portal_report
 from app.services.payment_portal_report import ReportError, read_report
+from tests.cuts_support import resolve_ticket
 from tests.payments_support import HEADER, row
 from tests.test_intensive_courses_api import (  # noqa: F401 - fixtures
     ADMIN, PORTAL, catalog, configured, frozen_today, set_today, world,
@@ -23,8 +24,7 @@ LATE_PAID_AT = "24/12/2026 09:00:00 a. m."
 
 
 def _resolve(client, ticket, payment):
-    response = client.post(f"{TICKETS}/{ticket['id']}/resolve",
-                           json={"reason": "Finanzas lo revisó", "payment": payment})
+    response = resolve_ticket(client, ticket['id'], {"reason": "Finanzas lo revisó", "payment": payment})
     assert response.status_code == 200, response.text
     return response.json()
 

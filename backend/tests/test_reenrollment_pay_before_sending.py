@@ -9,7 +9,7 @@ from app.models.financial_tickets import FinancialTicket
 from app.models.user import User
 from app.services import migration_submissions, notification_scheduler, reenrollment, reenrollment_seat as seat
 from app.services.auth_service import auth_service
-from tests.cuts_support import confirm, map_plantilla, preview
+from tests.cuts_support import confirm, map_plantilla, preview, resolve_ticket
 from tests.reenrollment_progress_support import (
     CARNET, DES, FUND, PLAN, ROT, SIN, TICKETS, clock, flow, paid_on,  # noqa: F401  (fixtures)
 )
@@ -375,7 +375,7 @@ def test_a_late_payment_opens_one_ticket_that_registro_can_close(flow):
         "Registro está revisando tu situación de pagos con Finanzas. Te avisaremos.")
 
     ticket = flow.client.get(TICKETS).json()["items"][0]
-    flow.client.post(f"{TICKETS}/{ticket['id']}/resolve", json={"reason": "Finanzas devuelve el pago", "payment": "not_usable"})
+    resolve_ticket(flow.client, ticket['id'], {"reason": "Finanzas devuelve el pago", "payment": "not_usable"})
     flow.cut(*_paid(flow, day=_day(15)))
     assert flow.tickets() == [("pago_fuera_de_plazo", "resuelto", "registro")]
 

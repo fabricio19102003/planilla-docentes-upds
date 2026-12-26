@@ -6,7 +6,7 @@ from datetime import date
 import pytest
 
 from app.models.academic_records import Student
-from tests.cuts_support import PAYMENTS, confirm, map_plantilla, preview
+from tests.cuts_support import PAYMENTS, confirm, map_plantilla, preview, resolve_ticket
 from tests.payments_support import row, xlsx
 from tests.reenrollment_progress_support import (  # noqa: F401
     ADMIN, CARNET, DES, FUND, PORTAL, ROT, SIN, TICKETS, clock, flow, paid_on,
@@ -313,7 +313,7 @@ def test_a_refunded_course_payment_made_again_opens_a_new_ticket(client, db_sess
     assert client.post(annul, json={"reason": "Lo pidió"}).status_code == 200
     ticket = _tickets(client, status="abierto")[0]
     body = {"reason": "Devuelto por Finanzas", "payment": "not_usable"}
-    assert client.post(f"{TICKETS}/{ticket['id']}/resolve", json=body).status_code == 200
+    assert resolve_ticket(client, ticket['id'], body).status_code == 200
 
     _cut(client, document, estado="PENDIENTE")  # returned
     assert _tickets(client, status="abierto") == []
@@ -400,7 +400,7 @@ def test_a_national_in_document_review_still_pays(flow):  # noqa: F811
 def _close_course_ticket(client, payment):
     ticket = _tickets(client, status="abierto")[0]
     body = {"reason": "Revisado con Finanzas", "payment": payment}
-    assert client.post(f"{TICKETS}/{ticket['id']}/resolve", json=body).status_code == 200
+    assert resolve_ticket(client, ticket['id'], body).status_code == 200
 
 
 def test_a_refunded_payment_of_a_course_never_requested_made_again_opens_a_new_ticket(

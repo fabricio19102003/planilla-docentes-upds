@@ -3,7 +3,7 @@ from datetime import date
 
 import pytest
 
-from tests.cuts_support import map_plantilla
+from tests.cuts_support import map_plantilla, resolve_ticket
 from tests.reenrollment_progress_support import CARNET, DES, FUND, TICKETS, clock, flow  # noqa: F401
 
 DAY = date(2026, 12, 10)
@@ -12,7 +12,7 @@ DAY = date(2026, 12, 10)
 def _close(flow, payment=None):  # noqa: F811
     ticket = next(t for t in flow.client.get(TICKETS).json()["items"] if t["status"] == "abierto")
     body = {"reason": "Revisado con Finanzas", **({"payment": payment} if payment else {})}
-    assert flow.client.post(f"{TICKETS}/{ticket['id']}/resolve", json=body).status_code == 200
+    assert resolve_ticket(flow.client, ticket['id'], body).status_code == 200
 
 
 def test_accepting_a_missing_charge_never_leaves_nothing_to_pay(flow):  # noqa: F811

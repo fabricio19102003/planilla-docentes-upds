@@ -6,7 +6,7 @@ import test from 'node:test'
 import {
   addReportFiles, conceptForm, conceptGroups, conceptLabel, conceptPatch, conceptProblem, cutConflict, cutForm, cutRefusal,
   defaultPaymentPeriod, destructiveWarning, effectLines, effectTiles, importBlockReason, mappingSummary, paymentPeriodFromParams,
-  periodCompleteness, reportDateProblem, cutChanges, nothingMapped, mappingConflict, CONCEPT_ITEMS,
+  periodCompleteness, reportDateProblem, cutChanges, nothingMapped, mappingConflict, paidPlantillaSummary, CONCEPT_ITEMS,
 } from '../src/lib/payments.ts'
 
 const concept = (over = {}) => ({ code: 'sin_beca', label: 'Sin beca', amount: 1650, cuotas: 5, total: 8250, active: true, applies_to: 'plan', ...over })
@@ -208,6 +208,16 @@ test('S42 only a 409 with `affected_waiting` asks to confirm a mapping; any othe
   assert.equal(mappingConflict({ response: { status: 422, data } }), null)
   assert.equal(mappingConflict(new Error('Network Error')), null)
   assert.equal(mappingConflict(null), null)
+})
+
+test('S50 a plantilla waiting students paid in says how many before it is saved', () => {
+  const data = { message: '2 estudiantes en espera ya pagaron en esta plantilla', affected_waiting: 3, paid_waiting: 2 }
+  assert.deepEqual(mappingConflict({ response: { status: 409, data } }), { affected: 3, paid: 2 })
+  const summary = paidPlantillaSummary('MED CARNET 2', 2, 'other')
+  assert.equal(summary.confirmLabel, 'Pasar a «Otro cobro»')
+  assert.deepEqual(summary.rows, [{ label: 'Plantilla', value: 'MED CARNET 2' }, { label: 'Estudiantes en espera que ya pagaron en ella', value: '2' }])
+  assert.match(summary.consequence, /no se libera solo/)
+  assert.equal(paidPlantillaSummary('VERANO', 1, 'course').confirmLabel, 'Usar en el curso')
 })
 
 test('S41 «Otro cobro» is a concept a plantilla can have, and it never gets a price', () => {

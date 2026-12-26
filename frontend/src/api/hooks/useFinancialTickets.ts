@@ -47,7 +47,7 @@ function useInvalidate() {
 export function useResolveFinancialTicket() {
   const invalidate = useInvalidate()
   return useMutation({
-    mutationFn: async ({ id, ...body }: { id: number; reason: string; payment?: TicketPayment; decision?: TermDecision; last_day?: string }) =>
+    mutationFn: async ({ id, ...body }: { id: number; reason: string; payment?: TicketPayment; decision?: TermDecision; last_day?: string; seen?: string }) =>
       (await api.post<FinancialTicketDetail>(`${root}/${id}/resolve`, body)).data,
     onSettled: invalidate,
   })

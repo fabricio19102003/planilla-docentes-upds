@@ -405,7 +405,8 @@ class _Batch(Facts):
     def expire(self, request: ReenrollmentRequest, period: Period, last_day: date, document: str) -> None:
         """The term ran out without everything paid: the only way the system gets rid of a seat (S48)."""
         if situations.clean(period, self.cuotas.get(normalize_document(request.student.document_number), []),
-                            _codes(self.mappings[period]), bool(self.tickets.get(request.id))):
+                            _codes(self.mappings[period]),
+                            bool(self.tickets.get(request.id) or request.reclassified_money)):
             self.release(request, last_day)
         else:
             self.hand_to_registro(request, period, last_day, document)
@@ -579,23 +580,59 @@ def after_mapping_change(db: Session, period: Period, plantilla: str, now: datet
     _advance_waiting(db, _ids_of_periods(db, [period], waiting), waiting, now, remap=plantilla_key(plantilla))
 
 
+def _waiting_in_plantilla(db: Session, plantilla: str, condition: Any,
+                          period: Optional[Period] = None) -> list[int]:
+    """The waiting requests whose student has, in their window's payment period (only ``period``, if given), a cuota of
+    the plantilla that meets ``condition``."""
+    cuota, key = PaymentPortalInstallment, plantilla_key(plantilla)
+    names = [name for (name,) in db.query(cuota.plantilla).filter(condition).distinct() if plantilla_key(name) == key]
+    if not names:
+        return []
+    found = {tuple(row) for row in db.query(cuota.documento_normalizado, cuota.anio, cuota.periodo).filter(
+        condition, cuota.plantilla.in_(names)).distinct()}
+    query = (db.query(ReenrollmentRequest.id, Student.document_number, ReenrollmentWindow.payment_year,
+                      ReenrollmentWindow.payment_period)
+             .join(Student, Student.id == ReenrollmentRequest.student_id)
+             .join(ReenrollmentWindow, ReenrollmentWindow.id == ReenrollmentRequest.window_id)
+             .filter(ReenrollmentRequest.status == WAITING_STATUS))
+    return [request_id for request_id, document, year, term in query
+            if (normalize_document(document), year, term) in found and period in (None, (year, term))]
+
+
 def waiting_with_plantilla(db: Session, period: Period, plantilla: str) -> int:
     """How many waiting requests of the period have a live cuota in the plantilla."""
-    cuota, key = PaymentPortalInstallment, plantilla_key(plantilla)
-    of_period = (cuota.anio == period[0], cuota.periodo == period[1])
-    names = [name for (name,) in db.query(cuota.plantilla).filter(*of_period).distinct() if plantilla_key(name) == key]
-    if not names:
-        return 0
-    documents = {document for (document,) in db.query(cuota.documento_normalizado).filter(
-        *of_period, cuota.plantilla.in_(names),
-        or_(cuota.ever_paid.is_(True), cuota.estado_reportado != payment_plan_check.ANNULLED)).distinct()}
-    waiting = _ids_of_periods(db, [period], ReenrollmentRequest.status == WAITING_STATUS)
-    return sum(
-        normalize_document(document) in documents
-        for start in range(0, len(waiting), BATCH)
-        for (document,) in db.query(Student.document_number)
-        .join(ReenrollmentRequest, ReenrollmentRequest.student_id == Student.id)
-        .filter(ReenrollmentRequest.id.in_(waiting[start:start + BATCH])))
+    cuota = PaymentPortalInstallment
+    live = or_(cuota.ever_paid.is_(True), cuota.estado_reportado != payment_plan_check.ANNULLED)
+    return len(_waiting_in_plantilla(db, plantilla, live, period))
+
+
+class ReclassifiesPaidMoney(Exception):
+    """A plantilla waiting students paid in would stop being money of their choice: it has to be confirmed (S50)."""
+
+    def __init__(self, count: int):
+        self.count = count
+        who = ("1 estudiante en espera ya pagó" if count == 1
+               else f"{count} estudiantes en espera ya pagaron")
+        super().__init__(f"{who} en esta plantilla: confirma para guardar. Su lugar no se liberará solo: cuando venza "
+                         "su plazo, lo decide Registro")
+
+
+def paid_in_plantilla(db: Session, plantilla: str, confirmed: bool, period: Optional[Period] = None) -> list[int]:
+    """Before a plantilla becomes «Otro cobro» (of ``period``) or a course's: the waiting requests that paid in it,
+    refused until ``confirmed``."""
+    ids = _waiting_in_plantilla(db, plantilla, PaymentPortalInstallment.ever_paid.is_(True), period)
+    if ids and not confirmed:
+        raise ReclassifiesPaidMoney(len(ids))
+    return ids
+
+
+def mark_reclassified(db: Session, request_ids: list[int], plantilla: str) -> None:
+    """Their money left the enrollment because of this change: their seat is never released by itself (S50)."""
+    name = " ".join(plantilla.split())
+    for start in range(0, len(request_ids), BATCH):
+        for request in _locked_batch(db, ReenrollmentRequest.id.in_(request_ids[start:start + BATCH])):
+            request.reclassified_money = sorted({*(request.reclassified_money or []), name})
+        db.flush()
 
 
 def lock_waiting(db: Session) -> None:
@@ -696,7 +733,8 @@ def _release_by_registro(db: Session, request: ReenrollmentRequest, ticket: Fina
     db.add(reenrollment_tickets.new_event(
         request, "expired", actor=actor, details={"last_payment_day": last_day.isoformat(), "missing": missing}))
     notices = Notices()
-    notices.released_by_registro(request, last_day, closed=migration_rules.bolivia_date(now) > request.window.ends_on)
+    notices.released_by_registro(request, last_day, closed=migration_rules.bolivia_date(now) > request.window.ends_on,
+                                 blocked=payment_is_registros(db, request))
     notices.send(db)
 
 
@@ -721,22 +759,17 @@ def _extend(db: Session, request: ReenrollmentRequest, ticket: FinancialTicket, 
     notices.send(db)
 
 
-def term_details(db: Session, ticket: FinancialTicket) -> dict[str, Any]:
-    """What was paid and what is missing of an expired term, and what Registro decided before about the request."""
+def term_details(db: Session, ticket: FinancialTicket, paid: list) -> dict[str, Any]:
+    """What was paid and what is missing of an expired term, and what Registro decided before about the request.
+    ``paid``: the cuotas the decision is about."""
     request = ticket.request
     facts = Facts(db, [request])
-    period = reenrollment_payments.window_period(request.window)
-    cuotas = facts.cuotas.get(normalize_document(request.student.document_number), [])
-    paid = [c for c in situations.money_of_choice(cuotas, _codes(facts.mappings[period]))
-            if c.ever_paid and (c.anio, c.periodo) == period]
     owed = facts.situation(request)
     return {
         "last_day": request.term_held_until if ticket.status == "abierto" else None,
-        "money": bool(financial_tickets.paid_payments(db, ticket)),
-        "paid": [{"plantilla": c.plantilla.strip(), "installment": c.numero_cuota,
-                  "amount": situations.number_of(float(c.monto)),
-                  "paid_on": None if c.fecha_pago is None else migration_rules.bolivia_date(c.fecha_pago)}
-                 for c in sorted(paid, key=lambda c: (c.plantilla, c.numero_cuota or 0))],
+        "money": bool(paid),
+        "paid": financial_tickets.payment_lines(paid),
+        "reclassified": request.reclassified_money or [],
         "missing": [{"label": line.label, "amount": line.amount}
                     for line in (owed.lines if owed else ()) if line.state == situations.PENDING],
         "decisions": [

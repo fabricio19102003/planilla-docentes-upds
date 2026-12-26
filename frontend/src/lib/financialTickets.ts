@@ -4,6 +4,7 @@ import { conceptLabel, isChargeConcept } from './payments.ts'
 import { requestPath } from './reenrollmentRequestLink.ts'
 import { formatBs, type Assignee, type BadgeVariant } from './reenrollmentState.ts'
 import { formatDateInBolivia } from './boliviaDates.ts'
+import { addDays } from './reenrollmentWaiting.ts'
 
 export const TICKET_KINDS = ['plan_distinto', 'cobro_faltante', 'pago_fuera_de_plazo', 'curso_no_abierto', 'pago_sin_inscripcion', 'plazo_vencido'] as const
 export type FinancialTicketKind = (typeof TICKET_KINDS)[number]
@@ -47,12 +48,16 @@ export interface EarlierDecision {
   resolved_by: Assignee | null
 }
 
+export interface PaymentLine { plantilla: string; installment: number | null; amount: number; paid_on: string | null }
+
 /** What was paid and what is missing when a term ran out. */
 export interface ExpiredTerm {
   last_day: string | null
   /** There is money of the choice, so releasing also says what happens to it. */
   money: boolean
-  paid: { plantilla: string; installment: number | null; amount: number; paid_on: string | null }[]
+  paid: PaymentLine[]
+  /** Plantillas the student paid in that no longer count for the enrollment (S50). */
+  reclassified: string[]
   missing: { label: string; amount: number }[]
   decisions: EarlierDecision[]
 }
@@ -72,6 +77,13 @@ export interface FinancialTicketDetail extends FinancialTicket {
   /** Saying the money cannot be used would annul a live request. */
   not_usable_annuls: boolean
   term: ExpiredTerm | null
+  /** The payments closing it would cover, and the opaque mark of them that closing sends back (S49). */
+  payments: PaymentLine[]
+  seen: string
+}
+
+export function paymentLineText({ plantilla, amount, paid_on: paidOn }: PaymentLine): string {
+  return `«${plantilla}»: ${formatBs(amount)}${paidOn ? ` el ${formatDateInBolivia(paidOn)}` : ''}`
 }
 
 export interface FinancialCounters {
@@ -221,6 +233,12 @@ export function resolveProblem(reason: string): string | null {
 // Closing a ticket about money (S28) decides whether that payment still counts.
 const MONEY_KINDS: string[] = ['pago_fuera_de_plazo', 'pago_sin_inscripcion', 'curso_no_abierto']
 
+const MAX_EXTENSION_DAYS = 60
+
+export function lastExtensionDay(today: string): string {
+  return addDays(today, MAX_EXTENSION_DAYS)
+}
+
 export const TERM_CHOICES: { value: TermDecision; label: string; consequence: string }[] = [
   {
     value: 'release', label: 'Liberar el lugar',
@@ -299,18 +317,21 @@ export function resolveBlockReason(kind: string, reason: string, payment: Ticket
   if (kind === 'plazo_vencido') {
     if (!term?.decision) return 'Elige si liberas el lugar o das más plazo.'
     if (term.decision === 'extend' && (!term.lastDay || term.lastDay < term.today)) return 'Indica hasta qué día puede pagar, desde hoy en adelante.'
+    if (term.decision === 'extend' && term.lastDay > lastExtensionDay(term.today)) return `Puedes dar plazo hasta ${MAX_EXTENSION_DAYS} días desde hoy.`
   }
   return asksPayment(kind, term) && !payment ? 'Elige qué pasa con el pago.' : null
 }
 
-/** The body of the resolve call: only what this ticket takes. */
-export function resolvePayload(kind: string, reason: string, payment: TicketPayment | null, term?: TermForm) {
+/** The body of the resolve call: only what this ticket takes. `seen`: the mark of the payments on screen. */
+export function resolvePayload(kind: string, reason: string, payment: TicketPayment | null, term?: TermForm, seen?: string) {
   const decision = kind === 'plazo_vencido' ? term?.decision : null
+  const aboutMoney = decision === 'release' || MONEY_KINDS.includes(kind)
   return {
     reason: reason.trim(),
     ...(decision ? { decision } : {}),
     ...(decision === 'extend' ? { last_day: term!.lastDay } : {}),
     ...(asksPayment(kind, term) && payment ? { payment } : {}),
+    ...(aboutMoney && seen ? { seen } : {}),
   }
 }
 

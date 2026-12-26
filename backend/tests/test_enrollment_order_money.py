@@ -3,7 +3,7 @@ from datetime import date
 
 import pytest
 
-from tests.cuts_support import apply_cut, map_plantilla
+from tests.cuts_support import apply_cut, map_plantilla, resolve_ticket
 from tests.payments_support import row, xlsx
 from tests.reenrollment_progress_support import (  # noqa: F401
     CARNET, DES, FUND, PLAN, ROT, SIN, TICKETS, clock, flow,
@@ -18,7 +18,7 @@ RESOLVE = {"reason": "Finanzas lo revisó"}
 
 def _resolve(flow, ticket_id, payment=None):
     body = RESOLVE if payment is None else {**RESOLVE, "payment": payment}
-    return flow.client.post(f"{TICKETS}/{ticket_id}/resolve", json=body)
+    return resolve_ticket(flow.client, ticket_id, body)
 
 
 def _ticket(flow):
@@ -154,7 +154,7 @@ def test_closing_a_money_ticket_asks_what_happens_to_the_payment(flow):  # noqa:
     ticket_id = _ticket(flow)["id"]
 
     for body in ({}, {"payment": "otra cosa"}):
-        refused = flow.client.post(f"{TICKETS}/{ticket_id}/resolve", json={**RESOLVE, **body})
+        refused = resolve_ticket(flow.client, ticket_id, {**RESOLVE, **body})
         assert refused.status_code == 422 and "pago" in refused.json()["detail"]
     assert flow.tickets() == [("pago_fuera_de_plazo", "abierto", None)]
     resolved = _resolve(flow, ticket_id, "usable")

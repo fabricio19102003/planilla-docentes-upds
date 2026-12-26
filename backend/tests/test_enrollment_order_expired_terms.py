@@ -5,7 +5,7 @@ from datetime import date
 import pytest
 
 from app.models.financial_tickets import FinancialTicket
-from tests.cuts_support import apply_cut, map_plantilla, preview
+from tests.cuts_support import apply_cut, map_plantilla, preview, resolve_ticket
 from tests.payments_support import row, xlsx
 from tests.reenrollment_progress_support import (  # noqa: F401 - fixtures
     ADMIN, CARNET, DES, FUND, PORTAL, TICKETS, clock, flow,
@@ -35,7 +35,7 @@ def _expired(flow):  # noqa: F811
 
 def _decide(flow, decision=None, **body):  # noqa: F811
     body = {"reason": "Visto con Finanzas", **({"decision": decision} if decision else {}), **body}
-    return flow.client.post(f"{TICKETS}/{_expired(flow)['id']}/resolve", json=body)
+    return resolve_ticket(flow.client, _expired(flow)['id'], body)
 
 
 def _partial(flow):  # noqa: F811
@@ -139,7 +139,7 @@ def test_other_tickets_take_no_decision(flow):  # noqa: F811
     flow.cut(flow.rows(DES), flow.rows(CARNET))
     [ticket] = _open(flow)
     for body in ({"decision": "release"}, {"last_day": "2026-12-20"}):
-        response = flow.client.post(f"{TICKETS}/{ticket['id']}/resolve", json={"reason": "Visto bien", **body})
+        response = resolve_ticket(flow.client, ticket["id"], {"reason": "Visto bien", **body})
         assert (response.status_code, response.json()) == (422, {"detail": DECISION_NOT_ASKED})
 
 

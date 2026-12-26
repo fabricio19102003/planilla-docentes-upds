@@ -313,13 +313,26 @@ export function periodCompleteness(period: Pick<CutPeriod, 'year' | 'period' | '
 
 // ── Refusals ─────────────────────────────────────────────────────────────────
 
-type HttpError = { response?: { status?: number; data?: { message?: unknown; errors?: unknown; preview?: unknown; affected_waiting?: unknown } } }
+type HttpError = { response?: { status?: number; data?: { message?: unknown; errors?: unknown; preview?: unknown; affected_waiting?: unknown; paid_waiting?: unknown } } }
 
-/** The 409 of a mapping change that affects waiting requests (`{ message, affected_waiting }`); null for any other error. */
-export function mappingConflict(error: unknown): { affected: number } | null {
+/** The 409 of a change that affects waiting requests (`{ message, affected_waiting, paid_waiting? }`); null for any
+ * other error. */
+export function mappingConflict(error: unknown): { affected: number; paid?: number } | null {
   const response = (error as HttpError | null)?.response
-  const affected = response?.data?.affected_waiting
-  return response?.status === 409 && typeof affected === 'number' ? { affected } : null
+  const { affected_waiting: affected, paid_waiting: paid } = response?.data ?? {}
+  if (response?.status !== 409 || typeof affected !== 'number') return null
+  return { affected, ...(typeof paid === 'number' ? { paid } : {}) }
+}
+
+/** Asks before a plantilla waiting students paid in stops counting for the enrollment (S50). */
+export function paidPlantillaSummary(plantilla: string, paid: number, destination: 'other' | 'course') {
+  return {
+    title: destination === 'other' ? 'Pasar a «Otro cobro» una plantilla con pagos' : 'Usar en un curso una plantilla con pagos',
+    confirmLabel: destination === 'other' ? 'Pasar a «Otro cobro»' : 'Usar en el curso',
+    tone: 'destructive' as const,
+    rows: [{ label: 'Plantilla', value: plantilla }, { label: 'Estudiantes en espera que ya pagaron en ella', value: String(paid) }],
+    consequence: 'Su pago deja de contar para la rematrícula. Su lugar no se libera solo: cuando venza su plazo, lo decide Registro.',
+  }
 }
 
 export interface CutRefusal { message: string; files: { file: string; errors: string[] }[] }

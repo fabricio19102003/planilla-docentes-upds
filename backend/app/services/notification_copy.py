@@ -150,6 +150,7 @@ INTENSIVE_CANCELLED_TITLE = "Tu curso intensivo fue cancelado"
 INTENSIVE_CANCELLED = "El curso intensivo de {subject} fue cancelado. Motivo: {reason}"
 INTENSIVE_ENROLLED_TITLE = "Quedaste inscrito en el curso intensivo"
 INTENSIVE_ENROLLED = "Validamos tu pago: quedaste inscrito en el curso intensivo de {subject}."
+INTENSIVE_ENROLLED_FREE = "Quedaste inscrito en el curso intensivo de {subject}: no tenías nada que pagar."
 INTENSIVE_EXPIRED_TITLE = "Tu solicitud al curso intensivo fue anulada"
 INTENSIVE_EXPIRED = ("Tu solicitud al curso intensivo de {subject} fue anulada porque no registramos tu pago "
                      "hasta el {date}.")
@@ -292,6 +293,7 @@ STUDENT_PAIRS: list[tuple[str, str]] = [
     (INTENSIVE_CANCELLED, "O curso intensivo de {subject} foi cancelado. Motivo: {reason}"),
     (INTENSIVE_ENROLLED_TITLE, "Sua inscrição no curso intensivo está confirmada"),
     (INTENSIVE_ENROLLED, "Validamos seu pagamento: você está inscrito no curso intensivo de {subject}."),
+    (INTENSIVE_ENROLLED_FREE, "Você está inscrito no curso intensivo de {subject}: não havia nada a pagar."),
     (INTENSIVE_EXPIRED_TITLE, "Sua solicitação do curso intensivo foi anulada"),
     (INTENSIVE_EXPIRED,
      "Sua solicitação do curso intensivo de {subject} foi anulada porque não registramos seu pagamento até {date}."),

@@ -986,7 +986,7 @@ export const ptBR = {
   "due.lines": "Detalhe do seu primeiro pagamento",
   "due.holdReview": "O Registro está analisando sua situação de pagamentos com o Financeiro.",
   "due.holdDocument": "O Registro está analisando seu documento. O prazo para pagar recomeça quando ele for aprovado.",
-  "due.paused": "O prazo está pausado: recomeça quando o Registro terminar a análise.",
+  "due.paused": "O prazo está pausado enquanto o Registro analisa seu caso.",
   "due.uploadAgain": "Envie seu documento de novo para que a solicitação possa ser enviada. O prazo para pagar continua correndo.",
   "due.closed": "A rematrícula já fechou, mas você pode pagar até {date}, inclusive.",
   "due.pendingLabel": "Falta você pagar",

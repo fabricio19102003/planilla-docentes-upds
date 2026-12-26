@@ -31,6 +31,7 @@ _BY_REGISTRO = "resolved_via IS NOT NULL AND resolved_via = 'registro'"
 _ASKS_PAYMENT = f"{_BY_REGISTRO} AND {in_list('kind', MONEY_KINDS)}"
 _MAY_SAY_PAYMENT = f"({_ASKS_PAYMENT}) OR (decision IS NOT NULL AND decision = 'release')"
 REASON_MIN, REASON_MAX = 5, 500
+MAX_EXTENSION_DAYS = 60  # how far from today Registro may move the last day to pay (S51)
 OPEN_ONLY = text("status = 'abierto'")
 SOURCE_COLUMNS = ("reenrollment_request_id", "intensive_enrollment_id", "intensive_course_id")
 

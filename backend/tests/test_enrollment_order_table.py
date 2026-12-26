@@ -70,8 +70,9 @@ class Case(Run):
             FinancialTicket.status == "abierto", FinancialTicket.kind.in_(kinds)).first()
 
     def close(self, ticket, payment=None, decision=None, last_day=None) -> None:
+        seen = financial_tickets.detail(self.db, ticket.id)["seen"]
         self.decide(ticket.id, lambda now: financial_tickets.resolve_by_registro(
-            self.db, ticket.id, self.world.admin, "Se revisó", now, payment, decision, last_day))
+            self.db, ticket.id, self.world.admin, "Se revisó", now, payment, decision, last_day, seen))
 
     def refund_and_pay_again(self) -> None:
         item = self.cuotas[(CARNET, 0)][-1]

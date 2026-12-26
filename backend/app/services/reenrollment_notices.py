@@ -77,8 +77,8 @@ class Notices:
         self.add(request, copy.TERM_EXTENDED_TITLE, copy.TERM_EXTENDED_PAUSED if stopped else copy.TERM_EXTENDED,
                  "reenrollment_term_extended", last_day)
 
-    def released_by_registro(self, request: ReenrollmentRequest, last_day: date, closed: bool) -> None:
-        self.add(request, copy.SEAT_RELEASED_TITLE, registro_released_template(closed, False),
+    def released_by_registro(self, request: ReenrollmentRequest, last_day: date, closed: bool, blocked: bool) -> None:
+        self.add(request, copy.SEAT_RELEASED_TITLE, registro_released_template(closed, blocked),
                  "reenrollment_seat_released", last_day)
 
     def annulled(self, request: ReenrollmentRequest, paid: bool) -> None:

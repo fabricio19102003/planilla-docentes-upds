@@ -13,9 +13,11 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.models.intensive_courses import MAX_PAYMENT_DAYS
 from app.models.user import User
+from app.routers.payments_admin import paid_money_refusal
 from app.services import intensive_courses as service
 from app.services import intensive_pricing, intensive_tickets
 from app.services.activity_logger import log_activity
+from app.services.reenrollment_progress import ReclassifiesPaidMoney
 from app.utils.auth import require_admin
 
 router = APIRouter(prefix="/api/admin/intensive-courses", tags=["intensive-courses"])
@@ -79,6 +81,7 @@ class CourseCreate(BaseModel):
     classes_end_on: Optional[date] = None
     blocks: list[BlockPayload] = Field(default_factory=list, max_length=60)
     payment_plantilla: Optional[str] = None
+    confirm: bool = False  # required to take a plantilla waiting re-enrollments already paid in
 
     @field_validator("payment_plantilla")
     @classmethod
@@ -100,6 +103,7 @@ class CourseUpdate(BaseModel):
     classes_end_on: Optional[date] = None
     blocks: Optional[list[BlockPayload]] = Field(None, max_length=60)
     payment_plantilla: Optional[str] = None
+    confirm: bool = False  # required to take a plantilla waiting re-enrollments already paid in
 
     @field_validator("payment_plantilla")
     @classmethod
@@ -186,7 +190,11 @@ def list_courses(
 @router.post("", status_code=201)
 def create_course(payload: CourseCreate, request: Request, db: Session = Depends(get_db),
                   admin: User = Depends(require_admin)):
-    course = service.create_course(db, payload.model_dump(), admin)
+    try:
+        course = service.create_course(db, payload.model_dump(), admin)
+    except ReclassifiesPaidMoney as exc:
+        db.rollback()
+        return paid_money_refusal(exc, exc.count)
     _log(db, request, admin, "create_intensive_course",
          f"Abrió el curso intensivo de {course.subject.code} para {course.term_code}",
          {"course_id": course.id, "term_code": course.term_code, "subject_code": course.subject.code,
@@ -323,7 +331,12 @@ def update_course(course_id: int, payload: CourseUpdate, request: Request, db: S
     # An explicit null clears the nullable fields; for every other field it means "unchanged".
     changes = {key: value for key, value in payload.model_dump(exclude_unset=True).items()
                if value is not None or key in service.NULLABLE_FIELDS}
-    course = service.update_course(db, course_id, changes)
+    confirm = changes.pop("confirm", False)
+    try:
+        course = service.update_course(db, course_id, changes, confirm=confirm)
+    except ReclassifiesPaidMoney as exc:
+        db.rollback()
+        return paid_money_refusal(exc, exc.count)
     _log(db, request, admin, "update_intensive_course",
          f"Cambió el curso intensivo de {course.subject.code} para {course.term_code}",
          {"course_id": course.id, "changes": {key: str(value) for key, value in changes.items()}})

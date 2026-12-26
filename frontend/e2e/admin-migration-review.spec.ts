@@ -281,6 +281,24 @@ test('approving with an explicit expiry sends the date, advances to the next doc
   await expect(counter(page, /Aprobados/)).toContainText('2')
 })
 
+test('on a 1366 px laptop the expiry shortcuts are on screen as soon as «Aprobar» is chosen', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop-chromium', 'Laptop layout')
+  await page.setViewportSize({ width: 1366, height: 768 })
+  await mockApi(page)
+  await page.goto('/migration-documents')
+  await page.getByRole('button', { name: /Joao Pedro Almeida Lima/ }).click()
+
+  await decision(page).getByRole('button', { name: /^Aprobar/ }).click()
+
+  // On screen and above the approve bar, which sticks to the bottom at this width.
+  const bar = decision(page).locator('footer')
+  for (const name of ['Sin vencimiento', /^6 meses/, /^1 año/]) {
+    const button = decision(page).getByRole('button', { name })
+    await expect(button).toBeInViewport({ ratio: 1 })
+    await expect.poll(async () => (await bar.boundingBox())!.y - ((await button.boundingBox())!.y + (await button.boundingBox())!.height)).toBeGreaterThanOrEqual(0)
+  }
+})
+
 test('approving without an expiry is an explicit choice; a past date is refused and the picker offers none', async ({ page }, testInfo) => {
   desktopOnly(testInfo)
   await page.setViewportSize({ width: 1440, height: 900 })

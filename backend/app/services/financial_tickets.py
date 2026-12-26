@@ -1,7 +1,8 @@
 """Financial tickets: opening, resolving, assigning and the staff list (enrollment-order S5)."""
 from __future__ import annotations
 
-from datetime import date, datetime
+import hashlib
+from datetime import date, datetime, timedelta
 from typing import Any, Iterable, Literal, Optional, Union
 
 from fastapi import HTTPException
@@ -11,8 +12,8 @@ from sqlalchemy.orm import Session, joinedload
 
 from app.models.academic_records import Student
 from app.models.financial_tickets import (
-    EXPIRED_TERM, MONEY_KINDS, OUTCOME_KINDS, PAYMENT_OUTCOMES, REASON_MAX, REASON_MIN, TERM_DECISIONS, TICKET_KINDS,
-    TICKET_STATUSES, FinancialTicket,
+    EXPIRED_TERM, MAX_EXTENSION_DAYS, MONEY_KINDS, OUTCOME_KINDS, PAYMENT_OUTCOMES, REASON_MAX, REASON_MIN,
+    TERM_DECISIONS, TICKET_KINDS, TICKET_STATUSES, FinancialTicket,
 )
 from app.models.intensive_courses import ENROLLED_STATUSES, IntensiveCourse, IntensiveEnrollment
 from app.models.payment_portal import PaymentPortalInstallment
@@ -40,12 +41,18 @@ DECISION_REQUIRED = "Indica si se libera el lugar o se le da más plazo"
 DECISION_NOT_ASKED = "Este ticket no pide liberar ni dar plazo"
 LAST_DAY_REQUIRED = "Indica hasta qué día puede pagar: desde hoy en adelante"
 LAST_DAY_NOT_ASKED = "Solo se indica un último día de pago al dar más plazo"
+LAST_DAY_TOO_FAR = f"Puedes dar plazo hasta {MAX_EXTENSION_DAYS} días desde hoy"
+CHANGED = "Los pagos de este ticket cambiaron desde que lo abriste: revísalos y decide de nuevo"
 RELEASE, EXTEND = TERM_DECISIONS
 UNENROLLED_PAYMENT = "pago_sin_inscripcion"
 LATE_PAYMENT = "pago_fuera_de_plazo"
 PLAN_KINDS = (payment_plan_check.DIFFERENT_PLAN, payment_plan_check.MISSING_CHARGE)
 USABLE, NOT_USABLE = PAYMENT_OUTCOMES
 Assignee = Union[int, Literal["none"], None]
+
+
+class PaymentsChanged(Exception):
+    """The ticket has other payments than the ones its screen showed: nothing is decided (S49)."""
 
 
 # ── Lifecycle ────────────────────────────────────────────────────────────────
@@ -226,9 +233,9 @@ def course_decisions(db: Session, student_ids: list[int]) -> tuple[set[str], set
     return refused, set(standing) - refused
 
 
-def paid_payments(db: Session, ticket: FinancialTicket) -> list[str]:
-    """The payments this decision is about: the ones of the request's period that are money of the choice, or of the
-    course's plantilla."""
+def paid_cuotas(db: Session, ticket: FinancialTicket) -> list[Any]:
+    """The cuotas whose payment this decision is about: the ones of the request's period that are money of the choice,
+    or those of the course's plantilla."""
     document = ticket.student.document_number
     if ticket.reenrollment_request_id is not None:
         period = reenrollment_payments.window_period(ticket.request.window)
@@ -236,16 +243,43 @@ def paid_payments(db: Session, ticket: FinancialTicket) -> list[str]:
             return []
         mapping = {key: row.concept_code for key, row in payment_mapping.mappings(db, [period])[period].items()}
         cuotas = reenrollment_payments.cuotas_by_document(db, [document]).get(normalize_document(document), [])
-        return sorted(reenrollment_payments.payment_key(c)
-                      for c in reenrollment_situation.money_of_choice(cuotas, mapping)
-                      if c.ever_paid and (c.anio, c.periodo) == period)
+        return [c for c in reenrollment_situation.money_of_choice(cuotas, mapping)
+                if c.ever_paid and (c.anio, c.periodo) == period]
     course = ticket.course or ticket.enrollment.course
     key = plantilla_key(course.payment_plantilla or "")
-    return sorted(
-        reenrollment_payments.payment_key(cuota) for cuota in db.query(PaymentPortalInstallment)
+    return [
+        cuota for cuota in db.query(PaymentPortalInstallment)
         .filter(PaymentPortalInstallment.documento_normalizado == normalize_document(document),
                 PaymentPortalInstallment.ever_paid.is_(True))
-        if plantilla_key(cuota.plantilla) == key)
+        if plantilla_key(cuota.plantilla) == key]
+
+
+def _keys(cuotas: Iterable[Any]) -> list[str]:
+    return sorted(reenrollment_payments.payment_key(c) for c in cuotas)
+
+
+def paid_payments(db: Session, ticket: FinancialTicket) -> list[str]:
+    """``paid_cuotas`` as payments («code|date»)."""
+    return _keys(paid_cuotas(db, ticket))
+
+
+def _mark(payments: list[str]) -> str:
+    """The opaque value of the payments a ticket shows: closing it sends this back (S49)."""
+    return hashlib.sha256("\n".join(payments).encode()).hexdigest()[:32]
+
+
+def seen_mark(db: Session, ticket: FinancialTicket) -> str:
+    """The mark of the payments the ticket has now, for a closing that is not made from its screen. The caller holds
+    the source's row lock."""
+    return _mark(paid_payments(db, ticket))
+
+
+def payment_lines(cuotas: Iterable[Any]) -> list[dict[str, Any]]:
+    """The paid cuotas as staff reads them."""
+    return [{"plantilla": c.plantilla.strip(), "installment": c.numero_cuota,
+             "amount": reenrollment_situation.number_of(float(c.monto)),
+             "paid_on": None if c.fecha_pago is None else migration_rules.bolivia_date(c.fecha_pago)}
+            for c in sorted(cuotas, key=lambda c: (c.plantilla, c.numero_cuota or 0))]
 
 
 def refuses_current_money(db: Session, ticket: FinancialTicket) -> bool:
@@ -290,9 +324,10 @@ def _locked(db: Session, ticket_id: int) -> FinancialTicket:
 
 
 def _check_decision(db: Session, ticket: FinancialTicket, today: date, payment: Optional[str],
-                    decision: Optional[str], last_day: Optional[date]) -> bool:
-    """Refuse what this ticket does not take and ask for what it needs; returns whether it says what happens to
-    money."""
+                    decision: Optional[str], last_day: Optional[date], seen: Optional[str]) -> Optional[list[str]]:
+    """Refuse what this ticket does not take and ask for what it needs. A closing about money is refused when the
+    payments are not the ones ``seen`` marks (S49). Returns the payments it decides about, or None when it says
+    nothing about money."""
     def refuse(detail: str) -> None:
         raise HTTPException(status_code=422, detail=detail)
 
@@ -301,24 +336,30 @@ def _check_decision(db: Session, ticket: FinancialTicket, today: date, payment: 
             refuse(DECISION_REQUIRED)
         if decision == EXTEND and (last_day is None or last_day < today):
             refuse(LAST_DAY_REQUIRED)
+        if decision == EXTEND and last_day > today + timedelta(days=MAX_EXTENSION_DAYS):
+            refuse(LAST_DAY_TOO_FAR)
         if decision == RELEASE and last_day is not None:
             refuse(LAST_DAY_NOT_ASKED)
-        # A release decides about the money of the choice, so it gets no second ticket (S48).
-        money = decision == RELEASE and bool(paid_payments(db, ticket))
+        about_money = decision == RELEASE
     else:
         if decision is not None or last_day is not None:
             refuse(DECISION_NOT_ASKED)
-        money = ticket.kind in MONEY_KINDS
+        about_money = ticket.kind in MONEY_KINDS
+    payments = paid_payments(db, ticket) if about_money else []
+    if about_money and seen != _mark(payments):
+        raise PaymentsChanged
+    # A release decides about the money of the choice, so it gets no second ticket (S48).
+    money = about_money and (ticket.kind != EXPIRED_TERM or bool(payments))
     if money and payment not in PAYMENT_OUTCOMES:
         refuse(PAYMENT_REQUIRED)
     if not money and payment is not None:
         refuse(PAYMENT_NOT_ASKED)
-    return money
+    return payments if money else None
 
 
 def resolve_by_registro(db: Session, ticket_id: int, actor: User, reason: str, now: datetime,
                         payment: Optional[str] = None, decision: Optional[str] = None,
-                        last_day: Optional[date] = None) -> FinancialTicket:
+                        last_day: Optional[date] = None, seen: Optional[str] = None) -> FinancialTicket:
     """Registro closes the ticket with a reason, even if the plantillas still differ. A ticket about money also says
     what happens to it (S28); an expired term, whether the seat is released or until when it may be paid (S48).
     Flushes only."""
@@ -328,11 +369,11 @@ def resolve_by_registro(db: Session, ticket_id: int, actor: User, reason: str, n
     text = reason.strip()
     if not REASON_MIN <= len(text) <= REASON_MAX:
         raise HTTPException(status_code=422, detail=BAD_REASON)
-    money = _check_decision(db, ticket, migration_rules.bolivia_date(now), payment, decision, last_day)
+    covered = _check_decision(db, ticket, migration_rules.bolivia_date(now), payment, decision, last_day, seen)
     ticket.resolution_reason, ticket.resolved_by_id, ticket.payment_outcome = text, actor.id, payment
     ticket.decision, ticket.extended_until = decision, last_day
-    if money:
-        ticket.covered_payments = paid_payments(db, ticket)
+    if covered is not None:
+        ticket.covered_payments = covered
     if ticket.kind in PLAN_KINDS:
         ticket.accepted = payment_plan_check.difference(
             [entry["concept"] for entry in ticket.expected], ticket.assigned)
@@ -428,20 +469,22 @@ def detail(db: Session, ticket_id: int) -> dict[str, Any]:
     if ticket is None:
         raise HTTPException(status_code=404, detail=NOT_FOUND)
     period = None if ticket.payment_year is None else {"year": ticket.payment_year, "period": ticket.payment_period}
+    cuotas = paid_cuotas(db, ticket) if ticket.kind in OUTCOME_KINDS else []
     return {**_item(ticket), "expected": ticket.expected, "assigned": ticket.assigned, "payment_period": period,
+            "payments": payment_lines(cuotas), "seen": _mark(_keys(cuotas)),
             "reason": ticket.resolution_reason,
             "resolved_by": reenrollment_tickets.user_payload(ticket.resolved_by),
             "history": ticket.outcome_history or [], "correctable": _correctable(ticket) and not _used(db, ticket),
-            "not_usable_annuls": would_annul(db, ticket), "term": _term(db, ticket)}
+            "not_usable_annuls": would_annul(db, ticket), "term": _term(db, ticket, cuotas)}
 
 
-def _term(db: Session, ticket: FinancialTicket) -> Optional[dict[str, Any]]:
+def _term(db: Session, ticket: FinancialTicket, cuotas: list[Any]) -> Optional[dict[str, Any]]:
     """What Registro reads to decide about an expired term; none for the other tickets."""
     if ticket.kind != EXPIRED_TERM:
         return None
     from app.services import reenrollment_progress  # imports this module: loaded late
 
-    return reenrollment_progress.term_details(db, ticket)
+    return reenrollment_progress.term_details(db, ticket, cuotas)
 
 
 def counters(db: Session) -> dict[str, Any]:
