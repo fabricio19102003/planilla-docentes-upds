@@ -27,6 +27,8 @@ MAX_REPORT_BYTES = 10 * 1024 * 1024
 FUTURE_REPORT = "La fecha del reporte no puede ser futura"
 FILE_TOO_LARGE = "El archivo {name} supera el límite de 10 MB"
 MAX_UPLOAD_BYTES = 20 * 1024 * 1024  # nginx allows a little more, for the multipart envelope
+CONFIRM_MAPPING = ("Cambiar esta plantilla afecta a {count} solicitud(es) en espera: confirma para guardar. Lo que "
+                   "quede distinto se revisa con el siguiente corte")
 UPLOAD_TOO_LARGE = "Los archivos suman más de 20 MB: exporta reportes más acotados y vuelve a subirlos juntos"
 
 
@@ -42,6 +44,7 @@ class PlantillaMapping(BaseModel):
     period: int
     plantilla: str
     concept: Optional[str] = None  # none removes the mapping
+    confirm: bool = False  # required to change or remove a concept waiting requests depend on
 
 
 def _period(year: int = Query(...), period: int = Query(...)) -> payment_concepts.Period:
@@ -91,8 +94,15 @@ def map_plantilla(payload: PlantillaMapping, request: Request, db: Session = Dep
     period = payment_concepts.validate_period(payload.year, payload.period)
     payment_cuts.lock(db)
     reenrollment_payments.data_lock(db, exclusive=True)  # a choice being saved is then read with this mapping
+    current = payment_mapping.concept_of(db, period, payload.plantilla)
+    if current is not None and current != payload.concept and not payload.confirm:
+        affected = reenrollment_progress.waiting_with_plantilla(db, period, payload.plantilla)
+        if affected:
+            db.rollback()
+            return JSONResponse(status_code=409, content={
+                "message": CONFIRM_MAPPING.format(count=affected), "affected_waiting": affected})
     item = payment_mapping.save(db, period, payload.plantilla, payload.concept, admin)
-    reenrollment_progress.after_mapping_change(db, period, datetime.utcnow())
+    reenrollment_progress.after_mapping_change(db, period, item["plantilla"], datetime.utcnow())
     _log(db, request, admin, "map_payment_plantilla",
          f"Cambió el concepto de la plantilla «{item['plantilla']}» del período {period[0]}/{period[1]}",
          {"year": period[0], "period": period[1], "plantilla": item["plantilla"], "concept": item["concept"]})

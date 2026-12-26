@@ -12,6 +12,13 @@ from app.services import notification_copy as copy, push_notifications
 LOOKUP_CHUNK = 500
 
 
+def released_template(missing: list, closed: bool) -> str:
+    """The text of a released seat: with what was missing, and offering to choose again only while one still can."""
+    if closed:
+        return copy.SEAT_RELEASED_MISSING_CLOSED if missing else copy.SEAT_RELEASED_CLOSED
+    return copy.SEAT_RELEASED_MISSING if missing else copy.SEAT_RELEASED
+
+
 class Notices:
     """Notices collected during a step and stored together: one query for the accounts and one insert per distinct
     text, however many students share it."""
@@ -39,6 +46,10 @@ class Notices:
     def under_review(self, request: ReenrollmentRequest) -> None:
         self.add(request, copy.PLAN_REVIEW_TITLE, copy.PLAN_REVIEW, "reenrollment_plan_review")
 
+    def payment_review(self, request: ReenrollmentRequest) -> None:
+        """Money the mapping cannot place stopped the term (S33)."""
+        self.add(request, copy.PAYMENT_REVIEW_TITLE, copy.PAYMENT_REVIEW, "reenrollment_payment_review")
+
     def plan_ready(self, request: ReenrollmentRequest, last_day: Optional[date], over: bool) -> None:
         template = copy.TERM_OVER if over else copy.PLAN_READY if last_day else copy.PLAN_READY_PAUSED
         self.add(request, copy.PLAN_READY_TITLE, template, "reenrollment_plan_ready", last_day)
@@ -46,9 +57,10 @@ class Notices:
     def sent(self, request: ReenrollmentRequest) -> None:
         self.add(request, copy.REQUEST_SENT_TITLE, copy.REQUEST_SENT, "reenrollment_request_sent")
 
-    def released(self, request: ReenrollmentRequest, last_day: date, missing: list[str]) -> None:
-        self.add(request, copy.SEAT_RELEASED_TITLE, copy.SEAT_RELEASED_MISSING if missing else copy.SEAT_RELEASED,
-                 "reenrollment_seat_released", last_day, copy.MISSING_SEPARATOR.join(missing))
+    def released(self, request: ReenrollmentRequest, last_day: date, missing: list[str], closed: bool) -> None:
+        """``closed``: the window is over, so there is no choosing again."""
+        self.add(request, copy.SEAT_RELEASED_TITLE, released_template(missing, closed), "reenrollment_seat_released",
+                 last_day, copy.MISSING_SEPARATOR.join(missing))
 
     def annulled(self, request: ReenrollmentRequest, paid: bool) -> None:
         self.add(request, copy.REQUEST_ANNULLED_TITLE, copy.REQUEST_ANNULLED_PAID if paid else copy.REQUEST_ANNULLED,

@@ -1,6 +1,7 @@
 """Random histories of choices, payments, cuts, documents and staff decisions, checked after every step
-(enrollment-order S16-S37). Deterministic: a failure names its seed. Between two cuts the histories change choices,
-mappings, prices, documents and what Finance charges or annuls, and Registro resolves and corrects tickets.
+(enrollment-order S16-S42). Deterministic: a failure names its seed. Between two cuts the histories change choices,
+mappings, prices, documents and what Finance charges (0 Bs included), annuls, returns and collects again with the same
+code, and Registro resolves and corrects tickets.
 
 ``ENROLLMENT_INVARIANT_SEQUENCES`` and ``ENROLLMENT_INVARIANT_FIRST`` widen the run; the default fits the suite.
 Run wide with at least 5.000 sequences after changing these rules.
@@ -24,13 +25,14 @@ from app.models.academic_management import AcademicSubject
 from app.models.financial_tickets import MONEY_KINDS, FinancialTicket
 from app.models.intensive_courses import IntensiveCourse, IntensiveEnrollment
 from app.models.payment_portal import PaymentPortalInstallment
+from app.models.push_notifications import StudentNotification
 from app.models.student_portal import ReenrollmentRequest, ReenrollmentRequestEvent, StudentAccount
 from app.models.teacher import Teacher
 from app.models.user import User
 from app.services import (
     enrollment_progress, financial_tickets, intensive_courses, intensive_pricing, intensive_progress, intensive_tickets,
     migration_documents, payment_concepts, payment_cuts, payment_mapping, reenrollment, reenrollment_annulment,
-    reenrollment_plans, reenrollment_progress,
+    reenrollment_plans, reenrollment_progress, reenrollment_waiting,
 )
 from app.services.payment_portal_report import ReportRow, normalize_document, plantilla_key
 from tests.test_reenrollment_api import _cedula, _group, _migratory, _ready
@@ -41,11 +43,14 @@ FIRST = int(os.environ.get("ENROLLMENT_INVARIANT_FIRST", "0"))
 STEPS = 24
 PERIOD = (2027, 1)
 FUND, DES, SIN, CARNET, ROT = "MED Beca Fundador", "MED Beca DESAFIO", "MED SIN BECA", "MED CARNET", "MEDICINAROT"
-EXTRA, OLD, COURSE = "MED EXTRA", "MED ANTERIOR", "VERANO MED"
+EXTRA, OLD, COURSE, INSURANCE = "MED EXTRA", "MED ANTERIOR", "VERANO MED", "MED SEGURO"
 MAPPED = {FUND: "beca_fundador", DES: "beca_desafio", CARNET: "carnet_universitario", ROT: "rotacion"}
 EXPECTED = {"beca_fundador", "carnet_universitario"}  # every student keeps a Beca Fundador
 PLAN_CONCEPTS = {"beca_fundador", "beca_desafio", "sin_beca"}
-NAMES = {**MAPPED, SIN: "sin_beca"}
+NAMES = {**MAPPED, SIN: "sin_beca", INSURANCE: "otro"}
+# What a mistaken mapping can turn a plantilla into.
+MISTAKES = {CARNET: "rotacion", ROT: "carnet_universitario", INSURANCE: "carnet_universitario", DES: "sin_beca",
+            FUND: "beca_desafio", SIN: "beca_desafio", EXTRA: "otro"}
 # How ``to_pay`` names each concept.
 LINES = {
     **{reenrollment_plans.DUE_SEMESTER.format(plan=payment_concepts.LABELS[c]): c for c in PLAN_CONCEPTS},
@@ -143,12 +148,20 @@ class Run:
         if new or not own or own[-1]["annulled"]:
             own.append({
                 "code": f"{plantilla}-{index}-{len(own)}", "period": period, "annulled": False, "paid_on": None,
-                "amount": Decimal(self.random.choice((100, 100, 250, 825))),
-                "estado": "VENCIDO" if period != PERIOD else "PENDIENTE"})
+                "amount": Decimal(self.random.choice((0, 100, 100, 100, 250, 825))),
+                "estado": "VENCIDO" if period != PERIOD else "PENDIENTE", "returned": False})
         found = own[-1]
         if paid and found["paid_on"] is None:  # a payment is never reverted
             found["paid_on"] = self.clock.day - timedelta(days=self.random.choice((0, 0, 0, 1, 2)))
+        elif paid and found["returned"]:
+            self.pay_again(found)
         return found
+
+    def pay_again(self, item: dict) -> None:
+        """The same code, another date: a new payment."""
+        if self.clock.day > item["paid_on"]:
+            item["paid_on"], item["returned"] = self.clock.day, False
+            self.seen["paid_again"] += 1
 
     def rows(self, names: set[str], filler: tuple[str, ...]) -> list:
         files: dict[str, list[ReportRow]] = {}
@@ -162,7 +175,8 @@ class Run:
         for (plantilla, index), own in self.cuotas.items():
             if plantilla in names:
                 for item in own:
-                    state = "ANULADO" if item["annulled"] else "PAGADO" if item["paid_on"] else item["estado"]
+                    state = ("ANULADO" if item["annulled"]
+                             else "PAGADO" if item["paid_on"] and not item["returned"] else item["estado"])
                     add(plantilla, item["period"], self.world.students[index].document_number, item["code"],
                         item["amount"], item["paid_on"], state)
         for plantilla in filler:
@@ -174,7 +188,7 @@ class Run:
         return {key: row.concept_code for key, row in payment_mapping.mappings(self.db, [PERIOD])[PERIOD].items()}
 
     def cut(self, complete: bool, report) -> None:
-        everything = {FUND, DES, SIN, CARNET, ROT, EXTRA, OLD, COURSE}
+        everything = {FUND, DES, SIN, CARNET, ROT, EXTRA, OLD, COURSE, INSURANCE}
         names = everything if complete else set(self.random.sample(sorted(everything), 3))
         mapped = self.mapping()
         filler = tuple(n for n in NAMES if plantilla_key(n) in mapped) if complete else (CARNET,)
@@ -212,25 +226,40 @@ class Run:
         return self.db.query(FinancialTicket).filter_by(reenrollment_request_id=request.id).all()
 
     @staticmethod
-    def codes(tickets, outcome=None) -> set[str]:
-        """The payments Registro decided about (with ``outcome``, that way)."""
-        return {code for t in tickets if t.kind in MONEY_KINDS and t.payment_outcome and
-                outcome in (None, t.payment_outcome) for code in t.covered_codes or []}
+    def decided(tickets, outcome=None) -> set[str]:
+        """The payments («code|date») Registro decided about (with ``outcome``, that way)."""
+        return {key for t in tickets if t.kind in MONEY_KINDS and t.payment_outcome and
+                outcome in (None, t.payment_outcome) for key in t.covered_payments or []}
 
-    def money_codes(self, request) -> set[str]:
-        """The «Cuota 1» paid for the request that Registro did not refuse."""
-        paid = {c.codigo_cuota for c in self.stored(request.student)
-                if (c.anio, c.periodo) == PERIOD and c.numero_cuota == 1 and c.ever_paid}
-        return paid - self.codes(self.tickets_of(request), "not_usable")
+    @staticmethod
+    def key(cuota) -> str:
+        return f"{cuota.codigo_cuota}|{cuota.fecha_pago.isoformat()}"
+
+    def money(self, request) -> set[str]:
+        """The «Cuota 1» paid for the request that Registro did not refuse; what is not part of the enrollment is no
+        money of it."""
+        mapping = self.mapping()
+        paid = {self.key(c) for c in self.stored(request.student)
+                if (c.anio, c.periodo) == PERIOD and c.numero_cuota == 1 and c.ever_paid
+                and mapping.get(plantilla_key(c.plantilla)) != "otro"}
+        return paid - self.decided(self.tickets_of(request), "not_usable")
+
+    def closed_plan_tickets(self, request, before=None):
+        return [t for t in self.tickets_of(request)
+                if t.resolved_via == "registro" and t.kind in ("plan_distinto", "cobro_faltante")
+                and (before is None or t.id < before)]
+
+    def accepted_plans(self, request) -> set[str]:
+        """The plans not chosen that some ticket Registro closed showed."""
+        return {a["concept"] for t in self.closed_plan_tickets(request) for a in t.assigned} & (PLAN_CONCEPTS - EXPECTED)
 
     def accepted(self, request) -> bool:
-        return any(t.resolved_via == "registro" and t.kind in ("plan_distinto", "cobro_faltante")
-                   for t in self.tickets_of(request))
+        return bool(self.closed_plan_tickets(request))
 
     def paid_in_time(self, request) -> bool:
         """Everything needed is charged and paid, each plantilla by the last day of the term."""
         cuotas, mapping = self.stored(request.student), self.mapping()
-        refused = self.codes(self.tickets_of(request), "not_usable")
+        refused = self.decided(self.tickets_of(request), "not_usable")
         deadline = request.window.ends_on + timedelta(days=request.window.payment_days)
         last = request.term_ends_on
         if last is not None and not request.term_restarted:
@@ -248,13 +277,14 @@ class Run:
                     if k in standing or mapping.get(k) not in PLAN_CONCEPTS - EXPECTED}
         found = {mapping.get(k) for k in live}
         missing = EXPECTED - found
-        if self.accepted(request) and found & PLAN_CONCEPTS:
+        if found & self.accepted_plans(request):
             missing -= PLAN_CONCEPTS
-        overdue = any((c.anio, c.periodo) < PERIOD and c.estado_reportado == "VENCIDO" and not c.ever_paid
+        overdue = any((c.anio, c.periodo) < PERIOD and c.estado_reportado == "VENCIDO" and not c.ever_paid and c.monto
                       for c in cuotas)
         return not missing and not overdue and all(
-            any(c.ever_paid and c.codigo_cuota not in refused
-                and (last is None or (c.fecha_pago - timedelta(hours=4)).date() <= last) for c in own)
+            any((not c.monto and c.estado_reportado != "ANULADO")
+                or (c.ever_paid and self.key(c) not in refused
+                    and (last is None or (c.fecha_pago - timedelta(hours=4)).date() <= last)) for c in own)
             for own in live.values())
 
     def document_allows(self, student) -> bool:
@@ -270,21 +300,32 @@ class Run:
         assert self.document_allows(request.student), "sent without the document"
         found = {mapping.get(plantilla_key(c.plantilla)) for c in self.stored(request.student)
                  if (c.anio, c.periodo) == PERIOD and c.estado_reportado != "ANULADO"}
-        assert self.accepted(request) or not (found & PLAN_CONCEPTS) - EXPECTED, f"sent on plan {found}"
+        assert (found & PLAN_CONCEPTS) - EXPECTED <= self.accepted_plans(request), f"sent on plan {found}"
+
+    def index_of(self, request) -> int:
+        return next(i for i, s in enumerate(self.world.students) if s.id == request.student_id)
 
     def view(self, request):
-        index = next(i for i, s in enumerate(self.world.students) if s.id == request.student_id)
+        index = self.index_of(request)
         return reenrollment.student_view(self.db, self.world.accounts[index])
 
     def check_waiting(self) -> dict[int, bool]:
-        """A waiting request with something unpaid shows an amount above 0 or is under review. Returns who is."""
+        """A waiting request with something unpaid shows an amount above 0 or is under review, and the portal, the
+        waiting list and the quote say the same. Returns who is under review."""
         review = {}
+        listed = {item["id"]: item for item in reenrollment_waiting.waiting_list(
+            self.db, self.world.window.id, None, 1, 100)["items"]}
         for request in self.requests():
             if request.status != "por_pagar":
                 continue
             view = self.view(request)
             to_pay = view["to_pay"]
             review[request.id] = view["financial_status"] == "en_revision"
+            assert listed[request.id]["to_pay"] == to_pay, f"waiting list {listed[request.id]['to_pay']} != {to_pay}"
+            if not self.repriced:  # a quote prices what is not charged yet as the period does today
+                index = self.index_of(request)
+                quoted = reenrollment.quote(self.db, self.world.accounts[index], None, None)
+                assert quoted["to_pay"] == to_pay, f"quote {quoted['to_pay']} != {to_pay}"
             if to_pay is None:
                 assert review[request.id], "nothing to pay shown and nobody looking at it"
             else:
@@ -301,14 +342,40 @@ class Run:
                 FinancialTicket.id > last_ticket, FinancialTicket.kind == "cobro_faltante",
                 FinancialTicket.reenrollment_request_id.isnot(None)):
             request, mapping = self.db.get(ReenrollmentRequest, ticket.reenrollment_request_id), self.mapping()
-            refused = self.codes(self.tickets_of(request), "not_usable")
+            refused = self.decided(self.tickets_of(request), "not_usable")
             own = [c for c in self.stored(request.student) if (c.anio, c.periodo) == PERIOD]
-            unplaced = any(c.ever_paid and c.numero_cuota == 1 and c.codigo_cuota not in refused
+            unplaced = any(c.ever_paid and c.numero_cuota == 1 and self.key(c) not in refused
                            and plantilla_key(c.plantilla) not in mapping for c in own)
             charged = {mapping.get(plantilla_key(c.plantilla)) for c in own
                        if c.ever_paid or c.estado_reportado != "ANULADO"}
             missing = EXPECTED - charged
             assert not unplaced or missing & set(mapping.values()), "a ticket for money that waits for the mapping"
+
+    def check_only_new_differences(self, last_ticket: int):
+        """A plan ticket opened after Registro accepted a difference shows something that was not accepted (S38)."""
+        for ticket in self.db.query(FinancialTicket).filter(
+                FinancialTicket.id > last_ticket, FinancialTicket.kind.in_(("plan_distinto", "cobro_faltante")),
+                FinancialTicket.reenrollment_request_id.isnot(None)):
+            request = self.db.get(ReenrollmentRequest, ticket.reenrollment_request_id)
+            closed = self.closed_plan_tickets(request, before=ticket.id)
+            if not closed:
+                continue
+            expected = {e["concept"] for e in ticket.expected}
+            found = {a["concept"] for a in ticket.assigned}
+            missing, plans, stand_ins = set(), set(), {}
+            for earlier in closed:
+                was = {a["concept"] for a in earlier.assigned}
+                gone = {e["concept"] for e in earlier.expected} - was
+                missing |= gone
+                for plan in (was & PLAN_CONCEPTS) - expected:
+                    if gone & PLAN_CONCEPTS:
+                        stand_ins[plan] = gone & PLAN_CONCEPTS
+                    else:
+                        plans.add(plan)
+            usable = plans | {plan for plan, chosen in stand_ins.items() if not chosen <= found}
+            new = ((found & PLAN_CONCEPTS) - expected - usable) | (expected - found - missing)
+            assert new, f"a ticket about an accepted difference: {ticket.kind} {sorted(x for x in found if x)}"
+            self.seen["new_difference"] += 1
 
     def check_no_silent_money(self, course_in_cut: bool):
         is_open = lambda tickets: any(t.kind in MONEY_KINDS and t.status == "abierto" for t in tickets)  # noqa: E731
@@ -317,12 +384,14 @@ class Run:
             kept_out = (request.status == "por_pagar" and not self.document_allows(request.student)
                         and self.clock.day > request.window.ends_on + timedelta(days=request.window.payment_days))
             if request.status == "anulada" or kept_out:
-                undecided = self.money_codes(request) - self.codes(tickets)
+                undecided = self.money(request) - self.decided(tickets)
                 assert not undecided or is_open(tickets), f"money without a ticket ({request.status}): {undecided}"
         if not course_in_cut:
             return
         for index, student in enumerate(self.world.students):
-            paid = {c["code"] for c in self.cuotas.get((COURSE, index), []) if c["paid_on"]}
+            paid = {self.key(c) for c in self.db.query(PaymentPortalInstallment).filter(
+                PaymentPortalInstallment.documento_normalizado == normalize_document(student.document_number),
+                PaymentPortalInstallment.plantilla == COURSE, PaymentPortalInstallment.ever_paid.is_(True))}
             if not paid:
                 continue
             enrollment = self.db.query(IntensiveEnrollment).filter_by(student_id=student.id).one_or_none()
@@ -332,7 +401,7 @@ class Run:
                         and self.clock.day > self.world.course.payment_ends_on
                         and self.world.course.status != "cancelled")
             if enrollment is None or enrollment.status == "anulada" or kept_out:
-                assert not paid - self.codes(tickets) or is_open(tickets), "course money without enrollment or ticket"
+                assert not paid - self.decided(tickets) or is_open(tickets), "course money without enrollment or ticket"
 
     def check_ways_forward(self):
         """Registro is never stuck: a usable payment can be reopened, a refused one corrected."""
@@ -362,7 +431,9 @@ class Run:
         candidates = [r.id for r in self.requests() if r.status == "por_pagar"]
         if not candidates:
             return
-        request_id = self.random.choice(candidates)
+        self.probe_request(self.random.choice(candidates))
+
+    def probe_request(self, request_id):
         step = self.db.begin_nested()
         kept = {key: [dict(c) for c in own] for key, own in self.cuotas.items()}
         try:
@@ -389,12 +460,21 @@ class Run:
         charged = {name: mapping.get(plantilla_key(name)) for (name, who), own in self.cuotas.items()
                    if who == index and name != COURSE
                    and any(c["period"] == PERIOD and (not c["annulled"] or c["paid_on"]) for c in own)}
-        refused = self.codes(self.tickets_of(request), "not_usable")
+        refused = self.decided(self.tickets_of(request), "not_usable")
 
         def pay(name, period=PERIOD):
             own = self.cuotas.get((name, index), [])
-            stale = bool(own) and bool(own[-1]["paid_on"]) and own[-1]["code"] in refused
-            self.cuota(index, name, False, period, new=stale)["paid_on"] = self.clock.day
+            last = own[-1] if own else None
+            stale = bool(last) and bool(last["paid_on"]) and (
+                f"{last['code']}|{datetime.combine(last['paid_on'], time(14)).isoformat()}" in refused)
+            if stale and not last["annulled"] and self.clock.day <= last["paid_on"]:
+                stale, last = True, None
+            if stale and last is not None and not last["annulled"]:
+                last["returned"] = True
+                self.pay_again(last)
+                return
+            item = self.cuota(index, name, False, period, new=stale)
+            item["paid_on"], item["returned"] = self.clock.day, False
 
         for line in to_pay["lines"]:
             if line["state"] != "pending":
@@ -406,8 +486,8 @@ class Run:
                 pay(line["label"])
             else:
                 names = [n for n, c in charged.items() if c == concept]
-                if not names and concept in PLAN_CONCEPTS and self.accepted(request):
-                    names = [n for n, c in charged.items() if c in PLAN_CONCEPTS - EXPECTED]
+                if not names and concept in PLAN_CONCEPTS:
+                    names = [n for n, c in charged.items() if c in self.accepted_plans(request)]
                 for name in names or [next(n for n in NAMES if mapping.get(plantilla_key(n)) == concept)]:
                     pay(name)
         self.cut(True, self.clock.day)
@@ -471,8 +551,25 @@ class Run:
             self.cuota(index, name, True)
 
     def act_finance(self):
-        index, name = self.student(), self.random.choice((FUND, DES, SIN, CARNET, ROT, EXTRA, COURSE, COURSE))
+        index = self.student()
+        name = self.random.choice((FUND, DES, SIN, CARNET, ROT, EXTRA, INSURANCE, COURSE, COURSE))
         self.cuota(index, name, self.random.random() < 0.6)
+
+    def paid_items(self, returned: bool):
+        index = self.student()
+        return [own[-1] for (name, who), own in self.cuotas.items()
+                if who == index and own[-1]["paid_on"] and not own[-1]["annulled"] and own[-1]["returned"] == returned]
+
+    def act_finance_returns(self):
+        """A paid cuota is reported unpaid again (refunded, for example)."""
+        found = self.paid_items(returned=False)
+        if found:
+            self.random.choice(found)["returned"] = True
+
+    def act_finance_collects_again(self):
+        found = self.paid_items(returned=True)
+        if found:
+            self.pay_again(self.random.choice(found))
 
     def act_finance_annuls(self):
         index = self.student()
@@ -573,16 +670,29 @@ class Run:
         self.seen["corrected"] += 1
 
     def act_mapping(self):
-        name = self.random.choice((SIN, SIN, FUND, DES, CARNET))
-        concept = None if plantilla_key(name) in self.mapping() else NAMES[name]
+        name = self.random.choice((SIN, SIN, FUND, DES, CARNET, ROT, INSURANCE, EXTRA))
+        current = self.mapping().get(plantilla_key(name))
+        right, wrong = NAMES.get(name), MISTAKES.get(name)
+        concept = self.random.choice([c for c in (right, right, wrong, None) if c != current] or [None])
+        tickets = self.db.query(func.count(FinancialTicket.id)).scalar()
+        told = self.told()
         payment_mapping.save(self.db, PERIOD, name, concept, self.world.admin)
-        reenrollment_progress.after_mapping_change(self.db, PERIOD, self.clock.now())  # as the router does
+        reenrollment_progress.after_mapping_change(self.db, PERIOD, name, self.clock.now())  # as the router does
+        assert self.db.query(func.count(FinancialTicket.id)).scalar() == tickets, "a mapping change opened a ticket"
+        assert self.told() == told, "a mapping change told a student to stop"
+        self.seen["mapping_changes"] += 1
+
+    def told(self) -> int:
+        """Notices that stop or take something from a student."""
+        return self.db.query(func.count(StudentNotification.id)).filter(StudentNotification.notification_type.in_(
+            ("reenrollment_plan_review", "reenrollment_payment_review", "reenrollment_seat_released"))).scalar()
 
     def act_price(self):
         code = self.random.choice(("beca_fundador", "carnet_universitario"))
         payment_concepts.update(
             self.db, PERIOD, code, amount=Decimal(self.random.choice((250, 825, 900))), cuotas=None, active=None,
             applies_to=None)
+        self.repriced = True
 
     def act_enroll(self):
         intensive_courses.enroll(self.db, self.world.accounts[self.student()], self.world.course.id)
@@ -611,12 +721,15 @@ class Run:
         "choose": 16, "cancel": 3, "pay_choice": 9, "finance": 14, "old_debt": 2, "document": 14, "cut": 18,
         "clock": 15, "annul": 4, "reopen": 6, "observe": 3, "resolve": 9, "mapping": 2, "enroll": 5,
         "leave_course": 1, "annul_enrollment": 2, "reopen_enrollment": 3, "close_course": 1, "finance_annuls": 5,
-        "price": 1, "correct": 3, "record_by_hand": 1,
+        "price": 1, "correct": 3, "record_by_hand": 1, "finance_returns": 5, "finance_collects_again": 6,
     }
 
     def play(self):
+        self.repriced = False
         if self.random.random() < 0.5:
             payment_mapping.save(self.db, PERIOD, SIN, "sin_beca", self.world.admin)
+        if self.random.random() < 0.5:
+            payment_mapping.save(self.db, PERIOD, INSURANCE, "otro", self.world.admin)
         if self.random.random() < 0.1 and self.seed not in SCRIPTS:  # the launch: nothing mapped yet
             for name in (FUND, DES, CARNET, ROT):
                 payment_mapping.save(self.db, PERIOD, name, None, self.world.admin)
@@ -654,6 +767,7 @@ class Run:
                 self.check_sent(self.db.get(ReenrollmentRequest, request_id))
             self.check_always()
             self.check_no_ticket_for_the_mapping(last_ticket)
+            self.check_only_new_differences(last_ticket)
             waiting = self.check_waiting()
             if self.random.random() < 0.12:
                 self.probe_payment()
@@ -675,7 +789,7 @@ def test_random_histories_keep_the_money_seat_and_sending_rules(client, db_sessi
         finally:
             outer.rollback()
             db_session.expire_all()
-    print(f"\n{SEQUENCES} sequences from {FIRST}: {dict(sorted(seen.items()))}")
+    print(f"\n{SEQUENCES} sequences from {FIRST} on {db_session.get_bind().dialect.name}: {dict(sorted(seen.items()))}")
     assert not failures, f"{len(failures)} failing seeds\n" + "\n".join(failures)
     if SEQUENCES >= 8 and FIRST == 0:  # the run reaches what it is meant to check
         for key in ("sent", "released", "complete_cut", "reopened", "probe_sent"):

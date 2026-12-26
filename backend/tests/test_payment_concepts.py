@@ -36,13 +36,13 @@ def _edit(client, code, body, period=P2027):
 def test_a_period_nobody_uses_shows_the_default_concepts_without_storing_them(client, db_session):
     items = _items(client)
 
-    assert len(items) == 10
+    assert len(items) == 11
     assert items["sin_beca"] == {"code": "sin_beca", "label": "Sin beca", "amount": 1650, "cuotas": 5,
                                  "total": 8250, "active": True, "applies_to": "plan"}
     assert items["carnet_universitario"]["applies_to"] == "todos" and items["rotacion"]["applies_to"] == "asignados"
     assert db_session.query(PaymentConcept).count() == 0
     assert _edit(client, "sin_beca", {"amount": "1650"}).status_code == 200
-    assert db_session.query(PaymentConcept).count() == 10
+    assert db_session.query(PaymentConcept).count() == 11
 
 
 def test_a_new_period_copies_the_latest_earlier_one_and_never_a_later_one(client):
@@ -182,7 +182,7 @@ def test_the_charge_is_translated_for_the_student(client, world):
 def test_creating_a_window_stores_the_concepts_of_its_period(client, db_session, world):
     _window(client)
 
-    assert db_session.query(PaymentConcept).filter_by(payment_year=2027, payment_period=1).count() == 10
+    assert db_session.query(PaymentConcept).filter_by(payment_year=2027, payment_period=1).count() == 11
 
 
 def test_the_ticket_lists_the_charges_apart_from_the_plan(client, world):

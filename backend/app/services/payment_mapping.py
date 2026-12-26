@@ -9,7 +9,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.models.intensive_courses import IntensiveCourse
-from app.models.payment_concepts import CONCEPT_CODES, PaymentPlantillaMapping
+from app.models.payment_concepts import CONCEPT_CODES, OTHER_CONCEPT, PaymentPlantillaMapping
 from app.models.payment_portal import PaymentPortalInstallment
 from app.models.user import User
 from app.services import payment_concepts
@@ -25,6 +25,7 @@ _SUGGESTIONS = (  # (pattern over the normalized name, concept)
     (r"\b20\b.*\b(off|dif)", "dif_20"), (r"\b50\b.*\b(off|dif)", "dif_50"),
     (r"reprobada\s*1\b", "reprobada_1"), (r"reprobada\s*2\b", "reprobada_2"), (r"reprobada\s*3\b", "reprobada_3"),
     (r"rotaci|rot\b", "rotacion"), (r"carnet", "carnet_universitario"),
+    (r"seguro", OTHER_CONCEPT),
 )
 
 
@@ -33,6 +34,13 @@ def suggest(plantilla: str) -> Optional[str]:
     name = plantilla_key(plantilla)
     found = [concept for pattern, concept in _SUGGESTIONS if re.search(pattern, name)]
     return found[0] if len(found) == 1 else None
+
+
+def concept_of(db: Session, period: Period, plantilla: str) -> Optional[str]:
+    """The concept the plantilla has in the period, if any."""
+    return db.query(PaymentPlantillaMapping.concept_code).filter(
+        PaymentPlantillaMapping.payment_year == period[0], PaymentPlantillaMapping.payment_period == period[1],
+        PaymentPlantillaMapping.plantilla_key == plantilla_key(plantilla)).scalar()
 
 
 def intensive_keys(db: Session) -> set[str]:

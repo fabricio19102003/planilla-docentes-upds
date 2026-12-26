@@ -22,7 +22,7 @@ from sqlalchemy.orm.attributes import flag_modified
 
 from app.models.academic_records import Student
 from app.models.financial_tickets import FinancialTicket
-from app.models.payment_portal import PaymentPortalImport
+from app.models.payment_portal import PaymentPortalImport, PaymentPortalInstallment
 from app.models.student_portal import (
     SUBJECT_CHANGE_REASON, WAITING_STATUS, ReenrollmentRequest, ReenrollmentWindow,
 )
@@ -33,7 +33,7 @@ from app.services import (
     student_documents,
 )
 from app.services.payment_concepts import Period
-from app.services.payment_portal_report import normalize_document
+from app.services.payment_portal_report import normalize_document, plantilla_key
 from app.services.reenrollment_notices import Notices
 
 PLAN_KINDS = (payment_plan_check.DIFFERENT_PLAN, payment_plan_check.MISSING_CHARGE)
@@ -46,6 +46,7 @@ SYSTEM_NAME = "UPDS Cobija"
 PROGRESS_COLUMNS = (
     "status", "submitted_at", "handled_by", "handled_at", "released_at", "term_started_on", "term_ends_on",
     "term_restarted", "term_paused", "term_held_until", "observation_reason", "observation_message", "annulled_at",
+    "mapping_review",
 )
 EFFECTS = (
     *(f"{kind}_{what}" for kind in PLAN_KINDS for what in ("abiertos", "resueltos")),
@@ -103,6 +104,7 @@ def start_term(request: ReenrollmentRequest, today: date, *, restarted: bool) ->
     request.term_started_on = today
     request.term_ends_on = seat.term_end(today, request.window.seat_days)
     request.term_restarted, request.term_paused, request.term_held_until = restarted, None, None
+    request.mapping_review = False
 
 
 def _expected(request: ReenrollmentRequest, concepts: dict) -> list[str]:
@@ -140,12 +142,6 @@ def blocked_student_ids(db: Session, window_id: int) -> set[int]:
             if financial_tickets.held(own, annulled)}
 
 
-def _fingerprint(kind: str, expected: Iterable[dict], assigned: Iterable[dict]) -> tuple:
-    """What Registro accepted when it closed a plan ticket; a different situation is a new ticket."""
-    return (kind, tuple(sorted(e["concept"] for e in expected)),
-            tuple(sorted(a["concept"] or a["plantilla"] for a in assigned)))
-
-
 # ── What is known about a set of requests ────────────────────────────────────
 
 class Facts:
@@ -178,7 +174,7 @@ class Facts:
     def _counted_cuotas(self, request: ReenrollmentRequest) -> list:
         cuotas = self.cuotas.get(normalize_document(request.student.document_number), [])
         cuotas = reenrollment_payments.without_refused(
-            cuotas, financial_tickets.refused_codes(self.tickets.get(request.id, [])))
+            cuotas, financial_tickets.refused_payments(self.tickets.get(request.id, [])))
         period = reenrollment_payments.window_period(request.window)
         if period is None:
             return cuotas
@@ -205,31 +201,30 @@ class Facts:
     def open_tickets(self, request: ReenrollmentRequest) -> dict[str, FinancialTicket]:
         return {t.kind: t for t in self.tickets.get(request.id, []) if t.status == "abierto"}
 
+    def choice_money(self, request: ReenrollmentRequest, period: Period) -> list:
+        """The cuotas whose payment is money of the request."""
+        return situations.money_of_choice(self.period_cuotas(request), _codes(self.mappings[period]))
+
     def money(self, request: ReenrollmentRequest) -> bool:
         """A «Cuota 1» of the period is paid: the student can no longer cancel (S26)."""
         period = reenrollment_payments.window_period(request.window)
-        return period is not None and seat.money_paid(period, self.period_cuotas(request))
+        return period is not None and seat.money_paid(period, self.choice_money(request, period))
 
     def frozen(self, request: ReenrollmentRequest) -> bool:
         """The money paid fixes the choice, unless Registro asked for a change of subjects (S26)."""
         period = reenrollment_payments.window_period(request.window)
         return (period is not None and request.observation_reason != SUBJECT_CHANGE_REASON
-                and seat.freezes_choice(period, self.period_cuotas(request), _codes(self.mappings[period])))
+                and seat.freezes_choice(period, self.choice_money(request, period), _codes(self.mappings[period])))
 
     def check(self, request: ReenrollmentRequest, period: Period) -> tuple[list[str], payment_plan_check.PlanCheck]:
         expected = [code for code, _label, _amount in self.choice(request, period)]
         own = [c for c in self.period_cuotas(request) if (c.anio, c.periodo) == period]
         return expected, payment_plan_check.check(expected, own, _codes(self.mappings[period]))
 
-    def accepted_by_registro(self, request: ReenrollmentRequest, period: Period) -> bool:
-        """Registro closed a plan ticket about this very situation."""
-        closed = {_fingerprint(t.kind, t.expected, t.assigned)
-                  for t in self.tickets.get(request.id, []) if t.resolved_via == "registro" and t.kind in PLAN_KINDS}
-        if not closed:
-            return False
-        expected, found = self.check(request, period)
-        described = payment_plan_check.describe(expected, self.concepts[period])
-        return _fingerprint(found.result, described, found.assigned) in closed
+    def accepted(self, request: ReenrollmentRequest, expected: Iterable[str]) -> payment_plan_check.Accepted:
+        """What Registro accepted closing the plan tickets about this choice of plans (S38)."""
+        return payment_plan_check.Accepted.of(
+            financial_tickets.accepted_differences(self.tickets.get(request.id, [])), expected)
 
     def situation(self, request: ReenrollmentRequest,
                   last_day: Optional[date] = None) -> Optional[situations.Situation]:
@@ -240,7 +235,7 @@ class Facts:
             return None
         return situations.situation(
             period, self.period_cuotas(request), _codes(self.mappings[period]), choice,
-            accepted=self.accepted_by_registro(request, period), last_day=last_day)
+            accepted=self.accepted(request, [code for code, _label, _amount in choice]), last_day=last_day)
 
     def term_over(self, request: ReenrollmentRequest, today: date) -> bool:
         last_day = last_payment_day(request)
@@ -248,7 +243,7 @@ class Facts:
         return seat.term_over(last_day, today, in_time is not None and in_time.complete)
 
     def review(self, request: ReenrollmentRequest, situation: Optional[situations.Situation]) -> Optional[str]:
-        return situations.under_review(bool(self.open_tickets(request)), situation)
+        return situations.under_review(bool(self.open_tickets(request)), situation, request.mapping_review)
 
 
 # ── One batch ────────────────────────────────────────────────────────────────
@@ -281,35 +276,37 @@ class _Batch(Facts):
         return created
 
     def reconcile(self, request: ReenrollmentRequest, period: Period, money: situations.Situation, chosen: bool,
-                  full: bool) -> bool:
+                  full: bool, silent: bool) -> tuple[bool, bool]:
         """Compare the plan and keep its ticket current; ``full``: the data is the student's own action or a complete
-        cut. Returns whether the report just resolved a ticket. Nothing is compared before the first complete cut,
-        except money paid on a plan that was not chosen (S33)."""
-        if not self.mappings.get(period):
-            return False
+        cut. Nothing is compared before the first complete cut, except money paid on a plan that was not chosen (S33).
+        ``silent``: what a change of the mapping left different waits for the next cut (S42). Returns whether the
+        report just resolved a ticket and whether something still differs."""
         compared, current = period in self.compared, self.open_tickets(request)
         wrong_money = money.wrong_money
+        if not (self.mappings.get(period) or silent):
+            return False, False
         if not (compared or wrong_money or any(kind in current for kind in PLAN_KINDS)):
-            return False
+            return False, False
         expected, found = self.check(request, period)
-        closed = {_fingerprint(t.kind, t.expected, t.assigned)
-                  for t in self.tickets.get(request.id, []) if t.resolved_via == "registro"}
-        described = payment_plan_check.describe(expected, self.concepts[period])
-        accepted = (found.result == payment_plan_check.MATCHES
-                    or _fingerprint(found.result, described, found.assigned) in closed)
+        result, missing = self.accepted(request, expected).left(found)
+        differs = result != payment_plan_check.MATCHES
         # Money in a plantilla without a concept may be the missing charge: that waits for the mapping (S33).
-        awaits_mapping = money.unplaced_money and not set(found.missing) & set(_codes(self.mappings[period]).values())
+        awaits_mapping = money.unplaced_money and not set(missing) & set(_codes(self.mappings[period]).values())
         resolved = False
         for kind in PLAN_KINDS:
-            if kind == found.result and not accepted:
+            if differs and kind in current:  # what Registro reads, and accepts on closing, is the present situation
+                self.put_ticket(request, kind, period, expected, found.assigned, current[kind])
+            if kind == result:
+                if kind in current or silent:
+                    continue
                 if not ((full and compared) or (wrong_money and kind == payment_plan_check.DIFFERENT_PLAN)):
                     continue
-                if awaits_mapping and kind == payment_plan_check.MISSING_CHARGE and kind not in current:
+                if awaits_mapping and kind == payment_plan_check.MISSING_CHARGE:
                     continue
-                if self.put_ticket(request, kind, period, expected, found.assigned, current.get(kind)):
+                if self.put_ticket(request, kind, period, expected, found.assigned):
                     self.event(request, "plan_ticket_opened", {"kind": kind})
                     self.notices.under_review(request)
-            elif kind in current and full:
+            elif kind in current and full and not (silent and differs):
                 if chosen:
                     financial_tickets.resolve_by_choice(current[kind], self.now)
                 else:
@@ -317,16 +314,36 @@ class _Batch(Facts):
                     resolved = True
                 self.counts[f"{kind}_resueltos"] += 1
                 self.event(request, "plan_ticket_resolved", {"kind": kind, "via": current[kind].resolved_via})
-        return resolved
+        return resolved, differs
+
+    def charges_plantilla(self, request: ReenrollmentRequest, period: Period, key: str) -> bool:
+        """The report has a cuota of the period of the student in the plantilla of this key."""
+        return any((c.anio, c.periodo) == period and plantilla_key(c.plantilla) == key
+                   for c in self.cuotas.get(normalize_document(request.student.document_number), []))
+
+    def mark_remapped(self, request: ReenrollmentRequest, period: Period, differs: bool, cut: Optional[Cut],
+                      silent: bool, remap: Optional[str]) -> None:
+        """S42: what differs only because of the mapping is not ticketed yet, so the request carries it until a cut
+        looks at it or the student chooses again."""
+        ticketed = any(kind in self.open_tickets(request) for kind in PLAN_KINDS)
+        if silent:
+            affected = request.mapping_review or (remap is not None and self.charges_plantilla(request, period, remap))
+            request.mapping_review = differs and affected and not ticketed
+        elif cut is None or period in cut.complete:
+            request.mapping_review = False
+        else:  # a partial cut cannot tell everything
+            request.mapping_review = (request.mapping_review and not ticketed
+                                      and (differs or not self.mappings[period]))
 
     def money_ticket_open(self, request: ReenrollmentRequest) -> bool:
         return any(kind in self.open_tickets(request) for kind in MONEY_KINDS)
 
     def undecided_money(self, request: ReenrollmentRequest, period: Period) -> bool:
         """A «Cuota 1» Registro has not decided about: paid after its tickets were closed, or never ticketed."""
-        decided = financial_tickets.decided_codes(self.tickets.get(request.id, []))
+        decided = financial_tickets.decided_payments(self.tickets.get(request.id, []))
         return any(c.numero_cuota == 1 and c.ever_paid and (c.anio, c.periodo) == period
-                   and c.codigo_cuota not in decided for c in self.period_cuotas(request))
+                   and reenrollment_payments.payment_key(c) not in decided
+                   for c in self.choice_money(request, period))
 
     def money_ticket(self, request: ReenrollmentRequest, period: Period, kind: str) -> None:
         expected, found = self.check(request, period)
@@ -341,7 +358,7 @@ class _Batch(Facts):
                        for t in self.tickets.get(request.id, []))
         if ticketed and not self.undecided_money(request, period):
             return
-        late = seat.paid_late(period, self.period_cuotas(request), last_payment_day(request))
+        late = seat.paid_late(period, self.choice_money(request, period), last_payment_day(request))
         self.money_ticket(request, period, LATE_PAYMENT if late else UNENROLLED)
 
     def unenrolled_payment(self, request: ReenrollmentRequest, period: Period) -> None:
@@ -385,7 +402,7 @@ class _Batch(Facts):
         self.counts["cupos_liberados"] += 1
         self.released.add(request.id)
         self.event(request, "expired", {"last_payment_day": last_day.isoformat(), "missing": missing})
-        self.notices.released(request, last_day, missing)
+        self.notices.released(request, last_day, missing, closed=self.today > request.window.ends_on)
         self.released_payment(request, period)
 
     def pause_or_resume(self, request: ReenrollmentRequest, review: Optional[str], document: str, chosen: bool,
@@ -405,7 +422,7 @@ class _Batch(Facts):
         return stopped
 
     def advance(self, request: ReenrollmentRequest, cut: Optional[Cut], chosen: bool, resolved: bool,
-                fresh: bool) -> None:
+                fresh: bool, remap: Optional[str]) -> None:
         period = reenrollment_payments.window_period(request.window)
         complete_now = cut is not None and period in cut.complete
         if request.status != WAITING_STATUS:
@@ -418,12 +435,21 @@ class _Batch(Facts):
         if chosen or allows:  # the money has somewhere to go
             self.close_money_tickets(request)
         now = self.situation(request)
-        if now is not None and self.reconcile(request, period, now, chosen,
-                                              full=cut is None or complete_now):
-            resolved = True
+        # A change of the mapping opens and announces nothing, and neither does what follows it until a cut or the
+        # student's own choice (S42).
+        silent = cut is None and not chosen and (remap is not None or request.mapping_review)
+        paused, unannounced = request.term_paused, request.mapping_review
+        if now is not None:
+            just_resolved, differs = self.reconcile(
+                request, period, now, chosen, full=cut is None or complete_now, silent=silent)
+            resolved = resolved or just_resolved
+            self.mark_remapped(request, period, differs, cut, silent, remap)
         review = self.review(request, now)
-        was_unplaced = request.term_paused == situations.BY_MAPPING
+        was_unplaced = paused == situations.BY_MAPPING and not unannounced
         stopped = self.pause_or_resume(request, review, document, chosen, fresh)
+        if (stopped == situations.BY_MAPPING and paused != situations.BY_MAPPING and remap is None
+                and not request.mapping_review):
+            self.notices.payment_review(request)
         last_day = last_payment_day(request)
         in_time = self.situation(request, last_day)
         paid = in_time is not None and in_time.complete
@@ -443,15 +469,15 @@ class _Batch(Facts):
 
 def advance_many(db: Session, requests: list[ReenrollmentRequest], now: datetime, *, today: Optional[date] = None,
                  cut: Optional[Cut] = None, chosen: bool = False, resolved: bool = False, fresh: bool = False,
-                 released: Optional[set] = None) -> Counter:
+                 released: Optional[set] = None, remap: Optional[str] = None) -> Counter:
     """Apply S16, S18 and S19 to locked requests; the counts by effect. ``chosen``: the student just changed the
-    choice; ``fresh``: it took a new seat. ``resolved``: Registro just closed a plan ticket. The ids of the seats
-    released are added to ``released``. Flushes only."""
+    choice; ``fresh``: it took a new seat. ``resolved``: Registro just closed a plan ticket. ``remap``: the key of the
+    plantilla whose concept just changed. The ids of the seats released are added to ``released``. Flushes only."""
     if not requests:
         return Counter({key: 0 for key in EFFECTS})
     batch = _Batch(db, requests, now, today or migration_rules.bolivia_date(now))
     for request in requests:
-        batch.advance(request, cut, chosen, resolved, fresh)
+        batch.advance(request, cut, chosen, resolved, fresh, remap)
     if released is not None:
         released.update(batch.released)
     for request in requests:
@@ -495,10 +521,30 @@ def waiting_for_mapping(db: Session, period: Period) -> int:
         ReenrollmentRequest.status == WAITING_STATUS, ReenrollmentRequest.term_paused == situations.BY_MAPPING)))
 
 
-def after_mapping_change(db: Session, period: Period, now: datetime) -> None:
-    """A plantilla got or lost its concept: what each waiting choice owes may have changed."""
+def after_mapping_change(db: Session, period: Period, plantilla: str, now: datetime) -> None:
+    """The plantilla got or lost its concept: what each waiting choice owes may have changed. Complete choices are
+    sent; what differs is under review until the next cut tickets it (S42)."""
     waiting = ReenrollmentRequest.status == WAITING_STATUS
-    _advance_waiting(db, _ids_of_periods(db, [period], waiting), waiting, now)
+    _advance_waiting(db, _ids_of_periods(db, [period], waiting), waiting, now, remap=plantilla_key(plantilla))
+
+
+def waiting_with_plantilla(db: Session, period: Period, plantilla: str) -> int:
+    """How many waiting requests of the period have a live cuota in the plantilla."""
+    cuota, key = PaymentPortalInstallment, plantilla_key(plantilla)
+    of_period = (cuota.anio == period[0], cuota.periodo == period[1])
+    names = [name for (name,) in db.query(cuota.plantilla).filter(*of_period).distinct() if plantilla_key(name) == key]
+    if not names:
+        return 0
+    documents = {document for (document,) in db.query(cuota.documento_normalizado).filter(
+        *of_period, cuota.plantilla.in_(names),
+        or_(cuota.ever_paid.is_(True), cuota.estado_reportado != payment_plan_check.ANNULLED)).distinct()}
+    waiting = _ids_of_periods(db, [period], ReenrollmentRequest.status == WAITING_STATUS)
+    return sum(
+        normalize_document(document) in documents
+        for start in range(0, len(waiting), BATCH)
+        for (document,) in db.query(Student.document_number)
+        .join(ReenrollmentRequest, ReenrollmentRequest.student_id == Student.id)
+        .filter(ReenrollmentRequest.id.in_(waiting[start:start + BATCH])))
 
 
 def lock_waiting(db: Session) -> None:

@@ -7,7 +7,7 @@ can pay it.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 from typing import Any, Iterable
@@ -18,7 +18,7 @@ from app.models.intensive_courses import IntensiveEnrollment
 from app.models.payment_portal import PaymentPortalInstallment
 from app.services import financial_tickets, notification_copy, student_documents
 from app.services.payment_portal_report import normalize_document, plantilla_key
-from app.services.reenrollment_payments import first_cuotas_paid_by
+from app.services.reenrollment_payments import first_cuotas_paid_by, payment_key
 
 PAYMENT_URL = "https://pagos.upds.edu.bo/"
 PAID = "Pago registrado"
@@ -38,20 +38,23 @@ class CoursePayment:
     on_time: bool = False  # ... within the course's payment deadline
     amount: Decimal = Decimal(0)  # everything paid to the plantilla
     cuotas: int = 0
-    codes: frozenset = frozenset()  # the paid cuotas, to know which ones Registro already decided about
+    payments: frozenset = frozenset()  # «code|date», to know which ones Registro already decided about
 
     @property
     def late(self) -> bool:
         return self.paid and not self.on_time
 
 
-def course_payment(cuotas: Iterable[Any], last_day: date) -> CoursePayment:
-    """Pure rule over the paid cuotas of one student in the course's plantilla."""
+def course_payment(cuotas: Iterable[Any], last_day: date, usable: frozenset = frozenset()) -> CoursePayment:
+    """Pure rule over the paid cuotas of one student in the course's plantilla. ``usable``: payments Registro said
+    may be used, which count however late they were made (S28)."""
     paid = [c for c in cuotas if c.ever_paid]
     return CoursePayment(
-        paid=any(c.numero_cuota == 1 for c in paid), on_time=first_cuotas_paid_by(None, paid, last_day),
+        paid=any(c.numero_cuota == 1 for c in paid),
+        on_time=(first_cuotas_paid_by(None, paid, last_day)
+                 or any(c.numero_cuota == 1 and payment_key(c) in usable for c in paid)),
         amount=sum((c.monto for c in paid), Decimal(0)), cuotas=len(paid),
-        codes=frozenset(c.codigo_cuota for c in paid))
+        payments=frozenset(payment_key(c) for c in paid))
 
 
 def payments_for(db: Session, enrollments: Iterable[IntensiveEnrollment]) -> dict[int, CoursePayment]:
@@ -66,22 +69,22 @@ def payments_for(db: Session, enrollments: Iterable[IntensiveEnrollment]) -> dic
         ):
             cuotas.setdefault((cuota.documento_normalizado, plantilla_key(cuota.plantilla)), []).append(cuota)
 
-    refused = financial_tickets.refused_course_codes(db, [e.student_id for e in enrollments]) if cuotas else set()
+    student_ids = [e.student_id for e in enrollments]
+    refused = financial_tickets.refused_course_payments(db, student_ids) if cuotas else set()
 
-    def of(enrollment: IntensiveEnrollment) -> CoursePayment:
+    def of(enrollment: IntensiveEnrollment, usable: frozenset = frozenset()) -> CoursePayment:
         key = plantilla_key(enrollment.course.payment_plantilla or "")
         if not key:
             return CoursePayment()
         document = normalize_document(enrollment.student.document_number)
-        own = [c for c in cuotas.get((document, key), []) if c.codigo_cuota not in refused]
-        return course_payment(own, enrollment.course.payment_ends_on)
+        own = [c for c in cuotas.get((document, key), []) if payment_key(c) not in refused]
+        return course_payment(own, enrollment.course.payment_ends_on, usable)
 
     payments = {enrollment.id: of(enrollment) for enrollment in enrollments}
     late = [e for e in enrollments if payments[e.id].late]
-    if late:  # money Registro said the student may use counts, however late it was paid (S28)
-        usable = financial_tickets.usable_course_payments(db, [e.student_id for e in late])
-        payments.update({e.id: replace(payments[e.id], on_time=True) for e in late
-                         if (e.student_id, e.course_id) in usable})
+    if late:
+        usable = frozenset(financial_tickets.usable_course_payments(db, [e.student_id for e in late]))
+        payments.update({e.id: of(e, usable) for e in late})
     return payments
 
 

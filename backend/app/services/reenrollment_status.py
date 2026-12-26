@@ -13,6 +13,7 @@ from app.models.student_portal import (
 from app.services import (
     notification_copy, reenrollment_progress, reenrollment_seat as seat, reenrollment_situation as situations,
 )
+from app.services.reenrollment_notices import released_template
 
 # A request Registro has keeps its group and subjects, unless it was observed to change them.
 LOCKED_STATUSES = ("pendiente", "observada")
@@ -42,21 +43,20 @@ def seat_payload(request: ReenrollmentRequest) -> Optional[dict[str, Any]]:
     }
 
 
-def released_notice(db: Optional[Session], request: ReenrollmentRequest) -> Optional[str]:
+def released_notice(db: Optional[Session], request: ReenrollmentRequest, today: date) -> Optional[str]:
     """Why the student has no seat: it was released for lack of payment. None when they cancelled it themselves.
     What was missing is named, unless Registro has the payment in its hands."""
     if request.status != "anulada" or request.released_at is None:
         return None
     facts = {"code": request.main_group.code,
              "ends_on": notification_copy.day(reenrollment_progress.last_payment_day(request))}
+    closed = today > request.window.ends_on
     if db is None:
-        return notification_copy.SEAT_RELEASED.format(**facts)
+        return released_template([], closed).format(**facts)
     if reenrollment_progress.payment_is_registros(db, request):
         return notification_copy.SEAT_RELEASED_BLOCKED.format(**facts)
     missing = [] if reenrollment_progress.has_open_ticket(db, request.id) else _missing_at_release(db, request)
-    if not missing:
-        return notification_copy.SEAT_RELEASED.format(**facts)
-    return notification_copy.SEAT_RELEASED_MISSING.format(
+    return released_template(missing, closed).format(
         **facts, missing=notification_copy.MISSING_SEPARATOR.join(missing))
 
 
@@ -77,12 +77,14 @@ def annulled_notice(request: Optional[ReenrollmentRequest], blocked: bool) -> Op
     return notification_copy.ANNULLED_NOTICE
 
 
-def review_message(status: Optional[str], review: Optional[str], ticket_kinds: set[str]) -> Optional[str]:
-    """What the student reads while Registro looks at their payments; neutral, never the reasons."""
+def review_message(status: Optional[str], review: Optional[str], ticket_kinds: set[str],
+                   received: bool = False) -> Optional[str]:
+    """What the student reads while Registro looks at their payments; neutral, never the reasons. ``received``: a
+    payment of theirs is what waits to be placed."""
     if status == WAITING_STATUS:
         if review is None:
             return None
-        return PAYMENT_IN_REVIEW_MESSAGE if review == situations.BY_MAPPING else PLAN_IN_REVIEW_MESSAGE
+        return PAYMENT_IN_REVIEW_MESSAGE if review == situations.BY_MAPPING and received else PLAN_IN_REVIEW_MESSAGE
     if not ticket_kinds:
         return None
     plan_open = bool(ticket_kinds & set(reenrollment_progress.PLAN_KINDS))
@@ -95,7 +97,8 @@ def with_choice(financial: dict[str, Any], due: Optional[situations.Situation]) 
     review = situations.under_review(False, due)
     if review is None or financial["financial_status"] == IN_REVIEW:
         return financial
-    return {"financial_status": IN_REVIEW, "financial_message": review_message(WAITING_STATUS, review, set())}
+    return {"financial_status": IN_REVIEW,
+            "financial_message": review_message(WAITING_STATUS, review, set(), due.unplaced_money)}
 
 
 def step(status: Optional[str], document_status: str, is_foreign: bool, under_review: bool,
@@ -131,7 +134,8 @@ def student_progress(
         facts = reenrollment_progress.Facts(db, [request])
         money, frozen, due = facts.money(request), facts.frozen(request), facts.situation(request)
         over = facts.term_over(request, today)
-    review = situations.under_review(bool(kinds), due) if status == WAITING_STATUS else None
+    review = (situations.under_review(bool(kinds), due, request.mapping_review)
+              if status == WAITING_STATUS else None)
     blocked = reenrollment_progress.payment_is_registros(db, request)
     if blocked:
         can_edit = False
@@ -148,7 +152,7 @@ def student_progress(
         "can_cancel": window_open and status == WAITING_STATUS and not money,
         "payment_registered": due is not None and due.complete,
     }
-    message = review_message(status, review, kinds)
+    message = review_message(status, review, kinds, due is not None and due.unplaced_money)
     financial = IN_REVIEW if message else IN_ORDER
     if message and can_edit and request is not None and request.observation_reason == SUBJECT_CHANGE_REASON:
         message = f"{message} {CHANGE_UNLOCKED_MESSAGE}"

@@ -16,7 +16,8 @@ SEMESTER_CODES = ("sin_beca", "beca_desafio", "beca_fundador", "dif_20", "dif_50
 REPROBADA_CODES = ("reprobada_1", "reprobada_2", "reprobada_3")
 PLAN_CODES = SEMESTER_CODES + REPROBADA_CODES
 CHARGE_CODES = ("carnet_universitario", "rotacion")
-CONCEPT_CODES = PLAN_CODES + CHARGE_CODES
+OTHER_CONCEPT = "otro"  # plantillas that are not part of the enrollment (an insurance): it has no price
+CONCEPT_CODES = PLAN_CODES + CHARGE_CODES + (OTHER_CONCEPT,)
 # ``plan``: priced by the student's plan; ``todos``: a charge everyone pays; ``asignados``: only those Finance subscribed.
 APPLIES_TO = ("plan", "todos", "asignados")
 MAX_CUOTAS = 12
@@ -33,7 +34,7 @@ class PaymentConcept(TimestampedCatalog, Base):
         CheckConstraint("payment_year BETWEEN 2000 AND 2100 AND payment_period BETWEEN 1 AND 9",
                         name="ck_payment_concept_period"),
         CheckConstraint(in_list("code", CONCEPT_CODES), name="ck_payment_concept_code"),
-        CheckConstraint("amount > 0", name="ck_payment_concept_amount"),
+        CheckConstraint(f"amount > 0 OR code = '{OTHER_CONCEPT}'", name="ck_payment_concept_amount"),
         CheckConstraint(f"cuotas BETWEEN 1 AND {MAX_CUOTAS}", name="ck_payment_concept_cuotas"),
         CheckConstraint(in_list("applies_to", APPLIES_TO), name="ck_payment_concept_applies_to"),
         CheckConstraint(f"({in_list('code', PLAN_CODES)}) = (applies_to = 'plan')",

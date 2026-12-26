@@ -17,7 +17,9 @@ STANDARD = {SIN: "sin_beca", DES: "beca_desafio", CARNET: "carnet_universitario"
 
 
 def map_plantilla(client, plantilla, concept, period=P2027):
-    return client.put(f"{PAYMENTS}/plantillas", json={**period, "plantilla": plantilla, "concept": concept})
+    """Save a concept, confirming the change when waiting requests depend on the plantilla."""
+    return client.put(f"{PAYMENTS}/plantillas",
+                      json={**period, "plantilla": plantilla, "concept": concept, "confirm": True})
 
 
 def map_standard(client, names=(SIN, DES, CARNET)):

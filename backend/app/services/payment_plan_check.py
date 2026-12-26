@@ -2,9 +2,9 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Iterable, Mapping
+from typing import Any, Iterable, Mapping, Optional
 
-from app.models.payment_concepts import PLAN_CODES
+from app.models.payment_concepts import PLAN_CODES, REPROBADA_CODES
 from app.services import reenrollment_plans
 from app.services.payment_concepts import LABELS, number
 from app.services.payment_portal_report import plantilla_key
@@ -20,6 +20,62 @@ class PlanCheck:
     unexpected: tuple[str, ...]  # plan concepts assigned that were not chosen
     unmapped: tuple[str, ...]  # live plantillas without concept
     assigned: list[dict[str, Any]]  # one entry per live plantilla, as a ticket stores it
+
+
+def family(code: str) -> str:
+    """The semester plans replace each other, and so do the reprobadas ones."""
+    if code in REPROBADA_CODES:
+        return "reprobada"
+    return "semester" if code in PLAN_CODES else code
+
+
+def chosen_plans(expected: Iterable[str]) -> list[str]:
+    """What the student chose: the plans. The other charges of a choice are not theirs to change."""
+    return sorted(code for code in expected if code in PLAN_CODES)
+
+
+def difference(expected: Iterable[str], assigned: Iterable[Mapping[str, Any]]) -> dict[str, Any]:
+    """What Registro accepts when it closes a plan ticket (enrollment-order S38): the expected concepts nobody
+    charges, and each plan charged that was not chosen with the chosen one it stands in for (none when the chosen one
+    is charged beside it). ``expected`` and ``assigned`` are the ticket's concepts and plantillas."""
+    expected = list(expected)
+    found = {entry["concept"] for entry in assigned} - {None}
+    missing = sorted(code for code in expected if code not in found)
+    plans = sorted(code for code in found if code in PLAN_CODES and code not in expected)
+    return {"chosen": chosen_plans(expected), "missing": missing,
+            "plans": [[plan, next((code for code in missing if family(code) == family(plan)), None)] for plan in plans]}
+
+
+@dataclass(frozen=True)
+class Accepted:
+    """Everything Registro accepted about one choice. It never goes away by new charges of other concepts, partial
+    cuts or price changes; another plan, or a change of the choice, is a new difference."""
+
+    missing: frozenset = frozenset()
+    stand_ins: frozenset = frozenset()  # (plan, the chosen concept it replaces or None)
+
+    @classmethod
+    def of(cls, differences: Iterable[Mapping[str, Any]], expected: Iterable[str]) -> "Accepted":
+        """The differences accepted about this same choice of plans."""
+        chosen = chosen_plans(expected)
+        own = [d for d in differences if d["chosen"] == chosen]
+        return cls(frozenset(code for d in own for code in d["missing"]),
+                   frozenset((plan, instead) for d in own for plan, instead in d["plans"]))
+
+    def plans(self, charged: Iterable[Optional[str]]) -> set[str]:
+        """The accepted plans that were not chosen: one stands in only while the chosen one is not ``charged``."""
+        charged = set(charged)
+        return {plan for plan, instead in self.stand_ins if instead is None or instead not in charged}
+
+    def left(self, found: PlanCheck) -> tuple[str, tuple[str, ...]]:
+        """The result of a check once what is accepted is set aside, and the charges still missing."""
+        missing = tuple(code for code in found.missing if code not in self.missing)
+        beside = self.plans(entry["concept"] for entry in found.assigned)
+        result = DIFFERENT_PLAN if set(found.unexpected) - beside else MISSING_CHARGE if missing else MATCHES
+        return result, missing
+
+
+NOTHING_ACCEPTED = Accepted()
 
 
 def live(cuota: Any) -> bool:

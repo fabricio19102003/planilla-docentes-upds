@@ -11,13 +11,14 @@ from sqlalchemy import and_, or_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.models.payment_concepts import CHARGE_CODES, CONCEPT_CODES, MAX_CUOTAS, PaymentConcept
+from app.models.payment_concepts import CHARGE_CODES, CONCEPT_CODES, MAX_CUOTAS, OTHER_CONCEPT, PaymentConcept
 
 Period = tuple[int, int]
 
 MIN_YEAR, MAX_YEAR, MAX_PERIOD = 2000, 2100, 9
 MAX_AMOUNT = Decimal("99999999.99")
 NOT_FOUND = "Concepto de pago no encontrado"
+NOT_PRICED = "«Otro cobro» no tiene monto ni cuotas: se cobra lo que diga el reporte"
 NOTHING_TO_CHANGE = "Indica el monto, las cuotas, si está activo o a quién se aplica"
 BAD_AMOUNT = "El monto debe ser mayor que cero, con dos decimales como máximo"
 BAD_CUOTAS = f"Las cuotas van de 1 a {MAX_CUOTAS}"
@@ -29,7 +30,7 @@ LABELS = {
     "dif_20": "Diferenciado 20%", "dif_50": "Diferenciado 50%",
     "reprobada_1": "1 materia reprobada", "reprobada_2": "2 materias reprobadas",
     "reprobada_3": "3 materias reprobadas",
-    "carnet_universitario": "Carnet universitario", "rotacion": "Rotación",
+    "carnet_universitario": "Carnet universitario", "rotacion": "Rotación", OTHER_CONCEPT: "Otro cobro",
 }
 
 
@@ -46,7 +47,7 @@ _DEFAULTS = (  # (code, amount per cuota, cuotas, applies to)
     ("sin_beca", 1650, 5, "plan"), ("beca_desafio", 1320, 5, "plan"), ("beca_fundador", 825, 5, "plan"),
     ("dif_20", 1320, 5, "plan"), ("dif_50", 825, 5, "plan"), ("reprobada_1", 240, 5, "plan"),
     ("reprobada_2", 480, 5, "plan"), ("reprobada_3", 720, 5, "plan"), ("carnet_universitario", 250, 1, "todos"),
-    ("rotacion", 400, 1, "asignados"),
+    ("rotacion", 400, 1, "asignados"), (OTHER_CONCEPT, 0, 1, "asignados"),
 )
 
 
@@ -132,6 +133,8 @@ def update(db: Session, period: Period, code: str, amount: Optional[Decimal] = N
            active: Optional[bool] = None, applies_to: Optional[str] = None) -> Concept:
     if code not in CONCEPT_CODES:
         raise HTTPException(status_code=404, detail=NOT_FOUND)
+    if code == OTHER_CONCEPT:
+        raise HTTPException(status_code=422, detail=NOT_PRICED)
     if amount is None and cuotas is None and active is None and applies_to is None:
         raise HTTPException(status_code=422, detail=NOTHING_TO_CHANGE)
     if amount is not None and not (amount.is_finite() and 0 < amount <= MAX_AMOUNT

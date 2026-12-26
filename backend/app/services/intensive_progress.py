@@ -160,8 +160,8 @@ def _without_ticket(db: Session, kind: str, found: list[CourseMoney], again: boo
     course_id = func.coalesce(FinancialTicket.intensive_course_id, IntensiveEnrollment.course_id)
     waiting: set[tuple[int, int]] = set()
     decided: dict[tuple[int, int], set[str]] = {}
-    for student_id, course, status, codes in (
-        db.query(FinancialTicket.student_id, course_id, FinancialTicket.status, FinancialTicket.covered_codes)
+    for student_id, course, status, covered in (
+        db.query(FinancialTicket.student_id, course_id, FinancialTicket.status, FinancialTicket.covered_payments)
         .outerjoin(IntensiveEnrollment, IntensiveEnrollment.id == FinancialTicket.intensive_enrollment_id)
         .filter(FinancialTicket.kind.in_(ACCOUNTED_BY[kind]),
                 FinancialTicket.student_id.in_([m.student_id for m in found]),
@@ -171,13 +171,13 @@ def _without_ticket(db: Session, kind: str, found: list[CourseMoney], again: boo
         if status == "abierto":
             waiting.add((student_id, course))
         else:
-            decided.setdefault((student_id, course), set()).update(codes or [])
+            decided.setdefault((student_id, course), set()).update(covered or [])
 
     def stranded(money: CourseMoney) -> bool:
         key = (money.student_id, money.course.id)
         if key in waiting:
             return False
-        return again or key not in decided or not money.payment.codes <= decided[key]
+        return again or key not in decided or not money.payment.payments <= decided[key]
 
     return [money for money in found if stranded(money)]
 

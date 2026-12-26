@@ -68,6 +68,9 @@ CHOICE_SAVED_PAID = ("Tu lugar en el grupo {code} queda reservado y tu pago ya e
 PLAN_REVIEW_TITLE = "Tu plan de pago está en revisión"
 PLAN_REVIEW = ("Registro está revisando con Finanzas tu plan de pago de {term_code}. No pagues todavía; "
                "te avisaremos.")
+PAYMENT_REVIEW_TITLE = "Estamos revisando tu pago"
+PAYMENT_REVIEW = ("Recibimos tu pago de la rematrícula de {term_code} y Registro lo está revisando. No pagues todavía; "
+                  "te avisaremos.")
 PLAN_READY_TITLE = "Tu plan de pago ya está listo"
 PLAN_READY = "Ya puedes pagar tu rematrícula de {term_code}: tienes hasta el {ends_on}."
 # Only a foreign student's document review stops the term of a plan that is ready: they pay after it.
@@ -80,8 +83,15 @@ SEAT_RELEASED = ("Se liberó tu lugar en el grupo {code} porque no registramos t
                  "volver a elegir mientras la rematrícula esté abierta.")
 SEAT_RELEASED_MISSING = ("Se liberó tu lugar en el grupo {code} porque no registramos tu pago hasta el {ends_on}. "
                          "Faltaba: {missing}. Puedes volver a elegir mientras la rematrícula esté abierta.")
+SEAT_RELEASED_CLOSED = ("Se liberó tu lugar en el grupo {code} porque no registramos tu pago hasta el {ends_on}. La "
+                        "rematrícula ya cerró: si tienes dudas, acércate a Registro.")
+SEAT_RELEASED_MISSING_CLOSED = ("Se liberó tu lugar en el grupo {code} porque no registramos tu pago hasta el "
+                                "{ends_on}. Faltaba: {missing}. La rematrícula ya cerró: si tienes dudas, acércate a "
+                                "Registro.")
 SEAT_RELEASED_BLOCKED = "Se liberó tu lugar en el grupo {code} porque no registramos tu pago hasta el {ends_on}."
 MISSING_SEPARATOR = "; "
+
+
 TERM_OVER = ("Tu lugar en el grupo {code} sigue reservado por ahora, pero el plazo para pagar terminó el {ends_on}. "
              "Si pagaste hasta ese día, el próximo reporte de pagos lo valida. Si no, tu lugar puede liberarse, y si "
              "pagas ahora, Registro revisará ese pago.")
@@ -177,6 +187,10 @@ STUDENT_PAIRS: list[tuple[str, str]] = [
     (PLAN_REVIEW,
      "O Registro está analisando com o Financeiro seu plano de pagamento de {term_code}. Não pague ainda; "
      "avisaremos você."),
+    (PAYMENT_REVIEW_TITLE, "Estamos analisando seu pagamento"),
+    (PAYMENT_REVIEW,
+     "Recebemos seu pagamento da rematrícula de {term_code} e o Registro está analisando. Não pague ainda; "
+     "avisaremos você."),
     (PLAN_READY_TITLE, "Seu plano de pagamento já está pronto"),
     (PLAN_READY, "Você já pode pagar sua rematrícula de {term_code}: o prazo vai até {ends_on}."),
     (PLAN_READY_PAUSED,
@@ -186,6 +200,12 @@ STUDENT_PAIRS: list[tuple[str, str]] = [
     (REQUEST_SENT, "Validamos seu pagamento e enviamos sua solicitação de rematrícula de {term_code} ao Registro."),
     (SEAT_RELEASED_TITLE, "Sua vaga foi liberada"),
     # The longer variant first: the shorter templates would also match its text.
+    (SEAT_RELEASED_MISSING_CLOSED,
+     "Sua vaga na turma {code} foi liberada porque não registramos seu pagamento até {ends_on}. Faltava: {missing}. "
+     "A rematrícula já encerrou: se tiver dúvidas, procure o Registro."),
+    (SEAT_RELEASED_CLOSED,
+     "Sua vaga na turma {code} foi liberada porque não registramos seu pagamento até {ends_on}. A rematrícula já "
+     "encerrou: se tiver dúvidas, procure o Registro."),
     (SEAT_RELEASED_MISSING,
      "Sua vaga na turma {code} foi liberada porque não registramos seu pagamento até {ends_on}. Faltava: {missing}. "
      "Você pode escolher de novo enquanto a rematrícula estiver aberta."),

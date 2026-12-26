@@ -42,6 +42,7 @@ class Cuota:
     anio: Optional[int] = 2027
     periodo: Optional[int] = 1
     numero_cuota: Optional[int] = 1
+    monto: int = 100
 
 
 def paid(plantilla=NEW, n=1, **kw):

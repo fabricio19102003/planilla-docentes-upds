@@ -330,4 +330,4 @@ def test_intensive_plantillas_are_left_out_of_the_reenrollment_payment(client, d
 
     assert status["status"] == "al_dia" and due == (True, [])
     assert [p["plantilla"] for p in status["paid"]["plantillas"]] == [SIN]
-    assert db_session.query(PaymentConcept).count() == 10
+    assert db_session.query(PaymentConcept).count() == 11

@@ -16,7 +16,7 @@ DEFAULTS = {
     "sin_beca": (1650, 5, "plan"), "beca_desafio": (1320, 5, "plan"), "beca_fundador": (825, 5, "plan"),
     "dif_20": (1320, 5, "plan"), "dif_50": (825, 5, "plan"), "reprobada_1": (240, 5, "plan"),
     "reprobada_2": (480, 5, "plan"), "reprobada_3": (720, 5, "plan"), "carnet_universitario": (250, 1, "todos"),
-    "rotacion": (400, 1, "asignados"),
+    "rotacion": (400, 1, "asignados"), "otro": (0, 1, "asignados"),
 }
 SIN_BECA = {"category": "sin_beca", "label": "Sin beca"}
 FUNDADOR = {"category": "fundador", "label": "Beca Fundador"}

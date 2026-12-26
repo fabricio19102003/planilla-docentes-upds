@@ -34,6 +34,7 @@ def _request_columns():
             sa.Column("term_restarted", sa.Boolean(), nullable=False, server_default=sa.false()),
             sa.Column("term_paused", sa.String(10), nullable=True),
             sa.Column("term_held_until", sa.Date(), nullable=True),
+            sa.Column("mapping_review", sa.Boolean(), nullable=False, server_default=sa.false()),
             sa.Column("released_at", sa.DateTime(), nullable=True),
             sa.Column("annulled_at", sa.DateTime(), nullable=True)]
 

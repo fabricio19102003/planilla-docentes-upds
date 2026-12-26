@@ -29,7 +29,7 @@ from app.services import (
     reenrollment_plans, reenrollment_progress, reenrollment_status, reenrollment_tickets, student_documents,
 )
 from app.services import reenrollment_seat as seat
-from app.services import financial_tickets, reenrollment_situation as situations
+from app.services import financial_tickets, payment_plan_check, reenrollment_situation as situations
 from app.services import reenrollment_eligibility as eligibility
 from app.services.reenrollment_clashes import Block, clash_message, first_clash, sort_key
 from app.services.payment_portal_report import normalize_document
@@ -389,7 +389,7 @@ def serialize_request(request: Optional[ReenrollmentRequest], db: Optional[Sessi
         "unscheduled_count": sum(1 for item in request.items if item.group_id is None),
         "locked": reenrollment_status.is_locked(request),
         "seat": reenrollment_status.seat_payload(request),
-        "seat_released": reenrollment_status.released_notice(db, request),
+        "seat_released": reenrollment_status.released_notice(db, request, bolivia_today()),
         "receipt_available": request.status == "realizada",
         "observation_reason": request.observation_reason,
         "observation_label": OBSERVATION_LABELS.get(request.observation_reason or ""),
@@ -440,7 +440,7 @@ def _request_for(db: Session, student_id: int, window: ReenrollmentWindow) -> Op
 def _to_pay_of_plans(db: Session, window: ReenrollmentWindow, request: Optional[ReenrollmentRequest],
                      student: Student, plans: dict[str, Any], prices: dict) -> Optional[situations.Situation]:
     """The situation of a choice not stored yet; none without a payment period. ``request`` is the one it would replace:
-    what Registro refused of it is not money, and what Registro accepted of the same concepts stays accepted."""
+    what Registro refused of it is not money, and what Registro accepted about the same plans stays accepted."""
     period = reenrollment_payments.window_period(window)
     if period is None:
         return None
@@ -449,14 +449,12 @@ def _to_pay_of_plans(db: Session, window: ReenrollmentWindow, request: Optional[
     mapping = {key: row.concept_code for key, row in payment_mapping.mappings(db, [period])[period].items()}
     lines = situations.choice_lines(plans, reenrollment_plans.charges(prices))
     concepts = [code for code, _label, _amount in lines]
-    accepted = False
+    accepted = payment_plan_check.NOTHING_ACCEPTED
     if request is not None:
         facts = reenrollment_progress.Facts(db, [request])
         cuotas = reenrollment_payments.without_refused(
-            cuotas, financial_tickets.refused_codes(facts.tickets.get(request.id, [])))
-        accepted = (request.status != "anulada"
-                    and concepts == [code for code, _label, _amount in facts.choice(request, period)]
-                    and facts.accepted_by_registro(request, period))
+            cuotas, financial_tickets.refused_payments(facts.tickets.get(request.id, [])))
+        accepted = facts.accepted(request, concepts)
     cuotas = situations.counted(period, cuotas, mapping, concepts)
     return situations.situation(period, cuotas, mapping, lines, accepted=accepted)
 

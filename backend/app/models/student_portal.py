@@ -143,6 +143,8 @@ class ReenrollmentRequest(TimestampedCatalog, Base):
     term_paused: Mapped[Optional[str]] = mapped_column(String(10))
     # The end a change of choice interrupted, so that going back to it does not extend the term.
     term_held_until: Mapped[Optional[date]] = mapped_column(Date)
+    # A change of the mapping left something that differs and no cut has looked at it yet (enrollment-order S42).
+    mapping_review: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false(), nullable=False)
     # Set when a cut released the seat for lack of payment; a new choice clears it.
     released_at: Mapped[Optional[datetime]] = mapped_column(DateTime)
     # Set while the request is annulled by Registro (not by the student nor the system); reopening clears it.

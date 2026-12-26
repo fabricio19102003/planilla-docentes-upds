@@ -17,7 +17,9 @@ from app.models.intensive_courses import ENROLLED_STATUSES, IntensiveCourse, Int
 from app.models.payment_portal import PaymentPortalInstallment
 from app.models.student_portal import ReenrollmentRequest
 from app.models.user import User
-from app.services import reenrollment_payments, reenrollment_tickets
+from app.services import (
+    payment_mapping, payment_plan_check, reenrollment_payments, reenrollment_situation, reenrollment_tickets,
+)
 from app.services.payment_concepts import Period
 from app.services.payment_portal_report import normalize_document, plantilla_key
 
@@ -34,6 +36,7 @@ SAME_OUTCOME = "El ticket ya tiene ese resultado"
 PAYMENT_USED = "Una inscripción ya usó ese pago: no se puede marcar como no utilizable"
 UNENROLLED_PAYMENT = "pago_sin_inscripcion"
 LATE_PAYMENT = "pago_fuera_de_plazo"
+PLAN_KINDS = (payment_plan_check.DIFFERENT_PLAN, payment_plan_check.MISSING_CHARGE)
 USABLE, NOT_USABLE = PAYMENT_OUTCOMES
 Assignee = Union[int, Literal["none"], None]
 
@@ -149,14 +152,23 @@ def _closed_money(tickets: Iterable[FinancialTicket]) -> list[FinancialTicket]:
     return [t for t in tickets if t.kind in MONEY_KINDS and t.payment_outcome is not None]
 
 
-def refused_codes(tickets: Iterable[FinancialTicket]) -> set[str]:
+def _covered(tickets: Iterable[FinancialTicket], *outcomes: str) -> set[str]:
+    return {key for t in _closed_money(tickets) if t.payment_outcome in outcomes for key in t.covered_payments or []}
+
+
+def refused_payments(tickets: Iterable[FinancialTicket]) -> set[str]:
     """The payments Registro said cannot be used (refunded or moved)."""
-    return {code for t in _closed_money(tickets) if t.payment_outcome == NOT_USABLE for code in t.covered_codes or []}
+    return _covered(tickets, NOT_USABLE)
 
 
-def decided_codes(tickets: Iterable[FinancialTicket]) -> set[str]:
+def decided_payments(tickets: Iterable[FinancialTicket]) -> set[str]:
     """The payments Registro already decided about, one way or the other."""
-    return {code for t in _closed_money(tickets) for code in t.covered_codes or []}
+    return _covered(tickets, *PAYMENT_OUTCOMES)
+
+
+def accepted_differences(tickets: Iterable[FinancialTicket]) -> list[dict[str, Any]]:
+    """What Registro accepted closing the plan tickets of one request (S38)."""
+    return [t.accepted for t in tickets if t.accepted and t.resolved_via == "registro"]
 
 
 def held(tickets: Iterable[FinancialTicket], annulled_by_staff: bool) -> bool:
@@ -186,26 +198,32 @@ def payment_is_registros(db: Session, student_id: int, course_id: Optional[int],
     return held(_money_tickets(db, student_id, course_id, request_id).all(), annulled_by_staff)
 
 
-def refused_course_codes(db: Session, student_ids: list[int]) -> set[str]:
+def refused_course_payments(db: Session, student_ids: list[int]) -> set[str]:
     """Every payment of these students Registro refused; a course reads only those of its own plantilla."""
-    return refused_codes(db.query(FinancialTicket).filter(
+    return refused_payments(db.query(FinancialTicket).filter(
         FinancialTicket.student_id.in_(student_ids), FinancialTicket.payment_outcome == NOT_USABLE))
 
 
-def _paid_codes(db: Session, ticket: FinancialTicket) -> list[str]:
-    """The paid cuotas this decision is about: the ones of the request's period, or of the course's plantilla."""
+def _paid_payments(db: Session, ticket: FinancialTicket) -> list[str]:
+    """The payments this decision is about: the ones of the request's period that are money of the choice, or of the
+    course's plantilla."""
     document = ticket.student.document_number
     if ticket.reenrollment_request_id is not None:
         period = reenrollment_payments.window_period(ticket.request.window)
+        if period is None:
+            return []
+        mapping = {key: row.concept_code for key, row in payment_mapping.mappings(db, [period])[period].items()}
         cuotas = reenrollment_payments.cuotas_by_document(db, [document]).get(normalize_document(document), [])
-        return sorted(c.codigo_cuota for c in cuotas if c.ever_paid and (c.anio, c.periodo) == period)
+        return sorted(reenrollment_payments.payment_key(c)
+                      for c in reenrollment_situation.money_of_choice(cuotas, mapping)
+                      if c.ever_paid and (c.anio, c.periodo) == period)
     course = ticket.course or ticket.enrollment.course
     key = plantilla_key(course.payment_plantilla or "")
     return sorted(
-        code for code, plantilla in db.query(PaymentPortalInstallment.codigo_cuota, PaymentPortalInstallment.plantilla)
+        reenrollment_payments.payment_key(cuota) for cuota in db.query(PaymentPortalInstallment)
         .filter(PaymentPortalInstallment.documento_normalizado == normalize_document(document),
                 PaymentPortalInstallment.ever_paid.is_(True))
-        if plantilla_key(plantilla) == key)
+        if plantilla_key(cuota.plantilla) == key)
 
 
 def close_money_tickets(db: Session, student_id: int, course_id: Optional[int], now: datetime, *,
@@ -218,15 +236,10 @@ def close_money_tickets(db: Session, student_id: int, course_id: Optional[int], 
     db.flush()
 
 
-def usable_course_payments(db: Session, student_ids: list[int]) -> set[tuple[int, int]]:
-    """(student, course) pairs whose money Registro said the student may use, however late it was paid."""
-    course_id = func.coalesce(FinancialTicket.intensive_course_id, IntensiveEnrollment.course_id)
-    return {
-        (student_id, course) for student_id, course in db.query(FinancialTicket.student_id, course_id)
-        .outerjoin(IntensiveEnrollment, IntensiveEnrollment.id == FinancialTicket.intensive_enrollment_id)
-        .filter(FinancialTicket.student_id.in_(student_ids), FinancialTicket.payment_outcome == USABLE)
-        if course is not None
-    }
+def usable_course_payments(db: Session, student_ids: list[int]) -> set[str]:
+    """The payments of these students Registro said may be used, however late they were made."""
+    return _covered(db.query(FinancialTicket).filter(
+        FinancialTicket.student_id.in_(student_ids), FinancialTicket.payment_outcome == USABLE), USABLE)
 
 
 def _locked(db: Session, ticket_id: int) -> FinancialTicket:
@@ -253,7 +266,10 @@ def resolve_by_registro(db: Session, ticket_id: int, actor: User, reason: str, n
         raise HTTPException(status_code=422, detail=PAYMENT_NOT_ASKED)
     ticket.resolution_reason, ticket.resolved_by_id, ticket.payment_outcome = text, actor.id, payment
     if ticket.kind in MONEY_KINDS:
-        ticket.covered_codes = _paid_codes(db, ticket)
+        ticket.covered_payments = _paid_payments(db, ticket)
+    if ticket.kind in PLAN_KINDS:
+        ticket.accepted = payment_plan_check.difference(
+            [entry["concept"] for entry in ticket.expected], ticket.assigned)
     _close(ticket, "registro", now)
     db.flush()
     return ticket

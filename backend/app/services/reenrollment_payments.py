@@ -55,13 +55,23 @@ def _live(cuota: Any) -> bool:
     return cuota.ever_paid or cuota.estado_reportado != "ANULADO"
 
 
+def settled(cuota: Any) -> bool:
+    """Paid, or charged at 0 Bs: nothing is owed on it (enrollment-order S40)."""
+    return cuota.ever_paid or (not cuota.monto and cuota.estado_reportado != "ANULADO")
+
+
+def payment_key(cuota: Any) -> str:
+    """A payment is a cuota paid on a date: paid again after Finance returned it, it is another one (S39)."""
+    return f"{cuota.codigo_cuota}|{cuota.fecha_pago.isoformat() if cuota.fecha_pago else ''}"
+
+
 def not_controlled(reason: str) -> dict[str, Any]:
     return {"status": "sin_configurar", "reasons": [reason], "manual_review": []}
 
 
 def payment_status(period: Optional[Period], installments: Iterable[Any]) -> dict[str, Any]:
     """Pure rule over the student's cuotas (objects with ``plantilla``, ``anio``, ``periodo``, ``numero_cuota``,
-    ``estado_reportado``, ``ever_paid`` and ``codigo_cuota``) for the window's payment period."""
+    ``monto``, ``estado_reportado``, ``ever_paid`` and ``codigo_cuota``) for the window's payment period."""
     if period is None:
         return not_controlled(NO_PERIOD)
     cuotas = [c for c in installments if c.anio is not None and c.periodo is not None]
@@ -75,11 +85,11 @@ def payment_status(period: Optional[Period], installments: Iterable[Any]) -> dic
     if not live:
         reasons.append(NO_QUOTAS.format(year=period[0], period=period[1]))
     for key in live:
-        if not any(c.ever_paid for c in current if _key(c.plantilla) == key and c.numero_cuota == 1):
+        if not any(settled(c) for c in current if _key(c.plantilla) == key and c.numero_cuota == 1):
             reasons.append(FIRST_UNPAID.format(plantilla=names[key]))
     overdue: dict[tuple[int, int, str], int] = {}
     for cuota in cuotas:
-        if (cuota.anio, cuota.periodo) < period and cuota.estado_reportado == "VENCIDO" and not cuota.ever_paid:
+        if (cuota.anio, cuota.periodo) < period and cuota.estado_reportado == "VENCIDO" and not settled(cuota):
             slot = (cuota.anio, cuota.periodo, cuota.plantilla.strip())
             overdue[slot] = overdue.get(slot, 0) + 1
     for (year, number, plantilla), count in sorted(overdue.items(), key=lambda kv: (kv[0][0], kv[0][1], kv[0][2].casefold())):
@@ -108,7 +118,7 @@ def paid_summary(period: Optional[Period], installments: Iterable[Any]) -> dict[
     plantillas = []
     for key in sorted(names, key=lambda k: names[k].casefold()):
         own = [c for c in current if _key(c.plantilla) == key]
-        paid = [c for c in own if c.ever_paid]
+        paid = [c for c in own if settled(c)]
         plantillas.append({
             "plantilla": names[key], "cuotas": len(own), "pagadas": len(paid),
             "monto_total": _money(sum(c.monto for c in own)), "monto_pagado": _money(sum(c.monto for c in paid)),
@@ -136,15 +146,15 @@ def due_lines(period: Optional[Period], installments: Iterable[Any]) -> tuple[bo
     lines: list[dict[str, Any]] = []
     for key in sorted(names, key=lambda k: names[k].casefold()):
         own = [c for c in current if _key(c.plantilla) == key]
-        if any(c.ever_paid and c.numero_cuota == 1 for c in own):
+        if any(settled(c) and c.numero_cuota == 1 for c in own):
             continue
-        pending = sorted((c for c in own if not c.ever_paid), key=lambda c: (c.numero_cuota, c.codigo_cuota))
+        pending = sorted((c for c in own if not settled(c)), key=lambda c: (c.numero_cuota, c.codigo_cuota))
         first = next((c for c in pending if c.numero_cuota == 1), pending[0] if pending else None)
         if first is not None:
             lines.append({"label": names[key], "amount": _money(first.monto)})
     overdue: dict[tuple[int, int, str], list[Any]] = {}
     for cuota in cuotas:
-        if (cuota.anio, cuota.periodo) < period and cuota.estado_reportado == "VENCIDO" and not cuota.ever_paid:
+        if (cuota.anio, cuota.periodo) < period and cuota.estado_reportado == "VENCIDO" and not settled(cuota):
             overdue.setdefault((cuota.anio, cuota.periodo, cuota.plantilla.strip()), []).append(cuota)
     for (year, number, plantilla), owed in sorted(
             overdue.items(), key=lambda kv: (kv[0][0], kv[0][1], kv[0][2].casefold())):
@@ -177,7 +187,7 @@ def first_cuotas_paid_by(period: Optional[Period], installments: Iterable[Any], 
     return bool(wanted) and wanted == paid
 
 
-def without_refused(cuotas: Iterable[Any], codes: set[str]) -> list[Any]:
+def without_refused(cuotas: Iterable[Any], refused: set[str]) -> list[Any]:
     """The cuotas with the payments Registro refused (refunded or moved) read as still unpaid (S34)."""
     def unpaid(cuota: Any) -> Any:
         state = "PENDIENTE" if cuota.estado_reportado == "PAGADO" else cuota.estado_reportado
@@ -185,7 +195,7 @@ def without_refused(cuotas: Iterable[Any], codes: set[str]) -> list[Any]:
         return SimpleNamespace(**{name: getattr(cuota, name) for name in fields}, estado_reportado=state,
                                ever_paid=False, fecha_pago=None)
 
-    return [unpaid(c) if c.codigo_cuota in codes else c for c in cuotas]
+    return [unpaid(c) if c.ever_paid and payment_key(c) in refused else c for c in cuotas]
 
 
 def data_lock(db: Session, *, exclusive: bool = False) -> None:

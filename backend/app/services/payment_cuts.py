@@ -147,7 +147,8 @@ def _state(db: Session, files: list[ReadFile], report_date: Optional[date]) -> _
 
 def _upsert(db: Session, rows: list[ReportRow], now: datetime) -> dict[str, Any]:
     """Store the cuotas: read the known ones in chunks and write only the new and changed ones, in batches. A payment
-    is never reverted."""
+    is never reverted; a later payment date is a new payment of a cuota Finance had returned (S39), and an older
+    report never brings an older date back."""
     cuota = PaymentPortalInstallment
     codes = [row.code for row in rows]
     known = {
@@ -162,13 +163,15 @@ def _upsert(db: Session, rows: list[ReportRow], now: datetime) -> dict[str, Any]
     for row in rows:
         old = known.get(row.code)
         was_paid = old is not None and old.ever_paid
+        paid_again = bool(was_paid and row.paid_at and (old.fecha_pago is None or row.paid_at > old.fecha_pago))
         values = {
             "plantilla": row.plantilla, "anio": row.year, "periodo": row.period, "numero_cuota": row.cuota,
             "documento_normalizado": row.document_normalized, "documento_original": row.document_original,
             "monto": row.amount, "estado_reportado": row.estado,
-            "ever_paid": was_paid or row.estado == "PAGADO", "fecha_pago": old.fecha_pago if was_paid else row.paid_at,
+            "ever_paid": was_paid or row.estado == "PAGADO",
+            "fecha_pago": old.fecha_pago if was_paid and not paid_again else row.paid_at,
         }
-        paid_now += values["ever_paid"] and not was_paid
+        paid_now += paid_again or (values["ever_paid"] and not was_paid)
         if values["ever_paid"] and row.estado != "PAGADO":  # a payment is never reverted, but staff must know
             alerts.append({"documento": row.document_original, "codigo_cuota": row.code, "estado": row.estado})
         if old is None:

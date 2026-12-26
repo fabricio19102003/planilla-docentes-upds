@@ -35,7 +35,7 @@ class PaymentPortalInstallment(Base):
     # The last state the portal reported; it can differ from "paid" after a payment (alert on import).
     estado_reportado: Mapped[str] = mapped_column(String(10), nullable=False)
     ever_paid: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
-    fecha_pago: Mapped[Optional[datetime]] = mapped_column(DateTime)  # UTC, kept once the cuota was paid
+    fecha_pago: Mapped[Optional[datetime]] = mapped_column(DateTime)  # UTC, of the latest payment once paid
     first_seen_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
 

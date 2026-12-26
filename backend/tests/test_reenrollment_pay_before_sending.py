@@ -596,7 +596,8 @@ def test_a_different_mismatch_after_registro_closed_one_is_a_new_ticket(flow):
 
     flow.cut(annulled, flow.rows(DES))
 
-    assert flow.tickets("abierto") == [("plan_distinto", "abierto", None)]
+    # The accepted plan stays accepted (S38): the new difference is only the carnet Finance annulled.
+    assert flow.tickets("abierto") == [("cobro_faltante", "abierto", None)]
 
 
 def test_two_semester_plans_are_a_mismatch_and_changing_the_choice_reevaluates(flow):

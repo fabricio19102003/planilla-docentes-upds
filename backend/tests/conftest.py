@@ -150,5 +150,5 @@ def finance_in_order(monkeypatch):
         return period and reenrollment_situation.situation(
             period, self.period_cuotas(request), {}, [], last_day=last_day)
 
-    monkeypatch.setattr(reenrollment_progress._Batch, "reconcile", lambda self, *args, **kwargs: False)
+    monkeypatch.setattr(reenrollment_progress._Batch, "reconcile", lambda self, *args, **kwargs: (False, False))
     monkeypatch.setattr(reenrollment_progress._Batch, "situation", subscribed)
