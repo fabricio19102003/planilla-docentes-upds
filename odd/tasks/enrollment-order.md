@@ -82,8 +82,8 @@ Production has no windows, submissions, intensive courses or imported cuotas (20
 - [x] T15 [S43-S48, L29, L30] Corrections of the fourth verification.
 - [x] T16 Fifth verification: provisional GO, no blocker. Report: private-output/enrollment-order/verification-5.md.
 - [x] T17 [S49-S51, L32] Mediums and lows of the fifth verification, with the whole suites.
-- [ ] T18 Rest of the independent random model and check of T17.
-- [ ] T7 [all] Independent verification on a production-like database, QA environment refreshed with cases, supervised operator prepared.
+- [x] T18 Rest of the independent random model and check of T17.
+- [x] T7 [all] Independent verification on a production-like database, QA environment refreshed with cases, supervised operator prepared.
 Delivery: chained PRs, one per task, only when the user asks.
 
 ## Log
@@ -127,3 +127,4 @@ Delivery: chained PRs, one per task, only when the user asks.
 - L31 (T15): S43-S48 done. One predicate `clean` guards the only automatic release; ticket `plazo_vencido` with release or extend. Backend 4414, PostgreSQL 188, checks 110, 2.050 random sequences (1.010 on PostgreSQL) without failures. Accepted: a replacement plan already paid and then annulled still counts until the chosen one is charged; «no ticket ever» is per request; Registro can reopen its own release until the payment deadline; a student with a ticket and no payment can still cancel and choose again.
 - L32 (T16, fifth verification of 6671aa4): provisional GO, no blocker; 310 of 2.000 sequences and no suites. Mediums: «Falta un cobro» reopening, refusal of a payment never shown, reclassified money releasing a seat. Load with 1.000 expired terms: preview 31 s, confirm 30 s, every save answered 200, the slowest 14 s on a loaded machine; accepted: Registro imports off-peak.
 - L33 (T17): S49-S51 done. Backend 4430, PostgreSQL 188, checks 109, CSP 32, whole Playwright 1262 passed 0 failed, 1.000 random sequences on PostgreSQL. Preview 9 s on a quiet machine with or without expired paid terms: the 31 s came from the loaded machine. Accepted: a real insurance mapped to `otro` after waiting students paid it also goes to Registro when their term ends, and the mark stays if the mapping is corrected back (the safe side of S48).
+- L34 (T18, final check of 1aacb86): GO, no blocker. Over 2.067 independent random sequences on PostgreSQL without product failures; S49-S51 by hand GO. Three mediums and some lows and texts go to a list for after the user's test (private-output/enrollment-order/pendientes-menores.md). From now on: one verification per delivery with a time limit (user decision).
