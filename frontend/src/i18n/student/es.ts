@@ -1088,6 +1088,7 @@ export const es = {
   "courses.needDocument": "Para solicitar un curso, primero sube tu documento de identidad.",
   "courses.uploadDocument": "Subir mi documento",
   "cc.confirmed": "Curso confirmado",
+  "cc.covered": "Mínimo alcanzado",
   "cc.missing.one": "Falta 1 inscrito para abrir el curso",
   "cc.missing.other": "Faltan {n} inscritos para abrir el curso",
   "cc.openingLabel": "Inscritos para abrir el curso",

@@ -1032,3 +1032,9 @@ test('S16 the dialog of a change under review gives the server reason, never a f
   const summary = confirmSubmitSummary({ kind: 'guardada', semester: 4, groupLabel: 'M-01', extras: [], total: '8.250 Bs', underReview: true, reviewText: DOCUMENT_REVIEW })
   assert.equal(summary.consequence, `Guardamos los cambios. ${DOCUMENT_REVIEW}`)
 })
+
+test('a student who cannot choose again is not told that paying opens after choosing', () => {
+  const pay = enablementSteps({ request: { status: 'anulada' }, gates: gates({ step: 'anulada', can_edit: false }) }).steps[2]
+  assert.equal(pay.state, 'locked')
+  assert.equal(pay.text, 'No puedes volver a elegir: acércate a Registro.')
+})

@@ -155,7 +155,7 @@ export function useSaveWindow() {
 export function useSavePaymentConfig(windowId: number) {
   const invalidate = useInvalidate([...key])
   return useMutation({
-    mutationFn: async (config: PaymentConfig) =>
+    mutationFn: async (config: PaymentConfig & { confirm?: boolean }) =>
       (await api.put<ReenrollmentWindow>(`${root}/windows/${windowId}/payment-config`, config)).data,
     onSuccess: invalidate,
   })

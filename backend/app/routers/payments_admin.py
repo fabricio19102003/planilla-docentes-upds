@@ -97,10 +97,9 @@ def map_plantilla(payload: PlantillaMapping, request: Request, db: Session = Dep
     reenrollment_payments.data_lock(db, exclusive=True)  # a choice being saved is then read with this mapping
     current = payment_mapping.concept_of(db, period, payload.plantilla)
     changes = current is not None and current != payload.concept
-    reclassified: list[int] = []
     try:
         if payload.concept == OTHER_CONCEPT and current != OTHER_CONCEPT:
-            reclassified = reenrollment_progress.paid_in_plantilla(db, payload.plantilla, payload.confirm, period)
+            reenrollment_progress.paid_in_plantilla(db, payload.plantilla, payload.confirm, period)
     except reenrollment_progress.ReclassifiesPaidMoney as exc:
         affected = (reenrollment_progress.waiting_with_plantilla(db, period, payload.plantilla) if changes
                     else exc.count)
@@ -113,7 +112,6 @@ def map_plantilla(payload: PlantillaMapping, request: Request, db: Session = Dep
             return JSONResponse(status_code=409, content={
                 "message": CONFIRM_MAPPING.format(count=affected), "affected_waiting": affected})
     item = payment_mapping.save(db, period, payload.plantilla, payload.concept, admin)
-    reenrollment_progress.mark_reclassified(db, reclassified, item["plantilla"])
     reenrollment_progress.after_mapping_change(db, period, item["plantilla"], datetime.utcnow())
     _log(db, request, admin, "map_payment_plantilla",
          f"Cambió el concepto de la plantilla «{item['plantilla']}» del período {period[0]}/{period[1]}",

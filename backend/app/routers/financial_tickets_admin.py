@@ -37,6 +37,11 @@ class Correction(BaseModel):
 
 class AssigneeChange(BaseModel):
     user_id: Optional[int] = None  # none frees the ticket
+    # Sent when taking: who the screen showed. Left out when somebody is chosen on purpose.
+    expected_user_id: Optional[int] = None
+
+    def taking(self) -> Optional[tuple[Optional[int]]]:
+        return (self.expected_user_id,) if "expected_user_id" in self.model_fields_set else None
 
 
 @router.get("")
@@ -74,10 +79,10 @@ def resolve_ticket(ticket_id: int, payload: Resolution, request: Request, db: Se
         ticket = financial_tickets.resolve_by_registro(
             db, ticket_id, admin, payload.reason, now, payload.payment, payload.decision, payload.last_day,
             payload.seen)
-    except financial_tickets.PaymentsChanged:  # nothing was written
+    except financial_tickets.PaymentsChanged as exc:  # nothing was written
         db.rollback()
         return JSONResponse(status_code=409, content=jsonable_encoder(
-            {"detail": financial_tickets.CHANGED, "ticket": financial_tickets.detail(db, ticket_id)}))
+            {"detail": str(exc), "ticket": financial_tickets.detail(db, ticket_id)}))
     reenrollment_progress.after_ticket_resolved(db, ticket, admin, now)
     intensive_progress.after_ticket_resolved(db, ticket, admin, now)
     log_activity(db, action="resolve_financial_ticket", category=CATEGORY, description="Resolvió un ticket financiero",
@@ -110,7 +115,7 @@ def correct_ticket(ticket_id: int, payload: Correction, request: Request, db: Se
 @router.put("/{ticket_id}/assignee")
 def change_assignee(ticket_id: int, payload: AssigneeChange, request: Request, db: Session = Depends(get_db),
                     admin: User = Depends(require_admin)):
-    ticket = financial_tickets.assign(db, ticket_id, admin, payload.user_id)
+    ticket = financial_tickets.assign(db, ticket_id, admin, payload.user_id, taking=payload.taking())
     log_activity(db, action="assign_financial_ticket", category=CATEGORY,
                  description="Cambió el responsable de un ticket financiero", user=admin, request=request,
                  details={"ticket_id": ticket.id, "student_id": ticket.student_id, "assignee_id": payload.user_id})

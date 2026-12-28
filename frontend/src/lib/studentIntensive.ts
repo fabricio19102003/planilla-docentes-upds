@@ -204,7 +204,7 @@ export function courseState(
 
 export interface OpeningView {
   confirmed: boolean
-  /** «Faltan 3 inscritos para abrir el curso» or «Curso confirmado». */
+  /** «Faltan 3 inscritos para abrir el curso», «Mínimo alcanzado» or, once Registro confirms, «Curso confirmado». */
   text: string
   /** Meter values: paid enrollments out of the ones the course needs. */
   value: number
@@ -218,7 +218,8 @@ export function openingView(
   const { required_enrolled: required, missing_enrolled: missing, paid_enrolled: paid } = course
   if (course.status === 'cancelled' || !Number.isFinite(required) || !Number.isFinite(missing)) return null
   const max = Math.max(required, 1)
-  if (course.is_covered || missing <= 0) return { confirmed: true, text: t('cc.confirmed'), value: max, max }
+  if (course.status === 'closed') return { confirmed: true, text: t('cc.confirmed'), value: max, max }
+  if (course.is_covered || missing <= 0) return { confirmed: true, text: t('cc.covered'), value: max, max }
   return { confirmed: false, text: missing === 1 ? t('cc.missing.one') : t('cc.missing.other', { n: missing }), value: paid, max }
 }
 

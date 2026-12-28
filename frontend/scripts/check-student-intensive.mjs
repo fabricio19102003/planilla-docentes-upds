@@ -155,7 +155,10 @@ test('S2: the course state tells open, upcoming, expired, closed and cancelled a
 test('S9: the card says how many are missing to open the course, singular for 1, and «Curso confirmado» once covered', () => {
   assert.deepEqual(openingView(course()), { confirmed: false, text: 'Faltan 3 inscritos para abrir el curso', value: 1, max: 4 })
   assert.equal(openingView(course({ paid_enrolled: 3, missing_enrolled: 1 })).text, 'Falta 1 inscrito para abrir el curso')
-  assert.deepEqual(openingView(course({ paid_enrolled: 5, missing_enrolled: 0, is_covered: true })), { confirmed: true, text: 'Curso confirmado', value: 4, max: 4 })
+  // S54: «Curso confirmado» only after Registro confirms (closes) the course.
+  assert.deepEqual(openingView(course({ paid_enrolled: 5, missing_enrolled: 0, is_covered: true })), { confirmed: true, text: 'Mínimo alcanzado', value: 4, max: 4 })
+  assert.equal(openingView(course({ paid_enrolled: 5, missing_enrolled: 0, is_covered: true }), pt).text, 'Mínimo atingido')
+  assert.equal(openingView(course({ status: 'closed', is_covered: true, missing_enrolled: 2 })).text, 'Curso confirmado')
   assert.equal(openingView(course({ ...closed, is_covered: true })).confirmed, true)
   assert.equal(openingView(course({ paid_enrolled: 4, missing_enrolled: 0 })).confirmed, true)
   assert.equal(openingView(course(cancelledCourse)), null, 'a course that will not open promises nothing')

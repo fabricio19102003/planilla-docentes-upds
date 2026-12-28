@@ -86,6 +86,11 @@ async function mockTickets(page: Page, { view = 'table' as 'table' | 'board', ex
   return calls
 }
 
+/** On phones the page filters are folded behind one button. */
+async function openFilters(page: Page) {
+  if (page.viewportSize()!.width < 640) await page.getByRole('button', { name: /^Filtros/ }).click()
+}
+
 test('the navigation shows how many tickets are open and the list filters, counts and paginates', async ({ page }, testInfo) => {
   const calls = await mockTickets(page)
   await page.goto('/financial-tickets')
@@ -107,6 +112,7 @@ test('the navigation shows how many tickets are open and the list filters, count
 
   await counters.getByRole('button', { name: /^Pago sin inscripción/ }).click()
   await expect.poll(() => calls.some((call) => call.search.get('kind') === 'pago_sin_inscripcion' && call.search.get('page') === '1' && call.search.get('status') === 'abierto')).toBe(true)
+  await openFilters(page)
   await page.getByLabel('Estudiante', { exact: true }).fill('Flores')
   await expect.poll(() => calls.some((call) => call.search.get('search') === 'Flores')).toBe(true)
   await page.getByRole('combobox', { name: 'Origen' }).click()
@@ -129,7 +135,7 @@ test('a ticket compares what was chosen with what is subscribed and is closed wi
   await reviewShots(page, 'ticket-detail')
 
   await sheet.getByRole('button', { name: 'Tomar' }).click()
-  await expect.poll(() => calls.find((call) => call.method === 'PUT')?.body).toEqual({ user_id: 1 })
+  await expect.poll(() => calls.find((call) => call.method === 'PUT')?.body).toEqual({ user_id: 1, expected_user_id: null })
 
   const close = sheet.getByRole('button', { name: 'Cerrar ticket' })
   await expect(close).toBeDisabled()
@@ -138,7 +144,7 @@ test('a ticket compares what was chosen with what is subscribed and is closed wi
   await expect(close).toBeDisabled()
   await sheet.getByLabel('Motivo').fill('Finanzas confirmó la suscripción correcta')
   await close.click()
-  await expect.poll(() => calls.find((call) => call.method === 'POST')?.body).toEqual({ reason: 'Finanzas confirmó la suscripción correcta' })
+  await expect.poll(() => calls.find((call) => call.method === 'POST')?.body).toEqual({ reason: 'Finanzas confirmó la suscripción correcta', seen: 'mark-1' })
   await expect(sheet).toContainText('Lo cerró Registro')
   await expect(sheet).toContainText('Finanzas confirmó la suscripción correcta')
   await reviewShots(page, 'ticket-resolved')
@@ -313,7 +319,7 @@ test('releasing asks what happens to the money and says first that it annuls', a
 
 test('S49 other payments than the ones shown: the sheet lists them and asks again about the money', async ({ page }) => {
   await mockTickets(page)
-  const changed = 'Los pagos de este ticket cambiaron desde que lo abriste: revísalos y decide de nuevo'
+  const changed = 'Los pagos de este ticket cambiaron desde que lo abriste: están listados arriba, revísalos y decide de nuevo'
   const before = {
     ...ticket(2, 'pago_sin_inscripcion', 'Carlos Flores Rivero', { type: 'rematricula', id: 12 }),
     expected: [], assigned: [], payment_period: null, reason: null, resolved_by: null, history: [], correctable: false,
@@ -377,6 +383,7 @@ test('S52 the board is the default: three columns of cards, with the table and i
   await expect(page.getByRole('combobox', { name: 'Estado' })).toHaveCount(0)
   expect(await pageOverflow(page)).toBeLessThanOrEqual(1)
 
+  await openFilters(page)
   await page.getByRole('combobox', { name: 'Responsable' }).click()
   await page.getByRole('option', { name: 'Mis tickets' }).click()
   await expect(column(page, 'Por atender')).toContainText('Sin tickets')
@@ -401,7 +408,7 @@ test('S52 the keyboard takes, frees and opens to close; a resolved ticket does n
   await moveWithKeyboard(page, 'Mover el ticket 1 de Lucía Vargas Rojas', 'En atención', 'ArrowRight')
   await expect(column(page, 'En atención').getByRole('article', { name: 'Ticket 1 de Lucía Vargas Rojas' })).toBeVisible()
   await expect(column(page, 'Por atender').getByRole('article')).toHaveCount(1)
-  expect(writes().at(-1)?.body).toEqual({ user_id: 1 })
+  expect(writes().at(-1)?.body).toEqual({ user_id: 1, expected_user_id: null })
 
   await moveWithKeyboard(page, 'Mover el ticket 1 de Lucía Vargas Rojas', 'Por atender', 'ArrowLeft')
   await expect(column(page, 'Por atender').getByRole('article')).toHaveCount(2)
@@ -436,7 +443,7 @@ test('S52 «Tomar» on the card, a 409 that leaves it in place, and «Ver más»
   await expect(free.getByRole('article', { name: 'Ticket 2 de Carlos Flores Rivero' })).toBeVisible()
   await page.getByRole('button', { name: 'Tomar el ticket 1 de Lucía Vargas Rojas' }).click()
   await expect(column(page, 'En atención').getByRole('article', { name: 'Ticket 1 de Lucía Vargas Rojas' })).toBeVisible()
-  expect(calls.filter((call) => call.method === 'PUT').at(-1)?.body).toEqual({ user_id: 1 })
+  expect(calls.filter((call) => call.method === 'PUT').at(-1)?.body).toEqual({ user_id: 1, expected_user_id: null })
 })
 
 test('S52 the mouse takes a ticket and opens it to close', async ({ page }, testInfo) => {
@@ -448,9 +455,23 @@ test('S52 the mouse takes a ticket and opens it to close', async ({ page }, test
 
   await moveWithMouse(page, 'Mover el ticket 1 de Lucía Vargas Rojas', 'En atención')
   await expect(column(page, 'En atención').getByRole('article', { name: 'Ticket 1 de Lucía Vargas Rojas' })).toBeVisible()
-  expect(writes().map((call) => call.body)).toEqual([{ user_id: 1 }])
+  expect(writes().map((call) => call.body)).toEqual([{ user_id: 1, expected_user_id: null }])
 
   await moveWithMouse(page, 'Mover el ticket 1 de Lucía Vargas Rojas', 'Resuelto')
   await expect(sheetOf(page).getByRole('button', { name: 'Cerrar ticket' })).toBeDisabled()
   expect(writes()).toHaveLength(1)
+})
+
+test('on a phone the filters fold behind one button and the board is in view', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'mobile-chromium', 'Phone layout')
+  await mockTickets(page)
+  await page.goto('/financial-tickets')
+  const toggle = page.getByRole('button', { name: /^Filtros/ })
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  await expect(page.getByLabel('Estudiante', { exact: true })).toBeHidden()
+  await toggle.click()
+  await page.getByLabel('Estudiante', { exact: true }).fill('Luc')
+  await toggle.click()
+  await expect(toggle).toHaveText('Filtros (1)')
+  await expect(page.getByLabel('Estudiante', { exact: true })).toBeHidden()
 })

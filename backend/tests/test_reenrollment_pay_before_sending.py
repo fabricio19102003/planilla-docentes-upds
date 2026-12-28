@@ -564,7 +564,7 @@ def test_registro_closing_without_a_match_sends_a_paid_request_and_is_not_reopen
     assert _status(flow, request_id) == "por_pagar"
     ticket = flow.client.get(TICKETS).json()["items"][0]
 
-    resolved = flow.client.post(f"{TICKETS}/{ticket['id']}/resolve", json={"reason": "Acordado con Finanzas"})
+    resolved = resolve_ticket(flow.client, ticket['id'], {"reason": "Acordado con Finanzas"})
 
     assert resolved.status_code == 200, resolved.text
     assert _status(flow, request_id) == "pendiente"
@@ -579,7 +579,7 @@ def test_registro_closing_an_unpaid_mismatch_lets_the_student_pay(flow):
     flow.chosen()
     ticket = flow.client.get(TICKETS).json()["items"][0]
 
-    flow.client.post(f"{TICKETS}/{ticket['id']}/resolve", json={"reason": "Paga el plan asignado"})
+    resolve_ticket(flow.client, ticket['id'], {"reason": "Paga el plan asignado"})
 
     assert flow.kinds()[-1] == "plan_ready"
     flow.cut(*_pending(flow, plantillas=(DES, CARNET)))
@@ -590,7 +590,7 @@ def test_a_different_mismatch_after_registro_closed_one_is_a_new_ticket(flow):
     flow.cut(*_pending(flow, plantillas=(DES, CARNET)))
     flow.chosen()
     ticket = flow.client.get(TICKETS).json()["items"][0]
-    flow.client.post(f"{TICKETS}/{ticket['id']}/resolve", json={"reason": "Paga el plan asignado"})
+    resolve_ticket(flow.client, ticket['id'], {"reason": "Paga el plan asignado"})
     annulled = flow.rows(CARNET)
     annulled[7] = "ANULADO"
 

@@ -79,7 +79,7 @@ function AssigneeControl({ ticketId, assignee }: { ticketId: number; assignee: A
         <span className="text-xs font-bold uppercase tracking-wide text-muted-foreground">Responsable</span>
         <span className={assignee ? 'text-sm font-semibold text-foreground' : 'text-sm text-muted-foreground'}>{assigneeLabel(assignee)}</span>
         <span className="ml-auto flex items-center gap-1">
-          {canTake(assignee, user?.id) && user && <Button size="sm" variant="outline" disabled={assign.isPending} onClick={() => set(user.id)}>Tomar</Button>}
+          {canTake(assignee, user?.id) && user && <Button size="sm" variant="outline" disabled={assign.isPending} onClick={() => assign.mutate({ id: ticketId, userId: user.id, expectedUserId: assignee?.id ?? null })}>Tomar</Button>}
           {assignee && <Button size="sm" variant="ghost" disabled={assign.isPending} onClick={() => set(null)}>Quitar</Button>}
         </span>
       </div>

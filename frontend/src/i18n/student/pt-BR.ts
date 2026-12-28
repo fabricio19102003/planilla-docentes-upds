@@ -1090,6 +1090,7 @@ export const ptBR = {
   "courses.needDocument": "Para solicitar um curso, primeiro envie seu documento de identidade.",
   "courses.uploadDocument": "Enviar meu documento",
   "cc.confirmed": "Curso confirmado",
+  "cc.covered": "Mínimo atingido",
   "cc.missing.one": "Falta 1 inscrito para abrir o curso",
   "cc.missing.other": "Faltam {n} inscritos para abrir o curso",
   "cc.openingLabel": "Inscritos para abrir o curso",

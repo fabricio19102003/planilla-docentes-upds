@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import test from 'node:test'
 
 import {
-  PAYMENT_CHOICES, TICKET_KINDS, correctionSummary, otherOutcome, paymentChoices, asksPayment, paymentOutcome, resolveBlockReason, resolvePayload, lastExtensionDay, emptyFinancialFilters, financialQueryParams, kindHelp, kindLabel, openTicketsLabel, planComparison,
+  PAYMENT_CHOICES, TICKET_KINDS, correctionSummary, paymentLineText, paidLineText, otherOutcome, paymentChoices, asksPayment, paymentOutcome, resolveBlockReason, resolvePayload, lastExtensionDay, emptyFinancialFilters, financialQueryParams, kindHelp, kindLabel, openTicketsLabel, planComparison,
   resolutionText, resolveConsequence, resolveProblem, ticketSource, withFinancialFilter, TERM_CHOICES, refusalWarning, decisionText,
   FINANCIAL_COLUMNS, FINANCIAL_COLUMN_LABELS, counterPressed, financialColumnFilters, financialColumnOf, financialDropAction, ticketAge,
 } from '../src/lib/financialTickets.ts'
@@ -214,7 +214,10 @@ test('S49 closing about money sends back the mark of the payments the sheet show
   // A release with no money on screen is also refused if money arrived meanwhile.
   assert.deepEqual(resolvePayload('plazo_vencido', 'Visto', null, term('release', false), 'abc'), { reason: 'Visto', decision: 'release', seen: 'abc' })
   assert.deepEqual(resolvePayload('plazo_vencido', 'Visto', null, term('extend'), 'abc'), { reason: 'Visto', decision: 'extend', last_day: '2026-12-20' })
-  assert.deepEqual(resolvePayload('plan_distinto', 'Aceptado', null, undefined, 'abc'), { reason: 'Aceptado' })
+  // A plan ticket accepts the difference on screen, so it sends the mark too.
+  for (const kind of ['plan_distinto', 'cobro_faltante']) {
+    assert.deepEqual(resolvePayload(kind, 'Aceptado', null, undefined, 'abc'), { reason: 'Aceptado', seen: 'abc' })
+  }
 })
 
 test('S51 more time is at most 60 days from today', () => {
@@ -276,4 +279,33 @@ test('S52 on the board no counter stands for the status filter it ignores', () =
   assert.equal(counterPressed(chip, filters, 'board'), true)
   assert.equal(counterPressed(chip, filters, 'table'), false)
   assert.equal(counterPressed({ status: 'resuelto', kind: '', assignee: '' }, emptyFinancialFilters(), 'board'), false)
+})
+
+test('S55 a payment in «Otro cobro» is shown as such in the expired term', () => {
+  const line = { plantilla: 'MED SEGURO', installment: 1, amount: 80, paid_on: '2026-12-10' }
+  assert.equal(paymentLineText({ ...line, other: true }), '«MED SEGURO»: 80 Bs el 10/12/2026 · Otro cobro')
+  assert.equal(paymentLineText(line), '«MED SEGURO»: 80 Bs el 10/12/2026')
+})
+
+test('taking a ticket says who the screen showed; choosing somebody on purpose does not', async () => {
+  const { assigneeBody } = await import('../src/lib/reenrollmentBoard.ts')
+  assert.deepEqual(assigneeBody({ userId: 3, expectedUserId: null }), { user_id: 3, expected_user_id: null })
+  assert.deepEqual(assigneeBody({ userId: 3, expectedUserId: 5 }), { user_id: 3, expected_user_id: 5 })
+  assert.deepEqual(assigneeBody({ userId: null }), { user_id: null })
+})
+
+test('closing says what stays to be done, and follows the decision on an expired term', () => {
+  assert.match(resolveConsequence({ kind: 'cobro_faltante' }), /Cerrar no carga el cobro: Finanzas todavía debe cargarlo en el portal de pagos\./)
+  assert.doesNotMatch(resolveConsequence({ kind: 'plan_distinto' }), /Finanzas todavía debe/)
+  assert.equal(resolveConsequence({ kind: 'plazo_vencido' }), 'El lugar sigue reservado y el plazo detenido hasta que decidas.')
+  assert.equal(resolveConsequence({ kind: 'plazo_vencido' }, 'release'), 'Al cerrarlo se libera su lugar y se le avisa.')
+  assert.equal(resolveConsequence({ kind: 'plazo_vencido' }, 'extend'), 'Al cerrarlo conserva su lugar y puede pagar hasta el día que elijas.')
+})
+
+test('a payment closed as no longer usable says so next to what is still missing', () => {
+  const line = { plantilla: 'MED CARNET', installment: 1, amount: 250, paid_on: '2026-12-10' }
+  assert.equal(paidLineText(line, 'not_usable'), '«MED CARNET»: 250 Bs el 10/12/2026 · ya no sirve')
+  assert.equal(paidLineText(line, 'usable'), paymentLineText(line))
+  assert.equal(paidLineText(line, null), paymentLineText(line))
+  assert.equal(paidLineText({ ...line, other: true }, 'not_usable'), paymentLineText({ ...line, other: true }))
 })

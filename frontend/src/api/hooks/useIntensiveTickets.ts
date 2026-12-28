@@ -2,7 +2,7 @@ import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClie
 
 import { api } from '@/api/client'
 import { intensiveColumnFilters, ticketQueryParams, type TicketDetail, type TicketFilters, type TicketObservationReason, type TicketPage, type TicketStatus } from '@/lib/intensiveTickets'
-import { BOARD_PAGE_SIZE, nextBoardPage } from '@/lib/reenrollmentBoard'
+import { assigneeBody, BOARD_PAGE_SIZE, nextBoardPage, type AssigneeChange } from '@/lib/reenrollmentBoard'
 import type { Assignee, RequestEvent } from '@/lib/reenrollmentState'
 
 const root = '/admin/intensive-courses'
@@ -75,9 +75,9 @@ export function useHandleTicket() {
 export function useAssignTicket() {
   const invalidate = useInvalidate()
   return useMutation({
-    mutationFn: async ({ id, userId }: { id: number; userId: number | null }) =>
-      (await api.put<TicketDetail>(`${root}/enrollments/${id}/assignee`, { user_id: userId })).data,
-    onSuccess: invalidate,
+    mutationFn: async ({ id, ...change }: { id: number } & AssigneeChange) =>
+      (await api.put<TicketDetail>(`${root}/enrollments/${id}/assignee`, assigneeBody(change))).data,
+    onSettled: invalidate,
   })
 }
 

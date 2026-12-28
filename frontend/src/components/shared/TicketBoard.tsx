@@ -196,15 +196,16 @@ export function BoardCard<Row>({ dragId, row, draggable, label, handleLabel, acc
         </button>
       </div>
       <div className="flex flex-wrap items-center gap-1 pb-2 pl-4 pr-3">{badges}</div>
-      <div className="flex items-center justify-between gap-2 border-t bg-muted/30 py-1.5 pl-4 pr-3">
-        <span className="flex min-w-0 items-center gap-1.5" title={assignee?.full_name}>
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t bg-muted/30 py-1.5 pl-4 pr-3">
+        {/* A narrow card moves «Tomar» and the age to the next line before it cuts the name. */}
+        <span className="flex min-w-0 flex-1 basis-32 items-center gap-1.5" title={assignee?.full_name}>
           <AssigneeAvatar assignee={assignee} />
           <span className={cn('truncate text-xs', assignee ? 'text-foreground' : 'text-muted-foreground')}>{assigneeLabel(assignee)}</span>
         </span>
         {take && (
           <Button size="xs" variant="outline" className="shrink-0" disabled={take.pending} onClick={take.onTake} aria-label={take.label}>Tomar</Button>
         )}
-        <time className="shrink-0 text-[0.6875rem] tabular-nums text-muted-foreground" dateTime={time.dateTime} title={time.title}>{time.text}</time>
+        <time className="ml-auto shrink-0 text-[0.6875rem] tabular-nums text-muted-foreground" dateTime={time.dateTime} title={time.title}>{time.text}</time>
       </div>
     </article>
   )

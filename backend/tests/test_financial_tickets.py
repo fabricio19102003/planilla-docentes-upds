@@ -13,6 +13,7 @@ from app.models.student_portal import ReenrollmentRequest
 from app.models.user import User
 from app.services import financial_tickets, intensive_progress, reenrollment
 from tests.cuts_support import (
+    resolve_ticket,
     CARNET, DES, SIN, apply_cut, intensive_course, map_standard, preview, report,
 )
 from tests.test_payment_cuts import effects
@@ -211,7 +212,7 @@ def test_the_detail_shows_expected_and_assigned(client, db_session, requests):
 def test_registro_resolves_with_a_reason_once(client, db_session, requests):
     ticket, _ = _open(db_session, requests["good"])
 
-    response = client.post(f"{TICKETS}/{ticket.id}/resolve", json={"reason": "  Finanzas lo confirmó  "})
+    response = resolve_ticket(client, ticket.id, {"reason": "  Finanzas lo confirmó  "})
 
     assert response.status_code == 200, response.text
     body = response.json()
@@ -228,7 +229,7 @@ def test_registro_resolves_with_a_reason_once(client, db_session, requests):
 def test_the_reason_has_5_to_500_characters(client, db_session, requests, reason, status):
     ticket, _ = _open(db_session, requests["good"])
 
-    assert client.post(f"{TICKETS}/{ticket.id}/resolve", json={"reason": reason}).status_code == status
+    assert resolve_ticket(client, ticket.id, {"reason": reason}).status_code == status
     db_session.expire_all()
     assert ticket.status == ("resuelto" if status == 200 else "abierto")
 
@@ -243,6 +244,18 @@ def test_a_ticket_is_assigned_to_active_staff_only(client, db_session, requests,
     assert client.put(f"{TICKETS}/{ticket.id}/assignee", json={"user_id": 9999}).status_code == 422
     assert client.put(f"{TICKETS}/{ticket.id}/assignee", json={"user_id": None}).json()["assignee"] is None
     assert db_session.query(ActivityLog).filter_by(action="assign_financial_ticket").count() == 2
+
+    # Somebody took it after the board showed it free: only choosing on purpose takes it over.
+    other = User(ci="FT-STAFF-2", password_hash="x", full_name="Registro Dos", role=staff.role, is_active=True)
+    db_session.add(other)
+    db_session.commit()
+    client.put(f"{TICKETS}/{ticket.id}/assignee", json={"user_id": staff.id})
+    refused = client.put(f"{TICKETS}/{ticket.id}/assignee", json={"user_id": other.id, "expected_user_id": None})
+    assert (refused.status_code, refused.json()["detail"]) == (
+        409, "Rosa Registro ya lo tomó: revisa quién lo tiene antes de cambiarlo")
+    assert client.get(f"{TICKETS}/{ticket.id}").json()["assignee"]["id"] == staff.id
+    taken = client.put(f"{TICKETS}/{ticket.id}/assignee", json={"user_id": other.id, "expected_user_id": staff.id})
+    assert taken.json()["assignee"]["id"] == other.id
 
 
 def test_the_tickets_are_for_admins_only(client, db_session, world, requests):

@@ -475,7 +475,8 @@ def update_course(db: Session, course_id: int, changes: dict[str, Any], *, confi
         _check_plantilla(db, plantilla, course.id)
         reclassified = enrollment_progress.before_course_takes(db, plantilla, confirm)
     payment_changed = (plantilla, payment_ends) != (course.payment_plantilla, course.payment_ends_on)
-    plantilla_changed = plantilla != course.payment_plantilla
+    previous_plantilla = course.payment_plantilla
+    plantilla_changed = plantilla != previous_plantilla
     if teacher_ci != course.teacher_ci:
         course.teacher_ci = teacher_ci
         db.flush()
@@ -491,7 +492,7 @@ def update_course(db: Session, course_id: int, changes: dict[str, Any], *, confi
         db.expire(course, ["blocks"])
     now = datetime.utcnow()
     if plantilla_changed:
-        enrollment_progress.after_course_plantilla_change(db, now, reclassified, plantilla)
+        enrollment_progress.after_course_plantilla_change(db, now, reclassified, plantilla or previous_plantilla)
     if payment_changed:  # a payment already imported may count now
         intensive_progress.advance_many(db, _requests(db, course.id), now)
     intensive_progress.check_coverage(db, [course], now)

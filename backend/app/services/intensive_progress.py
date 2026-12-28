@@ -119,22 +119,25 @@ def notify(db: Session, enrollments: list[IntensiveEnrollment], *, title: str, m
 
 # ── Coverage ─────────────────────────────────────────────────────────────────
 
-def confirm_course(db: Session, course: IntensiveCourse, now: datetime) -> None:
-    """Mark a locked course as confirmed and tell every active request, once."""
-    if course.covered_at is not None:
-        return
-    course.covered_at = now
-    db.flush()
+def _tell_course(db: Session, course: IntensiveCourse, title: str, message: str, notification_type: str) -> None:
+    """One notice to every active request of the course."""
     notify(db, db.query(IntensiveEnrollment).filter(
         IntensiveEnrollment.course_id == course.id, IntensiveEnrollment.status != "anulada").all(),
-        title=notification_copy.INTENSIVE_CONFIRMED_TITLE,
-        message=notification_copy.INTENSIVE_CONFIRMED.format(
-            subject=notification_copy.subject_label(course.subject)),
-        notification_type="intensive_course_confirmed")
+        title=title, message=message.format(subject=notification_copy.subject_label(course.subject)),
+        notification_type=notification_type)
+
+
+def confirm_course(db: Session, course: IntensiveCourse, now: datetime) -> None:
+    """Registro confirmed a locked course (S54): tell every active request. A course is closed only once."""
+    course.covered_at = course.covered_at or now
+    db.flush()
+    _tell_course(db, course, notification_copy.INTENSIVE_CONFIRMED_TITLE, notification_copy.INTENSIVE_CONFIRMED,
+                 "intensive_course_confirmed")
 
 
 def check_coverage(db: Session, courses: Iterable[IntensiveCourse], now: datetime) -> None:
-    """Confirm the locked open courses whose paid enrollments cover the teacher's pay for the first time."""
+    """Mark the locked open courses whose paid enrollments cover the teacher's pay for the first time, and tell
+    every active request, once. It is not Registro's confirmation (S54)."""
     db.flush()
     pending = [c for c in courses if c.status == "open" and c.covered_at is None]
     if not pending:
@@ -144,7 +147,10 @@ def check_coverage(db: Session, courses: Iterable[IntensiveCourse], now: datetim
     for course in pending:
         pay = intensive_pricing.teacher_pay(settings, course.theory_hours, course.practice_hours)
         if taken[course.id]["paid"] >= intensive_pricing.required_enrolled(pay, course.price):
-            confirm_course(db, course, now)
+            course.covered_at = now
+            db.flush()
+            _tell_course(db, course, notification_copy.INTENSIVE_COVERED_TITLE, notification_copy.INTENSIVE_COVERED,
+                         "intensive_course_covered")
 
 
 # ── Financial tickets ────────────────────────────────────────────────────────

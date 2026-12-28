@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 from datetime import date, datetime, timedelta
 from typing import Any, Iterable, Literal, Optional, Union
 
@@ -42,7 +43,10 @@ DECISION_NOT_ASKED = "Este ticket no pide liberar ni dar plazo"
 LAST_DAY_REQUIRED = "Indica hasta qué día puede pagar: desde hoy en adelante"
 LAST_DAY_NOT_ASKED = "Solo se indica un último día de pago al dar más plazo"
 LAST_DAY_TOO_FAR = f"Puedes dar plazo hasta {MAX_EXTENSION_DAYS} días desde hoy"
-CHANGED = "Los pagos de este ticket cambiaron desde que lo abriste: revísalos y decide de nuevo"
+CHANGED = ("Los pagos de este ticket cambiaron desde que lo abriste: están listados arriba, revísalos y decide "
+           "de nuevo")
+PLAN_CHANGED = ("La diferencia de este ticket cambió desde que lo abriste: se describe arriba, revísala y decide "
+                "de nuevo")
 RELEASE, EXTEND = TERM_DECISIONS
 UNENROLLED_PAYMENT = "pago_sin_inscripcion"
 LATE_PAYMENT = "pago_fuera_de_plazo"
@@ -52,7 +56,7 @@ Assignee = Union[int, Literal["none", "any"], None]
 
 
 class PaymentsChanged(Exception):
-    """The ticket has other payments than the ones its screen showed: nothing is decided (S49)."""
+    """The ticket has other payments, or another difference, than its screen showed: nothing is decided (S49)."""
 
 
 # ── Lifecycle ────────────────────────────────────────────────────────────────
@@ -224,6 +228,15 @@ def payment_is_registros(db: Session, student_id: int, course_id: Optional[int],
     return held(_money_tickets(db, student_id, course_id, request_id).all(), annulled_by_staff)
 
 
+def amount_in_favour(db: Session, student_id: int, request_id: int) -> float:
+    """What the student paid for the re-enrollment ``request_id`` and Registro's latest decision says they may use."""
+    tickets = _money_tickets(db, student_id, None, request_id).all()
+    keys = {key for key, outcome in _standing(tickets).items() if outcome == USABLE}
+    if not keys:
+        return 0
+    return float(sum(c.monto for c in paid_cuotas(db, tickets[0]) if reenrollment_payments.payment_key(c) in keys))
+
+
 def course_decisions(db: Session, student_ids: list[int]) -> tuple[set[str], set[str]]:
     """Every payment of these students Registro refused and every one it said may be used, however late it was made; a
     course reads only those of its own plantilla."""
@@ -233,18 +246,32 @@ def course_decisions(db: Session, student_ids: list[int]) -> tuple[set[str], set
     return refused, set(standing) - refused
 
 
+def _period_cuotas(db: Session, ticket: FinancialTicket) -> tuple[list[Any], dict[str, str]]:
+    """The student's cuotas of the request's payment period and the mapping of that period."""
+    period = reenrollment_payments.window_period(ticket.request.window)
+    if period is None:
+        return [], {}
+    document = ticket.student.document_number
+    mapping = {key: row.concept_code for key, row in payment_mapping.mappings(db, [period])[period].items()}
+    cuotas = reenrollment_payments.cuotas_by_document(db, [document]).get(normalize_document(document), [])
+    return [c for c in cuotas if (c.anio, c.periodo) == period], mapping
+
+
+def other_cuotas(db: Session, ticket: FinancialTicket) -> list[Any]:
+    """What an expired term shows as paid in «Otro cobro»: it keeps the seat (S55), but no closing decides about it."""
+    if ticket.kind != EXPIRED_TERM:
+        return []
+    cuotas, mapping = _period_cuotas(db, ticket)
+    return [c for c in reenrollment_situation.other_money(cuotas, mapping) if c.ever_paid]
+
+
 def paid_cuotas(db: Session, ticket: FinancialTicket) -> list[Any]:
     """The cuotas whose payment this decision is about: the ones of the request's period that are money of the choice,
     or those of the course's plantilla."""
     document = ticket.student.document_number
     if ticket.reenrollment_request_id is not None:
-        period = reenrollment_payments.window_period(ticket.request.window)
-        if period is None:
-            return []
-        mapping = {key: row.concept_code for key, row in payment_mapping.mappings(db, [period])[period].items()}
-        cuotas = reenrollment_payments.cuotas_by_document(db, [document]).get(normalize_document(document), [])
-        return [c for c in reenrollment_situation.money_of_choice(cuotas, mapping)
-                if c.ever_paid and (c.anio, c.periodo) == period]
+        cuotas, mapping = _period_cuotas(db, ticket)
+        return [c for c in reenrollment_situation.money_of_choice(cuotas, mapping) if c.ever_paid]
     course = ticket.course or ticket.enrollment.course
     key = plantilla_key(course.payment_plantilla or "")
     return [
@@ -263,15 +290,21 @@ def paid_payments(db: Session, ticket: FinancialTicket) -> list[str]:
     return _keys(paid_cuotas(db, ticket))
 
 
-def _mark(payments: list[str]) -> str:
-    """The opaque value of the payments a ticket shows: closing it sends this back (S49)."""
-    return hashlib.sha256("\n".join(payments).encode()).hexdigest()[:32]
+def _mark(ticket: FinancialTicket, cuotas: Iterable[Any]) -> str:
+    """The opaque value of what a closing accepts or decides about, as the ticket's screen shows it: closing sends it
+    back (S49). ``cuotas``: the payments shown; a plan ticket is about its difference instead."""
+    if ticket.kind in PLAN_KINDS:
+        shown = [json.dumps(payment_plan_check.difference(
+            [entry["concept"] for entry in ticket.expected], ticket.assigned), sort_keys=True)]
+    else:
+        shown = sorted(f"{reenrollment_payments.payment_key(c)}|{float(c.monto):.2f}" for c in cuotas)
+    return hashlib.sha256("\n".join(shown).encode()).hexdigest()[:32]
 
 
 def seen_mark(db: Session, ticket: FinancialTicket) -> str:
-    """The mark of the payments the ticket has now, for a closing that is not made from its screen. The caller holds
-    the source's row lock."""
-    return _mark(paid_payments(db, ticket))
+    """The mark of what the ticket has now, for a closing that is not made from its screen. The caller holds the
+    source's row lock."""
+    return _mark(ticket, [*paid_cuotas(db, ticket), *other_cuotas(db, ticket)])
 
 
 def payment_lines(cuotas: Iterable[Any]) -> list[dict[str, Any]]:
@@ -325,8 +358,8 @@ def _locked(db: Session, ticket_id: int) -> FinancialTicket:
 
 def _check_decision(db: Session, ticket: FinancialTicket, today: date, payment: Optional[str],
                     decision: Optional[str], last_day: Optional[date], seen: Optional[str]) -> Optional[list[str]]:
-    """Refuse what this ticket does not take and ask for what it needs. A closing about money is refused when the
-    payments are not the ones ``seen`` marks (S49). Returns the payments it decides about, or None when it says
+    """Refuse what this ticket does not take and ask for what it needs. A closing about money or a plan difference is
+    refused when what the ticket has is not what ``seen`` marks (S49). Returns the payments it decides about, or None when it says
     nothing about money."""
     def refuse(detail: str) -> None:
         raise HTTPException(status_code=422, detail=detail)
@@ -345,9 +378,9 @@ def _check_decision(db: Session, ticket: FinancialTicket, today: date, payment: 
         if decision is not None or last_day is not None:
             refuse(DECISION_NOT_ASKED)
         about_money = ticket.kind in MONEY_KINDS
+    if (about_money or ticket.kind in PLAN_KINDS) and seen != seen_mark(db, ticket):
+        raise PaymentsChanged(PLAN_CHANGED if ticket.kind in PLAN_KINDS else CHANGED)
     payments = paid_payments(db, ticket) if about_money else []
-    if about_money and seen != _mark(payments):
-        raise PaymentsChanged
     # A release decides about the money of the choice, so it gets no second ticket (S48).
     money = about_money and (ticket.kind != EXPIRED_TERM or bool(payments))
     if money and payment not in PAYMENT_OUTCOMES:
@@ -424,10 +457,14 @@ def correct_payment(db: Session, ticket_id: int, actor: User, reason: str, payme
     return ticket
 
 
-def assign(db: Session, ticket_id: int, actor: User, user_id: Optional[int]) -> FinancialTicket:
-    """Give the ticket to an active staff user, or free it with ``None``. Flushes only."""
+def assign(db: Session, ticket_id: int, actor: User, user_id: Optional[int],
+           taking: Optional[tuple[Optional[int]]] = None) -> FinancialTicket:
+    """Give the ticket to an active staff user, or free it with ``None``. ``taking``: who the screen showed, when
+    taking it. Flushes only."""
     ticket = _locked(db, ticket_id)
     reenrollment_tickets.staff_target(db, user_id)
+    if taking is not None and user_id is not None:
+        reenrollment_tickets.refuse_if_taken(ticket.assignee, taking[0], user_id)
     ticket.assigned_to_id = user_id
     db.flush()
     db.expire(ticket, ["assignee"])
@@ -470,21 +507,22 @@ def detail(db: Session, ticket_id: int) -> dict[str, Any]:
         raise HTTPException(status_code=404, detail=NOT_FOUND)
     period = None if ticket.payment_year is None else {"year": ticket.payment_year, "period": ticket.payment_period}
     cuotas = paid_cuotas(db, ticket) if ticket.kind in OUTCOME_KINDS else []
+    other = other_cuotas(db, ticket)
     return {**_item(ticket), "expected": ticket.expected, "assigned": ticket.assigned, "payment_period": period,
-            "payments": payment_lines(cuotas), "seen": _mark(_keys(cuotas)),
+            "payments": payment_lines(cuotas), "seen": _mark(ticket, [*cuotas, *other]),
             "reason": ticket.resolution_reason,
             "resolved_by": reenrollment_tickets.user_payload(ticket.resolved_by),
             "history": ticket.outcome_history or [], "correctable": _correctable(ticket) and not _used(db, ticket),
-            "not_usable_annuls": would_annul(db, ticket), "term": _term(db, ticket, cuotas)}
+            "not_usable_annuls": would_annul(db, ticket), "term": _term(db, ticket, cuotas, other)}
 
 
-def _term(db: Session, ticket: FinancialTicket, cuotas: list[Any]) -> Optional[dict[str, Any]]:
+def _term(db: Session, ticket: FinancialTicket, cuotas: list[Any], other: list[Any]) -> Optional[dict[str, Any]]:
     """What Registro reads to decide about an expired term; none for the other tickets."""
     if ticket.kind != EXPIRED_TERM:
         return None
     from app.services import reenrollment_progress  # imports this module: loaded late
 
-    return reenrollment_progress.term_details(db, ticket, cuotas)
+    return reenrollment_progress.term_details(db, ticket, cuotas, other)
 
 
 def counters(db: Session) -> dict[str, Any]:

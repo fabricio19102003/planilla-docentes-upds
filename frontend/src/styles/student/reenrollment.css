@@ -931,7 +931,9 @@ html:has(.rm-sbar) { scroll-padding-bottom: calc(11rem + env(safe-area-inset-bot
   .rm-group-flag { margin-left: 0.25rem; }
   /* The meter repeats the text next to it: it stays for assistive technology but takes no room. */
   .rm-group-seats .sp-seats { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  .rm-group-extra { grid-column: 1 / -1; grid-row: 2; font-size: 0.75rem; }
+  /* «Grupo especial» does not fit beside the places: it goes with its note on the second line. */
+  .rm-group[data-extra] .rm-group-name { grid-column: 1; grid-row: 2; }
+  .rm-group-extra { grid-column: 2 / -1; grid-row: 2; font-size: 0.75rem; }
 }
 
 /* The first payment under the estimate, while the student is choosing. */

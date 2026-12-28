@@ -19,6 +19,8 @@ export interface WaitingRow {
   main_group_code: string
   main_group_shift: string
   plan: { category: string | null; label: string | null }
+  /** Lines of the plan that is charged in place of the chosen one. */
+  charged_instead: string[]
   first_payment: PaymentDue | null
   /** What the student still owes, with what the payment report demands besides the choice. */
   to_pay: ToPay | null

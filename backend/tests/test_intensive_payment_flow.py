@@ -267,7 +267,7 @@ def test_moving_the_deadline_enrolls_a_payment_already_imported(client, db_sessi
 
 # ── S8/S9 · coverage ─────────────────────────────────────────────────────────
 
-def test_a_course_is_confirmed_once_when_the_paid_enrollments_cover_the_teacher(client, db_session, world):
+def test_a_course_reaches_its_minimum_once_when_the_paid_enrollments_cover_the_teacher(client, db_session, world):
     course = _course(client)
     first, _ = _request(client, world, course)
     _request(client, world, course, "failing2")
@@ -278,14 +278,14 @@ def test_a_course_is_confirmed_once_when_the_paid_enrollments_cover_the_teacher(
         return row_["required_enrolled"], row_["paid_enrolled"], row_["missing_enrolled"], row_["is_covered"]
 
     assert seen() == (2, 1, 1, False)
-    assert _notices(db_session, world["failing"], "intensive_course_confirmed") == []
+    assert _notices(db_session, world["failing"], "intensive_course_covered") == []
 
     _cut(client, "IC-FAIL", "IC-FAIL2")
 
     assert seen() == (2, 2, 0, True)
     for key in ("failing", "failing2"):
-        [notice] = _notices(db_session, world[key], "intensive_course_confirmed")
-        assert notice.title == "Curso confirmado"
+        [notice] = _notices(db_session, world[key], "intensive_course_covered")
+        assert notice.title == "Mínimo alcanzado"
     db_session.expire_all()
     covered_at = db_session.get(IntensiveCourse, course["id"]).covered_at
     assert covered_at is not None
@@ -296,7 +296,7 @@ def test_a_course_is_confirmed_once_when_the_paid_enrollments_cover_the_teacher(
     body = client.get(f"{ADMIN}/{course['id']}").json()
     assert (body["is_covered"], body["missing_enrolled"]) == (True, 1)
     _cut(client, "IC-FAIL")
-    assert len(_notices(db_session, world["failing"], "intensive_course_confirmed")) == 1
+    assert len(_notices(db_session, world["failing"], "intensive_course_covered")) == 1
 
 
 def test_cheaper_hours_or_rates_can_cover_a_course_and_tell_the_waiting_students(client, db_session, world):
@@ -311,7 +311,7 @@ def test_cheaper_hours_or_rates_can_cover_a_course_and_tell_the_waiting_students
     assert client.get(f"{ADMIN}/{second['id']}").json()["is_covered"] is False
     _settings(client, theory=10)
     assert client.get(f"{ADMIN}/{second['id']}").json()["is_covered"] is True
-    assert len(_notices(db_session, world["failing2"], "intensive_course_confirmed")) == 1
+    assert len(_notices(db_session, world["failing2"], "intensive_course_covered")) == 1
 
 
 # ── S7 · the price ───────────────────────────────────────────────────────────
@@ -423,7 +423,10 @@ def test_closing_waits_for_the_deadline_unless_a_covered_course_is_confirmed_ear
 
     assert early.status_code == 200, early.text
     assert (early.json()["status"], early.json()["final_enrolled"]) == ("closed", 2)
-    assert len(_notices(db_session, world["failing"], "intensive_course_confirmed")) == 1
+    # S54: the minimum was reached by the payments; «confirmado» is Registro's word.
+    [reached] = _notices(db_session, world["failing"], "intensive_course_covered")
+    [confirmed] = _notices(db_session, world["failing"], "intensive_course_confirmed")
+    assert (reached.title, confirmed.title) == ("Mínimo alcanzado", "Curso confirmado")
 
 
 def test_closing_needs_a_decision(client, db_session, world):

@@ -72,6 +72,14 @@ export function assigneeLabel(assignee: Assignee | null | undefined): string {
 }
 
 /** Whether the next «Tomar» makes sense: nobody has the ticket yet or somebody else does. */
+/** Who is responsible now. `expectedUserId` goes only when taking: who the screen showed, so the server refuses if
+ * somebody else took it meanwhile. Choosing somebody on purpose leaves it out. */
+export interface AssigneeChange { userId: number | null; expectedUserId?: number | null }
+
+export function assigneeBody({ userId, expectedUserId }: AssigneeChange) {
+  return { user_id: userId, ...(expectedUserId === undefined ? {} : { expected_user_id: expectedUserId }) }
+}
+
 export function canTake(assignee: Assignee | null | undefined, currentUserId: number | undefined): boolean {
   return currentUserId !== undefined && assignee?.id !== currentUserId
 }

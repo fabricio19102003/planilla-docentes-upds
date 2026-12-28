@@ -90,7 +90,7 @@ Production has no windows, submissions, intensive courses or imported cuotas (20
 - [x] T7 [all] Independent verification on a production-like database, QA environment refreshed with cases, supervised operator prepared.
 Delivery: chained PRs, one per task, only when the user asks.
 - [x] T19 [S52-S53, L35] One shared board for re-enrollment, financial tickets and intensive requests.
-- [ ] T20 [S54-S55, L37] Minor defects of private-output/enrollment-order/pendientes-menores.md in one pass.
+- [x] T20 [S54-S55, L37] Minor defects of private-output/enrollment-order/pendientes-menores.md in one pass.
 
 ## Log
 - L1 (user, 2026-12-24): «Necesito poder cambiar el orden de los pasos para la rematricula [...]: - primero el estudiante sube sus documentos migratorios (extranjeros), los nacionales suben una foto de su carnet de identidad - luego el estudiante debe de poder elegir su grupo al cual desea ser matriculado y sus materias - finalmente debe de realizar el pago - cuando el pago sea validado ahi recien se envia el ticket de solicitud de rematricula para que registro lo resuelva»
@@ -137,3 +137,4 @@ Delivery: chained PRs, one per task, only when the user asks.
 - L35 (user, 2026-12-28, after trying QA): «ok mira necesito que para el modulo de tickets financieros el aspecto de las solicitudes sea igual que al de la rematricula, es decir como tickets de jira. de igual manera lo de las solicitudes para los cursos intensivos.»
 - L36 (T19): S52-S53 done with one shared `TicketBoard`. Additive API: financial list `assignee=any`, intensive rows `held_by_document`. Backend 826 passed in the touched modules, checks 109, board specs 144 passed with keyboard and mouse drag. Counters of the tickets page are compact, as in re-enrollment. Accepted for the pending list: filters do not fold on phones in the two new boards; taking a ticket has no conflict check (as the sheet today).
 - L37 (agent): the user was told that «Mínimo alcanzado» would replace «Curso confirmado» in this pass unless they said otherwise.
+- L38 (T20): minor defects done; backend 4448, checks 109, touched Playwright specs. Left: a rule for the user (lapsed approval with a usable payment) and the legal text of the foreign consent.

@@ -319,8 +319,9 @@ export function emptyQueueMessage(status: QueueStatus, { search, reviewedCount }
 
 // ── Student context and the effect of a decision ────────────────────────────────────────────────────────────────────────
 
-export function semesterLabel(semester: number | null): string {
-  return semester === null ? 'Semestre sin definir' : `${semester}.º semestre`
+/** `studied`: there is no request, so it is the last semester studied and not the one being enrolled. */
+export function semesterLabel(semester: number | null, studied = false): string {
+  return semester === null ? 'Semestre sin definir' : `${semester}.º semestre${studied ? ' cursado' : ''}`
 }
 
 const REQUEST_BADGES: Record<RequestStatusValue, { label: string; variant: BadgeVariant }> = {

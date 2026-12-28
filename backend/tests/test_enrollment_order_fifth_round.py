@@ -13,7 +13,8 @@ from tests.test_enrollment_order_second_round import DAY, _close
 from tests.test_intensive_courses_api import ADMIN as COURSES, _payload, _settings
 
 SECOND_CARNET, SUMMER = "MED CARNET 2", "CURSO DE VERANO"
-CHANGED = "Los pagos de este ticket cambiaron desde que lo abriste: revísalos y decide de nuevo"
+CHANGED = ("Los pagos de este ticket cambiaron desde que lo abriste: están listados arriba, revísalos y decide "
+           "de nuevo")
 PAID_HERE = ("1 estudiante en espera ya pagó en esta plantilla: confirma para guardar. Su lugar no se liberará solo: "
              "cuando venza su plazo, lo decide Registro")
 TOO_FAR = "Puedes dar plazo hasta 60 días desde hoy"
@@ -131,7 +132,10 @@ def test_money_moved_to_otro_cobro_asks_first_and_never_frees_the_seat(flow, pla
     assert _concept(flow, plantilla) == before
     assert _map(flow, plantilla, "otro", confirm=True).status_code == 200
     _goes_to_registro(flow, request_id, rows)
-    assert _sheet(flow, _expired(flow)["id"])["term"]["reclassified"] == [plantilla]
+    term = _sheet(flow, _expired(flow)["id"])["term"]
+    # «Otro cobro» money is shown as such, without the mark of S50 (S55).
+    assert term["reclassified"] == []
+    assert [(line["plantilla"], line["other"]) for line in term["paid"]] == [(plantilla, True)]
 
 
 def test_an_otro_cobro_nobody_waiting_paid_is_saved_without_asking(flow):  # noqa: F811

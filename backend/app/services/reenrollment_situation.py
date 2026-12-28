@@ -101,12 +101,16 @@ def money_of_choice(cuotas: Iterable[Any], mapping: Mapping[str, str]) -> list[A
     return [c for c in cuotas if mapping.get(plantilla_key(c.plantilla)) != OTHER_CONCEPT]
 
 
-def clean(period: Period, cuotas: Iterable[Any], mapping: Mapping[str, str], ticketed: bool) -> bool:
-    """Whether the system may release the seat by itself (S48): no financial ticket ever and no payment of the period
-    on any plantilla but «Otro cobro» ones. ``cuotas``: all the student's, refused payments included; those of
-    intensive courses are not among them."""
-    return not ticketed and not any(
-        c.ever_paid and (c.anio, c.periodo) == period for c in money_of_choice(cuotas, mapping))
+def other_money(cuotas: Iterable[Any], mapping: Mapping[str, str]) -> list[Any]:
+    """The cuotas of the plantillas mapped to «Otro cobro»."""
+    return [c for c in cuotas if mapping.get(plantilla_key(c.plantilla)) == OTHER_CONCEPT]
+
+
+def clean(period: Period, cuotas: Iterable[Any], ticketed: bool) -> bool:
+    """Whether the system may release the seat by itself (S48, S55): no financial ticket ever and no payment of the
+    period on any plantilla, «Otro cobro» ones included. ``cuotas``: all the student's, refused payments included;
+    those of intensive courses are not among them."""
+    return not ticketed and not any(c.ever_paid and (c.anio, c.periodo) == period for c in cuotas)
 
 
 def counted(period: Period, cuotas: Iterable[Any], mapping: Mapping[str, str], chosen: Iterable[str]) -> list[Any]:
@@ -200,18 +204,21 @@ def situation(period: Period, cuotas: Iterable[Any], mapping: Mapping[str, str],
     for code, label, amount in choice:
         keys = sorted(charged[code])
         covered.update(keys)
-        unpaid = [k for k in keys if not paid(k)]
-        firsts = [_first(plantillas[k]) for k in (unpaid or keys)]
-        reported = sum(c.monto for c in firsts)
-        # The report's amount wins, a «Cuota 1» of 0 Bs included.
-        known = bool(firsts) and (bool(reported) or all(c.numero_cuota == 1 for c in firsts))
-        state = PAID if keys and not unpaid else PENDING
-        if state == PENDING:
-            owed.add(code)
-        # The line names the plan that is charged: an accepted one may stand in for the chosen one (S47).
-        if keys and mapping[keys[0]] != code:
-            label = _concept_label(mapping[keys[0]])
-        lines.append(Line(label, number(reported) if known else amount, state, CHOICE))
+        by_concept: dict[str, list[str]] = {}
+        for key in keys:  # two accepted plans may stand in for the chosen one: one line each
+            by_concept.setdefault(mapping[key], []).append(key)
+        for concept, own in sorted(by_concept.items()) or [(code, [])]:
+            unpaid = [k for k in own if not paid(k)]
+            firsts = [_first(plantillas[k]) for k in (unpaid or own)]
+            reported = sum(c.monto for c in firsts)
+            # The report's amount wins, a «Cuota 1» of 0 Bs included.
+            known = bool(firsts) and (bool(reported) or all(c.numero_cuota == 1 for c in firsts))
+            state = PAID if own and not unpaid else PENDING
+            if state == PENDING:
+                owed.add(code)
+            # The line names the plan that is charged: an accepted one may stand in for the chosen one (S47).
+            name = label if concept == code else _concept_label(concept)
+            lines.append(Line(name, number(reported) if known else amount, state, CHOICE))
     choice_paid = not owed
     other_plans = [k for k in plantillas
                    if k not in covered and mapping.get(k) in PLAN_CODES and mapping[k] not in beside]

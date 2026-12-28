@@ -82,7 +82,7 @@ function ContextList({ item }: { item: ReviewQueueItem }) {
   const request = requestBadge(item.reenrollment)
   const payment = paymentBadge(item.payment.status) ?? { label: item.payment.status, variant: 'outline' as const }
   const rows: [string, ReactNode][] = [
-    ['Carrera', `${item.student.career ?? 'Sin carrera'} · ${semesterLabel(item.student.semester)}`],
+    ['Carrera', `${item.student.career ?? 'Sin carrera'} · ${semesterLabel(item.student.semester, item.reenrollment.request_status === null)}`],
     ['Rematrícula', <Badge key="request" variant={request.variant}>{request.label}</Badge>],
     ['Pagos', <Badge key="payment" variant={payment.variant}>{payment.label}</Badge>],
     ['Tipo elegido', ALTERNATIVE_SHORT[item.alternative]],

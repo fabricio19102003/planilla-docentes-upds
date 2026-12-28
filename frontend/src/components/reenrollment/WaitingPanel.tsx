@@ -86,6 +86,7 @@ export function WaitingPanel({ windowId, onOpen, onAnnul, onChangeSubjects }: {
                   <TableCell className="px-3 py-3 whitespace-normal">
                     <p>{row.target_semester}.º · {row.main_group_code} · {row.main_group_shift}</p>
                     <p className="text-xs text-muted-foreground">{row.plan.label ?? 'Sin plan'}</p>
+                    {row.charged_instead.map((line) => <p key={line} className="text-xs font-medium text-foreground">Se le cobra: {line}</p>)}
                   </TableCell>
                   <TableCell className="px-3 py-3 whitespace-normal">
                     <p className="font-medium tabular-nums text-foreground">{owed.amount}</p>

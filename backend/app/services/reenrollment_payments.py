@@ -20,7 +20,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from app.models.academic_records import Student
 from app.models.payment_portal import PaymentPortalCutPeriod, PaymentPortalImport, PaymentPortalInstallment
-from app.models.student_portal import ReenrollmentWindow
+from app.models.student_portal import ReenrollmentRequest, ReenrollmentWindow
 from app.models.user import User
 from app.services import payment_mapping
 from app.services.payment_portal_report import BOLIVIA, normalize_document, plantilla_key as _key
@@ -299,6 +299,24 @@ def set_config(window: ReenrollmentWindow, year: Optional[int], period: Optional
     if year is not None and not (MIN_YEAR <= year <= MAX_YEAR and 1 <= period <= MAX_PERIOD):
         raise HTTPException(status_code=422, detail="El año va de 2000 a 2100 y el período de 1 a 9")
     window.payment_year, window.payment_period = year, period
+
+
+def waiting_with_payments(db: Session, window: ReenrollmentWindow) -> int:
+    """The waiting requests of the window whose student paid something of its payment period (not of a course)."""
+    period = window_period(window)
+    if period is None:
+        return 0
+    documents = [number for (number,) in db.query(Student.document_number)
+                 .join(ReenrollmentRequest, ReenrollmentRequest.student_id == Student.id)
+                 .filter(ReenrollmentRequest.window_id == window.id, ReenrollmentRequest.status == "por_pagar")]
+    cuotas = cuotas_by_document(db, documents)
+    return sum(any(c.ever_paid and (c.anio, c.periodo) == period
+                   for c in cuotas.get(normalize_document(number), [])) for number in documents)
+
+
+def period_change_refusal(count: int) -> str:
+    who = "1 solicitud en espera tiene" if count == 1 else f"{count} solicitudes en espera tienen"
+    return f"{who} pagos del período actual, que dejarán de contar: confirma para cambiarlo"
 
 
 # ── Cuts ─────────────────────────────────────────────────────────────────────
