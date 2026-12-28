@@ -14,7 +14,7 @@ from app.services import reenrollment_changes, reenrollment_status, reenrollment
 from tests.cuts_support import apply_cut, resolve_ticket
 from tests.payments_support import row, xlsx
 from tests.reenrollment_change_support import (  # noqa: F401  (fixtures)
-    BECA, CARNET, DIF20, REGULAR, REPROBADA, REPROBADA2, SIN, TICKETS, created, refusal, today, world,
+    BECA, CARNET, DIF20, DIF50, REGULAR, REPROBADA, REPROBADA2, SIN, TICKETS, created, refusal, today, world,
 )
 from tests.test_reenrollment_api import ADMIN, PORTAL
 
@@ -175,15 +175,123 @@ def test_later_cuts_open_no_plan_ticket_and_the_adjustment_blocks_nothing(world)
                              for name in (BECA, SIN, CARNET)], report_date="2026-12-10")
 
     assert [t["kind"] for t in _tickets(world)] == ["ajuste_por_cambio"]
+    resolve_ticket(world.client, _tickets(world)[0]["id"], {"reason": "Acordado", "amount": "anterior"})
     assert world.client.post(f"{ADMIN}/requests/{request_id}/reopen").status_code == 200
     completed = world.client.post(f"{ADMIN}/requests/{request_id}/complete")
     assert completed.status_code == 200, completed.text
 
 
+# ── C15 · A request without stored plans ─────────────────────────────────────
+
+def test_a_request_without_stored_plans_keeps_its_amount_until_finance_decides(world, db_session):
+    request_id = world.completed("failing", plantilla=SIN, monto=1650, recursado=["LIN 0130"])
+    stored = world.request(request_id)
+    stored.snapshot = {k: v for k, v in stored.snapshot.items() if k not in ("plans", "charges", "first_payment")}
+    db_session.flush()
+    world.open_dates()
+    _, token = _receipt(world, "failing")
+
+    change_id = _done(world)
+
+    amounts = world.detail(change_id)["amounts"]
+    assert amounts["before"] != amounts["after"]
+
+    def total(plans):
+        return plans["semester"]["total"] + (plans["reprobadas"]["total"] if plans["reprobadas"] else 0)
+
+    assert total(_plans(world, request_id)) == amounts["before"]
+    assert total(world.view("failing")["request"]["snapshot"]["plans"]) == amounts["before"]
+    assert total(_verify(world, token)["plans"]) == amounts["before"]
+
+    resolve_ticket(world.client, _tickets(world)[0]["id"], {"reason": "Acordado", "amount": "nuevo"})
+
+    assert total(_plans(world, request_id)) == amounts["after"]
+
+
+# ── C16 · The open adjustment ticket ─────────────────────────────────────────
+
+def test_the_adjustment_ticket_shows_what_is_paid_now(world):
+    world.open_dates()
+    _diferenciado(world)
+    _done(world, codes=REGULAR[:2])
+    ticket_id = _tickets(world)[0]["id"]
+
+    def paid():
+        return world.client.get(f"{TICKETS}/{ticket_id}").json()["adjustment"]["paid"]
+
+    assert paid() == 1560
+    world.pay("failing", DIF50, 825)
+    assert paid() == 2385
+
+
+def test_an_open_adjustment_keeps_the_request_from_being_reopened_or_annulled(world):
+    world.open_dates()
+    request_id = _diferenciado(world)
+    _done(world, codes=REGULAR[:2])
+    url = f"{ADMIN}/requests/{request_id}"
+    refused = (409, "Primero cierra el ticket financiero del cambio de esta rematrícula")
+
+    assert refusal(world.client.post(f"{url}/reopen")) == refused
+    assert refusal(world.client.post(f"{url}/annul", json={"reason": "Ya no estudia"})) == refused
+    assert refusal(world.client.post(f"{url}/observe", json={"reason": "otro", "message": "Revisar"})) == refused
+    assert world.request(request_id).status == "realizada"
+    assert [t["status"] for t in _tickets(world)] == ["abierto"]
+
+    resolve_ticket(world.client, _tickets(world)[0]["id"], {"reason": "Acordado", "amount": "nuevo"})
+
+    assert world.client.post(f"{url}/reopen").status_code == 200
+    assert world.client.post(f"{url}/annul", json={"reason": "Ya no estudia"}).status_code == 200
+
+
+def test_the_student_reads_that_the_amount_stays_the_same(world):
+    world.open_dates()
+    world.completed()
+    change = created(world.withdraw("good", REGULAR[:4]))
+    assert change["amount_unchanged"] is False
+    assert world.complete(change["id"]).status_code == 200
+
+    [done] = world.view()["changes"]["history"]
+    assert (done["amount_unchanged"], done["amounts"], done["under_review"]) == (True, None, False)
+
+
+def test_a_withdrawal_with_another_amount_is_not_unchanged(world):
+    world.open_dates()
+    _diferenciado(world)
+    _done(world, codes=REGULAR[:2])
+
+    [done] = world.view("failing")["changes"]["history"]
+    assert done["amount_unchanged"] is False
+
+
+# ── C17 · A new amount applied after printing ────────────────────────────────
+
+@pytest.mark.parametrize("choice, changed", [("nuevo", True), ("anterior", False)])
+def test_the_qr_says_a_new_amount_was_applied_after_printing(world, choice, changed):
+    world.open_dates()
+    _diferenciado(world)
+    _done(world, codes=REGULAR[:2])
+    _, printed = _receipt(world, "failing")
+    before = _verify(world, printed)
+    assert before["changed_after_print"] is False
+
+    resolve_ticket(world.client, _tickets(world)[0]["id"], {"reason": "Acordado", "amount": choice})
+
+    page = _verify(world, printed)
+    assert page["changed_after_print"] is changed
+    assert (page["changed_at"] > before["changed_at"]) is changed
+    _, again = _receipt(world, "failing")
+    assert _verify(world, again)["changed_after_print"] is False
+    if changed:
+        request_part, change_part, amount_part, mac = again.split(".")
+        other = base64.urlsafe_b64encode(b"999").decode().rstrip("=")
+        for forged in (f"{request_part}.{change_part}.{mac}", f"{request_part}.{change_part}.{other}.{mac}"):
+            assert world.client.get(f"{PUBLIC}/{forged}").status_code == 404
+
+
 # ── C13 · The receipt and its QR after a change ──────────────────────────────
 
-def _receipt(world):
-    content = world.client.get(f"{PORTAL}/reenrollment/receipt.pdf", headers=world.as_("good")).content
+def _receipt(world, who="good"):
+    content = world.client.get(f"{PORTAL}/reenrollment/receipt.pdf", headers=world.as_(who)).content
     reader = PdfReader(BytesIO(content))
     text = " ".join("\n".join(page.extract_text() for page in reader.pages).split())
     links = [a.get_object()["/A"]["/URI"] for page in reader.pages for a in page.get("/Annots", [])]

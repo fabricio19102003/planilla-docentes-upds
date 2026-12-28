@@ -325,7 +325,7 @@ export function amountOutcome(amount: AmountChoice | null | undefined): string |
 
 export function resolveConsequence(ticket: Pick<FinancialTicket, 'kind'>): string {
   if (ticket.kind === 'ajuste_por_cambio') {
-    return 'El estudiante lee qué monto vale. No cambia el horario ni el comprobante; una devolución se gestiona con Finanzas, fuera de este sistema.'
+    return 'El estudiante lee qué monto vale. El horario no cambia; si vale el monto nuevo, el comprobante y el QR lo muestran. Una devolución se gestiona con Finanzas, fuera de este sistema.'
   }
   if (ticket.kind === 'plazo_vencido') return 'El lugar sigue reservado y el plazo detenido hasta que decidas.'
   return asksPayment(ticket.kind)

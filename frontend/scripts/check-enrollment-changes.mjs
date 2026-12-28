@@ -223,3 +223,31 @@ test('C10 the student reads that the amount is under review and then which one a
   assert.equal(amountNote(withdrawal, t), null)
   assert.equal(changeEventTitle({ kind: 'amount_decided', actor_name: 'Rosa' }), 'Rosa · Decidió qué monto vale')
 })
+
+test('C14 a withdrawal keeps a regular or recursado subject: pendientes alone are not a choice', () => {
+  const withPending = { ...options, withdrawable: [...options.withdrawable, { code: 'CBC 0200', name: 'Caso Clínico', kind: 'pendiente' }] }
+  const own = options.withdrawable.map((subject) => subject.code)
+  assert.equal(draftProblem(withdrawDraft({ codes: own }), withPending), 'all')
+  assert.equal(draftProblem(withdrawDraft({ codes: [...own.slice(1), 'CBC 0200'] }), withPending), null)
+  assert.equal(draftProblem(withdrawDraft({ codes: own }), { ...withPending, codeless_regular: 1 }), null)
+})
+
+test('the withdrawal confirmation names the subjects withdrawn', () => {
+  const rows = draftSummary(withdrawDraft(), options, t).rows.map((row) => [row.label, row.value])
+  assert.deepEqual(rows[2], [es['chg.sum.withdrawn'], 'Lingüística'])
+  assert.equal(draftSummary(groupDraft(), options, t).rows.some((row) => row.label === es['chg.sum.withdrawn']), false)
+})
+
+test('a withdrawal that moves no money says the amount stays the same', () => {
+  assert.equal(amountNote({ ...withdrawal, amounts: null, amount_unchanged: true }, t), es['chg.amount.same'])
+  for (const dictionary of [es, ptBR]) assert.ok(dictionary['chg.amount.same'])
+})
+
+test('the history says who asked: the student asks, Registro creates', () => {
+  assert.equal(changeEventTitle({ kind: 'created', actor_name: 'Valeria', actor_user_id: null }), 'Valeria · Pidió el cambio')
+  assert.equal(changeEventTitle({ kind: 'created', actor_name: 'Rosa', actor_user_id: 3 }), 'Rosa · Creó el cambio')
+})
+
+test('the student cancels a «pedido»', () => {
+  assert.equal(es['chg.current.cancel'], 'Cancelar pedido')
+})

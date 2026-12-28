@@ -485,8 +485,17 @@ def detail(db: Session, ticket_id: int) -> dict[str, Any]:
             "resolved_by": reenrollment_tickets.user_payload(ticket.resolved_by),
             "history": ticket.outcome_history or [], "correctable": _correctable(ticket) and not _used(db, ticket),
             "not_usable_annuls": would_annul(db, ticket), "term": _term(db, ticket, cuotas),
-            "adjustment": None if ticket.change is None else {**ticket.change.amounts,
-                                                              "change_id": ticket.change.id}}
+            "adjustment": _adjustment(db, ticket)}
+
+
+def _adjustment(db: Session, ticket: FinancialTicket) -> Optional[dict[str, Any]]:
+    """The amounts of the change behind the ticket, with what is paid now; none for the other tickets."""
+    if ticket.change is None:
+        return None
+    from app.services import reenrollment_change_amounts  # imports this module: loaded late
+
+    return {**ticket.change.amounts, "paid": reenrollment_change_amounts.paid_amount(db, ticket.request),
+            "change_id": ticket.change.id}
 
 
 def _term(db: Session, ticket: FinancialTicket, cuotas: list[Any]) -> Optional[dict[str, Any]]:

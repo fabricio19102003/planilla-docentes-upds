@@ -92,6 +92,12 @@ test('S5/S28 closing says its consequence for each kind and process', () => {
   assert.match(refused.consequence, /no podrá inscribirse con este pago.*paga de nuevo.*otro ticket/)
 })
 
+test('closing an amount adjustment says the receipt follows a new amount', () => {
+  const text = resolveConsequence({ kind: 'ajuste_por_cambio', source: { type: 'rematricula', id: 1 } })
+  assert.match(text, /horario no cambia.*monto nuevo.*comprobante/)
+  assert.doesNotMatch(text, /No cambia el horario ni el comprobante/)
+})
+
 test('S5 a closed ticket says how it was closed', () => {
   assert.equal(resolutionText({ resolved_via: 'reporte' }), 'Se cerró solo: el reporte de pagos ya coincide')
   assert.equal(resolutionText({ resolved_via: 'registro' }), 'Lo cerró Registro')
@@ -287,7 +293,7 @@ test('C10 an adjustment for a change needs the amount that applies, with no defa
   assert.equal(resolveBlockReason('ajuste_por_cambio', 'Visto con Finanzas', null, undefined, 'anterior'), null)
   assert.deepEqual(resolvePayload('ajuste_por_cambio', ' Visto con Finanzas ', null, undefined, 'mark', 'nuevo'), { reason: 'Visto con Finanzas', amount: 'nuevo' })
   assert.deepEqual(resolvePayload('pago_fuera_de_plazo', 'Visto con Finanzas', 'usable', undefined, 'mark', 'nuevo'), { reason: 'Visto con Finanzas', payment: 'usable', seen: 'mark' })
-  assert.match(resolveConsequence({ kind: 'ajuste_por_cambio' }), /horario ni el comprobante/)
+  assert.match(resolveConsequence({ kind: 'ajuste_por_cambio' }), /El horario no cambia/)
   assert.equal(amountOutcome('anterior'), 'Se mantiene el monto anterior')
   assert.equal(amountOutcome(null), null)
 })

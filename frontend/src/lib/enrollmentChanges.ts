@@ -39,6 +39,8 @@ export interface Change {
   /** A completed withdrawal whose amounts differ, while Finance's ticket is open (C10). */
   under_review?: boolean
   applied_amount?: 'nuevo' | 'anterior' | null
+  /** A completed withdrawal that moved no money. */
+  amount_unchanged?: boolean
 }
 
 export interface ChangeGroup {
@@ -54,6 +56,8 @@ export interface ChangeOptions {
   main: { current: GroupValue; groups: ChangeGroup[] }
   items: { item_id: number; code: string; name: string; current: GroupValue; groups: ChangeGroup[] }[]
   withdrawable: { code: string; name: string; kind: string }[]
+  /** Regular subjects without a code: they are not offered and always stay. */
+  codeless_regular?: number
 }
 
 export interface ChangeTarget {
@@ -129,8 +133,9 @@ export function draftProblem(draft: ChangeDraft, options: ChangeOptions): DraftP
     if (block) return block === 'current' ? 'group' : block
   } else {
     if (draft.codes.length === 0) return 'subjects'
-    // Leaving every subject is annulling the re-enrollment (C6).
-    if (options.withdrawable.every((subject) => draft.codes.includes(subject.code))) return 'all'
+    // What stays must be a choice a student could send: pendientes alone are not one (C6, C14).
+    const staysOwn = options.withdrawable.some((subject) => subject.kind !== 'pendiente' && !draft.codes.includes(subject.code))
+    if (!staysOwn && !options.codeless_regular) return 'all'
   }
   const length = draft.reason.trim().length
   return length < CHANGE_REASON_MIN || length > CHANGE_REASON_MAX ? 'reason' : null

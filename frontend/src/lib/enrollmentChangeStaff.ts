@@ -13,6 +13,8 @@ export interface ChangeEvent {
   id: number
   kind: string
   actor_name: string
+  /** Null when the student did it. */
+  actor_user_id?: number | null
   message: string | null
   details: Record<string, unknown> | null
   /** UTC, no zone suffix. */
@@ -88,7 +90,6 @@ export function changeLines(change: Pick<Change, 'before' | 'after'>): string[] 
 }
 
 const EVENT_LABELS: Record<string, string> = {
-  requested: 'Pidió el cambio',
   created: 'Creó el cambio',
   completed: 'Marcó el cambio como realizado',
   rejected: 'Rechazó el cambio',
@@ -99,10 +100,11 @@ const EVENT_LABELS: Record<string, string> = {
   amount_decided: 'Decidió qué monto vale',
 }
 
-export function changeEventTitle(event: Pick<ChangeEvent, 'kind' | 'actor_name'> & Partial<Pick<ChangeEvent, 'details'>>): string {
+export function changeEventTitle(event: Pick<ChangeEvent, 'kind' | 'actor_name'> & Partial<Pick<ChangeEvent, 'details' | 'actor_user_id'>>): string {
   const assignee = event.kind === 'assigned' ? event.details?.assignee_name : undefined
   const suffix = typeof assignee === 'string' ? ` a ${assignee}` : ''
-  return `${event.actor_name} · ${EVENT_LABELS[event.kind] ?? 'Actualizó el cambio'}${suffix}`
+  const asked = event.kind === 'created' && event.actor_user_id === null
+  return `${event.actor_name} · ${asked ? 'Pidió el cambio' : EVENT_LABELS[event.kind] ?? 'Actualizó el cambio'}${suffix}`
 }
 
 /** The confirmation of «Marcar como realizado»: blocked until Registro says it is already done in the old SAADS. */

@@ -181,12 +181,15 @@ export function useChangeOptions() {
   })
 }
 
-/** A refusal also refreshes: a group that just filled up or a term that just ended must show. */
+/**
+ * The page is read again either way; the options only after a refusal (a group that just filled up or a term that just
+ * ended must show), because once a request is accepted there is nothing left to ask for and the server refuses them.
+ */
 function useRefreshChanges() {
   const queryClient = useQueryClient()
-  return () => {
-    void queryClient.invalidateQueries({ queryKey: [...key, 'reenrollment'] })
-    void queryClient.invalidateQueries({ queryKey: [...key, 'change-options'] })
+  return {
+    onSettled: () => void queryClient.invalidateQueries({ queryKey: [...key, 'reenrollment'] }),
+    onError: () => void queryClient.invalidateQueries({ queryKey: [...key, 'change-options'] }),
   }
 }
 
@@ -194,7 +197,7 @@ export function useCreateChange() {
   const refresh = useRefreshChanges()
   return useMutation({
     mutationFn: async (body: ChangeBody) => (await studentApi.post<Change>('/reenrollment/changes', body)).data,
-    onSettled: refresh,
+    ...refresh,
   })
 }
 
@@ -202,7 +205,7 @@ export function useCancelChange() {
   const refresh = useRefreshChanges()
   return useMutation({
     mutationFn: async (id: number) => (await studentApi.post<Change>(`/reenrollment/changes/${id}/cancel`)).data,
-    onSettled: refresh,
+    ...refresh,
   })
 }
 

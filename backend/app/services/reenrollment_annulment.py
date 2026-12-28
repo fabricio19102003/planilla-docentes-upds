@@ -45,6 +45,7 @@ def annul(db: Session, request_id: int, actor: User, reason: str, now: datetime)
     if not REASON_MIN <= len(text) <= REASON_MAX:
         raise HTTPException(status_code=422, detail=financial_tickets.BAD_REASON)
     request = _locked(db, request_id)
+    reenrollment.ensure_no_open_change(db, request)
     if request.status == "realizada":
         raise HTTPException(status_code=409, detail=ALREADY_DONE)
     if request.status == "anulada":

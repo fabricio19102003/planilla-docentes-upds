@@ -71,6 +71,7 @@ export function changeResult(change: Change, t: Translate) {
 /** What the student reads about the money of a completed withdrawal: under review, then which amount applies. */
 export function amountNote(change: Change, t: Translate): string | null {
   if (change.under_review) return t('chg.amount.review')
+  if (change.amount_unchanged) return t('chg.amount.same')
   if (!change.applied_amount || !change.amounts) return null
   const amount = formatBs(change.applied_amount === 'nuevo' ? change.amounts.after : change.amounts.before)
   return t(change.applied_amount === 'nuevo' ? 'chg.amount.new' : 'chg.amount.kept', { amount })
@@ -103,6 +104,10 @@ export function draftSummary(draft: ChangeDraft, options: ChangeOptions, t: Tran
     rows: [
       { label: t('chg.sum.before'), value: before },
       { label: t('chg.sum.after'), value: after },
+      ...(draft.kind === 'retiro_materia' ? [{
+        label: t('chg.sum.withdrawn'),
+        value: options.withdrawable.filter((subject) => draft.codes.includes(subject.code)).map((subject) => subject.name).join(', '),
+      }] : []),
       { label: t('chg.reason'), value: draft.reason.trim() },
     ],
     consequence: t(draft.kind === 'retiro_materia' ? 'chg.sum.withdrawNext' : 'chg.sum.groupNext'),

@@ -14,12 +14,13 @@ from app.services.auth_service import auth_service
 from tests.reenrollment_change_support import (  # noqa: F401  (fixtures)
     REASON, REGULAR, SIN, STAFF, created, refusal, today, world,
 )
-from tests.test_reenrollment_api import ADMIN, PORTAL
+from tests.test_reenrollment_api import ADMIN, PORTAL, _assign, _group, _ready, _student_token
 from tests.test_reenrollment_clashes import _add_block
+from tests.test_reenrollment_eligibility import I_2026, _load
 from tests.test_student_accounts import _as
 
 CHANGE_KEYS = {"id", "kind", "status", "reason", "created_at", "created_by_staff", "before", "after", "amounts",
-               "under_review", "applied_amount", "resolution_reason", "resolved_at"}
+               "under_review", "applied_amount", "amount_unchanged", "resolution_reason", "resolved_at"}
 
 
 def _blocks(world, who="good"):
@@ -290,6 +291,31 @@ def test_places_follow_what_happens_to_the_change(world, outcome, old, new):
 
 
 # ── C6 · Never without subjects ──────────────────────────────────────────────
+
+def test_a_withdrawal_that_leaves_only_pendientes_is_refused(world, db_session):
+    passed = [("Anatomía Humana II MRF-0200", "Aprobado", 75, I_2026), ("Bioquímica II FUN-0200", "Aprobado", 70, I_2026),
+              ("Caso Básico Clínico Integrador II CBC-0200", "Retirado", 0, I_2026)]
+    student = _load(db_session, "CH-PEND", passed)
+    world.students["pending"] = student
+    world.tokens["pending"] = _student_token(world.client, student, paid=False)
+    second = _group(db_session, 2, "M-01")
+    _ready(db_session, second)
+    world.groups["second"] = second
+    world.open_dates()
+    world.pay("pending", SIN, 1650)
+    body = {"main_group_id": world.groups["a"].id, "regular": REGULAR[:2]}
+    sent = world.client.post(f"{PORTAL}/reenrollment/request", headers=world.as_("pending"), json=body)
+    assert sent.status_code == 200, sent.text
+    request_id = sent.json()["id"]
+    _assign(world.client, request_id, "CBC 0200", second)
+    done = world.client.post(f"{ADMIN}/requests/{request_id}/complete")
+    assert done.status_code == 200, done.text
+    assert refusal(world.withdraw("pending", REGULAR[:2])) == (422, reenrollment_changes.ALL_WITHDRAWN)
+    assert refusal(world.staff_ask(request_id, codes=REGULAR[:2])) == (422, reenrollment_changes.ALL_WITHDRAWN_STAFF)
+    assert db_session.query(ReenrollmentChange).count() == 0
+    assert world.options("pending").json()["codeless_regular"] == 0
+    created(world.withdraw("pending", [REGULAR[0], "CBC 0200"]))
+
 
 def test_withdrawing_every_subject_is_refused(world):
     world.open_dates()

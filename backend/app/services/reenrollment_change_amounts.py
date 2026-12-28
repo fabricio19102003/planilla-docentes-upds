@@ -11,7 +11,7 @@ from typing import Any, Iterable
 
 from sqlalchemy.orm import Session
 
-from app.models.financial_tickets import CHANGE_ADJUSTMENT, FinancialTicket
+from app.models.financial_tickets import CHANGE_ADJUSTMENT, NEW_AMOUNT, FinancialTicket
 from app.models.payment_concepts import CHARGE_CODES
 from app.models.reenrollment_changes import ReenrollmentChange, ReenrollmentChangeEvent
 from app.models.student_portal import ReenrollmentRequest
@@ -21,8 +21,6 @@ from app.services import (
     reenrollment_payments, reenrollment_plans, reenrollment_progress, reenrollment_situation as situations,
 )
 from app.services.payment_portal_report import plantilla_key
-
-NEW_AMOUNT = "nuevo"
 
 
 def paid_amount(db: Session, request: ReenrollmentRequest) -> Any:
@@ -39,7 +37,7 @@ def paid_amount(db: Session, request: ReenrollmentRequest) -> Any:
     return situations.number_of(total)
 
 
-def _subjects_left(request: ReenrollmentRequest, codes: Iterable[str]) -> tuple[int, int]:
+def subjects_left(request: ReenrollmentRequest, codes: Iterable[str]) -> tuple[int, int]:
     """How many regular and recursado subjects stay once ``codes`` are withdrawn."""
     gone, snapshot = set(codes), request.snapshot or {}
     regular = sum(1 for s in snapshot.get("regular") or [] if s.get("code") not in gone)
@@ -55,7 +53,7 @@ def withdrawal(db: Session, request: ReenrollmentRequest,
     stored = reenrollment_receipt_pdf.plans_of(request)
     if not stored:
         return None, None
-    regular, recursado = _subjects_left(request, codes)
+    regular, recursado = subjects_left(request, codes)
     computed = reenrollment_plans.plans_for(
         (request.snapshot or {})["scholarship"], regular, recursado, stored["semester"]["total_subjects"],
         reenrollment._prices(db, request.window))
@@ -91,12 +89,6 @@ def open_adjustment(db: Session, request: ReenrollmentRequest, change: Reenrollm
     db.flush()
 
 
-def has_open_adjustment(db: Session, request_id: int) -> bool:
-    return db.query(FinancialTicket.id).filter(
-        FinancialTicket.reenrollment_request_id == request_id, FinancialTicket.kind == CHANGE_ADJUSTMENT,
-        FinancialTicket.status == "abierto").first() is not None
-
-
 def after_ticket_resolved(db: Session, ticket: FinancialTicket, actor: User, now: datetime) -> None:
     """Registro said which amount applies. The request's row is locked (``lock_ticket_request``)."""
     if ticket.kind != CHANGE_ADJUSTMENT:
@@ -104,8 +96,7 @@ def after_ticket_resolved(db: Session, ticket: FinancialTicket, actor: User, now
     from app.services import reenrollment_receipt_pdf  # reaches student_i18n, which reads this flow's messages
 
     change, request = ticket.change, ticket.request
-    # A request chosen again since the change has other plans: there is nothing left to replace.
-    if ticket.amount_choice == NEW_AMOUNT and (request.snapshot or {}).get("plans") == change.plan_change["before"]:
+    if ticket.amount_choice == NEW_AMOUNT:
         apply_plans(db, request, change.plan_change["after"])
     new = ticket.amount_choice == NEW_AMOUNT
     amount = change.amounts["after" if new else "before"]

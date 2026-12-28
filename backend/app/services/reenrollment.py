@@ -631,11 +631,17 @@ GROUP_UNCHANGED = "La solicitud ya está en ese grupo"
 REASON_REQUIRED = "El motivo es obligatorio"
 USE_A_CHANGE = "La rematrícula ya está realizada: crea un cambio de grupo para esta solicitud"
 RESOLVE_CHANGE_FIRST = "Primero resuelve el cambio pendiente de esta rematrícula"
+CLOSE_ADJUSTMENT_FIRST = "Primero cierra el ticket financiero del cambio de esta rematrícula"
 CHANGE_REASON_LENGTH = (
     f"El motivo debe tener entre {reenrollment_tickets.CHANGE_REASON_MIN} y "
     f"{reenrollment_tickets.CHANGE_REASON_MAX} caracteres"
 )
 RECEIPT_NOT_READY = "Podrás descargar tu comprobante cuando Registro realice tu rematrícula."
+
+
+def has_own_subject(regular_count: int, recursado_count: int) -> bool:
+    """A choice needs a regular or recursado subject: pendientes alone are not one a student can send."""
+    return regular_count + recursado_count > 0
 
 
 def resolve_choice(result: dict[str, Any], regular: Optional[list[str]], recursado: Optional[list[str]],
@@ -666,7 +672,7 @@ def resolve_choice(result: dict[str, Any], regular: Optional[list[str]], recursa
         if kind not in chosen:
             chosen[kind] = list(result[kind][:room])
             room -= len(chosen[kind])
-    if require_subject and not chosen["regular"] and not chosen["recursado"]:
+    if require_subject and not has_own_subject(len(chosen["regular"]), len(chosen["recursado"])):
         raise HTTPException(status_code=422, detail=CHOICE_EMPTY)
     return chosen["regular"], chosen["recursado"]
 
@@ -1132,11 +1138,14 @@ def _tell_observed(db: Session, request: ReenrollmentRequest, actor: User, reaso
         notification_type="reenrollment_observed", url=notification_copy.STUDENT_REENROLLMENT_URL)
 
 
-def _ensure_no_pending_change(db: Session, request: ReenrollmentRequest) -> None:
-    """A request with a change to resolve keeps its status (enrollment-changes C2); the caller locked it."""
+def ensure_no_open_change(db: Session, request: ReenrollmentRequest) -> None:
+    """A request with a change to resolve, or whose amount Finance has not decided, keeps its status
+    (enrollment-changes C2, C16); the caller locked it."""
     if request.status == "realizada" and db.query(ReenrollmentChange.id).filter(
             ReenrollmentChange.request_id == request.id, ReenrollmentChange.status == CHANGE_PENDING).first():
         raise HTTPException(status_code=409, detail=RESOLVE_CHANGE_FIRST)
+    if reenrollment_change_history.has_open_adjustment(db, request.id):
+        raise HTTPException(status_code=409, detail=CLOSE_ADJUSTMENT_FIRST)
 
 
 def handle(db: Session, request: ReenrollmentRequest, actor: User, status: str,
@@ -1148,7 +1157,7 @@ def handle(db: Session, request: ReenrollmentRequest, actor: User, status: str,
         if request.status == WAITING_STATUS:
             return _ask_waiting_for_change(db, request, actor, message)
     _lock_sent(db, request, CANCELLED_BY_STUDENT)
-    _ensure_no_pending_change(db, request)
+    ensure_no_open_change(db, request)
     if status != "pendiente" and request.status == status:
         raise HTTPException(status_code=409, detail="La solicitud ya está en ese estado")
     if status == "realizada":

@@ -34,6 +34,7 @@ _MAY_SAY_PAYMENT = f"({_ASKS_PAYMENT}) OR (decision IS NOT NULL AND decision = '
 # A completed withdrawal changed what the period costs: Finance says which amount applies (enrollment-changes C10).
 CHANGE_ADJUSTMENT = "ajuste_por_cambio"
 AMOUNT_CHOICES = ("nuevo", "anterior")
+NEW_AMOUNT = AMOUNT_CHOICES[0]
 REASON_MIN, REASON_MAX = 5, 500
 MAX_EXTENSION_DAYS = 60  # how far from today Registro may move the last day to pay (S51)
 OPEN_ONLY = text("status = 'abierto'")

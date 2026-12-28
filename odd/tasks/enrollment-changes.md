@@ -26,7 +26,7 @@ Out of scope: adding subjects, changing or leaving an intensive course, changes 
 - [x] T1 [C1-C10, C13] Backend: model, one migration on top of `d4f6b8c0e2a5`, services, API, notices (es, pt-BR).
 - [x] T2 [C1-C13] Frontend: student page, «Cambios» tab, sheets, window dates, financial ticket.
 - [x] T3 One independent verification with a time limit; only blockers stop it.
-- [ ] T5 [C14-C17] Mediums, lows and texts of the verification.
+- [x] T5 [C14-C17] Mediums, lows and texts of the verification.
 - [ ] T4 Guides, QA cases and the supervised operator with five migrations.
 
 ## Contract
@@ -38,6 +38,7 @@ Out of scope: adding subjects, changing or leaving an intensive course, changes 
 - QR page payload adds `changed_at: string|null` (last completed change, UTC) and `changed_after_print: boolean`. The receipt's token carries the last completed change it was printed with; a token without it (printed before this feature, or before any change) counts as printed before every change. Earlier tokens keep verifying.
 - Student notice types `reenrollment_change_received`, `reenrollment_change_completed`, `reenrollment_change_rejected`, url `/estudiante/rematricula`. Staff deep link `/reenrollment?change=<id>`. The financial ticket keeps source `rematricula` with its request id.
 - Optional fields the screens read: Change `under_review: boolean` and `applied_amount: "nuevo"|"anterior"|null` (student: Finance is reviewing, then the amount that applies); financial ticket `amount: "nuevo"|"anterior"|null`; event kind `amount_decided`.
+- Change `amount_unchanged: boolean`; options `codeless_regular`; the receipt token has an optional part for an applied new amount; QR `changed_at` is the later of the last change and that decision; reopen, annul and observe answer 409 while the adjustment ticket is open.
 
 ## Log
 - L1 (user, 2026-12-28): «ok ahora antes de levantar qa para probar y demas, quiero que me ayudes a resolver el posible caso que suele pasar con frecuencia: el estudiante termina enviando su solicitud de rematricula, el personal de registro lo rematricula en el saads antiguo y coloca el ticket como concluido o completado, tiempo despues el estudiante desea cambiarse de grupo. entonces como quedaria su ticket ya resuelto? se deberia de abrir un nuevo ticket para el cambio de grupo?, tambien si el estudiante desea desmatricularse de una materia eso tambien abriria un ticket nuevo?. ayudame a pensar la mejor forma de resolver estos casos»

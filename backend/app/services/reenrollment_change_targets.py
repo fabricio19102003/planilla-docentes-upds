@@ -106,6 +106,8 @@ def options(db: Session, request: ReenrollmentRequest, groups: bool, subjects: b
             for item, found in zip(items, per_item)
         ],
         "withdrawable": withdrawable(request) if subjects else [],
+        # Regular subjects without a code always stay, so the screen counts them when it says what may be withdrawn.
+        "codeless_regular": sum(1 for s in (request.snapshot or {}).get("regular", []) if not s.get("code")),
     }
 
 

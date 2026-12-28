@@ -96,6 +96,8 @@ test('C3/C5 a group change shows places and clashes, the summary with before and
   const posts = await open(page, changes(), {
     '/reenrollment/changes': { body: change(), then: changes({ can_change_group: false, can_withdraw: false, current: change() }) },
   })
+  let optionReads = 0
+  page.on('request', (sent) => { if (sent.url().includes('/reenrollment/changes/options')) optionReads += 1 })
   await action(page, es['chg.action.cambio_grupo']).click()
   const form = page.getByRole('form', { name: es['chg.action.cambio_grupo'] })
   await expect(form.getByRole('radio', { name: /^N-01/ })).toBeDisabled()
@@ -122,6 +124,7 @@ test('C3/C5 a group change shows places and clashes, the summary with before and
   await expect(section(page).getByRole('status')).toContainText(es['chg.sent'])
   await expect(action(page, es['chg.action.cambio_grupo'])).toHaveCount(0)
   expect(posts).toEqual([{ path: '/reenrollment/changes', body: { kind: 'cambio_grupo', target: { scope: 'main', group_id: 21 }, reason: 'Empecé a trabajar por las mañanas.' } }])
+  expect(optionReads).toBe(1) // an accepted request leaves nothing to ask for
   await reviewShots(page, 'student-pending', { show: pending })
 })
 

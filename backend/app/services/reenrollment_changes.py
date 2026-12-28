@@ -145,7 +145,7 @@ def _withdrawal_problem(request: ReenrollmentRequest, codes: list[str], by_staff
     unknown = next((code for code in codes if code not in mine), None)
     if unknown is not None:
         return 422, SUBJECT_NOT_IN_REQUEST.format(code=unknown)
-    if not _subjects(request, set(codes))["subjects"]:
+    if not reenrollment.has_own_subject(*money.subjects_left(request, codes)):
         return 422, ALL_WITHDRAWN_STAFF if by_staff else ALL_WITHDRAWN
     return None
 
@@ -242,7 +242,7 @@ def problems(db: Session, request: ReenrollmentRequest, change: ReenrollmentChan
         return [found] if found else []
     found = _withdrawal_problem(request, change.subject_codes, by_staff=True)
     result = [found] if found else []
-    if money.has_open_adjustment(db, request.id):
+    if history.has_open_adjustment(db, request.id):
         result.append((409, ADJUSTMENT_OPEN))
     return result
 
@@ -263,6 +263,8 @@ def _withdraw(db: Session, request: ReenrollmentRequest, change: ReenrollmentCha
     change.before, change.after = _subjects(request, set()), _subjects(request, gone)
     change.amounts, change.plan_change = amounts, plan_change
     snapshot = dict(request.snapshot or {})
+    if plan_change:  # a request sent before the plans were stored keeps them until Finance decides
+        snapshot["plans"] = plan_change["before"]
     for key in ("regular", "recursado", "pending"):
         if key in snapshot:
             snapshot[key] = [s for s in snapshot[key] if s.get("code") not in gone]

@@ -10,7 +10,7 @@ from typing import Any, Optional
 
 from sqlalchemy.orm import Session
 
-from app.models.financial_tickets import FinancialTicket
+from app.models.financial_tickets import CHANGE_ADJUSTMENT, NEW_AMOUNT, FinancialTicket
 from app.models.reenrollment_changes import DONE, PENDING, ReenrollmentChange
 from app.models.student_portal import ReenrollmentRequest, ReenrollmentWindow
 from app.services import reenrollment_change_rules as rules
@@ -28,6 +28,22 @@ def last_main_group_move(db: Session, request_id: int) -> Optional[ReenrollmentC
     return last_completed(db, request_id, ReenrollmentChange.scope == "main")
 
 
+def has_open_adjustment(db: Session, request_id: int) -> bool:
+    return db.query(FinancialTicket.id).filter(
+        FinancialTicket.reenrollment_request_id == request_id, FinancialTicket.kind == CHANGE_ADJUSTMENT,
+        FinancialTicket.status == "abierto").first() is not None
+
+
+def last_new_amount(db: Session, request_id: int) -> Optional[FinancialTicket]:
+    """The adjustment that last made a request charge a new amount."""
+    return (
+        db.query(FinancialTicket)
+        .filter(FinancialTicket.reenrollment_request_id == request_id, FinancialTicket.kind == CHANGE_ADJUSTMENT,
+                FinancialTicket.amount_choice == NEW_AMOUNT)
+        .order_by(FinancialTicket.resolved_at.desc(), FinancialTicket.id.desc()).first()
+    )
+
+
 def adjustments(db: Session, changes: list[ReenrollmentChange]) -> dict[int, FinancialTicket]:
     """Change id -> its amount adjustment ticket."""
     ids = [c.id for c in changes]
@@ -36,7 +52,8 @@ def adjustments(db: Session, changes: list[ReenrollmentChange]) -> dict[int, Fin
 
 
 def payload(change: ReenrollmentChange, ticket: Optional[FinancialTicket], *, student: bool = False) -> dict[str, Any]:
-    """A change as both portals read it. The student reads amounts only once Finance decided which one applies."""
+    """A change as both portals read it. The student reads amounts only once Finance decided which one applies, and
+    otherwise whether a completed withdrawal left them as they were."""
     decided = ticket is not None and ticket.amount_choice is not None
     return {
         "id": change.id, "kind": change.kind, "status": change.status, "reason": change.reason,
@@ -45,6 +62,8 @@ def payload(change: ReenrollmentChange, ticket: Optional[FinancialTicket], *, st
         "amounts": change.amounts if decided or not student else None,
         "under_review": ticket is not None and ticket.status == "abierto",
         "applied_amount": ticket.amount_choice if ticket else None,
+        "amount_unchanged": (change.status == DONE and change.amounts is not None
+                             and change.amounts["before"] == change.amounts["after"]),
         "resolution_reason": change.resolution_reason, "resolved_at": change.resolved_at,
     }
 
