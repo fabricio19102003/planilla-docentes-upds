@@ -56,6 +56,7 @@ from app.routers.student_portal import router as student_portal_router
 from app.routers.student_migration_documents import router as student_migration_documents_router
 from app.routers.reenrollment_admin import router as reenrollment_admin_router
 from app.routers.public_reenrollment import router as public_reenrollment_router
+from app.routers.reenrollment_changes_admin import router as reenrollment_changes_router
 from app.routers.intensive_courses_admin import router as intensive_courses_admin_router
 from app.routers.financial_tickets_admin import router as financial_tickets_admin_router
 from app.routers.payments_admin import router as payments_admin_router
@@ -304,7 +305,9 @@ def _run_column_migrations() -> None:
             # Re-enrollment: seat days of a window and seat term of a request (enrollment-order S16, S17)
             for table, columns in (
                 ("reenrollment_windows", (("seat_days", "INTEGER NOT NULL DEFAULT 3"),
-                                          ("payment_days", "INTEGER NOT NULL DEFAULT 5"))),
+                                          ("payment_days", "INTEGER NOT NULL DEFAULT 5"),
+                                          ("group_changes_until", "DATE"), ("withdrawals_until", "DATE"))),
+                ("financial_tickets", (("reenrollment_change_id", "INTEGER"), ("amount_choice", "VARCHAR(10)"))),
                 ("reenrollment_requests", (("term_started_on", "DATE"), ("term_ends_on", "DATE"),
                                            ("term_restarted", "BOOLEAN NOT NULL DEFAULT FALSE"),
                                            ("term_paused", "VARCHAR(10)"), ("released_at", "TIMESTAMP"),
@@ -499,6 +502,7 @@ app.include_router(medicine_schedules_router)
 app.include_router(twilio_whatsapp_router)
 app.include_router(billing_media_router)
 app.include_router(public_reenrollment_router)
+app.include_router(reenrollment_changes_router)
 app.include_router(admin_whatsapp_router)
 app.include_router(academic_management_router)
 app.include_router(academic_records_router)

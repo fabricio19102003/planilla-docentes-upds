@@ -1,4 +1,5 @@
-"""Registro changes the main group of a re-enrollment request (qa-feedback-dec14 S8, server side): the endpoint, its
+"""Registro changes the main group of a re-enrollment request (qa-feedback-dec14 S8, server side; a completed one only
+through a change): the endpoint, its
 refusals, the history event, the items sent back to «por asignar», the student notice, the receipt and the schedule."""
 from __future__ import annotations
 
@@ -83,6 +84,16 @@ def _complete(client, request_id):
     assert done.status_code == 200, done.text
 
 
+def _change_completed(client, request_id, group):
+    """A completed request changes group through a change (enrollment-changes C12)."""
+    asked = client.post(f"{ADMIN}/changes", json={
+        "request_id": request_id, "kind": "cambio_grupo", "reason": REASON,
+        "target": {"scope": "main", "group_id": group.id}})
+    assert asked.status_code == 201, asked.text
+    done = client.post(f"{ADMIN}/changes/{asked.json()['id']}/complete", json={"saads_done": True})
+    assert done.status_code == 200, done.text
+
+
 def _detail(client, request_id):
     return client.get(f"{ADMIN}/requests/{request_id}").json()
 
@@ -134,16 +145,15 @@ def test_an_observada_request_can_change_group_and_stays_observed(client, world)
     assert body["main_group"]["code"] == "M-03"
 
 
-def test_a_realizada_request_can_change_group_and_the_receipt_follows(client, world):
+def test_a_realizada_request_changes_group_through_a_change_and_the_receipt_follows(client, world):
     request_id = _send(client, world)
     _complete(client, request_id)
     receipt = client.get(f"{PORTAL}/reenrollment/receipt.pdf", headers=_as(world["tokens"]["failing"]))
     assert "N-01 (N)" in _pdf_text(receipt.content)
 
-    response = _change(client, request_id, world["groups"]["free"])
+    _change_completed(client, request_id, world["groups"]["free"])
 
-    assert response.status_code == 200, response.text
-    assert (response.json()["status"], response.json()["unassigned_items"]) == ("realizada", [])
+    assert _detail(client, request_id)["status"] == "realizada"
     student_receipt = client.get(f"{PORTAL}/reenrollment/receipt.pdf", headers=_as(world["tokens"]["failing"]))
     staff_receipt = client.get(f"{ADMIN}/requests/{request_id}/receipt.pdf")
     for content in (student_receipt.content, staff_receipt.content):
@@ -162,7 +172,7 @@ def test_the_student_schedule_follows_the_new_main_group(client, world):
     before = client.get(url, headers=_as(world["tokens"]["failing"])).json()
     assert regular(before["entries"]) == [("N-01", "monday")]
 
-    assert _change(client, request_id, world["groups"]["free"]).status_code == 200
+    _change_completed(client, request_id, world["groups"]["free"])
 
     after = client.get(url, headers=_as(world["tokens"]["failing"])).json()
     assert regular(after["entries"]) == [("M-03", "wednesday")]
@@ -438,7 +448,7 @@ def test_the_receipt_qr_still_verifies_after_the_change_and_shows_the_new_group(
     db_session.expire_all()
     token = reenrollment_verification.token_for(db_session.get(ReenrollmentRequest, request_id))
 
-    assert _change(client, request_id, world["groups"]["free"]).status_code == 200
+    _change_completed(client, request_id, world["groups"]["free"])
 
     verified = client.get(f"/api/public/reenrollment-receipts/{token}")
     assert verified.status_code == 200, verified.text

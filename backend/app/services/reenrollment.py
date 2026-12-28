@@ -11,7 +11,8 @@ from sqlalchemy.orm import Session, contains_eager, joinedload, selectinload
 
 from app.models.academic_management import AcademicGroup, AcademicSchedulePublication
 from app.models.academic_records import Student
-from app.models.financial_tickets import FinancialTicket
+from app.models.financial_tickets import CHANGE_ADJUSTMENT, FinancialTicket
+from app.models.reenrollment_changes import PENDING as CHANGE_PENDING, ReenrollmentChange
 from app.models.student_portal import (
     REQUEST_STATUSES,
     SUBJECT_CHANGE_REASON,
@@ -28,6 +29,7 @@ from app.services import (
     curriculum_prerequisites, payment_concepts, payment_mapping, reenrollment_electives, reenrollment_payments,
     reenrollment_plans, reenrollment_progress, reenrollment_status, reenrollment_tickets, student_documents,
 )
+from app.services import reenrollment_change_history
 from app.services import reenrollment_seat as seat
 from app.services import financial_tickets, payment_plan_check, reenrollment_situation as situations
 from app.services import reenrollment_eligibility as eligibility
@@ -68,6 +70,7 @@ def window_payload(window: Optional[ReenrollmentWindow]) -> Optional[dict[str, A
         "ends_on": window.ends_on, "is_open": window.starts_on <= today <= window.ends_on,
         "seat_days": window.seat_days, "payment_days": window.payment_days,
         "payment_deadline": reenrollment_progress.deadline_of(window),
+        "group_changes_until": window.group_changes_until, "withdrawals_until": window.withdrawals_until,
     }
 
 
@@ -94,8 +97,16 @@ def set_window_days(window: ReenrollmentWindow, seat_days: Optional[int], paymen
         window.payment_days = payment_days
 
 
+def set_change_dates(window: ReenrollmentWindow, dates: dict[str, Optional[date]]) -> None:
+    """The last days to ask for a change; only the given ones move, and ``None`` removes one."""
+    for name in ("group_changes_until", "withdrawals_until"):
+        if name in dates:
+            setattr(window, name, dates[name])
+
+
 def create_window(db: Session, term_code: str, starts_on: date, ends_on: date, actor: User,
-                  seat_days: Optional[int] = None, payment_days: Optional[int] = None) -> ReenrollmentWindow:
+                  seat_days: Optional[int] = None, payment_days: Optional[int] = None,
+                  change_dates: Optional[dict[str, Optional[date]]] = None) -> ReenrollmentWindow:
     if db.query(ReenrollmentWindow).filter(ReenrollmentWindow.term_code == term_code).first():
         raise HTTPException(status_code=409, detail=f"Ya existe una ventana de rematrícula para {term_code}")
     if not any(not reasons for _group, reasons in group_readiness(db, term_code)):
@@ -105,6 +116,7 @@ def create_window(db: Session, term_code: str, starts_on: date, ends_on: date, a
         )
     window = ReenrollmentWindow(term_code=term_code, starts_on=starts_on, ends_on=ends_on, created_by=actor.id)
     set_window_days(window, seat_days, payment_days)
+    set_change_dates(window, change_dates or {})
     period = reenrollment_payments.period_of_term(term_code)
     if period is not None:
         window.payment_year, window.payment_period = period
@@ -245,6 +257,7 @@ def window_readiness(db: Session, window: ReenrollmentWindow) -> dict[str, Any]:
 
 
 def _taken(db: Session, group_ids: list[int], exclude_request_id: Optional[int] = None) -> dict[int, int]:
+    """Occupied places per group, with the ones pending group changes reserve (enrollment-changes C5)."""
     if not group_ids:
         return {}
     holding = [ReenrollmentRequest.status.in_(HOLDING_STATUSES)]
@@ -257,9 +270,14 @@ def _taken(db: Session, group_ids: list[int], exclude_request_id: Optional[int] 
         .join(ReenrollmentRequest, ReenrollmentRequest.id == ReenrollmentRequestItem.request_id)
         .filter(*holding, ReenrollmentRequestItem.group_id.in_(group_ids))
     )
+    by_change = (
+        db.query(ReenrollmentChange.to_group_id, ReenrollmentChange.request_id)
+        .join(ReenrollmentRequest, ReenrollmentRequest.id == ReenrollmentChange.request_id)
+        .filter(*holding, ReenrollmentChange.status == CHANGE_PENDING, ReenrollmentChange.to_group_id.in_(group_ids))
+    )
     # A place is a student: retaking a subject in one's own main group does not take a second one.
     members: dict[int, set[int]] = {}
-    for group_id, request_id in by_main.union_all(by_item):
+    for group_id, request_id in by_main.union_all(by_item, by_change):
         members.setdefault(group_id, set()).add(request_id)
     return {group_id: len(ids) for group_id, ids in members.items()}
 
@@ -414,8 +432,9 @@ def group_change_of(db: Session, request: ReenrollmentRequest) -> Optional[dict[
                 ReenrollmentRequestEvent.kind.in_((reenrollment_tickets.MAIN_GROUP_EVENT_KIND, *_LEFT_BEHIND)))
         .order_by(ReenrollmentRequestEvent.created_at.desc(), ReenrollmentRequestEvent.id.desc()).all()
     )
+    moved = reenrollment_change_history.last_main_group_move(db, request.id) if events else None
     for event in events:
-        if event.kind in _LEFT_BEHIND:
+        if event.kind in _LEFT_BEHIND or (moved is not None and moved.resolved_at > event.created_at):
             return None
         details = event.details or {}
         if details.get("type") != reenrollment_tickets.MAIN_GROUP_CHANGED:
@@ -430,7 +449,7 @@ def group_change_of(db: Session, request: ReenrollmentRequest) -> Optional[dict[
 def _request_for(db: Session, student_id: int, window: ReenrollmentWindow) -> Optional[ReenrollmentRequest]:
     return (
         db.query(ReenrollmentRequest)
-        .options(joinedload(ReenrollmentRequest.main_group),
+        .options(joinedload(ReenrollmentRequest.main_group), joinedload(ReenrollmentRequest.changes),
                  selectinload(ReenrollmentRequest.items).joinedload(ReenrollmentRequestItem.group))
         .filter(ReenrollmentRequest.student_id == student_id, ReenrollmentRequest.window_id == window.id)
         .one_or_none()
@@ -538,6 +557,7 @@ def student_view(db: Session, account: StudentAccount) -> dict[str, Any]:
         **_first_payment(plans, prices),
         "payment": {**payment, "due": due_now},
         "to_pay": to_pay,
+        "changes": reenrollment_change_history.student_block(db, window, request, bolivia_today()),
         **financial,
         # Where the student is in document → choice → payment → sent (``step``), and what can be done now.
         "gates": {
@@ -609,6 +629,8 @@ GROUP_WRONG_SEMESTER = "El grupo debe ser del semestre de la solicitud"
 GROUP_NOT_ENABLED = "El grupo no está habilitado para la rematrícula"
 GROUP_UNCHANGED = "La solicitud ya está en ese grupo"
 REASON_REQUIRED = "El motivo es obligatorio"
+USE_A_CHANGE = "La rematrícula ya está realizada: crea un cambio de grupo para esta solicitud"
+RESOLVE_CHANGE_FIRST = "Primero resuelve el cambio pendiente de esta rematrícula"
 CHANGE_REASON_LENGTH = (
     f"El motivo debe tener entre {reenrollment_tickets.CHANGE_REASON_MIN} y "
     f"{reenrollment_tickets.CHANGE_REASON_MAX} caracteres"
@@ -1067,7 +1089,8 @@ def open_financial_ticket(db: Session, request_id: int) -> Optional[dict[str, An
     """The oldest open financial ticket of the request: what Registro has to solve before completing it."""
     found = (
         db.query(FinancialTicket.id, FinancialTicket.kind)
-        .filter(FinancialTicket.reenrollment_request_id == request_id, FinancialTicket.status == "abierto")
+        .filter(FinancialTicket.reenrollment_request_id == request_id, FinancialTicket.status == "abierto",
+                FinancialTicket.kind != CHANGE_ADJUSTMENT)
         .order_by(FinancialTicket.id).first()
     )
     return None if found is None else {"id": found.id, "kind": found.kind}
@@ -1109,6 +1132,13 @@ def _tell_observed(db: Session, request: ReenrollmentRequest, actor: User, reaso
         notification_type="reenrollment_observed", url=notification_copy.STUDENT_REENROLLMENT_URL)
 
 
+def _ensure_no_pending_change(db: Session, request: ReenrollmentRequest) -> None:
+    """A request with a change to resolve keeps its status (enrollment-changes C2); the caller locked it."""
+    if request.status == "realizada" and db.query(ReenrollmentChange.id).filter(
+            ReenrollmentChange.request_id == request.id, ReenrollmentChange.status == CHANGE_PENDING).first():
+        raise HTTPException(status_code=409, detail=RESOLVE_CHANGE_FIRST)
+
+
 def handle(db: Session, request: ReenrollmentRequest, actor: User, status: str,
            reason: Optional[str] = None, message: Optional[str] = None) -> ReenrollmentRequest:
     if reason == SUBJECT_CHANGE_REASON:
@@ -1118,6 +1148,7 @@ def handle(db: Session, request: ReenrollmentRequest, actor: User, status: str,
         if request.status == WAITING_STATUS:
             return _ask_waiting_for_change(db, request, actor, message)
     _lock_sent(db, request, CANCELLED_BY_STUDENT)
+    _ensure_no_pending_change(db, request)
     if status != "pendiente" and request.status == status:
         raise HTTPException(status_code=409, detail="La solicitud ya está en ese estado")
     if status == "realizada":
@@ -1236,13 +1267,16 @@ def assign_item_group(db: Session, request: ReenrollmentRequest, item_id: int, g
 
 def change_main_group(db: Session, request: ReenrollmentRequest, actor: User, group_id: int,
                       reason: Optional[str]) -> tuple[ReenrollmentRequest, list[dict[str, str]]]:
-    """Move a pendiente, observada or realizada request to another ready group of its semester with free places.
+    """Move a pendiente or observada request to another ready group of its semester with free places; a completed one
+    changes group through a change (enrollment-changes C12).
 
     The reason is mandatory and goes to the history and the student's notice. The assigned subjects that clash with
     the new main group go back to «Por asignar»; they are returned (code and name) so Registro can schedule them again.
     The receipt and the schedule read ``main_group_id``, so they follow.
     """
     _lock_sent(db, request, REQUEST_CANCELLED)
+    if request.status == "realizada":
+        raise HTTPException(status_code=409, detail=USE_A_CHANGE)
     text = (reason or "").strip()
     if not text:
         raise HTTPException(status_code=422, detail=REASON_REQUIRED)

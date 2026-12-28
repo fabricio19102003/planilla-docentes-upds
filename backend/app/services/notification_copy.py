@@ -127,6 +127,16 @@ ANNULLED_CHOICE_BLOCKED = ("Registro tiene a cargo el pago de tu solicitud anula
 GROUP_CHANGED_TITLE = "Cambió tu grupo principal"
 GROUP_CHANGED = ("Registro cambió tu grupo principal de {from_code} a {to_code} en la rematrícula de {term_code}. "
                  "Motivo: {reason}")
+CHANGE_RECEIVED_TITLE = "Recibimos tu pedido de cambio"
+CHANGE_RECEIVED = "Registro revisará tu pedido de cambio en la rematrícula de {term_code}. Te avisaremos."
+CHANGE_REGISTERED = "Registro anotó un cambio para tu rematrícula de {term_code}. Te avisaremos cuando esté hecho."
+CHANGE_COMPLETED_TITLE = "Tu cambio fue realizado"
+CHANGE_COMPLETED = "Registro realizó el cambio en tu rematrícula de {term_code}. Revisa tu horario y tu comprobante."
+CHANGE_REJECTED_TITLE = "Tu pedido de cambio fue rechazado"
+CHANGE_REJECTED = "Registro rechazó tu pedido de cambio en la rematrícula de {term_code}. Motivo: {reason}"
+CHANGE_AMOUNT_TITLE = "Finanzas revisó tu retiro de materias"
+CHANGE_AMOUNT_NEW = "Se aplica el nuevo monto de tu rematrícula de {term_code}: {amount} en el periodo."
+CHANGE_AMOUNT_KEPT = "Se mantiene el monto anterior de tu rematrícula de {term_code}: {amount} en el periodo."
 MIGRATION_APPROVED_TITLE = "Tu documento migratorio fue aprobado"
 MIGRATION_APPROVED = "Registro aprobó tu documento migratorio."
 MIGRATION_REJECTED_TITLE = "Tu documento migratorio fue rechazado"
@@ -269,6 +279,19 @@ STUDENT_PAIRS: list[tuple[str, str]] = [
     (GROUP_CHANGED,
      "O Registro alterou sua turma principal de {from_code} para {to_code} na rematrícula de {term_code}. "
      "Motivo: {reason}"),
+    (CHANGE_RECEIVED_TITLE, "Recebemos seu pedido de mudança"),
+    (CHANGE_RECEIVED, "O Registro vai analisar seu pedido de mudança na rematrícula de {term_code}. Avisaremos você."),
+    (CHANGE_REGISTERED,
+     "O Registro anotou uma mudança para sua rematrícula de {term_code}. Avisaremos quando estiver feita."),
+    (CHANGE_COMPLETED_TITLE, "Sua mudança foi realizada"),
+    (CHANGE_COMPLETED,
+     "O Registro realizou a mudança na sua rematrícula de {term_code}. Confira seu horário e seu comprovante."),
+    (CHANGE_REJECTED_TITLE, "Seu pedido de mudança foi recusado"),
+    (CHANGE_REJECTED,
+     "O Registro recusou seu pedido de mudança na rematrícula de {term_code}. Motivo: {reason}"),
+    (CHANGE_AMOUNT_TITLE, "O Financeiro analisou sua desistência de disciplinas"),
+    (CHANGE_AMOUNT_NEW, "Aplica-se o novo valor da sua rematrícula de {term_code}: {amount} no período."),
+    (CHANGE_AMOUNT_KEPT, "O valor anterior da sua rematrícula de {term_code} é mantido: {amount} no período."),
     (MIGRATION_APPROVED_TITLE, "Seu documento migratório foi aprovado"),
     (MIGRATION_APPROVED, "O Registro aprovou seu documento migratório."),
     (MIGRATION_REJECTED_TITLE, "Seu documento migratório foi rejeitado"),

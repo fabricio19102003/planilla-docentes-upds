@@ -166,10 +166,13 @@ from app.models.classroom_reservation import ClassroomReservation
 __all__ += ["ClassroomReservation"]
 
 from app.models.financial_tickets import FinancialTicket
+from app.models.reenrollment_changes import ReenrollmentChange, ReenrollmentChangeEvent
 from app.models.payment_concepts import PaymentConcept, PaymentPlantillaMapping
 
 __all__ += [
     "FinancialTicket",
+    "ReenrollmentChange",
+    "ReenrollmentChangeEvent",
     "PaymentConcept",
     "PaymentPlantillaMapping",
     "PaymentPortalCutPeriod",

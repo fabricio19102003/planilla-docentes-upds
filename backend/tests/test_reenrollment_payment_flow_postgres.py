@@ -11,6 +11,7 @@ from datetime import date, datetime, timedelta
 
 import pytest
 import sqlalchemy as sa
+from alembic import command
 from alembic.config import Config
 from fastapi import HTTPException
 from sqlalchemy.orm import sessionmaker
@@ -242,7 +243,9 @@ def test_the_migration_round_trip_with_rows(monkeypatch, database):
 
     flow_migration.round_trip(database, config)
 
+    command.upgrade(config, "head")  # the models also hold what later revisions added to these tables
     assert flow_migration.schema_differences(database) == []
+    command.downgrade(config, flow_migration.REVISION)
     flow_migration.refuses_to_lose_a_waiting_request(database, config)
 
 

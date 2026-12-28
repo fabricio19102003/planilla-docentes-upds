@@ -1,4 +1,13 @@
 {
+  "changes": {
+    "blocked_reason": "Podrás pedir un cambio cuando Registro complete tu rematrícula.",
+    "can_change_group": false,
+    "can_withdraw": false,
+    "current": null,
+    "group_until": null,
+    "history": [],
+    "withdraw_until": null
+  },
   "charges": [
     {
       "amount": 250,
@@ -168,12 +177,14 @@
   "to_pay": null,
   "window": {
     "ends_on": "2026-12-20",
+    "group_changes_until": null,
     "id": 1,
     "is_open": true,
     "payment_days": 5,
     "payment_deadline": "2026-12-25",
     "seat_days": 3,
     "starts_on": "2026-12-01",
-    "term_code": "I/2027"
+    "term_code": "I/2027",
+    "withdrawals_until": null
   }
 }

@@ -23,7 +23,7 @@ from sqlalchemy.orm.attributes import flag_modified
 
 from app.models.academic_records import Student
 from app.models.financial_tickets import (
-    EXPIRED_TERM, MONEY_KINDS, OUTCOME_KINDS, TERM_DECISIONS, FinancialTicket,
+    CHANGE_ADJUSTMENT, EXPIRED_TERM, MONEY_KINDS, OUTCOME_KINDS, TERM_DECISIONS, FinancialTicket,
 )
 from app.models.payment_portal import PaymentPortalImport, PaymentPortalInstallment
 from app.models.student_portal import (
@@ -684,8 +684,8 @@ def lock_ticket_request(db: Session, ticket_id: int) -> None:
 
 def after_ticket_resolved(db: Session, ticket: FinancialTicket, actor: User, now: datetime) -> None:
     """Registro closed a financial ticket of a request whose row ``lock_ticket_request`` locked."""
-    if ticket.reenrollment_request_id is None:
-        return
+    if ticket.reenrollment_request_id is None or ticket.kind == CHANGE_ADJUSTMENT:
+        return  # an amount adjustment moves no waiting request (``reenrollment_change_amounts``)
     request = ticket.request
     if ticket.kind in REVIEW_KINDS and not ticket.outcome_history:
         db.add(reenrollment_tickets.new_event(
@@ -800,5 +800,6 @@ def open_unenrolled_ticket(db: Session, request: ReenrollmentRequest, now: datet
 
 def has_open_ticket(db: Session, request_id: int) -> bool:
     return db.query(FinancialTicket.id).filter(
-        FinancialTicket.reenrollment_request_id == request_id, FinancialTicket.status == "abierto"
+        FinancialTicket.reenrollment_request_id == request_id, FinancialTicket.status == "abierto",
+        FinancialTicket.kind != CHANGE_ADJUSTMENT,  # it never blocks the request (enrollment-changes C10)
     ).first() is not None

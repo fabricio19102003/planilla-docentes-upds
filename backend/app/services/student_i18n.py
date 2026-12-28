@@ -16,8 +16,8 @@ from app import database
 from app.services import (
     intensive_courses, intensive_payments, intensive_progress, intensive_tickets, migration_documents,
     migration_rules, migration_submissions, notification_copy, payment_concepts, reenrollment,
-    reenrollment_payments, reenrollment_plans, reenrollment_situation, reenrollment_status, student_accounts,
-    student_schedule,
+    reenrollment_change_rules, reenrollment_changes, reenrollment_payments, reenrollment_plans, reenrollment_situation,
+    reenrollment_status, student_accounts, student_schedule,
 )
 from app.services.reenrollment_clashes import WEEKDAYS_ES
 
@@ -91,6 +91,37 @@ _PAIRS: list[tuple[str, str]] = [
     (reenrollment_plans.DUE_SEMESTER, "Parcela 1 do plano {plan}"),
     (reenrollment_plans.DUE_REPROBADAS, "Parcela 1 de disciplinas reprovadas"),
     (reenrollment_plans.REVIEW_REASON, "Diferenciado: {counted} de {total} disciplinas do semestre ({percent}%)"),
+    # changes after a completed re-enrollment
+    (reenrollment_change_rules.NOT_COMPLETED, "Só é possível pedir mudanças em uma rematrícula concluída"),
+    (reenrollment_change_rules.PENDING_EXISTS, "Já existe uma mudança pendente para esta rematrícula"),
+    (reenrollment_change_rules.BAD_REASON, "O motivo deve ter entre 5 e 500 caracteres"),
+    (reenrollment_change_rules.NO_GROUP_DATE,
+     "A mudança de turma não está habilitada no portal: procure o Registro"),
+    (reenrollment_change_rules.NO_WITHDRAWAL_DATE,
+     "A desistência de disciplinas não está habilitada no portal: procure o Registro"),
+    (reenrollment_change_rules.GROUP_DATE_PASSED,
+     "O prazo para pedir a mudança de turma terminou em {until}: procure o Registro"),
+    (reenrollment_change_rules.WITHDRAWAL_DATE_PASSED,
+     "O prazo para pedir a desistência de disciplinas terminou em {until}: procure o Registro"),
+    (reenrollment_change_rules.BLOCKED_NOT_COMPLETED,
+     "Você poderá pedir uma mudança quando o Registro concluir sua rematrícula."),
+    (reenrollment_change_rules.BLOCKED_PENDING,
+     "Você já tem uma mudança pendente: aguarde o Registro resolvê-la ou cancele-a."),
+    (reenrollment_change_rules.BLOCKED_NO_DATES, "As mudanças não estão habilitadas no portal: procure o Registro."),
+    (reenrollment_change_rules.BLOCKED_PASSED, "O prazo para pedir mudanças terminou: procure o Registro."),
+    (reenrollment_changes.NOT_FOUND, "Mudança não encontrada"),
+    (reenrollment_changes.ALREADY_RESOLVED, "A mudança já foi resolvida"),
+    (reenrollment_changes.TARGET_REQUIRED, "Indique a turma para a qual quer mudar"),
+    (reenrollment_changes.ITEM_NOT_FOUND, "Essa disciplina não está mais na solicitação"),
+    (reenrollment_changes.SUBJECTS_REQUIRED, "Escolha pelo menos uma disciplina para desistir"),
+    (reenrollment_changes.SUBJECT_NOT_IN_REQUEST, "A disciplina {code} não está na solicitação"),
+    (reenrollment_changes.ALL_WITHDRAWN,
+     "Você não pode desistir de todas as disciplinas: isso é anular a rematrícula. Procure o Registro."),
+    (reenrollment.GROUP_NOT_FOUND, "Turma não encontrada"),
+    (reenrollment.GROUP_UNCHANGED, "A solicitação já está nessa turma"),
+    (reenrollment.GROUP_WRONG_SEMESTER, "A turma deve ser do semestre da solicitação"),
+    (reenrollment.GROUP_NOT_ENABLED, "A turma não está habilitada para a rematrícula"),
+    ("El grupo de {code} debe ser del semestre {semester}", "A turma de {code} deve ser do semestre {semester}"),
     # choose, pay, send
     (reenrollment.NO_DOCUMENT, "Para escolher sua turma, primeiro envie seu documento de identidade"),
     (reenrollment.PAID_NO_CHANGES, "Já registramos seu pagamento: você não pode alterar nem cancelar sua escolha"),
@@ -261,7 +292,7 @@ def translate(message: str, language: str) -> str:
 _PROSE_KEYS = frozenset({
     "reasons", "observation_label", "alternative_label", "label", "status_message", "review_reason", "cancel_reason",
     "limit_reason", "rejection_reason", "financial_message", "seat_released",
-    "annulled_notice",
+    "annulled_notice", "blocked_reason", "clashes",
 })
 
 

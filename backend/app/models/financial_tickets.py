@@ -11,11 +11,12 @@ from app.database import Base
 from app.models.academic_records import Student
 from app.models.intensive_courses import IntensiveCourse, IntensiveEnrollment
 from app.models.payment_concepts import in_list
+from app.models.reenrollment_changes import ReenrollmentChange
 from app.models.student_portal import ReenrollmentRequest
 from app.models.user import User
 
 TICKET_KINDS = ("plan_distinto", "cobro_faltante", "pago_fuera_de_plazo", "curso_no_abierto", "pago_sin_inscripcion",
-                "plazo_vencido")
+                "plazo_vencido", "ajuste_por_cambio")
 TICKET_STATUSES = ("abierto", "resuelto")
 # ``eleccion``: the choice or enrollment changed (chosen again, cancelled, annulled, reopened).
 RESOLUTION_SOURCES = ("reporte", "registro", "eleccion")
@@ -30,6 +31,9 @@ OUTCOME_KINDS = (*MONEY_KINDS, EXPIRED_TERM)
 _BY_REGISTRO = "resolved_via IS NOT NULL AND resolved_via = 'registro'"
 _ASKS_PAYMENT = f"{_BY_REGISTRO} AND {in_list('kind', MONEY_KINDS)}"
 _MAY_SAY_PAYMENT = f"({_ASKS_PAYMENT}) OR (decision IS NOT NULL AND decision = 'release')"
+# A completed withdrawal changed what the period costs: Finance says which amount applies (enrollment-changes C10).
+CHANGE_ADJUSTMENT = "ajuste_por_cambio"
+AMOUNT_CHOICES = ("nuevo", "anterior")
 REASON_MIN, REASON_MAX = 5, 500
 MAX_EXTENSION_DAYS = 60  # how far from today Registro may move the last day to pay (S51)
 OPEN_ONLY = text("status = 'abierto'")
@@ -69,6 +73,11 @@ class FinancialTicket(Base):
         CheckConstraint(
             "(extended_until IS NOT NULL) = (decision IS NOT NULL AND decision = 'extend')",
             name="ck_financial_ticket_extension",
+        ),
+        CheckConstraint(
+            f"CASE WHEN kind = '{CHANGE_ADJUSTMENT}' AND {_BY_REGISTRO} THEN amount_choice IS NOT NULL AND "
+            f"{in_list('amount_choice', AMOUNT_CHOICES)} ELSE amount_choice IS NULL END",
+            name="ck_financial_ticket_amount",
         ),
         # The cuts read every ticket of a source, open or not.
         Index("ix_financial_tickets_reenrollment_request_id", "reenrollment_request_id"),
@@ -116,6 +125,11 @@ class FinancialTicket(Base):
     # Of an expired term Registro decided: «release» or «extend», and until when the payment may now be made.
     decision: Mapped[Optional[str]] = mapped_column(String(10))
     extended_until: Mapped[Optional[date]] = mapped_column(Date)
+    # Of an amount adjustment: the change that caused it and, once closed, the amount that applies.
+    reenrollment_change_id: Mapped[Optional[int]] = mapped_column(
+        ForeignKey("reenrollment_changes.id", ondelete="CASCADE"), index=True
+    )
+    amount_choice: Mapped[Optional[str]] = mapped_column(String(10))
     resolved_at: Mapped[Optional[datetime]] = mapped_column(DateTime)
     assigned_to_id: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), index=True)
     opened_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
@@ -125,5 +139,6 @@ class FinancialTicket(Base):
     request: Mapped[Optional[ReenrollmentRequest]] = relationship()
     enrollment: Mapped[Optional[IntensiveEnrollment]] = relationship()
     course: Mapped[Optional[IntensiveCourse]] = relationship()
+    change: Mapped[Optional[ReenrollmentChange]] = relationship()
     assignee: Mapped[Optional[User]] = relationship(foreign_keys=[assigned_to_id])
     resolved_by: Mapped[Optional[User]] = relationship(foreign_keys=[resolved_by_id])

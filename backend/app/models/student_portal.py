@@ -72,6 +72,9 @@ class ReenrollmentWindow(TimestampedCatalog, Base):
     # Days a choice reserves its seat, and days to pay after the window closes.
     seat_days: Mapped[int] = mapped_column(Integer, default=3, server_default="3", nullable=False)
     payment_days: Mapped[int] = mapped_column(Integer, default=5, server_default="5", nullable=False)
+    # Last day (Bolivia) a student may ask for each kind of change of a completed request; none: they cannot.
+    group_changes_until: Mapped[Optional[date]] = mapped_column(Date)
+    withdrawals_until: Mapped[Optional[date]] = mapped_column(Date)
 
 
 class ReenrollmentWindowElective(TimestampedCatalog, Base):
@@ -168,6 +171,8 @@ class ReenrollmentRequest(TimestampedCatalog, Base):
     events: Mapped[list["ReenrollmentRequestEvent"]] = relationship(
         back_populates="request", cascade="all, delete-orphan", order_by="ReenrollmentRequestEvent.id"
     )
+    # Read side only (``models.reenrollment_changes``), so the student's page loads them with the request.
+    changes: Mapped[list["ReenrollmentChange"]] = relationship("ReenrollmentChange", viewonly=True)
 
 
 class ReenrollmentRequestItem(Base):

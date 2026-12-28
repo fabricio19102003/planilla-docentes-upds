@@ -26,6 +26,7 @@ from sqlalchemy.orm import object_session
 
 from app.models.student_portal import ReenrollmentRequest
 from app.services import payment_concepts, reenrollment, reenrollment_payments, reenrollment_plans, student_i18n
+from app.services import reenrollment_change_history
 from app.services import reenrollment_eligibility as eligibility
 
 SPANISH, PORTUGUESE = student_i18n.SPANISH, student_i18n.PORTUGUESE
@@ -41,6 +42,7 @@ TEXTS: dict[str, dict[str, Any]] = {
         "brand": "UPDS Cobija", "title": "Comprobante de rematrícula", "term": "Rematrícula {term}",
         "mark": "INFORMATIVO", "student": "Estudiante", "document": "Documento", "semester": "Semestre",
         "group": "Grupo principal", "status": "Estado", "sent": "Enviada",
+        "changed": "Último cambio",
         "statuses": {"pendiente": "En revisión", "realizada": "Realizada", "observada": "Observada",
                      "anulada": "Anulada"},
         "regular": "Regulares ({n})", "recursado": "Recursadas ({n})", "pendiente": "Pendientes ({n})",
@@ -64,6 +66,7 @@ TEXTS: dict[str, dict[str, Any]] = {
         "brand": "UPDS Cobija", "title": "Comprovante de rematrícula", "term": "Rematrícula {term}",
         "mark": "INFORMATIVO", "student": "Estudante", "document": "Documento", "semester": "Semestre",
         "group": "Turma principal", "status": "Situação", "sent": "Enviada em",
+        "changed": "Última mudança",
         "statuses": {"pendiente": "Em análise", "realizada": "Concluída", "observada": "Com observação",
                      "anulada": "Cancelada"},
         "regular": "Regulares ({n})", "recursado": "Repetições ({n})", "pendiente": "Pendentes ({n})",
@@ -166,6 +169,15 @@ def plans_of(request: ReenrollmentRequest) -> Optional[dict[str, Any]]:
     return snapshot.get("plans") or _legacy_plans(request, snapshot, _recursado_count(request, snapshot))
 
 
+def _changed_on(request: ReenrollmentRequest) -> str:
+    """When the last change was completed (enrollment-changes C13); empty when there is none."""
+    if inspect(request, raiseerr=False) is None:  # content built by hand, outside the database
+        return ""
+    db = object_session(request)
+    change = None if db is None else reenrollment_change_history.last_completed(db, request.id)
+    return "" if change is None else reenrollment.bolivia_label(change.resolved_at)
+
+
 def request_content(request: ReenrollmentRequest, due: Optional[dict[str, Any]] = None,
                     verification: Optional[dict[str, str]] = None) -> dict[str, Any]:
     """What the ticket of a sent request shows, from the snapshot stored when it was sent; ``verification`` is the
@@ -185,7 +197,8 @@ def request_content(request: ReenrollmentRequest, due: Optional[dict[str, Any]] 
         "term": request.window.term_code, "student": request.student.full_name,
         "document": request.student.document_number, "semester": request.target_semester,
         "group": f"{group.code} ({group.shift})" if group else None, "status": request.status,
-        "sent_on": reenrollment.bolivia_label(request.submitted_at), "subjects": subjects,
+        "sent_on": reenrollment.bolivia_label(request.submitted_at), "changed_on": _changed_on(request),
+        "subjects": subjects,
         "plans": plans_of(request), "charges": snapshot.get("charges") or [], "due": due,
         "verification": verification,
     }
@@ -327,7 +340,10 @@ def _story(content: dict[str, Any], lang: str) -> list[Flowable]:
     if content["group"]:
         story.append(label_value(texts["group"], content["group"]))
     story += [label_value(texts["status"], texts["statuses"].get(content["status"], content["status"])),
-              label_value(texts["sent"], content["sent_on"]), Dashed()]
+              label_value(texts["sent"], content["sent_on"])]
+    if content.get("changed_on"):
+        story.append(label_value(texts["changed"], content["changed_on"]))
+    story.append(Dashed())
 
     groups = [(kind, content["subjects"][kind]) for kind in SUBJECT_KINDS if content["subjects"][kind]]
     for kind, subjects in groups:

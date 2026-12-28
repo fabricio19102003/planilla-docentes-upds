@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Optional
+from typing import Literal, Optional
 
 import anyio
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -20,7 +20,7 @@ from app.schemas.push import PublicKeyResponse, PushEndpointPayload, PushSubscri
 from app.services import academic_records_queries as records_queries
 from app.services import (
     exams_sso_service, intensive_courses, migration_documents, push_notifications, reenrollment,
-    reenrollment_receipt_pdf, reenrollment_verification, student_accounts, student_history, student_i18n,
+    reenrollment_changes, reenrollment_receipt_pdf, reenrollment_verification, student_accounts, student_history, student_i18n,
     student_schedule,
 )
 from app.services.activity_logger import log_activity
@@ -116,6 +116,53 @@ class ReenrollmentSubmission(SubjectChoice):
 def reenrollment_view(request: Request, db: Session = Depends(get_db),
                       account: StudentAccount = Depends(require_student)):
     return _localized(request, reenrollment.student_view(db, account))
+
+
+class ChangeTarget(BaseModel):
+    scope: Literal["main", "item"]
+    item_id: Optional[int] = None
+    group_id: int
+
+
+class ChangeRequest(BaseModel):
+    kind: Literal["cambio_grupo", "retiro_materia"]
+    target: Optional[ChangeTarget] = None  # of a group change
+    subject_codes: Optional[list[str]] = Field(default=None, max_length=30)  # of a withdrawal
+    reason: str = Field("", max_length=2000)  # validated by the service, so the refusal is a plain-text 422
+
+
+def _log_change(db: Session, request: Request, account: StudentAccount, change, action: str, description: str) -> None:
+    log_activity(db, action=action, category="reenrollment", description=description,
+                 details={"change_id": change.id, "request_id": change.request_id, "student_id": account.student_id},
+                 request=request)
+
+
+@router.get("/reenrollment/changes/options")
+def change_options(request: Request, db: Session = Depends(get_db),
+                   account: StudentAccount = Depends(require_student)):
+    return _localized(request, reenrollment_changes.student_options(db, account))
+
+
+@router.post("/reenrollment/changes", status_code=201)
+def create_change(payload: ChangeRequest, request: Request, db: Session = Depends(get_db),
+                  account: StudentAccount = Depends(require_student)):
+    """Ask for another group or to withdraw subjects of the completed request (enrollment-changes C3)."""
+    change = reenrollment_changes.create(
+        db, reenrollment_changes.own_request_id(db, account), kind=payload.kind, reason=payload.reason,
+        target=payload.target.model_dump() if payload.target else None, subject_codes=payload.subject_codes,
+        account=account)
+    _log_change(db, request, account, change, "request_reenrollment_change", "Pidió un cambio de su rematrícula")
+    db.commit()
+    return _localized(request, reenrollment_changes.one(db, change, student=True))
+
+
+@router.post("/reenrollment/changes/{change_id}/cancel")
+def cancel_change(change_id: int, request: Request, db: Session = Depends(get_db),
+                  account: StudentAccount = Depends(require_student)):
+    change = reenrollment_changes.cancel(db, account, change_id)
+    _log_change(db, request, account, change, "cancel_reenrollment_change", "Anuló su pedido de cambio")
+    db.commit()
+    return _localized(request, reenrollment_changes.one(db, change, student=True))
 
 
 @router.post("/reenrollment/quote")

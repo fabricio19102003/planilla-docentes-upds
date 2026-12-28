@@ -18,4 +18,4 @@ def verify_receipt(token: str, response: Response, db: Session = Depends(get_db)
     if request is None:
         raise HTTPException(status_code=404, detail=reenrollment_verification.INVALID, headers=NO_STORE)
     response.headers.update(NO_STORE)
-    return reenrollment_verification.public_payload(request)
+    return reenrollment_verification.public_payload(request, reenrollment_verification.printed_change(token))

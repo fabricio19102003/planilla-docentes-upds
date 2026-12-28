@@ -14,7 +14,8 @@ from app.models.student_portal import WAITING_STATUS
 from app.models.user import User
 from app.services import academic_records_queries as records_queries
 from app.services import (
-    migration_documents, payment_concepts, payment_cuts, reenrollment, reenrollment_annulment, reenrollment_electives,
+    migration_documents, payment_concepts, payment_cuts, reenrollment, reenrollment_annulment,
+    reenrollment_change_history, reenrollment_electives,
     reenrollment_export, reenrollment_leaderboard, reenrollment_payments, reenrollment_receipt_pdf, reenrollment_tickets,
     reenrollment_verification, reenrollment_waiting, student_documents,
 )
@@ -34,6 +35,13 @@ class WindowDates(BaseModel):
     ends_on: date
     seat_days: Optional[int] = Field(None, ge=1, le=30)  # days a choice reserves its seat
     payment_days: Optional[int] = Field(None, ge=0, le=60)  # days to pay after the window closes
+    group_changes_until: Optional[date] = None  # last day a student may ask for a group change
+    withdrawals_until: Optional[date] = None  # last day a student may ask to withdraw subjects
+
+    def change_dates(self) -> dict[str, Optional[date]]:
+        """Only the dates the call sends: an absent one keeps its value, an explicit null removes it."""
+        return {name: getattr(self, name) for name in self.model_fields_set & {"group_changes_until",
+                                                                               "withdrawals_until"}}
 
     @model_validator(mode="after")
     def _ordered(self):
@@ -126,9 +134,10 @@ def list_windows(db: Session = Depends(get_db), _admin: User = Depends(require_a
 def create_window(payload: WindowCreate, request: Request, db: Session = Depends(get_db),
                   admin: User = Depends(require_admin)):
     window = reenrollment.create_window(db, payload.term_code, payload.starts_on, payload.ends_on, admin,
-                                        payload.seat_days, payload.payment_days)
+                                        payload.seat_days, payload.payment_days, payload.change_dates())
     _log(db, request, admin, "create_reenrollment_window", f"Abrió la rematrícula de {window.term_code}",
-         {"window_id": window.id, "starts_on": str(window.starts_on), "ends_on": str(window.ends_on)})
+         {"window_id": window.id, "starts_on": str(window.starts_on), "ends_on": str(window.ends_on),
+          **{name: value and str(value) for name, value in payload.change_dates().items()}})
     db.commit()
     return reenrollment.window_payload(window)
 
@@ -232,9 +241,11 @@ def update_window(window_id: int, payload: WindowDates, request: Request, db: Se
     window = reenrollment.get_window(db, window_id)
     window.starts_on, window.ends_on = payload.starts_on, payload.ends_on
     reenrollment.set_window_days(window, payload.seat_days, payload.payment_days)
+    reenrollment.set_change_dates(window, payload.change_dates())
     _log(db, request, admin, "update_reenrollment_window", f"Cambió las fechas de la rematrícula de {window.term_code}",
          {"window_id": window.id, "starts_on": str(window.starts_on), "ends_on": str(window.ends_on),
-          "seat_days": window.seat_days, "payment_days": window.payment_days})
+          "seat_days": window.seat_days, "payment_days": window.payment_days,
+          **{name: value and str(value) for name, value in payload.change_dates().items()}})
     db.commit()
     return reenrollment.window_payload(window)
 
@@ -322,7 +333,8 @@ def _ticket_detail(db: Session, found):
     return {**reenrollment.staff_request(found, db), **detail, "migration": migration, "payment": payment,
             "assignee": reenrollment_tickets.assignee_payload(found),
             "document": student_documents.summary(db, found.student, today),
-            "open_financial_ticket": reenrollment.open_financial_ticket(db, found.id)}
+            "open_financial_ticket": reenrollment.open_financial_ticket(db, found.id),
+            "changes": reenrollment_change_history.of_request(db, found.id)}
 
 
 @router.get("/requests/{request_id}")

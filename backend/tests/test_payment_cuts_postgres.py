@@ -76,7 +76,9 @@ def test_the_migration_round_trip_with_rows_and_the_models_match_it(database):
 
     command.upgrade(config, REVISION)
     assert_upgraded(engine)
+    command.upgrade(config, "head")  # the models also hold what later revisions added to these tables
     assert schema_differences(engine) == []
+    command.downgrade(config, REVISION)
     command.downgrade(config, PREVIOUS)
     assert_downgraded(engine)
     command.upgrade(config, "head")

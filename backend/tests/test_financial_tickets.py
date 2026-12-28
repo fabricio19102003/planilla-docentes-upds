@@ -135,7 +135,8 @@ def test_the_list_filters_paginates_and_counts(client, db_session, requests):
     assert (body["total"], body["page"], len(body["items"])) == (3, 1, 2)
     assert body["counters"] == {"abierto": 2, "resuelto": 1, "sin_responsable": 1, "abiertos_por_tipo": {
         "plan_distinto": 1, "cobro_faltante": 1, "pago_fuera_de_plazo": 0, "curso_no_abierto": 0,
-        "pago_sin_inscripcion": 0, "plazo_vencido": 0}}
+        "pago_sin_inscripcion": 0, "plazo_vencido": 0,
+        "ajuste_por_cambio": 0}}
     assert ids(page=2, page_size=2) == [c.id]
     assert ids(status="abierto") == [a.id, b.id]
     assert ids(kind="cobro_faltante") == [b.id]

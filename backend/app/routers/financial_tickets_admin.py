@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.models.user import User
 from app.routers.reenrollment_admin import assignee_filter
-from app.services import financial_tickets, intensive_progress, reenrollment_progress
+from app.services import financial_tickets, intensive_progress, reenrollment_change_amounts, reenrollment_progress
 from app.services.activity_logger import log_activity
 from app.utils.auth import require_admin
 
@@ -27,6 +27,7 @@ class Resolution(BaseModel):
     payment: Optional[str] = None  # usable | not_usable, for tickets about money
     decision: Optional[str] = None  # release | extend, for an expired term
     last_day: Optional[date] = None  # the last day to pay, when extending
+    amount: Optional[str] = None  # nuevo | anterior, for an amount adjustment
     seen: Optional[str] = None  # the ticket's ``seen``, required to close about money
 
 
@@ -43,7 +44,7 @@ class AssigneeChange(BaseModel):
 def list_tickets(
     status: Optional[Literal["abierto", "resuelto"]] = None,
     kind: Optional[Literal["plan_distinto", "cobro_faltante", "pago_fuera_de_plazo", "curso_no_abierto",
-                           "pago_sin_inscripcion", "plazo_vencido"]] = None,
+                           "pago_sin_inscripcion", "plazo_vencido", "ajuste_por_cambio"]] = None,
     source: Optional[Literal["rematricula", "intensivo"]] = None,
     assignee: Optional[str] = Query(None, max_length=10),
     search: Optional[str] = Query(None, max_length=120),
@@ -73,18 +74,19 @@ def resolve_ticket(ticket_id: int, payload: Resolution, request: Request, db: Se
     try:
         ticket = financial_tickets.resolve_by_registro(
             db, ticket_id, admin, payload.reason, now, payload.payment, payload.decision, payload.last_day,
-            payload.seen)
+            payload.seen, payload.amount)
     except financial_tickets.PaymentsChanged:  # nothing was written
         db.rollback()
         return JSONResponse(status_code=409, content=jsonable_encoder(
             {"detail": financial_tickets.CHANGED, "ticket": financial_tickets.detail(db, ticket_id)}))
     reenrollment_progress.after_ticket_resolved(db, ticket, admin, now)
     intensive_progress.after_ticket_resolved(db, ticket, admin, now)
+    reenrollment_change_amounts.after_ticket_resolved(db, ticket, admin, now)
     log_activity(db, action="resolve_financial_ticket", category=CATEGORY, description="Resolvió un ticket financiero",
                  user=admin, request=request,
                  details={"ticket_id": ticket.id, "student_id": ticket.student_id, "kind": ticket.kind,
                           "reason": ticket.resolution_reason, "payment": ticket.payment_outcome,
-                          "decision": ticket.decision,
+                          "decision": ticket.decision, "amount": ticket.amount_choice,
                           "last_day": ticket.extended_until and ticket.extended_until.isoformat()})
     db.commit()
     return financial_tickets.detail(db, ticket_id)
