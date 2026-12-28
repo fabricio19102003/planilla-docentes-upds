@@ -5,10 +5,9 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 
 import {
-  useAddNote, useAssignRequest, useDownloadRequestReceipt, useHandleRequest, useReenrollmentWindows, useRequestDetail, useRequestEvents, useStaff,
+  useAddNote, useAssignRequest, useDownloadRequestReceipt, useHandleRequest, useReenrollmentWindows, useRequestDetail, useRequestEvents,
 } from '@/api/hooks/useReenrollment'
-import { useAuth } from '@/context/AuthContext'
-import { assigneeLabel, canTake, eventTitle } from '@/lib/reenrollmentBoard'
+import { eventTitle } from '@/lib/reenrollmentBoard'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -21,7 +20,7 @@ import { canAnnul, canReopen, reopenNotice } from '@/lib/reenrollmentAnnulment'
 import { completeBlockReason, documentBadge, formatExpiry, identityBadge, identityBlockReason, regularizadoBadge } from '@/lib/migrationDocumentsState'
 import {
   formatBs, formatImportTime, groupCodeShift, lastImportLabel, mainGroupChangeOf, manualReviewText, paymentBadge, paymentBlockReason, paymentTone, planReviewNotice, requestStatus,
-  OBSERVATION_REASONS, observationBlockReason, observationReady, type Assignee, type ObservationReason, type SheetTone,
+  OBSERVATION_REASONS, observationBlockReason, observationReady, type ObservationReason, type SheetTone,
 } from '@/lib/reenrollmentState'
 import { observationHint, subjectChangeBlock } from '@/lib/reenrollmentWaiting'
 import { apiErrorMessage } from '@/lib/userCredentials'
@@ -30,9 +29,10 @@ import { cn } from '@/lib/utils'
 import { DisabledReason } from '@/components/shared/DisabledReason'
 import { SubmissionReview } from '@/components/migration-documents/SubmissionReview'
 import { AnnulRequestForm } from './AnnulRequestForm'
+import { RequestChanges } from './changes/RequestChanges'
 import { RecursadoScheduling } from './RecursadoScheduling'
 import { SemesterGroups } from './RequestGroups'
-import { AssigneeAvatar, EVENT_ICONS, STATUS_BAND, SectionCard, SectionHeader } from './TicketParts'
+import { AssigneeControl, EVENT_ICONS, NoteForm, STATUS_BAND, SectionCard, SectionHeader } from './TicketParts'
 
 /** A request still waiting for its payment: Registro can read it, not work on it. */
 const WAITING_BAND = { header: 'from-info/28 via-info/10 to-card', strip: 'bg-info', pill: 'bg-solid-info text-white', icon: Hourglass }
@@ -68,45 +68,10 @@ const BLOCK_TARGETS = {
   schedule: { id: 'request-groups', label: 'Ir a asignar grupos' },
 } as const
 
-/** Who is responsible for the ticket: take it, hand it to a colleague or free it. Sits inline in the sheet header. */
-function AssigneeControl({ requestId, assignee }: { requestId: number; assignee: Assignee | null }) {
-  const { user } = useAuth()
-  const staff = useStaff()
-  const assign = useAssignRequest()
-  const set = (userId: number | null) => assign.mutate({ id: requestId, userId })
-  const assigneeItems = [{ value: null, label: 'Sin asignar' }, ...(staff.data?.map((member) => ({ value: String(member.id), label: member.full_name })) ?? [])]
-  return (
-    <div className="space-y-2 rounded-xl border bg-card/80 px-3 py-2 shadow-xs/5" role="group" aria-label="Responsable">
-      <div className="flex flex-wrap items-center gap-x-2 gap-y-2">
-        <AssigneeAvatar assignee={assignee} size="md" />
-        <span className="text-xs font-bold uppercase tracking-wide text-muted-foreground">Responsable</span>
-        <span className={assignee ? 'text-sm font-semibold text-foreground' : 'text-sm text-muted-foreground'}>{assigneeLabel(assignee)}</span>
-        <span className="flex items-center gap-1">
-          {canTake(assignee, user?.id) && user && <Button size="sm" variant="outline" disabled={assign.isPending} onClick={() => set(user.id)}>Tomar</Button>}
-          {assignee && <Button size="sm" variant="ghost" disabled={assign.isPending} onClick={() => set(null)}>Quitar</Button>}
-        </span>
-        <span className="ml-auto flex min-w-48 items-center gap-2 max-sm:min-w-0 max-sm:flex-1">
-          <Label htmlFor="assignee-select" className="shrink-0 text-xs text-muted-foreground">Asignar a</Label>
-          <Select value={assignee ? String(assignee.id) : null} items={assigneeItems} disabled={assign.isPending || !staff.data}
-            onValueChange={(value) => set(value ? Number(value) : null)}>
-            <SelectTrigger id="assignee-select" size="sm" className="min-w-0 flex-1 sm:w-48 sm:flex-none"><SelectValue /></SelectTrigger>
-            <SelectPopup>
-              {assigneeItems.map((item) => <SelectItem key={item.value ?? 'none'} value={item.value}>{item.label}</SelectItem>)}
-            </SelectPopup>
-          </Select>
-        </span>
-      </div>
-      {assign.isError && <Alert variant="error" role="alert"><AlertTitle>{apiErrorMessage(assign.error, 'No se pudo cambiar el responsable.')}</AlertTitle></Alert>}
-    </div>
-  )
-}
-
 /** Chronological history of the request with the internal note composer; notes never reach the student. */
 function HistorySection({ requestId }: { requestId: number }) {
   const events = useRequestEvents(requestId)
   const addNote = useAddNote()
-  const [note, setNote] = useState('')
-  const text = note.trim()
   return (
     <Section title="Historial y notas internas" icon={History} tone="neutral">
       {events.isError && <Alert variant="error" role="alert"><AlertTitle>{apiErrorMessage(events.error, 'No se pudo cargar el historial.')}</AlertTitle></Alert>}
@@ -143,26 +108,17 @@ function HistorySection({ requestId }: { requestId: number }) {
           })}
         </ol>
       )}
-      <form
-        className="space-y-2 border-t pt-3"
-        onSubmit={(event) => {
-          event.preventDefault()
-          if (text) addNote.mutate({ id: requestId, message: text }, { onSuccess: () => setNote('') })
-        }}
-      >
-        <Label htmlFor="request-note">Nota interna</Label>
-        <Textarea id="request-note" value={note} maxLength={2000} onChange={(event) => setNote(event.target.value)}
-          placeholder="Solo la ve el personal de Registro; el estudiante no la recibe." />
-        <Button type="submit" size="sm" disabled={addNote.isPending || text.length === 0}>Agregar nota</Button>
-        {addNote.isError && <Alert variant="error" role="alert"><AlertTitle>{apiErrorMessage(addNote.error, 'No se pudo guardar la nota.')}</AlertTitle></Alert>}
-      </form>
+      <NoteForm id="request-note" pending={addNote.isPending} error={addNote.error}
+        onAdd={(message, done) => addNote.mutate({ id: requestId, message }, { onSuccess: done })} />
     </Section>
   )
 }
 
 /** Request detail with the staff actions: assign, mark done, observe or annul with a reason, reopen, add notes. */
-export function RequestSheet({ requestId, onClose, startObserving = false, startAnnulling = false }: {
+export function RequestSheet({ requestId, onClose, onOpenChange, startObserving = false, startAnnulling = false }: {
   requestId: number | null; onClose: () => void
+  /** Open one of the changes of the request. */
+  onOpenChange: (changeId: number) => void
   /** Open with the observation form already shown (a card dropped on «Observada»). */
   startObserving?: boolean
   /** Open with the annulment form already shown («Anular» of «Esperando pago»). */
@@ -171,6 +127,7 @@ export function RequestSheet({ requestId, onClose, startObserving = false, start
   const detail = useRequestDetail(requestId)
   const handle = useHandleRequest()
   const receipt = useDownloadRequestReceipt()
+  const assign = useAssignRequest()
   const [observing, setObserving] = useState(startObserving)
   const [annulling, setAnnulling] = useState(startAnnulling)
   const [chosenReason, setReason] = useState<ObservationReason | ''>('')
@@ -252,7 +209,10 @@ export function RequestSheet({ requestId, onClose, startObserving = false, start
               <li><span className="text-muted-foreground">Plan </span><span className="font-semibold text-foreground">{data.snapshot.plans?.semester.label ?? data.snapshot.scholarship.label}</span></li>
             </ul>
           )}
-          {data && !waiting && <AssigneeControl requestId={data.id} assignee={data.assignee} />}
+          {data && !waiting && (
+            <AssigneeControl selectId="assignee-select" assignee={data.assignee} pending={assign.isPending} error={assign.error}
+              onAssign={(userId) => assign.mutate({ id: data.id, userId })} />
+          )}
         </SheetHeader>
         <SheetPanel className="space-y-5 bg-muted/30">
           {detail.isError && <Alert variant="error" role="alert"><AlertTitle>{apiErrorMessage(detail.error, 'No se pudo cargar la solicitud.')}</AlertTitle></Alert>}
@@ -352,6 +312,11 @@ export function RequestSheet({ requestId, onClose, startObserving = false, start
                   </ul>
                 ) : <RecursadoScheduling request={data} />}
               </Section>
+              {(data.status === 'realizada' || Boolean(data.changes?.length)) && (
+                <Section id="request-changes" title="Cambios" icon={ArrowRightLeft} tone="primary">
+                  <RequestChanges requestId={data.id} changes={data.changes ?? []} canCreate={data.status === 'realizada'} onOpen={onOpenChange} />
+                </Section>
+              )}
               {!waiting && (
                 <Section title="Grupos del semestre" icon={Users} tone="cyan">
                   <SemesterGroups request={data} />

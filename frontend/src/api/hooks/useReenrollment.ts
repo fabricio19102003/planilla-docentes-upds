@@ -2,6 +2,7 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tansta
 
 import { api } from '@/api/client'
 import { downloadApiBlob } from '@/lib/download'
+import type { Change } from '@/lib/enrollmentChanges'
 import { BOARD_PAGE_SIZE, nextBoardPage } from '@/lib/reenrollmentBoard'
 import type { BulkAssignResult } from '@/lib/reenrollmentBulk'
 import type { StudentDetail } from '@/lib/academicRecordsState'
@@ -141,7 +142,10 @@ export function useAssignElective(windowId: number) {
 export function useSaveWindow() {
   const invalidate = useInvalidate([...key])
   return useMutation({
-    mutationFn: async (payload: { id?: number; term_code: string; starts_on: string; ends_on: string; seat_days: number; payment_days: number }) => {
+    mutationFn: async (payload: {
+      id?: number; term_code: string; starts_on: string; ends_on: string; seat_days: number; payment_days: number
+      group_changes_until: string | null; withdrawals_until: string | null
+    }) => {
       const { id, term_code, ...dates } = payload
       return id
         ? (await api.put<ReenrollmentWindow>(`${root}/windows/${id}`, dates)).data
@@ -184,6 +188,8 @@ export type RequestDetail = ReenrollmentRequest & StudentDetail & {
   open_financial_ticket: OpenTicket | null
   payment: PaymentSummary
   assignee: Assignee | null
+  /** The changes asked after it was completed; absent from servers before them. */
+  changes?: Change[]
 }
 
 export function useRequestDetail(requestId: number | null) {

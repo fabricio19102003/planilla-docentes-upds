@@ -107,7 +107,7 @@ test('a window says how long a choice holds its seat and until when it can be pa
   await page.getByLabel('Días de reserva del cupo').fill('4')
   await reviewShots(page, 'reenrollment-window-form', { fullPage: true })
   await page.getByRole('button', { name: 'Guardar', exact: true }).click()
-  await expect.poll(() => calls.find((call) => call.method === 'PUT')?.body).toEqual({ starts_on: '2027-01-05', ends_on: '2027-01-20', seat_days: 4, payment_days: 5 })
+  await expect.poll(() => calls.find((call) => call.method === 'PUT')?.body).toEqual({ starts_on: '2027-01-05', ends_on: '2027-01-20', seat_days: 4, payment_days: 5, group_changes_until: null, withdrawals_until: null })
 })
 
 test('the period setup sends the report import to «Pagos»', async ({ page }) => {

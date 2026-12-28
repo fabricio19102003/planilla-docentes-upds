@@ -19,12 +19,14 @@ export function seatEndsOn(today: string, seatDays: number, deadline: string): s
 interface RefreshableView {
   request: { status: string } | null
   gates?: Pick<StudentGates, 'document_status'>
+  changes?: { current: { status: string } | null } | null
 }
 
-/** Ask again only while the document is in review or a choice waits for its payment. */
+/** Ask again only while the document is in review, a choice waits for its payment or a change waits for Registro. */
 export function reenrollmentRefetchInterval(view: RefreshableView | undefined): number | false {
   if (!view) return false
-  return view.request?.status === 'por_pagar' || view.gates?.document_status === 'en_revision' ? STUDENT_REFETCH_MS : false
+  const waiting = view.request?.status === 'por_pagar' || view.gates?.document_status === 'en_revision' || view.changes?.current?.status === 'pendiente'
+  return waiting ? STUDENT_REFETCH_MS : false
 }
 
 export interface WaitingPaymentInput {

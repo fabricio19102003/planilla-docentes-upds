@@ -9,6 +9,8 @@ import { releasePush } from '@/api/pushPortals'
 import { clearServiceWorkerCaches } from '@/lib/registerServiceWorker'
 import { intensiveRefetchInterval, normalizeSchedule, type RawScheduleView, type StudentIntensiveView } from '@/lib/studentIntensive'
 import type { SubjectChoice } from '@/lib/reenrollmentChoice'
+import type { StudentChanges } from '@/components/student/reenrollment/change-view'
+import type { Change, ChangeBody, ChangeOptions } from '@/lib/enrollmentChanges'
 import { receiptFilename, type ReceiptDownloadRequest } from '@/lib/reenrollmentPlans'
 import type { GroupOption, PaymentSummary, ReenrollmentPlans, ReenrollmentQuote } from '@/lib/reenrollmentState'
 import type { ChargeLine, FirstPayment, StudentEligibility, StudentGates, StudentReenrollmentRequest, StudentWindow, ToPay } from '@/lib/studentReenrollmentTypes'
@@ -37,6 +39,8 @@ export interface StudentReenrollment {
   financial_message?: string | null
   /** Where the student is in document → choice → payment → sent, and what can be done now. */
   gates: StudentGates
+  /** The changes of a completed request; absent from servers before them. */
+  changes?: StudentChanges | null
 }
 
 type ReenrollmentQuoteWithPayment = ReenrollmentQuote & {
@@ -164,6 +168,41 @@ export function useCancelReenrollment() {
   return useMutation({
     mutationFn: async () => (await studentApi.post<StudentReenrollmentRequest>('/reenrollment/request/cancel')).data,
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: [...key, 'reenrollment'] }),
+  })
+}
+
+export function useChangeOptions() {
+  return useQuery({
+    queryKey: [...key, 'change-options'],
+    queryFn: async () => (await studentApi.get<ChangeOptions>('/reenrollment/changes/options')).data,
+    // Places move: ask again every time the form opens.
+    gcTime: 0,
+    retry: false,
+  })
+}
+
+/** A refusal also refreshes: a group that just filled up or a term that just ended must show. */
+function useRefreshChanges() {
+  const queryClient = useQueryClient()
+  return () => {
+    void queryClient.invalidateQueries({ queryKey: [...key, 'reenrollment'] })
+    void queryClient.invalidateQueries({ queryKey: [...key, 'change-options'] })
+  }
+}
+
+export function useCreateChange() {
+  const refresh = useRefreshChanges()
+  return useMutation({
+    mutationFn: async (body: ChangeBody) => (await studentApi.post<Change>('/reenrollment/changes', body)).data,
+    onSettled: refresh,
+  })
+}
+
+export function useCancelChange() {
+  const refresh = useRefreshChanges()
+  return useMutation({
+    mutationFn: async (id: number) => (await studentApi.post<Change>(`/reenrollment/changes/${id}/cancel`)).data,
+    onSettled: refresh,
   })
 }
 

@@ -405,7 +405,7 @@ test('with a semester chosen the Grupo filter lists only its groups, and changin
 
 // ── qa-feedback-dec14 S8 · change the main group ────────────────────────────────────────────────
 
-for (const status of ['pendiente', 'observada', 'realizada']) {
+for (const status of ['pendiente', 'observada']) {
   test(`a ${status} request offers «Cambiar grupo»`, async ({ page }) => {
     await mockAdmin(page, status)
     await page.goto('/reenrollment')
@@ -413,6 +413,17 @@ for (const status of ['pendiente', 'observada', 'realizada']) {
     await expect(page.getByRole('dialog').getByRole('button', { name: 'Cambiar grupo' })).toBeVisible()
   })
 }
+
+// enrollment-changes C12: a completed request changes through its own ticket.
+test('a realizada request offers «Crear cambio» instead of changing the group', async ({ page }) => {
+  await mockAdmin(page, 'realizada')
+  await page.goto('/reenrollment')
+  await page.getByRole('button', { name: /^#41 / }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByRole('list', { name: 'Grupos del semestre' })).toBeVisible()
+  await expect(dialog.getByRole('button', { name: 'Crear cambio' })).toBeVisible()
+  await expect(dialog.getByRole('button', { name: 'Cambiar grupo' })).toHaveCount(0)
+})
 
 test('an anulada request does not offer «Cambiar grupo»', async ({ page }) => {
   await mockAdmin(page, 'anulada')

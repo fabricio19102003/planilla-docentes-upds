@@ -2,7 +2,7 @@ import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClie
 
 import { api } from '@/api/client'
 import { BOARD_PAGE_SIZE, nextBoardPage } from '@/lib/reenrollmentBoard'
-import { financialColumnFilters, financialQueryParams, type FinancialColumn, type FinancialCounters, type FinancialFilters, type FinancialTicketDetail, type FinancialTicketPage, type TermDecision, type TicketPayment } from '@/lib/financialTickets'
+import { financialColumnFilters, financialQueryParams, type FinancialColumn, type FinancialCounters, type FinancialFilters, type FinancialTicketDetail, type FinancialTicketPage, type TermDecision, type TicketPayment, type AmountChoice } from '@/lib/financialTickets'
 
 const root = '/admin/financial-tickets'
 const key = ['financial-tickets'] as const
@@ -74,7 +74,7 @@ function useInvalidate() {
 export function useResolveFinancialTicket() {
   const invalidate = useInvalidate()
   return useMutation({
-    mutationFn: async ({ id, ...body }: { id: number; reason: string; payment?: TicketPayment; decision?: TermDecision; last_day?: string; seen?: string }) =>
+    mutationFn: async ({ id, ...body }: { id: number; reason: string; payment?: TicketPayment; decision?: TermDecision; last_day?: string; seen?: string; amount?: AmountChoice }) =>
       (await api.post<FinancialTicketDetail>(`${root}/${id}/resolve`, body)).data,
     onSettled: invalidate,
   })

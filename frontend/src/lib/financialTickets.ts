@@ -6,12 +6,14 @@ import { formatBs, type Assignee, type BadgeVariant } from './reenrollmentState.
 import { formatDateInBolivia, getTodayInBolivia, parseServerTime } from './boliviaDates.ts'
 import { addDays } from './reenrollmentWaiting.ts'
 
-export const TICKET_KINDS = ['plan_distinto', 'cobro_faltante', 'pago_fuera_de_plazo', 'curso_no_abierto', 'pago_sin_inscripcion', 'plazo_vencido'] as const
+export const TICKET_KINDS = ['plan_distinto', 'cobro_faltante', 'pago_fuera_de_plazo', 'curso_no_abierto', 'pago_sin_inscripcion', 'plazo_vencido', 'ajuste_por_cambio'] as const
 export type FinancialTicketKind = (typeof TICKET_KINDS)[number]
 export type FinancialTicketStatus = 'abierto' | 'resuelto'
 export type TicketPayment = 'usable' | 'not_usable'
 /** What Registro decides about an expired term (S48). */
 export type TermDecision = 'release' | 'extend'
+/** Which amount applies after a withdrawal (enrollment-changes C10). */
+export type AmountChoice = 'nuevo' | 'anterior'
 export type TicketSourceType = 'rematricula' | 'intensivo'
 
 export interface FinancialTicket {
@@ -30,6 +32,8 @@ export interface FinancialTicket {
   payment: TicketPayment | null
   decision: TermDecision | null
   extended_until: string | null
+  /** Which amount applies, once an `ajuste_por_cambio` is closed. */
+  amount?: AmountChoice | null
 }
 
 export interface ExpectedConcept { concept: string; label: string; amount: number; cuotas: number }
@@ -80,6 +84,8 @@ export interface FinancialTicketDetail extends FinancialTicket {
   /** The payments closing it would cover, and the opaque mark of them that closing sends back (S49). */
   payments: PaymentLine[]
   seen: string
+  /** Only for `ajuste_por_cambio`. */
+  adjustment?: { before: number; after: number; paid: number; change_id: number } | null
 }
 
 export function paymentLineText({ plantilla, amount, paid_on: paidOn }: PaymentLine): string {
@@ -140,6 +146,10 @@ const KINDS: Record<FinancialTicketKind, { label: string; help: string }> = {
   plazo_vencido: {
     label: 'Plazo vencido con pago o ticket',
     help: 'Terminó el plazo para pagar de un estudiante que ya pagó algo o tuvo un ticket, así que su lugar no se libera solo. Decide tú si se libera o si le das más plazo.',
+  },
+  ajuste_por_cambio: {
+    label: 'Ajuste por cambio',
+    help: 'Se retiró una materia y el monto de la rematrícula cambia. Decide con Finanzas qué monto vale.',
   },
 }
 
@@ -304,16 +314,29 @@ export function refusalWarning(ticket: { not_usable_annuls?: boolean }, payment:
     : null
 }
 
+export const AMOUNT_CHOICES: { value: AmountChoice; label: string; consequence: string }[] = [
+  { value: 'nuevo', label: 'Se aplica el monto nuevo', consequence: 'El estudiante pasa a deber el monto calculado sin la materia retirada y lo lee así en su pantalla.' },
+  { value: 'anterior', label: 'Se mantiene el monto anterior', consequence: 'El estudiante conserva lo que tenía antes del retiro, aunque curse menos materias, y lo lee así en su pantalla.' },
+]
+
+export function amountOutcome(amount: AmountChoice | null | undefined): string | null {
+  return AMOUNT_CHOICES.find((choice) => choice.value === amount)?.label ?? null
+}
+
 export function resolveConsequence(ticket: Pick<FinancialTicket, 'kind'>): string {
+  if (ticket.kind === 'ajuste_por_cambio') {
+    return 'El estudiante lee qué monto vale. No cambia el horario ni el comprobante; una devolución se gestiona con Finanzas, fuera de este sistema.'
+  }
   if (ticket.kind === 'plazo_vencido') return 'El lugar sigue reservado y el plazo detenido hasta que decidas.'
   return asksPayment(ticket.kind)
     ? 'La devolución o el traslado del dinero se hace con Finanzas, fuera de este sistema. Aquí solo queda anotado si ese pago todavía sirve.'
     : 'La diferencia queda aceptada: el estudiante sigue debiendo lo que muestra su pantalla. La solicitud se envía a Registro cuando eso esté pagado y el documento lo permita.'
 }
 
-export function resolveBlockReason(kind: string, reason: string, payment: TicketPayment | null, term?: TermForm): string | null {
+export function resolveBlockReason(kind: string, reason: string, payment: TicketPayment | null, term?: TermForm, amount?: AmountChoice | null): string | null {
   const problem = resolveProblem(reason)
   if (problem) return problem
+  if (kind === 'ajuste_por_cambio' && !amount) return 'Elige qué monto vale.'
   if (kind === 'plazo_vencido') {
     if (!term?.decision) return 'Elige si liberas el lugar o das más plazo.'
     if (term.decision === 'extend' && (!term.lastDay || term.lastDay < term.today)) return 'Indica hasta qué día puede pagar, desde hoy en adelante.'
@@ -323,7 +346,7 @@ export function resolveBlockReason(kind: string, reason: string, payment: Ticket
 }
 
 /** The body of the resolve call: only what this ticket takes. `seen`: the mark of the payments on screen. */
-export function resolvePayload(kind: string, reason: string, payment: TicketPayment | null, term?: TermForm, seen?: string) {
+export function resolvePayload(kind: string, reason: string, payment: TicketPayment | null, term?: TermForm, seen?: string, amount?: AmountChoice | null) {
   const decision = kind === 'plazo_vencido' ? term?.decision : null
   const aboutMoney = decision === 'release' || MONEY_KINDS.includes(kind)
   return {
@@ -332,6 +355,7 @@ export function resolvePayload(kind: string, reason: string, payment: TicketPaym
     ...(decision === 'extend' ? { last_day: term!.lastDay } : {}),
     ...(asksPayment(kind, term) && payment ? { payment } : {}),
     ...(aboutMoney && seen ? { seen } : {}),
+    ...(kind === 'ajuste_por_cambio' && amount ? { amount } : {}),
   }
 }
 

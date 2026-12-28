@@ -37,6 +37,9 @@ export interface ReenrollmentWindow {
   seat_days?: number
   payment_days?: number
   payment_deadline?: string
+  /** Last day a student may ask for a group change or a withdrawal after completing (inclusive). */
+  group_changes_until?: string | null
+  withdrawals_until?: string | null
 }
 
 export type PaymentStatusValue = 'al_dia' | 'no_al_dia' | 'sin_configurar'
@@ -695,7 +698,8 @@ export function requestGroupsSummary(groups: RequestGroup[]): string {
 
 /** Only a request that is not anulada can have its main group changed by Registro. */
 export function canChangeMainGroup(status: RequestStatusValue): boolean {
-  return status !== 'anulada'
+  // A completed request changes through its own ticket (enrollment-changes C12).
+  return status === 'pendiente' || status === 'observada'
 }
 
 /** Whether a group tile of the semester panel can be picked as the new main group, and why not. */
@@ -732,19 +736,14 @@ const itemsLabel = (items: UnassignedItem[]) => items.map((item) => `${item.subj
  * Body of the confirmation dialog: from → to, the reason, and the subjects with a group that go back to «Por asignar»
  * if their schedule clashes with the new group (the server decides which ones and lists them afterwards).
  */
-export function mainGroupChangeSummary({ studentName, status, from, to, reason, items }: {
+export function mainGroupChangeSummary({ studentName, from, to, reason, items }: {
   studentName: string
-  status: RequestStatusValue
   from: Pick<RequestGroup, 'code' | 'shift'>
   to: Pick<RequestGroup, 'code' | 'shift'>
   reason: string
   items: Pick<RequestItem, 'subject_code' | 'subject_name' | 'group'>[]
 }): { title: string; confirmLabel: string; rows: { label: string; value: string }[]; warning: string | null; consequence: string } {
   const assigned = items.filter((item) => item.group)
-  const warnings = [
-    assigned.length > 0 ? `Si el horario de estas materias choca con el nuevo grupo, vuelven a «Por asignar»: ${itemsLabel(assigned)}.` : null,
-    status === 'realizada' ? 'La solicitud ya está realizada: registra también el cambio en el sistema académico.' : null,
-  ].filter((warning) => warning !== null)
   return {
     title: 'Cambiar el grupo principal',
     confirmLabel: 'Cambiar grupo',
@@ -754,7 +753,7 @@ export function mainGroupChangeSummary({ studentName, status, from, to, reason, 
       { label: 'Grupo nuevo', value: groupCodeShift(to) },
       { label: 'Motivo', value: reason.trim() },
     ],
-    warning: warnings.length > 0 ? warnings.join(' ') : null,
+    warning: assigned.length > 0 ? `Si el horario de estas materias choca con el nuevo grupo, vuelven a «Por asignar»: ${itemsLabel(assigned)}.` : null,
     consequence: 'El estudiante verá el aviso y el motivo en su rematrícula; el comprobante y el horario siguen al grupo nuevo.',
   }
 }

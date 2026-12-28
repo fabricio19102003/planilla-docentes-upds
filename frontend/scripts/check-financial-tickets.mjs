@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import test from 'node:test'
 
 import {
-  PAYMENT_CHOICES, TICKET_KINDS, correctionSummary, otherOutcome, paymentChoices, asksPayment, paymentOutcome, resolveBlockReason, resolvePayload, lastExtensionDay, emptyFinancialFilters, financialQueryParams, kindHelp, kindLabel, openTicketsLabel, planComparison,
+  AMOUNT_CHOICES, amountOutcome, PAYMENT_CHOICES, TICKET_KINDS, correctionSummary, otherOutcome, paymentChoices, asksPayment, paymentOutcome, resolveBlockReason, resolvePayload, lastExtensionDay, emptyFinancialFilters, financialQueryParams, kindHelp, kindLabel, openTicketsLabel, planComparison,
   resolutionText, resolveConsequence, resolveProblem, ticketSource, withFinancialFilter, TERM_CHOICES, refusalWarning, decisionText,
   FINANCIAL_COLUMNS, FINANCIAL_COLUMN_LABELS, counterPressed, financialColumnFilters, financialColumnOf, financialDropAction, ticketAge,
 } from '../src/lib/financialTickets.ts'
@@ -12,7 +12,7 @@ import {
 test('S5 every kind reads in Spanish, with what it means', () => {
   assert.deepEqual(TICKET_KINDS.map(kindLabel), [
     'Plan distinto al elegido', 'Falta un cobro', 'Pago fuera de plazo', 'Curso no abierto', 'Pago sin inscripción',
-    'Plazo vencido con pago o ticket',
+    'Plazo vencido con pago o ticket', 'Ajuste por cambio',
   ])
   for (const kind of TICKET_KINDS) assert.ok(kindHelp(kind).length > 20, kind)
   assert.equal(kindLabel('otro_tipo'), 'otro tipo')
@@ -276,4 +276,18 @@ test('S52 on the board no counter stands for the status filter it ignores', () =
   assert.equal(counterPressed(chip, filters, 'board'), true)
   assert.equal(counterPressed(chip, filters, 'table'), false)
   assert.equal(counterPressed({ status: 'resuelto', kind: '', assignee: '' }, emptyFinancialFilters(), 'board'), false)
+})
+
+test('C10 an adjustment for a change needs the amount that applies, with no default, and only it sends one', () => {
+  assert.equal(kindLabel('ajuste_por_cambio'), 'Ajuste por cambio')
+  assert.deepEqual(AMOUNT_CHOICES.map((choice) => [choice.value, choice.label]), [['nuevo', 'Se aplica el monto nuevo'], ['anterior', 'Se mantiene el monto anterior']])
+  for (const choice of AMOUNT_CHOICES) assert.ok(choice.consequence.length > 20, choice.value)
+  assert.equal(asksPayment('ajuste_por_cambio'), false)
+  assert.equal(resolveBlockReason('ajuste_por_cambio', 'Visto con Finanzas', null), 'Elige qué monto vale.')
+  assert.equal(resolveBlockReason('ajuste_por_cambio', 'Visto con Finanzas', null, undefined, 'anterior'), null)
+  assert.deepEqual(resolvePayload('ajuste_por_cambio', ' Visto con Finanzas ', null, undefined, 'mark', 'nuevo'), { reason: 'Visto con Finanzas', amount: 'nuevo' })
+  assert.deepEqual(resolvePayload('pago_fuera_de_plazo', 'Visto con Finanzas', 'usable', undefined, 'mark', 'nuevo'), { reason: 'Visto con Finanzas', payment: 'usable', seen: 'mark' })
+  assert.match(resolveConsequence({ kind: 'ajuste_por_cambio' }), /horario ni el comprobante/)
+  assert.equal(amountOutcome('anterior'), 'Se mantiene el monto anterior')
+  assert.equal(amountOutcome(null), null)
 })

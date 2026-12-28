@@ -1,8 +1,17 @@
 /* eslint-disable react-refresh/only-export-components -- small presentational helpers shared by the board card and the request sheet. */
 import { Ban, CalendarClock, CheckCircle2, Clock, Hourglass, ListChecks, MessageSquareText, MessageSquareWarning, RotateCcw, Send, TicketCheck, TicketPlus, UserCheck, UserMinus, XCircle, Eye } from 'lucide-react'
-import type { ComponentType, ReactNode } from 'react'
+import { useState, type ComponentType, type ReactNode } from 'react'
 
+import { useStaff } from '@/api/hooks/useReenrollment'
+import { Alert, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Label } from '@/components/ui/label'
+import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Textarea } from '@/components/ui/textarea'
+import { useAuth } from '@/context/AuthContext'
+import { assigneeLabel, canTake } from '@/lib/reenrollmentBoard'
+import { apiErrorMessage } from '@/lib/userCredentials'
 import { cn } from '@/lib/utils'
 import {
   capacityView,
@@ -165,4 +174,68 @@ export const EVENT_ICONS: Record<RequestEventKind, { icon: IconComponent; tone: 
   plan_ticket_resolved: { icon: TicketCheck, tone: 'bg-success/16 text-success-foreground' },
   annulled: { icon: Ban, tone: 'bg-destructive/16 text-destructive-foreground' },
   term_extended: { icon: CalendarClock, tone: 'bg-info/16 text-info-foreground' },
+}
+
+/** Who is responsible for the ticket: take it, hand it to a colleague or free it. Sits inline in a sheet header. */
+export function AssigneeControl({ selectId, assignee, pending, error, onAssign }: {
+  selectId: string
+  assignee: Assignee | null
+  pending: boolean
+  error: unknown
+  onAssign: (userId: number | null) => void
+}) {
+  const { user } = useAuth()
+  const staff = useStaff()
+  const assigneeItems = [{ value: null, label: 'Sin asignar' }, ...(staff.data?.map((member) => ({ value: String(member.id), label: member.full_name })) ?? [])]
+  return (
+    <div className="space-y-2 rounded-xl border bg-card/80 px-3 py-2 shadow-xs/5" role="group" aria-label="Responsable">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-2">
+        <AssigneeAvatar assignee={assignee} size="md" />
+        <span className="text-xs font-bold uppercase tracking-wide text-muted-foreground">Responsable</span>
+        <span className={assignee ? 'text-sm font-semibold text-foreground' : 'text-sm text-muted-foreground'}>{assigneeLabel(assignee)}</span>
+        <span className="flex items-center gap-1">
+          {canTake(assignee, user?.id) && user && <Button size="sm" variant="outline" disabled={pending} onClick={() => onAssign(user.id)}>Tomar</Button>}
+          {assignee && <Button size="sm" variant="ghost" disabled={pending} onClick={() => onAssign(null)}>Quitar</Button>}
+        </span>
+        <span className="ml-auto flex min-w-48 items-center gap-2 max-sm:min-w-0 max-sm:flex-1">
+          <Label htmlFor={selectId} className="shrink-0 text-xs text-muted-foreground">Asignar a</Label>
+          <Select value={assignee ? String(assignee.id) : null} items={assigneeItems} disabled={pending || !staff.data}
+            onValueChange={(value) => onAssign(value ? Number(value) : null)}>
+            <SelectTrigger id={selectId} size="sm" className="min-w-0 flex-1 sm:w-48 sm:flex-none"><SelectValue /></SelectTrigger>
+            <SelectPopup>
+              {assigneeItems.map((item) => <SelectItem key={item.value ?? 'none'} value={item.value}>{item.label}</SelectItem>)}
+            </SelectPopup>
+          </Select>
+        </span>
+      </div>
+      {error ? <Alert variant="error" role="alert"><AlertTitle>{apiErrorMessage(error, 'No se pudo cambiar el responsable.')}</AlertTitle></Alert> : null}
+    </div>
+  )
+}
+
+/** The internal note composer of a history; notes never reach the student. */
+export function NoteForm({ id, pending, error, onAdd }: {
+  id: string
+  pending: boolean
+  error: unknown
+  /** `done` empties the field once the note is saved. */
+  onAdd: (message: string, done: () => void) => void
+}) {
+  const [note, setNote] = useState('')
+  const text = note.trim()
+  return (
+    <form
+      className="space-y-2 border-t pt-3"
+      onSubmit={(event) => {
+        event.preventDefault()
+        if (text) onAdd(text, () => setNote(''))
+      }}
+    >
+      <Label htmlFor={id}>Nota interna</Label>
+      <Textarea id={id} value={note} maxLength={2000} onChange={(event) => setNote(event.target.value)}
+        placeholder="Solo la ve el personal de Registro; el estudiante no la recibe." />
+      <Button type="submit" size="sm" disabled={pending || text.length === 0}>Agregar nota</Button>
+      {error ? <Alert variant="error" role="alert"><AlertTitle>{apiErrorMessage(error, 'No se pudo guardar la nota.')}</AlertTitle></Alert> : null}
+    </form>
+  )
 }

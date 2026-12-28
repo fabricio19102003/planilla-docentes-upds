@@ -115,6 +115,9 @@ export interface ReceiptVerificationPayload {
   subjects: { regular: VerifiedSubject[]; recursado: VerifiedSubject[]; pendiente: VerifiedSubject[] }
   plans: ReenrollmentPlans
   verification_code: string
+  /** The last completed change of the request (UTC); absent from servers before the changes. */
+  changed_at?: string | null
+  changed_after_print?: boolean
 }
 
 /** A 404 of the endpoint: the receipt is not valid or no longer current (the server never says which). */

@@ -8,6 +8,7 @@ import { Eyebrow, Sheet, ThermalLoader } from '@/components/student'
 import { StudentConfirmDialog } from '@/components/student/StudentConfirmDialog'
 import { useNow } from '@/components/student/use-now'
 import { BlockedSubjects } from '@/components/student/reenrollment/BlockedSubjects'
+import { ChangesSection } from '@/components/student/reenrollment/ChangesSection'
 import { ReceiptTicket } from '@/components/student/reenrollment/ReceiptTicket'
 import { MigrationSubmissionCard } from '@/components/student/migration/MigrationSubmissionCard'
 import { EnablementTracker } from '@/components/student/reenrollment/EnablementTracker'
@@ -310,7 +311,11 @@ function ReenrollmentContent({ view, student }: { view: StudentReenrollment; stu
       {((!window && !done) || (done && documentNeeded(gates.document_status))) && <div id="documento"><MigrationSubmissionCard /></div>}
       {eligibility.target_semester === null
         ? <Alert variant="warning"><AlertTitle>{t('sub.noHistory')}</AlertTitle></Alert>
-        : done && request ? <CompletedView request={request} mainGroups={view.main_groups} payment={payment} />
+        : done && request ? (
+          <CompletedView request={request} mainGroups={view.main_groups} payment={payment}>
+            {view.changes && <ChangesSection changes={view.changes} />}
+          </CompletedView>
+        )
         : window && (changing || saved) && <Form key={request?.submitted_at ?? 'new'} view={view} student={student} courses={intensive.data?.courses ?? []} selection={selection} choosing={changing} submit={submit} onSend={send} />}
     </>
   )

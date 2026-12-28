@@ -17,12 +17,13 @@ import { Sheet, SheetDescription, SheetHeader, SheetPanel, SheetPopup, SheetTitl
 import { Textarea } from '@/components/ui/textarea'
 import { useAuth } from '@/context/AuthContext'
 import {
-  REASON_MAX, TERM_CHOICES, asksPayment, correctionSummary, decisionText, financialStatus, kindHelp, kindLabel, otherOutcome, paymentChoices, paymentOutcome, planComparison, refusalWarning, resolutionText, resolveBlockReason,
-  resolveConsequence, resolvePayload, resolveProblem, ticketSource, lastExtensionDay, paymentLineText, type FinancialTicketDetail, type TermDecision, type TermForm, type TicketPayment,
+  AMOUNT_CHOICES, amountOutcome, REASON_MAX, TERM_CHOICES, asksPayment, correctionSummary, decisionText, financialStatus, kindHelp, kindLabel, otherOutcome, paymentChoices, paymentOutcome, planComparison, refusalWarning, resolutionText, resolveBlockReason,
+  resolveConsequence, resolvePayload, resolveProblem, ticketSource, lastExtensionDay, paymentLineText, type AmountChoice, type FinancialTicketDetail, type TermDecision, type TermForm, type TicketPayment,
 } from '@/lib/financialTickets'
 import { formatDateInBolivia, getTodayInBolivia } from '@/lib/boliviaDates'
 import { paymentPeriodName } from '@/lib/payments'
 import { assigneeLabel, canTake } from '@/lib/reenrollmentBoard'
+import { changePath } from '@/lib/reenrollmentRequestLink'
 import { formatBs, formatImportTime, type SheetTone } from '@/lib/reenrollmentState'
 import { apiErrorMessage } from '@/lib/userCredentials'
 
@@ -105,20 +106,25 @@ function ResolveForm({ ticket }: { ticket: FinancialTicketDetail }) {
   const payment = choice?.seen === ticket.seen ? choice.payment : null
   const [decision, setDecision] = useState<TermDecision | null>(null)
   const [lastDay, setLastDay] = useState('')
+  const [amount, setAmount] = useState<AmountChoice | null>(null)
   const today = getTodayInBolivia()
   const term: TermForm | undefined = ticket.term ? { decision, lastDay, money: ticket.term.money, today } : undefined
   const problem = resolveProblem(reason)
-  const blocked = resolveBlockReason(ticket.kind, reason, payment, term)
+  const blocked = resolveBlockReason(ticket.kind, reason, payment, term, amount)
   const warning = asksPayment(ticket.kind, term) ? refusalWarning(ticket, payment) : null
   return (
     <form
       className="space-y-3"
-      onSubmit={(event) => { event.preventDefault(); if (!blocked) resolve.mutate({ id: ticket.id, ...resolvePayload(ticket.kind, reason, payment, term, ticket.seen) }) }}
+      onSubmit={(event) => { event.preventDefault(); if (!blocked) resolve.mutate({ id: ticket.id, ...resolvePayload(ticket.kind, reason, payment, term, ticket.seen, amount) }) }}
     >
       <Alert variant="warning" role="note">
         <AlertTitle>Qué pasa al cerrarlo</AlertTitle>
         <AlertDescription>{resolveConsequence(ticket)}</AlertDescription>
       </Alert>
+      {ticket.kind === 'ajuste_por_cambio' && (
+        <Choices legend="Qué monto vale" name="ticket-amount" choices={AMOUNT_CHOICES} value={amount}
+          onChange={(value) => { resolve.reset(); setAmount(value) }} />
+      )}
       {ticket.term && (
         <Choices legend="Qué decides" name="term-decision" choices={TERM_CHOICES} value={decision}
           onChange={(value) => { resolve.reset(); setDecision(value) }} />
@@ -260,6 +266,21 @@ function Body({ ticket }: { ticket: FinancialTicketDetail }) {
           )}
         </dl>
       </Section>
+      {ticket.adjustment && (
+        <Section title="Montos del cambio" icon={Scale} tone="violet">
+          <dl className="grid grid-cols-3 gap-2 text-sm">
+            {([['Antes', ticket.adjustment.before], ['Después', ticket.adjustment.after], ['Pagado', ticket.adjustment.paid]] as const).map(([label, value]) => (
+              <div key={label}>
+                <dt className="text-xs font-bold uppercase tracking-wide text-muted-foreground">{label}</dt>
+                <dd className="font-bold tabular-nums text-foreground">{formatBs(value)}</dd>
+              </div>
+            ))}
+          </dl>
+          <Link to={changePath(ticket.adjustment.change_id)} className="inline-flex items-center gap-1 text-sm font-medium text-foreground underline underline-offset-4">
+            Ver el cambio<ArrowUpRight aria-hidden="true" className="size-3.5" />
+          </Link>
+        </Section>
+      )}
       {compared && (
         <Section title="Lo que corresponde y lo que tiene" icon={Scale} tone="violet">
           {comparison.summary.length > 0 && (
@@ -281,6 +302,7 @@ function Body({ ticket }: { ticket: FinancialTicketDetail }) {
             <p className="font-medium text-foreground">{resolutionText(ticket)}</p>
             {decisionText(ticket) && <p className="font-semibold text-foreground">{decisionText(ticket)}</p>}
             {paymentOutcome(ticket.payment) && <p className="font-semibold text-foreground">{paymentOutcome(ticket.payment)}</p>}
+            {amountOutcome(ticket.amount) && <p className="font-semibold text-foreground">{amountOutcome(ticket.amount)}</p>}
             {ticket.reason && <p className="whitespace-pre-wrap rounded-md border bg-muted/60 px-2.5 py-1.5">{ticket.reason}</p>}
             <p className="text-muted-foreground">
               {ticket.resolved_at && formatImportTime(ticket.resolved_at)}{ticket.resolved_by && ` · ${ticket.resolved_by.full_name}`}

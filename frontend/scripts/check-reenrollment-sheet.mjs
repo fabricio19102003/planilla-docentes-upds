@@ -153,7 +153,7 @@ test('S6 sections are cards with a tinted header and an icon per topic, in light
 
 test('S6 the actions, labels and ids the staff relies on stay in the sheet', () => {
   for (const text of ['Marcar como realizada', 'Observar', 'Reabrir como pendiente', 'Tomar', 'Quitar', 'Asignar a', 'Descargar comprobante (PDF)', 'Enviar observación']) {
-    assert.ok(sheet.includes(text), text)
+    assert.ok(`${sheet}${parts}`.includes(text), text)
   }
   for (const id of ['complete-block-reason', 'assignee-select', 'observation-reason', 'observation-message', 'request-note']) assert.ok(sheet.includes(`"${id}"`), id)
   assert.match(sheet, /<SubmissionReview studentId=\{data\.student\.id\} \/>/)

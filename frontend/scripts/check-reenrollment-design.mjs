@@ -49,6 +49,6 @@ test('the sheet is wide, sectioned and mounts the review and scheduling componen
 test('the block reason is visible text next to the action, and the observe flow stays', () => {
   assert.match(sheet, /id="complete-block-reason"/)
   assert.match(sheet, /aria-describedby=\{footerReason/)
-  for (const text of ['Marcar como realizada', 'Observar', 'Reabrir como pendiente', 'Tomar', 'Quitar', 'Asignar a']) assert.ok(sheet.includes(text), text)
+  for (const text of ['Marcar como realizada', 'Observar', 'Reabrir como pendiente', 'Tomar', 'Quitar', 'Asignar a']) assert.ok(`${sheet}${read('src/components/reenrollment/TicketParts.tsx')}`.includes(text), text)
   assert.match(sheet, /useState\(startObserving\)/)
 })

@@ -1,4 +1,4 @@
-import { CircleCheck, CircleX, CloudOff, ShieldCheck } from 'lucide-react'
+import { CircleCheck, CircleX, CloudOff, History, ShieldCheck } from 'lucide-react'
 import { useParams } from 'react-router-dom'
 
 import { useReceiptVerification } from '@/api/hooks/useReceiptVerification'
@@ -79,6 +79,7 @@ export function ReceiptVerificationPage() {
                 <p className="rv-code"><span>{view.codeLabel}</span><b>{view.code}</b></p>
               </div>
               <div className="rv-body">
+                {view.changed && <p className="rv-changed" role="note"><History aria-hidden="true" />{view.changed}</p>}
                 <dl className="rv-rows">
                   {view.rows.map((row) => (
                     <div key={row.key} className="rv-row" data-row={row.key}>

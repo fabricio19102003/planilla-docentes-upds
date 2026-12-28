@@ -96,9 +96,9 @@ test('S7 intensive tickets: a new period clears a course of another period and k
 
 // ── S8 · change of the main group ──────────────────────────────────────────────────────────────
 
-test('S8 pendiente, observada and realizada requests can change group; anulada cannot', () => {
-  for (const status of ['pendiente', 'observada', 'realizada']) assert.equal(canChangeMainGroup(status), true, status)
-  assert.equal(canChangeMainGroup('anulada'), false)
+test('S8 pendiente and observada requests can change group; anulada cannot, and a realizada one asks for a change (enrollment-changes C12)', () => {
+  for (const status of ['pendiente', 'observada']) assert.equal(canChangeMainGroup(status), true, status)
+  for (const status of ['realizada', 'anulada']) assert.equal(canChangeMainGroup(status), false, status)
 })
 
 test('S8 a group tile is selectable unless it is the current group, full or without capacity', () => {
@@ -124,7 +124,7 @@ test('S8 the confirmation summarises from → to, the reason and the subjects th
     { id: 6, kind: 'pendiente', subject_code: 'FIS 102', subject_name: 'Física I', semester: 2, group: null },
   ]
   const summary = mainGroupChangeSummary({
-    studentName: 'Valeria Mamani', status: 'pendiente', from: { code: 'T-02', shift: 'T' }, to: group(), reason: '  El grupo T-02 se quedó sin cupos  ', items,
+    studentName: 'Valeria Mamani', from: { code: 'T-02', shift: 'T' }, to: group(), reason: '  El grupo T-02 se quedó sin cupos  ', items,
   })
   assert.equal(summary.title, 'Cambiar el grupo principal')
   assert.equal(summary.confirmLabel, 'Cambiar grupo')
@@ -140,10 +140,9 @@ test('S8 the confirmation summarises from → to, the reason and the subjects th
   assert.match(summary.consequence, /El estudiante verá el aviso y el motivo/)
 })
 
-test('S8 without subjects with a group the summary has no «Por asignar» warning; a realizada request reminds the academic system', () => {
+test('S8 without subjects with a group the summary has no «Por asignar» warning', () => {
   const base = { studentName: 'Ana', from: { code: 'T-02', shift: 'T' }, to: group(), reason: 'Sin cupos en T-02', items: [] }
-  assert.equal(mainGroupChangeSummary({ ...base, status: 'pendiente' }).warning, null)
-  assert.match(mainGroupChangeSummary({ ...base, status: 'realizada' }).warning, /ya está realizada.*sistema académico/)
+  assert.equal(mainGroupChangeSummary(base).warning, null)
 })
 
 test('S8 the history event is a note with details.type main_group_changed carrying from, to, reason and the subjects sent back', () => {

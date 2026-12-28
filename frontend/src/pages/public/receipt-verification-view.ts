@@ -11,7 +11,7 @@ import type { ReceiptVerificationPayload, VerifiedSubject } from '../../lib/stud
 export type VerifiedKind = 'regular' | 'recursado' | 'pendiente'
 
 export interface VerificationRow {
-  key: 'term' | 'student' | 'document' | 'semester' | 'group' | 'completed'
+  key: 'term' | 'student' | 'document' | 'semester' | 'group' | 'completed' | 'changed'
   label: string
   value: string
 }
@@ -28,6 +28,8 @@ const KINDS: VerifiedKind[] = ['regular', 'recursado', 'pendiente']
 export function verificationView(payload: ReceiptVerificationPayload, t: Translate = tEs) {
   const completed = formatCompletedDate(payload.completed_at)
   const group = payload.main_group ? `${payload.main_group.code} · ${shiftLabel(payload.main_group.shift, t)}` : null
+  const changed = payload.changed_after_print === true
+  const changedOn = changed ? formatCompletedDate(payload.changed_at) : null
   const rows: (VerificationRow | null)[] = [
     { key: 'term', label: t('verify.row.term'), value: payload.term },
     { key: 'student', label: t('verify.row.student'), value: payload.student.full_name },
@@ -35,11 +37,13 @@ export function verificationView(payload: ReceiptVerificationPayload, t: Transla
     { key: 'semester', label: t('verify.row.semester'), value: String(payload.target_semester) },
     group ? { key: 'group', label: t('verify.row.group'), value: group } : null,
     completed ? { key: 'completed', label: t('verify.row.completed'), value: completed } : null,
+    changedOn ? { key: 'changed', label: t('verify.row.changed'), value: changedOn } : null,
   ]
   const count = KINDS.reduce((sum, kind) => sum + payload.subjects[kind].length, 0)
   return {
     title: t('verify.title.valid'),
     hint: t('verify.hint.valid'),
+    changed: changed ? t('verify.changed') : null,
     identity: t('verify.identity'),
     identitySub: t('verify.identitySub'),
     codeLabel: t('verify.code'),
