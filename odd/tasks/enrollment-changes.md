@@ -1,0 +1,37 @@
+# Changes after a completed re-enrollment (group change and subject withdrawal)
+
+Branch `feat/enrollment-changes`, on top of `feat/enrollment-order`. Goal: a student whose re-enrollment is already «Realizada» asks for a change, Registro does it in the old SAADS and closes it, and the original request never stops being completed.
+Out of scope: adding subjects, changing or leaving an intensive course, changes to requests that are not completed yet (Registro already changes the group or sends «Cambio de materias»).
+
+## Specs
+- C1 A change is its own ticket, linked to one re-enrollment request in `realizada`. Kinds: `cambio_grupo` (the main group, or the group of one recursada or pendiente subject) and `retiro_materia` (one or more subjects). The original request keeps its status, schedule, receipt and QR all the time.
+- C2 Statuses: `pendiente`, `realizado`, `rechazado`, `cancelado`. One `pendiente` change per re-enrollment, enforced by the database. While it exists the request cannot be reopened; the refusal says to resolve the change first.
+- C3 The student asks from the portal with a reason (5 to 500 characters) and may cancel while it is `pendiente`. Registro can create one for the student too, with a reason, for people who come to the office.
+- C4 Two dates per re-enrollment window, edited by Registro: last day to ask for a group change and last day to ask for a withdrawal, both inclusive in Bolivia time and independent of the window's closing. Without a date the student cannot ask and the portal says so. Registro can create changes at any time.
+- C5 A group change offers only groups of the same semester, ready and with places, and names clashes with the student's other subjects before sending. Asking reserves the place in the new group and keeps the old one until the change is resolved; both count for capacity. Rejecting or cancelling frees the new one, completing frees the old one. Two students never get the last place.
+- C6 A withdrawal never leaves the request without subjects: withdrawing all of them is refused and sends the student to Registro, because that is annulling the re-enrollment.
+- C7 A withdrawal shows before sending that Finance will review what is paid and never promises a refund. Registro sees the amount before and after, computed by the rules that already exist for the plan and the reprobadas.
+- C8 Only completing applies the change: subjects, groups, schedule, receipt and QR page then show the new state. Before confirming, the screen reminds Registro to do it first in the old SAADS and asks to confirm that it was done. Everything is checked again when completing (capacity, readiness, clashes, that the request is still `realizada`); if something no longer holds nothing is applied and the reason is said.
+- C9 Rejecting needs a reason that the student reads. The student is notified when the change is received, completed and rejected.
+- C10 Completing a withdrawal whose amounts differ opens one financial ticket `ajuste_por_cambio` with the amount before, the amount after and what is paid. It is closed by Registro with a reason and a decision: `nuevo` (the new amount applies) or `anterior` (the student keeps what they had). The student reads that it is under review and then which amount applies. The ticket never blocks the schedule nor the receipt. Later cuts never open plan tickets for a completed request, as today.
+- C11 In «Rematrícula» there is a «Cambios» tab with the shared board (Pendiente, Realizado, Rechazado; cancelled ones when asked), the count of pending ones, assignee, «Tomar», internal notes, history and the Tablero / Tabla switch. A drop on Realizado or Rechazado opens the sheet, never applies by itself.
+- C12 The sheet of a completed request no longer changes the group directly: its button creates a change. The sheet lists the changes of the request with their result, and the student's page shows the current change and the past ones.
+- C13 History: who asked, what was before and after, who resolved it, when and why. Every staff action goes to the activity log. The receipt says the date of the last change; a receipt printed before it still verifies and the QR page shows the current state and that it changed after being printed.
+
+## Tasks
+- [ ] T1 [C1-C10, C13] Backend: model, one migration on top of `d4f6b8c0e2a5`, services, API, notices (es, pt-BR).
+- [ ] T2 [C1-C13] Frontend: student page, «Cambios» tab, sheets, window dates, financial ticket.
+- [ ] T3 One independent verification with a time limit; only blockers stop it.
+- [ ] T4 Guides, QA cases and the supervised operator with five migrations.
+
+## Contract
+- Student: `GET /api/student-portal/reenrollment` adds `changes: {can_change_group, can_withdraw, group_until, withdraw_until, blocked_reason, current: Change|null, history: Change[]}`. `GET /api/student-portal/reenrollment/changes/options` -> `{main: {current, groups: [{id, code, shift, places, clashes: string[]}]}, items: [{item_id, code, name, current, groups}], withdrawable: [{code, name, kind}]}`. `POST /api/student-portal/reenrollment/changes {kind, target: {scope: "main"|"item", item_id?, group_id}?, subject_codes?: string[], reason}` -> 201 Change. `POST .../changes/{id}/cancel`.
+- Change: `{id, kind, status, reason, created_at, created_by_staff, before, after, amounts: {before, after, paid}|null, resolution_reason, resolved_at}`; `before` and `after` are `{main_group?, items?: [{code, name, group}], subjects?: [{code, name}]}`.
+- Staff, prefix `/api/admin/reenrollment/changes`: `GET ""` (`window_id, status, kind, assignee, search, page, page_size`; each row Change plus student, `request_id`, assignee), `GET /pending-count`, `GET /{id}` (adds events, `blocks: string[]` = why it cannot be completed now), `POST ""` (`request_id` plus the student's body), `GET /options?request_id=`, `POST /{id}/complete {saads_done: true}`, `POST /{id}/reject {reason}`, `PUT /{id}/assignee {user_id}`, `POST /{id}/notes {message}`. Refusals are 409 or 422 with a Spanish `detail`.
+- Window: `group_changes_until`, `withdrawals_until` (date or null) in the existing create and update. Request detail (staff) adds `changes: Change[]`.
+- Financial ticket kind `ajuste_por_cambio`; resolve body adds `amount: "nuevo"|"anterior"`, required for it and refused for the others; detail adds `adjustment: {before, after, paid, change_id}`.
+
+## Log
+- L1 (user, 2026-12-28): «ok ahora antes de levantar qa para probar y demas, quiero que me ayudes a resolver el posible caso que suele pasar con frecuencia: el estudiante termina enviando su solicitud de rematricula, el personal de registro lo rematricula en el saads antiguo y coloca el ticket como concluido o completado, tiempo despues el estudiante desea cambiarse de grupo. entonces como quedaria su ticket ya resuelto? se deberia de abrir un nuevo ticket para el cambio de grupo?, tambien si el estudiante desea desmatricularse de una materia eso tambien abriria un ticket nuevo?. ayudame a pensar la mejor forma de resolver estos casos»
+- L2 (user, answers): asked by the student and by Registro; a deadline per period; money: Finance decides each case; built before publishing. The proposal they answered: a new ticket linked to the original, which stays completed; the new place reserved and the old one kept until it is resolved; one open change per student; withdrawing everything is an annulment.
+- L3 (agent): own branch, so the current release can be published without it if it runs late.
