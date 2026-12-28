@@ -1248,8 +1248,11 @@ test('S3 the confirmation dialog is labelled, summarizes what happens, traps foc
   const box = (await dialog.boundingBox())!
   const viewport = page.viewportSize()!
   if (mobile) {
-    // Phones: a bottom sheet glued to the bottom edge, full width.
-    expect(Math.round(box.y + box.height)).toBe(viewport.height)
+    // Phones: a bottom sheet glued to the bottom edge, full width. Polled: the sheet is visible while it still slides in.
+    await expect.poll(async () => {
+      const settled = (await dialog.boundingBox())!
+      return Math.round(settled.y + settled.height)
+    }).toBe(viewport.height)
     expect(Math.round(box.width)).toBe(viewport.width)
   } else {
     expect(box.width).toBeLessThanOrEqual(470)

@@ -120,6 +120,7 @@ Una plantilla **pagada** y sin concepto (o sin ninguna asignada) puede ser lo qu
 1. En **Rematrícula → Ventanas de rematrícula** tocá **Nueva ventana**: **Período a rematricular** (`I/2027`, `II/2027`, `INV/2027` o `VER/2027`), **Desde** y **Hasta**, en hora de Bolivia. Después solo se cambian las fechas (**Cambiar fechas**).
 2. Revisá los **plazos**: **días de reserva** (3; de 1 a 30) y **días para pagar tras el cierre** (5; de 0 a 60). La **fecha límite de pago** es **Hasta** más esos días.
 3. En **Configuración del período** revisá **Grupos sin habilitar** (sin cupo, sin horario publicado o inactivos), asigná la materia de cada espacio en **Electivas de la malla** (una materia no puede ocupar dos) y confirmá el **período de pago** (**Año** y **Período**). Sin período no se completa ninguna rematrícula. Si cambiás o quitás el período cuando ya hay solicitudes en espera con pagos, la pantalla dice cuántas son y pide confirmar: esos pagos dejan de contar.
+4. Si vas a recibir pedidos de cambio desde el portal, completá las **dos fechas** de la ventana (en **Nueva ventana** o **Cambiar fechas**): **Último día para pedir cambio de grupo** y **Último día para pedir retiro de materia**. Valen hasta ese día inclusive, en hora de Bolivia, y no dependen del cierre de la ventana. **Sin fecha, el estudiante no puede pedirlo** y el portal se lo dice. Registro puede crear cambios en cualquier momento (paso 14).
 
 ## Durante la rematrícula
 
@@ -187,6 +188,7 @@ Con al menos un corte completo se compara lo que la elección espera (plan, repr
 | **Plazo vencido con pago o ticket** | Terminó el plazo de una solicitud que tiene algún pago del período o tuvo algún ticket: su lugar no se libera solo |
 | **Curso no abierto** | Hay un pago de un curso cancelado o que no se abrió |
 | **Pago sin inscripción** | Hay un pago sin una inscripción que lo use: de un curso sin inscripción activa o de una rematrícula anulada (por Registro, o por el estudiante antes de que el pago se importara) |
+| **Ajuste por cambio** | Se completó un retiro de materia y el monto de la rematrícula cambia. Solo lo cierra Registro, con un motivo y eligiendo qué monto vale (paso 14) |
 
 En **Tickets financieros** abrí cada uno, **tomalo** o asignalo, arreglá con Finanzas y esperá el siguiente corte completo (se cierra solo cuando coincide) o cerralo con **Cerrar ticket** y un motivo (5 a 500 caracteres), aunque sigan sin coincidir: no se reabre por lo mismo. Cerrar un ticket de plan **solo acepta la diferencia**: el estudiante sigue debiendo lo que muestra su pantalla y la solicitud se envía cuando eso está pagado; si cerraste un **Plan distinto**, el plan que cobra Finanzas ocupa el lugar del elegido y la línea lleva su nombre.
 
@@ -214,27 +216,76 @@ Si un mismo pago quedó cubierto por varios tickets, vale **la decisión más re
 
 ### 12. Atender la lista de espera y las solicitudes
 
-**Rematrícula** tiene tres pestañas: **Solicitudes** (ya pagadas), **Esperando pago** (estudiante, grupo, plan, lo que debe —nada mientras Registro revisa sus pagos—, fin de la reserva, motivo de pausa: ticket, documento o falta el concepto de una plantilla, y cuántos esperan ese mapeo; se puede pedir **Cambio de materias** o **Anular**) y **Configuración del período**.
+**Rematrícula** tiene cuatro pestañas: **Solicitudes** (ya pagadas), **Cambios** (pedidos sobre rematrículas ya realizadas, paso 14), **Esperando pago** (estudiante, grupo, plan, lo que debe —nada mientras Registro revisa sus pagos—, fin de la reserva, motivo de pausa: ticket, documento o falta el concepto de una plantilla, y cuántos esperan ese mapeo; se puede pedir **Cambio de materias** o **Anular**) y **Configuración del período**.
 
 1. En **Solicitudes**, **Cómo va la rematrícula** resume estados, pendientes sin asignar, mediana de atención, realizadas por día, semestres y carga por responsable.
 2. Usá **Tablero** o **Tabla** (25 por página; el tablero carga de a 30). Filtrá por **Semestre**, **Nacionalidad**, **Responsable** o **Buscar**. En el tablero podés arrastrar (o con Espacio y flechas) a *Realizada*, *Observada* o *Pendiente*; a *Anulada* no se arrastra: se usa **Anular**. Con **Exportar Excel** bajás lo filtrado.
 3. Al abrir una solicitud revisá **Pago**, el documento (**Documentos migratorios** o **Cédula de identidad**), **Materias y grupos**, montos, contacto e **Historial y notas internas** (las notas no llegan al estudiante). **Tomar** o **Asignar a** define el responsable.
-4. En **Materias de recursado y pendientes** asigná el grupo de cada materia: UPDS Cobija verifica que esté habilitado, tenga cupo, no choque y las correlativas. **Cambiar grupo** mueve el grupo principal con un motivo que el estudiante lee.
+4. En **Materias de recursado y pendientes** asigná el grupo de cada materia: UPDS Cobija verifica que esté habilitado, tenga cupo, no choque y las correlativas. **Cambiar grupo** mueve el grupo principal con un motivo que el estudiante lee. Con la solicitud ya *Realizada* no se cambia así: se crea un cambio (paso 14).
 5. Registrá la rematrícula en el sistema académico anterior y tocá **Marcar como realizada**: pide documento aprobado (también la cédula), ningún ticket abierto, pago *Al día*, correlativas y grupo en cada materia. Si algo falta, el botón queda deshabilitado, dice qué es y lleva a resolverlo. El estudiante recibe el comprobante (**Descargar comprobante (PDF)**) y su horario.
 6. **Observar** pide **Motivo** y **Mensaje para el estudiante** (mínimo 5 caracteres). Con **Cambio de materias** el estudiante puede cambiar grupo y materias mientras la ventana siga abierta, sin perder el lugar al guardar; si coincide y está pagado vuelve a *Pendiente*, si no espera en **Esperando pago**. También sirve para una solicitud que **espera pago** (sigue esperando, pero deja de estar congelada). Con la ventana cerrada se rechaza: extendé antes las fechas. Con **Documento de identidad**, **Pago pendiente** u **Otro** solo puede reenviar lo mismo. **Reabrir como pendiente** deshace una realizada u observada.
 
 ### 13. Anular o reabrir una rematrícula
 
-**Anular** está en la solicitud (*Pendiente* u *Observada*) y en **Esperando pago**, con la ventana abierta o cerrada. Pide un motivo (5 a 500 caracteres), muestra las consecuencias y pide confirmación. Una *Realizada* primero se reabre como pendiente.
+**Anular** está en la solicitud (*Pendiente* u *Observada*) y en **Esperando pago**, con la ventana abierta o cerrada. Pide un motivo (5 a 500 caracteres), muestra las consecuencias y pide confirmación. Una *Realizada* primero se reabre como pendiente; con un cambio *Pendiente* o un ticket **Ajuste por cambio** abierto no se puede reabrir (paso 14).
 
 - Se libera el cupo, se cierran los tickets de plan abiertos y el estudiante recibe un aviso **sin el motivo**, que queda solo en el historial.
 - Si alguna Cuota 1 del período está pagada se abre **Pago sin inscripción**. También si ese pago llega en un corte completo posterior, tanto si la anuló Registro como el propio estudiante. Un cupo liberado por falta de pago conserva su regla (**Pago fuera de plazo**).
 - **Quién puede volver a elegir.** El estudiante que anuló sin pagar puede; si el pago aparece después, al elegir de nuevo se usa y el ticket se cierra solo. No puede quien tiene una solicitud pagada que Registro anuló (mientras el ticket está abierto), ni aquel cuyo pago Registro cerró como **no utilizable**: el portal le dice que se acerque a Registro, no le ofrece elegir y no le llegan recordatorios. Cerrado como **usable**, puede volver a elegir.
 - **Reabrir** vale para las que anuló Registro, las que liberaste en un **Plazo vencido** (también sin pago, hasta la fecha límite de pago), las que perdieron el lugar con un pago usable o sin decidir, y las que anuló el estudiante cuyo pago se cerró como *usable*, **aunque la ventana ya haya cerrado**. Vuelve a ocupar el cupo: el grupo principal debe seguir habilitado y con lugar (si no, el mensaje lo dice: habilitalo o ampliá el cupo), y una materia cuyo grupo se llenó vuelve a «Por asignar». Se cierra el ticket abierto y la solicitud sigue el recorrido normal: si ya está pagada y el documento lo permite vuelve a *Pendiente*; si no, espera en **Esperando pago** con un plazo nuevo. Sin pago registrado solo se puede reabrir una que anuló o liberó Registro y hasta la fecha límite de pago.
 
+### 14. Cambios después de una rematrícula realizada
+
+Cuando la rematrícula ya está *Realizada* y el estudiante quiere otro grupo o retirar una materia, se abre un **cambio**: un pedido aparte, ligado a esa solicitud. La solicitud sigue *Realizada*, con su horario, su comprobante y su QR, hasta que el cambio se complete. No sirve para agregar materias ni para cambiar o dejar un curso intensivo.
+
+| Tipo | Qué permite | Qué no |
+|------|-------------|--------|
+| **Cambio de grupo** | Cambiar el grupo principal, o el grupo de una materia recursada o pendiente | Solo grupos listos, del mismo semestre, con cupo y sin choque con las otras materias |
+| **Retiro de materia** | Retirar una o varias materias | No puede quedar sin materias, ni solo con materias pendientes: eso es anular la rematrícula |
+
+Los estados son **Pendiente**, **Realizado**, **Rechazado** y **Cancelado**. Hay **un solo cambio Pendiente** por rematrícula.
+
+**Pedir un cambio**
+
+- **El estudiante**, en **Rematrícula** de su portal, tarjeta **Cambios en tu rematrícula**: toca **Cambiar de grupo** o **Retirar una materia**, elige, escribe el **Motivo** (5 a 500 caracteres), toca **Revisar pedido**, compara el antes y el después y confirma con **Enviar pedido**. Antes de un retiro lee «Finanzas revisará lo que llevas pagado. Retirar una materia no garantiza una devolución.» Solo puede hasta la fecha de cada tipo (paso 7).
+- **Registro**, para quien va a ventanilla: abrí la solicitud realizada y, en la sección **Cambios**, tocá **Crear cambio**. Elegí **Cambio de grupo** (**Qué se cambia** y **Grupo nuevo**) o **Retiro de materia** (**Materias que se retiran**), escribí el **Motivo** y tocá **Guardar cambio**. No dependés de las fechas.
+
+Al pedir un cambio de grupo, el lugar en el grupo nuevo **queda reservado** y el actual se conserva: los dos cuentan para el cupo hasta que se resuelva. El estudiante puede tocar **Cancelar pedido** mientras está *Pendiente*.
+
+**La pestaña Cambios**
+
+En **Rematrícula → Cambios** (el número de la pestaña son los pendientes) está el **Tablero** con **Pendiente**, **Realizado** y **Rechazado**; los cancelados aparecen con **Cancelados → Mostrar**. Con **Tabla** ves la lista, con el filtro **Estado**. Valen **Tipo**, **Responsable** y **Estudiante**. Cada tarjeta se puede **Tomar**. Soltarla en *Realizado* o *Rechazado* **solo abre el cambio**: nada se aplica sin confirmarlo ahí.
+
+El cambio muestra **Antes y después**, **Montos** (en un retiro: antes, después y pagado), **Motivo y quién lo pidió** e **Historial y notas internas** (las notas no llegan al estudiante). Si ya no se puede aplicar, **No se puede completar ahora** dice por qué.
+
+**Completar, después del sistema académico anterior**
+
+1. Hacé **primero** el cambio en el SAADS antiguo.
+2. En el cambio tocá **Marcar como realizado**, marcá **Ya hice este cambio en el SAADS antiguo** y confirmá.
+3. Recién ahí se actualizan materias, grupos, horario, comprobante y la página del QR, se libera el lugar anterior y se avisa al estudiante. Todo se vuelve a revisar (cupo, grupo listo, choques y que la solicitud siga *Realizada*): si algo ya no vale, no se aplica nada y se dice el motivo.
+
+**Rechazar:** tocá **Rechazar**, escribí el **Motivo del rechazo** (5 a 500 caracteres; **el estudiante lo lee**) y confirmá con **Rechazar cambio**. Se libera el lugar reservado y todo queda como estaba.
+
+**Retiros y el ticket «Ajuste por cambio»**
+
+Si al completar un retiro el monto de la rematrícula cambia, se abre un ticket **Ajuste por cambio** en **Tickets financieros**. Hasta que se cierre, la solicitud conserva el monto anterior en las pantallas, el comprobante y el QR.
+
+1. Abrí el ticket: **Montos del cambio** muestra **Antes**, **Después** y **Pagado** (lo pagado hoy) y **Ver el cambio**.
+2. Decidí con Finanzas y en **Qué monto vale** elegí **Se aplica el monto nuevo** o **Se mantiene el monto anterior**.
+3. Escribí el **Motivo** (lo ve solo el personal) y tocá **Cerrar ticket**.
+
+El ticket no frena el horario ni el comprobante. Una devolución se gestiona con Finanzas, fuera de UPDS Cobija. Mientras está abierto **no se puede reabrir, observar ni anular** la solicitud, ni completar otro retiro. Los cortes de pagos no abren tickets de plan para una rematrícula realizada.
+
+**Qué lee el estudiante**
+
+- Mientras está *Pendiente*: **Tu pedido está en revisión**, «Tu horario sigue igual hasta que Registro lo resuelva.»
+- Al resolverse: **Tu último pedido** con **Realizado** o **Rechazado** (con el motivo), y los anteriores en **Pedidos anteriores**. El portal muestra los cambios de la ventana vigente; al programarse la siguiente dejan de verse ahí.
+- Después de un retiro: «Finanzas está revisando el monto de tu rematrícula. Te avisaremos cuál se aplica.», y luego «Se aplica el monto nuevo: … en el período.» o «Se mantiene el monto anterior: … en el período.» Sin diferencia: «El monto de tu rematrícula sigue igual.»
+- El comprobante lleva **Último cambio** con su fecha. Uno impreso antes sigue verificando: su QR muestra los datos actuales y avisa «Este comprobante cambió después de imprimirse: estos son los datos actuales.», también cuando cambió el monto por decisión de Finanzas.
+
 ## Cursos intensivos, de la apertura al cierre
 
-### 14. Abrir, seguir y cerrar un curso
+### 15. Abrir, seguir y cerrar un curso
 
 1. En **Cursos intensivos** tocá **Configurar montos**: tarifas por hora de teoría y práctica, **precio por materia** (1650 Bs), fechas de inscripción de la temporada y **días de pago** (3). Las fechas y los días solo completan los cursos nuevos.
 2. **Abrir curso**: **Período** (`VER/2027` o `INV/2027`), materia, docente, fechas, **plazo de pago** (editable), horas (vacías = las de la malla) y **plantilla**. El precio se copia al curso y solo cambia mientras nadie haya pagado.
@@ -254,7 +305,7 @@ La **plantilla** de un curso no se puede cambiar ni quitar cuando ya tiene pagos
 
 ## Cerrar la planificación
 
-### 15. Calcular la apertura de grupos
+### 16. Calcular la apertura de grupos
 
 1. En **Apertura de grupos** elegí la **Ventana de rematrícula** y, si querés, **Estudiantes por grupo** (1 a 200; 40) y **Guardar**.
 2. Por semestre y turno ves **Solicitudes** (pendientes y realizadas), **Recursantes** (informativo), **Grupos sugeridos**, **creados**, **Capacidad** y **Diferencia**. Los grupos que falten se crean en **Gestión académica**.
@@ -343,6 +394,15 @@ Qué significa cada mensaje y qué hacer.
 | Registrás un documento con vencimiento sin fecha | «La fecha de vencimiento es obligatoria para este documento» | Completá **Vence el** |
 | Registrás documentos requeridos de un estudiante que no es extranjero | «El estudiante no es extranjero» | No corresponde: un nacional sube su cédula |
 | Reimportás un CSV que cambió entre la vista previa y la confirmación | La importación se rechaza (409) | Volvé a elegir el archivo y generá otra vista previa |
+| El estudiante no puede pedir un cambio de grupo (o un retiro) | «Registro todavía no puso fecha para pedirlo. Consulta en Registro.» o «El plazo terminó el …» | Cargá o extendé la fecha en la ventana, o creá el cambio con **Crear cambio** |
+| Creás un cambio y ya hay uno sin resolver | «Hay un cambio pendiente: resuélvelo antes de crear otro.» | Completalo o rechazalo en **Cambios** |
+| **Reabrir** una realizada con un cambio pendiente | «Primero resuelve el cambio pendiente de esta rematrícula» | Completá o rechazá el cambio |
+| **Reabrir**, **Observar** o **Anular** con el ticket del retiro abierto | «Primero cierra el ticket financiero del cambio de esta rematrícula» | Cerrá el ticket **Ajuste por cambio** |
+| Completás un retiro con el ticket del retiro anterior abierto | «Primero cierra el ticket financiero del cambio anterior» | Cerrá ese ticket y completá el cambio |
+| Se retiran todas las materias, o quedarían solo pendientes | «No se pueden retirar todas las materias: para eso se anula la rematrícula.»; el estudiante lee que se acerque a Registro | Reabrí la solicitud como pendiente y anulala |
+| Creás o completás un cambio de grupo y el grupo se llenó | «El grupo X ya no tiene cupos» | Pedile que elija otro, o ampliá el cupo |
+| **Marcar como realizado** un cambio cuyo grupo de partida ya no es el mismo | «El grupo de la solicitud cambió desde que se pidió el cambio» | Rechazalo y creá uno nuevo |
+| **Marcar como realizado** sin marcar la casilla | El botón queda deshabilitado | Hacé el cambio en el SAADS antiguo y marcá **Ya hice este cambio en el SAADS antiguo** |
 
 ## Preguntas frecuentes
 
@@ -353,6 +413,8 @@ Qué significa cada mensaje y qué hacer.
 **¿Quitar una materia de la malla borra el historial?** No. Solo deja de ofrecerse y de contarse para la rematrícula; el historial de cada estudiante queda intacto.
 
 **¿UPDS Cobija cobra la rematrícula o los cursos intensivos?** No, el pago se hace en el portal de pagos. UPDS Cobija lee las cuotas desde su reporte: en los cursos intensivos el pago a tiempo es lo que inscribe, y en la rematrícula solo llegan a Registro las solicitudes con el pago validado.
+
+**¿Un estudiante con su rematrícula realizada quiere cambiar de grupo? ¿Hay que reabrirla?** No. Creá un cambio (paso 14): la solicitud sigue *Realizada* mientras tanto.
 
 **¿El comprobante es oficial?** Es el resumen de la solicitud en PDF, con montos informativos. La matrícula oficial sigue registrándose en el sistema académico.
 

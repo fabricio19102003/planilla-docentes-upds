@@ -27,7 +27,7 @@ Out of scope: adding subjects, changing or leaving an intensive course, changes 
 - [x] T2 [C1-C13] Frontend: student page, «Cambios» tab, sheets, window dates, financial ticket.
 - [x] T3 One independent verification with a time limit; only blockers stop it.
 - [x] T5 [C14-C17] Mediums, lows and texts of the verification.
-- [ ] T4 Guides, QA cases and the supervised operator with five migrations.
+- [x] T4 Guides, QA cases and the supervised operator with five migrations.
 
 ## Contract
 - Student: `GET /api/student-portal/reenrollment` adds `changes: {can_change_group, can_withdraw, group_until, withdraw_until, blocked_reason, current: Change|null, history: Change[]}`. `GET /api/student-portal/reenrollment/changes/options` -> `{main: {current, groups: [{id, code, shift, places, clashes: string[]}]}, items: [{item_id, code, name, current, groups}], withdrawable: [{code, name, kind}]}`. `POST /api/student-portal/reenrollment/changes {kind, target: {scope: "main"|"item", item_id?, group_id}?, subject_codes?: string[], reason}` -> 201 Change. `POST .../changes/{id}/cancel`.
@@ -46,3 +46,4 @@ Out of scope: adding subjects, changing or leaving an intensive course, changes 
 - L3 (agent): own branch, so the current release can be published without it if it runs late.
 - L4 (T1, T2): backend 4510 passed, PostgreSQL 195, checks 1683, Playwright of the touched screens. `applied_amount` is the decision, not a number. Until Finance decides, the request keeps its old plan; a second withdrawal waits for the adjustment ticket of the first. Known limit: the portal shows changes of the current window only, so they disappear once the next window is scheduled.
 - L5 (T3, verification of 16b1c38): GO, no blocker. Rules added from its mediums: C14-C17. Accepted for later: after «anterior», reopening, observing and a new send by the student recalculates the plan without notice (unlikely sequence).
+- L6 (T4, after merging feat/enrollment-order): backend 4535, PostgreSQL 195, checks 1696, CSP 32, whole Playwright 1296 passed and 24 failed under load, all 24 passed alone (one real race in a test fixed). Guides, QA (15 minutes route: main path, expired term, group change, withdrawal) and the supervised operator with five migrations are ready. Waiting for the user: Finance's answer about the discount after a withdrawal, and the rule for a lapsed document with a usable payment.

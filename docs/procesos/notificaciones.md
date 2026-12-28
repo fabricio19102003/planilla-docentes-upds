@@ -32,7 +32,11 @@ La facturación publicada mantiene además sus avisos por WhatsApp y correo, sin
 | Registro reabrió tu solicitud de rematrícula | Registro reabre una que anuló, una que perdió el lugar con el pago usable o sin decidir, o una que anuló el estudiante con un pago usable | `/estudiante/rematricula` |
 | Rematrícula observada | Registro observa la solicitud; incluye el motivo | `/estudiante/rematricula` |
 | Rematrícula realizada | Registro marca la solicitud como realizada (ya se puede bajar el comprobante) | `/estudiante/rematricula` |
-| Cambió tu grupo principal | Registro cambia el grupo principal; incluye el motivo | `/estudiante/rematricula` |
+| Cambió tu grupo principal | Registro cambia el grupo principal de una solicitud todavía no realizada; incluye el motivo | `/estudiante/rematricula` |
+| Recibimos tu pedido de cambio | Se crea un cambio sobre una rematrícula realizada. Si lo creó Registro, dice que Registro anotó el cambio | `/estudiante/rematricula` |
+| Tu cambio fue realizado | Registro marca el cambio como realizado | `/estudiante/rematricula` |
+| Tu pedido de cambio fue rechazado | Registro rechaza el cambio; incluye el motivo | `/estudiante/rematricula` |
+| Finanzas revisó tu retiro de materias | Se cierra el ticket **Ajuste por cambio**: dice qué monto se aplica en el período | `/estudiante/rematricula` |
 | Documento de identidad aprobado / rechazado | Registro (o la verificación automática, solo para el migratorio) decide el documento migratorio o la cédula; el rechazo incluye el motivo | `/estudiante/rematricula` |
 | Documento de identidad en revisión otra vez | Registro reabre un documento ya decidido | `/estudiante/rematricula` |
 | Inscripción al curso intensivo realizada | Registro marca la inscripción como realizada | `/estudiante/intensivos` |
@@ -46,7 +50,7 @@ La facturación publicada mantiene además sus avisos por WhatsApp y correo, sin
 | Recordatorio de rematrícula | 3 días antes del cierre y el último día, solo a quienes **todavía no eligieron** grupo y materias (una solicitud anulada cuenta como no elegida, salvo que Registro tenga su pago o lo haya cerrado como no utilizable, y por eso no pueda volver a elegir; quien espera pago ya eligió). También el día de apertura, si coincide | `/estudiante/rematricula` |
 | Recordatorio de curso intensivo | 3 días antes del cierre de la inscripción y el último día, a los estudiantes a quienes el portal ofrece el curso (materia a recursar o pendiente, sin solicitud) | `/estudiante/intensivos` |
 
-En la rematrícula el recorrido normal es: **Guardamos tu elección** → pago → **Validamos tu pago** → **Rematrícula realizada**. Los de plan de pago, lugar liberado y vencimiento solo salen si algo se interpone (ver [Gestión estudiantil](gestion-estudiantil.md)). Cambiar o quitar el concepto de una plantilla **no manda avisos por sí solo**, salvo los de una solicitud que con ese cambio queda completa (**Validamos tu pago**) o la que sale de una revisión que ya se le había avisado (**Plan de pago listo**).
+Cuando el estudiante cancela su propio pedido de cambio no se le avisa. En la rematrícula el recorrido normal es: **Guardamos tu elección** → pago → **Validamos tu pago** → **Rematrícula realizada**. Los de plan de pago, lugar liberado y vencimiento solo salen si algo se interpone (ver [Gestión estudiantil](gestion-estudiantil.md)). Cambiar o quitar el concepto de una plantilla **no manda avisos por sí solo**, salvo los de una solicitud que con ese cambio queda completa (**Validamos tu pago**) o la que sale de una revisión que ya se le había avisado (**Plan de pago listo**).
 
 Los avisos programados (apertura, recordatorios y vencimiento del plazo de pago) se envían **una sola vez** por ventana, curso o plazo: el sistema anota cada envío (`notification_markers`), así que reiniciar el servicio no los repite. La fecha es la de Bolivia. Si el servicio estuvo apagado justo el día de un recordatorio, ese recordatorio no se envía después.
 
