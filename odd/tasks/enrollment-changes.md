@@ -21,12 +21,14 @@ Out of scope: adding subjects, changing or leaving an intensive course, changes 
 - C15 The amounts before a change are stored with the request when they were not, so nothing changes until Finance decides, on any screen, the receipt or the QR page.
 - C16 The adjustment ticket shows what is paid now, not what was paid when it opened. While it is open the request cannot be reopened nor annulled; the refusal says to close the ticket first.
 - C17 The QR page also says that the receipt changed when Finance applied a new amount after it was printed.
+- C18 (user, L7) When somebody has paid (a waiting re-enrollment or a waiting course request) and it cannot go ahead because the approval of their document lapsed, one ticket `documento_vencido` («Documento vencido con pago») opens for Registro, also when the payment was already closed as usable. It opens the day it is detected (the daily job or a cut, whichever comes first), never twice for the same lapsed document. While it is open the seat is kept and the term is paused; the student is told to upload the document again and that the payment is safe. It closes by itself when a new document is approved, and the request then goes ahead at once. Registro may close it with a reason; that does not release the seat nor decide about the money, for which «Anular» exists. The sheet names the document, its expiry and links to the document review.
 
 ## Tasks
 - [x] T1 [C1-C10, C13] Backend: model, one migration on top of `d4f6b8c0e2a5`, services, API, notices (es, pt-BR).
 - [x] T2 [C1-C13] Frontend: student page, «Cambios» tab, sheets, window dates, financial ticket.
 - [x] T3 One independent verification with a time limit; only blockers stop it.
 - [x] T5 [C14-C17] Mediums, lows and texts of the verification.
+- [ ] T6 [C18] Ticket for a lapsed document with a payment.
 - [x] T4 Guides, QA cases and the supervised operator with five migrations.
 
 ## Contract
@@ -47,3 +49,4 @@ Out of scope: adding subjects, changing or leaving an intensive course, changes 
 - L4 (T1, T2): backend 4510 passed, PostgreSQL 195, checks 1683, Playwright of the touched screens. `applied_amount` is the decision, not a number. Until Finance decides, the request keeps its old plan; a second withdrawal waits for the adjustment ticket of the first. Known limit: the portal shows changes of the current window only, so they disappear once the next window is scheduled.
 - L5 (T3, verification of 16b1c38): GO, no blocker. Rules added from its mediums: C14-C17. Accepted for later: after «anterior», reopening, observing and a new send by the student recalculates the plan without notice (unlikely sequence).
 - L6 (T4, after merging feat/enrollment-order): backend 4535, PostgreSQL 195, checks 1696, CSP 32, whole Playwright 1296 passed and 24 failed under load, all 24 passed alone (one real race in a test fixed). Guides, QA (15 minutes route: main path, expired term, group change, withdrawal) and the supervised operator with five migrations are ready. Waiting for the user: Finance's answer about the discount after a withdrawal, and the rule for a lapsed document with a usable payment.
+- L7 (user, 2026-12-28): «ok necesito que si se abra un ticket para un documento vencido por favor.» The question was: a foreign student's document approval lapses after paying, with the payment already marked as valid; today they wait and nobody is told.
