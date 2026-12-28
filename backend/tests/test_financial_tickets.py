@@ -149,6 +149,24 @@ def test_the_list_filters_paginates_and_counts(client, db_session, requests):
     assert item["source"] == {"type": "rematricula", "id": requests["failing"].id} and item["term_code"] == "I/2027"
 
 
+def test_the_list_keeps_only_the_tickets_somebody_has(client, db_session, requests):
+    free, _ = _open(db_session, requests["good"])
+    taken, _ = _open(db_session, requests["failing"], kind="cobro_faltante")
+    other, _ = _open(db_session, requests["good"], kind="pago_fuera_de_plazo")
+    staff = _staff(db_session)
+    for ticket in (taken, other):
+        financial_tickets.assign(db_session, ticket.id, staff, staff.id)
+    financial_tickets.resolve_by_report(db_session, other, NOW)
+    db_session.commit()
+
+    body = client.get(TICKETS, params={"status": "abierto", "assignee": "any"}).json()
+
+    assert ([item["id"] for item in body["items"]], body["total"]) == ([taken.id], 1)
+    everyone = client.get(TICKETS, params={"assignee": "any", "page_size": 1}).json()
+    assert (everyone["total"], len(everyone["items"])) == (2, 1)
+    assert client.get(TICKETS, params={"assignee": "none"}).json()["items"][0]["id"] == free.id
+
+
 @pytest.mark.parametrize("params", [{"status": "otro"}, {"kind": "x"}, {"source": "x"}, {"assignee": "x"},
                                     {"page": 0}, {"page_size": 101}])
 def test_bad_filters_are_refused(client, params):

@@ -12,6 +12,7 @@ import { TicketsPanel } from '@/components/intensive/TicketsPanel'
 import { VIEWPORT_PAGE, VIEWPORT_TAB } from '@/components/reenrollment/TicketsViewport'
 import { EmptyState } from '@/components/shared/EmptyState'
 import { PageHeader } from '@/components/shared/PageHeader'
+import { ViewSwitch } from '@/components/shared/ViewSwitch'
 import { TableCard } from '@/components/shared/TableCard'
 import { Alert, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
@@ -20,6 +21,7 @@ import { Label } from '@/components/ui/label'
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { useStoredView } from '@/hooks/use-stored-view'
 import { useIntensiveTerm } from '@/hooks/useIntensiveTerm'
 import { formatShortDateInBolivia, getTodayInBolivia } from '@/lib/boliviaDates'
 import type { StaffCourseFilters, StaffCourseStatus } from '@/lib/intensiveCourses'
@@ -29,6 +31,7 @@ import { apiErrorMessage } from '@/lib/userCredentials'
 import { cn } from '@/lib/utils'
 
 const ALL = 'all'
+const VIEW_STORAGE_KEY = 'intensive-tickets-view'
 const STATUS_ITEMS = [
   { value: ALL, label: 'Todos' },
   { value: 'open', label: 'Abiertos' },
@@ -46,6 +49,7 @@ export function IntensiveCoursesPage() {
   const allCourses = useIntensiveCourses({ term_code: '', status: '' })
   const [dialog, setDialog] = useState<CourseDialogTarget | null>(null)
   const [tab, setTab] = useState<'courses' | 'tickets'>('courses')
+  const [view, chooseView] = useStoredView(VIEW_STORAGE_KEY)
   // A financial ticket links to its enrollment with ?enrollment=<id>, or to its course with ?course=<id>.
   const [searchParams, setSearchParams] = useSearchParams()
   const linked = Number(searchParams.get('enrollment')) || null
@@ -85,10 +89,13 @@ export function IntensiveCoursesPage() {
         <Alert variant="warning"><AlertTitle>Configura los montos de cursos intensivos para poder abrir un curso.</AlertTitle></Alert>
       )}
       <Tabs value={tab} onValueChange={(value) => setTab(value as 'courses' | 'tickets')} className={cn(fixedList && 'lg:min-h-0 lg:flex-1')}>
-        <TabsList>
-          <TabsTrigger value="courses">Cursos</TabsTrigger>
-          <TabsTrigger value="tickets">Solicitudes</TabsTrigger>
-        </TabsList>
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+          <TabsList>
+            <TabsTrigger value="courses">Cursos</TabsTrigger>
+            <TabsTrigger value="tickets">Solicitudes</TabsTrigger>
+          </TabsList>
+          {tab === 'tickets' && <ViewSwitch label="Vista de solicitudes" view={view} onChange={chooseView} />}
+        </div>
         <TabsContent value="courses" className="space-y-5 pt-4">
         <SettingsCard />
 
@@ -158,7 +165,7 @@ export function IntensiveCoursesPage() {
         )}
         </TabsContent>
         <TabsContent value="tickets" className={cn('pt-4', VIEWPORT_TAB)}>
-          <TicketsPanel />
+          <TicketsPanel view={view} />
         </TabsContent>
       </Tabs>
 

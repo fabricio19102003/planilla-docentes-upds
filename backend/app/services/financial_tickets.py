@@ -48,7 +48,7 @@ UNENROLLED_PAYMENT = "pago_sin_inscripcion"
 LATE_PAYMENT = "pago_fuera_de_plazo"
 PLAN_KINDS = (payment_plan_check.DIFFERENT_PLAN, payment_plan_check.MISSING_CHARGE)
 USABLE, NOT_USABLE = PAYMENT_OUTCOMES
-Assignee = Union[int, Literal["none"], None]
+Assignee = Union[int, Literal["none", "any"], None]
 
 
 class PaymentsChanged(Exception):
@@ -517,6 +517,8 @@ def list_tickets(db: Session, *, status: Optional[str] = None, kind: Optional[st
         filters.append(FinancialTicket.reenrollment_request_id.is_(None))
     if assignee == "none":
         filters.append(FinancialTicket.assigned_to_id.is_(None))
+    elif assignee == "any":
+        filters.append(FinancialTicket.assigned_to_id.isnot(None))
     elif assignee is not None:
         filters.append(FinancialTicket.assigned_to_id == assignee)
     if search and search.strip():

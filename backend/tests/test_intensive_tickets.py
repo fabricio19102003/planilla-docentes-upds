@@ -1006,3 +1006,24 @@ def test_event_timestamps_are_stored_in_utc(client, db_session, world):
     event = db_session.query(IntensiveEnrollmentEvent).one()
 
     assert abs((datetime.utcnow() - event.created_at).total_seconds()) < 60
+
+
+def test_a_paid_request_held_by_its_document_says_so_and_a_late_payment_does_not(client, db_session, world):
+    course = _course(client)
+    token = _student_token(client, world["failing"], paid=False, document=False)
+    requested = _enroll(client, token, course)["enrollment"]["id"]
+    submission = db_session.query(StudentMigrationSubmission).filter_by(student_id=world["failing"].id).one()
+    submission.status = "en_revision"
+    db_session.flush()
+
+    def held():
+        listed = client.get(f"{ADMIN}/enrollments", params={"status": "por_pagar"}).json()["items"]
+        return next(item for item in listed if item["id"] == requested)["held_by_document"]
+
+    assert held() is False  # not paid yet: it waits for the payment
+    assert upload(client, xlsx([row(plantilla=PLANTILLA, document="IC-FAIL", code="HELD-1")])).status_code == 200
+    assert held() is True
+    cuota = db_session.query(PaymentPortalInstallment).filter_by(codigo_cuota="HELD-1").one()
+    cuota.fecha_pago = datetime(2026, 12, 24, 13)
+    db_session.flush()
+    assert held() is False  # paid late: Registro looks at the payment, not the document

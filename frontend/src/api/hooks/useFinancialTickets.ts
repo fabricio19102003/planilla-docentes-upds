@@ -1,28 +1,55 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { api } from '@/api/client'
-import { financialQueryParams, type FinancialFilters, type FinancialTicketDetail, type FinancialTicketPage, type TermDecision, type TicketPayment } from '@/lib/financialTickets'
+import { BOARD_PAGE_SIZE, nextBoardPage } from '@/lib/reenrollmentBoard'
+import { financialColumnFilters, financialQueryParams, type FinancialColumn, type FinancialCounters, type FinancialFilters, type FinancialTicketDetail, type FinancialTicketPage, type TermDecision, type TicketPayment } from '@/lib/financialTickets'
 
 const root = '/admin/financial-tickets'
 const key = ['financial-tickets'] as const
 const COUNT_POLL_MS = 60_000
 
-export function useFinancialTicketList(filters: FinancialFilters) {
+export function useFinancialTicketList(filters: FinancialFilters, enabled = true) {
   return useQuery({
     queryKey: [...key, 'list', filters],
     queryFn: async () => (await api.get<FinancialTicketPage>(root, { params: financialQueryParams(filters) })).data,
     placeholderData: keepPreviousData,
+    enabled,
   })
 }
 
-/** The number of open tickets, for the navigation: the list answers its counters with one row. */
+/** One board column, page by page («Ver más»); idle when the filters leave nothing that could be in it. */
+export function useFinancialColumn(column: FinancialColumn, filters: FinancialFilters) {
+  const columnFilters = financialColumnFilters(column, filters)
+  const query = useInfiniteQuery({
+    queryKey: [...key, 'board', column, columnFilters],
+    queryFn: async ({ pageParam }) => (await api.get<FinancialTicketPage>(root, {
+      params: { ...financialQueryParams({ ...columnFilters!, page: pageParam }), page_size: BOARD_PAGE_SIZE },
+    })).data,
+    initialPageParam: 1,
+    getNextPageParam: (last) => nextBoardPage(last.page, last.page_size, last.total),
+    enabled: columnFilters !== null,
+  })
+  return columnFilters === null ? null : query
+}
+
+/** The counters of every ticket: the list answers them with one row. */
+const counters = {
+  queryKey: [...key, 'counters'],
+  queryFn: async (): Promise<FinancialCounters> => (await api.get<FinancialTicketPage>(root, { params: { status: 'abierto', page_size: 1 } })).data.counters,
+}
+
+export function useFinancialCounters(enabled: boolean) {
+  return useQuery({ ...counters, enabled })
+}
+
+/** The number of open tickets, for the navigation. */
 export function useOpenFinancialTickets() {
   return useQuery({
-    queryKey: [...key, 'open-count'],
+    ...counters,
+    select: (data) => data.abierto,
     retry: false,
     refetchInterval: COUNT_POLL_MS,
     refetchIntervalInBackground: false,
-    queryFn: async () => (await api.get<FinancialTicketPage>(root, { params: { status: 'abierto', page_size: 1 } })).data.counters.abierto,
   })
 }
 

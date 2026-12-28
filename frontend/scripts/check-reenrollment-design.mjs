@@ -6,7 +6,8 @@ import test from 'node:test'
 
 const root = resolve(import.meta.dirname, '..')
 const read = (path) => readFileSync(resolve(root, path), 'utf8')
-const board = read('src/components/reenrollment/RequestBoard.tsx')
+// The card and column frame is shared by the three ticket boards.
+const board = read('src/components/reenrollment/RequestBoard.tsx') + read('src/components/shared/TicketBoard.tsx')
 const sheet = read('src/components/reenrollment/RequestSheet.tsx')
 const parts = read('src/components/reenrollment/TicketParts.tsx')
 
@@ -26,7 +27,8 @@ test('the card shows the request key, an accent by payment state, avatar and dat
   assert.match(board, /<AssigneeAvatar\b/)
   assert.match(board, /formatImportTime\(row\.submitted_at\)/)
   assert.match(board, /line-clamp-2/)
-  assert.match(board, /aria-label=\{`Mover la solicitud/)
+  assert.match(board, /handleLabel=\{`Mover la solicitud/)
+  assert.match(board, /aria-label=\{handleLabel\}/)
   assert.match(board, /Ver más/)
   assert.doesNotMatch(board, /#[0-9a-fA-F]{6}\b/)
 })

@@ -3,7 +3,7 @@
 import { conceptLabel, isChargeConcept } from './payments.ts'
 import { requestPath } from './reenrollmentRequestLink.ts'
 import { formatBs, type Assignee, type BadgeVariant } from './reenrollmentState.ts'
-import { formatDateInBolivia } from './boliviaDates.ts'
+import { formatDateInBolivia, getTodayInBolivia, parseServerTime } from './boliviaDates.ts'
 import { addDays } from './reenrollmentWaiting.ts'
 
 export const TICKET_KINDS = ['plan_distinto', 'cobro_faltante', 'pago_fuera_de_plazo', 'curso_no_abierto', 'pago_sin_inscripcion', 'plazo_vencido'] as const
@@ -372,4 +372,56 @@ export function financialQueryParams(filters: FinancialFilters): Record<string, 
 
 export function withFinancialFilter(filters: FinancialFilters, patch: Partial<FinancialFilters>): FinancialFilters {
   return { ...filters, page: 1, ...patch }
+}
+
+// ── Board (S52) ──────────────────────────────────────────────────────────────
+
+export const FINANCIAL_COLUMNS = ['por_atender', 'en_atencion', 'resuelto'] as const
+export type FinancialColumn = (typeof FINANCIAL_COLUMNS)[number]
+export const FINANCIAL_COLUMN_LABELS: Record<FinancialColumn, string> = {
+  por_atender: 'Por atender', en_atencion: 'En atención', resuelto: 'Resuelto',
+}
+
+export function financialColumnOf(ticket: Pick<FinancialTicket, 'status' | 'assignee'>): FinancialColumn {
+  if (ticket.status === 'resuelto') return 'resuelto'
+  return ticket.assignee ? 'en_atencion' : 'por_atender'
+}
+
+/** What a column asks the server for under the page filters; null when no ticket can be in it. */
+export function financialColumnFilters(column: FinancialColumn, filters: FinancialFilters): FinancialFilters | null {
+  const { assignee } = filters
+  const page = 1
+  if (column === 'resuelto') return { ...filters, status: 'resuelto', page }
+  if (column === 'por_atender') {
+    return assignee === '' || assignee === 'none' ? { ...filters, status: 'abierto', assignee: 'none', page } : null
+  }
+  return assignee === 'none' ? null : { ...filters, status: 'abierto', assignee: assignee || 'any', page }
+}
+
+export type FinancialDropAction =
+  | { kind: 'none' | 'take' | 'free' | 'close' }
+  | { kind: 'refuse'; reason: string }
+
+export function financialDropAction(from: FinancialColumn, to: FinancialColumn): FinancialDropAction {
+  if (from === to) return { kind: 'none' }
+  if (from === 'resuelto') {
+    return { kind: 'refuse', reason: 'El ticket ya está resuelto y no se vuelve a abrir. Ábrelo para ver cómo se cerró o corregir el resultado del pago.' }
+  }
+  if (to === 'resuelto') return { kind: 'close' }
+  return { kind: to === 'en_atencion' ? 'take' : 'free' }
+}
+
+/** How long ago the ticket was opened, by calendar days in Bolivia (`today` is YYYY-MM-DD). */
+export function ticketAge(openedAt: string, today: string): string {
+  const days = Math.round((Date.parse(today) - Date.parse(getTodayInBolivia(parseServerTime(openedAt)))) / 86_400_000)
+  if (days <= 0) return 'Hoy'
+  return days === 1 ? 'Hace 1 día' : `Hace ${days} días`
+}
+
+export type CounterPatch = Pick<FinancialFilters, 'status' | 'kind' | 'assignee'>
+
+/** Whether a counter is the filter in force. The board ignores the status, so only the open counters stand for it. */
+export function counterPressed(chip: CounterPatch, filters: FinancialFilters, view: 'board' | 'table'): boolean {
+  const status = view === 'table' ? chip.status === filters.status : chip.status === 'abierto'
+  return status && chip.kind === filters.kind && chip.assignee === filters.assignee
 }

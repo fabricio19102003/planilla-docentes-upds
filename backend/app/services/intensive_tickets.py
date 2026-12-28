@@ -219,6 +219,9 @@ def _rows(db: Session, enrollments: list[IntensiveEnrollment]) -> list[dict[str,
             "student": {"id": e.student.id, "full_name": e.student.full_name,
                         "document_number": e.student.document_number},
             "status": e.status, "observation": observation_payload(e), "payment": payments[e.id],
+            # Paid on time and still waiting: only the document holds it. A late payment is Registro's to decide.
+            "held_by_document": e.status == "por_pagar" and payments[e.id]["status"] == "pagado"
+            and payments[e.id]["label"] != intensive_payments.LATE,
             "assignee": assignee_payload(e), "enrolled_at": e.enrolled_at, "handled_at": e.handled_at,
         }
         for e in enrollments

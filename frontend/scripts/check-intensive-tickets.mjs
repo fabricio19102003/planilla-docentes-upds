@@ -15,6 +15,13 @@ import {
 } from '../src/lib/intensiveCourses.ts'
 import {
   completeBlockReason,
+  INTENSIVE_COLUMN_LABELS,
+  canDragTicket,
+  emptyTicketFilters,
+  heldText,
+  intensiveColumnFilters,
+  intensiveColumns,
+  intensiveDropAction,
   observationBlockReason,
   observationReady,
   reopenBlockReason,
@@ -279,4 +286,49 @@ test('S9 M-10 the shared DisabledReason is a status line with an icon', () => {
   assert.match(part, /export function DisabledReason\b/)
   assert.match(part, /role="status"/)
   assert.match(part, /aria-hidden/)
+})
+
+// T19 S53: the board of intensive course requests.
+const boardTicket = (status, payment = 'pagado', over = {}) => ({ status, payment: { status: payment }, ...over })
+
+test('S53 the columns are the states of a request, «Anulada» only when asked', () => {
+  assert.deepEqual(intensiveColumns(false).map((column) => INTENSIVE_COLUMN_LABELS[column]), ['Esperando pago', 'Pendiente', 'Observada', 'Realizada'])
+  assert.deepEqual(intensiveColumns(true).at(-1), 'anulada')
+  const filters = { ...emptyTicketFilters(), status: 'realizada', course_id: '7', assignee: 'me', search: 'ana', page: 3 }
+  assert.deepEqual(intensiveColumnFilters('observada', filters), { ...filters, status: 'observada', page: 1 })
+})
+
+test('S53 a drop does only what the sheet of the request allows', () => {
+  const drop = (ticket, to, course = 'closed') => intensiveDropAction(ticket, to, course)
+  assert.deepEqual(drop(boardTicket('pendiente'), 'realizada'), { kind: 'complete' })
+  assert.deepEqual(drop(boardTicket('pendiente'), 'observada'), { kind: 'observe' })
+  assert.deepEqual(drop(boardTicket('observada'), 'pendiente'), { kind: 'reopen' })
+  assert.deepEqual(drop(boardTicket('realizada'), 'pendiente'), { kind: 'reopen' })
+  assert.deepEqual(drop(boardTicket('anulada'), 'pendiente'), { kind: 'reopen' })
+  assert.deepEqual(drop(boardTicket('pendiente'), 'pendiente'), { kind: 'none' })
+  const refused = (ticket, to, reason, course) => {
+    const action = drop(ticket, to, course)
+    assert.equal(action.kind, 'refuse', `${ticket.status} -> ${to}`)
+    assert.match(action.reason, reason)
+  }
+  refused(boardTicket('por_pagar'), 'pendiente', /las mueve el pago/)
+  for (const status of ['pendiente', 'observada', 'realizada', 'anulada']) refused(boardTicket(status), 'por_pagar', /las mueve el pago/)
+  refused(boardTicket('pendiente'), 'anulada', /«Anular»/)
+  refused(boardTicket('observada'), 'realizada', /Reábrela como pendiente/)
+  refused(boardTicket('realizada'), 'observada', /Reábrela como pendiente/)
+  refused(boardTicket('anulada'), 'realizada', /Primero reábrela/)
+  refused(boardTicket('anulada', 'pendiente'), 'pendiente', /pago registrado/)
+  refused(boardTicket('anulada'), 'pendiente', /El curso no se abrió/, 'cancelled')
+  // «Realizada» is blocked as the sheet blocks it
+  refused(boardTicket('pendiente'), 'realizada', /El curso sigue abierto/, 'open')
+  refused(boardTicket('pendiente', 'pendiente'), 'realizada', /Falta el pago/)
+})
+
+test('S53 only the cards that can go somewhere by hand are draggable, and a held one says why', () => {
+  assert.equal(canDragTicket(boardTicket('por_pagar')), false)
+  assert.equal(canDragTicket(boardTicket('pendiente')), true)
+  assert.equal(canDragTicket(boardTicket('anulada')), true)
+  assert.equal(canDragTicket(boardTicket('anulada', 'pendiente')), false)
+  assert.equal(heldText({ held_by_document: true }), 'Detenida por su documento')
+  assert.equal(heldText({ held_by_document: false }), null)
 })

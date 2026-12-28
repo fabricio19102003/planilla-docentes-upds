@@ -35,6 +35,8 @@ export interface Ticket {
   assignee: Assignee | null
   enrolled_at: string
   handled_at: string | null
+  /** Paid on time and still waiting for the document. */
+  held_by_document?: boolean
 }
 
 export interface TicketDetail extends Ticket { events: RequestEvent[] }
@@ -187,4 +189,59 @@ export function withTicketFilter(filters: TicketFilters, patch: Partial<TicketFi
 export function ticketPagination(page: number, pageSize: number, total: number) {
   const pages = Math.max(1, Math.ceil(total / pageSize))
   return { pages, hasPrev: page > 1, hasNext: page < pages, label: `Página ${page} de ${pages}` }
+}
+
+// ── Board (S53) ──────────────────────────────────────────────────────────────
+
+export const INTENSIVE_COLUMN_LABELS: Record<TicketStatus, string> = {
+  por_pagar: 'Esperando pago', pendiente: 'Pendiente', observada: 'Observada', realizada: 'Realizada', anulada: 'Anulada',
+}
+
+export function intensiveColumns(showCancelled: boolean): TicketStatus[] {
+  const columns: TicketStatus[] = ['por_pagar', 'pendiente', 'observada', 'realizada']
+  return showCancelled ? [...columns, 'anulada'] : columns
+}
+
+/** A column is one status under the other filters of the list. */
+export function intensiveColumnFilters(column: TicketStatus, filters: TicketFilters): TicketFilters {
+  return { ...filters, status: column, page: 1 }
+}
+
+/** The payment moves the waiting requests, and an annulled one without it goes nowhere. */
+export function canDragTicket(ticket: Pick<Ticket, 'status' | 'payment'>): boolean {
+  return ticket.status !== 'por_pagar' && (ticket.status !== 'anulada' || canReopen(ticket))
+}
+
+export function heldText(ticket: Pick<Ticket, 'held_by_document'>): string | null {
+  return ticket.held_by_document ? 'Detenida por su documento' : null
+}
+
+export type TicketDropAction =
+  | { kind: 'none' | 'complete' | 'observe' | 'reopen' }
+  | { kind: 'refuse'; reason: string }
+
+/** What dropping a request on a column asks for: only what its sheet offers in its state. */
+export function intensiveDropAction(
+  ticket: Pick<Ticket, 'status' | 'payment'>, to: TicketStatus, courseStatus: StaffCourseStatus | undefined,
+): TicketDropAction {
+  const from = ticket.status
+  const refuse = (reason: string): TicketDropAction => ({ kind: 'refuse', reason })
+  if (from === to) return { kind: 'none' }
+  if (from === 'por_pagar' || to === 'por_pagar') return refuse('Las solicitudes de «Esperando pago» las mueve el pago: no se mueven a mano.')
+  if (to === 'anulada') return refuse('El tablero no anula solicitudes: ábrela y usa «Anular».')
+  if (from === 'anulada') {
+    if (to !== 'pendiente') return refuse('Primero reábrela: suéltala en «Pendiente».')
+    if (!canReopen(ticket)) return refuse('Solo se reabre una solicitud anulada que tiene su pago registrado.')
+    const blocked = reopenBlockReason(ticket, courseStatus)
+    return blocked ? refuse(blocked) : { kind: 'reopen' }
+  }
+  if (to === 'pendiente') return { kind: 'reopen' }
+  if (from !== 'pendiente') {
+    return refuse(to === 'realizada'
+      ? 'Reábrela como pendiente antes de marcarla como realizada.'
+      : 'Reábrela como pendiente antes de observarla.')
+  }
+  if (to === 'observada') return { kind: 'observe' }
+  const blocked = completeBlockReason(ticket, courseStatus)
+  return blocked ? refuse(blocked) : { kind: 'complete' }
 }

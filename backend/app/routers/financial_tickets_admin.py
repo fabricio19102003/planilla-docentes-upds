@@ -53,7 +53,8 @@ def list_tickets(
     admin: User = Depends(require_admin),
 ):
     return financial_tickets.list_tickets(
-        db, status=status, kind=kind, source=source, assignee=assignee_filter(assignee, admin), search=search,
+        db, status=status, kind=kind, source=source,
+        assignee="any" if assignee == "any" else assignee_filter(assignee, admin), search=search,
         page=page, page_size=page_size)
 
 

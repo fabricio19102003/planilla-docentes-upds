@@ -3,6 +3,7 @@ import { useState } from 'react'
 
 import { useIntensiveCourses } from '@/api/hooks/useIntensiveCourses'
 import { useIntensiveStaff, useIntensiveTicketList } from '@/api/hooks/useIntensiveTickets'
+import { IntensiveBoard } from '@/components/intensive/IntensiveBoard'
 import { TermFilterSelect } from '@/components/intensive/TermFilterSelect'
 import { TicketPaymentCell, TicketStatusBadge } from '@/components/intensive/TicketRow'
 import { TicketSheet } from '@/components/intensive/TicketSheet'
@@ -14,13 +15,14 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { useDebouncedValue } from '@/hooks/use-debounced-value'
 import { useIntensiveTerm } from '@/hooks/useIntensiveTerm'
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import {
   TICKET_PAGE_SIZE, emptyTicketFilters, ticketCourseItems, ticketPagination, withTicketFilter,
   type TicketFilters, type TicketPaymentStatus, type TicketStatus,
 } from '@/lib/intensiveTickets'
-import { assigneeLabel } from '@/lib/reenrollmentBoard'
+import { assigneeLabel, type InboxView } from '@/lib/reenrollmentBoard'
 import { formatImportTime } from '@/lib/reenrollmentState'
 import { apiErrorMessage } from '@/lib/userCredentials'
 import { cn } from '@/lib/utils'
@@ -34,6 +36,7 @@ const STATUS_ITEMS = [
   { value: 'anulada', label: 'Anuladas' },
   { value: 'por_pagar', label: 'Esperando pago' },
 ]
+const CANCELLED_ITEMS = [{ value: 'hide', label: 'Ocultar' }, { value: 'show', label: 'Mostrar' }]
 const TABLE_HEADINGS = ['Estudiante', 'Curso', 'Estado', 'Pago', 'Responsable', 'Inscripción']
 const PAYMENT_ITEMS = [
   { value: ALL, label: 'Todos' },
@@ -60,11 +63,15 @@ function FilterSelect({ id, label, value, items, onChange }: {
 }
 
 /** Enrollment tickets of every course with the period, course, status, payment and assignee filters, paginated. */
-export function TicketsPanel() {
+export function TicketsPanel({ view }: { view: InboxView }) {
   const [term, setTerm] = useIntensiveTerm()
   const [filters, setFilters] = useState<TicketFilters>(() => ({ ...emptyTicketFilters(), term_code: term }))
-  const [openTicket, setOpenTicket] = useState<number | null>(null)
-  const tickets = useIntensiveTicketList(filters)
+  const [openTicket, setOpenTicket] = useState<{ id: number; observe: boolean } | null>(null)
+  const [showCancelled, setShowCancelled] = useState(false)
+  const board = view === 'board'
+  const search = useDebouncedValue(filters.search, 250)
+  const tickets = useIntensiveTicketList(filters, !board)
+  const open = (id: number, observe = false) => setOpenTicket({ id, observe })
   const courses = useIntensiveCourses({ term_code: '', status: '' })
   const staff = useIntensiveStaff()
   // The period narrows the course list: a new period clears a course that no longer belongs to it.
@@ -77,7 +84,7 @@ export function TicketsPanel() {
     { value: ALL, label: 'Todos' }, { value: 'me', label: 'Mis solicitudes' }, { value: 'none', label: 'Sin asignar' },
     ...(staff.data ?? []).map((member) => ({ value: String(member.id), label: member.full_name })),
   ]
-  const page = tickets.data
+  const page = board ? undefined : tickets.data
   const pagination = ticketPagination(filters.page, page?.page_size ?? TICKET_PAGE_SIZE, page?.total ?? 0)
 
   return (
@@ -85,7 +92,15 @@ export function TicketsPanel() {
       <div className="grid gap-3 rounded-lg border p-4 sm:grid-cols-2 lg:grid-cols-3" role="search">
         <TermFilterSelect id="ticket-filter-term" value={filters.term_code} courses={courses.data} onChange={(termCode) => update({ term_code: termCode })} />
         <FilterSelect id="ticket-filter-course" label="Curso" value={filters.course_id} items={courseItems} onChange={(value) => update({ course_id: value })} />
-        <FilterSelect id="ticket-filter-status" label="Estado" value={filters.status} items={STATUS_ITEMS} onChange={(value) => update({ status: value as TicketStatus | '' })} />
+        {board ? (
+          <div>
+            <Label htmlFor="ticket-filter-cancelled">Anuladas</Label>
+            <Select value={showCancelled ? 'show' : 'hide'} items={CANCELLED_ITEMS} onValueChange={(value) => setShowCancelled(value === 'show')}>
+              <SelectTrigger id="ticket-filter-cancelled"><SelectValue /></SelectTrigger>
+              <SelectPopup>{CANCELLED_ITEMS.map((item) => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}</SelectPopup>
+            </Select>
+          </div>
+        ) : <FilterSelect id="ticket-filter-status" label="Estado" value={filters.status} items={STATUS_ITEMS} onChange={(value) => update({ status: value as TicketStatus | '' })} />}
         <FilterSelect id="ticket-filter-payment" label="Pago" value={filters.payment} items={PAYMENT_ITEMS} onChange={(value) => update({ payment: value as TicketPaymentStatus | '' })} />
         <FilterSelect id="ticket-filter-assignee" label="Responsable" value={filters.assignee} items={assigneeItems} onChange={(value) => update({ assignee: value })} />
         <div>
@@ -94,8 +109,9 @@ export function TicketsPanel() {
         </div>
       </div>
 
-      {tickets.isError && <Alert variant="error" role="alert"><AlertTitle>{apiErrorMessage(tickets.error, 'No se pudieron cargar las solicitudes.')}</AlertTitle></Alert>}
-      {page && page.items.length === 0 ? (
+      {board && <IntensiveBoard filters={{ ...filters, search }} courses={courses.data} showCancelled={showCancelled} onOpen={open} />}
+      {!board && tickets.isError && <Alert variant="error" role="alert"><AlertTitle>{apiErrorMessage(tickets.error, 'No se pudieron cargar las solicitudes.')}</AlertTitle></Alert>}
+      {board ? null : page && page.items.length === 0 ? (
         <EmptyState illustration="empty-search" icon={Inbox} title="No hay solicitudes con estos filtros" description="Las inscripciones pagadas aparecen aquí. Las que esperan su pago se ven con el estado «Esperando pago»." />
       ) : (
         <TicketsViewport
@@ -119,10 +135,10 @@ export function TicketsPanel() {
             <TableBody>
               {!page && !tickets.isError && <TableRow><TableCell colSpan={6} role="status" className="px-4 py-10 text-center text-muted-foreground">Cargando solicitudes…</TableCell></TableRow>}
               {page?.items.map((ticket) => (
-                <TableRow key={ticket.id} className="cursor-pointer" onClick={() => setOpenTicket(ticket.id)}>
+                <TableRow key={ticket.id} className="cursor-pointer" onClick={() => open(ticket.id)}>
                   <TableCell className="px-4 py-3">
                     <button type="button" className="text-left font-medium text-foreground underline-offset-4 hover:underline" aria-label={`Abrir solicitud de ${ticket.student.full_name}`}
-                      onClick={(event) => { event.stopPropagation(); setOpenTicket(ticket.id) }}>
+                      onClick={(event) => { event.stopPropagation(); open(ticket.id) }}>
                       {ticket.student.full_name}
                     </button>
                     <p className="text-xs text-muted-foreground">{ticket.student.document_number}</p>
@@ -143,7 +159,7 @@ export function TicketsPanel() {
           </TicketsTable>
         </TicketsViewport>
       )}
-      <TicketSheet ticketId={openTicket} onClose={() => setOpenTicket(null)} />
+      <TicketSheet ticketId={openTicket?.id ?? null} startObserving={openTicket?.observe ?? false} onClose={() => setOpenTicket(null)} />
     </div>
   )
 }

@@ -235,11 +235,12 @@ test('S1 the staff re-enrollment page fixes its header, filters and metrics and 
 })
 
 test('S1 the board gives every column its own scroll and the board region the viewport height', () => {
-  const board = read('src/components/reenrollment/RequestBoard.tsx')
+  const board = read('src/components/reenrollment/RequestBoard.tsx') + read('src/components/shared/TicketBoard.tsx')
   assert.match(board, /lg:overflow-y-auto/)
   assert.match(board, /lg:min-h-0/)
   assert.match(board, /lg:flex-1/)
-  assert.match(board, /role="group" aria-label="Tablero de solicitudes"/)
+  assert.match(board, /label="Tablero de solicitudes"/)
+  assert.match(board, /role="group" aria-label=\{label\}/)
   assert.match(board, /scroll-pt-/)
 })
 

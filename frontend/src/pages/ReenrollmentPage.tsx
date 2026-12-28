@@ -1,4 +1,4 @@
-import { CalendarPlus, ChevronDown, Download, ListFilter, Inbox as InboxIcon, LayoutGrid, Table as TableIcon } from 'lucide-react'
+import { CalendarPlus, ChevronDown, Download, ListFilter, Inbox as InboxIcon } from 'lucide-react'
 import { useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 
@@ -14,6 +14,7 @@ import { STICKY_HEAD, TicketsTable, TicketsViewport, VIEWPORT_PAGE, VIEWPORT_TAB
 import { EmptyState } from '@/components/shared/EmptyState'
 import { SortButton } from '@/components/shared/SortButton'
 import { PageHeader } from '@/components/shared/PageHeader'
+import { ViewSwitch } from '@/components/shared/ViewSwitch'
 import { Alert, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -22,11 +23,11 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { SegmentedControl, SegmentedControlItem } from '@/components/ui/segmented-control'
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useAuth } from '@/context/AuthContext'
+import { useStoredView } from '@/hooks/use-stored-view'
 import { formatDateInBolivia, formatShortDateInBolivia, getTodayInBolivia } from '@/lib/boliviaDates'
 import {
   INBOX_PAGE_SIZE,
@@ -42,7 +43,7 @@ import {
   type RequestStatusValue,
 } from '@/lib/reenrollmentState'
 import { DEFAULT_PAYMENT_DAYS, DEFAULT_SEAT_DAYS, windowDaysProblem, windowDaysText } from '@/lib/reenrollmentWaiting'
-import { VIEW_STORAGE_KEY, activeFilterCount, assigneeLabel, parseView, type InboxView } from '@/lib/reenrollmentBoard'
+import { VIEW_STORAGE_KEY, activeFilterCount, assigneeLabel } from '@/lib/reenrollmentBoard'
 import { ariaSort, effectiveSort, nextSort, toggleIds, type InboxSort } from '@/lib/reenrollmentBulk'
 import { inboxRegularizadoBadge } from '@/lib/migrationDocumentsState'
 import { apiErrorMessage } from '@/lib/userCredentials'
@@ -239,18 +240,10 @@ function ReadinessCard({ windowId }: { windowId: number }) {
   )
 }
 
-function readStoredView(): InboxView {
-  try { return parseView(window.localStorage.getItem(VIEW_STORAGE_KEY)) } catch { return 'board' }
-}
-
-function storeView(view: InboxView) {
-  try { window.localStorage.setItem(VIEW_STORAGE_KEY, view) } catch { /* the choice just is not remembered */ }
-}
-
 export function ReenrollmentPage() {
   const { user } = useAuth()
   const staff = useStaff()
-  const [view, setView] = useState<InboxView>(readStoredView)
+  const [view, chooseView] = useStoredView(VIEW_STORAGE_KEY)
   const windows = useReenrollmentWindows()
   const [windowId, setWindowId] = useState<number | undefined>()
   const [filters, setFilters] = useState<InboxFilters>({ status: 'pendiente', semester: '', search: '', foreign: 'all', page: 1, assignee: '', group: '' })
@@ -330,12 +323,7 @@ export function ReenrollmentPage() {
                 <Button variant="outline" size="sm" disabled={exportRequests.isPending} onClick={() => exportRequests.mutate({ windowId: activeId, filters: view === 'board' ? { ...filters, status: '' } : filters })}>
                   <Download aria-hidden="true" />Exportar Excel
                 </Button>
-                <SegmentedControl aria-label="Vista de solicitudes">
-                  <SegmentedControlItem aria-pressed={view === 'board'} data-pressed={view === 'board' ? '' : undefined}
-                    onClick={() => { setView('board'); storeView('board') }}><LayoutGrid aria-hidden="true" />Tablero</SegmentedControlItem>
-                  <SegmentedControlItem aria-pressed={view === 'table'} data-pressed={view === 'table' ? '' : undefined}
-                    onClick={() => { setView('table'); storeView('table') }}><TableIcon aria-hidden="true" />Tabla</SegmentedControlItem>
-                </SegmentedControl>
+                <ViewSwitch label="Vista de solicitudes" view={view} onChange={chooseView} />
               </div>
             )}
           </div>

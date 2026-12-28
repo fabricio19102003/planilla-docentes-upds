@@ -1,7 +1,8 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { api } from '@/api/client'
-import { ticketQueryParams, type TicketDetail, type TicketFilters, type TicketObservationReason, type TicketPage } from '@/lib/intensiveTickets'
+import { intensiveColumnFilters, ticketQueryParams, type TicketDetail, type TicketFilters, type TicketObservationReason, type TicketPage, type TicketStatus } from '@/lib/intensiveTickets'
+import { BOARD_PAGE_SIZE, nextBoardPage } from '@/lib/reenrollmentBoard'
 import type { Assignee, RequestEvent } from '@/lib/reenrollmentState'
 
 const root = '/admin/intensive-courses'
@@ -21,11 +22,25 @@ export function useCourseTickets(courseId: number | null) {
   })
 }
 
-export function useIntensiveTicketList(filters: TicketFilters) {
+export function useIntensiveTicketList(filters: TicketFilters, enabled = true) {
   return useQuery({
     queryKey: [...key, 'tickets', 'list', filters],
     queryFn: async () => (await api.get<TicketPage>(`${root}/enrollments`, { params: ticketQueryParams(filters) })).data,
     placeholderData: keepPreviousData,
+    enabled,
+  })
+}
+
+/** One board column: the requests of one status under the list filters, page by page («Ver más»). */
+export function useIntensiveColumn(column: TicketStatus, filters: TicketFilters) {
+  const columnFilters = intensiveColumnFilters(column, filters)
+  return useInfiniteQuery({
+    queryKey: [...key, 'tickets', 'board', column, columnFilters],
+    queryFn: async ({ pageParam }) => (await api.get<TicketPage>(`${root}/enrollments`, {
+      params: { ...ticketQueryParams({ ...columnFilters, page: pageParam }), page_size: BOARD_PAGE_SIZE },
+    })).data,
+    initialPageParam: 1,
+    getNextPageParam: (last) => nextBoardPage(last.page, last.page_size, last.total),
   })
 }
 

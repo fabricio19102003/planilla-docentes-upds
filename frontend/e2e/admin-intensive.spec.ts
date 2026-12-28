@@ -3,6 +3,7 @@ import process from 'node:process'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 
 import { authenticateAdmin } from './support/admin'
+import { column, moveWithKeyboard, moveWithMouse, pageOverflow, sheetOf } from './support/board'
 import { reviewShots } from './support/shots'
 import { FIRST_RENDER_MS } from './support/timing'
 
@@ -54,12 +55,13 @@ const staff = [{ id: 1, full_name: 'E2E Admin' }, { id: 2, full_name: 'Rosa Regi
 
 interface Calls { method: string; path: string; search: URLSearchParams; body: unknown }
 
-async function mockAdmin(page: Page, { extraTickets = 0, course7 = {} as Record<string, unknown>, heldPaid = false } = {}) {
+async function mockAdmin(page: Page, { extraTickets = 0, course7 = {} as Record<string, unknown>, heldPaid = false, view = 'table' as 'table' | 'board' } = {}) {
   const calls: Calls[] = []
+  if (view === 'table') await page.addInitScript(() => window.localStorage.setItem('intensive-tickets-view', 'table'))
   const courses = makeCourses()
   Object.assign(courses[0], course7)
   const tickets = [
-    ...makeTickets(), heldPaid ? { ...waitingRow(), payment: { ...paid, label: 'Pago registrado' } } : waitingRow(),
+    ...makeTickets(), heldPaid ? { ...waitingRow(), payment: { ...paid, label: 'Pago registrado' }, held_by_document: true } : waitingRow(),
     ...Array.from({ length: extraTickets }, (_, index) => ticketRow(100 + index, 8, `Inscrito de prueba ${index + 1}`, String(2000000 + index), paid)),
   ]
   const events = new Map<number, unknown[]>()
@@ -996,4 +998,77 @@ test('a free enrollment is shown apart: it covers nothing of the teacher pay', a
   const sheet = page.getByRole('dialog')
   await expect(sheet.getByRole('list', { name: 'Inscritos para abrir' })).toContainText('Sin costo')
   await expect(sheet).toContainText('1 inscrito sin costo: no cuenta para cubrir el pago docente.')
+})
+
+// ── enrollment-order S53 · the requests as a board ───────────────────────────────────────────────
+
+async function openBoard(page: Page) {
+  const calls = await mockAdmin(page, { view: 'board', heldPaid: true })
+  await page.goto('/intensive-courses')
+  await page.getByRole('tab', { name: 'Solicitudes' }).click()
+  await expect(column(page, 'Pendiente').getByRole('article').first()).toBeVisible({ timeout: FIRST_RENDER_MS })
+  return calls
+}
+
+test('S53 the board shows one column per state, «Anulada» when asked, and says why a paid request waits', async ({ page }) => {
+  const calls = await openBoard(page)
+  for (const name of ['Esperando pago', 'Pendiente', 'Observada', 'Realizada']) await expect(column(page, name)).toBeVisible()
+  await expect(column(page, 'Anulada')).toHaveCount(0)
+  await expect(page.getByRole('combobox', { name: 'Estado' })).toHaveCount(0)
+  await expect(column(page, 'Pendiente').getByRole('article')).toHaveCount(2)
+  await column(page, 'Pendiente').getByRole('button', { name: /^Ver más/ }).click()
+  await expect(column(page, 'Pendiente').getByRole('article')).toHaveCount(4)
+  const waiting = column(page, 'Esperando pago').getByRole('article', { name: 'Solicitud 44 de Pedro Quisbert Lima' })
+  await expect(waiting).toContainText('Pagado')
+  await expect(waiting).toContainText('Detenida por su documento')
+  await expect(waiting.getByRole('button', { name: /^Mover/ })).toHaveCount(0)
+
+  await page.getByRole('combobox', { name: 'Curso' }).click()
+  await page.getByRole('option', { name: 'QUI 0200 · INV/2026' }).click()
+  await expect.poll(() => calls.some((call) => call.search.get('course_id') === '8' && call.search.get('status') === 'por_pagar')).toBe(true)
+  await page.getByRole('combobox', { name: 'Anuladas' }).click()
+  await page.getByRole('option', { name: 'Mostrar' }).click()
+  await expect(column(page, 'Anulada')).toContainText('Sin solicitudes')
+  expect(await pageOverflow(page)).toBeLessThanOrEqual(1)
+  await page.getByRole('button', { name: 'Tabla' }).click()
+  await expect(page.getByRole('table')).toBeVisible()
+  expect(await page.evaluate(() => localStorage.getItem('intensive-tickets-view'))).toBe('table')
+})
+
+test('S53 a drop completes, observes through the sheet and reopens, and shows a 409 without moving the card', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop-chromium', 'Keyboard drag on the desktop layout')
+  const calls = await openBoard(page)
+  const writes = () => calls.filter((call) => call.method !== 'GET')
+  const valeria = 'Mover la solicitud 41 de Valeria Mamani Quispe'
+  const card = (name: string) => column(page, name).getByRole('article', { name: 'Solicitud 41 de Valeria Mamani Quispe' })
+
+  await moveWithKeyboard(page, valeria, 'Observada', 'ArrowRight')
+  const sheet = sheetOf(page)
+  await expect(sheet.getByLabel('Mensaje para el estudiante')).toBeVisible()
+  await expect(sheet.getByRole('button', { name: 'Enviar observación' })).toBeDisabled()
+  expect(writes()).toHaveLength(0)
+  await page.keyboard.press('Escape')
+  await expect(sheet).toHaveCount(0)
+
+  await moveWithKeyboard(page, valeria, 'Realizada', 'ArrowRight')
+  await expect(card('Realizada')).toBeVisible()
+  await expect(card('Pendiente')).toHaveCount(0)
+  expect(writes().map((call) => call.path.split('/').at(-1))).toEqual(['complete'])
+
+  await moveWithKeyboard(page, valeria, 'Observada', 'ArrowLeft')
+  await expect(page.getByRole('status').filter({ hasText: 'Reábrela como pendiente antes de observarla' })).toBeAttached()
+  expect(writes()).toHaveLength(1)
+
+  await page.route('**/api/admin/intensive-courses/enrollments/41/reopen', (route) => route.fulfill({ status: 409, json: { detail: 'La inscripción fue anulada' } }))
+  await moveWithKeyboard(page, valeria, 'Pendiente', 'ArrowLeft')
+  await expect(page.getByText('La inscripción fue anulada').first()).toBeVisible()
+  await expect(card('Realizada')).toBeVisible()
+})
+
+test('S53 the mouse completes a paid request', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop-chromium', 'Mouse drag on the desktop layout')
+  const calls = await openBoard(page)
+  await moveWithMouse(page, 'Mover la solicitud 41 de Valeria Mamani Quispe', 'Realizada')
+  await expect(column(page, 'Realizada').getByRole('article', { name: 'Solicitud 41 de Valeria Mamani Quispe' })).toBeVisible()
+  expect(calls.filter((call) => call.method !== 'GET').map((call) => call.path.split('/').at(-1))).toEqual(['complete'])
 })

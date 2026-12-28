@@ -87,7 +87,7 @@ Production has no windows, submissions, intensive courses or imported cuotas (20
 - [x] T18 Rest of the independent random model and check of T17.
 - [x] T7 [all] Independent verification on a production-like database, QA environment refreshed with cases, supervised operator prepared.
 Delivery: chained PRs, one per task, only when the user asks.
-- [ ] T19 [S52-S53, L35] One shared board for re-enrollment, financial tickets and intensive requests.
+- [x] T19 [S52-S53, L35] One shared board for re-enrollment, financial tickets and intensive requests.
 
 ## Log
 - L1 (user, 2026-12-24): «Necesito poder cambiar el orden de los pasos para la rematricula [...]: - primero el estudiante sube sus documentos migratorios (extranjeros), los nacionales suben una foto de su carnet de identidad - luego el estudiante debe de poder elegir su grupo al cual desea ser matriculado y sus materias - finalmente debe de realizar el pago - cuando el pago sea validado ahi recien se envia el ticket de solicitud de rematricula para que registro lo resuelva»
@@ -132,3 +132,4 @@ Delivery: chained PRs, one per task, only when the user asks.
 - L33 (T17): S49-S51 done. Backend 4430, PostgreSQL 188, checks 109, CSP 32, whole Playwright 1262 passed 0 failed, 1.000 random sequences on PostgreSQL. Preview 9 s on a quiet machine with or without expired paid terms: the 31 s came from the loaded machine. Accepted: a real insurance mapped to `otro` after waiting students paid it also goes to Registro when their term ends, and the mark stays if the mapping is corrected back (the safe side of S48).
 - L34 (T18, final check of 1aacb86): GO, no blocker. Over 2.067 independent random sequences on PostgreSQL without product failures; S49-S51 by hand GO. Three mediums and some lows and texts go to a list for after the user's test (private-output/enrollment-order/pendientes-menores.md). From now on: one verification per delivery with a time limit (user decision).
 - L35 (user, 2026-12-28, after trying QA): «ok mira necesito que para el modulo de tickets financieros el aspecto de las solicitudes sea igual que al de la rematricula, es decir como tickets de jira. de igual manera lo de las solicitudes para los cursos intensivos.»
+- L36 (T19): S52-S53 done with one shared `TicketBoard`. Additive API: financial list `assignee=any`, intensive rows `held_by_document`. Backend 826 passed in the touched modules, checks 109, board specs 144 passed with keyboard and mouse drag. Counters of the tickets page are compact, as in re-enrollment. Accepted for the pending list: filters do not fold on phones in the two new boards; taking a ticket has no conflict check (as the sheet today).

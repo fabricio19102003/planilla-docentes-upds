@@ -6,6 +6,7 @@ import test from 'node:test'
 import {
   PAYMENT_CHOICES, TICKET_KINDS, correctionSummary, otherOutcome, paymentChoices, asksPayment, paymentOutcome, resolveBlockReason, resolvePayload, lastExtensionDay, emptyFinancialFilters, financialQueryParams, kindHelp, kindLabel, openTicketsLabel, planComparison,
   resolutionText, resolveConsequence, resolveProblem, ticketSource, withFinancialFilter, TERM_CHOICES, refusalWarning, decisionText,
+  FINANCIAL_COLUMNS, FINANCIAL_COLUMN_LABELS, counterPressed, financialColumnFilters, financialColumnOf, financialDropAction, ticketAge,
 } from '../src/lib/financialTickets.ts'
 
 test('S5 every kind reads in Spanish, with what it means', () => {
@@ -221,4 +222,58 @@ test('S51 more time is at most 60 days from today', () => {
   assert.equal(lastExtensionDay('2026-12-15'), '2027-02-13')
   assert.equal(block('2027-02-13'), null)
   assert.equal(block('2027-02-14'), 'Puedes dar plazo hasta 60 días desde hoy.')
+})
+
+// T19 S52: the board of financial tickets.
+const someone = { id: 2, full_name: 'Rosa Registro' }
+
+test('S52 the column comes from the status and the assignee', () => {
+  assert.deepEqual(FINANCIAL_COLUMNS.map((column) => FINANCIAL_COLUMN_LABELS[column]), ['Por atender', 'En atención', 'Resuelto'])
+  assert.equal(financialColumnOf({ status: 'abierto', assignee: null }), 'por_atender')
+  assert.equal(financialColumnOf({ status: 'abierto', assignee: someone }), 'en_atencion')
+  assert.equal(financialColumnOf({ status: 'resuelto', assignee: null }), 'resuelto')
+})
+
+test('S52 each column asks the server for its own page; the status filter of the table does not apply', () => {
+  const filters = { ...emptyFinancialFilters(), status: 'resuelto', kind: 'cobro_faltante', search: 'ana', page: 4 }
+  const of = (column, assignee) => financialColumnFilters(column, { ...filters, assignee })
+  assert.deepEqual(of('por_atender', ''), { ...filters, status: 'abierto', assignee: 'none', page: 1 })
+  assert.deepEqual(of('en_atencion', ''), { ...filters, status: 'abierto', assignee: 'any', page: 1 })
+  assert.deepEqual(of('resuelto', ''), { ...filters, status: 'resuelto', assignee: '', page: 1 })
+  // the assignee filter can leave a column with nothing to ask for
+  assert.equal(of('por_atender', 'me'), null)
+  assert.equal(of('por_atender', '2'), null)
+  assert.equal(of('en_atencion', 'none'), null)
+  assert.equal(of('en_atencion', 'me').assignee, 'me')
+  assert.equal(of('por_atender', 'none').assignee, 'none')
+  assert.equal(of('resuelto', 'none').assignee, 'none')
+})
+
+test('S52 a drop takes, frees or opens to close, and never leaves «Resuelto»', () => {
+  assert.deepEqual(financialDropAction('por_atender', 'en_atencion'), { kind: 'take' })
+  assert.deepEqual(financialDropAction('en_atencion', 'por_atender'), { kind: 'free' })
+  for (const from of ['por_atender', 'en_atencion']) assert.deepEqual(financialDropAction(from, 'resuelto'), { kind: 'close' })
+  for (const column of FINANCIAL_COLUMNS) assert.deepEqual(financialDropAction(column, column), { kind: 'none' })
+  for (const to of ['por_atender', 'en_atencion']) {
+    const action = financialDropAction('resuelto', to)
+    assert.equal(action.kind, 'refuse')
+    assert.match(action.reason, /ya está resuelto/)
+  }
+})
+
+test('S52 the card says how old the ticket is, by calendar days in Bolivia', () => {
+  assert.equal(ticketAge('2027-01-15T14:00:00', '2027-01-15'), 'Hoy')
+  assert.equal(ticketAge('2027-01-14T14:00:00', '2027-01-15'), 'Hace 1 día')
+  assert.equal(ticketAge('2027-01-03T14:00:00', '2027-01-15'), 'Hace 12 días')
+  // 02:00 UTC is still the day before in Bolivia; a clock behind the server never reads negative
+  assert.equal(ticketAge('2027-01-15T02:00:00', '2027-01-15'), 'Hace 1 día')
+  assert.equal(ticketAge('2027-01-16T14:00:00', '2027-01-15'), 'Hoy')
+})
+
+test('S52 on the board no counter stands for the status filter it ignores', () => {
+  const chip = { status: 'abierto', kind: '', assignee: 'none' }
+  const filters = { ...emptyFinancialFilters(), status: 'resuelto', assignee: 'none' }
+  assert.equal(counterPressed(chip, filters, 'board'), true)
+  assert.equal(counterPressed(chip, filters, 'table'), false)
+  assert.equal(counterPressed({ status: 'resuelto', kind: '', assignee: '' }, emptyFinancialFilters(), 'board'), false)
 })

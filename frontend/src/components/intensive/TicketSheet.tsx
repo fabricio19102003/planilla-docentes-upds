@@ -141,13 +141,23 @@ function HistorySection({ ticketId, events }: { ticketId: number; events: NonNul
 }
 
 /** Enrollment ticket with the staff actions: assign, realizar, observe with a reason, reopen, add notes. */
-export function TicketSheet({ ticketId, onClose }: { ticketId: number | null; onClose: () => void }) {
+export function TicketSheet({ ticketId, startObserving = false, onClose }: {
+  ticketId: number | null
+  /** Open with the observation form already shown. */
+  startObserving?: boolean
+  onClose: () => void
+}) {
   const detail = useIntensiveTicket(ticketId)
   const handle = useHandleTicket()
   const [observing, setObserving] = useState(false)
   const [reason, setReason] = useState<TicketObservationReason | ''>('')
   const [message, setMessage] = useState('')
   const [annulling, setAnnulling] = useState<number | null>(null)
+  const [seenTicket, setSeenTicket] = useState<number | null>(null)
+  if (ticketId !== seenTicket) {
+    setSeenTicket(ticketId)
+    if (ticketId !== null && startObserving) setObserving(true)
+  }
   const data = detail.data
   const course = useIntensiveCourse(data?.course.id ?? null).data
   const waiting = data?.status === 'por_pagar'

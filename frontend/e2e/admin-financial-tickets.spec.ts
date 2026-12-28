@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 
 import { authenticateAdmin } from './support/admin'
+import { column, moveWithKeyboard, moveWithMouse, pageOverflow, sheetOf } from './support/board'
 import { reviewShots } from './support/shots'
 
 // enrollment-order S5, S24: the financial tickets Registro resolves with Finanzas.
@@ -29,9 +30,10 @@ const facts: Record<number, Record<string, unknown>> = {
 
 interface Calls { method: string; path: string; search: URLSearchParams; body: unknown }
 
-async function mockTickets(page: Page) {
+async function mockTickets(page: Page, { view = 'table' as 'table' | 'board', extra = 0 } = {}) {
   const calls: Calls[] = []
-  const tickets = makeTickets()
+  const tickets = [...makeTickets(), ...Array.from({ length: extra }, (_, index) => ticket(100 + index, 'cobro_faltante', `Ticket de prueba ${index + 1}`, { type: 'rematricula', id: 500 + index }))]
+  if (view === 'table') await page.addInitScript(() => window.localStorage.setItem('financial-tickets-view', 'table'))
   const detail = (id: number) => ({
     expected: [], assigned: [], payment_period: null, reason: null, resolved_by: null, history: [], correctable: false,
     not_usable_annuls: false, term: null, decision: null, extended_until: null, payments: [], seen: 'mark-1',
@@ -66,7 +68,15 @@ async function mockTickets(page: Page) {
     }
     const status = url.searchParams.get('status')
     const kind = url.searchParams.get('kind')
-    const rows = tickets.filter((item) => (!status || item.status === status) && (!kind || item.kind === kind))
+    const assignee = url.searchParams.get('assignee')
+    const has = (item: (typeof tickets)[number]) => {
+      const holder = (item.assignee as { id: number } | null)?.id
+      if (!assignee) return true
+      if (assignee === 'none') return !holder
+      if (assignee === 'any') return Boolean(holder)
+      return holder === (assignee === 'me' ? 1 : Number(assignee))
+    }
+    const rows = tickets.filter((item) => (!status || item.status === status) && (!kind || item.kind === kind) && has(item))
     const size = Number(url.searchParams.get('page_size') ?? 25)
     // two per page so the pagination is reachable with three tickets
     const perPage = size === 25 ? 2 : size
@@ -352,4 +362,95 @@ test('S51 the last day Registro can give is at most 60 days away', async ({ page
   await expect(close).toBeDisabled()
   await expect(close).toHaveAccessibleDescription('Puedes dar plazo hasta 60 días desde hoy.')
   expect(bodies).toEqual([])
+})
+
+test('S52 the board is the default: three columns of cards, with the table and its status filter one switch away', async ({ page }) => {
+  const calls = await mockTickets(page, { view: 'board' })
+  await page.goto('/financial-tickets')
+  await expect(column(page, 'Por atender').getByRole('article')).toHaveCount(2)
+  await expect(column(page, 'En atención').getByRole('article')).toHaveCount(1)
+  await expect(column(page, 'Resuelto')).toContainText('Sin tickets')
+  const card = page.getByRole('article', { name: 'Ticket 3 de Marta Ríos Cruz' })
+  for (const text of ['7000003', 'Curso no abierto', 'Curso intensivo VER/2027', 'Rosa Registro', 'Hoy']) await expect(card).toContainText(text)
+  const asked = calls.filter((call) => call.search.get('page_size') === '30').map((call) => `${call.search.get('status')}:${call.search.get('assignee')}`)
+  expect([...new Set(asked)].sort()).toEqual(['abierto:any', 'abierto:none', 'resuelto:null'])
+  await expect(page.getByRole('combobox', { name: 'Estado' })).toHaveCount(0)
+  expect(await pageOverflow(page)).toBeLessThanOrEqual(1)
+
+  await page.getByRole('combobox', { name: 'Responsable' }).click()
+  await page.getByRole('option', { name: 'Mis tickets' }).click()
+  await expect(column(page, 'Por atender')).toContainText('Sin tickets')
+  await expect(column(page, 'En atención')).toContainText('Sin tickets')
+
+  await page.getByRole('button', { name: 'Tabla' }).click()
+  await expect(page.getByRole('combobox', { name: 'Estado' })).toBeVisible()
+  expect(await page.evaluate(() => localStorage.getItem('financial-tickets-view'))).toBe('table')
+  await page.getByRole('button', { name: 'Tablero' }).click()
+  // a resolved counter has no column to filter: it shows the table, without changing the remembered view
+  await page.getByRole('list', { name: 'Contadores de tickets' }).getByRole('button', { name: /^Resueltos/ }).click()
+  await expect(page.getByRole('combobox', { name: 'Estado' })).toContainText('Resueltos')
+  expect(await page.evaluate(() => localStorage.getItem('financial-tickets-view'))).toBe('board')
+})
+
+test('S52 the keyboard takes, frees and opens to close; a resolved ticket does not come back', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop-chromium', 'Keyboard drag on the desktop layout')
+  const calls = await mockTickets(page, { view: 'board' })
+  await page.goto('/financial-tickets')
+  const writes = () => calls.filter((call) => call.method !== 'GET')
+
+  await moveWithKeyboard(page, 'Mover el ticket 1 de Lucía Vargas Rojas', 'En atención', 'ArrowRight')
+  await expect(column(page, 'En atención').getByRole('article', { name: 'Ticket 1 de Lucía Vargas Rojas' })).toBeVisible()
+  await expect(column(page, 'Por atender').getByRole('article')).toHaveCount(1)
+  expect(writes().at(-1)?.body).toEqual({ user_id: 1 })
+
+  await moveWithKeyboard(page, 'Mover el ticket 1 de Lucía Vargas Rojas', 'Por atender', 'ArrowLeft')
+  await expect(column(page, 'Por atender').getByRole('article')).toHaveCount(2)
+  expect(writes().at(-1)?.body).toEqual({ user_id: null })
+
+  await moveWithKeyboard(page, 'Mover el ticket 1 de Lucía Vargas Rojas', 'Resuelto', 'ArrowRight')
+  const sheet = sheetOf(page)
+  await expect(sheet.getByRole('button', { name: 'Cerrar ticket' })).toBeDisabled()
+  expect(writes()).toHaveLength(2)
+  await sheet.getByLabel('Motivo').fill('Finanzas confirmó la suscripción')
+  await sheet.getByRole('button', { name: 'Cerrar ticket' }).click()
+  await expect(sheet).toContainText('Lo cerró Registro')
+  await page.keyboard.press('Escape')
+  await expect(column(page, 'Resuelto').getByRole('article', { name: 'Ticket 1 de Lucía Vargas Rojas' })).toBeVisible()
+
+  await moveWithKeyboard(page, 'Mover el ticket 1 de Lucía Vargas Rojas', 'Por atender', 'ArrowLeft')
+  await expect(page.getByRole('status').filter({ hasText: 'ya está resuelto' })).toBeAttached()
+  expect(writes()).toHaveLength(3)
+})
+
+test('S52 «Tomar» on the card, a 409 that leaves it in place, and «Ver más»', async ({ page }) => {
+  const calls = await mockTickets(page, { view: 'board', extra: 40 })
+  await page.route('**/api/admin/financial-tickets/2/assignee', (route) => route.fulfill({ status: 409, json: { detail: 'Otra persona cambió este ticket' } }))
+  await page.goto('/financial-tickets')
+  const free = column(page, 'Por atender')
+  await expect(free.getByRole('article')).toHaveCount(30)
+  await free.getByRole('button', { name: /^Ver más/ }).click()
+  await expect(free.getByRole('article')).toHaveCount(42)
+
+  await page.getByRole('button', { name: 'Tomar el ticket 2 de Carlos Flores Rivero' }).click()
+  await expect(page.getByText('Otra persona cambió este ticket')).toBeVisible()
+  await expect(free.getByRole('article', { name: 'Ticket 2 de Carlos Flores Rivero' })).toBeVisible()
+  await page.getByRole('button', { name: 'Tomar el ticket 1 de Lucía Vargas Rojas' }).click()
+  await expect(column(page, 'En atención').getByRole('article', { name: 'Ticket 1 de Lucía Vargas Rojas' })).toBeVisible()
+  expect(calls.filter((call) => call.method === 'PUT').at(-1)?.body).toEqual({ user_id: 1 })
+})
+
+test('S52 the mouse takes a ticket and opens it to close', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop-chromium', 'Mouse drag on the desktop layout')
+  const calls = await mockTickets(page, { view: 'board' })
+  await page.goto('/financial-tickets')
+  const writes = () => calls.filter((call) => call.method !== 'GET')
+  await expect(column(page, 'Por atender').getByRole('article')).toHaveCount(2)
+
+  await moveWithMouse(page, 'Mover el ticket 1 de Lucía Vargas Rojas', 'En atención')
+  await expect(column(page, 'En atención').getByRole('article', { name: 'Ticket 1 de Lucía Vargas Rojas' })).toBeVisible()
+  expect(writes().map((call) => call.body)).toEqual([{ user_id: 1 }])
+
+  await moveWithMouse(page, 'Mover el ticket 1 de Lucía Vargas Rojas', 'Resuelto')
+  await expect(sheetOf(page).getByRole('button', { name: 'Cerrar ticket' })).toBeDisabled()
+  expect(writes()).toHaveLength(1)
 })
