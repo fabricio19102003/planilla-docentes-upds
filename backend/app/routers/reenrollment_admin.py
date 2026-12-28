@@ -63,6 +63,7 @@ class PaymentConfig(BaseModel):
     """The payment-portal period («Año», «Periodo») of the window; both or none."""
     year: Optional[int] = None
     period: Optional[int] = None
+    confirm: bool = False
 
 
 class Observation(BaseModel):
@@ -200,6 +201,11 @@ def assign_elective(window_id: int, payload: ElectiveAssignment, request: Reques
 def update_payment_config(window_id: int, payload: PaymentConfig, request: Request, db: Session = Depends(get_db),
                           admin: User = Depends(require_admin)):
     window = reenrollment.get_window(db, window_id)
+    if not payload.confirm and (payload.year, payload.period) != (window.payment_year, window.payment_period):
+        paid = reenrollment_payments.waiting_with_payments(db, window)
+        if paid:
+            return JSONResponse(status_code=409, content={
+                "message": reenrollment_payments.period_change_refusal(paid), "affected_waiting": paid})
     reenrollment_payments.set_config(window, payload.year, payload.period)
     config = reenrollment_payments.window_config(window)
     if payload.year is not None:

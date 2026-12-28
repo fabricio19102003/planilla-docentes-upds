@@ -215,7 +215,9 @@ def test_registro_resolving_a_ticket_while_a_cut_runs_does_not_deadlock(database
         ticket = db.get(FinancialTicket, ticket_id)
         if ticket.status == "abierto":
             actor = db.get(User, staff_id)
-            ticket = financial_tickets.resolve_by_registro(db, ticket_id, actor, "Acordado", datetime.utcnow())
+            seen = financial_tickets.seen_mark(db, db.get(FinancialTicket, ticket_id))
+            ticket = financial_tickets.resolve_by_registro(
+                db, ticket_id, actor, "Acordado", datetime.utcnow(), seen=seen)
             reenrollment_progress.after_ticket_resolved(db, ticket, actor, datetime.utcnow())
         return ticket.resolved_via
 

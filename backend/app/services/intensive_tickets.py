@@ -79,14 +79,18 @@ def add_note(db: Session, enrollment: IntensiveEnrollment, actor: User, message:
 
 # ── Assignee ─────────────────────────────────────────────────────────────────
 
-def set_assignee(db: Session, enrollment: IntensiveEnrollment, actor: User, user_id: Optional[int]) -> Optional[User]:
-    """Assign the ticket to an active staff user, or free it with ``None``; unchanged assignments record nothing."""
+def set_assignee(db: Session, enrollment: IntensiveEnrollment, actor: User, user_id: Optional[int],
+                 taking: Optional[tuple[Optional[int]]] = None) -> Optional[User]:
+    """Assign the locked ticket to an active staff user, or free it with ``None``; unchanged assignments record
+    nothing. ``taking``: who the screen showed, when taking it."""
     target = None
     if user_id is not None:
         target = db.get(User, user_id)
         if target is None or not target.is_active or target.role != reenrollment_tickets.STAFF_ROLE:
             raise HTTPException(status_code=422, detail="Solo se puede asignar a personal de Registro activo")
     previous = enrollment.assignee
+    if taking is not None and user_id is not None:
+        reenrollment_tickets.refuse_if_taken(previous, taking[0], user_id)
     if (previous.id if previous else None) == user_id:
         return target
     enrollment.assigned_to_id = user_id

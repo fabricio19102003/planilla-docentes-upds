@@ -169,6 +169,11 @@ async function shot(page: Page, name: string, dark = false) {
   await page.evaluate(() => document.documentElement.classList.remove('dark'))
 }
 
+/** On phones the page filters are folded behind one button. */
+async function openFilters(page: Page) {
+  if (page.viewportSize()!.width < 640) await page.getByRole('button', { name: /^Filtros/ }).click()
+}
+
 test('the course list says what each course needs to open and the not-opened filter', async ({ page }) => {
   await mockAdmin(page)
   await page.goto('/intensive-courses')
@@ -580,7 +585,7 @@ test('the course sheet lists its tickets and realizar works once the payment is 
   await shot(page, 'ticket-pendiente', true)
 
   await ticket.getByRole('button', { name: 'Tomar' }).click()
-  await expect.poll(() => calls.find((call) => call.method === 'PUT' && call.path.endsWith('/41/assignee'))?.body).toEqual({ user_id: 1 })
+  await expect.poll(() => calls.find((call) => call.method === 'PUT' && call.path.endsWith('/41/assignee'))?.body).toEqual({ user_id: 1, expected_user_id: null })
   await ticket.getByLabel('Nota interna').fill('Pago verificado en caja')
   await ticket.getByRole('button', { name: 'Agregar nota' }).click()
   await expect.poll(() => calls.find((call) => call.path.endsWith('/41/notes'))?.body).toEqual({ message: 'Pago verificado en caja' })
@@ -649,6 +654,7 @@ test('the Solicitudes tab filters by period, course, status and payment and pagi
   await expect.poll(() => calls.some((call) => call.path.endsWith('/enrollments') && call.search.get('page') === '2' && call.search.get('page_size') === '25')).toBe(true)
   await expect(page.getByRole('status').filter({ hasText: 'Página 2 de 2' })).toBeVisible()
 
+  await openFilters(page)
   await page.getByRole('combobox', { name: 'Pago' }).click()
   await page.getByRole('option', { name: 'Pagado' }).click()
   await expect.poll(() => calls.some((call) => call.path.endsWith('/enrollments') && call.search.get('payment') === 'pagado' && call.search.get('page') === '1')).toBe(true)
@@ -747,6 +753,7 @@ test('the Curso filter lists only the courses of the chosen period and drops a c
   const course = page.getByRole('combobox', { name: 'Curso' })
   const period = page.getByRole('combobox', { name: 'Período' })
 
+  await openFilters(page)
   await period.click()
   await page.getByRole('option', { name: 'Invierno 2026' }).click()
   await course.click()
@@ -1023,6 +1030,7 @@ test('S53 the board shows one column per state, «Anulada» when asked, and says
   await expect(waiting).toContainText('Detenida por su documento')
   await expect(waiting.getByRole('button', { name: /^Mover/ })).toHaveCount(0)
 
+  await openFilters(page)
   await page.getByRole('combobox', { name: 'Curso' }).click()
   await page.getByRole('option', { name: 'QUI 0200 · INV/2026' }).click()
   await expect.poll(() => calls.some((call) => call.search.get('course_id') === '8' && call.search.get('status') === 'por_pagar')).toBe(true)
@@ -1071,4 +1079,19 @@ test('S53 the mouse completes a paid request', async ({ page }, testInfo) => {
   await moveWithMouse(page, 'Mover la solicitud 41 de Valeria Mamani Quispe', 'Realizada')
   await expect(column(page, 'Realizada').getByRole('article', { name: 'Solicitud 41 de Valeria Mamani Quispe' })).toBeVisible()
   expect(calls.filter((call) => call.method !== 'GET').map((call) => call.path.split('/').at(-1))).toEqual(['complete'])
+})
+
+test('on a phone the Solicitudes filters fold behind one button', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'mobile-chromium', 'Phone layout')
+  await mockAdmin(page)
+  await page.goto('/intensive-courses')
+  await page.getByRole('tab', { name: 'Solicitudes' }).click()
+  const toggle = page.getByRole('button', { name: /^Filtros/ })
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  await expect(page.getByLabel('Estudiante', { exact: true })).toBeHidden()
+  await toggle.click()
+  await page.getByLabel('Estudiante', { exact: true }).fill('Val')
+  await toggle.click()
+  await expect(toggle).toHaveText('Filtros (1)')
+  await expect(page.getByLabel('Estudiante', { exact: true })).toBeHidden()
 })

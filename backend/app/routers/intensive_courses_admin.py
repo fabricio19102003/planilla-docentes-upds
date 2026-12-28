@@ -128,6 +128,11 @@ class Observation(BaseModel):
 
 class AssigneeChange(BaseModel):
     user_id: Optional[int] = None  # none frees the ticket
+    # Sent when taking: who the screen showed. Left out when somebody is chosen on purpose.
+    expected_user_id: Optional[int] = None
+
+    def taking(self) -> Optional[tuple[Optional[int]]]:
+        return (self.expected_user_id,) if "expected_user_id" in self.model_fields_set else None
 
 
 class NoteCreate(BaseModel):
@@ -292,8 +297,8 @@ def annul_request(enrollment_id: int, payload: Annulment, request: Request, db: 
 @router.put("/enrollments/{enrollment_id}/assignee")
 def change_assignee(enrollment_id: int, payload: AssigneeChange, request: Request, db: Session = Depends(get_db),
                     admin: User = Depends(require_admin)):
-    found = intensive_tickets.get_enrollment(db, enrollment_id)
-    target = intensive_tickets.set_assignee(db, found, admin, payload.user_id)
+    found = intensive_tickets.get_enrollment(db, enrollment_id, lock=True)
+    target = intensive_tickets.set_assignee(db, found, admin, payload.user_id, taking=payload.taking())
     if target is None:
         _ticket_log(db, request, admin, found, "unassign_intensive_enrollment",
                     "Quitó el responsable de una inscripción a curso intensivo")

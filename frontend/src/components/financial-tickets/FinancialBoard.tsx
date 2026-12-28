@@ -20,7 +20,7 @@ function FinancialCard({ ticket, onOpen }: { ticket: FinancialTicket; onOpen: (i
   const { user } = useAuth()
   const assign = useAssignFinancialTicket()
   const name = ticket.student.full_name
-  const take = () => user && assign.mutate({ id: ticket.id, userId: user.id }, {
+  const take = () => user && assign.mutate({ id: ticket.id, userId: user.id, expectedUserId: ticket.assignee?.id ?? null }, {
     onError: (error) => toastManager.add({ type: 'error', title: 'No se pudo tomar el ticket', description: apiErrorMessage(error, 'Intenta de nuevo.'), timeout: 8000 }),
   })
   return (
@@ -63,7 +63,8 @@ export function FinancialBoard({ filters, onOpen }: { filters: FinancialFilters;
   const assign = useAssignFinancialTicket()
 
   const move = (ticket: FinancialTicket, userId: number | null, done: string, say: BoardFeedback) => {
-    assign.mutate({ id: ticket.id, userId }, {
+    const taking = userId === null ? {} : { expectedUserId: ticket.assignee?.id ?? null }
+    assign.mutate({ id: ticket.id, userId, ...taking }, {
       onSuccess: () => say.done(done),
       onError: (error) => say.refuse('No se pudo mover el ticket', apiErrorMessage(error, 'Intenta de nuevo.')),
     })

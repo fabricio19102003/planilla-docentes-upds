@@ -405,7 +405,6 @@ class _Batch(Facts):
     def expire(self, request: ReenrollmentRequest, period: Period, last_day: date, document: str) -> None:
         """The term ran out without everything paid: the only way the system gets rid of a seat (S48)."""
         if situations.clean(period, self.cuotas.get(normalize_document(request.student.document_number), []),
-                            _codes(self.mappings[period]),
                             bool(self.tickets.get(request.id) or request.reclassified_money)):
             self.release(request, last_day)
         else:
@@ -642,11 +641,12 @@ def lock_waiting(db: Session) -> None:
         .order_by(ReenrollmentRequest.id).with_for_update().all()
 
 
-def after_course_plantilla_change(db: Session, now: datetime) -> None:
-    """A course took or left a plantilla: its money stops or starts counting for every waiting choice."""
+def after_course_plantilla_change(db: Session, now: datetime, plantilla: str) -> None:
+    """A course took or left ``plantilla``: its money stops or starts counting for every waiting choice. It is a
+    change of mapping, so it opens no ticket by itself (S42)."""
     waiting = ReenrollmentRequest.status == WAITING_STATUS
     ids = [row_id for (row_id,) in db.query(ReenrollmentRequest.id).filter(waiting).order_by(ReenrollmentRequest.id)]
-    _advance_waiting(db, ids, waiting, now)
+    _advance_waiting(db, ids, waiting, now, remap=plantilla_key(plantilla))
 
 
 def after_foreign_documents_change(db: Session, now: datetime) -> None:
@@ -734,7 +734,8 @@ def _release_by_registro(db: Session, request: ReenrollmentRequest, ticket: Fina
         request, "expired", actor=actor, details={"last_payment_day": last_day.isoformat(), "missing": missing}))
     notices = Notices()
     notices.released_by_registro(request, last_day, closed=migration_rules.bolivia_date(now) > request.window.ends_on,
-                                 blocked=payment_is_registros(db, request))
+                                 blocked=payment_is_registros(db, request),
+                                 favour=financial_tickets.amount_in_favour(db, request.student_id, request.id))
     notices.send(db)
 
 
@@ -759,16 +760,17 @@ def _extend(db: Session, request: ReenrollmentRequest, ticket: FinancialTicket, 
     notices.send(db)
 
 
-def term_details(db: Session, ticket: FinancialTicket, paid: list) -> dict[str, Any]:
+def term_details(db: Session, ticket: FinancialTicket, paid: list, other: list) -> dict[str, Any]:
     """What was paid and what is missing of an expired term, and what Registro decided before about the request.
-    ``paid``: the cuotas the decision is about."""
+    ``paid``: the cuotas the decision is about; ``other``: those paid in «Otro cobro», only shown (S55)."""
     request = ticket.request
     facts = Facts(db, [request])
     owed = facts.situation(request)
     return {
         "last_day": request.term_held_until if ticket.status == "abierto" else None,
         "money": bool(paid),
-        "paid": financial_tickets.payment_lines(paid),
+        "paid": financial_tickets.payment_lines(paid) + [
+            {**line, "other": True} for line in financial_tickets.payment_lines(other)],
         "reclassified": request.reclassified_money or [],
         "missing": [{"label": line.label, "amount": line.amount}
                     for line in (owed.lines if owed else ()) if line.state == situations.PENDING],

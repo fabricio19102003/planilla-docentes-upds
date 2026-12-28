@@ -3,11 +3,13 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 
 import { usePaymentImports, useSavePaymentConfig } from '@/api/hooks/useReenrollment'
+import { ConfirmAlertDialog } from '@/components/shared/ConfirmAlertDialog'
 import { Alert, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { mappingConflict, paymentPeriodChangeSummary } from '@/lib/payments'
 import {
   formatImportTime,
   lastImportLabel,
@@ -22,6 +24,7 @@ function ConfigForm({ window }: { window: ReenrollmentWindow }) {
   const [year, setYear] = useState(window.payment_config?.year?.toString() ?? '')
   const [period, setPeriod] = useState(window.payment_config?.period?.toString() ?? '')
   const payload = paymentPeriodPayload(year, period)
+  const conflict = mappingConflict(save.error)
   return (
     <form
       className="grid gap-3 sm:grid-cols-2"
@@ -46,9 +49,15 @@ function ConfigForm({ window }: { window: ReenrollmentWindow }) {
         <Button type="submit" disabled={save.isPending || !payload}>Guardar período</Button>
         {save.isSuccess && <span role="status" className="text-sm text-muted-foreground">Período guardado.</span>}
       </div>
-      {save.isError && (
+      {save.isError && !conflict && (
         <Alert variant="error" role="alert" className="sm:col-span-2"><AlertTitle>{apiErrorMessage(save.error, 'No se pudo guardar el período.')}</AlertTitle></Alert>
       )}
+      <ConfirmAlertDialog
+        summary={conflict ? paymentPeriodChangeSummary(conflict.affected) : null}
+        pending={save.isPending}
+        onConfirm={() => { if (save.variables) save.mutate({ ...save.variables, confirm: true }) }}
+        onCancel={() => save.reset()}
+      />
     </form>
   )
 }

@@ -270,6 +270,9 @@ test('the image fits the view at 100% (never enlarged) and the layout swaps widt
 test('the student context labels the semester, the re-enrollment request and whether it is blocked by migration', () => {
   assert.equal(semesterLabel(3), '3.º semestre')
   assert.equal(semesterLabel(null), 'Semestre sin definir')
+  // Without a request the number is the last semester studied, not the one being enrolled.
+  assert.equal(semesterLabel(2, true), '2.º semestre cursado')
+  assert.equal(semesterLabel(null, true), 'Semestre sin definir')
   assert.deepEqual(requestBadge({ request_status: null, blocked_by_migration: true }), { label: 'Rematrícula bloqueada', variant: 'error' })
   assert.deepEqual(requestBadge({ request_status: null, blocked_by_migration: false }), { label: 'Sin solicitud', variant: 'outline' })
   assert.deepEqual(requestBadge({ request_status: 'pendiente', blocked_by_migration: false }), { label: 'Solicitud pendiente', variant: 'warning' })

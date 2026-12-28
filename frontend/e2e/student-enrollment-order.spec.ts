@@ -287,7 +287,7 @@ test('S9/S12 without a document the courses ask for it, with a link to the uploa
   await open(page, '/estudiante/intensivos', mocks(states.documento, { '/intensive-courses': intensive('sin_documento') }))
   const offered = page.locator('section[aria-labelledby="cc-available-title"] li.cc-card')
   await expect(offered.first()).toContainText('Faltan 3 inscritos para abrir el curso')
-  await expect(offered.nth(1)).toContainText(es['cc.confirmed'])
+  await expect(offered.nth(1)).toContainText(es['cc.covered'])
   await expect(offered.first().getByRole('button', { name: es['courses.enroll'] })).toBeDisabled()
   await expect(page.locator('li.ci-ticket')).toContainText(es['ci.pay.holdUpload'])
   await page.locator('li.ci-ticket').getByRole('link', { name: es['ci.pay.uploadDocument'] }).click()

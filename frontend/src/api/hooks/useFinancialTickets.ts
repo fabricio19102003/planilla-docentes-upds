@@ -1,7 +1,7 @@
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { api } from '@/api/client'
-import { BOARD_PAGE_SIZE, nextBoardPage } from '@/lib/reenrollmentBoard'
+import { assigneeBody, BOARD_PAGE_SIZE, nextBoardPage, type AssigneeChange } from '@/lib/reenrollmentBoard'
 import { financialColumnFilters, financialQueryParams, type FinancialColumn, type FinancialCounters, type FinancialFilters, type FinancialTicketDetail, type FinancialTicketPage, type TermDecision, type TicketPayment, type AmountChoice } from '@/lib/financialTickets'
 
 const root = '/admin/financial-tickets'
@@ -92,8 +92,8 @@ export function useCorrectFinancialTicket() {
 export function useAssignFinancialTicket() {
   const invalidate = useInvalidate()
   return useMutation({
-    mutationFn: async ({ id, userId }: { id: number; userId: number | null }) =>
-      (await api.put<FinancialTicketDetail>(`${root}/${id}/assignee`, { user_id: userId })).data,
-    onSuccess: invalidate,
+    mutationFn: async ({ id, ...change }: { id: number } & AssigneeChange) =>
+      (await api.put<FinancialTicketDetail>(`${root}/${id}/assignee`, assigneeBody(change))).data,
+    onSettled: invalidate,
   })
 }

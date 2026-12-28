@@ -52,7 +52,11 @@ export interface EarlierDecision {
   resolved_by: Assignee | null
 }
 
-export interface PaymentLine { plantilla: string; installment: number | null; amount: number; paid_on: string | null }
+export interface PaymentLine {
+  plantilla: string; installment: number | null; amount: number; paid_on: string | null
+  /** Paid in «Otro cobro»: it keeps the seat, but closing decides nothing about it (S55). */
+  other?: boolean
+}
 
 /** What was paid and what is missing when a term ran out. */
 export interface ExpiredTerm {
@@ -60,7 +64,7 @@ export interface ExpiredTerm {
   /** There is money of the choice, so releasing also says what happens to it. */
   money: boolean
   paid: PaymentLine[]
-  /** Plantillas the student paid in that no longer count for the enrollment (S50). */
+  /** Plantillas the student paid in that were later given to an intensive course (S50). */
   reclassified: string[]
   missing: { label: string; amount: number }[]
   decisions: EarlierDecision[]
@@ -88,8 +92,13 @@ export interface FinancialTicketDetail extends FinancialTicket {
   adjustment?: { before: number; after: number; paid: number; change_id: number } | null
 }
 
-export function paymentLineText({ plantilla, amount, paid_on: paidOn }: PaymentLine): string {
-  return `«${plantilla}»: ${formatBs(amount)}${paidOn ? ` el ${formatDateInBolivia(paidOn)}` : ''}`
+export function paymentLineText({ plantilla, amount, paid_on: paidOn, other }: PaymentLine): string {
+  return `«${plantilla}»: ${formatBs(amount)}${paidOn ? ` el ${formatDateInBolivia(paidOn)}` : ''}${other ? ' · Otro cobro' : ''}`
+}
+
+/** A line of «Lo que pagó»: a payment closed as refunded or moved says so, since it is also still missing. */
+export function paidLineText(line: PaymentLine, outcome: TicketPayment | null): string {
+  return `${paymentLineText(line)}${outcome === 'not_usable' && !line.other ? ' · ya no sirve' : ''}`
 }
 
 export interface FinancialCounters {
@@ -323,14 +332,23 @@ export function amountOutcome(amount: AmountChoice | null | undefined): string |
   return AMOUNT_CHOICES.find((choice) => choice.value === amount)?.label ?? null
 }
 
-export function resolveConsequence(ticket: Pick<FinancialTicket, 'kind'>): string {
+const TERM_CONSEQUENCES: Record<TermDecision, string> = {
+  release: 'Al cerrarlo se libera su lugar y se le avisa.',
+  extend: 'Al cerrarlo conserva su lugar y puede pagar hasta el día que elijas.',
+}
+
+export function resolveConsequence(ticket: Pick<FinancialTicket, 'kind'>, decision?: TermDecision | null): string {
   if (ticket.kind === 'ajuste_por_cambio') {
     return 'El estudiante lee qué monto vale. El horario no cambia; si vale el monto nuevo, el comprobante y el QR lo muestran. Una devolución se gestiona con Finanzas, fuera de este sistema.'
   }
-  if (ticket.kind === 'plazo_vencido') return 'El lugar sigue reservado y el plazo detenido hasta que decidas.'
-  return asksPayment(ticket.kind)
-    ? 'La devolución o el traslado del dinero se hace con Finanzas, fuera de este sistema. Aquí solo queda anotado si ese pago todavía sirve.'
-    : 'La diferencia queda aceptada: el estudiante sigue debiendo lo que muestra su pantalla. La solicitud se envía a Registro cuando eso esté pagado y el documento lo permita.'
+  if (ticket.kind === 'plazo_vencido') {
+    return decision ? TERM_CONSEQUENCES[decision] : 'El lugar sigue reservado y el plazo detenido hasta que decidas.'
+  }
+  if (asksPayment(ticket.kind)) {
+    return 'La devolución o el traslado del dinero se hace con Finanzas, fuera de este sistema. Aquí solo queda anotado si ese pago todavía sirve.'
+  }
+  const accepted = 'La diferencia queda aceptada: el estudiante sigue debiendo lo que muestra su pantalla. La solicitud se envía a Registro cuando eso esté pagado y el documento lo permita.'
+  return ticket.kind === 'cobro_faltante' ? `${accepted} Cerrar no carga el cobro: Finanzas todavía debe cargarlo en el portal de pagos.` : accepted
 }
 
 export function resolveBlockReason(kind: string, reason: string, payment: TicketPayment | null, term?: TermForm, amount?: AmountChoice | null): string | null {
@@ -345,16 +363,18 @@ export function resolveBlockReason(kind: string, reason: string, payment: Ticket
   return asksPayment(kind, term) && !payment ? 'Elige qué pasa con el pago.' : null
 }
 
-/** The body of the resolve call: only what this ticket takes. `seen`: the mark of the payments on screen. */
+const PLAN_KINDS: string[] = ['plan_distinto', 'cobro_faltante']
+
+/** The body of the resolve call: only what this ticket takes. `seen`: the mark of what the sheet showed. */
 export function resolvePayload(kind: string, reason: string, payment: TicketPayment | null, term?: TermForm, seen?: string, amount?: AmountChoice | null) {
   const decision = kind === 'plazo_vencido' ? term?.decision : null
-  const aboutMoney = decision === 'release' || MONEY_KINDS.includes(kind)
+  const sendsMark = decision === 'release' || MONEY_KINDS.includes(kind) || PLAN_KINDS.includes(kind)
   return {
     reason: reason.trim(),
     ...(decision ? { decision } : {}),
     ...(decision === 'extend' ? { last_day: term!.lastDay } : {}),
     ...(asksPayment(kind, term) && payment ? { payment } : {}),
-    ...(aboutMoney && seen ? { seen } : {}),
+    ...(sendsMark && seen ? { seen } : {}),
     ...(kind === 'ajuste_por_cambio' && amount ? { amount } : {}),
   }
 }

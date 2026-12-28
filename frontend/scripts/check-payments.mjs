@@ -6,7 +6,7 @@ import test from 'node:test'
 import {
   addReportFiles, conceptForm, conceptGroups, conceptLabel, conceptPatch, conceptProblem, cutConflict, cutForm, cutRefusal,
   defaultPaymentPeriod, destructiveWarning, effectLines, effectTiles, importBlockReason, mappingSummary, paymentPeriodFromParams,
-  periodCompleteness, reportDateProblem, cutChanges, nothingMapped, mappingConflict, paidPlantillaSummary, CONCEPT_ITEMS,
+  periodCompleteness, reportDateProblem, cutChanges, nothingMapped, mappingConflict, paidPlantillaSummary, paymentPeriodChangeSummary, CONCEPT_ITEMS,
 } from '../src/lib/payments.ts'
 
 const concept = (over = {}) => ({ code: 'sin_beca', label: 'Sin beca', amount: 1650, cuotas: 5, total: 8250, active: true, applies_to: 'plan', ...over })
@@ -234,4 +234,16 @@ test('S48 the seats that go to Registro are counted apart from the released ones
   assert.equal(effectTiles({ cupos_a_registro: 3 }).find((tile) => tile.id === 'registro').value, 3)
   assert.equal(destructiveWarning({ cupos_a_registro: 3 }), null)
   assert.deepEqual(cutChanges({ cupos_a_registro: 1 }, { cupos_a_registro: 2 }), ['Plazos que decide Registro: antes 1, ahora 2.'])
+})
+
+test('giving a course a plantilla with payments says it cannot be undone', () => {
+  assert.match(paidPlantillaSummary('VERANO', 1, 'course').consequence, /No se puede deshacer: un curso con pagos conserva su plantilla\./)
+  assert.doesNotMatch(paidPlantillaSummary('MED CARNET 2', 1, 'other').consequence, /deshacer/)
+})
+
+test('changing the payment period says how many waiting requests paid before it is saved', () => {
+  const summary = paymentPeriodChangeSummary(2)
+  assert.deepEqual(summary.rows, [{ label: 'Solicitudes en espera con pagos', value: '2' }])
+  assert.match(summary.consequence, /dejan de contar/)
+  assert.equal(summary.confirmLabel, 'Cambiar el período')
 })

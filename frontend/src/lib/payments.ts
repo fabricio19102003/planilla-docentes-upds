@@ -331,7 +331,19 @@ export function paidPlantillaSummary(plantilla: string, paid: number, destinatio
     confirmLabel: destination === 'other' ? 'Pasar a «Otro cobro»' : 'Usar en el curso',
     tone: 'destructive' as const,
     rows: [{ label: 'Plantilla', value: plantilla }, { label: 'Estudiantes en espera que ya pagaron en ella', value: String(paid) }],
-    consequence: 'Su pago deja de contar para la rematrícula. Su lugar no se libera solo: cuando venza su plazo, lo decide Registro.',
+    consequence: 'Su pago deja de contar para la rematrícula. Su lugar no se libera solo: cuando venza su plazo, lo decide Registro.'
+      + (destination === 'course' ? ' No se puede deshacer: un curso con pagos conserva su plantilla.' : ''),
+  }
+}
+
+/** Asks before the window stops counting what waiting students already paid. */
+export function paymentPeriodChangeSummary(affected: number) {
+  return {
+    title: 'Cambiar el período de pago',
+    confirmLabel: 'Cambiar el período',
+    tone: 'destructive' as const,
+    rows: [{ label: 'Solicitudes en espera con pagos', value: String(affected) }],
+    consequence: 'Esos pagos dejan de contar para la rematrícula: la ventana solo mira las cuotas del período nuevo.',
   }
 }
 

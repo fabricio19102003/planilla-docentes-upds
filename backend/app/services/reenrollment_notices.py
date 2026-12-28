@@ -26,6 +26,17 @@ def registro_released_template(closed: bool, blocked: bool) -> str:
     return copy.REGISTRO_RELEASED_CLOSED if closed else copy.REGISTRO_RELEASED_OPEN
 
 
+def _bolivianos(amount: float) -> str:
+    """As the portal writes an amount: «250 Bs», «1.320,50 Bs»."""
+    text = f"{amount:,.2f}".translate(str.maketrans(",.", ".,"))
+    return f"{text.removesuffix(',00')} Bs"
+
+
+def with_favour(template: str, amount: float) -> str:
+    """The text of a released seat, naming the money the student may still use."""
+    return f"{template}\n{copy.PAID_IN_FAVOUR.format(amount=_bolivianos(amount))}" if amount else template
+
+
 class Notices:
     """Notices collected during a step and stored together: one query for the accounts and one insert per distinct
     text, however many students share it."""
@@ -77,8 +88,9 @@ class Notices:
         self.add(request, copy.TERM_EXTENDED_TITLE, copy.TERM_EXTENDED_PAUSED if stopped else copy.TERM_EXTENDED,
                  "reenrollment_term_extended", last_day)
 
-    def released_by_registro(self, request: ReenrollmentRequest, last_day: date, closed: bool, blocked: bool) -> None:
-        self.add(request, copy.SEAT_RELEASED_TITLE, registro_released_template(closed, blocked),
+    def released_by_registro(self, request: ReenrollmentRequest, last_day: date, closed: bool, blocked: bool,
+                             favour: float) -> None:
+        self.add(request, copy.SEAT_RELEASED_TITLE, with_favour(registro_released_template(closed, blocked), favour),
                  "reenrollment_seat_released", last_day)
 
     def annulled(self, request: ReenrollmentRequest, paid: bool) -> None:

@@ -9,6 +9,7 @@ import { FinancialTicketSheet } from '@/components/financial-tickets/FinancialTi
 import { AssigneeAvatar } from '@/components/reenrollment/TicketParts'
 import { VIEWPORT_PAGE } from '@/components/reenrollment/TicketsViewport'
 import { EmptyState } from '@/components/shared/EmptyState'
+import { FoldingFilters } from '@/components/shared/FoldingFilters'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { PaginationFooter } from '@/components/shared/PaginationFooter'
 import { TableCard } from '@/components/shared/TableCard'
@@ -118,7 +119,8 @@ export function FinancialTicketsPage() {
       />
       {counters && <Counters counters={counters} filters={filters} view={view} onPick={pick} />}
 
-      <div className={cn('grid gap-3 rounded-lg border p-4 sm:grid-cols-2', board ? 'lg:grid-cols-4' : 'lg:grid-cols-5')} role="search">
+      <FoldingFilters id="financial-filters" className={cn('sm:grid-cols-2', board ? 'lg:grid-cols-4' : 'lg:grid-cols-5')}
+        count={[!board && filters.status !== 'abierto', filters.kind, filters.source, filters.assignee, filters.search.trim()].filter(Boolean).length}>
         {!board && <FilterSelect id="financial-status" label="Estado" value={filters.status} items={STATUS_ITEMS} onChange={(value) => update({ status: value as FinancialFilters['status'] })} />}
         <FilterSelect id="financial-kind" label="Tipo" value={filters.kind} items={KIND_FILTER_ITEMS} onChange={(value) => update({ kind: value as FinancialFilters['kind'] })} />
         <FilterSelect id="financial-source" label="Origen" value={filters.source} items={SOURCE_ITEMS} onChange={(value) => update({ source: value as FinancialFilters['source'] })} />
@@ -127,7 +129,7 @@ export function FinancialTicketsPage() {
           <Label htmlFor="financial-search">Estudiante</Label>
           <Input id="financial-search" type="search" value={filters.search} placeholder="Nombre o documento" onChange={(event) => update({ search: event.target.value })} />
         </div>
-      </div>
+      </FoldingFilters>
 
       {board && <FinancialBoard filters={{ ...filters, search }} onOpen={open} />}
       {!board && tickets.isError && <Alert variant="error"><AlertTitle>{apiErrorMessage(tickets.error, 'No se pudieron cargar los tickets.')}</AlertTitle></Alert>}

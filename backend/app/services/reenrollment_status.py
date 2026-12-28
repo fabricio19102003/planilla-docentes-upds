@@ -11,9 +11,10 @@ from app.models.student_portal import (
     SUBJECT_CHANGE_REASON, WAITING_STATUS, ReenrollmentRequest, ReenrollmentRequestEvent,
 )
 from app.services import (
-    notification_copy, reenrollment_progress, reenrollment_seat as seat, reenrollment_situation as situations,
+    financial_tickets, notification_copy, reenrollment_progress, reenrollment_seat as seat,
+    reenrollment_situation as situations,
 )
-from app.services.reenrollment_notices import registro_released_template, released_template
+from app.services.reenrollment_notices import registro_released_template, released_template, with_favour
 
 # A request Registro has keeps its group and subjects, unless it was observed to change them.
 LOCKED_STATUSES = ("pendiente", "observada")
@@ -48,9 +49,17 @@ def seat_payload(request: ReenrollmentRequest) -> Optional[dict[str, Any]]:
 
 def released_notice(db: Optional[Session], request: ReenrollmentRequest, today: date) -> Optional[str]:
     """Why the student has no seat: it was released, by the system for lack of payment or by Registro. None when they
-    cancelled it themselves. The system names what was missing, unless Registro has the payment in its hands."""
+    cancelled it themselves. The system names what was missing, unless Registro has the payment in its hands; money
+    Registro left usable is named too."""
     if request.status != "anulada" or request.released_at is None:
         return None
+    text = _released_text(db, request, today)
+    if db is None:
+        return text
+    return with_favour(text, financial_tickets.amount_in_favour(db, request.student_id, request.id))
+
+
+def _released_text(db: Optional[Session], request: ReenrollmentRequest, today: date) -> str:
     facts = {"code": request.main_group.code,
              "ends_on": notification_copy.day(reenrollment_progress.last_payment_day(request))}
     closed = today > request.window.ends_on

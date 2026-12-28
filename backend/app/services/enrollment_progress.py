@@ -6,7 +6,6 @@ Each flow checks the document itself, so any decision is safe. Flushes only.
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Optional
 
 from sqlalchemy.orm import Session
 
@@ -36,11 +35,11 @@ def before_course_takes(db: Session, plantilla: str, confirmed: bool) -> list[in
 
 
 def after_course_plantilla_change(db: Session, now: datetime, reclassified: list[int],
-                                  plantilla: Optional[str]) -> None:
+                                  plantilla: str) -> None:
     """A course plantilla never counts for re-enrollment: waiting choices are read again. ``reclassified``: those that
-    had paid in the ``plantilla`` it took."""
-    reenrollment_progress.mark_reclassified(db, reclassified, plantilla or "")
-    reenrollment_progress.after_course_plantilla_change(db, now)
+    had paid in the ``plantilla`` it took (or, when it takes none, the one it left)."""
+    reenrollment_progress.mark_reclassified(db, reclassified, plantilla)
+    reenrollment_progress.after_course_plantilla_change(db, now, plantilla)
 
 
 def after_document_types_change(db: Session, now: datetime) -> None:

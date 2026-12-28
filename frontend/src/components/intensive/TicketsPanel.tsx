@@ -10,6 +10,7 @@ import { TicketSheet } from '@/components/intensive/TicketSheet'
 import { AssigneeAvatar } from '@/components/reenrollment/TicketParts'
 import { STICKY_HEAD, TicketsTable, TicketsViewport } from '@/components/reenrollment/TicketsViewport'
 import { EmptyState } from '@/components/shared/EmptyState'
+import { FoldingFilters } from '@/components/shared/FoldingFilters'
 import { Alert, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -89,7 +90,8 @@ export function TicketsPanel({ view }: { view: InboxView }) {
 
   return (
     <div className="flex flex-col gap-4 lg:min-h-0 lg:flex-1">
-      <div className="grid gap-3 rounded-lg border p-4 sm:grid-cols-2 lg:grid-cols-3" role="search">
+      <FoldingFilters id="ticket-filters" className="sm:grid-cols-2 lg:grid-cols-3"
+        count={[filters.course_id, !board && filters.status, filters.payment, filters.assignee, filters.search.trim()].filter(Boolean).length}>
         <TermFilterSelect id="ticket-filter-term" value={filters.term_code} courses={courses.data} onChange={(termCode) => update({ term_code: termCode })} />
         <FilterSelect id="ticket-filter-course" label="Curso" value={filters.course_id} items={courseItems} onChange={(value) => update({ course_id: value })} />
         {board ? (
@@ -107,7 +109,7 @@ export function TicketsPanel({ view }: { view: InboxView }) {
           <Label htmlFor="ticket-filter-search">Estudiante</Label>
           <Input id="ticket-filter-search" value={filters.search} placeholder="Nombre o documento" onChange={(event) => update({ search: event.target.value })} />
         </div>
-      </div>
+      </FoldingFilters>
 
       {board && <IntensiveBoard filters={{ ...filters, search }} courses={courses.data} showCancelled={showCancelled} onOpen={open} />}
       {!board && tickets.isError && <Alert variant="error" role="alert"><AlertTitle>{apiErrorMessage(tickets.error, 'No se pudieron cargar las solicitudes.')}</AlertTitle></Alert>}

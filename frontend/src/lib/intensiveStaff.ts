@@ -232,7 +232,8 @@ export type CourseUpdatePayload = ReturnType<typeof updatePayload>
 
 export function openingView(course: Pick<Course, 'status' | 'is_covered' | 'missing_enrolled'>): { label: string; variant: BadgeVariant } {
   if (course.status === 'cancelled') return { label: 'No se abrió', variant: 'error' }
-  if (course.is_covered || course.missing_enrolled === 0) return { label: 'Curso confirmado', variant: 'success' }
+  if (course.status === 'closed') return { label: 'Curso confirmado', variant: 'success' }
+  if (course.is_covered || course.missing_enrolled === 0) return { label: 'Mínimo alcanzado', variant: 'success' }
   const missing = course.missing_enrolled
   return { label: `${missing === 1 ? 'Falta 1 inscrito' : `Faltan ${missing} inscritos`} para abrir el curso`, variant: 'warning' }
 }

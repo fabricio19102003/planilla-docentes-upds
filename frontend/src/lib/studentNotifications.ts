@@ -17,6 +17,7 @@ const KINDS: Record<string, NotificationKind> = {
   reenrollment_change_received: 'saved',
   reenrollment_change_completed: 'confirmed',
   reenrollment_change_rejected: 'observed',
+  intensive_course_covered: 'review',
   intensive_course_confirmed: 'confirmed',
   intensive_enrollment_paid: 'sent',
   intensive_request_expired: 'released',

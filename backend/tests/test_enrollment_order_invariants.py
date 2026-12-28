@@ -38,7 +38,7 @@ from app.services.payment_portal_report import ReportRow, normalize_document, pl
 from tests.test_reenrollment_api import _cedula, _group, _migratory, _ready
 from tests.test_reenrollment_eligibility import I_2026, _load
 
-SEQUENCES = int(os.environ.get("ENROLLMENT_INVARIANT_SEQUENCES", "8"))
+SEQUENCES = int(os.environ.get("ENROLLMENT_INVARIANT_SEQUENCES", "9"))
 FIRST = int(os.environ.get("ENROLLMENT_INVARIANT_FIRST", "0"))
 STEPS = 24
 PERIOD = (2027, 1)
@@ -68,6 +68,12 @@ SCRIPTS = {
     3: (*_CHOSEN, "pay_choice", "full_cut", "annul", "resolve"),
     4: (*_CHOSEN, "pay_part", "full_cut", "expire", "full_cut", "extend"),
     5: (*_CHOSEN, "pay_part", "full_cut", "expire", "full_cut", "release"),
+    # Money in «Otro cobro» keeps the seat in any order of mapping, import and choice (S55).
+    6: ("map_insurance", *_CHOSEN, "pay_insurance", "full_cut", "expire", "full_cut"),
+    7: ("unmap_insurance", *_CHOSEN, "pay_insurance", "full_cut", "map_insurance", "expire", "full_cut"),
+    # The import comes before the choice.
+    8: ("unmap_insurance", "subscribe", "pay_insurance", "full_cut", "approved_upload", "pick", "map_insurance",
+        "expire", "full_cut", "release"),
 }
 # Paths to a second decision about the same money, which luck alone rarely reaches. A share of the histories follows one
 # before going on at random: an expired term, a refund and a new payment, and what Registro decides in between.
@@ -528,16 +534,14 @@ class Run:
         self.seen["probe_sent" if sent else "probe_excused"] += 1
 
     def check_release(self, request, decided: bool):
-        """Nobody with a payment or a ticket loses the seat without a decision of Registro (S48); the system never
-        releases who was told not to pay or paid everything in time."""
+        """Nobody with a payment or a ticket loses the seat without a decision of Registro (S48), «Otro cobro» payments
+        included (S55); the system never releases who was told not to pay or paid everything in time."""
         if decided:
             self.seen["released_by_registro"] += 1
             return
         self.seen["released"] += 1
         assert not self.tickets_of(request), "released by itself with a ticket"
-        mapping = self.mapping()
-        paid = [c for c in self.stored(request.student) if (c.anio, c.periodo) == PERIOD and c.ever_paid
-                and mapping.get(plantilla_key(c.plantilla)) != "otro"]
+        paid = [c for c in self.stored(request.student) if (c.anio, c.periodo) == PERIOD and c.ever_paid]
         assert not paid, "released by itself with a payment"
         assert not self.paid_in_time(request), "released with everything paid in time"
 
@@ -738,6 +742,27 @@ class Run:
         current = self.mapping().get(plantilla_key(name))
         right, wrong = NAMES.get(name), MISTAKES.get(name)
         concept = self.random.choice([c for c in (right, right, wrong, None) if c != current] or [None])
+        self.save_mapping(name, concept)
+
+    def act_map_insurance(self):
+        self.save_mapping(INSURANCE, "otro")
+
+    def act_unmap_insurance(self):
+        self.save_mapping(INSURANCE, None)
+
+    def act_pay_insurance(self):
+        self.cuota(self.student(), INSURANCE, True)
+
+    def note_kept_by_otro(self):
+        """The run reaches a seat that only «Otro cobro» money keeps (S55)."""
+        mapping = self.mapping()
+        for request in self.requests():
+            if any(t.kind == EXPIRED_TERM and t.status == "abierto" for t in self.tickets_of(request)):
+                paid = [c for c in self.stored(request.student) if (c.anio, c.periodo) == PERIOD and c.ever_paid]
+                if paid and all(mapping.get(plantilla_key(c.plantilla)) == "otro" for c in paid):
+                    self.seen["kept_by_otro"] += 1
+
+    def save_mapping(self, name, concept):
         tickets = self.db.query(func.count(FinancialTicket.id)).scalar()
         told = self.told()
         payment_mapping.save(self.db, PERIOD, name, concept, self.world.admin)
@@ -786,6 +811,7 @@ class Run:
         "clock": 15, "annul": 4, "reopen": 6, "observe": 3, "resolve": 14, "mapping": 2, "enroll": 5,
         "leave_course": 1, "annul_enrollment": 2, "reopen_enrollment": 3, "close_course": 1, "finance_annuls": 5,
         "price": 1, "correct": 7, "record_by_hand": 1, "finance_returns": 8, "finance_collects_again": 9,
+        "map_insurance": 1, "pay_insurance": 2,
     }
 
     def play(self):
@@ -836,6 +862,7 @@ class Run:
                 self.seen["sent"] += 1
                 self.check_sent(self.db.get(ReenrollmentRequest, request_id))
             self.check_always()
+            self.note_kept_by_otro()
             self.check_no_ticket_for_the_mapping(last_ticket)
             self.check_only_new_differences(last_ticket)
             waiting = self.check_waiting()
@@ -865,4 +892,6 @@ def test_random_histories_keep_the_money_seat_and_sending_rules(client, db_sessi
         for key in ("sent", "released", "complete_cut", "reopened", "probe_sent", "resolved_extend",
                     "released_by_registro"):
             assert seen[key], key
+        if SEQUENCES >= 9:
+            assert seen["kept_by_otro"], "no seat was kept by «Otro cobro» money alone"
         assert seen["resolved_usable"] + seen["resolved_not_usable"], "no money ticket was closed"

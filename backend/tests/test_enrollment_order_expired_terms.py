@@ -61,7 +61,7 @@ def test_a_clean_request_is_still_released_by_itself(flow):  # noqa: F811
     assert flow.request(request_id).status == "anulada" and not flow.tickets()
 
 
-@pytest.mark.parametrize("plantilla,clean", ((INSURANCE, True), (UNMAPPED, False), (CARNET, False)))
+@pytest.mark.parametrize("plantilla,clean", ((INSURANCE, False), (UNMAPPED, False), (CARNET, False)))
 def test_what_makes_a_request_not_clean(flow, plantilla, clean):  # noqa: F811
     map_plantilla(flow.client, INSURANCE, "otro")
     request_id = flow.chosen()

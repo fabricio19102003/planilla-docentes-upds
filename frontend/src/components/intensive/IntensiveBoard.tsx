@@ -30,7 +30,7 @@ function IntensiveCard({ ticket, onOpen }: { ticket: Ticket; onOpen: (id: number
   // «Pendiente» alone would read as the state of the request.
   const paymentLabel = ticket.payment.status === 'pendiente' ? 'Pago pendiente' : payment.label
   const held = heldText(ticket)
-  const take = () => user && assign.mutate({ id: ticket.id, userId: user.id }, {
+  const take = () => user && assign.mutate({ id: ticket.id, userId: user.id, expectedUserId: ticket.assignee?.id ?? null }, {
     onError: (error) => toastManager.add({ type: 'error', title: 'No se pudo tomar la solicitud', description: apiErrorMessage(error, 'Intenta de nuevo.'), timeout: 8000 }),
   })
   return (

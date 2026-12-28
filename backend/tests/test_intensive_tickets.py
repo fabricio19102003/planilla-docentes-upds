@@ -656,6 +656,25 @@ def test_assigning_noting_and_unassigning_a_ticket(client, db_session, world):
     assert "events" not in seen["enrollment"]
 
 
+def test_taking_a_request_somebody_else_took_meanwhile_is_refused(client, db_session, world):
+    course = _course(client)
+    _join(client, _student_token(client, world["failing"]), course)
+    url = f"{ADMIN}/enrollments/{_ticket(client, course, 'IC-FAIL')['id']}"
+    other, third = _staff(db_session), _staff(db_session, ci="IT-STAFF-3", name="Registro Tres")
+    take = {"user_id": third.id, "expected_user_id": None}  # the board showed it free
+    client.put(f"{url}/assignee", json={"user_id": other.id})
+    events = len(client.get(url).json()["events"])
+
+    refused = client.put(f"{url}/assignee", json=take)
+
+    assert (refused.status_code, refused.json()["detail"]) == (
+        409, "Registro Dos ya lo tomó: revisa quién lo tiene antes de cambiarlo")
+    assert client.get(url).json()["assignee"]["id"] == other.id and len(client.get(url).json()["events"]) == events
+    # Taking over from whoever the screen showed, or choosing somebody on the sheet, is on purpose.
+    assert client.put(f"{url}/assignee", json={**take, "expected_user_id": other.id}).status_code == 200
+    assert client.put(f"{url}/assignee", json={"user_id": other.id}).json()["assignee"]["id"] == other.id
+
+
 def test_invalid_assignees_and_notes_are_refused(client, db_session, world):
     course = _course(client)
     _join(client, _student_token(client, world["failing"]), course)

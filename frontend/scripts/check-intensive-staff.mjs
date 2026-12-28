@@ -43,8 +43,9 @@ test('S7 the settings line has no margin, minimum or maximum', () => {
 test('S8-S9 the course says how many are missing, in singular too, or that it is confirmed', () => {
   assert.deepEqual(openingView(course()), { label: 'Faltan 3 inscritos para abrir el curso', variant: 'warning' })
   assert.deepEqual(openingView(course({ paid_enrolled: 3, missing_enrolled: 1 })), { label: 'Falta 1 inscrito para abrir el curso', variant: 'warning' })
-  assert.deepEqual(openingView(course({ paid_enrolled: 4, missing_enrolled: 0, is_covered: true })), { label: 'Curso confirmado', variant: 'success' })
-  assert.deepEqual(openingView(course({ is_covered: true, missing_enrolled: 1 })), { label: 'Curso confirmado', variant: 'success' })
+  assert.deepEqual(openingView(course({ paid_enrolled: 4, missing_enrolled: 0, is_covered: true })), { label: 'Mínimo alcanzado', variant: 'success' })
+  assert.deepEqual(openingView(course({ is_covered: true, missing_enrolled: 1 })), { label: 'Mínimo alcanzado', variant: 'success' })
+  assert.deepEqual(openingView(course({ status: 'closed', is_covered: true, missing_enrolled: 1 })), { label: 'Curso confirmado', variant: 'success' })
   assert.deepEqual(openingView(course({ status: 'cancelled' })), { label: 'No se abrió', variant: 'error' })
 })
 

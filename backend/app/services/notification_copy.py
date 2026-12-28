@@ -106,6 +106,7 @@ REGISTRO_RELEASED_CLOSED = ("Registro liberó tu lugar en el grupo {code}: el pl
                             "rematrícula ya cerró: si tienes dudas, acércate a Registro.")
 
 
+PAID_IN_FAVOUR = "Los {amount} que pagaste siguen a tu favor."
 TERM_OVER = ("Tu lugar en el grupo {code} sigue reservado por ahora, pero el plazo para pagar terminó el {ends_on}. "
              "Si pagaste hasta ese día, el próximo reporte de pagos lo valida. Si no, tu lugar puede liberarse, y si "
              "pagas ahora, Registro revisará ese pago.")
@@ -153,6 +154,9 @@ CEDULA_REOPENED_TITLE = "Tu cédula de identidad volvió a revisión"
 CEDULA_REOPENED = "Tu cédula de identidad está nuevamente en revisión. Te avisaremos cuando haya una respuesta."
 INTENSIVE_COMPLETED_TITLE = "Tu inscripción al curso intensivo fue realizada"
 INTENSIVE_COMPLETED = "Registro realizó tu inscripción al curso intensivo de {subject}."
+INTENSIVE_COVERED_TITLE = "Mínimo alcanzado"
+INTENSIVE_COVERED = ("El curso intensivo de {subject} alcanzó el mínimo de inscritos. "
+                     "Registro todavía tiene que confirmarlo.")
 INTENSIVE_CONFIRMED_TITLE = "Curso confirmado"
 INTENSIVE_CONFIRMED = ("El curso intensivo de {subject} fue confirmado. "
                        "Revisa el pago y el horario en la sección de intensivos.")
@@ -242,6 +246,7 @@ STUDENT_PAIRS: list[tuple[str, str]] = [
     (REGISTRO_RELEASED,
      "O Registro liberou sua vaga na turma {code}: o prazo para pagar terminou em {ends_on}. Se tiver dúvidas, "
      "procure o Registro."),
+    (PAID_IN_FAVOUR, "Os {amount} que você pagou continuam a seu favor."),
     # The longer variant first: the shorter templates would also match its text.
     (SEAT_RELEASED_MISSING_CLOSED,
      "Sua vaga na turma {code} foi liberada porque não registramos seu pagamento até {ends_on}. Faltava: {missing}. "
@@ -309,6 +314,9 @@ STUDENT_PAIRS: list[tuple[str, str]] = [
      "Sua cédula de identidade está novamente em análise. Avisaremos quando houver uma resposta."),
     (INTENSIVE_COMPLETED_TITLE, "Sua inscrição no curso intensivo foi realizada"),
     (INTENSIVE_COMPLETED, "O Registro realizou sua inscrição no curso intensivo de {subject}."),
+    (INTENSIVE_COVERED_TITLE, "Mínimo atingido"),
+    (INTENSIVE_COVERED,
+     "O curso intensivo de {subject} atingiu o mínimo de inscritos. O Registro ainda precisa fazer a confirmação."),
     (INTENSIVE_CONFIRMED_TITLE, "Curso confirmado"),
     (INTENSIVE_CONFIRMED,
      "O curso intensivo de {subject} foi confirmado. Confira o pagamento e o horário na seção de intensivos."),

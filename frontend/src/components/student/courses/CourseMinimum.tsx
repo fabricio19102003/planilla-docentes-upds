@@ -4,7 +4,7 @@ import { useStudentT } from '@/i18n/student/useStudentLanguage'
 import type { OpeningView } from '@/lib/studentIntensive'
 import { Meter } from '../Meter'
 
-/** «Faltan N inscritos para abrir el curso» or «Curso confirmado», with the paid enrollments against the needed ones. */
+/** «Faltan N inscritos para abrir el curso», «Mínimo alcanzado» or «Curso confirmado», with the paid enrollments against the needed ones. */
 export function CourseOpening({ view }: { view: OpeningView }) {
   const t = useStudentT()
   return (

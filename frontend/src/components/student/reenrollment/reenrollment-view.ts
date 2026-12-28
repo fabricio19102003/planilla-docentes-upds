@@ -463,7 +463,9 @@ function paymentStep(view: EnablementView, t: Translate): StepBody {
   if (request?.status === 'por_pagar') return waitingPaymentStep(view, t)
   if (!request || !SENT_STATUSES.includes(request.status)) {
     const review = reviewMessage(view, t)
-    return review ? step('locked', t('due.hold'), review, 'warn') : step('locked', t('enab.pay.locked'), t('enab.pay.afterChoice'))
+    if (review) return step('locked', t('due.hold'), review, 'warn')
+    // Blocked from choosing again: paying will not open «después de elegir».
+    return step('locked', t('enab.pay.locked'), t(view.gates?.step === 'anulada' ? 'enab.choice.annulledText' : 'enab.pay.afterChoice'))
   }
   // A choice Registro sent back before it was fully paid.
   if (request.status === 'observada' && toPay && !toPay.complete) return waitingPaymentStep(view, t)

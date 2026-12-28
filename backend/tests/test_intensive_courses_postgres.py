@@ -188,7 +188,7 @@ def test_two_enrollments_at_once_confirm_the_course_and_tell_everyone_once(Sessi
                     lambda db: _approve(db, staff, students[1])) == ["ok", "ok"]
 
     assert _statuses(Session) == ["pendiente", "pendiente"]
-    assert _notices(Session, "intensive_course_confirmed") == 2
+    assert _notices(Session, "intensive_course_covered") == 2
     with Session() as db:
         assert db.get(IntensiveCourse, course_id).covered_at is not None
 

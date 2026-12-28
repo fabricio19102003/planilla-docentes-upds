@@ -18,7 +18,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { useAuth } from '@/context/AuthContext'
 import {
   AMOUNT_CHOICES, amountOutcome, REASON_MAX, TERM_CHOICES, asksPayment, correctionSummary, decisionText, financialStatus, kindHelp, kindLabel, otherOutcome, paymentChoices, paymentOutcome, planComparison, refusalWarning, resolutionText, resolveBlockReason,
-  resolveConsequence, resolvePayload, resolveProblem, ticketSource, lastExtensionDay, paymentLineText, type AmountChoice, type FinancialTicketDetail, type TermDecision, type TermForm, type TicketPayment,
+  resolveConsequence, resolvePayload, resolveProblem, ticketSource, lastExtensionDay, paidLineText, paymentLineText, type AmountChoice, type FinancialTicketDetail, type TermDecision, type TermForm, type TicketPayment,
 } from '@/lib/financialTickets'
 import { formatDateInBolivia, getTodayInBolivia } from '@/lib/boliviaDates'
 import { paymentPeriodName } from '@/lib/payments'
@@ -50,7 +50,7 @@ function Assignee({ ticket }: { ticket: FinancialTicketDetail }) {
         <AssigneeAvatar assignee={ticket.assignee} size="md" />
         <span className="text-sm font-semibold text-foreground">{assigneeLabel(ticket.assignee)}</span>
         <span className="flex gap-1">
-          {canTake(ticket.assignee, user?.id) && user && <Button size="sm" variant="outline" disabled={assign.isPending} onClick={() => set(user.id)}>Tomar</Button>}
+          {canTake(ticket.assignee, user?.id) && user && <Button size="sm" variant="outline" disabled={assign.isPending} onClick={() => assign.mutate({ id: ticket.id, userId: user.id, expectedUserId: ticket.assignee?.id ?? null })}>Tomar</Button>}
           {ticket.assignee && <Button size="sm" variant="ghost" disabled={assign.isPending} onClick={() => set(null)}>Quitar</Button>}
         </span>
         <span className="ml-auto flex min-w-48 items-center gap-2 max-sm:ml-0 max-sm:w-full">
@@ -119,7 +119,7 @@ function ResolveForm({ ticket }: { ticket: FinancialTicketDetail }) {
     >
       <Alert variant="warning" role="note">
         <AlertTitle>Qué pasa al cerrarlo</AlertTitle>
-        <AlertDescription>{resolveConsequence(ticket)}</AlertDescription>
+        <AlertDescription>{resolveConsequence(ticket, decision)}</AlertDescription>
       </Alert>
       {ticket.kind === 'ajuste_por_cambio' && (
         <Choices legend="Qué monto vale" name="ticket-amount" choices={AMOUNT_CHOICES} value={amount}
@@ -162,17 +162,17 @@ function ResolveForm({ ticket }: { ticket: FinancialTicketDetail }) {
 }
 
 /** What was paid, what is missing and what Registro decided before, to decide about an expired term. */
-function ExpiredTermFacts({ term }: { term: NonNullable<FinancialTicketDetail['term']> }) {
+function ExpiredTermFacts({ term, payment }: { term: NonNullable<FinancialTicketDetail['term']>; payment: TicketPayment | null }) {
   return (
     <>
       {term.last_day && <p className="text-sm font-semibold text-foreground">El plazo terminó el {formatDateInBolivia(term.last_day)}.</p>}
       {term.reclassified.length > 0 && (
         <p className="text-sm text-foreground">
-          Pagó en {term.reclassified.map((name) => `«${name}»`).join(', ')}, que ahora es «Otro cobro» o de un curso intensivo: ese pago ya no cuenta aquí.
+          Pagó en {term.reclassified.map((name) => `«${name}»`).join(', ')}, que ahora es de un curso intensivo: ese pago ya no cuenta aquí.
         </p>
       )}
       <div className="grid gap-3 sm:grid-cols-2">
-        <Lines title="Lo que pagó" empty="No hay pagos de este período." lines={term.paid.map(paymentLineText)} />
+        <Lines title="Lo que pagó" empty="No hay pagos de este período." lines={term.paid.map((line) => paidLineText(line, payment))} />
         <Lines title="Lo que falta" empty="No falta nada." lines={term.missing.map((item) => `${item.label}: ${formatBs(item.amount)}`)} />
       </div>
       <Lines title="Decisiones anteriores de la solicitud" empty="No hay decisiones anteriores."
@@ -293,7 +293,7 @@ function Body({ ticket }: { ticket: FinancialTicketDetail }) {
         </Section>
       )}
       {ticket.term && (
-        <Section title="Plazo vencido" icon={Hourglass} tone="warning"><ExpiredTermFacts term={ticket.term} /></Section>
+        <Section title="Plazo vencido" icon={Hourglass} tone="warning"><ExpiredTermFacts term={ticket.term} payment={ticket.payment} /></Section>
       )}
       <Section title="Responsable" icon={UserRound}><Assignee ticket={ticket} /></Section>
       <Section title={ticket.status === 'abierto' ? 'Cerrar el ticket' : 'Cómo se cerró'} icon={TicketCheck} tone={ticket.status === 'abierto' ? 'warning' : 'success'}>

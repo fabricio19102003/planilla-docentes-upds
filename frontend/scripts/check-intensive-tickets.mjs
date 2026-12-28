@@ -148,7 +148,8 @@ test('hooks call the contract paths and refresh the intensive queries', () => {
   assert.match(hooks, /`\$\{root\}\/enrollments\/\$\{ticketId\}`/)
   assert.match(hooks, /`\$\{root\}\/enrollments\/\$\{id\}\/\$\{action\}`/)
   assert.match(hooks, /`\$\{root\}\/enrollments\/\$\{id\}\/assignee`/)
-  assert.match(hooks, /\{ user_id: userId \}/)
+  // The body says who the screen showed only when taking (check-financial-tickets pins assigneeBody).
+  assert.match(hooks, /assigneeBody\(change\)/)
   assert.match(hooks, /`\$\{root\}\/enrollments\/\$\{id\}\/notes`/)
   assert.match(hooks, /const key = \['intensive-courses'\] as const/)
   assert.match(hooks, /invalidateQueries\(\{ queryKey: key \}\)/)
