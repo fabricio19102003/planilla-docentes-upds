@@ -17,11 +17,16 @@ Out of scope: adding subjects, changing or leaving an intensive course, changes 
 - C11 In «Rematrícula» there is a «Cambios» tab with the shared board (Pendiente, Realizado, Rechazado; cancelled ones when asked), the count of pending ones, assignee, «Tomar», internal notes, history and the Tablero / Tabla switch. A drop on Realizado or Rechazado opens the sheet, never applies by itself.
 - C12 The sheet of a completed request no longer changes the group directly: its button creates a change. The sheet lists the changes of the request with their result, and the student's page shows the current change and the past ones.
 - C13 History: who asked, what was before and after, who resolved it, when and why. Every staff action goes to the activity log. The receipt says the date of the last change; a receipt printed before it still verifies and the QR page shows the current state and that it changed after being printed.
+- C14 A withdrawal follows what enrollment itself accepts: what remains must be a choice a student could send. Leaving only pendientes is refused like withdrawing everything (C6), with the same way out.
+- C15 The amounts before a change are stored with the request when they were not, so nothing changes until Finance decides, on any screen, the receipt or the QR page.
+- C16 The adjustment ticket shows what is paid now, not what was paid when it opened. While it is open the request cannot be reopened nor annulled; the refusal says to close the ticket first.
+- C17 The QR page also says that the receipt changed when Finance applied a new amount after it was printed.
 
 ## Tasks
 - [x] T1 [C1-C10, C13] Backend: model, one migration on top of `d4f6b8c0e2a5`, services, API, notices (es, pt-BR).
 - [x] T2 [C1-C13] Frontend: student page, «Cambios» tab, sheets, window dates, financial ticket.
-- [ ] T3 One independent verification with a time limit; only blockers stop it.
+- [x] T3 One independent verification with a time limit; only blockers stop it.
+- [ ] T5 [C14-C17] Mediums, lows and texts of the verification.
 - [ ] T4 Guides, QA cases and the supervised operator with five migrations.
 
 ## Contract
@@ -39,3 +44,4 @@ Out of scope: adding subjects, changing or leaving an intensive course, changes 
 - L2 (user, answers): asked by the student and by Registro; a deadline per period; money: Finance decides each case; built before publishing. The proposal they answered: a new ticket linked to the original, which stays completed; the new place reserved and the old one kept until it is resolved; one open change per student; withdrawing everything is an annulment.
 - L3 (agent): own branch, so the current release can be published without it if it runs late.
 - L4 (T1, T2): backend 4510 passed, PostgreSQL 195, checks 1683, Playwright of the touched screens. `applied_amount` is the decision, not a number. Until Finance decides, the request keeps its old plan; a second withdrawal waits for the adjustment ticket of the first. Known limit: the portal shows changes of the current window only, so they disappear once the next window is scheduled.
+- L5 (T3, verification of 16b1c38): GO, no blocker. Rules added from its mediums: C14-C17. Accepted for later: after «anterior», reopening, observing and a new send by the student recalculates the plan without notice (unlikely sequence).
