@@ -38,7 +38,7 @@ Out of scope: adding subjects, changing or leaving an intensive course, changes 
 - [x] T7 [C19-C21] Upload with both sides and a better legal presentation, after the user sees the mockup.
 - [x] T6 [C18] Ticket for a lapsed document with a payment.
 - [x] T8 [C22-C24] Corrections after the user's second test.
-- [ ] T9 [C25] SAADS audit on the current version.
+- [x] T9 [C25] SAADS audit on the current version.
 - [x] T4 Guides, QA cases and the supervised operator with five migrations.
 
 ## Contract

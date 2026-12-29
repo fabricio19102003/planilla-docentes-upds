@@ -62,6 +62,7 @@ from app.models.migration_documents import (
     MigrationDocumentType, StudentMigrationDocument, StudentMigrationSubmission, StudentMigrationTicket,
     StudentMigrationVerification,
 )
+from app.models.saads import ReenrollmentSaadsLetter, SaadsReportImport, SaadsReportRegistration
 from app.models.student_portal import (
     ReenrollmentRequest,
     ReenrollmentRequestEvent,
@@ -88,6 +89,9 @@ __all__ = [
     "ReenrollmentWindow",
     "ReenrollmentWindowElective",
     "StudentAccount",
+    "ReenrollmentSaadsLetter",
+    "SaadsReportImport",
+    "SaadsReportRegistration",
     "TeacherCiAlias",
     "ContractCiCorrection",
     "ChatConversation",

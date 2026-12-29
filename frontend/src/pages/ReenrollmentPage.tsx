@@ -12,6 +12,8 @@ import { MetricsPanel } from '@/components/reenrollment/MetricsPanel'
 import { PaymentCard } from '@/components/reenrollment/PaymentCard'
 import { RequestBoard } from '@/components/reenrollment/RequestBoard'
 import { RequestSheet } from '@/components/reenrollment/RequestSheet'
+import { SaadsAuditPanel } from '@/components/reenrollment/SaadsAuditPanel'
+import { SaadsLettersCard } from '@/components/reenrollment/SaadsLettersCard'
 import { WaitingPanel } from '@/components/reenrollment/WaitingPanel'
 import { STICKY_HEAD, TicketsTable, TicketsViewport, VIEWPORT_PAGE, VIEWPORT_TAB } from '@/components/reenrollment/TicketsViewport'
 import { EmptyState } from '@/components/shared/EmptyState'
@@ -270,7 +272,7 @@ export function ReenrollmentPage() {
   const windows = useReenrollmentWindows()
   const [windowId, setWindowId] = useState<number | undefined>()
   const [filters, setFilters] = useState<InboxFilters>({ status: 'pendiente', semester: '', search: '', foreign: 'all', page: 1, assignee: '', group: '' })
-  const [tab, setTab] = useState<'requests' | 'changes' | 'waiting' | 'setup'>('requests')
+  const [tab, setTab] = useState<'requests' | 'changes' | 'waiting' | 'audit' | 'setup'>('requests')
   // Below xl the filters fold behind one button; the board keeps «Anulada» (usually empty) out until asked for.
   const [filtersOpen, setFiltersOpen] = useState(false)
   const [showCancelled, setShowCancelled] = useState(false)
@@ -355,6 +357,7 @@ export function ReenrollmentPage() {
               <TabsTrigger value="requests">Solicitudes</TabsTrigger>
               <TabsTrigger value="changes">Cambios{pendingChanges !== undefined && <Badge variant={pendingChanges > 0 ? 'warning' : 'outline'} size="sm" className="ml-1.5 tabular-nums">{pendingChanges}</Badge>}</TabsTrigger>
               <TabsTrigger value="waiting">Esperando pago{waiting !== undefined && <Badge variant="outline" size="sm" className="ml-1.5 tabular-nums">{waiting}</Badge>}</TabsTrigger>
+              <TabsTrigger value="audit">Auditoría SAADS</TabsTrigger>
               <TabsTrigger value="setup">Configuración del período</TabsTrigger>
             </TabsList>
             {tab === 'requests' && (
@@ -373,7 +376,12 @@ export function ReenrollmentPage() {
           <TabsContent value="setup" className="space-y-5 pt-4">
             <ReadinessCard windowId={activeId} />
             <ElectivesCard windowId={activeId} />
+            <SaadsLettersCard key={activeId} windowId={activeId} />
             {activeWindow && <PaymentCard window={activeWindow} />}
+          </TabsContent>
+          <TabsContent value="audit" className="pt-4">
+            <SaadsAuditPanel key={activeId} windowId={activeId} onOpenRequest={(id) => setOpenRequest({ id, observe: false })}
+              onOpenChange={(id) => setOpenChange({ id, reject: false })} />
           </TabsContent>
           <TabsContent value="waiting" className="pt-4">
             <WaitingPanel key={activeId} windowId={activeId} onOpen={(id) => setOpenRequest({ id, observe: false })}

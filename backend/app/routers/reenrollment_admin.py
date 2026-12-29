@@ -17,7 +17,7 @@ from app.services import (
     migration_documents, payment_concepts, payment_cuts, reenrollment, reenrollment_annulment,
     reenrollment_change_history, reenrollment_electives,
     reenrollment_export, reenrollment_leaderboard, reenrollment_payments, reenrollment_receipt_pdf, reenrollment_tickets,
-    reenrollment_verification, reenrollment_waiting, student_documents,
+    reenrollment_verification, reenrollment_waiting, saads_letters, student_documents,
 )
 from app.services.payment_portal_report import ReportError
 from app.services.activity_logger import log_activity
@@ -303,7 +303,9 @@ def export_requests(
     window, rows, payments = reenrollment.export_requests(
         db, window_id=window_id, status=status, semester=semester, group_id=group_id, foreign=foreign, search=search,
         assignee=assignee_filter(assignee, admin))
-    content = reenrollment_export.requests_workbook(rows, payments)
+    book = saads_letters.LetterBook.load(db, window.id) if window is not None else None
+    plans = {r.id: saads_letters.ticket_plan(r, book) or [] for r in rows} if book is not None else None
+    content = reenrollment_export.requests_workbook(rows, payments, plans)
     _log(db, request, admin, "export_reenrollment_requests", "Exportó las solicitudes de rematrícula en Excel",
          {"window_id": window.id if window else None, "rows": len(rows), "status": status, "semester": semester,
           "group_id": group_id, "foreign": foreign, "search": search, "assignee": assignee})
@@ -336,7 +338,9 @@ def _ticket_detail(db: Session, found):
     today = reenrollment.bolivia_today()
     migration = migration_documents.status(db, found.student, today)
     payment = reenrollment_payments.status_for_students(db, found.window, [found.student])[found.student_id]
+    plan = saads_letters.ticket_plan(found, saads_letters.LetterBook.load(db, found.window_id))
     return {**reenrollment.staff_request(found, db), **detail, "migration": migration, "payment": payment,
+            "saads_plan": plan,
             "assignee": reenrollment_tickets.assignee_payload(found),
             "document": student_documents.summary(db, found.student, today),
             "open_financial_ticket": reenrollment.open_financial_ticket(db, found.id),

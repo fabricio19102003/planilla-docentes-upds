@@ -60,6 +60,7 @@
     "test:bundle-budget": "node --test scripts/check-bundle-budget.mjs",
     "test:launch-screen": "node --experimental-strip-types --test scripts/check-launch-screen.mjs",
     "test:push-notifications": "node --experimental-strip-types --test scripts/check-push-notifications.mjs",
+    "test:saads-audit": "node --experimental-strip-types --test scripts/check-saads-audit.mjs",
     "test:e2e": "playwright test",
     "test:e2e:install": "playwright install chromium",
     "preview": "vite preview",
