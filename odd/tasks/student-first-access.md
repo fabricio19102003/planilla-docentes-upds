@@ -11,10 +11,19 @@ Branch `feat/student-first-access`, on top of `feat/enrollment-changes`. In prod
 - F6 Registro sees in the record whether the student never entered, entered and when, or is waiting to choose a password. First accesses, resets and blocks go to the activity log, never the date typed.
 - F7 A setting turns the initial access with the birth date off without a new version.
 - F8 The login screen explains it (es «tú», pt-BR): the first time, the birth date, with an example; what to do when it does not work: go to Registro. The guide explains it to Registro.
+- F9 Registro can correct the birth date in the student's record, with a reason, recorded in the activity log with the date before and after. A student without a chosen password then enters with the corrected date.
+- F10 The record says when the initial access is closed by failed attempts and until when, and Registro can open it at once. «Restablecer acceso» is offered only to who already has an account; who never entered reads «Todavía no entró: su primera contraseña es su fecha de nacimiento».
+- F11 With the setting off, the login screen does not mention the birth date.
+- F12 Students who share the campus network can enter together: 300 first accesses in 5 minutes from one address without refusals. The counter per student (F4) is what protects each account.
+- F13 A login does the same database work whether the document exists or not and however it is typed.
 
 ## Tasks
 - [x] T1 [F1-F8] Backend, screens and guide.
 
+- [ ] T2 [F9-F11] Gaps found while preparing QA (F9-F11) and the verification (F12-F13, lows and texts).
+
 ## Log
 - L1 (user, 2026-12-29): «mi idea es que todos tengan una passwd por deffault y al primer login que lo tengan que cambiar». Told that one key for everybody lets anyone who knows a document take the account, and that the birth date has a smaller form of the same risk, they chose «Fecha de nacimiento como contraseña inicial». No WhatsApp. Recovery by a link to the email on file is left for the support module.
 - L2 (production, counts only): 3.231 birth dates, 2.627 different, no more than 4 students per date, no placeholder dates, no documents equal after normalizing.
+- L3 (agent): found preparing QA: a wrong birth date could not be corrected and a closed access was invisible to Registro. The setting is published on (user, 2026-12-29: «quiero que se publique y quede encendido»).
+- L4 (verification of e26c44d): GO, no blocker. The birth date opens nothing but choosing the password on 401 routes; counter holds in parallel over two processes; answers identical. To fix: the limit per address refuses 120 of 300 students of one network; unknown documents answer 14 ms slower; lows and texts.
