@@ -240,7 +240,8 @@ def test_a_closed_or_cancelled_course_gets_no_intensive_reminder(client, db_sess
     assert [n for n in all_student_notifications(db_session) if n.notification_type.startswith("intensive")] == []
 
 
-def test_a_failure_with_the_lapsed_documents_never_stops_the_notices(client, db_session, world, monkeypatch, caplog):
+def test_a_failure_with_the_lapsed_documents_never_stops_the_notices(client, db_session, reenrollment_world, monkeypatch, caplog):
+    world = reenrollment_world
     _student_token(client, world["good"], paid=False)
     db_session.commit()
 
