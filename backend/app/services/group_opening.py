@@ -10,9 +10,11 @@ from sqlalchemy.orm import Session, aliased
 from app.models.academic_management import AcademicGroup
 from app.models.student_portal import ReenrollmentRequest, ReenrollmentRequestItem, ReenrollmentWindow
 from app.services import app_settings_service
-from app.services.reenrollment import HOLDING_STATUSES, window_payload
+from app.services.reenrollment import window_payload
 
 SHIFT_ORDER = {"M": 0, "T": 1, "N": 2}
+# Demand is what Registro received: a choice still waiting for payment does not open groups.
+DEMAND_STATUSES = ("pendiente", "realizada")
 
 
 def _difference(suggested: int, existing: int) -> tuple[int, str, str]:
@@ -37,7 +39,7 @@ def compute(db: Session, window: ReenrollmentWindow) -> dict[str, Any]:
         (semester, shift): count
         for semester, shift, count in db.query(main.semester, main.shift, func.count(ReenrollmentRequest.id))
         .join(main, main.id == ReenrollmentRequest.main_group_id)
-        .filter(ReenrollmentRequest.window_id == window.id, ReenrollmentRequest.status.in_(HOLDING_STATUSES))
+        .filter(ReenrollmentRequest.window_id == window.id, ReenrollmentRequest.status.in_(DEMAND_STATUSES))
         .group_by(main.semester, main.shift)
     }
 
@@ -49,7 +51,7 @@ def compute(db: Session, window: ReenrollmentWindow) -> dict[str, Any]:
         .join(ReenrollmentRequestItem, ReenrollmentRequestItem.request_id == ReenrollmentRequest.id)
         .join(AcademicGroup, AcademicGroup.id == ReenrollmentRequestItem.group_id)
         .join(main, main.id == ReenrollmentRequest.main_group_id)
-        .filter(ReenrollmentRequest.window_id == window.id, ReenrollmentRequest.status.in_(HOLDING_STATUSES))
+        .filter(ReenrollmentRequest.window_id == window.id, ReenrollmentRequest.status.in_(DEMAND_STATUSES))
     ):
         if (semester, shift) != (main_semester, main_shift):
             retakers.setdefault((semester, shift), set()).add(request_id)

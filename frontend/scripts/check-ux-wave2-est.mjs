@@ -117,7 +117,6 @@ test('M-4 the home notice, the hero lead and the tracker do not repeat the word 
 // ── EST M-5, M-8, M-11 ────────────────────────────────────────────────────────────────────────
 
 import { DEFAULT_STUDENT_SORT, lastPeriodAverage, requestLinkPath, splitHistory, studentQueryParams } from '../src/lib/academicRecordsState.ts'
-import { settingsSummary } from '../src/lib/intensiveCoursesState.ts'
 import { ariaSortOf, effectiveSortOf, nextSortOf } from '../src/lib/tableSort.ts'
 
 test('M-5 the student list sends a sort only when a heading was clicked, and the old params are unchanged', () => {
@@ -154,10 +153,4 @@ test('M-8 the last average is that of the newest regular period with grades; the
   assert.deepEqual(splitHistory([]), { latest: [], older: [] })
   assert.deepEqual(splitHistory([history[0]]).older, [])
   assert.equal(requestLinkPath({ request_id: 41 }), '/reenrollment?request=41')
-})
-
-test('M-11 the amounts fit one line, and an unconfigured card says what is missing', () => {
-  const settings = { theory_hourly_rate: 80, practice_hourly_rate: 60, margin_factor: 1.1, min_price: 1200, max_price: 1600, is_configured: true }
-  assert.equal(settingsSummary(settings), 'Montos: 80/60 Bs por hora · margen 1,1 · precio 1.200–1.600 Bs')
-  assert.match(settingsSummary({ ...settings, theory_hourly_rate: null, is_configured: false }), /^Sin configurar/)
 })

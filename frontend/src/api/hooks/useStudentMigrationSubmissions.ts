@@ -1,20 +1,26 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { studentApi } from '@/api/studentClient'
-import { decisionArrived, reviewRefetchInterval, type MigrationSubmission, type SubmissionAlternative } from '@/lib/migrationSubmissions'
+import { decisionArrived, reviewRefetchInterval } from '@/lib/migrationSubmissions'
+import type { DocumentKind, StudentAlternative, StudentSubmission } from '@/lib/studentDocument'
+import { STUDENT_REFETCH_MS } from '@/lib/studentSteps'
 
 export interface StudentSubmissions {
-  alternatives: { value: SubmissionAlternative; label: string }[]
+  /** The documents this student may present, each with its number of sides (2: front and back). */
+  alternatives: { value: StudentAlternative; label: string; sides: number }[]
   max_bytes: number
   /** The consent text version the upload must send back. */
   consent_version: string
-  items: MigrationSubmission[]
+  /** Which document this student presents, and where it stands. */
+  document_kind?: DocumentKind
+  document_status?: { status: string; expires_on: string | null }
+  items: StudentSubmission[]
 }
 
 const key = ['student-migration-submissions'] as const
 
 /**
- * `enabled` is false for students who do not need the document (the re-enrollment page then skips the request).
+ * `enabled` is false where the document cannot matter (Home then skips the request).
  * While a document is in review it is asked again, and its decision refreshes what it unlocks in the portal.
  */
 export function useStudentMigrationSubmissions(enabled = true) {
@@ -28,7 +34,7 @@ export function useStudentMigrationSubmissions(enabled = true) {
       if (decisionArrived(previous?.items, data.items)) void queryClient.invalidateQueries({ queryKey: ['student-portal'] })
       return data
     },
-    refetchInterval: (query) => reviewRefetchInterval(query.state.data?.items),
+    refetchInterval: (query) => (reviewRefetchInterval(query.state.data?.items) ? STUDENT_REFETCH_MS : false),
     refetchIntervalInBackground: false,
   })
 }
@@ -37,13 +43,14 @@ export function useStudentMigrationSubmissions(enabled = true) {
 export function useUploadMigrationSubmission() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: async (input: { alternative: SubmissionAlternative; file: File; consentVersion: string; onProgress?: (loaded: number, total: number | undefined) => void; signal?: AbortSignal }) => {
+    mutationFn: async (input: { alternative: StudentAlternative; file: File; fileBack?: File; consentVersion: string; onProgress?: (loaded: number, total: number | undefined) => void; signal?: AbortSignal }) => {
       const form = new FormData()
       form.append('alternative', input.alternative)
       form.append('file', input.file)
+      if (input.fileBack) form.append('file_back', input.fileBack)
       form.append('consent_version', input.consentVersion)
       // The multipart boundary is set by the browser, so the JSON default is dropped.
-      return (await studentApi.post<MigrationSubmission>('/migration-submissions', form, {
+      return (await studentApi.post<StudentSubmission>('/migration-submissions', form, {
         headers: { 'Content-Type': undefined },
         signal: input.signal,
         onUploadProgress: (event) => input.onProgress?.(event.loaded, event.total),
@@ -56,8 +63,8 @@ export function useUploadMigrationSubmission() {
   })
 }
 
-export async function openOwnSubmissionFile(id: number): Promise<void> {
-  const response = await studentApi.get<Blob>(`/migration-submissions/${id}/file`, { responseType: 'blob' })
+export async function openOwnSubmissionFile(id: number, side: 'front' | 'back' = 'front'): Promise<void> {
+  const response = await studentApi.get<Blob>(`/migration-submissions/${id}/file?side=${side}`, { responseType: 'blob' })
   const url = URL.createObjectURL(response.data)
   window.open(url, '_blank', 'noopener')
   window.setTimeout(() => URL.revokeObjectURL(url), 60_000)

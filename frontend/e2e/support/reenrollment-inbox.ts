@@ -50,6 +50,8 @@ export function requestDetail(id: number, { unscheduled = false, regularizado = 
       documents: [{ type_id: 1, name: 'Carnet de extranjero', requires_expiry: true, state: regularizado ? 'present' : 'missing', expires_on: null, notes: null }],
     },
     payment, assignee: null,
+    document: { kind: 'migratorio', status: regularizado ? 'aprobado' : 'sin_documento', expires_on: null as string | null, submission_id: null as number | null },
+    open_financial_ticket: null as { id: number; kind: string } | null,
   }
 }
 

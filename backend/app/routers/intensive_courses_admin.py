@@ -1,4 +1,5 @@
-"""Staff API for intensive (summer/winter) courses: settings, open, update, close and the enrollment tickets."""
+"""Staff API for intensive (summer/winter) courses: settings, open, update, close and the enrollment requests and
+tickets."""
 from __future__ import annotations
 
 from datetime import date, time
@@ -10,10 +11,13 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy.orm import Session
 
 from app.database import get_db
+from app.models.intensive_courses import MAX_PAYMENT_DAYS
 from app.models.user import User
+from app.routers.payments_admin import paid_money_refusal
 from app.services import intensive_courses as service
-from app.services import intensive_tickets
+from app.services import intensive_pricing, intensive_tickets
 from app.services.activity_logger import log_activity
+from app.services.reenrollment_progress import ReclassifiesPaidMoney
 from app.utils.auth import require_admin
 
 router = APIRouter(prefix="/api/admin/intensive-courses", tags=["intensive-courses"])
@@ -26,14 +30,18 @@ MAX_PLANTILLA = 80  # the length of a plantilla in the payment-portal report
 class SettingsPayload(BaseModel):
     theory_hourly_rate: Decimal = Field(..., gt=0, max_digits=10, decimal_places=2)
     practice_hourly_rate: Decimal = Field(..., gt=0, max_digits=10, decimal_places=2)
-    margin_factor: Decimal = Field(..., ge=1, max_digits=6, decimal_places=3)
-    min_price: int = Field(..., gt=0)
-    max_price: int = Field(..., gt=0)
+    price: Decimal = Field(..., gt=0, max_digits=10, decimal_places=2)
+    # What a new course starts with: both dates or none.
+    enrollment_starts_on: Optional[date] = None
+    enrollment_ends_on: Optional[date] = None
+    payment_days: int = Field(..., ge=0, le=MAX_PAYMENT_DAYS)
 
     @model_validator(mode="after")
     def _ordered(self):
-        if self.min_price > self.max_price:
-            raise ValueError("El precio mínimo no puede superar al máximo")
+        if (self.enrollment_starts_on is None) != (self.enrollment_ends_on is None):
+            raise ValueError("Indica la fecha de inicio y la de fin de inscripciones, o ninguna")
+        if self.enrollment_starts_on and self.enrollment_ends_on < self.enrollment_starts_on:
+            raise ValueError(service.BAD_DATES)
         return self
 
 
@@ -62,23 +70,18 @@ class CourseCreate(BaseModel):
     term_code: str = Field(..., pattern=r"^(VER|INV)/[0-9]{4}$")
     subject_code: str = Field(..., min_length=1, max_length=30)
     teacher_ci: str = Field(..., min_length=1, max_length=20)
-    capacity: int = Field(..., ge=1, le=1000)
-    enrollment_starts_on: date
-    enrollment_ends_on: date
+    # Omitted dates are prefilled from the settings; the payment deadline from the settings' payment days.
+    enrollment_starts_on: Optional[date] = None
+    enrollment_ends_on: Optional[date] = None
+    payment_ends_on: Optional[date] = None
     # Omitted hours are prefilled from the curriculum slot of the subject.
     theory_hours: Optional[int] = Field(None, ge=0, le=MAX_HOURS)
     practice_hours: Optional[int] = Field(None, ge=0, le=MAX_HOURS)
     classes_start_on: Optional[date] = None
     classes_end_on: Optional[date] = None
     blocks: list[BlockPayload] = Field(default_factory=list, max_length=60)
-    min_enrolled: int = Field(5, ge=1, le=1000)
     payment_plantilla: Optional[str] = None
-
-    @model_validator(mode="after")
-    def _ordered(self):
-        if self.enrollment_ends_on < self.enrollment_starts_on:
-            raise ValueError(service.BAD_DATES)
-        return self
+    confirm: bool = False  # required to take a plantilla waiting re-enrollments already paid in
 
     @field_validator("payment_plantilla")
     @classmethod
@@ -88,9 +91,10 @@ class CourseCreate(BaseModel):
 
 class CourseUpdate(BaseModel):
     teacher_ci: Optional[str] = Field(None, min_length=1, max_length=20)
-    capacity: Optional[int] = Field(None, ge=1, le=1000)
+    price: Optional[Decimal] = Field(None, gt=0, max_digits=10, decimal_places=2)
     enrollment_starts_on: Optional[date] = None
     enrollment_ends_on: Optional[date] = None
+    payment_ends_on: Optional[date] = None
     theory_hours: Optional[int] = Field(None, ge=0, le=MAX_HOURS)
     practice_hours: Optional[int] = Field(None, ge=0, le=MAX_HOURS)
     # Absent keeps the value; for the dates and the plantilla an explicit null clears it, and an empty list clears
@@ -98,8 +102,8 @@ class CourseUpdate(BaseModel):
     classes_start_on: Optional[date] = None
     classes_end_on: Optional[date] = None
     blocks: Optional[list[BlockPayload]] = Field(None, max_length=60)
-    min_enrolled: Optional[int] = Field(None, ge=1, le=1000)
     payment_plantilla: Optional[str] = None
+    confirm: bool = False  # required to take a plantilla waiting re-enrollments already paid in
 
     @field_validator("payment_plantilla")
     @classmethod
@@ -108,8 +112,13 @@ class CourseUpdate(BaseModel):
 
 
 class CloseDecision(BaseModel):
-    """Required when the course is below its minimum: run it (``confirm``) or cancel it (``cancel``)."""
-    decision: Optional[Literal["confirm", "cancel"]] = None
+    """Run the course (``confirm``) or not (``not_open``); ``early`` confirms a covered course before the deadline."""
+    decision: Optional[Literal["confirm", "not_open"]] = None
+    early: bool = False
+
+
+class Annulment(BaseModel):
+    reason: str = Field(..., max_length=1000)
 
 
 class Observation(BaseModel):
@@ -119,6 +128,11 @@ class Observation(BaseModel):
 
 class AssigneeChange(BaseModel):
     user_id: Optional[int] = None  # none frees the ticket
+    # Sent when taking: who the screen showed. Left out when somebody is chosen on purpose.
+    expected_user_id: Optional[int] = None
+
+    def taking(self) -> Optional[tuple[Optional[int]]]:
+        return (self.expected_user_id,) if "expected_user_id" in self.model_fields_set else None
 
 
 class NoteCreate(BaseModel):
@@ -153,7 +167,7 @@ def _log(db: Session, request: Request, admin: User, action: str, description: s
 
 @router.get("/settings")
 def get_settings(db: Session = Depends(get_db), _admin: User = Depends(require_admin)):
-    result = service.settings_payload(service.get_settings(db))
+    result = service.settings_payload(intensive_pricing.get_settings(db))
     db.commit()  # the row is created on first read on databases built without the migration
     return result
 
@@ -181,13 +195,17 @@ def list_courses(
 @router.post("", status_code=201)
 def create_course(payload: CourseCreate, request: Request, db: Session = Depends(get_db),
                   admin: User = Depends(require_admin)):
-    course = service.create_course(db, payload.model_dump(), admin)
+    try:
+        course = service.create_course(db, payload.model_dump(), admin)
+    except ReclassifiesPaidMoney as exc:
+        db.rollback()
+        return paid_money_refusal(exc, exc.count)
     _log(db, request, admin, "create_intensive_course",
          f"Abrió el curso intensivo de {course.subject.code} para {course.term_code}",
          {"course_id": course.id, "term_code": course.term_code, "subject_code": course.subject.code,
-          "teacher_ci": course.teacher_ci, "capacity": course.capacity,
+          "teacher_ci": course.teacher_ci, "price": float(course.price),
           "theory_hours": course.theory_hours, "practice_hours": course.practice_hours,
-          "min_enrolled": course.min_enrolled, "payment_plantilla": course.payment_plantilla,
+          "payment_ends_on": str(course.payment_ends_on), "payment_plantilla": course.payment_plantilla,
           "classes_start_on": str(course.classes_start_on) if course.classes_start_on else None,
           "classes_end_on": str(course.classes_end_on) if course.classes_end_on else None})
     db.commit()
@@ -206,7 +224,7 @@ def list_staff(db: Session = Depends(get_db), _admin: User = Depends(require_adm
 def list_tickets(
     term_code: Optional[str] = Query(None, max_length=30),
     course_id: Optional[int] = None,
-    status: Optional[Literal["pendiente", "observada", "realizada", "anulada"]] = None,
+    status: Optional[Literal["por_pagar", "pendiente", "observada", "realizada", "anulada"]] = None,
     payment: Optional[Literal["pagado", "pendiente", "sin_control"]] = None,
     search: Optional[str] = Query(None, max_length=100),
     assignee: Optional[str] = Query(None, max_length=20),
@@ -233,7 +251,7 @@ def _ticket_log(db: Session, request: Request, admin: User, found, action: str, 
 
 def _transition(db: Session, request: Request, admin: User, enrollment_id: int, status: str, action: str,
                 description: str, reason: Optional[str] = None, message: Optional[str] = None):
-    found = intensive_tickets.get_enrollment(db, enrollment_id)
+    found = intensive_tickets.get_enrollment(db, enrollment_id, lock=True)
     intensive_tickets.handle(db, found, admin, status, reason, message)
     _ticket_log(db, request, admin, found, action, description, {"reason": reason})
     db.commit()
@@ -257,15 +275,30 @@ def observe_ticket(enrollment_id: int, payload: Observation, request: Request, d
 @router.post("/enrollments/{enrollment_id}/reopen")
 def reopen_ticket(enrollment_id: int, request: Request, db: Session = Depends(get_db),
                   admin: User = Depends(require_admin)):
-    return _transition(db, request, admin, enrollment_id, "pendiente", "reopen_intensive_enrollment",
-                       "Reabrió una inscripción a curso intensivo")
+    action, text = "reopen_intensive_enrollment", "Reabrió una inscripción a curso intensivo"
+    if intensive_tickets.get_enrollment(db, enrollment_id).status != "anulada":
+        return _transition(db, request, admin, enrollment_id, "pendiente", action, text)
+    found = service.restore(db, enrollment_id, admin)
+    _ticket_log(db, request, admin, found, action, text)
+    db.commit()
+    return intensive_tickets.detail(db, found)
+
+
+@router.post("/enrollments/{enrollment_id}/annul")
+def annul_request(enrollment_id: int, payload: Annulment, request: Request, db: Session = Depends(get_db),
+                  admin: User = Depends(require_admin)):
+    found = service.annul_request(db, enrollment_id, admin, payload.reason)
+    _ticket_log(db, request, admin, found, "annul_intensive_request", "Anuló una solicitud a curso intensivo",
+                {"reason": payload.reason.strip()})
+    db.commit()
+    return intensive_tickets.detail(db, found)
 
 
 @router.put("/enrollments/{enrollment_id}/assignee")
 def change_assignee(enrollment_id: int, payload: AssigneeChange, request: Request, db: Session = Depends(get_db),
                     admin: User = Depends(require_admin)):
-    found = intensive_tickets.get_enrollment(db, enrollment_id)
-    target = intensive_tickets.set_assignee(db, found, admin, payload.user_id)
+    found = intensive_tickets.get_enrollment(db, enrollment_id, lock=True)
+    target = intensive_tickets.set_assignee(db, found, admin, payload.user_id, taking=payload.taking())
     if target is None:
         _ticket_log(db, request, admin, found, "unassign_intensive_enrollment",
                     "Quitó el responsable de una inscripción a curso intensivo")
@@ -303,7 +336,12 @@ def update_course(course_id: int, payload: CourseUpdate, request: Request, db: S
     # An explicit null clears the nullable fields; for every other field it means "unchanged".
     changes = {key: value for key, value in payload.model_dump(exclude_unset=True).items()
                if value is not None or key in service.NULLABLE_FIELDS}
-    course = service.update_course(db, course_id, changes)
+    confirm = changes.pop("confirm", False)
+    try:
+        course = service.update_course(db, course_id, changes, confirm=confirm)
+    except ReclassifiesPaidMoney as exc:
+        db.rollback()
+        return paid_money_refusal(exc, exc.count)
     _log(db, request, admin, "update_intensive_course",
          f"Cambió el curso intensivo de {course.subject.code} para {course.term_code}",
          {"course_id": course.id, "changes": {key: str(value) for key, value in changes.items()}})
@@ -311,16 +349,22 @@ def update_course(course_id: int, payload: CourseUpdate, request: Request, db: S
     return service.course_detail(db, course.id)
 
 
+@router.get("/{course_id}/closing")
+def closing_numbers(course_id: int, db: Session = Depends(get_db), _admin: User = Depends(require_admin)):
+    """What closing the course would do, to show before deciding."""
+    return service.closing_numbers(db, course_id)
+
+
 @router.post("/{course_id}/close")
 def close_course(course_id: int, request: Request, payload: Optional[CloseDecision] = None,
                  db: Session = Depends(get_db), admin: User = Depends(require_admin)):
-    decision = payload.decision if payload else None
-    course = service.close_course(db, course_id, admin, decision)
+    decision, early = (payload.decision, payload.early) if payload else (None, False)
+    course = service.close_course(db, course_id, admin, decision, early)
     cancelled = course.status == "cancelled"
     _log(db, request, admin, "close_intensive_course",
-         f"{'Canceló' if cancelled else 'Cerró'} la inscripción al curso intensivo de {course.subject.code} "
-         f"para {course.term_code}",
-         {"course_id": course.id, "enrolled": course.final_enrolled, "price": course.final_price,
-          "decision": decision})
+         f"{'Decidió no abrir' if cancelled else 'Cerró la inscripción a'} el curso intensivo de "
+         f"{course.subject.code} para {course.term_code}",
+         {"course_id": course.id, "enrolled": course.final_enrolled, "price": float(course.price),
+          "decision": decision, "early": early})
     db.commit()
     return service.course_detail(db, course.id)

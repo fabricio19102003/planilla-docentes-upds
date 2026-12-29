@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Optional
+from typing import Literal, Optional
 
 import anyio
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -15,12 +15,12 @@ from sqlalchemy.orm import Session
 from app.database import get_db, slot_released
 from app.models.push_notifications import StudentNotification
 from app.models.student_portal import StudentAccount
-from app.schemas.auth import PasswordChange
+from app.schemas.auth import NO_NUL_PATTERN, PasswordChange
 from app.schemas.push import PublicKeyResponse, PushEndpointPayload, PushSubscriptionPayload
 from app.services import academic_records_queries as records_queries
 from app.services import (
-    exams_sso_service, intensive_courses, migration_documents, push_notifications, reenrollment,
-    reenrollment_receipt_pdf, reenrollment_verification, student_accounts, student_history, student_i18n,
+    app_settings_service, exams_sso_service, intensive_courses, migration_documents, push_notifications, reenrollment,
+    reenrollment_changes, reenrollment_receipt_pdf, reenrollment_verification, student_accounts, student_history, student_i18n,
     student_schedule,
 )
 from app.services.activity_logger import log_activity
@@ -38,8 +38,15 @@ def _localized(request: Request, payload):
 
 
 class StudentLoginRequest(BaseModel):
-    document_number: str = Field(..., min_length=1, max_length=30)
-    password: str = Field(..., min_length=1, max_length=128)
+    document_number: str = Field(..., min_length=1, max_length=30, pattern=NO_NUL_PATTERN)
+    password: str = Field(..., min_length=1, max_length=128, pattern=NO_NUL_PATTERN)
+
+
+@router.get("/auth/options")
+def login_options(response: Response, db: Session = Depends(get_db)):
+    """What the login screen needs before any session: whether to explain the birth date. Nothing else."""
+    response.headers["Cache-Control"] = "public, max-age=60"
+    return {"birth_date_access": app_settings_service.get_student_birth_date_access_enabled(db)}
 
 
 @router.post("/auth/login")
@@ -53,14 +60,19 @@ async def login(payload: StudentLoginRequest, request: Request, db: Session = De
 
 
 def _finish_login(db: Session, request: Request, target, valid: bool):
-    result = student_accounts.finish_login(db, target, valid)
-    account = student_accounts.account_from_token(db, result["access_token"])
+    entry = student_accounts.finish_login(db, target, valid, request)
+    if entry.first_access:
+        log_activity(
+            db, action="student_first_access", category=CATEGORY,
+            description="Primer ingreso de un estudiante con su fecha de nacimiento",
+            details={"student_id": entry.student_id}, request=request,
+        )
     log_activity(
         db, action="student_login", category=CATEGORY, description="Ingreso al portal de estudiante",
-        details={"student_id": account.student_id}, request=request,
+        details={"student_id": entry.student_id}, request=request,
     )
     db.commit()
-    return result
+    return entry.result
 
 
 @router.put("/auth/change-password")
@@ -85,6 +97,8 @@ def exams_handoff(hints: Optional[exams_sso_service.ContinuityHints] = None,
 
 @router.get("/me")
 def me(db: Session = Depends(get_db), account: StudentAccount = Depends(require_student_session)):
+    if account.birth_date_access:  # nothing about the student until they choose a password
+        return {"must_change_password": True, "first_access": True}
     profile = records_queries.student_profile_of(db, account.student)
     return {**profile, "must_change_password": account.must_change_password}
 
@@ -118,6 +132,53 @@ def reenrollment_view(request: Request, db: Session = Depends(get_db),
     return _localized(request, reenrollment.student_view(db, account))
 
 
+class ChangeTarget(BaseModel):
+    scope: Literal["main", "item"]
+    item_id: Optional[int] = None
+    group_id: int
+
+
+class ChangeRequest(BaseModel):
+    kind: Literal["cambio_grupo", "retiro_materia"]
+    target: Optional[ChangeTarget] = None  # of a group change
+    subject_codes: Optional[list[str]] = Field(default=None, max_length=30)  # of a withdrawal
+    reason: str = Field("", max_length=2000)  # validated by the service, so the refusal is a plain-text 422
+
+
+def _log_change(db: Session, request: Request, account: StudentAccount, change, action: str, description: str) -> None:
+    log_activity(db, action=action, category="reenrollment", description=description,
+                 details={"change_id": change.id, "request_id": change.request_id, "student_id": account.student_id},
+                 request=request)
+
+
+@router.get("/reenrollment/changes/options")
+def change_options(request: Request, db: Session = Depends(get_db),
+                   account: StudentAccount = Depends(require_student)):
+    return _localized(request, reenrollment_changes.student_options(db, account))
+
+
+@router.post("/reenrollment/changes", status_code=201)
+def create_change(payload: ChangeRequest, request: Request, db: Session = Depends(get_db),
+                  account: StudentAccount = Depends(require_student)):
+    """Ask for another group or to withdraw subjects of the completed request (enrollment-changes C3)."""
+    change = reenrollment_changes.create(
+        db, reenrollment_changes.own_request_id(db, account), kind=payload.kind, reason=payload.reason,
+        target=payload.target.model_dump() if payload.target else None, subject_codes=payload.subject_codes,
+        account=account)
+    _log_change(db, request, account, change, "request_reenrollment_change", "Pidió un cambio de su rematrícula")
+    db.commit()
+    return _localized(request, reenrollment_changes.one(db, change, student=True))
+
+
+@router.post("/reenrollment/changes/{change_id}/cancel")
+def cancel_change(change_id: int, request: Request, db: Session = Depends(get_db),
+                  account: StudentAccount = Depends(require_student)):
+    change = reenrollment_changes.cancel(db, account, change_id)
+    _log_change(db, request, account, change, "cancel_reenrollment_change", "Anuló su pedido de cambio")
+    db.commit()
+    return _localized(request, reenrollment_changes.one(db, change, student=True))
+
+
 @router.post("/reenrollment/quote")
 def quote_reenrollment(payload: SubjectChoice, request: Request, db: Session = Depends(get_db),
                        account: StudentAccount = Depends(require_student)):
@@ -134,8 +195,9 @@ def submit_reenrollment(
         db, account, payload.main_group_id, regular=payload.regular, recursado=payload.recursado)
     log_activity(
         db, action="submit_reenrollment_request", category="reenrollment",
-        description=f"Envió su solicitud de rematrícula para {submitted.window.term_code}",
-        details={"request_id": submitted.id, "student_id": account.student_id}, request=request,
+        description=f"Guardó su solicitud de rematrícula para {submitted.window.term_code}",
+        details={"request_id": submitted.id, "student_id": account.student_id, "status": submitted.status},
+        request=request,
     )
     db.commit()
     return _localized(request, reenrollment.serialize_request(submitted, db))

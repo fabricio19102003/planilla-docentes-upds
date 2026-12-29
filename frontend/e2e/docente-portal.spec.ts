@@ -16,6 +16,7 @@ import {
   unprocessedAttendance,
 } from './support/docente-portal'
 import { collidingMondaySchedule } from './support/fixtures'
+import { FIRST_RENDER_MS } from './support/timing'
 
 const BS_3043 = /Bs 3\.?043,20/
 
@@ -311,7 +312,7 @@ test.describe('Mi asistencia', () => {
 
   test('a failed request offers a retry', async ({ page }) => {
     await openPortal(page, '/portal/asistencia', { attendanceStatus: 500 })
-    await expect(page.getByText('No pudimos cargar tu asistencia')).toBeVisible()
+    await expect(page.getByText('No pudimos cargar tu asistencia')).toBeVisible({ timeout: FIRST_RENDER_MS })
     await expect(page.getByRole('button', { name: 'Reintentar' })).toBeVisible()
   })
 })
@@ -364,14 +365,17 @@ test.describe('Exámenes', () => {
   test('the standalone /examenes route still asks for one ticket on load, for old links', async ({ page }) => {
     await page.clock.setFixedTime(PORTAL_NOW)
     const log = await mockAuthenticatedDocente(page, collidingMondaySchedule, [], {})
-    // The ticket answer waits a moment so the page is still on screen, saying where it is going, when it is looked at.
+    // The ticket is answered only once the page has been seen saying where it is going.
+    let answer = () => {}
+    const seen = new Promise<void>((resolve) => { answer = resolve })
     await page.route('**/api/integrations/exams/handoff', async (route) => {
-      await new Promise((resolve) => setTimeout(resolve, 400))
+      await seen
       await route.fallback()
     })
     // Not waiting for `load`: the whole handoff can finish before it fires.
     await page.goto('/examenes', { waitUntil: 'commit' })
     await expect(page.getByText('Te estamos llevando al sistema de exámenes…')).toBeVisible()
+    answer()
     await expect.poll(() => log.handoffCalls).toBe(1)
   })
 })

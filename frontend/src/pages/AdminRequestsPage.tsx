@@ -26,6 +26,7 @@ import { AlertCircle, Check, X, Filter, Eye, Inbox } from 'lucide-react'
 import type { DetailRequestInfo } from '@/api/types'
 import { ResolutionSnapshotPanel } from '@/components/requests/ResolutionSnapshotPanel'
 import { selectAdminRequestEvidence } from '@/lib/adminRequestResolution'
+import { formatDateInBolivia } from '@/lib/boliviaDates'
 
 type StatusFilter = 'all' | 'pending' | 'approved' | 'rejected'
 
@@ -132,7 +133,7 @@ function RequestDetailDialog({
             </p>
             <p>
               <span className="text-muted-foreground">Fecha:</span>{' '}
-              <span className="font-medium">{new Date(request.created_at).toLocaleDateString('es-BO')}</span>
+              <span className="font-medium">{formatDateInBolivia(request.created_at)}</span>
             </p>
           </div>
 
@@ -164,7 +165,7 @@ function RequestDetailDialog({
             )}
             {request.responded_at && (
               <p className="text-xs text-muted-foreground mt-1">
-                Respondido el {new Date(request.responded_at).toLocaleDateString('es-BO')}
+                Respondido el {formatDateInBolivia(request.responded_at)}
               </p>
             )}
           </div>
@@ -563,7 +564,7 @@ export function AdminRequestsPage() {
                   <RequestStatusBadge status={req.status} />
                 </TableCell>
                 <TableCell className="px-4 py-3 text-xs text-muted-foreground tabular-nums">
-                  {new Date(req.created_at).toLocaleDateString('es-BO')}
+                  {formatDateInBolivia(req.created_at)}
                 </TableCell>
                 <TableCell className="px-4 py-3">
                   {req.status === 'pending' ? (

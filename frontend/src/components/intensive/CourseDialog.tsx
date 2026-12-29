@@ -2,9 +2,10 @@ import { useState } from 'react'
 
 import { useAcademicCollection } from '@/api/hooks/useAcademicManagement'
 import { useCurricula, useCurriculum } from '@/api/hooks/useAcademicRecords'
-import { useSaveIntensiveCourse } from '@/api/hooks/useIntensiveCourses'
+import { useIntensiveSettings, useSaveIntensiveCourse } from '@/api/hooks/useIntensiveCourses'
 import { useTeachers } from '@/api/hooks/useTeachers'
 import { CLASSIFY_HINT, pickerSubject, unclassifiedProblem } from '@/components/academic/subjectCategory'
+import { ConfirmAlertDialog } from '@/components/shared/ConfirmAlertDialog'
 import { DisabledReason } from '@/components/shared/DisabledReason'
 import { CourseBlocksEditor } from '@/components/intensive/CourseBlocksEditor'
 import { Alert, AlertTitle } from '@/components/ui/alert'
@@ -14,38 +15,40 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from '@/components/ui/select'
 import {
-  emptyStaffCourseForm,
-  staffCourseFormFrom,
-  staffCourseFormProblem,
-  staffCoursePayload,
-  staffCourseUpdatePayload,
-  type StaffCourse,
-  type StaffCourseForm,
-} from '@/lib/intensiveCourses'
+  courseFormFrom,
+  courseFormProblem,
+  createPayload,
+  emptyCourseForm,
+  plantillaProblem,
+  updatePayload,
+  withEnrollmentEnd,
+  type Course,
+  type CourseForm,
+  type StaffSettings,
+} from '@/lib/intensiveStaff'
 import { termLabel } from '@/lib/intensiveCoursesState'
-import {
-  TERM_SEASON_ITEMS, buildTermCode, parseTermCode, suggestPaymentPlantilla, termYearOptions, withTermAndPlantilla, type TermSeason,
-} from '@/lib/intensiveTerms'
+import { TERM_SEASON_ITEMS, buildTermCode, parseTermCode, termYearOptions, type TermSeason } from '@/lib/intensiveTerms'
+import { mappingConflict, paidPlantillaSummary } from '@/lib/payments'
+import { formatBs } from '@/lib/reenrollmentState'
 import { apiErrorMessage } from '@/lib/userCredentials'
 
-export type CourseDialogTarget = { mode: 'create' } | { mode: 'edit'; course: StaffCourse }
+export type CourseDialogTarget = { mode: 'create' } | { mode: 'edit'; course: Course }
 
-function CourseFormBody({ target, onClose }: { target: CourseDialogTarget; onClose: () => void }) {
+function CourseFormBody({ target, settings, onClose }: { target: CourseDialogTarget; settings: StaffSettings | undefined; onClose: () => void }) {
   const editing = target.mode === 'edit'
-  const [form, setForm] = useState<StaffCourseForm>(() => (target.mode === 'edit' ? staffCourseFormFrom(target.course) : emptyStaffCourseForm()))
+  const [form, setForm] = useState<CourseForm>(() => (target.mode === 'edit' ? courseFormFrom(target.course) : emptyCourseForm(settings)))
   const save = useSaveIntensiveCourse()
   const teachers = useTeachers({ perPage: 500 })
   const plans = useCurricula()
   const plan = useCurriculum(plans.data?.[0]?.id)
-  const set = (patch: Partial<StaffCourseForm>) => { save.reset(); setForm((current) => ({ ...current, ...patch })) }
+  const set = (patch: Partial<CourseForm>) => { save.reset(); setForm((current) => ({ ...current, ...patch })) }
   // The period is built from a season and a year; each half is kept apart until both are chosen.
   const [season, setSeason] = useState<TermSeason | ''>(() => parseTermCode(form.term_code).season)
   const [year, setYear] = useState<number | null>(() => parseTermCode(form.term_code).year)
   const changeTerm = (nextSeason: TermSeason | '', nextYear: number | null) => {
     setSeason(nextSeason)
     setYear(nextYear)
-    save.reset()
-    setForm((current) => withTermAndPlantilla(current, buildTermCode(nextSeason, nextYear)))
+    set({ term_code: buildTermCode(nextSeason, nextYear) })
   }
   const yearItems = termYearOptions(new Date().getFullYear(), year).map((value) => ({ value: String(value), label: String(value) }))
   const subjects = useAcademicCollection('subjects')
@@ -64,13 +67,17 @@ function CourseFormBody({ target, onClose }: { target: CourseDialogTarget; onClo
     }),
   ]
   const teacherItems = (teachers.data?.items ?? []).map((teacher) => ({ value: teacher.ci, label: `${teacher.full_name} (${teacher.ci})` }))
-  const problem = staffCourseFormProblem(form, editing ? 'edit' : 'create') ?? (editing ? null : unclassifiedProblem(form.subject_code, categories))
+  const refusedPlantilla = plantillaProblem(save.error)
+  const paidPlantilla = mappingConflict(save.error)
+  const hasPayments = target.mode === 'edit' && target.course.paid_enrolled + target.course.free_enrolled > 0
+  const problem = courseFormProblem(form, editing ? 'edit' : 'create') ?? (editing ? null : unclassifiedProblem(form.subject_code, categories))
 
-  const submit = () => {
+  const submit = (confirm = false) => {
     if (problem) return
     const done = { onSuccess: onClose }
-    if (target.mode === 'edit') save.mutate({ id: target.course.id, payload: staffCourseUpdatePayload(form) }, done)
-    else save.mutate({ payload: staffCoursePayload(form) }, done)
+    const confirmed = confirm ? { confirm } : {}
+    if (target.mode === 'edit') save.mutate({ id: target.course.id, payload: { ...updatePayload(form), ...confirmed } }, done)
+    else save.mutate({ payload: { ...createPayload(form), ...confirmed } }, done)
   }
   const hours = (id: string, label: string, field: 'theory_hours' | 'practice_hours', fromCurriculum: number | undefined) => (
     <div>
@@ -87,7 +94,7 @@ function CourseFormBody({ target, onClose }: { target: CourseDialogTarget; onClo
         <DialogDescription>
           {editing
             ? `${termLabel(form.term_code)} · ${form.subject_code}. El período y la materia no se pueden cambiar.`
-            : 'Los estudiantes con la materia reprobada o pendiente podrán inscribirse desde su portal mientras la inscripción esté abierta.'}
+            : `Los estudiantes con la materia reprobada o pendiente podrán pedirlo desde su portal mientras la inscripción esté abierta.${settings ? ` Precio por estudiante: ${formatBs(settings.price)}.` : ''}`}
         </DialogDescription>
       </DialogHeader>
       <DialogPanel className="space-y-4">
@@ -139,16 +146,17 @@ function CourseFormBody({ target, onClose }: { target: CourseDialogTarget; onClo
         </div>
         <div className="grid gap-3 sm:grid-cols-3">
           <div>
-            <Label htmlFor="course-capacity">Cupos</Label>
-            <Input id="course-capacity" inputMode="numeric" value={form.capacity} onChange={(event) => set({ capacity: event.target.value })} />
-          </div>
-          <div>
             <Label htmlFor="course-start">Inscripción desde</Label>
             <Input id="course-start" type="date" value={form.enrollment_starts_on} onChange={(event) => set({ enrollment_starts_on: event.target.value })} />
           </div>
           <div>
             <Label htmlFor="course-end">Inscripción hasta</Label>
-            <Input id="course-end" type="date" value={form.enrollment_ends_on} onChange={(event) => set({ enrollment_ends_on: event.target.value })} />
+            <Input id="course-end" type="date" value={form.enrollment_ends_on}
+              onChange={(event) => { save.reset(); setForm((current) => withEnrollmentEnd(current, event.target.value, settings?.payment_days ?? 0)) }} />
+          </div>
+          <div>
+            <Label htmlFor="course-payment-end">Se puede pagar hasta</Label>
+            <Input id="course-payment-end" type="date" value={form.payment_ends_on} onChange={(event) => set({ payment_ends_on: event.target.value })} />
           </div>
         </div>
         <div className="grid gap-3 sm:grid-cols-2">
@@ -164,26 +172,36 @@ function CourseFormBody({ target, onClose }: { target: CourseDialogTarget; onClo
         <CourseBlocksEditor blocks={form.blocks} onChange={(blocks) => set({ blocks })} />
         <div className="grid gap-3 sm:grid-cols-2">
           <div>
-            <Label htmlFor="course-min">Mínimo de inscritos</Label>
-            <Input id="course-min" inputMode="numeric" value={form.min_enrolled} onChange={(event) => set({ min_enrolled: event.target.value })} />
-            <p className="mt-1 text-xs text-muted-foreground">Al cerrar por debajo del mínimo, Registro decide si el curso se dicta o se cancela.</p>
-          </div>
-          <div>
             <Label htmlFor="course-plantilla">Plantilla de pago</Label>
-            <Input id="course-plantilla" value={form.payment_plantilla} placeholder="Ej: CURSO DE VERANO 2027" onChange={(event) => set({ payment_plantilla: event.target.value })} />
-            <p className="mt-1 text-xs text-muted-foreground">
-              {!editing && form.payment_plantilla !== '' && form.payment_plantilla === suggestPaymentPlantilla(form.term_code)
-                ? 'Sugerida a partir del período; edita el nombre si la plantilla del portal de pagos se llama distinto.'
-                : 'Nombre exacto de la plantilla en el portal de pagos'}
+            <Input id="course-plantilla" value={form.payment_plantilla} placeholder="Ej: CURSO DE VERANO 2027" aria-invalid={refusedPlantilla !== null}
+              aria-describedby={refusedPlantilla ? 'course-plantilla-error course-plantilla-hint' : 'course-plantilla-hint'}
+              onChange={(event) => set({ payment_plantilla: event.target.value })} />
+            {refusedPlantilla && <p id="course-plantilla-error" role="alert" className="mt-1 text-xs font-medium text-destructive-foreground">{refusedPlantilla}</p>}
+            <p id="course-plantilla-hint" className="mt-1 text-xs text-muted-foreground">
+              Nombre exacto de la plantilla en el portal de pagos. Cada curso usa la suya: sin plantilla nadie puede pagar.
+              {hasPayments && ' Este curso ya tiene pagos: el sistema no deja cambiarla, porque esos pagos están en la plantilla actual.'}
             </p>
           </div>
+          {editing && (
+            <div>
+              <Label htmlFor="course-price">Precio por estudiante (Bs)</Label>
+              <Input id="course-price" inputMode="decimal" value={form.price} onChange={(event) => set({ price: event.target.value })} />
+              <p className="mt-1 text-xs text-muted-foreground">No se puede cambiar cuando ya hay pagos.</p>
+            </div>
+          )}
         </div>
         <div className="grid gap-3 sm:grid-cols-2">
           {hours('course-theory', 'Horas de teoría', 'theory_hours', slot?.theory_hours)}
           {hours('course-practice', 'Horas de práctica', 'practice_hours', slot?.practice_hours)}
         </div>
-        {!editing && <p className="text-xs text-muted-foreground">Deja las horas vacías para usar las de la malla curricular (HT y HP de la materia). Con ellas se calcula el pago docente y el precio.</p>}
-        {save.isError && <Alert variant="error" role="alert"><AlertTitle>{apiErrorMessage(save.error, 'No se pudo guardar el curso.')}</AlertTitle></Alert>}
+        {!editing && <p className="text-xs text-muted-foreground">Deja las horas vacías para usar las de la malla curricular (HT y HP de la materia). Con ellas se calcula el pago docente y cuántos inscritos hacen falta.</p>}
+        <ConfirmAlertDialog
+          summary={paidPlantilla?.paid ? paidPlantillaSummary(form.payment_plantilla.trim(), paidPlantilla.paid, 'course') : null}
+          pending={save.isPending}
+          onConfirm={() => submit(true)}
+          onCancel={() => save.reset()}
+        />
+        {save.isError && !refusedPlantilla && !paidPlantilla && <Alert variant="error"><AlertTitle>{apiErrorMessage(save.error, 'No se pudo guardar el curso.')}</AlertTitle></Alert>}
       </DialogPanel>
       <DialogFooter>
         <DisabledReason id="course-block-reason">{problem}</DisabledReason>
@@ -196,10 +214,11 @@ function CourseFormBody({ target, onClose }: { target: CourseDialogTarget; onClo
 
 /** Open a new intensive course or edit an open one; a null `target` closes the dialog. */
 export function CourseDialog({ target, onClose }: { target: CourseDialogTarget | null; onClose: () => void }) {
+  const settings = useIntensiveSettings().data
   return (
     <Dialog open={target !== null} onOpenChange={(open) => { if (!open) onClose() }}>
       <DialogPopup className="max-w-2xl">
-        {target && <CourseFormBody key={target.mode === 'edit' ? target.course.id : 'new'} target={target} onClose={onClose} />}
+        {target && <CourseFormBody key={target.mode === 'edit' ? target.course.id : 'new'} target={target} settings={settings} onClose={onClose} />}
       </DialogPopup>
     </Dialog>
   )

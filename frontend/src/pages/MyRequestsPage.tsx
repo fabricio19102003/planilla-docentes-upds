@@ -33,6 +33,7 @@ import { cn } from '@/lib/utils'
 import { AlertCircle, PlusCircle, MessageSquare, Eye } from 'lucide-react'
 import type { DetailRequestInfo } from '@/api/types'
 import { ResolutionSnapshotPanel } from '@/components/requests/ResolutionSnapshotPanel'
+import { formatDateInBolivia } from '@/lib/boliviaDates'
 
 function getRequestErrorMessage(error: unknown, fallback: string) {
   const detail = (error as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail
@@ -233,7 +234,7 @@ function ViewRequestDialog({ request, onClose }: { request: DetailRequestInfo | 
             </p>
             <p>
               <span className="text-muted-foreground">Fecha de envío:</span>{' '}
-              <span className="font-medium tabular-nums">{new Date(request.created_at).toLocaleDateString('es-BO')}</span>
+              <span className="font-medium tabular-nums">{formatDateInBolivia(request.created_at)}</span>
             </p>
             <p>
               <span className="text-muted-foreground">Estado:</span>{' '}
@@ -276,7 +277,7 @@ function ViewRequestDialog({ request, onClose }: { request: DetailRequestInfo | 
             )}
             {request.responded_at && (
               <p className="mt-1 text-xs text-muted-foreground">
-                Respondido el {new Date(request.responded_at).toLocaleDateString('es-BO')}
+                Respondido el {formatDateInBolivia(request.responded_at)}
               </p>
             )}
           </div>
@@ -376,7 +377,7 @@ export function MyRequestsPage() {
                 </p>
                 <div className="mt-3 flex items-center justify-between gap-3">
                   <span className="text-xs tabular-nums text-muted-foreground">
-                    {new Date(req.created_at).toLocaleDateString('es-BO')}
+                    {formatDateInBolivia(req.created_at)}
                   </span>
                   <Button variant="outline" size="xs" onClick={() => setViewTarget(req)}>
                     <Eye aria-hidden="true" />
@@ -409,7 +410,7 @@ export function MyRequestsPage() {
                     <RequestStatusBadge status={req.status} />
                   </TableCell>
                   <TableCell className="px-4 py-3 text-xs tabular-nums text-muted-foreground">
-                    {new Date(req.created_at).toLocaleDateString('es-BO')}
+                    {formatDateInBolivia(req.created_at)}
                   </TableCell>
                   <TableCell className="px-4 py-3">
                     <Button variant="outline" size="xs" onClick={() => setViewTarget(req)}>

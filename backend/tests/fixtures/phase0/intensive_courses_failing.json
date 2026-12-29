@@ -1,27 +1,23 @@
 {
   "courses": [
     {
-      "below_minimum": true,
       "blocks": [],
       "cancel_reason": null,
-      "capacity": 2,
       "classes_end_on": null,
       "classes_start_on": null,
-      "enrolled": 0,
       "enrollment_ends_on": "2026-12-20",
       "enrollment_starts_on": "2026-12-01",
-      "free": 2,
       "id": 1,
+      "is_covered": false,
       "is_enrollment_open": true,
-      "is_full": false,
       "limit_blocked": false,
       "limit_reason": null,
-      "min_enrolled": 5,
+      "missing_enrolled": 4,
+      "paid_enrolled": 0,
+      "payment_ends_on": "2026-12-23",
       "practice_hours": 34,
-      "price": {
-        "amount": 1600,
-        "is_final": false
-      },
+      "price": 1650.0,
+      "required_enrolled": 4,
       "status": "open",
       "subject": {
         "category": "complementaria",
@@ -34,6 +30,7 @@
       "theory_hours": 34
     }
   ],
+  "document_status": "aprobado",
   "enrollments": [],
   "holdings": []
 }

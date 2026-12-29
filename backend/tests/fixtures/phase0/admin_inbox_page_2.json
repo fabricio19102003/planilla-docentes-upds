@@ -27,6 +27,7 @@
       },
       "pending_count": 0,
       "recursado_count": 0,
+      "released_at": null,
       "review_reason": null,
       "review_required": false,
       "scholarship_label": "Sin beca",
@@ -63,6 +64,7 @@
       },
       "pending_count": 0,
       "recursado_count": 0,
+      "released_at": null,
       "review_reason": null,
       "review_required": false,
       "scholarship_label": "Sin beca",
@@ -99,6 +101,7 @@
       },
       "pending_count": 0,
       "recursado_count": 0,
+      "released_at": null,
       "review_reason": null,
       "review_required": false,
       "scholarship_label": "Sin beca",
@@ -135,6 +138,7 @@
       },
       "pending_count": 0,
       "recursado_count": 0,
+      "released_at": null,
       "review_reason": null,
       "review_required": false,
       "scholarship_label": "Sin beca",
@@ -177,6 +181,7 @@
       },
       "pending_count": 0,
       "recursado_count": 1,
+      "released_at": null,
       "review_reason": null,
       "review_required": false,
       "scholarship_label": "Sin beca",
@@ -192,9 +197,14 @@
   "total": 15,
   "window": {
     "ends_on": "2026-12-20",
+    "group_changes_until": null,
     "id": 1,
     "is_open": true,
+    "payment_days": 5,
+    "payment_deadline": "2026-12-25",
+    "seat_days": 3,
     "starts_on": "2026-12-01",
-    "term_code": "I/2027"
+    "term_code": "I/2027",
+    "withdrawals_until": null
   }
 }

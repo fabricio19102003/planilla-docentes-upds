@@ -45,6 +45,13 @@ import {
   turn,
   waitingMinutes,
   waitingText,
+  ALTERNATIVE_SHORT,
+  KIND_FILTERS,
+  SIDE_LABELS,
+  documentSides,
+  hasOptionalExpiry,
+  rejectionTemplates,
+  sideFile,
 } from '../src/lib/migrationReviewQueue.ts'
 import { reasonProblem } from '../src/lib/migrationSubmissions.ts'
 
@@ -263,6 +270,9 @@ test('the image fits the view at 100% (never enlarged) and the layout swaps widt
 test('the student context labels the semester, the re-enrollment request and whether it is blocked by migration', () => {
   assert.equal(semesterLabel(3), '3.º semestre')
   assert.equal(semesterLabel(null), 'Semestre sin definir')
+  // Without a request the number is the last semester studied, not the one being enrolled.
+  assert.equal(semesterLabel(2, true), '2.º semestre cursado')
+  assert.equal(semesterLabel(null, true), 'Semestre sin definir')
   assert.deepEqual(requestBadge({ request_status: null, blocked_by_migration: true }), { label: 'Rematrícula bloqueada', variant: 'error' })
   assert.deepEqual(requestBadge({ request_status: null, blocked_by_migration: false }), { label: 'Sin solicitud', variant: 'outline' })
   assert.deepEqual(requestBadge({ request_status: 'pendiente', blocked_by_migration: false }), { label: 'Solicitud pendiente', variant: 'warning' })
@@ -273,7 +283,9 @@ test('the student context labels the semester, the re-enrollment request and whe
 
 test('the final-decision warning says what the decision causes for this student', () => {
   const item = (request_status, blocked_by_migration) => ({ student: { full_name: 'Ana Carolina Ferreira' }, reenrollment: { request_status, blocked_by_migration } })
-  assert.equal(approvalEffect(item(null, true), 'approve'), 'Habilita a Ana para enviar su rematrícula.')
+  assert.equal(approvalEffect(item(null, true), 'approve'), 'Habilita la rematrícula de Ana: se envía sola a Registro cuando su pago esté validado.')
+  // A request Registro already has is not sent again.
+  assert.match(approvalEffect(item('pendiente', true), 'approve'), /Quita el aviso «Migración pendiente»/)
   assert.equal(approvalEffect(item('realizada', false), 'approve'), 'Sin efecto en la rematrícula: ya fue realizada.')
   assert.equal(approvalEffect(item('pendiente', false), 'approve'), 'Quita el aviso «Migración pendiente»: Registro podrá marcar su solicitud como realizada.')
   assert.equal(approvalEffect(item(null, false), 'approve'), 'El estudiante queda regularizado con este documento mientras esté vigente.')
@@ -442,7 +454,7 @@ test('the viewer keeps one blob URL alive while the document is selected and rev
   const hook = raw('src/api/hooks/useMigrationReviewQueue.ts')
   assert.match(hook, /URL\.createObjectURL\(/)
   assert.match(hook, /return \(\) => \{[\s\S]{0,200}URL\.revokeObjectURL/, 'revoked in the effect cleanup')
-  assert.match(hook, /\[id, slot\]/, 'the URL is rebuilt only when the document or the attempt changes')
+  assert.match(hook, /\[id, side, slot\]/, 'the URL is rebuilt only when the document, its side or the attempt changes')
   assert.match(hook, /setResult\(null\)/, 'a revoked URL is never shown again when the same document is selected back')
   const viewer = raw('src/components/migration-documents/DocumentViewer.tsx')
   assert.doesNotMatch(viewer, /createObjectURL/, 'the viewer only shows the URL the hook owns')
@@ -477,7 +489,7 @@ test('the decision panel has the context chips, the checklist, the explicit expi
     'Contexto del estudiante', 'Rematrícula', 'Pagos',
   ]) assert.ok(copy.includes(text), text)
   assert.match(panel, /Mínimo \{MIN_REASON_LENGTH\} caracteres/, 'the minimum is the backend one (5)')
-  assert.match(panel, /REJECTION_TEMPLATES/)
+  assert.match(panel, /rejectionTemplates\(item\.alternative, item\.sides\)/)
   assert.match(panel, /type="date"/)
   assert.match(panel, /min=\{today\}/, 'the date picker offers no past day')
   assert.match(panel, /role="alert"/)
@@ -546,4 +558,72 @@ test('the components never cut an API timestamp with slice: dates and times go t
   }
   assert.match(raw('src/components/migration-documents/DocumentViewer.tsx'), /boliviaDate\(item\.created_at\)/)
   assert.match(raw('src/components/migration-documents/DecisionPanel.tsx'), /boliviaDate\(item\.reviewed_at\)/)
+})
+
+// ---- enrollment-order S1: the cédula in the same queue -----------------------------------------------------------------
+
+test('S1: the kind filter is sent only when it narrows the queue', () => {
+  assert.deepEqual(KIND_FILTERS.map((filter) => [filter.value, filter.label]), [['all', 'Todos'], ['migratorio', 'Migratorios'], ['cedula', 'Cédulas']])
+  assert.equal('kind' in queueParams({ status: 'en_revision', search: '', page: 1, kind: 'all' }), false)
+  assert.equal(queueParams({ status: 'en_revision', search: '', page: 1, kind: 'cedula' }).kind, 'cedula')
+})
+
+test('S1: the cédula has its own name, rejection templates and effect, and the migratory texts stay', () => {
+  assert.equal(ALTERNATIVE_SHORT.cedula_identidad, 'Cédula de identidad')
+  const cedula = rejectionTemplates('cedula_identidad').map((template) => template.text).join(' ')
+  assert.doesNotMatch(cedula, /migratorio|trámite|tres alternativas/)
+  assert.match(cedula, /cédula/)
+  assert.deepEqual(rejectionTemplates('constancia_tramite', 1), REJECTION_TEMPLATES)
+  const item = { alternative: 'cedula_identidad', student: { full_name: 'Ana Pérez' }, reenrollment: { request_status: null, blocked_by_migration: false } }
+  assert.equal(approvalEffect(item, 'approve'), 'La cédula queda aprobada para su rematrícula y sus cursos intensivos.')
+})
+
+test('C19: a two-sided migratory document offers «Falta un lado»; a one-file one never asks for two sides', () => {
+  for (const alternative of ['visto_fronterizo', 'documento_mercosur']) {
+    const missing = rejectionTemplates(alternative, 2).find((template) => template.label === 'Falta un lado')
+    assert.equal(missing?.text, 'Falta una cara del documento o está cortada. Sube el anverso y el reverso completos.')
+    assert.deepEqual(rejectionTemplates(alternative, 2).map((template) => template.id), REJECTION_TEMPLATES.map((template) => template.id))
+  }
+  const sheet = rejectionTemplates('constancia_tramite', 1)
+  assert.equal(sheet.some((template) => template.label === 'Falta un lado'), false)
+  assert.doesNotMatch(sheet.map((template) => template.text).join(' '), /anverso|reverso/)
+})
+
+test('S1: a cédula is approved without an expiry, computed or chosen; a given date is still checked', () => {
+  const base = { mode: 'approve', expiry: null, reason: '', today: '2026-12-24', previewBlocked: false }
+  assert.equal(decisionProblem({ ...base, optionalExpiry: true }), null)
+  assert.equal(decisionProblem(base), 'Elige cómo vence el documento.')
+  assert.match(decisionProblem({ ...base, optionalExpiry: true, expiry: { kind: 'date', date: '2026-01-01' } }), /anterior a hoy/)
+  assert.equal(decisionProblem({ ...base, optionalExpiry: true, previewBlocked: true }), APPROVAL_FIRST_STEP)
+  assert.equal(hasOptionalExpiry('cedula_identidad'), true)
+  assert.equal(hasOptionalExpiry('documento_mercosur'), false)
+})
+
+test('S1: the sides of a cédula are named and each has its own file', () => {
+  assert.deepEqual(documentSides({ has_back: false }), ['front'])
+  assert.deepEqual(documentSides({ has_back: true }), ['front', 'back'])
+  assert.equal(SIDE_LABELS.front, 'Anverso')
+  assert.equal(SIDE_LABELS.back, 'Reverso')
+  const item = { original_name: 'a.jpg', content_type: 'image/jpeg', size_bytes: 1, back_original_name: 'r.pdf', back_content_type: 'application/pdf', back_size_bytes: 2 }
+  assert.deepEqual(sideFile(item, 'back'), { original_name: 'r.pdf', content_type: 'application/pdf', size_bytes: 2 })
+  assert.deepEqual(sideFile(item, 'front'), { original_name: 'a.jpg', content_type: 'image/jpeg', size_bytes: 1 })
+})
+
+test('S1 a link to the review opens the queue on that document', async () => {
+  const { queueLinkFromParams, reviewQueuePath } = await import('../src/lib/migrationReviewQueue.ts')
+  const document = (status, expires_on = null, submission_id = 12) => ({ kind: 'cedula', status, expires_on, submission_id })
+  const path = (value) => reviewQueuePath(value, 'I-77 1', '2026-12-24')
+  assert.equal(path(document('en_revision')), '/migration-documents?status=en_revision&search=I-77+1&submission=12')
+  assert.match(path(document('aprobado')), /status=aprobado/)
+  assert.match(path(document('aprobado', '2027-01-23')), /status=por_vencer/)
+  assert.match(path(document('aprobado', '2027-01-24')), /status=aprobado/)
+  assert.match(path(document('rechazado')), /status=rechazado/)
+  assert.match(path(document('vencido', '2026-01-01')), /status=vencido/)
+  // Nothing uploaded decides it: there is nothing to open in the queue.
+  assert.equal(path(document('sin_documento', null, null)), null)
+  assert.equal(path(document('aprobado', null, null)), null)
+
+  assert.deepEqual(queueLinkFromParams(new URLSearchParams('status=vencido&search=I-77+1&submission=12')), { status: 'vencido', search: 'I-77 1', selectedId: 12 })
+  assert.deepEqual(queueLinkFromParams(new URLSearchParams('')), { status: 'en_revision', search: '', selectedId: null })
+  assert.deepEqual(queueLinkFromParams(new URLSearchParams('status=otro&submission=abc')), { status: 'en_revision', search: '', selectedId: null })
 })

@@ -12,6 +12,7 @@ export interface SettingsFormState {
   academic_hour_minutes: string
   docente_can_edit_profile: boolean
   docente_can_edit_photo: boolean
+  student_birth_date_access_enabled: boolean
   whatsapp_billing_requested_enabled: boolean
 }
 
@@ -25,6 +26,7 @@ export function toSettingsFormState(settings: AppSettings): SettingsFormState {
     academic_hour_minutes: String(settings.academic_hour_minutes),
     docente_can_edit_profile: settings.docente_can_edit_profile,
     docente_can_edit_photo: settings.docente_can_edit_photo,
+    student_birth_date_access_enabled: settings.student_birth_date_access_enabled,
     whatsapp_billing_requested_enabled: settings.whatsapp_billing_delivery.requested_enabled,
   }
 }
@@ -78,6 +80,10 @@ export function buildSettingsPayload(
 
   if (form.docente_can_edit_photo !== server.docente_can_edit_photo) {
     payload.docente_can_edit_photo = form.docente_can_edit_photo
+  }
+
+  if (form.student_birth_date_access_enabled !== server.student_birth_date_access_enabled) {
+    payload.student_birth_date_access_enabled = form.student_birth_date_access_enabled
   }
 
   if (
@@ -158,6 +164,10 @@ export function buildSettingsChangeSummary(payload: AppSettingsUpdate, server: A
   }
   if (payload.docente_can_edit_photo !== undefined) {
     row('Docentes editan su foto', yesNo(server.docente_can_edit_photo), yesNo(payload.docente_can_edit_photo))
+  }
+  if (payload.student_birth_date_access_enabled !== undefined) {
+    row('Primer ingreso con fecha de nacimiento', yesNo(server.student_birth_date_access_enabled),
+      yesNo(payload.student_birth_date_access_enabled))
   }
   if (payload.whatsapp_billing_requested_enabled !== undefined) {
     row(

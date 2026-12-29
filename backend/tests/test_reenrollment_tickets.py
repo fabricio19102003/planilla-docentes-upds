@@ -15,6 +15,9 @@ from tests.test_reenrollment_api import ADMIN, PORTAL, TODAY, _group, _ready, _s
 from tests.test_reenrollment_eligibility import I_2026, _load
 from tests.test_student_accounts import _as
 
+# These tests start from a request Finance has in order: the plantillas are not what they check.
+pytestmark = pytest.mark.usefixtures("finance_in_order")
+
 OBSERVATION = {"reason": "pago_pendiente", "message": "Falta el pago de la primera cuota en caja."}
 
 
@@ -39,6 +42,10 @@ def world(client, db_session):
     return {"good": good, "other": other, "group": group}
 
 
+# The history of a request whose student had already paid when choosing.
+SENT = ["chosen", "payment_validated"]
+
+
 def _staff(db_session, ci, name, role="admin", active=True) -> User:
     user = User(ci=ci, full_name=name, role=role, is_active=active, password_hash=auth_service.hash_password("x" * 12))
     db_session.add(user)
@@ -50,8 +57,8 @@ def _me(client, db_session) -> User:
     return db_session.query(User).filter(User.ci == "TEST_ADMIN_9999").one()
 
 
-def _send(client, world, student="good"):
-    token = _student_token(client, world[student])
+def _send(client, world, student="good", paid=True):
+    token = _student_token(client, world[student], paid=paid)
     sent = client.post(f"{PORTAL}/reenrollment/request", headers=_as(token),
                        json={"main_group_id": world["group"].id, "items": []})
     assert sent.status_code == 200, sent.text
@@ -100,7 +107,7 @@ def test_only_active_staff_can_be_assigned(client, db_session, world, make):
 
     assert refused.status_code == 422
     assert db_session.get(ReenrollmentRequest, request_id).assigned_to_id is None
-    assert _kinds(client, request_id) == ["submitted"]
+    assert _kinds(client, request_id) == SENT
 
 
 def test_assigning_an_unknown_request_is_a_404(client, world):
@@ -160,15 +167,19 @@ def test_the_student_submit_resubmit_and_cancel_are_recorded(client, db_session,
     client.post(f"{ADMIN}/requests/{request_id}/observe", json=OBSERVATION)
     client.post(f"{PORTAL}/reenrollment/request", headers=_as(token),
                 json={"main_group_id": world["group"].id, "items": []})
-    assert client.post(f"{PORTAL}/reenrollment/request/cancel", headers=_as(token)).status_code == 200
+    unpaid_id, unpaid = _send(client, world, "other", paid=False)
+    assert client.post(f"{PORTAL}/reenrollment/request/cancel", headers=_as(unpaid)).status_code == 200
 
     events = db_session.query(ReenrollmentRequestEvent).filter_by(request_id=request_id).order_by(
         ReenrollmentRequestEvent.id).all()
 
-    assert [e.kind for e in events] == ["submitted", "observed", "resubmitted", "cancelled"]
+    assert [e.kind for e in events] == [*SENT, "observed", "assigned", "resubmitted"]
     student = events[0]
     assert (student.actor_user_id, student.actor_name) == (None, world["good"].full_name)
-    assert (events[3].actor_user_id, events[3].actor_name) == (None, world["good"].full_name)
+    cancelled = db_session.query(ReenrollmentRequestEvent).filter_by(request_id=unpaid_id).order_by(
+        ReenrollmentRequestEvent.id).all()
+    assert [e.kind for e in cancelled] == ["chosen", "cancelled"]
+    assert (cancelled[1].actor_user_id, cancelled[1].actor_name) == (None, world["other"].full_name)
 
 
 def test_staff_observe_complete_and_reopen_are_recorded_with_their_actor(client, db_session, world):
@@ -182,11 +193,12 @@ def test_staff_observe_complete_and_reopen_are_recorded_with_their_actor(client,
 
     events = client.get(f"{ADMIN}/requests/{request_id}/events").json()
 
-    assert [e["kind"] for e in events] == ["submitted", "observed", "reopened", "completed", "reopened"]
-    observed = events[1]
+    # The first action takes the request; the next ones find it already theirs (enrollment-changes C22).
+    assert [e["kind"] for e in events] == [*SENT, "observed", "assigned", "reopened", "completed", "reopened"]
+    observed = events[2]
     assert (observed["message"], observed["details"]["reason"], observed["actor_user_id"], observed["actor_name"]) == (
         OBSERVATION["message"], "pago_pendiente", me.id, "Test Admin")
-    assert events[3]["actor_user_id"] == me.id
+    assert events[4]["actor_user_id"] == me.id
 
 
 def test_a_blocked_move_records_nothing(client, db_session, world):
@@ -196,7 +208,7 @@ def test_a_blocked_move_records_nothing(client, db_session, world):
     blocked = client.post(f"{ADMIN}/requests/{request_id}/complete")
 
     assert blocked.status_code == 409
-    assert _kinds(client, request_id) == ["submitted"]
+    assert _kinds(client, request_id) == SENT
 
 
 def test_assignments_are_recorded_in_the_history(client, db_session, world):
@@ -208,9 +220,9 @@ def test_assignments_are_recorded_in_the_history(client, db_session, world):
 
     events = client.get(f"{ADMIN}/requests/{request_id}/events").json()
 
-    assert [e["kind"] for e in events] == ["submitted", "assigned", "unassigned"]
-    assert events[1]["details"]["assignee_id"] == me.id and events[1]["details"]["assignee_name"] == "Test Admin"
-    assert events[2]["details"]["previous_id"] == me.id
+    assert [e["kind"] for e in events] == [*SENT, "assigned", "unassigned"]
+    assert events[2]["details"]["assignee_id"] == me.id and events[2]["details"]["assignee_name"] == "Test Admin"
+    assert events[3]["details"]["previous_id"] == me.id
 
 
 # ── Notes ────────────────────────────────────────────────────────────────────
@@ -225,7 +237,7 @@ def test_a_note_is_trimmed_stored_and_listed(client, db_session, world):
         "note", "Llamar al estudiante", "Test Admin")
     stored = db_session.query(ReenrollmentRequestEvent).filter_by(request_id=request_id, kind="note").one()
     assert stored.message == "Llamar al estudiante" and stored.actor_user_id == _me(client, db_session).id
-    assert _kinds(client, request_id) == ["submitted", "note"]
+    assert _kinds(client, request_id) == [*SENT, "note"]
 
 
 @pytest.mark.parametrize("message", ["", "   ", "x" * 2001, None])
@@ -235,7 +247,7 @@ def test_a_note_needs_between_one_and_2000_characters(client, db_session, world,
     refused = client.post(f"{ADMIN}/requests/{request_id}/notes", json={"message": message})
 
     assert refused.status_code == 422
-    assert _kinds(client, request_id) == ["submitted"]
+    assert _kinds(client, request_id) == SENT
     assert client.post(f"{ADMIN}/requests/{request_id}/notes", json={"message": "x" * 2000}).status_code == 201
 
 
@@ -301,7 +313,11 @@ def test_metrics_count_unassigned_pending_and_observed_load(client, db_session, 
     metrics = client.get(f"{ADMIN}/windows/{window_id}/metrics").json()
 
     assert (metrics["pending_unassigned"], metrics["by_status"]["observada"]) == (1, 1)
-    assert metrics["open_by_assignee"] == [{"user_id": None, "full_name": None, "pendiente": 1, "observada": 1}]
+    me = _me(client, db_session)  # who observed it has it (enrollment-changes C22)
+    assert metrics["open_by_assignee"] == [
+        {"user_id": me.id, "full_name": me.full_name, "pendiente": 0, "observada": 1},
+        {"user_id": None, "full_name": None, "pendiente": 1, "observada": 0},
+    ]
     assert isinstance(metrics["median_hours_to_handle"], float)
 
 

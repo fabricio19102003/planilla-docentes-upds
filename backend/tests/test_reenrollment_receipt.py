@@ -19,6 +19,9 @@ from tests.test_reenrollment_api import ADMIN, PORTAL, TODAY, _assign, _group, _
 from tests.test_reenrollment_eligibility import I_2026, _load
 from tests.test_student_accounts import _as
 
+# These tests start from a request Finance has in order: the plantillas are not what they check.
+pytestmark = pytest.mark.usefixtures("finance_in_order")
+
 NO_REQUEST = "Todavía no enviaste tu solicitud de rematrícula"
 PT = {"Accept-Language": "pt-BR"}
 FILENAME = 'attachment; filename="comprobante-rematricula-I-2027.pdf"'
@@ -345,8 +348,9 @@ def test_the_sent_ticket_prints_the_stored_plans_and_does_not_recompute_them(cli
 
 
 def _resend_with_a_subset(client, world, count):
-    cancelled = client.post(f"{PORTAL}/reenrollment/request/cancel", headers=_as(world["token"]))
-    assert cancelled.status_code == 200, cancelled.text
+    observed = client.post(f"{ADMIN}/requests/{world['request']['id']}/observe",
+                           json={"reason": "cambio_materias", "message": "Vuelve a elegir tus materias."})
+    assert observed.status_code == 200, observed.text
     codes = [code for code, _ in _subjects(world, "regular")][:count]
     sent = client.post(f"{PORTAL}/reenrollment/request", headers=_as(world["token"]),
                        json={"main_group_id": world["main"].id, "regular": codes, "recursado": []})

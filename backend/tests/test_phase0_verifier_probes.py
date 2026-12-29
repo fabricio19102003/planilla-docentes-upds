@@ -10,6 +10,9 @@ from app.services.auth_service import AuthService
 from tests.test_phase0_auth import ADMIN_CI, ADMIN_PASSWORD, WRONG_PASSWORD, _envelope, _import, _login
 from tests.test_query_budgets import PORTAL, _as, _statements_for, frozen_today, world  # noqa: F401
 
+# These tests start from a request Finance has in order: the plantillas are not what they check.
+pytestmark = pytest.mark.usefixtures("finance_in_order")
+
 
 def test_reenrollment_reads_each_row_set_once(client, db_session, world):
     statements = _statements_for(client, db_session, f"{PORTAL}/reenrollment", _as(world["token"]))

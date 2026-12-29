@@ -99,7 +99,7 @@ export function ReviewSettingsDialog({ open, onClose, onSaved }: { open: boolean
       <DialogPopup className="max-w-md" closeProps={{ 'aria-label': 'Cerrar' }}>
         <DialogHeader>
           <DialogTitle>Configuración de la revisión</DialogTitle>
-          <DialogDescription>Vale para todos los estudiantes extranjeros.</DialogDescription>
+          <DialogDescription>Los envíos diarios valen para todos los estudiantes; la constancia es solo de extranjeros.</DialogDescription>
         </DialogHeader>
         {open && <SettingsBody save={save} onCancel={close} onSaved={() => { close(); onSaved() }} />}
       </DialogPopup>

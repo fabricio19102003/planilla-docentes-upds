@@ -11,11 +11,11 @@ import { expandMessages } from './check-student-i18n-source.mjs'
 const root = resolve(import.meta.dirname, '..')
 const read = (path) => expandMessages(readFileSync(resolve(root, path), 'utf8'))
 
-const { seasonTone, seatsMeter, statusTone, enrollBlockReason } = await import('../src/components/student/courses/course-season.ts')
+const { seasonTone, statusTone, enrollBlockReason } = await import('../src/components/student/courses/course-season.ts')
 const { passwordRules, passwordStrength, eyeLabel } = await import('../src/components/student/access/student-access.ts')
 
 const course = (patch = {}) => ({
-  free: 12, capacity: 30, is_full: false, is_enrollment_open: true, status: 'open',
+  is_enrollment_open: true, status: 'open',
   enrollment_starts_on: '2027-01-10', enrollment_ends_on: '2027-01-20', ...patch,
 })
 
@@ -25,41 +25,26 @@ test('S2: season tone tells summer (VER), winter (INV) and any other term apart'
   for (const other of ['', 'I/2027', 'ver/2027', 'OTO/2027']) assert.equal(seasonTone(other), 'other', other)
 })
 
-test('S2: the seats meter reads "N cupos libres" with the free seats as value', () => {
-  assert.deepEqual(seatsMeter(course()), {
-    value: 12, max: 30, tone: 'default', label: '12 cupos libres', valueText: '12 de 30 cupos libres', few: false,
-  })
-  assert.equal(seatsMeter(course({ free: 1 })).label, '1 cupo libre')
-})
-
-test('S2: few seats warn at 20 % or less, and a full course reads "Sin cupos" with an empty meter', () => {
-  const few = seatsMeter(course({ free: 6, capacity: 30 }))
-  assert.equal(few.tone, 'warn')
-  assert.equal(few.few, true)
-  assert.equal(seatsMeter(course({ free: 7, capacity: 30 })).few, false)
-  const full = seatsMeter(course({ free: 0, is_full: true }))
-  assert.deepEqual(full, { value: 0, max: 30, tone: 'bad', label: 'Sin cupos', valueText: '0 de 30 cupos libres', few: false })
-  assert.equal(seatsMeter(course({ free: 0, is_full: false })).label, 'Sin cupos', 'no free seat is full even if the flag lags')
-  assert.equal(seatsMeter(course({ free: 40, capacity: 30 })).value, 30, 'free seats never exceed the capacity')
-  assert.equal(seatsMeter(course({ capacity: 0, free: 0, is_full: true })).max, 1, 'an empty capacity keeps a valid meter range')
-})
-
 test('S1: the status badge maps the existing variants to editorial tones', () => {
   assert.deepEqual(['success', 'info', 'warning', 'outline', 'error'].map(statusTone), ['ok', 'info', 'warn', 'muted', 'bad'])
 })
 
 test('S1: a blocked enroll button always has a reason', () => {
   assert.equal(enrollBlockReason(course(), '2027-01-15'), null)
-  assert.equal(enrollBlockReason(course({ is_full: true, free: 0 }), '2027-01-15'), 'full')
   assert.equal(enrollBlockReason(course({ is_enrollment_open: false }), '2027-01-05'), 'scheduled')
   assert.equal(enrollBlockReason(course({ is_enrollment_open: false }), '2027-01-25'), 'expired')
   assert.equal(enrollBlockReason(course({ status: 'closed', is_enrollment_open: false }), '2027-01-15'), 'closed')
 })
 
+test('S12: without an uploaded document the request is blocked, after every other reason', () => {
+  for (const status of ['sin_documento', 'rechazado', 'vencido']) assert.equal(enrollBlockReason(course(), '2027-01-15', status), 'document', status)
+  for (const status of ['en_revision', 'aprobado', undefined]) assert.equal(enrollBlockReason(course(), '2027-01-15', status), null)
+  assert.equal(enrollBlockReason(course({ is_enrollment_open: false }), '2027-01-05', 'sin_documento'), 'scheduled')
+})
+
 test('limit: the troncal/complementaria block comes last and never overrides an existing reason', () => {
   const limited = { limit_blocked: true, limit_reason: 'Ya tienes inscrita la troncal X' }
   assert.equal(enrollBlockReason(course(limited), '2027-01-15'), 'limit')
-  assert.equal(enrollBlockReason(course({ ...limited, is_full: true, free: 0 }), '2027-01-15'), 'full')
   assert.equal(enrollBlockReason(course({ ...limited, is_enrollment_open: false }), '2027-01-05'), 'scheduled')
   assert.equal(enrollBlockReason(course({ ...limited, is_enrollment_open: false }), '2027-01-25'), 'expired')
   assert.equal(enrollBlockReason(course({ ...limited, status: 'closed', is_enrollment_open: false }), '2027-01-15'), 'closed')
@@ -113,10 +98,10 @@ test('S1: Cursos has no divide-y lists and renders its sheets, meter, figure and
   for (const code of [page, card]) assert.doesNotMatch(code, /divide-y|<ul className="divide/)
   assert.match(page, /import '@\/styles\/student\/courses\.css'/)
   assert.match(card, /<Sheet\b/)
-  assert.match(card, /<Meter\b/)
+  assert.match(card, /<CourseOpening\b/)
+  assert.match(read('src/components/student/courses/CourseMinimum.tsx'), /<Meter\b/)
   assert.match(card, /<DisplayFigure\b/)
-  assert.match(card, /<InfoTip\b/)
-  assert.ok(card.includes('precio estimado') || card.includes('Estimado'), 'the price tip explains the estimate')
+  assert.match(card, /cc\.perSubject|por materia/, 'the fixed price is per subject')
   assert.match(page, /active:scale-95/, 'the CTA press feedback')
   assert.match(page, /\b(?:Sun|Snowflake)\b/, 'the season icon')
 })

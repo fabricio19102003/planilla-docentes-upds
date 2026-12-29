@@ -10,6 +10,7 @@ import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from '@/components/
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { formatDateTimeInBolivia } from '@/lib/boliviaDates'
 
 type ConsentSource = 'written_record' | 'verbal_record' | 'other_documented'
 const CONSENT_SOURCE_ITEMS: { value: ConsentSource; label: string }[] = [
@@ -108,7 +109,7 @@ export function WhatsAppConsentCard({ ci }: { ci: string }) {
               <span>{current?.phone_masked ?? 'Sin preferencia registrada'}</span>
               {current && <span>Revisión de consentimiento: {current.consent_revision}</span>}
               {current?.consent_source && <span>Fuente: {current.consent_source === 'written_record' ? 'Registro escrito' : current.consent_source === 'verbal_record' ? 'Registro verbal' : 'Otro documento'}</span>}
-              {current?.consented_at && <span>Fecha de consentimiento: {new Date(current.consented_at).toLocaleString('es-BO')}</span>}
+              {current?.consented_at && <span>Fecha de consentimiento: {formatDateTimeInBolivia(current.consented_at)}</span>}
             </div>
           )}
           {message && <p role="status" aria-live="polite" className="text-sm text-success-foreground">{message}</p>}

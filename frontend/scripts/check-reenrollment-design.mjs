@@ -6,7 +6,8 @@ import test from 'node:test'
 
 const root = resolve(import.meta.dirname, '..')
 const read = (path) => readFileSync(resolve(root, path), 'utf8')
-const board = read('src/components/reenrollment/RequestBoard.tsx')
+// The card and column frame is shared by the three ticket boards.
+const board = read('src/components/reenrollment/RequestBoard.tsx') + read('src/components/shared/TicketBoard.tsx')
 const sheet = read('src/components/reenrollment/RequestSheet.tsx')
 const parts = read('src/components/reenrollment/TicketParts.tsx')
 
@@ -26,7 +27,8 @@ test('the card shows the request key, an accent by payment state, avatar and dat
   assert.match(board, /<AssigneeAvatar\b/)
   assert.match(board, /formatImportTime\(row\.submitted_at\)/)
   assert.match(board, /line-clamp-2/)
-  assert.match(board, /aria-label=\{`Mover la solicitud/)
+  assert.match(board, /handleLabel=\{`Mover la solicitud/)
+  assert.match(board, /aria-label=\{handleLabel\}/)
   assert.match(board, /Ver más/)
   assert.doesNotMatch(board, /#[0-9a-fA-F]{6}\b/)
 })
@@ -47,6 +49,6 @@ test('the sheet is wide, sectioned and mounts the review and scheduling componen
 test('the block reason is visible text next to the action, and the observe flow stays', () => {
   assert.match(sheet, /id="complete-block-reason"/)
   assert.match(sheet, /aria-describedby=\{footerReason/)
-  for (const text of ['Marcar como realizada', 'Observar', 'Reabrir como pendiente', 'Tomar', 'Quitar', 'Asignar a']) assert.ok(sheet.includes(text), text)
+  for (const text of ['Marcar como realizada', 'Observar', 'Reabrir como pendiente', 'Tomar', 'Quitar', 'Asignar a']) assert.ok(`${sheet}${read('src/components/reenrollment/TicketParts.tsx')}`.includes(text), text)
   assert.match(sheet, /useState\(startObserving\)/)
 })

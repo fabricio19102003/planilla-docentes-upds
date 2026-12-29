@@ -1,11 +1,10 @@
 import { AssigneeAvatar } from '@/components/reenrollment/TicketParts'
 import { Badge } from '@/components/ui/badge'
-import { ticketPaymentAmount, ticketPaymentBadge, type Ticket } from '@/lib/intensiveTickets'
+import { ticketPaymentAmount, ticketPaymentBadge, ticketStatusView, type Ticket } from '@/lib/intensiveTickets'
 import { assigneeLabel } from '@/lib/reenrollmentBoard'
-import { requestStatus } from '@/lib/reenrollmentState'
 
-export function TicketStatusBadge({ status }: { status: Ticket['status'] }) {
-  const view = requestStatus(status)
+export function TicketStatusBadge({ status, payment }: { status: Ticket['status']; payment: Ticket['payment']['status'] }) {
+  const view = ticketStatusView(status, payment)
   return <Badge variant={view.variant}>{view.label}</Badge>
 }
 
@@ -34,7 +33,7 @@ export function TicketRow({ ticket, onOpen, index = 0 }: { ticket: Ticket; onOpe
           <span className="block text-xs text-muted-foreground">{ticket.student.document_number}</span>
         </span>
         <span className="flex flex-wrap items-center gap-2">
-          <TicketStatusBadge status={ticket.status} />
+          <TicketStatusBadge status={ticket.status} payment={ticket.payment.status} />
           <span className="inline-flex items-center gap-1.5"><span className="text-xs text-muted-foreground">Pago</span><TicketPaymentCell payment={ticket.payment} /></span>
           <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
             <AssigneeAvatar assignee={ticket.assignee} />

@@ -32,7 +32,7 @@ function GroupCard({ group, isMain }: { group: RequestGroup; isMain: boolean }) 
 
 /**
  * The groups of the request's target semester with their places; the main group the student chose is highlighted.
- * Registro can change the main group of a pendiente, observada or realizada request: «Cambiar grupo» turns the tiles into
+ * Registro can change the main group of a pendiente or observada request: «Cambiar grupo» turns the tiles into
  * a choice (full groups stay disabled), asks the reason the student will read and confirms before calling the server.
  */
 export function SemesterGroups({ request }: { request: Pick<RequestDetail, 'id' | 'status' | 'main_group' | 'items' | 'student'> }) {
@@ -139,7 +139,7 @@ export function SemesterGroups({ request }: { request: Pick<RequestDetail, 'id' 
       )}
       <ConfirmAlertDialog
         summary={confirming && target ? mainGroupChangeSummary({
-          studentName: request.student.full_name, status: request.status, from: request.main_group, to: target, reason, items: request.items,
+          studentName: request.student.full_name, from: request.main_group, to: target, reason, items: request.items,
         }) : null}
         description="Revisa el cambio antes de confirmarlo."
         pending={change.isPending}

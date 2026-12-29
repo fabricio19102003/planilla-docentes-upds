@@ -149,7 +149,12 @@ test('connect-src names exactly the exam system origin, and it is the origin the
 test('the login rate limits and the 429 page are unchanged by the sink', () => {
   const blocks = locationBlocks(nginx)
   assert.match(blocks.find((block) => block.name === '= /api/auth/login')?.body ?? '', /limit_req zone=login_staff burst=80 nodelay;/)
-  assert.match(blocks.find((block) => block.name === '= /api/student-portal/auth/login')?.body ?? '', /limit_req zone=login_student burst=80 nodelay;/)
+  // Students share the campus address: the login takes a whole queue and counts its open connections apart.
+  const studentLogin = blocks.find((block) => block.name === '= /api/student-portal/auth/login')?.body ?? ''
+  assert.match(studentLogin, /limit_req zone=login_student burst=200 nodelay;/)
+  assert.match(studentLogin, /limit_conn conn_student_login 250;/)
+  assert.match(nginx, /zone=login_staff:10m rate=20r\/m;/)
+  assert.match(nginx, /zone=login_student:10m rate=60r\/m;/)
   assert.match(blocks.find((block) => block.name === '/api/')?.body ?? '', /limit_conn conn_per_ip 150;/)
   assert.match(nginx, /error_page 429 = @rate_limited;/)
   assert.match(snippet, /add_header Retry-After \$retry_after always;/)

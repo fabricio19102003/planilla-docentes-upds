@@ -54,14 +54,3 @@ export function termYearOptions(thisYear: number, selected: number | null): numb
   if (selected && !years.includes(selected)) years.push(selected)
   return years
 }
-
-export function suggestPaymentPlantilla(termCode: string): string {
-  const { season, year } = parseTermCode(termCode)
-  return season ? `CURSO DE ${SEASON_LABEL[season].toUpperCase()} ${year}` : ''
-}
-
-/** New period for the form; the payment template follows it unless the staff wrote their own. */
-export function withTermAndPlantilla<T extends { term_code: string; payment_plantilla: string }>(form: T, termCode: string): T {
-  const followsPeriod = form.payment_plantilla === '' || form.payment_plantilla === suggestPaymentPlantilla(form.term_code)
-  return { ...form, term_code: termCode, payment_plantilla: followsPeriod ? suggestPaymentPlantilla(termCode) : form.payment_plantilla }
-}

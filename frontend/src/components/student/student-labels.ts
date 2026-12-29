@@ -47,10 +47,6 @@ export function recordStatusLabel(status: RecordStatus, t: Translate = tEs): str
   return t(`record.${status}`)
 }
 
-export function requestStatusLabel(status: 'pendiente' | 'realizada' | 'observada' | 'anulada', t: Translate = tEs): string {
-  return t(`request.${status}`)
-}
-
 /** «Verano 2027»; a code that is not VER/INV + year stays as it is. */
 export function termName(code: string, t: Translate = tEs): string {
   const match = /^(VER|INV)\/([0-9]{4})$/.exec(code)
@@ -66,14 +62,6 @@ const COURSE_STATUS_KEYS: Record<string, MessageKey> = {
 /** Student label of a course status, from the badge variant `courseStatus()` already derives. */
 export function courseStatusLabel(variant: string, t: Translate = tEs): string {
   return t(COURSE_STATUS_KEYS[variant] ?? 'courseStatus.closed')
-}
-
-export function priceNote(isFinal: boolean, t: Translate = tEs): string {
-  return t(isFinal ? 'price.final' : 'price.estimate')
-}
-
-export function priceLabel(price: { amount: number; is_final: boolean }, formatAmount: (amount: number) => string, t: Translate = tEs): string {
-  return t(price.is_final ? 'price.labelFinal' : 'price.labelEstimate', { amount: formatAmount(price.amount) })
 }
 
 export function activityName(activity: 'theory' | 'practice', t: Translate = tEs): string {

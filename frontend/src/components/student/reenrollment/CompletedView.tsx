@@ -1,4 +1,5 @@
 import { CalendarClock, CalendarDays, CircleAlert, CircleCheck, CircleCheckBig, CircleHelp, ExternalLink, QrCode, Wallet } from 'lucide-react'
+import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 
 import { Eyebrow, Sheet } from '@/components/student'
@@ -17,6 +18,8 @@ interface CompletedViewProps {
   request: StudentReenrollmentRequest
   mainGroups: GroupOption[]
   payment?: PaymentSummary
+  /** The changes of the request, right under the hero. */
+  children?: ReactNode
 }
 
 type View = ReturnType<typeof completedView>
@@ -78,7 +81,7 @@ export function PlansCard({ view }: { view: View }) {
  * with the link to pagos.upds.edu.bo, the way to the schedule and the official receipt. No group picker or total: there is
  * nothing left to choose here.
  */
-export function CompletedView({ request, mainGroups, payment }: CompletedViewProps) {
+export function CompletedView({ request, mainGroups, payment, children }: CompletedViewProps) {
   const t = useStudentT()
   const view = completedView(request, mainGroups, t)
   const pay = completedPayment(payment, t)
@@ -102,6 +105,8 @@ export function CompletedView({ request, mainGroups, payment }: CompletedViewPro
           ))}
         </dl>
       </Sheet>
+
+      {children}
 
       <SubjectsCard view={view} />
 

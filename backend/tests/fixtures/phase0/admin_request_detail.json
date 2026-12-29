@@ -1,5 +1,12 @@
 {
   "assignee": null,
+  "changes": [],
+  "document": {
+    "expires_on": null,
+    "kind": "cedula",
+    "status": "aprobado",
+    "submission_id": 1
+  },
   "group_change": null,
   "handled_at": null,
   "history": [
@@ -82,6 +89,7 @@
   "observation_label": null,
   "observation_message": null,
   "observation_reason": null,
+  "open_financial_ticket": null,
   "payment": {
     "last_import_at": "<datetime>",
     "manual_review": [],
@@ -105,7 +113,102 @@
     "status": "al_dia"
   },
   "receipt_available": false,
+  "released_at": null,
+  "saads_plan": [
+    {
+      "group_code": "M-01",
+      "kind": "regular",
+      "letter": null,
+      "name": "Farmacología I",
+      "saads_code": "FUN-0300",
+      "subject_code": "FUN 0300"
+    },
+    {
+      "group_code": "M-01",
+      "kind": "regular",
+      "letter": null,
+      "name": "Fisiología I",
+      "saads_code": "FUN-0310",
+      "subject_code": "FUN 0310"
+    },
+    {
+      "group_code": "M-01",
+      "kind": "regular",
+      "letter": null,
+      "name": "Introducción a la Cirugía I",
+      "saads_code": "CIR-0300",
+      "subject_code": "CIR 0300"
+    },
+    {
+      "group_code": "M-01",
+      "kind": "regular",
+      "letter": null,
+      "name": "Promoción de la Salud en el Ciclo de Vida I",
+      "saads_code": "SCP-0300",
+      "subject_code": "SCP 0300"
+    },
+    {
+      "group_code": "M-01",
+      "kind": "regular",
+      "letter": null,
+      "name": "Informática Biomédica I",
+      "saads_code": "INF-0310",
+      "subject_code": "INF 0310"
+    },
+    {
+      "group_code": "M-01",
+      "kind": "regular",
+      "letter": null,
+      "name": "Caso Básico Clínico III",
+      "saads_code": "CBC-0300",
+      "subject_code": "CBC 0300"
+    },
+    {
+      "group_code": "M-01",
+      "kind": "regular",
+      "letter": null,
+      "name": "Inglés Técnico III",
+      "saads_code": "LIN-0330",
+      "subject_code": "LIN 0330"
+    },
+    {
+      "group_code": "M-01",
+      "kind": "recursado",
+      "letter": null,
+      "name": "Inglés Técnico I",
+      "saads_code": "LIN-0130",
+      "subject_code": "LIN 0130"
+    }
+  ],
+  "seat": null,
   "snapshot": {
+    "charges": [
+      {
+        "amount": 250,
+        "code": "carnet_universitario",
+        "cuotas": 1,
+        "label": "Carnet universitario",
+        "total": 250
+      }
+    ],
+    "first_payment": {
+      "amount": 2140,
+      "lines": [
+        {
+          "amount": 1650,
+          "label": "Cuota 1 del plan Sin beca"
+        },
+        {
+          "amount": 240,
+          "label": "Cuota 1 de materias reprobadas"
+        },
+        {
+          "amount": 250,
+          "label": "Carnet universitario"
+        }
+      ],
+      "source": "computed"
+    },
     "graded_term": "I/2026",
     "last_term": "I/2026",
     "pending": [],

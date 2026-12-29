@@ -7,17 +7,24 @@ import pytest
 from openpyxl import load_workbook
 
 from app.models.activity_log import ActivityLog
-from app.services import migration_documents, reenrollment
+from app.services import reenrollment
+from app.database import get_db
+from app.main import app
 from tests.payments_support import row as cuota_row, upload, xlsx
-from tests.test_reenrollment_api import ADMIN, PORTAL, TODAY, _assign, _group, _ready, _student_token, _window
+from tests.test_reenrollment_api import (
+    ADMIN, PORTAL, TODAY, _assign, _group, _migratory, _ready, _student_token, _window,
+)
 from tests.test_reenrollment_eligibility import I_2026, _load
 from tests.test_student_accounts import _as
+
+# These tests start from a request Finance has in order: the plantillas are not what they check.
+pytestmark = pytest.mark.usefixtures("finance_in_order")
 
 EXPORT = f"{ADMIN}/requests/export.xlsx"
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 HEADERS = ["CI", "Nombre", "Extranjero", "Semestre", "Grupo", "Turno", "Estado", "Beca", "Materias recursadas",
            "Materias pendientes", "Estado de pago", "Enviada", "Atendida", "Observación", "Responsable",
-           "Plan del semestre", "Revisión de Registro"]
+           "Plan del semestre", "Revisión de Registro", "Letras SAADS"]
 
 
 @pytest.fixture(autouse=True)
@@ -37,10 +44,9 @@ def _rows(response):
 
 def _send(client, student, main):
     token = _student_token(client, student)
-    with pytest.MonkeyPatch.context() as patch:
-        if student.is_foreign:  # the migration gate on sending is covered by test_reenrollment_student_gates.py
-            patch.setattr(migration_documents, "status", lambda *args, **kwargs: {"regularizado": True})
-        sent = client.post(f"{PORTAL}/reenrollment/request", headers=_as(token), json={"main_group_id": main.id})
+    if student.is_foreign:
+        _migratory(next(app.dependency_overrides[get_db]()), student)
+    sent = client.post(f"{PORTAL}/reenrollment/request", headers=_as(token), json={"main_group_id": main.id})
     assert sent.status_code == 200, sent.text
     return sent.json()["id"]
 
@@ -139,8 +145,7 @@ def test_observed_requests_carry_their_observation_and_handled_time(client, worl
 
 
 def test_cancelled_requests_are_filterable(client, world):
-    token = _student_token(client, world["good"])
-    cancelled = client.post(f"{PORTAL}/reenrollment/request/cancel", headers=_as(token))
+    cancelled = client.post(f"{ADMIN}/requests/{world['ids']['good']}/annul", json={"reason": "Datos duplicados"})
     assert cancelled.status_code == 200, cancelled.text
 
     rows = _rows(client.get(EXPORT, params={"status": "anulada"}))
@@ -189,3 +194,20 @@ def test_the_export_names_the_assignee(client, world, db_session):
     assert (rows["GOOD-XLS"]["Responsable"], rows["FAIL-XLS"]["Responsable"]) == ("Test Admin", None)
     only_mine = _rows(client.get(EXPORT, params={"assignee": "me"}))
     assert [row["CI"] for row in only_mine] == ["GOOD-XLS"]
+
+
+def test_the_export_lists_the_saads_code_and_letter_of_every_subject(client, world):
+    from tests.test_saads_support import set_letters
+
+    window_id = client.get(f"{ADMIN}/windows").json()[0]["id"]
+    assert set_letters(client, window_id, [
+        {"group_id": world["night"].id, "subject_code": None, "letter": "B"},
+        {"group_id": world["retakes"].id, "subject_code": "LIN 0130", "letter": "j"},
+    ]).status_code == 200
+
+    rows = {row["CI"]: row for row in _rows(client.get(EXPORT))}
+
+    assert rows["FAIL-XLS"]["Letras SAADS"] == (
+        "FUN-0300 B; FUN-0310 B; CIR-0300 B; SCP-0300 B; INF-0310 B; CBC-0300 B; LIN-0330 B; LIN-0130 J")
+    # No letters configured for the morning group: every subject says so.
+    assert rows["GOOD-XLS"]["Letras SAADS"].startswith("FUN-0300 Sin letra; FUN-0310 Sin letra")

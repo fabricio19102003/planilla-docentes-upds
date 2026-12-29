@@ -13,7 +13,6 @@ import {
   ALTERNATIVE_SHORT,
   CHECKLIST,
   PROOF_EXPIRED,
-  REJECTION_TEMPLATES,
   addMonths,
   approvalEffect,
   boliviaDate,
@@ -21,10 +20,12 @@ import {
   decisionProblem,
   expiryProblem,
   expiryText,
+  hasOptionalExpiry,
   initials,
   issueProblem,
   proofDates,
   proofExpiry,
+  rejectionTemplates,
   requestBadge,
   resolveExpiry,
   semesterLabel,
@@ -81,7 +82,7 @@ function ContextList({ item }: { item: ReviewQueueItem }) {
   const request = requestBadge(item.reenrollment)
   const payment = paymentBadge(item.payment.status) ?? { label: item.payment.status, variant: 'outline' as const }
   const rows: [string, ReactNode][] = [
-    ['Carrera', `${item.student.career ?? 'Sin carrera'} · ${semesterLabel(item.student.semester)}`],
+    ['Carrera', `${item.student.career ?? 'Sin carrera'} · ${semesterLabel(item.student.semester, item.reenrollment.request_status === null)}`],
     ['Rematrícula', <Badge key="request" variant={request.variant}>{request.label}</Badge>],
     ['Pagos', <Badge key="payment" variant={payment.variant}>{payment.label}</Badge>],
     ['Tipo elegido', ALTERNATIVE_SHORT[item.alternative]],
@@ -147,7 +148,7 @@ function Result({ item, today, onReopen }: { item: ReviewQueueItem; today: strin
         {item.expires_on ? ` · vencimiento ${formatExpiry(item.expires_on)}` : ' · sin vencimiento'}
       </p>
       <p className="m-0">Decidió {decidedBy(item)}.</p>
-      {expired && <p className="m-0">{expiryText(item.expires_on, today)}: el estudiante ya no queda regularizado con este documento y no puede enviar ni completar su rematrícula hasta subir uno vigente.</p>}
+      {expired && <p className="m-0">{expiryText(item.expires_on, today)}: el estudiante ya no queda regularizado con este documento y su rematrícula no se envía ni se completa hasta que suba uno vigente.</p>}
       {soon && <p className="m-0">{expiryText(item.expires_on, today)}. Conviene avisar al estudiante para que suba el documento renovado.</p>}
       {!expired && !soon && <p className="m-0 text-xs text-muted-foreground">Documento vigente. Nada que hacer.</p>}
       <ReopenButton onReopen={onReopen} />
@@ -189,6 +190,7 @@ function ApproveForm({ item, expiry, onExpiryChange, issuedOn, onIssuedOnChange,
   const sixMonths = addMonths(today, 6)
   const oneYear = addMonths(today, 12)
   const proof = proofDates(item, issuedOn, validityDays)
+  const optional = hasOptionalExpiry(item.alternative)
   const problem = expiry?.kind === 'date' ? expiryProblem(expiry, today) : null
   const issue = proof ? issueProblem(issuedOn, today) : null
   const dateValue = expiry && expiry.kind !== 'none' ? resolveExpiry(expiry, today) ?? '' : ''
@@ -215,7 +217,7 @@ function ApproveForm({ item, expiry, onExpiryChange, issuedOn, onIssuedOnChange,
         <div role="group" aria-label="Atajos de vencimiento" className="mb-2 flex flex-wrap gap-1.5">
           {proof
             ? <Chip pressed={expiry === null} onClick={() => onExpiryChange(null)}>Calculado</Chip>
-            : <Chip pressed={expiry?.kind === 'none'} onClick={() => onExpiryChange({ kind: 'none' })}>Sin vencimiento</Chip>}
+            : <Chip pressed={expiry?.kind === 'none' || (expiry === null && optional)} onClick={() => onExpiryChange({ kind: 'none' })}>Sin vencimiento</Chip>}
           <Chip pressed={expiry?.kind === 'months' && expiry.months === 6} onClick={() => onExpiryChange({ kind: 'months', months: 6 })}>6 meses · {formatExpiry(sixMonths)}</Chip>
           <Chip pressed={expiry?.kind === 'months' && expiry.months === 12} onClick={() => onExpiryChange({ kind: 'months', months: 12 })}>1 año · {formatExpiry(oneYear)}</Chip>
         </div>
@@ -232,7 +234,10 @@ function ApproveForm({ item, expiry, onExpiryChange, issuedOn, onIssuedOnChange,
         />
         {proof
           ? <ProofExpiryHint proof={proof} today={today} explicit={expiry !== null} />
-          : <p id="expiry-hint" className="mt-1 text-xs text-muted-foreground">Copia la fecha impresa en el documento. Debe elegirse una opción: aprobar sin vencimiento es una decisión explícita.</p>}
+          : <p id="expiry-hint" className="mt-1 text-xs text-muted-foreground">
+              {optional ? 'El vencimiento de la cédula es opcional: escríbelo si quieres que el sistema avise cuando venza.'
+                : 'Copia la fecha impresa en el documento. Debe elegirse una opción: aprobar sin vencimiento es una decisión explícita.'}
+            </p>}
         <FieldError id="expiry-error" message={problem} />
       </fieldset>
       <Effect item={item} mode="approve" />
@@ -257,7 +262,7 @@ function RejectForm({ item, reason, onReasonChange, reasonRef }: Pick<DecisionPa
       <fieldset className="m-0 min-w-0 border-0 p-0">
         <legend className="mb-1.5 p-0 text-sm font-semibold">Motivo del rechazo</legend>
         <div role="group" aria-label="Plantillas de motivo" className="mb-2 flex flex-wrap gap-1.5">
-          {REJECTION_TEMPLATES.map((template) => (
+          {rejectionTemplates(item.alternative, item.sides).map((template) => (
             <Chip key={template.id} pressed={false} onClick={() => { onReasonChange(template.text); reasonRef.current?.focus() }}>{template.label}</Chip>
           ))}
         </div>
@@ -291,12 +296,18 @@ export function DecisionPanel(props: DecisionPanelProps) {
   const dateRef = useRef<HTMLInputElement>(null)
   const reasonRef = useRef<HTMLTextAreaElement>(null)
   const inReview = item.status === 'en_revision'
-  const problem = decisionProblem({ mode, expiry: props.expiry, reason: props.reason, today: props.today, previewBlocked, proof: proofDates(item, props.issuedOn, props.validityDays) })
+  const proof = proofDates(item, props.issuedOn, props.validityDays)
+  const optionalExpiry = hasOptionalExpiry(item.alternative)
+  const problem = decisionProblem({ mode, expiry: props.expiry, reason: props.reason, today: props.today, previewBlocked, proof, optionalExpiry })
+  // The one pending choice with no message of its own: dates and reasons show theirs beside their fields.
+  const needsExpiry = mode === 'approve' && !previewBlocked && !proof && !optionalExpiry && props.expiry === null
 
   // Choosing a decision moves the keyboard to its first field, so A / R followed by typing just works.
   useEffect(() => {
-    if (mode === 'approve') dateRef.current?.focus()
-    if (mode === 'reject') reasonRef.current?.focus()
+    const field = mode === 'approve' ? dateRef.current : mode === 'reject' ? reasonRef.current : null
+    field?.focus({ preventScroll: true })
+    // Centred: scrolled only just into view, the shortcuts above it stay under the bar that sticks to the bottom.
+    field?.scrollIntoView({ block: 'center' })
   }, [mode])
 
   return (
@@ -367,8 +378,9 @@ export function DecisionPanel(props: DecisionPanelProps) {
       {inReview && (
         <footer className="sticky bottom-0 z-10 grid shrink-0 gap-2 rounded-b-2xl border-t bg-card px-3.5 py-3 @3xl:static">
           {previewBlocked && props.previewHint !== null && <p id="approve-needs-preview" className="m-0 text-xs text-muted-foreground">{props.previewHint}</p>}
+          {needsExpiry && <p id="approve-needs-expiry" className="m-0 text-xs text-muted-foreground">{problem}</p>}
           {props.error && <p role="alert" className="m-0 text-sm text-destructive-foreground">{props.error}</p>}
-          <Button size="lg" variant={mode === 'reject' ? 'destructive' : 'default'} loading={pending} disabled={problem !== null} onClick={props.onSubmit}>
+          <Button size="lg" variant={mode === 'reject' ? 'destructive' : 'default'} loading={pending} disabled={problem !== null} aria-describedby={needsExpiry ? 'approve-needs-expiry' : undefined} onClick={props.onSubmit}>
             {mode === 'approve' ? 'Aprobar y siguiente' : mode === 'reject' ? 'Rechazar y siguiente' : 'Elige aprobar o rechazar'}
             {mode && <Kbd className="bg-white/20 text-white max-lg:hidden">Ctrl+Enter</Kbd>}
           </Button>

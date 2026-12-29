@@ -23,17 +23,6 @@
           "subject_code": "FUN 0200",
           "subject_name": "Bioquímica y Biología Molecular II",
           "teacher_name": "Lesly Guerrero Ortega"
-        },
-        {
-          "grade": null,
-          "group_code": "Q",
-          "in_curriculum": true,
-          "legacy_registration_id": 50020,
-          "shift": "Noche",
-          "status": "retirado",
-          "subject_code": "CBC 0200",
-          "subject_name": "Caso Básico Clínico II",
-          "teacher_name": "Lesly Guerrero Ortega"
         }
       ],
       "studied_semester": 2,

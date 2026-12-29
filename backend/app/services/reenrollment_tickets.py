@@ -2,15 +2,18 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
+from functools import partial
 from statistics import median
-from typing import Any, Optional
+from typing import Any, Callable, Optional
 
 from fastapi import HTTPException
+from sqlalchemy import func
 from sqlalchemy.orm import Session, contains_eager
 
 from app.models.academic_records import Student
 from app.models.student_portal import (
     REQUEST_STATUSES,
+    WAITING_STATUS,
     ReenrollmentRequest,
     ReenrollmentRequestEvent,
     ReenrollmentWindow,
@@ -35,14 +38,21 @@ def record_event(db: Session, request: ReenrollmentRequest, kind: str, *, actor:
                  actor_name: Optional[str] = None, message: Optional[str] = None,
                  details: Optional[dict[str, Any]] = None) -> ReenrollmentRequestEvent:
     """Append one entry to the request's history. Student actions pass ``actor_name`` (the student's name)."""
-    event = ReenrollmentRequestEvent(
+    event = new_event(request, kind, actor=actor, actor_name=actor_name, message=message, details=details)
+    db.add(event)
+    db.flush()
+    return event
+
+
+def new_event(request: ReenrollmentRequest, kind: str, *, actor: Optional[User] = None,
+              actor_name: Optional[str] = None, message: Optional[str] = None,
+              details: Optional[dict[str, Any]] = None) -> ReenrollmentRequestEvent:
+    """An entry not yet added to the session, for batches."""
+    return ReenrollmentRequestEvent(
         request_id=request.id, kind=kind, actor_user_id=actor.id if actor else None,
         actor_name=actor.full_name if actor else (actor_name or "Registro"), message=message, details=details,
         created_at=datetime.utcnow(),
     )
-    db.add(event)
-    db.flush()
-    return event
 
 
 def event_payload(event: ReenrollmentRequestEvent) -> dict[str, Any]:
@@ -92,22 +102,42 @@ def staff_target(db: Session, user_id: Optional[int]) -> Optional[User]:
     return target
 
 
+TAKEN = "{name} ya lo tomó: revisa quién lo tiene antes de cambiarlo"
+
+
+def refuse_if_taken(current: Optional[User], expected_user_id: Optional[int], user_id: int,
+                    message: str = TAKEN) -> None:
+    """Refuse to take a locked ticket from somebody the screen did not show (``expected_user_id``)."""
+    if current is not None and current.id not in (expected_user_id, user_id):
+        raise HTTPException(status_code=409, detail=message.format(name=current.full_name))
+
+
+def reassign(db: Session, ticket: Any, target: Optional[User], actor: User,
+             record: Optional[Callable[..., Any]] = None) -> Optional[dict[str, Any]]:
+    """The one way a ticket of any kind changes hands (``None`` frees it). ``record`` writes the history of the kinds
+    that have one. Returns who had it and who has it now, or ``None`` when nothing changed. The caller locked it.
+
+    Staff actions that resolve or move a ticket pass ``actor`` as the target: who acts takes it (enrollment-changes
+    C22). What the system closes by itself never comes here."""
+    previous = ticket.assignee
+    if (previous.id if previous else None) == (target.id if target else None):
+        return None
+    moved = {"previous_id": previous.id if previous else None,
+             "previous_name": previous.full_name if previous else None}
+    if target is not None:
+        moved.update(assignee_id=target.id, assignee_name=target.full_name)
+    ticket.assigned_to_id = target.id if target else None
+    db.flush()
+    db.expire(ticket, ["assignee"])
+    if record is not None:
+        record("assigned" if target else "unassigned", actor=actor, details=moved)
+    return moved
+
+
 def set_assignee(db: Session, request: ReenrollmentRequest, actor: User, user_id: Optional[int]) -> Optional[User]:
     """Assign the request to an active staff user, or free it with ``None``; unchanged assignments record nothing."""
     target = staff_target(db, user_id)
-    previous = request.assignee
-    if (previous.id if previous else None) == user_id:
-        return target
-    request.assigned_to_id = user_id
-    db.flush()
-    db.refresh(request)
-    details = {"previous_id": previous.id if previous else None,
-               "previous_name": previous.full_name if previous else None}
-    if target is None:
-        record_event(db, request, "unassigned", actor=actor, details=details)
-    else:
-        record_event(db, request, "assigned", actor=actor, details={**details, "assignee_id": target.id,
-                                                                   "assignee_name": target.full_name})
+    reassign(db, request, target, actor, partial(record_event, db, request))
     return target
 
 
@@ -139,9 +169,13 @@ def metrics(db: Session, window: ReenrollmentWindow) -> dict[str, Any]:
     requests = (
         db.query(ReenrollmentRequest).join(Student, Student.id == ReenrollmentRequest.student_id)
         .options(contains_eager(ReenrollmentRequest.student))
-        .filter(ReenrollmentRequest.window_id == window.id).all()
+        .filter(ReenrollmentRequest.window_id == window.id, ReenrollmentRequest.status != WAITING_STATUS).all()
     )
-    by_status = {status: 0 for status in REQUEST_STATUSES}
+    # Requests waiting for payment are not Registro's yet: they only count in ``waiting_payment``.
+    seen_statuses = [status for status in REQUEST_STATUSES if status != WAITING_STATUS]
+    waiting = db.query(func.count(ReenrollmentRequest.id)).filter(
+        ReenrollmentRequest.window_id == window.id, ReenrollmentRequest.status == WAITING_STATUS).scalar()
+    by_status = {status: 0 for status in seen_statuses}
     for request in requests:
         by_status[request.status] += 1
 
@@ -175,11 +209,12 @@ def metrics(db: Session, window: ReenrollmentWindow) -> dict[str, Any]:
 
     semesters: dict[int, dict[str, int]] = {}
     for request in requests:
-        row = semesters.setdefault(request.target_semester, {status: 0 for status in REQUEST_STATUSES})
+        row = semesters.setdefault(request.target_semester, {status: 0 for status in seen_statuses})
         row[request.status] += 1
 
     return {
         "window_id": window.id, "term_code": window.term_code, "total": len(requests), "by_status": by_status,
+        "waiting_payment": waiting,
         "pending_by_payment": pending_by_payment, "pending_unassigned": sum(1 for r in pending if r.assigned_to_id is None),
         "open_by_assignee": open_by_assignee,
         "completed_per_day": [{"date": day, "count": count} for day, count in sorted(per_day.items())],

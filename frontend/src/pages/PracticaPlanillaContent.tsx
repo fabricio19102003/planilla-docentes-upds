@@ -52,7 +52,7 @@ import { Label } from '@/components/ui/label'
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { formatDateInBolivia as formatDate, formatShortDateInBolivia as formatShortDate, getTodayInBolivia } from '@/lib/boliviaDates'
+import { formatDateInBolivia as formatDate, formatShortDateInBolivia as formatShortDate, getTodayInBolivia, formatDateInBolivia } from '@/lib/boliviaDates'
 import { planillaRowNote } from '@/lib/closedDesignation'
 import { CHECKBOX_HIT_AREA, ROW_ICON_BUTTON } from '@/lib/touchTarget'
 import { getHistoricalPaymentState, getVisiblePlanillaDetail } from '@/lib/planillaHistory'
@@ -1258,7 +1258,7 @@ export function PracticaPlanillaContent({ month, year, setMonth, setYear }: Prac
           <CardDescription className="col-start-1">
             {MONTH_NAMES[month]} {year} — {
               publication?.status === 'published'
-                ? `Publicado el ${new Date(publication.published_at!).toLocaleDateString('es-BO')}`
+                ? `Publicado el ${formatDateInBolivia(publication.published_at!)}`
                 : 'No publicado para docentes'
             }
           </CardDescription>

@@ -1,4 +1,22 @@
 {
+  "changes": {
+    "blocked_reason": "Podrás pedir un cambio cuando Registro complete tu rematrícula.",
+    "can_change_group": false,
+    "can_withdraw": false,
+    "current": null,
+    "group_until": null,
+    "history": [],
+    "withdraw_until": null
+  },
+  "charges": [
+    {
+      "amount": 250,
+      "code": "carnet_universitario",
+      "cuotas": 1,
+      "label": "Carnet universitario",
+      "total": 250
+    }
+  ],
   "eligibility": {
     "blocked": [],
     "graded_term": "I/2026",
@@ -76,9 +94,35 @@
     "semester_size": 7,
     "target_semester": 3
   },
+  "financial_message": null,
+  "financial_status": "en_orden",
+  "first_payment": {
+    "amount": 2140,
+    "lines": [
+      {
+        "amount": 1650,
+        "label": "Cuota 1 del plan Sin beca"
+      },
+      {
+        "amount": 240,
+        "label": "Cuota 1 de materias reprobadas"
+      },
+      {
+        "amount": 250,
+        "label": "Carnet universitario"
+      }
+    ],
+    "source": "computed"
+  },
   "gates": {
+    "can_cancel": false,
+    "can_edit": false,
+    "document_lapsed": null,
+    "document_status": "aprobado",
     "is_foreign": false,
-    "migration_regularizado": null
+    "migration_regularizado": null,
+    "payment_registered": false,
+    "step": "enviada"
   },
   "groups_by_semester": {
     "1": [
@@ -184,7 +228,36 @@
     "observation_message": null,
     "observation_reason": null,
     "receipt_available": false,
+    "seat": null,
+    "seat_released": null,
     "snapshot": {
+      "charges": [
+        {
+          "amount": 250,
+          "code": "carnet_universitario",
+          "cuotas": 1,
+          "label": "Carnet universitario",
+          "total": 250
+        }
+      ],
+      "first_payment": {
+        "amount": 2140,
+        "lines": [
+          {
+            "amount": 1650,
+            "label": "Cuota 1 del plan Sin beca"
+          },
+          {
+            "amount": 240,
+            "label": "Cuota 1 de materias reprobadas"
+          },
+          {
+            "amount": 250,
+            "label": "Carnet universitario"
+          }
+        ],
+        "source": "computed"
+      },
       "graded_term": "I/2026",
       "last_term": "I/2026",
       "pending": [],
@@ -284,11 +357,17 @@
     "unscheduled_count": 0,
     "window_id": 1
   },
+  "to_pay": null,
   "window": {
     "ends_on": "2026-12-20",
+    "group_changes_until": null,
     "id": 1,
     "is_open": true,
+    "payment_days": 5,
+    "payment_deadline": "2026-12-25",
+    "seat_days": 3,
     "starts_on": "2026-12-01",
-    "term_code": "I/2027"
+    "term_code": "I/2027",
+    "withdrawals_until": null
   }
 }

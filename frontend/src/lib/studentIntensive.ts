@@ -1,18 +1,21 @@
-// Types and pure helpers of the student's winter/summer courses: class dates and weekly schedule, minimum enrollment,
-// the enrollment ticket (status, cancel rule) and its payment. No React and no alias imports, so they run under node --test.
+// Types and pure helpers of the student's winter/summer courses: class dates and weekly schedule, the enrollments missing to
+// open a course, the request ticket (request → pay → enrolled) and its payment. No React and no alias imports, so they run
+// under node --test.
 
 import { tEs, type MessageKey, type Translate } from '../i18n/student/core.ts'
 import { seasonTone } from '../components/student/courses/course-season.ts'
 import type { StudentConfirmSummary } from '../components/student/confirm-dialog.ts'
-import { canCancelRequest, requestFlow } from '../components/student/reenrollment/reenrollment-view.ts'
-import { requestStatusView, type RequestStatus, type RequestStatusIcon, type RequestStatusTone } from '../components/student/status.ts'
-import { priceLabel, termName, weekdayTitle } from '../components/student/student-labels.ts'
+import type { RequestStatusIcon, RequestStatusTone } from '../components/student/status.ts'
+import { termName, weekdayTitle } from '../components/student/student-labels.ts'
 import { formatDateInBolivia } from './boliviaDates.ts'
 import { formatBs } from './reenrollmentState.ts'
+import { documentNeeded } from './studentDocument.ts'
+import { STUDENT_REFETCH_MS } from './studentSteps.ts'
 import type { ScheduleEntry, StudentScheduleView } from './studentScheduleState.ts'
 
 export type CourseStatus = 'open' | 'closed' | 'cancelled'
 export type PaymentStatus = 'pagado' | 'pendiente' | 'sin_control'
+export type EnrollmentStatus = 'por_pagar' | 'pendiente' | 'realizada' | 'observada' | 'anulada'
 
 export interface CourseBlock {
   id: number
@@ -29,24 +32,26 @@ export interface StudentCourse {
   id: number
   term_code: string
   subject: { id: number; code: string; name: string; category?: SubjectCategory | null }
-  capacity: number
-  enrolled: number
-  free: number
-  is_full: boolean
+  /** Fixed price per subject. */
+  price: number
+  /** Paid enrollments that cover the teacher's pay; `missing_enrolled` of them are still needed to open the course. */
+  required_enrolled: number
+  paid_enrolled: number
+  missing_enrolled: number
+  is_covered: boolean
   enrollment_starts_on: string
   enrollment_ends_on: string
+  /** Last day a payment counts. */
+  payment_ends_on: string
   is_enrollment_open: boolean
   theory_hours: number
   practice_hours: number
   status: CourseStatus
-  price: { amount: number; is_final: boolean }
   teacher_name: string
   /** Optional: courses created before the schedule existed have none («Fechas por definir»). */
   classes_start_on?: string | null
   classes_end_on?: string | null
   blocks?: CourseBlock[]
-  min_enrolled?: number
-  below_minimum?: boolean
   cancel_reason?: string | null
   /** Only on offered courses: the troncal/complementaria limit of the term blocks this enrollment, and the server's reason. */
   limit_blocked?: boolean
@@ -71,10 +76,12 @@ export interface StudentEnrollment extends StudentCourse {
   enrolled_at: string
   enrollment: {
     id: number
-    status: RequestStatus
+    status: EnrollmentStatus
     observation: EnrollmentObservation | null
     payment: EnrollmentPayment
     enrolled_at: string
+    /** The server's rule: only a request still to pay can be cancelled by the student. */
+    can_cancel?: boolean
   }
 }
 
@@ -84,7 +91,7 @@ export interface TermHolding {
   subjects: { code: string; name: string; category: SubjectCategory | null }[]
 }
 
-export interface StudentIntensiveView { courses: StudentCourse[]; enrollments: StudentEnrollment[]; holdings?: TermHolding[] }
+export interface StudentIntensiveView { document_status?: string; courses: StudentCourse[]; enrollments: StudentEnrollment[]; holdings?: TermHolding[] }
 
 // ── Class dates and weekly schedule (S1) ─────────────────────────────────────────────────────────────────────
 
@@ -175,7 +182,7 @@ export function intensiveTag(termCode: string, t: Translate = tEs): string {
   return t(season === 'summer' ? 'ci.tag.summer' : season === 'winter' ? 'ci.tag.winter' : 'ci.tag.other')
 }
 
-// ── Offered courses (S2) and minimum enrollment (S3) ─────────────────────────────────────────────────────────
+// ── Offered courses and the enrollments missing to open them ─────────────────────────────────────────────────
 
 /** «Inscripción desde 05/01/2027» for an open course whose enrollment has not started yet. */
 export function enrollmentNote(
@@ -195,23 +202,32 @@ export function courseState(
   return today < course.enrollment_starts_on ? 'info' : 'warning'
 }
 
-export interface MinimumView {
-  /** «3 de mínimo 5 inscritos». */
-  label: string
-  /** The warning while the course is under its minimum; null otherwise. */
-  notice: string | null
+export interface OpeningView {
+  confirmed: boolean
+  /** «Faltan 3 inscritos para abrir el curso», «Mínimo alcanzado» or, once Registro confirms, «Curso confirmado». */
+  text: string
+  /** Meter values: paid enrollments out of the ones the course needs. */
+  value: number
+  max: number
 }
 
-/** The minimum enrollment as the student sees it while the course is open; null when it is closed or has no minimum. */
-export function minimumView(
-  course: Pick<StudentCourse, 'status' | 'enrolled' | 'min_enrolled' | 'below_minimum'>, t: Translate = tEs,
-): MinimumView | null {
-  if (course.status !== 'open' || typeof course.min_enrolled !== 'number') return null
-  const below = typeof course.below_minimum === 'boolean' ? course.below_minimum : course.enrolled < course.min_enrolled
-  return {
-    label: t('ci.min.label', { n: course.enrolled, min: course.min_enrolled }),
-    notice: below ? t('ci.min.notice') : null,
-  }
+/** How far the course is from opening; null for a course that will not open or without the numbers. */
+export function openingView(
+  course: Pick<StudentCourse, 'status' | 'required_enrolled' | 'missing_enrolled' | 'paid_enrolled' | 'is_covered'>, t: Translate = tEs,
+): OpeningView | null {
+  const { required_enrolled: required, missing_enrolled: missing, paid_enrolled: paid } = course
+  if (course.status === 'cancelled' || !Number.isFinite(required) || !Number.isFinite(missing)) return null
+  const max = Math.max(required, 1)
+  if (course.status === 'closed') return { confirmed: true, text: t('cc.confirmed'), value: max, max }
+  if (course.is_covered || missing <= 0) return { confirmed: true, text: t('cc.covered'), value: max, max }
+  return { confirmed: false, text: missing === 1 ? t('cc.missing.one') : t('cc.missing.other', { n: missing }), value: paid, max }
+}
+
+/** Ask again only while a request waits for its payment or the document is in review. */
+export function intensiveRefetchInterval(view: Pick<StudentIntensiveView, 'document_status' | 'enrollments'> | undefined): number | false {
+  if (!view) return false
+  const waiting = view.enrollments.some((item) => item.enrollment.status === 'por_pagar' && item.status !== 'cancelled')
+  return waiting || view.document_status === 'en_revision' ? STUDENT_REFETCH_MS : false
 }
 
 // ── Troncal / complementaria limit (intensive-subject-limits S1) ─────────────────────────────────────────────
@@ -234,24 +250,27 @@ export function limitSummary(view: Pick<StudentIntensiveView, 'courses' | 'holdi
   return { rule: t('ci.limit.rule'), held: t('ci.limit.held', { held }) }
 }
 
-// ── Enrolling and cancelling (qa-feedback S3, S4) ────────────────────────────────────────────────────────────
+// ── Requesting and cancelling ────────────────────────────────────────────────────────────────────────────────
 
-/** The confirmation before asking for the enrollment or before cancelling it: the course in four rows and what happens next. */
+/** The confirmation before requesting the course or before cancelling the request. */
 export function enrollmentConfirmSummary(
-  course: Pick<StudentCourse, 'term_code' | 'subject' | 'classes_start_on' | 'classes_end_on' | 'price'>,
+  course: Pick<StudentCourse, 'term_code' | 'subject' | 'classes_start_on' | 'classes_end_on' | 'price' | 'payment_ends_on'>,
   action: 'enroll' | 'cancel',
   t: Translate = tEs,
 ): StudentConfirmSummary {
+  const date = formatDateInBolivia(course.payment_ends_on)
   const rows = [
     { label: t('courses.confirm.subject'), value: `${course.subject.code} · ${course.subject.name}` },
     { label: t('courses.confirm.term'), value: termName(course.term_code, t) },
     { label: t('courses.confirm.dates'), value: classDatesLabel(course.classes_start_on, course.classes_end_on, t) },
-    { label: t('courses.confirm.price'), value: priceLabel(course.price, formatBs, t) },
+    { label: t('courses.confirm.price'), value: formatBs(course.price) },
+    { label: t('courses.confirm.payUntil'), value: date },
   ]
   if (action === 'enroll') {
     return {
       tone: 'primary', icon: 'enroll', title: t('courses.enrollTitle'), description: t('dlg.review'),
-      confirmLabel: t('courses.enrollConfirm'), rows, consequence: t('courses.enrollConsequence'),
+      confirmLabel: t('courses.enrollConfirm'), rows,
+      consequence: t('courses.enrollConsequence', { amount: formatAmount(course.price), date }),
     }
   }
   return {
@@ -260,68 +279,138 @@ export function enrollmentConfirmSummary(
   }
 }
 
-/**
- * The message after the student acts on a course. Enrolling only sends a request: Registro decides, so it is an info message
- * («Enviaste tu solicitud…») and never a green «you are in»; cancelling is done at once, so it reads as success.
- */
-export function enrollmentFeedback(action: 'enroll' | 'cancel', t: Translate = tEs): { tone: 'info' | 'success'; text: string } {
-  return action === 'cancel'
-    ? { tone: 'success', text: t('courses.cancelled') }
+/** The message after the student acts on a course: a request is still to be paid unless the payment was already in. */
+export function enrollmentFeedback(
+  action: 'enroll' | 'cancel', status: string | undefined, t: Translate = tEs, paid = false,
+): { tone: 'info' | 'success'; text: string } {
+  if (action === 'cancel') return { tone: 'success', text: t('courses.cancelled') }
+  if (status === 'por_pagar' && paid) return { tone: 'info', text: t('courses.requestReceived') }
+  return status === 'pendiente'
+    ? { tone: 'success', text: t('courses.requestPaid') }
     : { tone: 'info', text: t('courses.requestSent') }
 }
 
-// ── Enrollment ticket (S4) ───────────────────────────────────────────────────────────────────────────────────
+// ── Request ticket: request → pay → enrolled ─────────────────────────────────────────────────────────────────
 
-/** The student can cancel a pendiente or observada enrollment only while the course still takes enrollments. */
-export function canCancelEnrollment(item: Pick<StudentEnrollment, 'status' | 'is_enrollment_open' | 'enrollment'>): boolean {
-  return canCancelRequest(item.enrollment.status, item.status === 'open' && item.is_enrollment_open)
+interface StatusLook { label: MessageKey; tone: RequestStatusTone; icon: RequestStatusIcon; hint: MessageKey; current: number }
+
+const LOOKS: Record<EnrollmentStatus, StatusLook> = {
+  por_pagar: { label: 'ci.status.por_pagar', tone: 'warn', icon: 'hourglass', hint: 'ci.hint.por_pagar', current: 1 },
+  pendiente: { label: 'ci.status.pendiente', tone: 'ok', icon: 'check', hint: 'ci.hint.pendiente', current: 3 },
+  realizada: { label: 'ci.status.realizada', tone: 'ok', icon: 'check', hint: 'ci.hint.realizada', current: 3 },
+  observada: { label: 'request.observada', tone: 'bad', icon: 'alert', hint: 'ci.hint.observada', current: 2 },
+  anulada: { label: 'request.anulada', tone: 'neutral', icon: 'ban', hint: 'ci.hint.anulada', current: 1 },
 }
+/** A request still `por_pagar` whose payment is already in: only the enrollment is missing. */
+const PAID_LOOK: StatusLook = { label: 'ci.status.paid', tone: 'warn', icon: 'hourglass', hint: 'ci.hint.paid', current: 2 }
+const FREE_LOOK: StatusLook = { label: 'line.free', tone: 'warn', icon: 'hourglass', hint: 'ci.hint.free', current: 2 }
+const UNKNOWN_LOOK: StatusLook = { label: 'request.unknown', tone: 'neutral', icon: 'hourglass', hint: 'ci.hint.unknown', current: 1 }
 
 const OBSERVATION_REASONS = { documentos: 'ci.reason.documentos', pago_pendiente: 'ci.reason.pago_pendiente', otro: 'ci.reason.otro' } as const
 
+export interface PaymentView {
+  /** `due`: pay it; `hold`: not yet; `late`: the term passed; `paid`: received; `none`: the course cannot be paid yet. */
+  kind: 'due' | 'hold' | 'late' | 'paid' | 'none'
+  tone: 'warn' | 'bad' | 'ok' | 'neutral'
+  title: string
+  note: string | null
+  showLink: boolean
+  /** The student has to upload the identity document first. */
+  documentLink: boolean
+}
+
+export interface TicketContext {
+  documentStatus?: string
+  today: string
+}
+
 export interface TicketView {
-  status: RequestStatus
+  status: EnrollmentStatus
   label: string
   tone: RequestStatusTone
   icon: RequestStatusIcon
   hint: string
-  /** Labels of the status flow (Enviada → En revisión | Observada | Anulada → Realizada). */
+  /** Labels of the flow (Solicitud → Pago → Inscripción). */
   steps: string[]
   current: number
   /** Registro's message of an observed ticket. */
   message: string | null
   observationReason: string | null
-  /** Why a ticket of a cancelled course is anulada. */
+  /** Why a ticket is anulada. */
   reason: string | null
+  payment: PaymentView | null
   canCancel: boolean
   /** Why the student can no longer cancel a live ticket. */
   cancelNote: string | null
 }
 
-export function ticketView(item: StudentEnrollment, t: Translate = tEs): TicketView {
+const payment = (kind: PaymentView['kind'], tone: PaymentView['tone'], title: string, note: string | null = null): PaymentView => (
+  { kind, tone, title, note, showLink: false, documentLink: false }
+)
+
+function coursePayment(item: StudentEnrollment, { documentStatus, today }: TicketContext, t: Translate): PaymentView | null {
+  const { status, payment: money } = item.enrollment
+  if (status === 'anulada') {
+    return item.status === 'cancelled' && money.status === 'pagado' ? payment('paid', 'warn', t('ci.pay.financeReview')) : null
+  }
+  if (money.status === 'pagado') {
+    const free = money.amount === 0
+    if (free && (status !== 'por_pagar' || !documentNeeded(documentStatus))) {
+      return payment('paid', 'ok', t('line.free'), status === 'por_pagar' ? t('ci.pay.awaitDocument') : null)
+    }
+    if (status !== 'por_pagar') return payment('paid', 'ok', t('ci.pay.paid'))
+    // Received but not enrolled: the document is still pending, or the server says why (e.g. it arrived late).
+    // An expired or rejected document: the money is safe and the student is the one who has to act.
+    if (documentStatus === 'vencido' || documentStatus === 'rechazado') {
+      return { ...payment('paid', 'warn', t('due.uploadTitle'), t('ci.pay.uploadAgainSafe')), documentLink: true }
+    }
+    if (documentNeeded(documentStatus)) return { ...payment('paid', 'warn', t('ci.pay.received'), t('ci.pay.uploadAgain')), documentLink: true }
+    return documentStatus === 'aprobado'
+      ? payment('paid', 'warn', money.label ?? t('ci.pay.received'))
+      : payment('paid', 'warn', t('ci.pay.received'), t('ci.pay.awaitDocument'))
+  }
+  if (status !== 'por_pagar') return null
+  if (money.status === 'sin_control') return payment('none', 'neutral', t('ci.pay.noControl'), t('ci.pay.noControlNote'))
+  const date = formatDateInBolivia(item.payment_ends_on)
+  if (documentNeeded(documentStatus)) return { ...payment('hold', 'warn', t('ci.pay.holdUpload'), t('ci.pay.holdDate', { date })), documentLink: true }
+  if (documentStatus !== 'aprobado') return payment('hold', 'warn', t('ci.pay.holdReview'), t('ci.pay.holdDate', { date }))
+  if (today > item.payment_ends_on) return payment('late', 'bad', t('ci.pay.expired', { date }), t('ci.pay.expiredNote'))
+  const amount = formatAmount(money.amount ?? item.price)
+  return { ...payment('due', 'bad', t('ci.pay.due', { amount, date }), t('ci.pay.single')), showLink: true }
+}
+
+export function ticketView(item: StudentEnrollment, context: TicketContext, t: Translate = tEs): TicketView {
   const { status, observation } = item.enrollment
-  const look = requestStatusView(status, t)
-  const flow = requestFlow(status, t)
-  const canCancel = canCancelEnrollment(item)
-  const live = status === 'pendiente' || status === 'observada'
-  const observationKey = observation && observation.reason in OBSERVATION_REASONS
+  const settled = item.enrollment.payment.status === 'pagado'
+  const free = settled && item.enrollment.payment.amount === 0
+  const look = status === 'por_pagar' && settled ? (free ? FREE_LOOK : PAID_LOOK)
+    : Object.hasOwn(LOOKS, status) ? LOOKS[status] : UNKNOWN_LOOK
+  const notOpened = status === 'anulada' && item.status === 'cancelled'
+  const observationKey = observation && Object.hasOwn(OBSERVATION_REASONS, observation.reason)
     ? OBSERVATION_REASONS[observation.reason as keyof typeof OBSERVATION_REASONS] : null
   let reason: string | null = null
   if (status === 'anulada') {
     if (observation?.reason === 'curso_cancelado') reason = observation.message || observation.label || t('ci.cancelled.default')
     else if (item.status === 'cancelled') reason = item.cancel_reason || t('ci.cancelled.default')
   }
+  const canCancel = item.enrollment.can_cancel === true
+  const steps = status === 'anulada'
+    ? [t('ci.step.request'), t('flow.step.cancelled')]
+    : [t('ci.step.request'), t('ci.step.pay'), t('ci.step.enrolled')]
   return {
-    status, label: look.label, tone: look.tone, icon: look.icon, hint: t(`ci.hint.${status}`),
-    steps: flow.steps.map((step) => step.label), current: flow.current,
+    status, label: t(notOpened ? 'ci.status.notOpened' : look.label), tone: look.tone, icon: look.icon, hint: t(look.hint),
+    steps, current: look.current,
     message: status === 'observada' ? observation?.message ?? null : null,
     observationReason: status === 'observada' && observation
       ? observationKey ? t(observationKey) : observation.label ?? null : null,
-    reason, canCancel, cancelNote: live && !canCancel ? t('ci.cancelNote.closed') : null,
+    reason,
+    payment: coursePayment(item, context, t),
+    canCancel,
+    cancelNote: !canCancel && status !== 'anulada' && settled && !free ? t('ci.cancelNote.paid') : null,
   }
 }
 
-// ── Payment (S5) ─────────────────────────────────────────────────────────────────────────────────────────────
+// ── Pending payment on Home ──────────────────────────────────────────────────────────────────────────────────
 
 /** 1.600 or 1.599,50: thousands dot, decimals only when the amount has them. */
 export function formatAmount(amount: number): string {
@@ -332,53 +421,34 @@ export function formatAmount(amount: number): string {
   return fraction === 0 ? `${sign}${whole}` : `${sign}${whole},${String(fraction).padStart(2, '0')}`
 }
 
-export interface PaymentView {
-  kind: 'provisional' | 'due' | 'paid' | 'none'
-  tone: 'warn' | 'bad' | 'ok' | 'neutral'
-  title: string
-  /** Extra sentence under the title: the single-payment note, or why nothing is controlled. */
-  note: string | null
-  /** Show the link to the payment portal. */
-  showLink: boolean
-}
-
-/** What the student reads about the payment of one ticket; null for an anulada one, which has nothing to pay. */
-export function paymentView(item: StudentEnrollment, t: Translate = tEs): PaymentView | null {
-  const { status, payment } = item.enrollment
-  if (status === 'anulada') return null
-  if (payment.status === 'sin_control') return { kind: 'none', tone: 'neutral', title: t('ci.pay.noControl'), note: t('ci.pay.noControlNote'), showLink: false }
-  if (payment.status === 'pagado') return { kind: 'paid', tone: 'ok', title: t('ci.pay.paid'), note: null, showLink: false }
-  if (item.status !== 'closed') {
-    return { kind: 'provisional', tone: 'warn', title: t('ci.pay.provisional', { price: formatAmount(item.price.amount) }), note: null, showLink: false }
-  }
-  const amount = payment.amount ?? item.price.amount
-  return { kind: 'due', tone: 'bad', title: t('ci.pay.due', { amount: formatAmount(amount) }), note: t('ci.pay.single'), showLink: true }
-}
-
 export interface PaymentDue {
   count: number
   total: number
-  items: { courseId: number; subject: string; amount: number }[]
+  items: { courseId: number; subject: string; amount: number; endsOn: string }[]
 }
 
-/** The tickets whose course already closed and still owe the payment; null when nothing is due. */
-export function paymentDue(enrollments: StudentEnrollment[]): PaymentDue | null {
+/** The requests the student can pay today; null when there is none. */
+export function paymentDue(enrollments: StudentEnrollment[], documentStatus: string | undefined, today: string): PaymentDue | null {
   const items = enrollments
-    .filter((item) => paymentView(item)?.kind === 'due')
-    .map((item) => ({ courseId: item.id, subject: item.subject.name, amount: item.enrollment.payment.amount ?? item.price.amount }))
+    .filter((item) => coursePayment(item, { documentStatus, today }, tEs)?.kind === 'due')
+    .map((item) => ({
+      courseId: item.id, subject: item.subject.name, amount: item.enrollment.payment.amount ?? item.price, endsOn: item.payment_ends_on,
+    }))
   if (items.length === 0) return null
   return { count: items.length, total: items.reduce((sum, item) => sum + item.amount, 0), items }
 }
 
 export const INTENSIVE_PATH = '/estudiante/intensivos'
+/** Where the identity document is uploaded. */
+export const DOCUMENT_PATH = '/estudiante/rematricula#documento'
 
 export interface HomePaymentAction { to: string; title: string; text: string; cta: string }
 
-/** The pending action Home shows when a winter/summer course payment is due. */
+/** The pending action Home shows when a winter/summer course can be paid. */
 export function homePaymentAction(due: PaymentDue, t: Translate = tEs): HomePaymentAction {
   const amount = formatAmount(due.total)
   const text = due.count === 1
-    ? t('ci.home.one', { amount, subject: due.items[0].subject })
+    ? t('ci.home.one', { amount, subject: due.items[0].subject, date: formatDateInBolivia(due.items[0].endsOn) })
     : t('ci.home.many', { amount, n: due.count })
   return { to: INTENSIVE_PATH, title: t('ci.home.title'), text, cta: t('ci.home.cta') }
 }

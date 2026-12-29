@@ -1,5 +1,6 @@
 import { ArrowLeft, Check, FileText } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 
 import { useReviewSubmission } from '@/api/hooks/useMigrationDocuments'
 import { useDocumentPreview, useReviewQueue } from '@/api/hooks/useMigrationReviewQueue'
@@ -18,7 +19,10 @@ import {
   approvalDates,
   approvedToast,
   decisionProblem,
+  documentSides,
   emptyQueueMessage,
+  hasOptionalExpiry,
+  queueLinkFromParams,
   nextItemId,
   proofDates,
   rejectedToast,
@@ -26,7 +30,9 @@ import {
   stepZoom,
   turn,
   type DecisionMode,
+  type DocumentSide,
   type ExpiryChoice,
+  type KindFilter,
   type QueueStatus,
   type ReviewQueueItem,
   type ShortcutAction,
@@ -58,14 +64,19 @@ function shortcutTarget(target: EventTarget | null) {
 
 /** The review queue: the list, the viewer next to the registered data, and the decision, with keyboard shortcuts and auto-advance. */
 function ReviewBoard({ view, onViewChange: setView }: ReviewWorkspaceProps) {
-  const [status, setStatus] = useState<QueueStatus>('en_revision')
-  const [searchText, setSearchText] = useState('')
-  const [search, setSearch] = useState('')
+  // A link from a student file opens the queue on that document.
+  const [params] = useSearchParams()
+  const [link] = useState(() => queueLinkFromParams(params))
+  const [status, setStatus] = useState<QueueStatus>(link.status)
+  const [kind, setKind] = useState<KindFilter>('all')
+  const [searchText, setSearchText] = useState(link.search)
+  const [search, setSearch] = useState(link.search)
   const [page, setPage] = useState(1)
-  const [selectedId, setSelectedId] = useState<number | null>(null)
+  const [selectedId, setSelectedId] = useState<number | null>(link.selectedId)
   const [form, setForm] = useState<Form>(emptyForm(null))
   const [viewer, setViewer] = useState({ itemId: 0, zoom: 100, rotation: 0 })
-  const [openedId, setOpenedId] = useState<number | null>(null)
+  // Sides opened outside the page, as «id:side».
+  const [opened, setOpened] = useState<string[]>([])
   const [reviewedCount, setReviewedCount] = useState(0)
   const [focusRequest, setFocusRequest] = useState<{ id: number; n: number } | null>(null)
   const [now, setNow] = useState(() => Date.now())
@@ -73,13 +84,15 @@ function ReviewBoard({ view, onViewChange: setView }: ReviewWorkspaceProps) {
   const [settingsOpen, setSettingsOpen] = useState(false)
   const searchRef = useRef<HTMLInputElement>(null)
 
-  const queue = useReviewQueue({ status, search, page })
+  const queue = useReviewQueue({ status, search, page, kind })
   const review = useReviewSubmission()
   const data = queue.data
   const items = useMemo(() => data?.items ?? [], [data])
   const selected = items.find((item) => item.id === selectedId) ?? items[0] ?? null
   const today = useMemo(() => getTodayInBolivia(new Date(now)), [now])
-  const preview = useDocumentPreview(selected?.id ?? null, selected?.content_type ?? '')
+  const front = useDocumentPreview(selected?.id ?? null, selected?.content_type ?? '')
+  const back = useDocumentPreview(selected?.has_back ? selected.id : null, selected?.back_content_type ?? '', 'back')
+  const previews = { front, back }
 
   // The clock behind the waiting times and «hoy».
   useEffect(() => {
@@ -122,14 +135,18 @@ function ReviewBoard({ view, onViewChange: setView }: ReviewWorkspaceProps) {
   const inReview = selected?.status === 'en_revision'
   const viewerState = selected && viewer.itemId === selected.id ? viewer : { itemId: selected?.id ?? 0, zoom: 100, rotation: 0 }
   const adjustViewer = (changes: Partial<typeof viewer>) => setViewer({ ...viewerState, ...changes })
-  const canAdjustImage = preview.status === 'ready' && preview.kind === 'image'
+  const sides: DocumentSide[] = selected ? documentSides(selected) : ['front']
+  const canAdjustImage = sides.some((side) => previews[side].status === 'ready' && previews[side].kind === 'image')
 
-  const externalSeen = preview.status === 'external' && openedId === selected?.id
-  const previewBlocked = preview.status !== 'ready' && !externalSeen
-  const previewHint = preview.status === 'failed' ? APPROVAL_FIRST_STEP : preview.status === 'external' ? EXTERNAL_PDF_STEP : null
+  // Approving needs every side seen: drawn here, or opened outside when this browser cannot draw a PDF.
+  const unseen = sides.filter((side) => previews[side].status !== 'ready' && !(previews[side].status === 'external' && opened.includes(`${selected?.id}:${side}`)))
+  const previewBlocked = unseen.length > 0
+  const previewHint = unseen.some((side) => previews[side].status === 'failed') ? APPROVAL_FIRST_STEP
+    : unseen.some((side) => previews[side].status === 'external') ? EXTERNAL_PDF_STEP : null
   const validityDays = data?.proof_validity_days ?? 0
   const proof = selected ? proofDates(selected, current.issuedOn, validityDays) : undefined
-  const problem = decisionProblem({ mode: current.mode, expiry: current.expiry, reason: current.reason, today, previewBlocked, proof })
+  const optionalExpiry = selected ? hasOptionalExpiry(selected.alternative) : false
+  const problem = decisionProblem({ mode: current.mode, expiry: current.expiry, reason: current.reason, today, previewBlocked, proof, optionalExpiry })
   const nextId = selected ? nextItemId(items, selected.id) : null
   const nextItem = items.find((item) => item.id === nextId) ?? null
 
@@ -150,6 +167,11 @@ function ReviewBoard({ view, onViewChange: setView }: ReviewWorkspaceProps) {
   }
   const changeStatus = (next: QueueStatus) => {
     setStatus(next)
+    setPage(1)
+    setSelectedId(null)
+  }
+  const changeKind = (next: KindFilter) => {
+    setKind(next)
     setPage(1)
     setSelectedId(null)
   }
@@ -242,6 +264,8 @@ function ReviewBoard({ view, onViewChange: setView }: ReviewWorkspaceProps) {
           className={cn('lg:h-full max-lg:min-h-[60dvh]', view === 'detail' && 'max-lg:hidden')}
           status={status}
           onStatusChange={changeStatus}
+          kind={kind}
+          onKindChange={changeKind}
           searchText={searchText}
           onSearchChange={setSearchText}
           searchRef={searchRef}
@@ -264,19 +288,20 @@ function ReviewBoard({ view, onViewChange: setView }: ReviewWorkspaceProps) {
             <Button variant="outline" onClick={() => { setView('list'); if (selected) focusOn(selected.id) }}><ArrowLeft aria-hidden="true" />Bandeja</Button>
             <b className="truncate">{selected?.student.full_name}</b>
           </div>
-          <div className="grid gap-3 lg:h-full lg:overflow-y-auto @3xl:grid-cols-[minmax(0,1fr)_20rem] @3xl:grid-rows-[minmax(0,1fr)]">
+          {/* Stacked, each row takes its content: a stretched-to-fit row would squash the decision panel to nothing. */}
+          <div className="grid auto-rows-max gap-3 lg:h-full lg:overflow-y-auto @3xl:grid-cols-[minmax(0,1fr)_20rem] @3xl:grid-rows-[minmax(0,1fr)]">
             {selected ? (
               <>
                 <section aria-label="Vista del documento" className="flex min-h-0 min-w-0 flex-col overflow-hidden rounded-2xl border bg-card shadow-xs/5 @max-3xl:h-[min(36rem,72dvh)] @3xl:h-full">
                   <DocumentViewer
                     item={selected}
-                    preview={preview}
+                    previews={previews}
                     zoom={viewerState.zoom}
                     rotation={viewerState.rotation}
                     onZoom={(direction) => adjustViewer({ zoom: stepZoom(viewerState.zoom, direction) })}
                     onZoomFit={() => adjustViewer({ zoom: 100 })}
                     onRotate={(direction) => adjustViewer({ rotation: turn(viewerState.rotation, direction) })}
-                    onOpened={() => setOpenedId(selected.id)}
+                    onOpened={(side) => setOpened((current) => [...current, `${selected.id}:${side}`])}
                   />
                 </section>
                 <DecisionPanel

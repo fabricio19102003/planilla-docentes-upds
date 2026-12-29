@@ -1,4 +1,5 @@
-"""Scheduled notifications (push-notifications S3, S4): window opened and the 3-days / last-day reminders.
+"""The daily jobs: window opened, the 3-days / last-day reminders (push-notifications S3, S4) and the tickets of
+lapsed documents.
 
 ``run_scheduled`` is idempotent: each notice of a window or course is recorded in ``notification_markers`` in the same
 transaction that stores the notifications, so a second run (or a restart) of the worker never repeats it. The day is
@@ -7,7 +8,7 @@ the Bolivia date (``reenrollment.bolivia_today``) unless the caller fixes it.
 from __future__ import annotations
 
 import logging
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any, Optional
 
 from sqlalchemy.exc import IntegrityError
@@ -15,8 +16,13 @@ from sqlalchemy.orm import Session, joinedload
 
 from app.models.intensive_courses import IntensiveCourse, IntensiveEnrollment
 from app.models.push_notifications import NotificationMarker
-from app.models.student_portal import ReenrollmentRequest, ReenrollmentWindow, StudentAccount
-from app.services import intensive_courses, notification_copy as copy, push_notifications, reenrollment
+from app.models.student_portal import WAITING_STATUS, ReenrollmentRequest, ReenrollmentWindow, StudentAccount
+from app.models.financial_tickets import DOCUMENT_LAPSED, FinancialTicket
+from app.services import (
+    enrollment_progress, intensive_courses, notification_copy as copy, push_notifications, reenrollment,
+    reenrollment_progress, student_documents,
+)
+from app.services.reenrollment_notices import Notices
 
 logger = logging.getLogger(__name__)
 
@@ -27,6 +33,8 @@ WINDOW_REMINDER_3D = "window_reminder_3d"
 WINDOW_REMINDER_LAST = "window_reminder_last"
 INTENSIVE_REMINDER_3D = "intensive_reminder_3d"
 INTENSIVE_REMINDER_LAST = "intensive_reminder_last"
+LAPSED_DOCUMENTS = "lapsed_documents:{day}"  # one look per day
+TERM_ENDING = "term_ending:{day}"  # one per request and end date: a new term is warned again
 
 
 def _claim(db: Session, kind: str, subject_id: int) -> bool:
@@ -68,12 +76,14 @@ def _notify_window(db: Session, kind: str, window: ReenrollmentWindow, accounts:
 
 
 def _without_request(db: Session, window: ReenrollmentWindow) -> list[StudentAccount]:
-    """Active accounts with no request for the window; an annulled one (the student cancelled) counts as none."""
+    """Active accounts that can still choose and have not: no request for the window, or an annulled one (which counts
+    as none) unless Registro holds or closed its payment."""
     sent = {
         student_id for (student_id,) in db.query(ReenrollmentRequest.student_id).filter(
             ReenrollmentRequest.window_id == window.id, ReenrollmentRequest.status != "anulada")
     }
-    return [account for account in _active_accounts(db) if account.student_id not in sent]
+    skipped = sent | reenrollment_progress.blocked_student_ids(db, window.id)
+    return [account for account in _active_accounts(db) if account.student_id not in skipped]
 
 
 def _window_notices(db: Session, today: date) -> dict[str, int]:
@@ -92,6 +102,68 @@ def _window_notices(db: Session, today: date) -> dict[str, int]:
         if db.query(NotificationMarker).filter_by(kind=kind, subject_id=window.id).first() is None:
             reminders += _notify_window(db, kind, window, _without_request(db, window))
     return {"window_opened": opened, "window_reminders": reminders}
+
+
+def _term_ending_notices(db: Session, today: date) -> dict[str, int]:
+    """Waiting requests whose seat term ends tomorrow and whose first payment is still missing."""
+    tomorrow = today + timedelta(days=1)
+    kind = TERM_ENDING.format(day=tomorrow.isoformat())
+    warned = db.query(NotificationMarker.subject_id).filter(NotificationMarker.kind == kind)
+    due: list[ReenrollmentRequest] = []
+    for window in db.query(ReenrollmentWindow).filter(ReenrollmentWindow.payment_year.isnot(None)):
+        last_day = reenrollment_progress.last_payment_day_sql(reenrollment_progress.deadline_of(window))
+        due += db.query(ReenrollmentRequest).options(
+            joinedload(ReenrollmentRequest.window), joinedload(ReenrollmentRequest.student),
+            joinedload(ReenrollmentRequest.main_group),
+        ).filter(
+            ReenrollmentRequest.window_id == window.id, ReenrollmentRequest.status == WAITING_STATUS,
+            last_day == tomorrow, ReenrollmentRequest.id.notin_(warned),
+        ).order_by(ReenrollmentRequest.id).all()
+    if not due:
+        return {"term_ending": 0}
+    facts = reenrollment_progress.Facts(db, due)
+    unpaid = []
+    for request in due:
+        owed = facts.situation(request, tomorrow)
+        if owed is None or not owed.complete:
+            unpaid.append(request)
+    try:
+        with db.begin_nested():
+            # The paid ones are marked too: they are not read again on every cycle of the day.
+            db.add_all(NotificationMarker(kind=kind, subject_id=request.id) for request in due)
+            db.flush()
+    except IntegrityError:  # another worker is sending them
+        return {"term_ending": 0}
+    notices = Notices()
+    for request in unpaid:
+        notices.ending(request, tomorrow)
+    notices.send(db)
+    return {"term_ending": len(unpaid)}
+
+
+def _lapsed_documents(db: Session, today: date) -> dict[str, int]:
+    """Once a day: the paid requests whose document approval expired get their ticket (enrollment-changes C18). The
+    mark and the tickets are one transaction, so a failed run is retried and a second process does nothing."""
+    students = student_documents.lapse_candidates(db, today)
+    if not students or not _claim(db, LAPSED_DOCUMENTS.format(day=today.isoformat()), 0):
+        return {"lapsed_documents": 0}
+    opened = db.query(FinancialTicket.id).filter(FinancialTicket.kind == DOCUMENT_LAPSED)
+    before = opened.count()
+    enrollment_progress.after_lapsed_documents(db, students, datetime.utcnow(), today)
+    return {"lapsed_documents": opened.count() - before}
+
+
+def _tickets_of_lapsed_documents(db: Session, today: date) -> dict[str, int]:
+    """``_lapsed_documents`` in its own transaction: a failure is logged and retried by the next cycle, and never
+    holds the notices."""
+    try:
+        counts = _lapsed_documents(db, today)
+        db.commit()
+        return counts
+    except Exception:
+        db.rollback()
+        logger.exception("The tickets of lapsed documents failed; the next cycle retries")
+        return {"lapsed_documents": 0}
 
 
 def _intensive_notices(db: Session, today: date) -> dict[str, int]:
@@ -141,8 +213,10 @@ def run_scheduled(db: Session, today: Optional[date] = None) -> dict[str, Any]:
     """Store (and queue the push of) every notice due today, then commit; returns how many each kind sent."""
     today = today or reenrollment.bolivia_today()
     try:
-        counts = _window_notices(db, today)
-        db.commit()  # window notices never wait for the slower intensive reminders
+        counts = _tickets_of_lapsed_documents(db, today)  # first: a stopped term is not warned as ending
+        counts.update(_window_notices(db, today))
+        counts.update(_term_ending_notices(db, today))
+        db.commit()  # these never wait for the slower intensive reminders
         counts.update(_intensive_notices(db, today))
         db.commit()
     except Exception:

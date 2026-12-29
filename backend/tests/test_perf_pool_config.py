@@ -14,6 +14,7 @@ from sqlalchemy.orm import sessionmaker
 
 from app import database
 from app.config import Settings
+from app.services import student_i18n
 
 POSTGRES = "postgresql+psycopg2://sipad:secret@db:5432/sipad"
 SQLITE = "sqlite:///test.db"
@@ -39,9 +40,15 @@ def test_postgres_gets_the_pool_and_both_session_timeouts():
 
     assert options == {
         "echo": False, "pool_pre_ping": True, "pool_size": 10, "max_overflow": 5, "pool_timeout": 10,
-        "pool_recycle": 1800,
+        "pool_recycle": 1800, "executemany_mode": "values_plus_batch",
         "connect_args": {"options": "-c statement_timeout=30000 -c idle_in_transaction_session_timeout=60000"},
     }
+
+
+def test_postgres_updates_many_rows_in_few_round_trips():
+    """A batch that rewrites thousands of waiting requests holds the lock every save waits for."""
+    assert database.engine_options(POSTGRES, build_settings())["executemany_mode"] == "values_plus_batch"
+    assert "executemany_mode" not in database.engine_options(SQLITE, build_settings())
 
 
 def test_every_value_can_be_changed_from_the_environment(monkeypatch):
@@ -202,6 +209,11 @@ def test_the_slot_and_the_session_are_returned_when_the_handler_fails(small_pool
     asyncio.run(scenario())
 
     assert small_pool.open == 0
+
+
+def test_the_busy_answer_of_the_student_portal_is_told_in_portuguese_too():
+    assert student_i18n.translate(database.BUSY, student_i18n.PORTUGUESE) == (
+        "O serviço está ocupado; tente novamente em alguns segundos.")
 
 
 def test_sync_handlers_never_deadlock_on_a_pool_smaller_than_the_threads(tmp_path, monkeypatch):

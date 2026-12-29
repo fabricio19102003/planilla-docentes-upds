@@ -18,28 +18,28 @@ const read = (path) => expandMessages(readFileSync(resolve(root, path), 'utf8'))
 const raw = (path) => readFileSync(resolve(root, path), 'utf8')
 
 const {
-  canCancelEnrollment, classDatesLabel, courseState, enrollmentNote, formatAmount, homePaymentAction, intensiveTag,
-  isIntensiveEntry, limitSummary, minimumView, normalizeSchedule, paymentDue, paymentView, ticketView, weeklySchedule,
+  classDatesLabel, courseState, enrollmentFeedback, enrollmentNote, formatAmount, homePaymentAction, intensiveTag,
+  intensiveRefetchInterval, isIntensiveEntry, limitSummary, normalizeSchedule, openingView, paymentDue, ticketView, weeklySchedule,
 } = await import('../src/lib/studentIntensive.ts')
 
 const pt = makeTranslator('pt-BR')
 
 const block = (over = {}) => ({ id: 1, weekday: 1, start_time: '08:00', end_time: '10:00', classroom: { id: 4, code: 'A-1', name: 'Aula 1' }, ...over })
 const course = (over = {}) => ({
-  id: 3, term_code: 'VER/2027', subject: { id: 9, code: 'MED 330', name: 'Bioquímica' }, capacity: 30, enrolled: 12, free: 18,
-  is_full: false, enrollment_starts_on: '2027-01-05', enrollment_ends_on: '2027-01-20', is_enrollment_open: true,
-  theory_hours: 40, practice_hours: 20, status: 'open', price: { amount: 450, is_final: false }, teacher_name: 'Docente A',
-  classes_start_on: '2027-01-25', classes_end_on: '2027-02-20', blocks: [block()], min_enrolled: 5, below_minimum: false, cancel_reason: null,
-  ...over,
+  id: 3, term_code: 'VER/2027', subject: { id: 9, code: 'MED 330', name: 'Bioquímica' }, price: 1650, required_enrolled: 4, paid_enrolled: 1,
+  missing_enrolled: 3, is_covered: false, enrollment_starts_on: '2027-01-05', enrollment_ends_on: '2027-01-10', payment_ends_on: '2027-01-13',
+  is_enrollment_open: true, theory_hours: 40, practice_hours: 20, status: 'open', teacher_name: 'Docente A',
+  classes_start_on: '2027-01-25', classes_end_on: '2027-02-20', blocks: [block()], cancel_reason: null, ...over,
 })
+const payment = (over = {}) => ({ status: 'pendiente', amount: 1650, label: 'x', url: 'https://pagos.upds.edu.bo/', ...over })
 const ticket = (over = {}, enrollment = {}, courseOver = {}) => ({
   ...course(courseOver),
-  enrollment: {
-    id: 70, status: 'pendiente', observation: null, payment: { status: 'pendiente', amount: 450 }, enrolled_at: '2027-01-06T12:00:00Z', ...enrollment,
-  },
+  enrollment: { id: 70, status: 'por_pagar', observation: null, payment: payment(), enrolled_at: '2027-01-06T12:00:00Z', can_cancel: true, ...enrollment },
   ...over,
 })
-const closed = { status: 'closed', is_enrollment_open: false, price: { amount: 1600, is_final: true } }
+const closed = { status: 'closed', is_enrollment_open: false }
+const cancelledCourse = { status: 'cancelled', is_enrollment_open: false, cancel_reason: 'El curso no se abrió por falta de inscritos' }
+const at = (documentStatus = 'aprobado', today = '2027-01-08') => ({ documentStatus, today })
 
 // S1 ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -150,144 +150,112 @@ test('S2: the course state tells open, upcoming, expired, closed and cancelled a
   assert.equal(courseState(course({ status: 'cancelled', is_enrollment_open: false }), '2027-01-25'), 'error')
 })
 
-// S3 ──────────────────────────────────────────────────────────────────────────────────────────────────────────
+// S8-S10: the course opens when the paid enrollments cover the teacher; no capacity.
 
-test('S3: «N de mínimo M inscritos» and the warning appear only while the course is open and below the minimum', () => {
-  assert.deepEqual(minimumView(course({ enrolled: 3, below_minimum: true })), {
-    label: '3 de mínimo 5 inscritos', notice: 'Aún no alcanza el mínimo: Registro decidirá si el curso se dicta',
-  })
-  assert.deepEqual(minimumView(course({ enrolled: 5, below_minimum: false })), { label: '5 de mínimo 5 inscritos', notice: null })
-  assert.equal(minimumView(course({ enrolled: 2, below_minimum: undefined }))?.notice !== null, true, 'it derives below_minimum when the API omits it')
-  assert.equal(minimumView(course(closed)), null)
-  assert.equal(minimumView(course({ status: 'cancelled' })), null)
-  assert.equal(minimumView(course({ min_enrolled: undefined })), null)
-  assert.equal(minimumView(course({ enrolled: 3, below_minimum: true }), pt)?.label, '3 de mínimo 5 inscritos')
+test('S9: the card says how many are missing to open the course, singular for 1, and «Curso confirmado» once covered', () => {
+  assert.deepEqual(openingView(course()), { confirmed: false, text: 'Faltan 3 inscritos para abrir el curso', value: 1, max: 4 })
+  assert.equal(openingView(course({ paid_enrolled: 3, missing_enrolled: 1 })).text, 'Falta 1 inscrito para abrir el curso')
+  // S54: «Curso confirmado» only after Registro confirms (closes) the course.
+  assert.deepEqual(openingView(course({ paid_enrolled: 5, missing_enrolled: 0, is_covered: true })), { confirmed: true, text: 'Mínimo alcanzado', value: 4, max: 4 })
+  assert.equal(openingView(course({ paid_enrolled: 5, missing_enrolled: 0, is_covered: true }), pt).text, 'Mínimo atingido')
+  assert.equal(openingView(course({ status: 'closed', is_covered: true, missing_enrolled: 2 })).text, 'Curso confirmado')
+  assert.equal(openingView(course({ ...closed, is_covered: true })).confirmed, true)
+  assert.equal(openingView(course({ paid_enrolled: 4, missing_enrolled: 0 })).confirmed, true)
+  assert.equal(openingView(course(cancelledCourse)), null, 'a course that will not open promises nothing')
+  assert.equal(openingView(course({ required_enrolled: undefined, missing_enrolled: undefined })), null, 'unknown numbers never break the card')
+  assert.equal(openingView(course({ paid_enrolled: 3, missing_enrolled: 1 }), pt).text, 'Falta 1 inscrito para abrir o curso')
 })
 
-test('S3: a cancelled course shows its reason in the ticket (ticket message, course reason, then a default)', () => {
-  const reason = 'Curso cancelado por no alcanzar el mínimo'
-  const cancelledBy = { reason: 'curso_cancelado', label: 'Curso cancelado', message: reason }
-  const view = ticketView(ticket({}, { status: 'anulada', observation: cancelledBy }, { status: 'cancelled', is_enrollment_open: false, cancel_reason: 'otro texto' }))
-  assert.equal(view.status, 'anulada')
-  assert.equal(view.label, 'Anulada')
-  assert.equal(view.reason, reason)
-  assert.equal(view.canCancel, false)
-  const fromCourse = ticketView(ticket({}, { status: 'anulada' }, { status: 'cancelled', is_enrollment_open: false, cancel_reason: 'Registro canceló el curso' }))
-  assert.equal(fromCourse.reason, 'Registro canceló el curso', 'the course reason is used when the ticket carries none')
-  const fallback = ticketView(ticket({}, { status: 'anulada' }, { status: 'cancelled', is_enrollment_open: false, cancel_reason: null }))
-  assert.equal(fallback.reason, reason)
-  assert.equal(ticketView(ticket({}, { status: 'anulada' })).reason, null, 'the student cancelled it: no reason line')
+// S12: request → pay → enrolled.
+
+test('S12: a request to pay shows the steps, the amount and the last day once the document is approved', () => {
+  const view = ticketView(ticket(), at())
+  assert.deepEqual(view.steps, ['Solicitud', 'Pago', 'Inscripción'])
+  assert.deepEqual([view.label, view.tone, view.current], ['Por pagar', 'warn', 1])
+  assert.deepEqual(view.payment, { kind: 'due', tone: 'bad', title: 'Paga 1.650 Bs hasta el 13/01/2027 inclusive', note: es['ci.pay.single'], showLink: true, documentLink: false })
+  assert.equal(view.canCancel, true)
+  assert.equal(ticketView(ticket(), at(), pt).payment.title, ptBR['ci.pay.due'].replace('{amount}', '1.650').replace('{date}', '13/01/2027'))
 })
 
-// S4 ──────────────────────────────────────────────────────────────────────────────────────────────────────────
-
-test('S4: the ticket status reuses the re-enrollment names, tones and flow', () => {
-  const pending = ticketView(ticket())
-  assert.deepEqual([pending.label, pending.tone, pending.icon, pending.current], ['En revisión', 'warn', 'hourglass', 1])
-  assert.deepEqual(pending.steps, ['Enviada', 'En revisión', 'Realizada'])
-  assert.equal(pending.message, null)
-  assert.match(pending.hint, /Registro/)
-
-  const observed = ticketView(ticket({}, { status: 'observada', observation: { reason: 'documentos', message: 'Falta una copia de tu CI' } }))
-  assert.deepEqual([observed.label, observed.tone, observed.icon], ['Observada', 'bad', 'alert'])
-  assert.deepEqual(observed.steps, ['Enviada', 'Observada', 'Realizada'])
-  assert.equal(observed.message, 'Falta una copia de tu CI')
-  assert.equal(observed.observationReason, 'Documentos')
-  assert.equal(ticketView(ticket({}, { status: 'observada', observation: { reason: 'pago_pendiente', message: 'x' } })).observationReason, 'Pago pendiente')
-  assert.equal(ticketView(ticket({}, { status: 'observada', observation: { reason: 'otro', message: 'x' } })).observationReason, 'Otro motivo')
-
-  const done = ticketView(ticket({}, { status: 'realizada' }, closed))
-  assert.deepEqual([done.label, done.tone, done.icon, done.current], ['Realizada', 'ok', 'check', 3])
-
-  const cancelled = ticketView(ticket({}, { status: 'anulada' }))
-  assert.deepEqual([cancelled.label, cancelled.tone, cancelled.icon], ['Anulada', 'neutral', 'ban'])
-  assert.deepEqual(cancelled.steps, ['Enviada', 'Anulada'])
-
-  assert.equal(ticketView(ticket(), pt).label, ptBR['request.pendiente'])
-})
-
-test('S4: the student can cancel only a pendiente or observada ticket while the enrollment is open', () => {
-  assert.equal(canCancelEnrollment(ticket()), true)
-  assert.equal(canCancelEnrollment(ticket({}, { status: 'observada' })), true)
-  assert.equal(canCancelEnrollment(ticket({}, { status: 'realizada' })), false)
-  assert.equal(canCancelEnrollment(ticket({}, { status: 'anulada' })), false)
-  assert.equal(canCancelEnrollment(ticket({}, {}, { is_enrollment_open: false })), false, 'enrollment window over')
-  assert.equal(canCancelEnrollment(ticket({}, {}, closed)), false, 'course closed')
-  assert.equal(ticketView(ticket({}, {}, closed)).canCancel, false)
-  assert.match(ticketView(ticket({}, {}, closed)).cancelNote ?? '', /cerró/)
-  assert.equal(ticketView(ticket()).cancelNote, null)
-  assert.equal(ticketView(ticket({}, { status: 'anulada' }, closed)).cancelNote, null, 'a cancelled ticket needs no cancel note')
-})
-
-// S5 ──────────────────────────────────────────────────────────────────────────────────────────────────────────
-
-test('S5: amounts use the thousands dot and keep decimals only when the amount has them', () => {
-  assert.equal(formatAmount(450), '450')
-  assert.equal(formatAmount(1600), '1.600')
-  assert.equal(formatAmount(1234567), '1.234.567')
-  assert.equal(formatAmount(1599.5), '1.599,50')
-})
-
-test('S5: before the close the price is provisional and nothing is due yet', () => {
-  assert.deepEqual(paymentView(ticket()), {
-    kind: 'provisional', tone: 'warn', title: 'Precio provisorio 450 Bs · pagas cuando Registro cierre la inscripción', note: null, showLink: false,
-  })
-  assert.equal(paymentView(ticket({}, { payment: { status: 'pendiente', amount: null } })).title, 'Precio provisorio 450 Bs · pagas cuando Registro cierre la inscripción')
-})
-
-test('S5: after the close «Te falta pagar {amount} Bs» comes with the payment portal and the single-payment note', () => {
-  const view = paymentView(ticket({}, { payment: { status: 'pendiente', amount: 1600 } }, closed))
-  assert.equal(view.kind, 'due')
-  assert.equal(view.tone, 'bad')
-  assert.equal(view.title, 'Te falta pagar 1.600 Bs')
-  assert.equal(view.showLink, true)
-  assert.match(view.note, /un solo pago/)
-  assert.match(view.note, /pagos\.upds\.edu\.bo/)
-  assert.equal(paymentView(ticket({}, { payment: { status: 'pendiente', amount: null } }, closed)).title, 'Te falta pagar 1.600 Bs', 'falls back to the final price')
-  assert.equal(paymentView(ticket({}, { payment: { status: 'pendiente', amount: 1600 } }, closed), pt).title, 'Falta pagar 1.600 Bs')
-})
-
-test('S5: «Pagado» is green, «Sin control de pagos» is neutral and an anulada ticket has no payment', () => {
-  assert.deepEqual(paymentView(ticket({}, { payment: { status: 'pagado', amount: 1600 } }, closed)), {
-    kind: 'paid', tone: 'ok', title: 'Pagado', note: null, showLink: false,
-  })
-  const paidBefore = paymentView(ticket({}, { payment: { status: 'pagado', amount: 450 } }))
-  assert.equal(paidBefore.title, 'Pagado')
-  for (const over of [{}, closed]) {
-    const none = paymentView(ticket({}, { payment: { status: 'sin_control', amount: null } }, over))
-    assert.deepEqual([none.kind, none.tone, none.title, none.showLink], ['none', 'neutral', 'Sin control de pagos', false])
+test('S12: without an approved document the student is not asked to pay yet; a missing one links to the upload', () => {
+  const review = ticketView(ticket(), at('en_revision')).payment
+  assert.deepEqual([review.kind, review.showLink, review.documentLink], ['hold', false, false])
+  assert.match(review.title, /No pagues todavía/)
+  assert.match(review.note, /13\/01\/2027/)
+  for (const status of ['sin_documento', 'rechazado', 'vencido']) {
+    const missing = ticketView(ticket(), at(status)).payment
+    assert.deepEqual([missing.kind, missing.showLink, missing.documentLink], ['hold', false, true], status)
   }
-  assert.equal(paymentView(ticket({}, { status: 'anulada' })), null)
-  assert.equal(paymentView(ticket({}, { status: 'anulada', payment: { status: 'pendiente', amount: 1600 } }, closed)), null)
 })
 
-test('S5: Home only adds a pending action for closed courses with a payment due', () => {
-  assert.equal(paymentDue([]), null)
-  assert.equal(paymentDue([ticket()]), null, 'before the close nothing is due')
-  assert.equal(paymentDue([ticket({}, { payment: { status: 'pagado', amount: 1600 } }, closed)]), null)
-  assert.equal(paymentDue([ticket({}, { payment: { status: 'sin_control', amount: null } }, closed)]), null)
-  assert.equal(paymentDue([ticket({}, { status: 'anulada' }, closed)]), null)
-
-  const due = [
-    ticket({ id: 3 }, { payment: { status: 'pendiente', amount: 1600 } }, closed),
-    ticket({ id: 4, subject: { id: 8, code: 'MED 340', name: 'Fisiología' } }, { status: 'observada', payment: { status: 'pendiente', amount: 450 } }, closed),
-  ]
-  assert.deepEqual(paymentDue(due), {
-    count: 2, total: 2050,
-    items: [{ courseId: 3, subject: 'Bioquímica', amount: 1600 }, { courseId: 4, subject: 'Fisiología', amount: 450 }],
-  })
+test('S12: a late, uncontrolled or received payment says so', () => {
+  const late = ticketView(ticket(), at('aprobado', '2027-01-14')).payment
+  assert.equal(late.title, 'El plazo de pago venció el 13/01/2027')
+  assert.equal(late.showLink, false)
+  assert.equal(ticketView(ticket(), at('aprobado', '2027-01-13')).payment.kind, 'due', 'the last day still counts')
+  const none = ticketView(ticket({}, { payment: payment({ status: 'sin_control' }) }), at()).payment
+  assert.deepEqual([none.kind, none.tone, none.showLink], ['none', 'neutral', false])
+  const received = ticketView(ticket({}, { payment: payment({ status: 'pagado', label: 'Pago registrado' }), can_cancel: false }), at('en_revision'))
+  assert.equal(received.payment.kind, 'paid')
+  assert.match(received.payment.note, /cuando Registro apruebe tu documento/)
+  assert.equal(received.canCancel, false)
+  const tooLate = ticketView(ticket({}, { payment: payment({ status: 'pagado', label: 'Tu pago llegó fuera de plazo; Registro lo revisará' }) }), at()).payment
+  assert.equal(tooLate.title, 'Tu pago llegó fuera de plazo; Registro lo revisará')
 })
 
-test('S5: the Home action names the course and amount and points to the courses page', () => {
-  const one = paymentDue([ticket({}, { payment: { status: 'pendiente', amount: 1600 } }, closed)])
-  const action = homePaymentAction(one)
+test('S12: paid means enrolled; Registro completing, observing and unknown values never break the ticket', () => {
+  const paid = payment({ status: 'pagado' })
+  const enrolled = ticketView(ticket({}, { status: 'pendiente', payment: paid, can_cancel: false }), at())
+  assert.deepEqual([enrolled.label, enrolled.tone, enrolled.current], ['Inscrito', 'ok', 3])
+  assert.equal(enrolled.payment.title, 'Pago validado')
+  assert.equal(ticketView(ticket({}, { status: 'realizada', payment: paid }, closed), at()).current, 3)
+  const observed = ticketView(ticket({}, { status: 'observada', payment: paid, observation: { reason: 'documentos', message: 'Falta una copia' } }), at())
+  assert.deepEqual([observed.label, observed.tone, observed.message, observed.observationReason], ['Observada', 'bad', 'Falta una copia', 'Documentos'])
+  const unknown = ticketView(ticket({}, { status: 'algo_nuevo' }), at())
+  assert.equal(unknown.label, 'En Registro')
+  assert.ok(unknown.hint)
+})
+
+test('S13: a course that does not open says Registro will review the payment with Finance; no capacity wording', () => {
+  const observation = { reason: 'curso_cancelado', message: 'El curso no se abrió por falta de inscritos' }
+  const paid = ticketView(ticket({}, { status: 'anulada', observation, payment: payment({ status: 'pagado', amount: null }), can_cancel: false }, cancelledCourse), at())
+  assert.equal(paid.label, 'No se abrió')
+  assert.equal(paid.reason, observation.message)
+  assert.equal(paid.payment.title, 'Registro revisará tu pago con Finanzas')
+  const unpaid = ticketView(ticket({}, { status: 'anulada', observation }, cancelledCourse), at())
+  assert.equal(unpaid.payment, null)
+  for (const messages of [es, ptBR]) {
+    for (const [key, value] of Object.entries(messages)) {
+      if (/^(ci|cc|courses)\./.test(key)) assert.doesNotMatch(value, /cupo|vaga|precio (estimado|provisorio)|preço (estimado|provisório)/i, key)
+    }
+  }
+})
+
+test('S12: Home only adds a pending action when the student can pay', () => {
+  const due = (over = {}) => paymentDue([ticket(over)], 'aprobado', '2027-01-08')
+  assert.deepEqual(due(), { count: 1, total: 1650, items: [{ courseId: 3, subject: 'Bioquímica', amount: 1650, endsOn: '2027-01-13' }] })
+  assert.equal(paymentDue([ticket()], 'en_revision', '2027-01-08'), null)
+  assert.equal(paymentDue([ticket()], 'aprobado', '2027-01-14'), null)
+  assert.equal(paymentDue([ticket({}, { payment: payment({ status: 'pagado' }) })], 'aprobado', '2027-01-08'), null)
+  assert.equal(paymentDue([ticket({}, { payment: payment({ status: 'sin_control' }) })], 'aprobado', '2027-01-08'), null)
+  assert.equal(paymentDue([ticket({}, { status: 'anulada' })], 'aprobado', '2027-01-08'), null)
+  assert.equal(paymentDue([], 'aprobado', '2027-01-08'), null)
+
+  const action = homePaymentAction(due())
   assert.equal(action.to, '/estudiante/intensivos')
   assert.equal(action.title, 'Pago pendiente de tu curso de verano o invierno')
-  assert.match(action.text, /Te falta pagar 1\.600 Bs del curso Bioquímica/)
-  assert.equal(action.cta, 'Ver mis cursos')
-  const many = homePaymentAction({ count: 2, total: 2050, items: [] })
-  assert.match(many.text, /Te falta pagar 2\.050 Bs en 2 cursos/)
-  assert.match(homePaymentAction(one, pt).text, /Falta pagar 1\.600 Bs do curso Bioquímica/)
+  assert.match(action.text, /Paga 1\.650 Bs del curso Bioquímica hasta el 13\/01\/2027/)
+  assert.match(homePaymentAction({ count: 2, total: 3300, items: [] }).text, /3\.300 Bs en 2 cursos/)
+})
+
+test('S22: the courses refresh each minute only while a payment or the document review may change', () => {
+  const view = (document_status, enrollments = []) => ({ document_status, enrollments, courses: [] })
+  assert.equal(intensiveRefetchInterval(undefined), false)
+  assert.equal(intensiveRefetchInterval(view('aprobado')), false)
+  assert.equal(intensiveRefetchInterval(view('en_revision')), 60_000)
+  assert.equal(intensiveRefetchInterval(view('aprobado', [ticket()])), 60_000)
+  assert.equal(intensiveRefetchInterval(view('aprobado', [ticket({}, { status: 'pendiente' })])), false)
+  assert.equal(intensiveRefetchInterval(view('aprobado', [ticket({}, {}, cancelledCourse)])), false)
 })
 
 // i18n ────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -311,13 +279,12 @@ test('the courses page shows every ticket in «Mis inscripciones» with its stat
   assert.match(page, /<EnrollmentTicket\b/)
   assert.match(page, /StudentEnrollment/)
   assert.match(card, /ticketView\(/)
-  assert.match(card, /paymentView\(/)
-  assert.match(card, /<Stepper\b/)
+    assert.match(card, /<Stepper\b/)
   assert.match(card, /PAYMENTS_URL/)
   assert.match(card, /rel="noopener noreferrer"/)
   assert.match(card, /canCancel/)
   assert.match(card, /<CourseSchedule\b/)
-  assert.match(card, /minimumView\(|<CourseMinimum\b/)
+  assert.match(card, /<CourseOpening\b/)
   assert.doesNotMatch(card, /#[0-9a-fA-F]{3,8}\b|(?:linear|radial)-gradient|\brgba?\(/)
 })
 
@@ -326,7 +293,7 @@ test('the offered course card shows class dates, weekly schedule, minimum and «
   const shared = read('src/components/student/courses/CourseSchedule.tsx')
   assert.match(card, /<CourseSchedule\b/)
   assert.match(card, /enrollmentNote\(/)
-  assert.match(card, /minimumView\(/)
+  assert.match(card, /<CourseOpening\b/)
   assert.match(shared, /classDatesLabel\(/)
   assert.match(shared, /weeklySchedule\(/)
   assert.ok(es['ci.enrollFrom'].startsWith('Inscripción desde'), es['ci.enrollFrom'])
@@ -360,7 +327,7 @@ test('Mi horario tags intensive blocks with the season and Home shows the pendin
 
 test('the ticket and schedule styles are tokens with light and dark values and respect reduced motion', () => {
   const css = raw('src/styles/student/courses.css')
-  for (const name of ['.ci-ticket', '.ci-pay', '.ci-sched', '.ci-tag', '.ci-min']) assert.ok(css.includes(name), name)
+  for (const name of ['.ci-ticket', '.ci-pay', '.ci-sched', '.ci-tag', '.ci-open']) assert.ok(css.includes(name), name)
   for (const tone of ['ok', 'bad', 'warn', 'neutral']) assert.ok(css.includes(`.ci-pay[data-tone='${tone}']`), `payment tone ${tone}`)
   assert.match(css, /\.ci-tag--summer/)
   assert.match(css, /\.ci-tag--winter/)
@@ -406,4 +373,49 @@ test('limit: the page shows the summary above the courses', () => {
   const component = read('src/components/student/intensive/LimitSummary.tsx')
   assert.match(component, /limitSummary\(view, t\)/)
   assert.match(component, /data-testid="limit-summary"/)
+})
+
+test('a paid course whose document was rejected or expired asks to upload it again', () => {
+  const item = ticket({}, { payment: payment({ status: 'pagado', label: 'Pago registrado' }), can_cancel: false })
+  for (const status of ['rechazado', 'vencido', 'sin_documento']) {
+    const view = ticketView(item, at(status)).payment
+    assert.match(view.note, /Sube tu documento de nuevo/, status)
+    assert.doesNotMatch(view.note, /cuando Registro apruebe/, status)
+    assert.equal(view.documentLink, true, status)
+  }
+  assert.match(ticketView(item, at('en_revision')).payment.note, /cuando Registro apruebe tu documento/)
+})
+
+test('a request already paid does not say the payment is missing', () => {
+  assert.equal(enrollmentFeedback('enroll', 'por_pagar', undefined, true).text, 'Guardamos tu solicitud y ya registramos tu pago.')
+  assert.match(enrollmentFeedback('enroll', 'por_pagar').text, /te falta pagar/)
+})
+
+test('a request whose payment is registered reads as paid, not «Por pagar»', () => {
+  const view = ticketView(ticket({}, { payment: payment({ status: 'pagado' }), can_cancel: false }), at('en_revision'))
+  assert.deepEqual([view.label, view.current], ['Pago registrado', 2])
+  assert.doesNotMatch(view.hint, /cuando validemos tu pago/)
+  assert.equal(ticketView(ticket(), at()).label, 'Por pagar')
+})
+
+test('S46: a course charged at 0 Bs reads «Sin costo», never «ya registramos tu pago»', () => {
+  const free = payment({ status: 'pagado', amount: 0, label: 'Sin costo' })
+  const enrolled = ticketView(ticket({}, { status: 'pendiente', payment: free, can_cancel: false }), at())
+  assert.deepEqual([enrolled.payment.title, enrolled.cancelNote], ['Sin costo', null])
+  const held = ticketView(ticket({}, { payment: free, can_cancel: true }), at('en_revision'))
+  assert.deepEqual([held.label, held.payment.title, held.canCancel], ['Sin costo', 'Sin costo', true])
+  assert.match(held.payment.note, /cuando Registro apruebe tu documento/)
+  assert.doesNotMatch(held.hint, /pago/)
+  assert.equal(paymentDue([ticket({}, { payment: free })], 'aprobado', '2027-01-05'), null)
+})
+
+test('C18: a paid course with a lapsed or rejected document is titled by what the student has to do, and says the payment is safe', () => {
+  const item = ticket({}, { payment: payment({ status: 'pagado', label: 'Pago registrado' }), can_cancel: false })
+  for (const status of ['vencido', 'rechazado']) {
+    const view = ticketView(item, at(status)).payment
+    assert.equal(view.title, 'Sube tu documento de nuevo', status)
+    assert.match(view.note, /Tu pago está seguro/, status)
+    assert.equal(ticketView(item, at(status), pt).payment.title, 'Envie seu documento novamente', status)
+  }
+  assert.equal(ticketView(item, at('sin_documento')).payment.title, 'Registramos tu pago')
 })

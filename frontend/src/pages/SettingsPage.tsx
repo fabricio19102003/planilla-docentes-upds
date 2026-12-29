@@ -33,6 +33,7 @@ function PermissionToggle({
   description,
   onChange,
   disabled,
+  enabledLabel = 'Habilitado para docentes',
 }: {
   id: string
   checked: boolean
@@ -40,6 +41,7 @@ function PermissionToggle({
   description: string
   onChange: (checked: boolean) => void
   disabled: boolean
+  enabledLabel?: string
 }) {
   return (
     <button
@@ -73,7 +75,7 @@ function PermissionToggle({
         <span className="block text-sm font-semibold text-foreground">{title}</span>
         <span id={`${id}-description`} className="mt-1 block text-xs leading-5 text-muted-foreground">{description}</span>
         <StatusBadge tone={checked ? 'success' : 'warning'} className="mt-2">
-          {checked ? 'Habilitado para docentes' : 'Controlado por administración'}
+          {checked ? enabledLabel : 'Controlado por administración'}
         </StatusBadge>
       </span>
     </button>
@@ -383,6 +385,19 @@ export function SettingsPage() {
                   disabled={updateMutation.isPending}
                 />
               </div>
+            </section>
+
+            <section aria-labelledby="settings-students-heading" className="border-t pt-6">
+              <h4 id="settings-students-heading" className="mb-3 text-sm font-semibold text-foreground">Acceso de estudiantes</h4>
+              <PermissionToggle
+                id="student-birth-date-access"
+                enabledLabel="Habilitado para estudiantes"
+                checked={form.student_birth_date_access_enabled}
+                title="Primer ingreso con la fecha de nacimiento"
+                description="Quien todavía no eligió contraseña entra con su documento y su fecha de nacimiento. Apagado, solo entra con una clave temporal de Registro."
+                onChange={(checked) => setForm({ ...form, student_birth_date_access_enabled: checked })}
+                disabled={updateMutation.isPending}
+              />
             </section>
 
             <section aria-labelledby="settings-whatsapp-heading" className="border-t pt-6">

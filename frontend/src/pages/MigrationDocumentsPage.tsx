@@ -25,11 +25,11 @@ export function MigrationDocumentsPage() {
     <div className={cn('space-y-5', reviewing && REVIEW_PAGE)}>
       <PageHeader
         className={cn(reviewing && 'lg:mb-0', hideChrome && 'max-lg:hidden')}
-        title="Documentos migratorios"
-        description="Un estudiante extranjero está regularizado cuando tiene un documento subido por él aprobado y vigente, o cuando tiene registrados todos los documentos activos de la lista de tipos y ninguno está vencido."
+        title="Documentos de identidad"
+        description="Documento migratorio de estudiantes extranjeros y cédula de identidad de nacionales: el mismo sirve para la rematrícula y los cursos intensivos."
       />
       <Tabs value={tab} onValueChange={(value) => setTab(value as Tab)} className={cn(reviewing && 'lg:min-h-0 lg:flex-1')}>
-        <TabsList variant="underline" aria-label="Documentos migratorios" className={cn(hideChrome && 'max-lg:hidden')}>
+        <TabsList variant="underline" aria-label="Documentos de identidad" className={cn(hideChrome && 'max-lg:hidden')}>
           <TabsTrigger value="uploaded">Documentos subidos</TabsTrigger>
           <TabsTrigger value="types">Tipos de documento</TabsTrigger>
         </TabsList>

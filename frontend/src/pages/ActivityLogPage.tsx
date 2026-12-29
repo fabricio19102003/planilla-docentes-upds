@@ -34,6 +34,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { ACTIVITY_SHORTCUTS, activityLogFilters } from '@/lib/activityLog'
 import { ACTIVITY_CATEGORY_LABELS, resolveActivityCategoryLabel } from '@/lib/displayFormat'
+import { formatDateInBolivia, formatDateTimeInBolivia, getTodayInBolivia } from '@/lib/boliviaDates'
 
 // ------------------------------------------------------------------
 // Constants
@@ -83,11 +84,6 @@ const STATUS_ITEMS = [
 
 const TABLE_HEADERS = ['Fecha / Hora', 'Usuario', 'Rol', 'Categoría', 'Descripción', 'Estado', 'IP']
 
-function formatDateTime(isoStr: string): string {
-  const d = new Date(isoStr)
-  return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
-}
-
 // ------------------------------------------------------------------
 // Sub-components
 // ------------------------------------------------------------------
@@ -122,7 +118,7 @@ function ActivityRow({ entry }: { entry: ActivityLogEntry }) {
         aria-expanded={hasDetails ? expanded : undefined}
       >
         <TableCell className="px-4 py-3 font-mono text-xs tabular-nums text-muted-foreground">
-          {formatDateTime(entry.created_at)}
+          {formatDateTimeInBolivia(entry.created_at)}
         </TableCell>
         <TableCell className="px-4 py-3">
           <div className="text-sm font-medium text-foreground">{entry.user_name ?? '—'}</div>
@@ -257,7 +253,7 @@ export function ActivityLogPage() {
           icon={Clock}
           title="Registros Hoy"
           value={stats?.logs_today ?? 0}
-          subtitle={new Date().toLocaleDateString('es-BO')}
+          subtitle={formatDateInBolivia(getTodayInBolivia())}
           tone="info"
         />
         <StatCard

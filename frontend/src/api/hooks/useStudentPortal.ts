@@ -7,18 +7,23 @@ import type { PendingDocuments } from '@/lib/migrationDocumentsState'
 import { getTodayInBolivia } from '@/lib/boliviaDates'
 import { releasePush } from '@/api/pushPortals'
 import { clearServiceWorkerCaches } from '@/lib/registerServiceWorker'
-import { normalizeSchedule, type RawScheduleView, type StudentIntensiveView } from '@/lib/studentIntensive'
+import { intensiveRefetchInterval, normalizeSchedule, type RawScheduleView, type StudentIntensiveView } from '@/lib/studentIntensive'
 import type { SubjectChoice } from '@/lib/reenrollmentChoice'
+import type { StudentChanges } from '@/components/student/reenrollment/change-view'
+import type { Change, ChangeBody, ChangeOptions } from '@/lib/enrollmentChanges'
 import { receiptFilename, type ReceiptDownloadRequest } from '@/lib/reenrollmentPlans'
-import type { GroupOption, PaymentSummary, ReenrollmentPlans, ReenrollmentQuote, ReenrollmentRequest, ReenrollmentWindow } from '@/lib/reenrollmentState'
-import type { StudentEligibility, StudentReenrollmentRequest } from '@/lib/studentReenrollmentTypes'
+import type { GroupOption, PaymentSummary, ReenrollmentPlans, ReenrollmentQuote } from '@/lib/reenrollmentState'
+import type { ChargeLine, FirstPayment, StudentEligibility, StudentGates, StudentReenrollmentRequest, StudentWindow, ToPay } from '@/lib/studentReenrollmentTypes'
+import { reenrollmentRefetchInterval } from '@/lib/studentSteps'
+import { documentDraft } from '@/lib/documentDraft'
 
 const key = ['student-portal'] as const
 
 interface Session { access_token: string; must_change_password: boolean }
-export type StudentProfile = StudentDetail['student'] & { must_change_password: boolean }
+/** With `first_access` (entered with the birth date, no password yet) the server sends nothing else of the student. */
+export type StudentProfile = StudentDetail['student'] & { must_change_password: boolean; first_access?: boolean }
 export interface StudentReenrollment {
-  window: ReenrollmentWindow | null
+  window: StudentWindow | null
   eligibility: StudentEligibility
   /** The plans of the default choice (every offered subject); the quote answers for any other choice. */
   plans?: ReenrollmentPlans
@@ -26,9 +31,23 @@ export interface StudentReenrollment {
   groups_by_semester: Record<string, GroupOption[]>
   request: StudentReenrollmentRequest | null
   payment: PaymentSummary
-  /** Besides payment: a foreign student needs a cleared migration status before sending. */
-  gates: { is_foreign: boolean; migration_regularizado: boolean | null }
+  /** The additional charges and the first payment of the default choice. */
+  charges?: ChargeLine[]
+  first_payment?: FirstPayment | null
+  /** What the choice still owes, with what the payment report demands besides it. */
+  to_pay?: ToPay | null
+  /** `en_revision` while Registro resolves something with Finance; the message is neutral. */
+  financial_status?: string
+  financial_message?: string | null
+  /** Where the student is in document → choice → payment → sent, and what can be done now. */
+  gates: StudentGates
+  /** The changes of a completed request; absent from servers before them. */
+  changes?: StudentChanges | null
 }
+
+type ReenrollmentQuoteWithPayment = ReenrollmentQuote & {
+  charges?: ChargeLine[]; first_payment?: FirstPayment | null; to_pay?: ToPay | null
+} & Pick<StudentReenrollment, 'financial_status' | 'financial_message'>
 
 function useSession() {
   const queryClient = useQueryClient()
@@ -36,6 +55,15 @@ function useSession() {
     localStorage.setItem(STUDENT_TOKEN_KEY, session.access_token)
     void queryClient.invalidateQueries({ queryKey: key })
   }
+}
+
+/** Public: what the login screen explains depends on whether the birth date opens an access. */
+export function useStudentLoginOptions() {
+  return useQuery({
+    queryKey: [...key, 'login-options'],
+    queryFn: async () => (await studentApi.get<{ birth_date_access: boolean }>('/auth/options')).data,
+    staleTime: 60_000,
+  })
 }
 
 export function useStudentLogin() {
@@ -57,6 +85,11 @@ export function useStudentChangePassword() {
       save(session)
       // The portal guard reads this cached profile as soon as the page navigates home: clear the flag now,
       // not after the refetch that `save` starts, or the stale `true` bounces the student back to the form.
+      // After a first access the cached profile holds nothing to show: drop it and load the whole one.
+      if (queryClient.getQueryData<StudentProfile>([...key, 'me'])?.first_access) {
+        void queryClient.resetQueries({ queryKey: [...key, 'me'] })
+        return
+      }
       queryClient.setQueryData<StudentProfile>([...key, 'me'], (me) => me && { ...me, must_change_password: false })
     },
   })
@@ -70,6 +103,7 @@ export function useStudentLogout() {
     localStorage.removeItem(STUDENT_TOKEN_KEY)
     // Shared devices: nothing of this session survives in memory or in the service worker.
     queryClient.clear()
+    documentDraft.reset()
     clearServiceWorkerCaches()
   }
 }
@@ -103,6 +137,8 @@ export function useStudentReenrollment() {
   return useQuery({
     queryKey: [...key, 'reenrollment'],
     queryFn: async () => (await studentApi.get<StudentReenrollment>('/reenrollment')).data,
+    refetchInterval: (query) => reenrollmentRefetchInterval(query.state.data),
+    refetchIntervalInBackground: false,
   })
 }
 
@@ -110,7 +146,7 @@ export function useSubmitReenrollment() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: async (payload: { main_group_id: number; regular?: string[]; recursado?: string[] }) =>
-      (await studentApi.post<ReenrollmentRequest>('/reenrollment/request', payload)).data,
+      (await studentApi.post<StudentReenrollmentRequest>('/reenrollment/request', payload)).data,
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: [...key, 'reenrollment'] }),
   })
 }
@@ -119,7 +155,7 @@ export function useSubmitReenrollment() {
 export function useReenrollmentQuote(choice: SubjectChoice, enabled: boolean) {
   return useQuery({
     queryKey: [...key, 'quote', choice.regular, choice.recursado],
-    queryFn: async () => (await studentApi.post<ReenrollmentQuote>('/reenrollment/quote', choice)).data,
+    queryFn: async () => (await studentApi.post<ReenrollmentQuoteWithPayment>('/reenrollment/quote', choice)).data,
     enabled,
     placeholderData: keepPreviousData,
     retry: false,
@@ -147,8 +183,46 @@ export function useDownloadReceipt() {
 export function useCancelReenrollment() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: async () => (await studentApi.post<ReenrollmentRequest>('/reenrollment/request/cancel')).data,
+    mutationFn: async () => (await studentApi.post<StudentReenrollmentRequest>('/reenrollment/request/cancel')).data,
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: [...key, 'reenrollment'] }),
+  })
+}
+
+export function useChangeOptions() {
+  return useQuery({
+    queryKey: [...key, 'change-options'],
+    queryFn: async () => (await studentApi.get<ChangeOptions>('/reenrollment/changes/options')).data,
+    // Places move: ask again every time the form opens.
+    gcTime: 0,
+    retry: false,
+  })
+}
+
+/**
+ * The page is read again either way; the options only after a refusal (a group that just filled up or a term that just
+ * ended must show), because once a request is accepted there is nothing left to ask for and the server refuses them.
+ */
+function useRefreshChanges() {
+  const queryClient = useQueryClient()
+  return {
+    onSettled: () => void queryClient.invalidateQueries({ queryKey: [...key, 'reenrollment'] }),
+    onError: () => void queryClient.invalidateQueries({ queryKey: [...key, 'change-options'] }),
+  }
+}
+
+export function useCreateChange() {
+  const refresh = useRefreshChanges()
+  return useMutation({
+    mutationFn: async (body: ChangeBody) => (await studentApi.post<Change>('/reenrollment/changes', body)).data,
+    ...refresh,
+  })
+}
+
+export function useCancelChange() {
+  const refresh = useRefreshChanges()
+  return useMutation({
+    mutationFn: async (id: number) => (await studentApi.post<Change>(`/reenrollment/changes/${id}/cancel`)).data,
+    ...refresh,
   })
 }
 
@@ -167,6 +241,8 @@ export function useStudentIntensiveCourses(enabled = true) {
     queryKey: [...key, 'intensive-courses'],
     queryFn: async () => (await studentApi.get<StudentIntensiveView>('/intensive-courses')).data,
     enabled,
+    refetchInterval: (query) => intensiveRefetchInterval(query.state.data),
+    refetchIntervalInBackground: false,
   })
 }
 
@@ -174,8 +250,8 @@ export function useIntensiveEnrollment() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: async ({ courseId, action }: { courseId: number; action: 'enroll' | 'cancel' }) =>
-      (await studentApi.post(`/intensive-courses/${courseId}/${action}`)).data,
-    // The same course can fail for a stale reason (full, closed): refresh the list either way.
+      (await studentApi.post<{ enrollment?: { status: string; payment: { status: string; amount: number | null } } }>(`/intensive-courses/${courseId}/${action}`)).data,
+    // The same course can fail for a stale reason (closed, cancelled): refresh the list either way.
     onSettled: () => void queryClient.invalidateQueries({ queryKey: [...key, 'intensive-courses'] }),
   })
 }

@@ -16,6 +16,8 @@ import {
   statusTone,
   windowGroupLabel,
 } from '../src/lib/reenrollmentState.ts'
+import { annulmentSummary, canAnnul, canReopen } from '../src/lib/reenrollmentAnnulment.ts'
+import { eventTitle } from '../src/lib/reenrollmentBoard.ts'
 
 const root = resolve(import.meta.dirname, '..')
 const read = (path) => readFileSync(resolve(root, path), 'utf8')
@@ -151,7 +153,7 @@ test('S6 sections are cards with a tinted header and an icon per topic, in light
 
 test('S6 the actions, labels and ids the staff relies on stay in the sheet', () => {
   for (const text of ['Marcar como realizada', 'Observar', 'Reabrir como pendiente', 'Tomar', 'Quitar', 'Asignar a', 'Descargar comprobante (PDF)', 'Enviar observación']) {
-    assert.ok(sheet.includes(text), text)
+    assert.ok(`${sheet}${parts}`.includes(text), text)
   }
   for (const id of ['complete-block-reason', 'assignee-select', 'observation-reason', 'observation-message', 'request-note']) assert.ok(sheet.includes(`"${id}"`), id)
   assert.match(sheet, /<SubmissionReview studentId=\{data\.student\.id\} \/>/)
@@ -211,7 +213,32 @@ test('S9 M-10 the request sheet footer shows the observe reason and no longer hi
   assert.match(sheet, /<DisabledReason id="observe-block-reason"/)
   assert.match(sheet, /aria-describedby=\{observing \? 'observe-block-reason'/)
   assert.doesNotMatch(sheet, /title=\{blockReason \?\? paymentReason/)
-  // the complete rule and its visible footer reason are unchanged
-  assert.match(sheet, /disabled=\{handle\.isPending \|\| blockReason !== null \|\| paymentReason !== null \|\| scheduleReason !== null\}/)
+  // every reason that blocks completing disables the button: the previous three plus the cédula and the open ticket
+  assert.match(sheet, /const completeReason = blockReason \?\? identityReason \?\? ticketReason \?\? paymentReason \?\? scheduleReason/)
+  assert.match(sheet, /disabled=\{handle\.isPending \|\| completeReason !== null\}/)
   assert.match(sheet, /id="complete-block-reason" role="status"/)
+})
+
+test('S25 only a waiting, pending or observed request is annulled', () => {
+  assert.deepEqual(['por_pagar', 'pendiente', 'observada', 'realizada', 'anulada'].filter(canAnnul),
+    ['por_pagar', 'pendiente', 'observada'])
+})
+
+test('S25/S35 any request without a seat offers reopening; a live one never', () => {
+  assert.equal(canReopen({ status: 'anulada', annulled_at: '2026-12-11T10:00:00' }), true)
+  assert.equal(canReopen({ status: 'anulada' }), true)
+  assert.equal(canReopen({ status: 'pendiente', annulled_at: null }), false)
+})
+
+test('S25 the confirmation says who, the reason and what happens to the seat, the notice and a payment', () => {
+  const summary = annulmentSummary({ name: 'Ana Pérez', group: 'M-01' }, '  Duplicada  ')
+  assert.equal(summary.tone, 'destructive')
+  assert.deepEqual(summary.rows, [{ label: 'Estudiante', value: 'Ana Pérez' }, { label: 'Grupo', value: 'M-01' }, { label: 'Motivo', value: 'Duplicada' }])
+  assert.match(summary.consequence, /libera el cupo/)
+  assert.match(summary.consequence, /aviso, sin el motivo/)
+  assert.match(summary.consequence, /ticket financiero «Pago sin inscripción»/)
+})
+
+test('S25 the history names the annulment', () => {
+  assert.equal(eventTitle({ kind: 'annulled', actor_name: 'Rosa', details: null }), 'Rosa · Anuló la solicitud')
 })

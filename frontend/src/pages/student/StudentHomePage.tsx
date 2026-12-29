@@ -22,12 +22,13 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { RichText } from '@/i18n/student/RichText'
 import { useStudentLanguage } from '@/i18n/student/useStudentLanguage'
 import { lazyNamed } from '@/lib/lazyNamed'
-import { formatDateInBolivia } from '@/lib/boliviaDates'
 import { summarizeHistory } from '@/lib/studentHistorySummary'
+import { documentNeeded } from '@/lib/studentDocument'
 import { formatDecimal, homeHero } from '@/lib/studentHomeState'
+import { waitingPayment } from '@/lib/studentSteps'
 import '@/styles/student/home.css'
 
-// Only students with a pending migration document see it; its upload widgets stay out of the portal's first load.
+// Only students with a pending identity document see it; its upload widgets stay out of the portal's first load.
 const MigrationSubmissionCard = lazyNamed(() => import('@/components/student/migration/MigrationSubmissionCard'), 'MigrationSubmissionCard')
 
 export function StudentHomePage() {
@@ -39,15 +40,23 @@ export function StudentHomePage() {
   const now = useNow()
   const data = view.data
   const request = data?.request
-  // Same inputs as the re-enrollment page: the hero follows its enablement steps (migration document, payment, request).
-  const submissions = useStudentMigrationSubmissions(data?.gates.is_foreign === true)
+  // Same source as the re-enrollment page: the hero and the steps follow `gates.step`. The submissions only explain a
+  // rejected or expired document.
+  const needsDocument = documentNeeded(data?.gates.document_status)
+  const submissions = useStudentMigrationSubmissions(needsDocument)
   const hero = data ? homeHero(data, submissions.data?.items, t) : null
+  const released = request?.seat_released ?? null
+  const annulled = request?.annulled_notice ?? null
+  // Foreign students keep their standing card; everyone else sees it while the re-enrollment waits for the document.
+  const showUpload = (migration?.applies && !migration.regularizado)
+    || (needsDocument && (data?.window?.is_open || request?.status === 'por_pagar'))
   const history = historyQuery.data?.history
   const summary = useMemo(() => (history ? summarizeHistory(history) : null), [history])
   const semester = data?.eligibility.target_semester
   // Name and tone from the shared status helper, the same as the re-enrollment page.
   const statusView = request ? requestStatusView(request.status, t) : null
-  const statusLabel = statusView?.label ?? null
+  // A waiting choice reads as its payment card does: pay, do not pay yet, or already registered.
+  const statusLabel = (data && waitingPayment(data, t)?.title) ?? statusView?.label ?? null
   const statusTone = statusView?.tone ?? 'none'
 
   return (
@@ -102,13 +111,7 @@ export function StudentHomePage() {
                       </span>
                     </div>
                     {data.window || request ? (
-                      <RequestStepper
-                        status={request?.status}
-                        submittedOn={request ? formatDateInBolivia(request.submitted_at) : undefined}
-                        handledOn={request?.handled_at ? formatDateInBolivia(request.handled_at) : null}
-                        closesOn={data.window?.is_open && request?.status !== 'realizada' ? formatDateInBolivia(data.window.ends_on) : null}
-                        observationLabel={request?.observation_label}
-                      />
+                      <RequestStepper view={data} submissions={submissions.data?.items} />
                     ) : (
                       <p className="sph-poster-empty">{t('home.noWindow')}</p>
                     )}
@@ -122,12 +125,22 @@ export function StudentHomePage() {
 
       <RequestNotice request={request} />
       <IntensivePaymentNotice />
-      {request?.status === 'anulada' && (
+      {request?.status === 'anulada' && (released ? (
+        <Alert variant="warning" role="status">
+          <AlertTitle>{t('next.released.title')}</AlertTitle>
+          <AlertDescription className="text-foreground">{released}</AlertDescription>
+        </Alert>
+      ) : annulled ? (
+        <Alert variant="warning" role="status">
+          <AlertTitle>{t('next.annulled.title')}</AlertTitle>
+          <AlertDescription className="text-foreground">{annulled}</AlertDescription>
+        </Alert>
+      ) : (
         <Alert variant="info">
           <AlertTitle>{t('home.cancelled.title')}</AlertTitle>
           <AlertDescription>{t(data?.window?.is_open ? 'home.cancelled.open' : 'home.cancelled.closed')}</AlertDescription>
         </Alert>
-      )}
+      ))}
       {view.isError && (
         <Alert variant="error" role="alert">
           <TriangleAlert />
@@ -147,12 +160,12 @@ export function StudentHomePage() {
             <CareerSheet
               history={{ summary, isError: historyQuery.isError }}
               eligibility={data?.eligibility ?? null}
-              window={request?.status === 'realizada' ? null : data?.window}
+              window={(request && request.status !== 'anulada') || data?.gates.step === 'anulada' ? null : data?.window}
             />
           </div>
         </>
       )}
-      {migration?.applies && !migration.regularizado && (
+      {showUpload && (
         <Suspense fallback={<Skeleton className="h-40 w-full" />}>
           <MigrationSubmissionCard compact />
         </Suspense>

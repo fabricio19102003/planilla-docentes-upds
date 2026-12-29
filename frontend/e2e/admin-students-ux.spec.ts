@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 
 import { authenticateAdmin } from './support/admin'
+import { reviewShots } from './support/shots'
 
 // ux-wave1-safety S9 (EST M-7, M-10): the student card shows the evidence behind «Regularizado»; disabled buttons say why.
 
@@ -23,7 +24,7 @@ const requiredDocument = { type_id: 1, name: 'Carnet de extranjero', requires_ex
 
 interface Calls { method: string; path: string; body: unknown }
 
-async function mockStudentCard(page: Page, { documents = [] as unknown[], regularizado = true, submissions = [submission()] as unknown[] } = {}) {
+async function mockStudentCard(page: Page, { documents = [] as unknown[], regularizado = true, submissions = [submission()] as unknown[], foreign = true, identity = { kind: 'migratorio', status: 'aprobado', expires_on: null, submission_id: 301 } as Record<string, unknown> } = {}) {
   const calls: Calls[] = []
   await authenticateAdmin(page)
   await page.route((url) => url.pathname.startsWith(REGISTROS) || url.pathname.startsWith(DOCUMENTS), async (route) => {
@@ -31,8 +32,8 @@ async function mockStudentCard(page: Page, { documents = [] as unknown[], regula
     const url = new URL(request.url())
     calls.push({ method: request.method(), path: url.pathname, body: request.postData() ? request.postDataJSON() : null })
     const json = (data: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(data) })
-    if (url.pathname === `${REGISTROS}/students/7`) return json({ student, history: [], account: null })
-    if (url.pathname === `${DOCUMENTS}/students/7`) return json({ student_id: 7, applies: true, regularizado, missing: [], expired: [], documents })
+    if (url.pathname === `${REGISTROS}/students/7`) return json({ student: { ...student, is_foreign: foreign }, history: [], account: null })
+    if (url.pathname === `${DOCUMENTS}/students/7`) return json({ student_id: 7, applies: foreign, regularizado, missing: [], expired: [], documents, document: identity })
     if (url.pathname === `${DOCUMENTS}/submissions` && request.method() === 'GET') return json(submissions)
     if (/\/submissions\/\d+\/approve$/.test(url.pathname)) return json(submission({ status: 'aprobado' }))
     return json({ detail: `Unmocked E2E request: ${request.method()} ${url.pathname}` }, 404)
@@ -75,6 +76,24 @@ test('M-7 previous behaviour: required documents keep their state, expiry and ed
   await expect(card.getByRole('button', { name: 'Editar' })).toBeVisible()
   await expect(card.getByRole('button', { name: 'Quitar' })).toBeVisible()
   await expect(card.getByText('No hay documentos requeridos registrados por Registro')).toHaveCount(0)
+})
+
+test('S1 a national student file shows the cédula: status, both sides and the way to its review', async ({ page }) => {
+  const cedula = submission({
+    alternative: 'cedula_identidad', alternative_label: 'Cédula de identidad', original_name: 'anverso.jpg', content_type: 'image/jpeg',
+    status: 'en_revision', reviewed_at: null, has_back: true, back_original_name: 'reverso.jpg',
+  })
+  await mockStudentCard(page, { foreign: false, submissions: [cedula], identity: { kind: 'cedula', status: 'en_revision', expires_on: null, submission_id: 301 } })
+  await page.goto('/students/7')
+  const card = page.locator('[data-slot="card"]').filter({ hasText: 'Documento de identidad' })
+  await expect(card.getByText('Cédula de identidad').first()).toBeVisible()
+  await expect(card.getByText('En revisión').first()).toBeVisible()
+  await expect(card.getByRole('button', { name: 'Ver anverso' })).toBeVisible()
+  await expect(card.getByRole('button', { name: 'Ver reverso' })).toBeVisible()
+  await expect(card.getByRole('link', { name: 'Abrir en la revisión de documentos' })).toHaveAttribute('href', '/migration-documents?status=en_revision&search=FX512093&submission=301')
+  await expect(card.getByText('Documentos migratorios')).toHaveCount(0)
+  await expect(card.getByText('Regularizado')).toHaveCount(0)
+  await reviewShots(page, 'student-file-cedula', { fullPage: true })
 })
 
 const listItem = (id: number, name: string) => ({

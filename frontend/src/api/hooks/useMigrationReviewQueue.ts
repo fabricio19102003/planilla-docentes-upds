@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 
 import { api } from '@/api/client'
 import { MIGRATION_DOCUMENTS_KEY, fetchStaffSubmissionFile } from '@/api/hooks/useMigrationDocuments'
-import { QUEUE_ENDPOINT, queueParams, type QueueQuery, type ReviewQueueResponse } from '@/lib/migrationReviewQueue'
+import { QUEUE_ENDPOINT, queueParams, type DocumentSide, type QueueQuery, type ReviewQueueResponse } from '@/lib/migrationReviewQueue'
 import { fileKind, type FileKind } from '@/lib/migrationSubmissions'
 
 /**
@@ -39,9 +39,9 @@ function canShowPdfInline(): boolean {
  * The preview of one document: the file is fetched with the staff token and shown from an object URL that lives while the
  * document is selected and is revoked as soon as the selection (or a retry) changes it.
  */
-export function useDocumentPreview(id: number | null, contentType: string): DocumentPreview {
+export function useDocumentPreview(id: number | null, contentType: string, side: DocumentSide = 'front'): DocumentPreview {
   const [attempt, setAttempt] = useState(0)
-  const slot = `${id}:${attempt}`
+  const slot = `${id}:${side}:${attempt}`
   const [result, setResult] = useState<{ slot: string; url: string | null } | null>(null)
   const [broken, setBroken] = useState<string | null>(null)
   const kind = fileKind(contentType)
@@ -50,7 +50,7 @@ export function useDocumentPreview(id: number | null, contentType: string): Docu
     if (id === null) return
     let cancelled = false
     let objectUrl: string | null = null
-    fetchStaffSubmissionFile(id)
+    fetchStaffSubmissionFile(id, side)
       .then((blob) => {
         if (cancelled) return
         objectUrl = URL.createObjectURL(blob)
@@ -64,7 +64,7 @@ export function useDocumentPreview(id: number | null, contentType: string): Docu
       setResult(null)
       setBroken(null)
     }
-  }, [id, slot])
+  }, [id, side, slot])
 
   const current = result && result.slot === slot ? result : null
   let status: PreviewStatus = 'loading'

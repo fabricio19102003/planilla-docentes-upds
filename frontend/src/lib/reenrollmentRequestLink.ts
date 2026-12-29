@@ -26,3 +26,21 @@ export function withoutRequestParams(current: URLSearchParams): URLSearchParams 
   next.delete(LEGACY_REQUEST_PARAM)
   return next
 }
+
+/** `?change=<id>` opens that change of a completed request on the «Cambios» tab. */
+export const CHANGE_PARAM = 'change'
+
+export function changePath(id: number): string {
+  return `/reenrollment?${CHANGE_PARAM}=${id}`
+}
+
+export function changeIdFromParams(params: URLSearchParams): number | null {
+  const id = Number(params.get(CHANGE_PARAM))
+  return Number.isInteger(id) && id > 0 ? id : null
+}
+
+export function withoutChangeParam(current: URLSearchParams): URLSearchParams {
+  const next = new URLSearchParams(current)
+  next.delete(CHANGE_PARAM)
+  return next
+}

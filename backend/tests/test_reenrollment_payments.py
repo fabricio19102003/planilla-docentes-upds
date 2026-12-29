@@ -13,7 +13,9 @@ from app.models.student_portal import ReenrollmentRequest, ReenrollmentWindow
 from app.services import reenrollment
 from app.services import reenrollment_payments as payments
 from tests.payments_support import NEW_PLANTILLA, PREVIOUS_PLANTILLA, configure, row, upload, xlsx
-from tests.test_reenrollment_api import ADMIN, PORTAL, TODAY, _group, _ready, _student_token, _window
+from tests.test_reenrollment_api import (
+    ADMIN, PORTAL, TODAY, _as_sent, _group, _ready, _student_token, _window,
+)
 from tests.test_reenrollment_eligibility import I_2026, _load
 from tests.test_student_accounts import _as
 
@@ -40,6 +42,7 @@ class Cuota:
     anio: Optional[int] = 2027
     periodo: Optional[int] = 1
     numero_cuota: Optional[int] = 1
+    monto: int = 100
 
 
 def paid(plantilla=NEW, n=1, **kw):
@@ -388,6 +391,7 @@ def test_completing_without_a_payment_period_is_refused_and_leaves_the_request_u
     configure(client, window["id"], year=None, period=None)
     upload(client, xlsx([row(code="N-1")]))
     _token, request_id = _submit(client, world["good"], world["main"])
+    _as_sent(db_session, request_id)
 
     response = _complete(client, request_id)
 
@@ -398,6 +402,7 @@ def test_completing_without_a_payment_period_is_refused_and_leaves_the_request_u
 def test_completing_before_any_report_import_is_refused(client, db_session, world):
     _window(client)
     _token, request_id = _submit(client, world["good"], world["main"])
+    _as_sent(db_session, request_id)
 
     response = _complete(client, request_id)
 
@@ -408,6 +413,7 @@ def test_completing_before_any_report_import_is_refused(client, db_session, worl
 def test_completing_names_every_reason_when_the_student_is_not_al_dia(client, db_session, world):
     _window(client)
     _token, request_id = _submit(client, world["good"], world["main"])
+    _as_sent(db_session, request_id)
     upload(client, xlsx([row(code="N-1", estado="PENDIENTE"), _old(code="O-1", estado="VENCIDO", cuota="Cuota 4"),
                          _old(code="O-2", estado="VENCIDO", cuota="Cuota 5")]))
 
@@ -421,6 +427,7 @@ def test_completing_names_every_reason_when_the_student_is_not_al_dia(client, db
 def test_a_student_with_no_cuotas_of_the_period_cannot_be_completed(client, db_session, world):
     _window(client)
     _token, request_id = _submit(client, world["good"], world["main"])
+    _as_sent(db_session, request_id)
     upload(client, xlsx([row(code="N-9", document="PAY-5678")]))
 
     response = _complete(client, request_id)
@@ -431,7 +438,9 @@ def test_a_student_with_no_cuotas_of_the_period_cannot_be_completed(client, db_s
 def test_the_request_completes_once_every_cuota_1_is_paid_and_nothing_is_overdue(client, db_session, world):
     _window(client)
     _token, request_id = _submit(client, world["good"], world["main"])
+    _as_sent(db_session, request_id)
     _other_token, other_id = _submit(client, world["other"], world["main"])
+    _as_sent(db_session, other_id)
     upload(client, xlsx([row(code="N-1", document="pay 1234"), row(plantilla=ROT, code="R-1", document="PAY-1234"),
                          _old(code="O-1", document="PAY-1234", estado="ANULADO"),
                          row(code="N-9", document="PAY-5678"), row(plantilla=ROT, code="R-9", document="PAY-5678",
@@ -447,16 +456,18 @@ def test_the_request_completes_once_every_cuota_1_is_paid_and_nothing_is_overdue
 def test_a_payment_reported_then_annulled_still_lets_the_request_complete(client, db_session, world):
     _window(client)
     _token, request_id = _submit(client, world["good"], world["main"])
+    _as_sent(db_session, request_id)
     upload(client, xlsx([row(code="N-1")]))
     upload(client, xlsx([row(code="N-1", estado="ANULADO")]))
 
     assert _complete(client, request_id).status_code == 200
 
 
-def test_observing_and_reopening_do_not_need_the_payment_control(client, world):
+def test_observing_and_reopening_do_not_need_the_payment_control(client, db_session, world):
     window = _window(client)
     configure(client, window["id"], year=None, period=None)
     _token, request_id = _submit(client, world["good"], world["main"])
+    _as_sent(db_session, request_id)
 
     observed = client.post(f"{ADMIN}/requests/{request_id}/observe", json={"reason": "pago_pendiente",
                                                                           "message": "Falta el pago de la cuota 1"})
@@ -470,7 +481,9 @@ def test_observing_and_reopening_do_not_need_the_payment_control(client, world):
 def test_the_inbox_and_the_detail_show_the_payment_status_and_the_last_import_time(client, db_session, world):
     _window(client)
     _token, paid_id = _submit(client, world["good"], world["main"])
+    _as_sent(db_session, paid_id)
     _token, unpaid_id = _submit(client, world["other"], world["main"])
+    _as_sent(db_session, unpaid_id)
     upload(client, xlsx([row(code="N-1", document="PAY-1234"),
                          row(code="A-1", document="PAY-1234", estado="ANULADO", cuota="Cuota 2"),
                          _old(code="O-9", document="PAY-5678", estado="VENCIDO")]))
@@ -486,9 +499,10 @@ def test_the_inbox_and_the_detail_show_the_payment_status_and_the_last_import_ti
     assert detail["payment"] == items[unpaid_id]["payment"]
 
 
-def test_before_any_import_the_inbox_says_the_payments_are_not_controlled_yet(client, world):
+def test_before_any_import_the_inbox_says_the_payments_are_not_controlled_yet(client, db_session, world):
     _window(client)
     _token, request_id = _submit(client, world["good"], world["main"])
+    _as_sent(db_session, request_id)
 
     item = client.get(f"{ADMIN}/requests").json()["items"][0]
 

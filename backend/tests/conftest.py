@@ -137,3 +137,18 @@ def client(db_session, admin_token):
     finally:
         test_client.close()
         app.dependency_overrides.clear()
+
+
+@pytest.fixture
+def finance_in_order(monkeypatch):
+    """Finance subscribed every student to what they chose. For tests about what happens to a request once it is sent;
+    the plan comparison and the mapping gate (S18, S27) have their own tests."""
+    from app.services import reenrollment_payments, reenrollment_progress, reenrollment_situation
+
+    def subscribed(self, request, last_day=None):  # what the report charges is exactly what was chosen
+        period = reenrollment_payments.window_period(request.window)
+        return period and reenrollment_situation.situation(
+            period, self.period_cuotas(request), {}, [], last_day=last_day)
+
+    monkeypatch.setattr(reenrollment_progress._Batch, "reconcile", lambda self, *args, **kwargs: (False, False))
+    monkeypatch.setattr(reenrollment_progress._Batch, "situation", subscribed)

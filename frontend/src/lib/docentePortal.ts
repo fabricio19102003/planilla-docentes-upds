@@ -1,5 +1,6 @@
 // Pure helpers behind the docente portal screens: Inicio, Planilla del mes and Mi asistencia.
 // Nothing here touches React or the network, so the rules can be checked with node --test.
+import { parseServerTime } from './boliviaDates.ts'
 import type { BillingHistoryInfo } from '../api/types.ts'
 import { invoiceInstruction, RETENTION_LETTER_PATH } from './billingInvoice.ts'
 
@@ -55,7 +56,6 @@ export function formatWeekdayDate(value: string): string {
   return `${weekday} ${formatDayMonth(value)}`
 }
 
-const HAS_TIME_ZONE = /(?:Z|[+-]\d{2}:?\d{2})$/
 const boliviaDay = new Intl.DateTimeFormat('en-CA', {
   day: '2-digit',
   month: '2-digit',
@@ -63,14 +63,10 @@ const boliviaDay = new Intl.DateTimeFormat('en-CA', {
   timeZone: BOLIVIA_TIME_ZONE,
 })
 
-/** The day a publication happened ("3/Nov"). A timestamp without zone is already server-local. */
+/** The day a publication happened ("3/Nov"), in Bolivia time. */
 export function formatPublishedDate(publishedAt: string | null | undefined): string | null {
   if (!publishedAt) return null
-  if (!HAS_TIME_ZONE.test(publishedAt)) {
-    const label = formatDayMonth(publishedAt)
-    return label === '—' ? null : label
-  }
-  const instant = new Date(publishedAt)
+  const instant = parseServerTime(publishedAt)
   if (Number.isNaN(instant.getTime())) return null
   return formatDayMonth(boliviaDay.format(instant))
 }

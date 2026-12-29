@@ -48,8 +48,6 @@ export const ALTERNATIVE_LABELS: Record<SubmissionAlternative, string> = {
 
 // i18n-staff-end
 
-export const ALTERNATIVES = Object.keys(ALTERNATIVE_LABELS) as SubmissionAlternative[]
-
 export function formatSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`
   if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`
@@ -64,26 +62,6 @@ export function fileProblem(file: { size: number; type: string } | null, t: Tran
   if (file.size > MAX_FILE_BYTES) return t('mig.file.tooBig', { size: formatSize(file.size), max: formatSize(MAX_FILE_BYTES) })
   if (!(ALLOWED_TYPES as readonly string[]).includes(file.type)) return t('mig.file.type')
   return null
-}
-
-interface UploadDraft {
-  alternative: SubmissionAlternative | null
-  file: unknown
-  problem: string | null
-  consent: boolean
-  declaration: boolean
-}
-
-/**
- * The hint under the upload button, or null. One message at a time: while the file has a problem (shown by the drop
- * zone) the form does not also ask for anything else.
- */
-export function uploadHint({ alternative, file, problem, consent, declaration }: UploadDraft, t: Translate = tEs): string | null {
-  if (problem) return null
-  if (alternative === null) return t('msc.pickFirst')
-  if (file === null) return t('msc.pickFile')
-  if (!consent) return t('msc.acceptConsent')
-  return declaration ? null : t('msc.acceptDeclaration')
 }
 
 /** Student label of an alternative («Tarjeta vecinal fronteriza (visto fronterizo)»). */
@@ -155,13 +133,11 @@ export function hasApproved(items: Pick<MigrationSubmission, 'status' | 'expires
   return items.some((item) => item.status === 'aprobado' && (item.expires_on === null || item.expires_on >= today))
 }
 
-export type AlternativeIcon = 'id-card' | 'passport' | 'file-clock'
-
-/** The selectable card of each alternative: dictionary keys of its title and description, and its icon (mapped to a lucide icon by the UI). */
-export const ALTERNATIVE_CARDS: Record<SubmissionAlternative, { title: MessageKey; description: MessageKey; icon: AlternativeIcon }> = {
-  visto_fronterizo: { title: 'mig.alt.visto_fronterizo.title', description: 'mig.alt.visto_fronterizo.description', icon: 'id-card' },
-  documento_mercosur: { title: 'mig.alt.documento_mercosur.title', description: 'mig.alt.documento_mercosur.description', icon: 'passport' },
-  constancia_tramite: { title: 'mig.alt.constancia_tramite.title', description: 'mig.alt.constancia_tramite.description', icon: 'file-clock' },
+/** The selectable card of each alternative: dictionary keys of its title and description. */
+export const ALTERNATIVE_CARDS: Record<SubmissionAlternative, { title: MessageKey; description: MessageKey }> = {
+  visto_fronterizo: { title: 'mig.alt.visto_fronterizo.title', description: 'mig.alt.visto_fronterizo.description' },
+  documento_mercosur: { title: 'mig.alt.documento_mercosur.title', description: 'mig.alt.documento_mercosur.description' },
+  constancia_tramite: { title: 'mig.alt.constancia_tramite.title', description: 'mig.alt.constancia_tramite.description' },
 }
 
 /** Whole percent (0-100) of an upload; null while the total is unknown. */
@@ -229,20 +205,4 @@ export function decisionArrived(
 ): boolean {
   return (previous ?? []).some((before) => before.status === 'en_revision'
     && next.some((item) => item.id === before.id && item.status !== 'en_revision'))
-}
-
-export type UploadPhase = 'idle' | 'uploading' | 'success' | 'error'
-
-export interface UploadQueueState {
-  status: 'queued' | 'uploading' | 'success' | 'error'
-  progress: number
-  error?: string
-}
-
-/** State of the queue row of the chosen file: the real upload percent while sending, 100 once received, the message on error. */
-export function uploadQueueState(phase: UploadPhase, percent: number | null, error?: string | null): UploadQueueState {
-  if (phase === 'uploading') return { status: 'uploading', progress: percent ?? 0 }
-  if (phase === 'success') return { status: 'success', progress: 100 }
-  if (phase === 'error') return { status: 'error', progress: 0, error: error ?? undefined }
-  return { status: 'queued', progress: 0 }
 }

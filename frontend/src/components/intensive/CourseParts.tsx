@@ -4,7 +4,8 @@ import { useEffect, useState, type ComponentType, type ReactNode } from 'react'
 
 import { CountUp } from '@/components/shared/CountUp'
 import { TONES } from '@/components/reenrollment/TicketParts'
-import { blockLabel, enrollmentProgress, sortBlocks, weekGrid, type CourseBlock, type StaffCourse } from '@/lib/intensiveCourses'
+import { blockLabel, sortBlocks, weekGrid, type CourseBlock } from '@/lib/intensiveCourses'
+import type { Course } from '@/lib/intensiveStaff'
 import type { SheetTone } from '@/lib/reenrollmentState'
 import { cn } from '@/lib/utils'
 
@@ -72,38 +73,39 @@ export function ProgressRing({ percent, tone, children }: { percent: number; ton
   )
 }
 
-/** The «Inscritos» chip: the ring shows how close the course is to its minimum, the figures say the rest. */
-export function EnrollmentChip({ course, minLabel, tone }: { course: Pick<StaffCourse, 'enrolled' | 'min_enrolled' | 'capacity'>; minLabel: string; tone: SheetTone }) {
-  const progress = enrollmentProgress(course)
+type Enrollment = Pick<Course, 'paid_enrolled' | 'required_enrolled'>
+
+const percentOf = ({ paid_enrolled: paid, required_enrolled: required }: Enrollment) =>
+  required <= 0 ? 100 : Math.min(100, Math.round((paid / required) * 100))
+
+/** The «Inscritos» chip: the ring shows how close the paid enrollments are to covering the course. */
+export function EnrollmentChip({ course, hint, tone }: { course: Enrollment; hint: string; tone: SheetTone }) {
   return (
-    <li className={cn('relative isolate flex min-w-0 items-center gap-2.5 overflow-hidden rounded-xl border bg-card px-2.5 py-1.5 shadow-xs/5 transition-[transform,box-shadow] duration-150 hover:-translate-y-px hover:shadow-md/8 motion-reduce:transition-none motion-reduce:hover:translate-y-0 sm:px-3 sm:py-2', TONES[tone].chip)}>
+    <li className={cn('relative isolate flex min-w-0 items-center gap-2.5 overflow-hidden rounded-xl border bg-card px-2.5 py-1.5 shadow-xs/5 sm:px-3 sm:py-2', TONES[tone].chip)}>
       <span aria-hidden="true" className={cn('absolute inset-0 -z-10', TONES[tone].wash)} />
-      <ProgressRing percent={progress.minPercent} tone={tone}><CountUp value={progress.enrolled} /></ProgressRing>
+      <ProgressRing percent={percentOf(course)} tone={tone}><CountUp value={course.paid_enrolled} /></ProgressRing>
       <span className="min-w-0">
         <span className={cn('block text-[0.6875rem] font-bold uppercase tracking-wide', TONES[tone].text)}>Inscritos</span>
-        <span className="block text-sm font-bold leading-tight text-foreground">{progress.enrolled} / {progress.capacity} cupos</span>
-        <span className="block text-xs text-muted-foreground">{minLabel}</span>
+        <span className="block text-sm font-bold leading-tight text-foreground">{course.paid_enrolled} de {course.required_enrolled} necesarios</span>
+        <span className="block text-xs text-muted-foreground">{hint}</span>
       </span>
     </li>
   )
 }
 
-/** Capacity bar of the course with a tick at the minimum: green once the minimum is reached, amber before. */
-export function EnrollmentMeter({ course }: { course: Pick<StaffCourse, 'enrolled' | 'min_enrolled' | 'capacity'> }) {
-  const progress = enrollmentProgress(course)
-  const grown = useGrown(progress.capacityPercent)
-  const minAt = progress.capacity > 0 ? Math.min(100, (progress.min / progress.capacity) * 100) : 0
+/** How far the paid enrollments are from the number that opens the course: green once covered. */
+export function EnrollmentMeter({ course }: { course: Enrollment }) {
+  const grown = useGrown(percentOf(course))
   return (
     <div
-      role="meter" aria-label="Inscritos del curso" aria-valuemin={0} aria-valuemax={Math.max(progress.capacity, progress.enrolled, 1)} aria-valuenow={progress.enrolled}
-      aria-valuetext={`${progress.enrolled} inscritos de ${progress.capacity} cupos, mínimo ${progress.min}`}
-      className="relative h-2.5 rounded-full bg-muted"
+      role="meter" aria-label="Inscritos que pagaron" aria-valuemin={0} aria-valuemax={Math.max(course.required_enrolled, course.paid_enrolled, 1)} aria-valuenow={course.paid_enrolled}
+      aria-valuetext={`${course.paid_enrolled} inscritos de ${course.required_enrolled} necesarios`}
+      className="h-2.5 overflow-hidden rounded-full bg-muted"
     >
       <div
-        className={cn('h-full rounded-full transition-[width] duration-700 ease-out motion-reduce:transition-none', progress.reached ? 'bg-success' : 'bg-warning')}
+        className={cn('h-full rounded-full transition-[width] duration-700 ease-out motion-reduce:transition-none', course.paid_enrolled >= course.required_enrolled ? 'bg-success' : 'bg-warning')}
         style={{ width: `${grown}%` }}
       />
-      <span aria-hidden="true" className="absolute -top-0.5 h-3.5 w-0.5 rounded-full bg-foreground/60" style={{ left: `${minAt}%` }} title={`Mínimo ${progress.min}`} />
     </div>
   )
 }

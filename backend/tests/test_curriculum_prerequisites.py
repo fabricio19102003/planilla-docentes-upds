@@ -12,11 +12,20 @@ from app.models.academic_management import AcademicSubject
 from app.models.academic_records import CurriculumPlan, CurriculumPrerequisite
 from app.models.activity_log import ActivityLog
 from app.models.student_portal import ReenrollmentRequest
+from app.services import payment_concepts, reenrollment_plans
 from app.services import reenrollment
 from app.services import reenrollment_eligibility as eligibility
 from tests.test_reenrollment_api import PORTAL, TODAY, _group, _ready, _student_token, _window
 from tests.test_reenrollment_eligibility import I_2026, _codes, _load
 from tests.test_student_accounts import _as
+
+# These tests start from a request Finance has in order: the plantillas are not what they check.
+pytestmark = pytest.mark.usefixtures("finance_in_order")
+
+
+def _evaluate(db, student, *args):
+    """The eligibility with the amounts of the default prices, as the student sees it."""
+    return reenrollment_plans.with_prices(eligibility.evaluate(db, student, *args), payment_concepts.defaults())
 
 BASE = "/api/admin/academic-records/curricula"
 HEADER = ("Materia", "Requisito")
@@ -252,31 +261,31 @@ def _load_prerequisites(client, plan, rows):
 
 
 def test_without_prerequisites_the_eligibility_is_what_it_always_was(client, db_session, world):
-    result = eligibility.evaluate(db_session, world["good"])
+    result = _evaluate(db_session, world["good"])
 
     assert result["blocked"] == []
     assert _codes(result["regular"]) == ["FUN 0300", "FUN 0310", "CIR 0300", "SCP 0300", "INF 0310", "CBC 0300", "LIN 0330"]
     assert [p["code"] for p in result["pending"]] == ["CBC 0200"]
-    failing = eligibility.evaluate(db_session, world["failing"])
+    failing = _evaluate(db_session, world["failing"])
     assert [(r["code"], r["semester"]) for r in failing["recursado"]] == [("LIN 0130", 1)]
     assert failing["blocked"] == []
     assert failing["recursado_fee"]["total"] == 1200
 
 
 def test_prerequisites_that_are_all_approved_change_nothing(client, db_session, world):
-    before = eligibility.evaluate(db_session, world["good"])
+    before = _evaluate(db_session, world["good"])
     # MRF 0200, FUN 0200 are approved; SPC 0100 (legacy code) counts as SCP 0100.
     _load_prerequisites(client, world["plan"], [("FUN 0300", "MRF 0200"), ("FUN 0300", "FUN 0200"),
                                                 ("INF 0310", "SCP 0100")])
 
-    assert eligibility.evaluate(db_session, world["good"]) == before
+    assert _evaluate(db_session, world["good"]) == before
 
 
 def test_a_regular_subject_with_missing_prerequisites_is_listed_as_blocked_not_offered(client, db_session, world):
     _load_prerequisites(client, world["plan"], [("CIR 0300", "MRF 0100"), ("SCP 0300", "LIN 0130"),
                                                 ("SCP 0300", "MRF 0100"), ("FUN 0300", "MRF 0200")])
 
-    result = eligibility.evaluate(db_session, world["good"])
+    result = _evaluate(db_session, world["good"])
 
     assert _codes(result["regular"]) == ["FUN 0300", "FUN 0310", "INF 0310", "CBC 0300", "LIN 0330"]
     assert result["blocked"] == [
@@ -289,8 +298,8 @@ def test_a_regular_subject_with_missing_prerequisites_is_listed_as_blocked_not_o
 def test_recursado_and_pending_subjects_with_missing_prerequisites_are_blocked_too(client, db_session, world):
     _load_prerequisites(client, world["plan"], [("LIN 0130", "MRF 0110"), ("CBC 0200", "MRF 0100")])
 
-    failing = eligibility.evaluate(db_session, world["failing"])
-    good = eligibility.evaluate(db_session, world["good"])
+    failing = _evaluate(db_session, world["failing"])
+    good = _evaluate(db_session, world["good"])
 
     assert failing["recursado"] == []
     assert failing["recursado_fee"] == {"per_subject": 1200, "subjects": 0, "charged_subjects": 0, "total": 0}

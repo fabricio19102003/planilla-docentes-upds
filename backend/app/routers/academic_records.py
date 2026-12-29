@@ -2,22 +2,25 @@
 from __future__ import annotations
 
 import zlib
-from typing import Literal
+from datetime import date
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StringConstraints
 from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models.academic_records import AcademicHistoryImport, CurriculumPlan, Student
 from app.models.user import User
 from app.schemas.academic_records import CurriculumPlanResponse, CurriculumPlanSummary
+from app.schemas.auth import NO_NUL_PATTERN
 from app.services import academic_history_import as importer
 from app.services import academic_records_queries as records_queries
 from app.services import academic_records_service as service
 from app.services import curriculum_editing, curriculum_prerequisites
 from app.services import student_accounts, student_overview
 from app.services.activity_logger import log_activity
+from app.services.reenrollment import bolivia_today
 from app.utils.auth import require_admin
 
 router = APIRouter(prefix="/api/admin/academic-records", tags=["academic-records"])
@@ -337,8 +340,11 @@ def get_student(student_id: int, overview: bool = False, db: Session = Depends(g
     """The student's file. With ``overview`` it also links the request of the current re-enrollment window (``null`` when none)."""
     student = _student_or_404(db, student_id)
     detail = records_queries.student_detail(db, student)
-    body = {**detail, "account": student_accounts.account_summary(student_accounts.get_account(db, student))}
+    account = student_accounts.get_account(db, student)
+    body = {**detail, "account": student_accounts.account_summary(account)}
     if overview:
+        body["first_access_closed_until"] = student_accounts.first_access_closed_until(db, student, account)
+        body["birth_date_access_available"] = student_accounts.birth_date_access_available(db, student)
         body["reenrollment"] = student_overview.reenrollment_detail(db, student.id)
     return body
 
@@ -389,6 +395,58 @@ def issue_temporary_passwords(
     _log_issue(db, request, admin, credentials)
     db.commit()
     return {"credentials": credentials}
+
+
+@router.post("/students/{student_id}/account/reset-to-birth-date")
+def reset_to_birth_date(
+    student_id: int, request: Request, db: Session = Depends(get_db), admin: User = Depends(require_admin)
+):
+    account = student_accounts.reset_to_birth_date(db, _student_or_404(db, student_id))
+    log_activity(
+        db, action="reset_student_access", category=CATEGORY,
+        description="Restableció el acceso de un estudiante a su fecha de nacimiento",
+        user=admin, details={"student_id": student_id}, request=request,
+    )
+    db.commit()
+    return {"account": student_accounts.account_summary(account)}
+
+
+@router.post("/students/{student_id}/account/unblock-first-access")
+def unblock_first_access(
+    student_id: int, request: Request, db: Session = Depends(get_db), admin: User = Depends(require_admin)
+):
+    student_accounts.open_first_access(db, _student_or_404(db, student_id))
+    log_activity(
+        db, action="unblock_student_first_access", category=CATEGORY,
+        description="Abrió el primer ingreso de un estudiante cerrado por intentos errados",
+        user=admin, details={"student_id": student_id}, request=request,
+    )
+    db.commit()
+    return {"first_access_closed_until": None}
+
+
+class BirthDateCorrection(BaseModel):
+    birth_date: date
+    reason: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300,
+                                             pattern=NO_NUL_PATTERN)]
+
+
+@router.put("/students/{student_id}/birth-date")
+def correct_birth_date(
+    student_id: int, payload: BirthDateCorrection, request: Request,
+    db: Session = Depends(get_db), admin: User = Depends(require_admin),
+):
+    student = _student_or_404(db, student_id)
+    before = student_accounts.correct_birth_date(db, student, payload.birth_date, bolivia_today())
+    log_activity(
+        db, action="correct_student_birth_date", category=CATEGORY,
+        description="Corrigió la fecha de nacimiento de un estudiante", user=admin,
+        details={"student_id": student_id, "birth_date_before": before.isoformat() if before else None,
+                 "birth_date_after": payload.birth_date.isoformat(), "reason": payload.reason},
+        request=request,
+    )
+    db.commit()
+    return {"birth_date": payload.birth_date}
 
 
 def _set_account_active(db: Session, request: Request, admin: User, student_id: int, active: bool):

@@ -2,10 +2,13 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tansta
 
 import { api } from '@/api/client'
 import { downloadApiBlob } from '@/lib/download'
+import type { Change } from '@/lib/enrollmentChanges'
 import { BOARD_PAGE_SIZE, nextBoardPage } from '@/lib/reenrollmentBoard'
 import type { BulkAssignResult } from '@/lib/reenrollmentBulk'
 import type { StudentDetail } from '@/lib/academicRecordsState'
-import type { MigrationStatus } from '@/lib/migrationDocumentsState'
+import type { IdentityDocument, MigrationStatus } from '@/lib/migrationDocumentsState'
+import type { OpenTicket } from '@/lib/financialTickets'
+import type { SaadsPlanItem } from '@/lib/saadsAudit'
 import {
   exportPath,
   inboxQueryParams,
@@ -13,10 +16,8 @@ import {
   type Assignee,
   type ElectiveSlot,
   type InboxFilters,
-  type ObservationReason,
   type PaymentConfig,
   type PaymentImportReceipt,
-  type PaymentImportResult,
   type PaymentSummary,
   type PortalAccount,
   type CandidateGroup,
@@ -30,7 +31,9 @@ import {
   type WindowGroup,
   type WindowMetrics,
   type UnassignedElective,
+  type ObservationReason,
 } from '@/lib/reenrollmentState'
+import { waitingQueryParams, type WaitingList } from '@/lib/reenrollmentWaiting'
 
 const records = '/admin/academic-records'
 const root = '/admin/reenrollment'
@@ -66,6 +69,34 @@ export function useSetAccountActive() {
     mutationFn: async ({ studentId, active }: { studentId: number; active: boolean }) =>
       (await api.post<{ account: PortalAccount }>(
         `${records}/students/${studentId}/account/${active ? 'enable' : 'disable'}`)).data.account,
+    onSuccess: invalidate,
+  })
+}
+
+export function useResetToBirthDate() {
+  const invalidate = useInvalidate(['academic-records', 'students'])
+  return useMutation({
+    mutationFn: async (studentId: number) =>
+      (await api.post<{ account: PortalAccount | null }>(
+        `${records}/students/${studentId}/account/reset-to-birth-date`)).data.account,
+    onSuccess: invalidate,
+  })
+}
+
+export function useUnblockFirstAccess() {
+  const invalidate = useInvalidate(['academic-records', 'students'])
+  return useMutation({
+    mutationFn: async (studentId: number) =>
+      (await api.post(`${records}/students/${studentId}/account/unblock-first-access`)).data,
+    onSuccess: invalidate,
+  })
+}
+
+export function useCorrectBirthDate() {
+  const invalidate = useInvalidate(['academic-records', 'students'])
+  return useMutation({
+    mutationFn: async ({ studentId, ...body }: { studentId: number; birth_date: string; reason: string }) =>
+      (await api.put(`${records}/students/${studentId}/birth-date`, body)).data,
     onSuccess: invalidate,
   })
 }
@@ -140,7 +171,10 @@ export function useAssignElective(windowId: number) {
 export function useSaveWindow() {
   const invalidate = useInvalidate([...key])
   return useMutation({
-    mutationFn: async (payload: { id?: number; term_code: string; starts_on: string; ends_on: string }) => {
+    mutationFn: async (payload: {
+      id?: number; term_code: string; starts_on: string; ends_on: string; seat_days: number; payment_days: number
+      group_changes_until: string | null; withdrawals_until: string | null
+    }) => {
       const { id, term_code, ...dates } = payload
       return id
         ? (await api.put<ReenrollmentWindow>(`${root}/windows/${id}`, dates)).data
@@ -154,7 +188,7 @@ export function useSaveWindow() {
 export function useSavePaymentConfig(windowId: number) {
   const invalidate = useInvalidate([...key])
   return useMutation({
-    mutationFn: async (config: PaymentConfig) =>
+    mutationFn: async (config: PaymentConfig & { confirm?: boolean }) =>
       (await api.put<ReenrollmentWindow>(`${root}/windows/${windowId}/payment-config`, config)).data,
     onSuccess: invalidate,
   })
@@ -164,20 +198,6 @@ export function usePaymentImports(limit = 5) {
   return useQuery({
     queryKey: [...key, 'payment-imports', limit],
     queryFn: async () => (await api.get<PaymentImportReceipt[]>(`${root}/payments/imports`, { params: { limit } })).data,
-  })
-}
-
-/** Import the payment-portal XLSX report; a refused file answers 422 `{ message, errors }` and writes nothing. */
-export function useImportPayments() {
-  const invalidate = useInvalidate([...key])
-  return useMutation({
-    mutationFn: async (file: File) => {
-      const form = new FormData()
-      form.append('file', file)
-      return (await api.post<PaymentImportResult>(`${root}/payments/import`, form,
-        { headers: { 'Content-Type': 'multipart/form-data' } })).data
-    },
-    onSuccess: invalidate,
   })
 }
 
@@ -193,8 +213,14 @@ export function useInbox(windowId: number | undefined, filters: InboxFilters, en
 
 export type RequestDetail = ReenrollmentRequest & StudentDetail & {
   migration: MigrationStatus
+  document: IdentityDocument
+  open_financial_ticket: OpenTicket | null
   payment: PaymentSummary
   assignee: Assignee | null
+  /** The changes asked after it was completed; absent from servers before them. */
+  changes?: Change[]
+  /** Subjects to register in SAADS in order, with their letter; null while waiting for payment or once annulled. */
+  saads_plan?: SaadsPlanItem[] | null
 }
 
 export function useRequestDetail(requestId: number | null) {
@@ -206,12 +232,22 @@ export function useRequestDetail(requestId: number | null) {
 }
 
 export function useHandleRequest() {
-  const invalidate = useInvalidate([...key])
+  const invalidate = useInvalidate([...key], ['financial-tickets'])
   return useMutation({
     mutationFn: async ({ id, action, reason, message }: {
       id: number; action: 'complete' | 'observe' | 'reopen'; reason?: ObservationReason; message?: string
     }) => (await api.post<ReenrollmentRequest>(`${root}/requests/${id}/${action}`,
       action === 'observe' ? { reason, message } : undefined)).data,
+    onSuccess: invalidate,
+  })
+}
+
+/** Annul a choice or a sent request with its reason; a paid one opens a financial ticket. */
+export function useAnnulRequest() {
+  const invalidate = useInvalidate([...key], ['financial-tickets'])
+  return useMutation({
+    mutationFn: async ({ id, reason }: { id: number; reason: string }) =>
+      (await api.post<ReenrollmentRequest>(`${root}/requests/${id}/annul`, { reason })).data,
     onSuccess: invalidate,
   })
 }
@@ -336,5 +372,14 @@ export function useChangeMainGroup() {
     mutationFn: async ({ id, groupId, reason }: { id: number; groupId: number; reason: string }) =>
       (await api.put<MainGroupChange>(`${root}/requests/${id}/main-group`, { group_id: groupId, reason })).data,
     onSettled: invalidate,
+  })
+}
+
+/** «Esperando pago»: the chosen requests of a window that have not reached the inbox yet. */
+export function useWaitingList(windowId: number, search: string, page: number) {
+  return useQuery({
+    queryKey: [...key, 'waiting', windowId, search.trim(), page],
+    queryFn: async () => (await api.get<WaitingList>(`${root}/waiting`, { params: waitingQueryParams(windowId, search, page) })).data,
+    placeholderData: (previous) => previous,
   })
 }

@@ -14,6 +14,7 @@ import { Label } from '@/components/ui/label'
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { importBlockReason, importHeadline, missingColumnsFrom, splitIssues, visibleCountRows, type ImportPreview, type ImportResult } from '@/lib/academicRecordsState'
 import { apiErrorMessage } from '@/lib/userCredentials'
+import { formatDateTimeInBolivia } from '@/lib/boliviaDates'
 
 /** The preview opens with one headline about the file; the counters below are only the ones that are not zero. */
 function Summary({ result, headline = false }: { result: ImportPreview; headline?: boolean }) {
@@ -188,7 +189,7 @@ export function AcademicHistoryImportPage() {
               </TableCell>
               <TableCell className="px-4 py-3">
                 {receipt.actor_name ?? '—'}
-                <p className="text-xs text-muted-foreground">{new Date(receipt.created_at).toLocaleString('es-BO')}</p>
+                <p className="text-xs text-muted-foreground">{formatDateTimeInBolivia(receipt.created_at)}</p>
               </TableCell>
             </TableRow>
           ))}

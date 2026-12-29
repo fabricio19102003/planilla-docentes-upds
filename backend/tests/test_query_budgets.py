@@ -24,6 +24,9 @@ from tests.test_reenrollment_api import ADMIN, PORTAL, _group, _ready, _student_
 from tests.test_reenrollment_eligibility import I_2026, _load
 from tests.test_student_accounts import _as
 
+# These tests start from a request Finance has in order: the plantillas are not what they check.
+pytestmark = pytest.mark.usefixtures("finance_in_order")
+
 TODAY = date(2026, 12, 10)
 INBOX_EXTRA_STUDENTS = 14
 BUDGETS = {"me": 10, "history": 6, "reenrollment": 20, "intensive_courses": 15, "inbox": 12}

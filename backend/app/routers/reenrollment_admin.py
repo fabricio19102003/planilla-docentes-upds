@@ -1,7 +1,7 @@
 """Staff API for re-enrollment windows and the request inbox."""
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime
 from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile
@@ -10,11 +10,14 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy.orm import Session
 
 from app.database import get_db
+from app.models.student_portal import WAITING_STATUS
 from app.models.user import User
 from app.services import academic_records_queries as records_queries
 from app.services import (
-    migration_documents, reenrollment, reenrollment_electives, reenrollment_export, reenrollment_leaderboard,
-    reenrollment_payments, reenrollment_receipt_pdf, reenrollment_tickets, reenrollment_verification,
+    migration_documents, payment_concepts, payment_cuts, reenrollment, reenrollment_annulment,
+    reenrollment_change_history, reenrollment_electives,
+    reenrollment_export, reenrollment_leaderboard, reenrollment_payments, reenrollment_receipt_pdf, reenrollment_tickets,
+    reenrollment_verification, reenrollment_waiting, saads_letters, student_documents,
 )
 from app.services.payment_portal_report import ReportError
 from app.services.activity_logger import log_activity
@@ -30,6 +33,15 @@ MAX_REPORT_BYTES = 10 * 1024 * 1024
 class WindowDates(BaseModel):
     starts_on: date
     ends_on: date
+    seat_days: Optional[int] = Field(None, ge=1, le=30)  # days a choice reserves its seat
+    payment_days: Optional[int] = Field(None, ge=0, le=60)  # days to pay after the window closes
+    group_changes_until: Optional[date] = None  # last day a student may ask for a group change
+    withdrawals_until: Optional[date] = None  # last day a student may ask to withdraw subjects
+
+    def change_dates(self) -> dict[str, Optional[date]]:
+        """Only the dates the call sends: an absent one keeps its value, an explicit null removes it."""
+        return {name: getattr(self, name) for name in self.model_fields_set & {"group_changes_until",
+                                                                               "withdrawals_until"}}
 
     @model_validator(mode="after")
     def _ordered(self):
@@ -51,11 +63,16 @@ class PaymentConfig(BaseModel):
     """The payment-portal period («Año», «Periodo») of the window; both or none."""
     year: Optional[int] = None
     period: Optional[int] = None
+    confirm: bool = False
 
 
 class Observation(BaseModel):
-    reason: Literal["documentos_migracion", "pago_pendiente", "otro"]
+    reason: Literal["documentos_migracion", "pago_pendiente", "otro", "cambio_materias"]
     message: str = Field(..., min_length=5, max_length=1000)
+
+
+class Annulment(BaseModel):
+    reason: str  # validated by the service, so every refusal is a plain-text 422
 
 
 class AssigneeChange(BaseModel):
@@ -91,7 +108,7 @@ class NoteCreate(BaseModel):
         return text
 
 
-def _assignee_filter(assignee: Optional[str], admin: User):
+def assignee_filter(assignee: Optional[str], admin: User):
     """The ``assignee`` query value as a user id, ``"none"`` or ``None`` (no filter)."""
     if assignee is None or assignee == "":
         return None
@@ -117,9 +134,11 @@ def list_windows(db: Session = Depends(get_db), _admin: User = Depends(require_a
 @router.post("/windows", status_code=201)
 def create_window(payload: WindowCreate, request: Request, db: Session = Depends(get_db),
                   admin: User = Depends(require_admin)):
-    window = reenrollment.create_window(db, payload.term_code, payload.starts_on, payload.ends_on, admin)
+    window = reenrollment.create_window(db, payload.term_code, payload.starts_on, payload.ends_on, admin,
+                                        payload.seat_days, payload.payment_days, payload.change_dates())
     _log(db, request, admin, "create_reenrollment_window", f"Abrió la rematrícula de {window.term_code}",
-         {"window_id": window.id, "starts_on": str(window.starts_on), "ends_on": str(window.ends_on)})
+         {"window_id": window.id, "starts_on": str(window.starts_on), "ends_on": str(window.ends_on),
+          **{name: value and str(value) for name, value in payload.change_dates().items()}})
     db.commit()
     return reenrollment.window_payload(window)
 
@@ -182,8 +201,15 @@ def assign_elective(window_id: int, payload: ElectiveAssignment, request: Reques
 def update_payment_config(window_id: int, payload: PaymentConfig, request: Request, db: Session = Depends(get_db),
                           admin: User = Depends(require_admin)):
     window = reenrollment.get_window(db, window_id)
+    if not payload.confirm and (payload.year, payload.period) != (window.payment_year, window.payment_period):
+        paid = reenrollment_payments.waiting_with_payments(db, window)
+        if paid:
+            return JSONResponse(status_code=409, content={
+                "message": reenrollment_payments.period_change_refusal(paid), "affected_waiting": paid})
     reenrollment_payments.set_config(window, payload.year, payload.period)
     config = reenrollment_payments.window_config(window)
+    if payload.year is not None:
+        payment_concepts.for_period(db, (payload.year, payload.period))
     _log(db, request, admin, "update_reenrollment_payment_config",
          f"Cambió el período de pago de la rematrícula de {window.term_code}", {"window_id": window.id, **config})
     db.commit()
@@ -191,13 +217,14 @@ def update_payment_config(window_id: int, payload: PaymentConfig, request: Reque
 
 
 @router.post("/payments/import")
-async def import_payments(request: Request, file: UploadFile = File(...), db: Session = Depends(get_db),
-                          admin: User = Depends(require_admin)):
-    content = await file.read(MAX_REPORT_BYTES + 1)
+def import_payments(request: Request, file: UploadFile = File(...), db: Session = Depends(get_db),
+                    admin: User = Depends(require_admin)):
+    # Not async: it may wait for another cut to finish, which must not block the event loop.
+    content = file.file.read(MAX_REPORT_BYTES + 1)
     if len(content) > MAX_REPORT_BYTES:
         raise HTTPException(status_code=413, detail="El archivo supera el límite de 10 MB")
     try:
-        result = reenrollment_payments.import_report(db, content, file.filename, admin)
+        result = payment_cuts.import_report(db, content, file.filename, admin)
     except ReportError as exc:  # nothing was written
         return JSONResponse(status_code=422, content={"message": exc.message, "errors": exc.errors})
     _log(db, request, admin, "import_reenrollment_payments",
@@ -219,8 +246,12 @@ def update_window(window_id: int, payload: WindowDates, request: Request, db: Se
                   admin: User = Depends(require_admin)):
     window = reenrollment.get_window(db, window_id)
     window.starts_on, window.ends_on = payload.starts_on, payload.ends_on
+    reenrollment.set_window_days(window, payload.seat_days, payload.payment_days)
+    reenrollment.set_change_dates(window, payload.change_dates())
     _log(db, request, admin, "update_reenrollment_window", f"Cambió las fechas de la rematrícula de {window.term_code}",
-         {"window_id": window.id, "starts_on": str(window.starts_on), "ends_on": str(window.ends_on)})
+         {"window_id": window.id, "starts_on": str(window.starts_on), "ends_on": str(window.ends_on),
+          "seat_days": window.seat_days, "payment_days": window.payment_days,
+          **{name: value and str(value) for name, value in payload.change_dates().items()}})
     db.commit()
     return reenrollment.window_payload(window)
 
@@ -244,7 +275,15 @@ def list_requests(
     """The requests of a window, oldest first unless ``sort`` (and ``dir``) ask for another order."""
     return reenrollment.inbox(db, window_id=window_id, status=status, semester=semester, group_id=group_id,
                               foreign=foreign, search=search, page=page, page_size=page_size,
-                              assignee=_assignee_filter(assignee, admin), sort=sort, descending=dir == "desc")
+                              assignee=assignee_filter(assignee, admin), sort=sort, descending=dir == "desc")
+
+
+@router.get("/waiting")
+def list_waiting(window_id: Optional[int] = None, search: Optional[str] = Query(None, max_length=120),
+                 page: int = Query(1, ge=1), page_size: int = Query(25, ge=1, le=100),
+                 db: Session = Depends(get_db), _admin: User = Depends(require_admin)):
+    """«Esperando pago»: the chosen requests that have not reached the inbox yet."""
+    return reenrollment_waiting.waiting_list(db, window_id, search, page, page_size)
 
 
 @router.get("/requests/export.xlsx")
@@ -263,8 +302,10 @@ def export_requests(
     """Every request matching the inbox filters (no pages) as an Excel file."""
     window, rows, payments = reenrollment.export_requests(
         db, window_id=window_id, status=status, semester=semester, group_id=group_id, foreign=foreign, search=search,
-        assignee=_assignee_filter(assignee, admin))
-    content = reenrollment_export.requests_workbook(rows, payments)
+        assignee=assignee_filter(assignee, admin))
+    book = saads_letters.LetterBook.load(db, window.id) if window is not None else None
+    plans = {r.id: saads_letters.ticket_plan(r, book) or [] for r in rows} if book is not None else None
+    content = reenrollment_export.requests_workbook(rows, payments, plans)
     _log(db, request, admin, "export_reenrollment_requests", "Exportó las solicitudes de rematrícula en Excel",
          {"window_id": window.id if window else None, "rows": len(rows), "status": status, "semester": semester,
           "group_id": group_id, "foreign": foreign, "search": search, "assignee": assignee})
@@ -279,6 +320,8 @@ def export_requests(
 def request_receipt(request_id: int, request: Request, db: Session = Depends(get_db),
                     admin: User = Depends(require_admin)):
     found = reenrollment.get_request(db, request_id)
+    if found.status == WAITING_STATUS:
+        raise HTTPException(status_code=409, detail=reenrollment.AWAITING_PAYMENT)
     link = reenrollment_verification.link_for(found, reenrollment_verification.public_base_url(request))
     content = reenrollment_receipt_pdf.generate_receipt_pdf(found, verification=link)
     _log(db, request, admin, "download_reenrollment_receipt", "Descargó el comprobante de una rematrícula",
@@ -292,10 +335,16 @@ def request_receipt(request_id: int, request: Request, db: Session = Depends(get
 
 def _ticket_detail(db: Session, found):
     detail = records_queries.student_detail(db, found.student)
-    migration = migration_documents.status(db, found.student, reenrollment.bolivia_today())
+    today = reenrollment.bolivia_today()
+    migration = migration_documents.status(db, found.student, today)
     payment = reenrollment_payments.status_for_students(db, found.window, [found.student])[found.student_id]
-    return {**reenrollment.serialize_request(found, db), **detail, "migration": migration, "payment": payment,
-            "assignee": reenrollment_tickets.assignee_payload(found)}
+    plan = saads_letters.ticket_plan(found, saads_letters.LetterBook.load(db, found.window_id))
+    return {**reenrollment.staff_request(found, db), **detail, "migration": migration, "payment": payment,
+            "saads_plan": plan,
+            "assignee": reenrollment_tickets.assignee_payload(found),
+            "document": student_documents.summary(db, found.student, today),
+            "open_financial_ticket": reenrollment.open_financial_ticket(db, found.id),
+            "changes": reenrollment_change_history.of_request(db, found.id)}
 
 
 @router.get("/requests/{request_id}")
@@ -378,7 +427,7 @@ def assign_item_group(request_id: int, item_id: int, payload: ItemGroupChange, r
              f"Asignó el grupo {item.group.code} a {item.subject_code} en una solicitud de rematrícula",
              {"request_id": found.id, "student_id": found.student_id, "item_id": item.id, "group_id": item.group.id})
     db.commit()
-    return {**reenrollment.serialize_request(found, db), "assignee": reenrollment_tickets.assignee_payload(found)}
+    return {**reenrollment.staff_request(found, db), "assignee": reenrollment_tickets.assignee_payload(found)}
 
 
 @router.get("/requests/{request_id}/events")
@@ -397,6 +446,10 @@ def add_note(request_id: int, payload: NoteCreate, request: Request, db: Session
     return note
 
 
+def _staff_payload(db: Session, found):
+    return {**reenrollment.staff_request(found, db), "assignee": reenrollment_tickets.assignee_payload(found)}
+
+
 def _transition(db: Session, request: Request, admin: User, request_id: int, status: str, action: str,
                 description: str, reason: Optional[str] = None, message: Optional[str] = None):
     found = reenrollment.get_request(db, request_id)
@@ -404,7 +457,7 @@ def _transition(db: Session, request: Request, admin: User, request_id: int, sta
     _log(db, request, admin, action, description, {"request_id": found.id, "student_id": found.student_id,
                                                     "reason": reason})
     db.commit()
-    return {**reenrollment.serialize_request(found, db), "assignee": reenrollment_tickets.assignee_payload(found)}
+    return _staff_payload(db, found)
 
 
 @router.post("/requests/{request_id}/complete")
@@ -427,5 +480,21 @@ def reopen_request(request_id: int, request: Request, db: Session = Depends(get_
     found = reenrollment.get_request(db, request_id)
     if found.status == "pendiente":
         raise HTTPException(status_code=409, detail="La solicitud ya está pendiente")
-    return _transition(db, request, admin, request_id, "pendiente", "reopen_reenrollment_request",
-                       "Reabrió una solicitud de rematrícula")
+    action, text = "reopen_reenrollment_request", "Reabrió una solicitud de rematrícula"
+    if found.status != "anulada":
+        return _transition(db, request, admin, request_id, "pendiente", action, text)
+    found = reenrollment_annulment.restore(db, request_id, admin, datetime.utcnow())
+    _log(db, request, admin, action, text, {"request_id": found.id, "student_id": found.student_id})
+    db.commit()
+    return _staff_payload(db, found)
+
+
+@router.post("/requests/{request_id}/annul")
+def annul_request(request_id: int, payload: Annulment, request: Request, db: Session = Depends(get_db),
+                  admin: User = Depends(require_admin)):
+    """Registro annuls a choice or a sent request with a reason: the seat is released and a paid one is ticketed."""
+    found = reenrollment_annulment.annul(db, request_id, admin, payload.reason, datetime.utcnow())
+    _log(db, request, admin, "annul_reenrollment_request", "Anuló una solicitud de rematrícula",
+         {"request_id": found.id, "student_id": found.student_id, "reason": payload.reason.strip()})
+    db.commit()
+    return _staff_payload(db, found)

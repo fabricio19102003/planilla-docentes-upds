@@ -212,58 +212,62 @@ await loadStudentDictionary('pt-BR')
 
 const OPEN = { is_open: true, term_code: 'II/2026', ends_on: '2026-12-20' }
 const CLOSED = { is_open: false, term_code: 'II/2026', ends_on: '2026-12-20' }
-const PAID = { status: 'al_dia', reasons: [] }
-const UNPAID = { status: 'no_al_dia', reasons: ['Cuota 5 vencida'] }
-const FOREIGN = { is_foreign: true, migration_regularizado: false }
-const CLEARED = { is_foreign: true, migration_regularizado: true }
-const NATIONAL = { is_foreign: false, migration_regularizado: null }
-const hero = (over = {}, submissions = []) => homeHero({ window: OPEN, request: null, payment: PAID, gates: NATIONAL, ...over }, submissions)
+const gates = (step, over = {}) => ({ is_foreign: false, document_status: 'aprobado', step, can_edit: true, can_cancel: false, ...over })
+const waiting = (over = {}) => ({
+  status: 'por_pagar', main_group: { code: 'M-01' }, snapshot: {},
+  seat: { term_ends_on: '2026-12-15', paused: false, payment_deadline: '2026-12-25', first_payment: { amount: 1900, lines: [] } }, ...over,
+})
+const hero = (over = {}, submissions = []) => homeHero({ window: OPEN, request: null, gates: gates('eleccion'), ...over }, submissions)
 const plain = (text) => text.replaceAll('**', '')
 
-test('Home hero: a foreign student without the migration document is told to upload it, not to request', () => {
-  const view = hero({ gates: FOREIGN, payment: UNPAID })
-  assert.match(plain(view.lead), /Sube tu documento migratorio/)
-  assert.equal(view.cta.label, 'Sube tu documento migratorio')
-  assert.equal(view.cta.to, '/estudiante/rematricula')
-  assert.doesNotMatch(view.cta.label, /Solicitar/)
+test('Home hero S14: without a document the student is told to upload it, by kind of document', () => {
+  const foreign = hero({ gates: gates('documento', { is_foreign: true, document_status: 'sin_documento' }) })
+  assert.match(plain(foreign.lead), /Sube tu documento migratorio/)
+  assert.deepEqual(foreign.cta, { label: 'Sube tu documento', to: '/estudiante/rematricula' })
+  assert.match(plain(hero({ gates: gates('documento', { document_status: 'sin_documento' }) }).lead), /Sube tu cédula de identidad/)
 })
 
-test('Home hero: a document in review waits for Registro; a rejected one asks to upload again with the reason', () => {
-  const review = hero({ gates: FOREIGN }, [{ id: 1, status: 'en_revision' }])
-  assert.match(plain(review.lead), /Registro está revisando tu documento migratorio/)
-  assert.equal(review.cta.label, 'Ver mi rematrícula')
-  const rejected = hero({ gates: FOREIGN }, [{ id: 2, status: 'rechazado', rejection_reason: 'Foto borrosa' }])
-  assert.match(plain(rejected.lead), /Foto borrosa/)
-  assert.equal(rejected.cta.label, 'Sube tu documento migratorio')
+test('Home hero S14: a rejected document asks to upload again with its reason, an expired one says when', () => {
+  const rejected = hero({ gates: gates('documento', { document_status: 'rechazado' }) }, [{ id: 2, status: 'rechazado', rejection_reason: 'Foto borrosa' }])
+  assert.match(plain(rejected.lead), /Foto borrosa\./)
+  assert.equal(rejected.cta.label, 'Sube tu documento')
+  const expired = hero({ gates: gates('documento', { document_status: 'vencido' }) }, [{ id: 2, status: 'aprobado', expires_on: '2020-03-05' }])
+  assert.match(plain(expired.lead), /venció el 05\/03\/2020/)
 })
 
-test('Home hero: with the document approved but payments due the step is «Pago pendiente»', () => {
-  const view = hero({ gates: CLEARED, payment: UNPAID })
-  assert.match(plain(view.lead), /Pago pendiente/)
-  assert.match(plain(view.lead), /pagos\.upds\.edu\.bo/)
-  assert.equal(view.cta.label, 'Ver mi pago pendiente')
-})
-
-test('Home hero: every step done and the window open means «Elige tu grupo» with the closing date', () => {
-  const view = hero({ gates: CLEARED })
+test('Home hero S14: with the document uploaded the next step is the choice, never the payment', () => {
+  const view = hero({ gates: gates('eleccion', { document_status: 'en_revision' }) })
   assert.match(plain(view.lead), /Elige tu grupo/)
   assert.match(plain(view.lead), /20\/12\/2026/)
+  assert.doesNotMatch(plain(view.lead), /[Pp]ag(o|a) pendiente/)
   assert.equal(view.cta.label, 'Elige tu grupo')
-  assert.equal(hero().cta.label, 'Elige tu grupo', 'a national student only needs the payment')
 })
 
-test('Home hero: a sent request shows its status and can be edited while the window is open', () => {
-  const view = hero({ request: { status: 'pendiente' } })
-  assert.match(plain(view.lead), /en revisión/)
-  assert.match(plain(view.lead), /20\/12\/2026/)
+test('Home hero S16: a waiting request says how much and until when, or not to pay yet', () => {
+  const due = hero({ request: waiting(), gates: gates('pago', { can_cancel: true }) })
+  assert.match(plain(due.lead), /1\.900 Bs/)
+  assert.match(plain(due.lead), /15\/12\/2026/)
+  assert.equal(due.cta.label, 'Ver cuánto pagar')
+  assert.match(plain(hero({ request: waiting(), gates: gates('revision_pago') }).lead), /No pagues todavía/)
+  assert.match(plain(hero({ request: waiting(), gates: gates('documento', { is_foreign: true, document_status: 'en_revision' }) }).lead), /No pagues todavía/)
+  assert.match(plain(hero({ request: waiting(), gates: gates('documento', { document_status: 'rechazado' }) }).lead), /[Ss]ube tu documento de nuevo/)
+  const paid = hero({ request: waiting(), gates: gates('pago', { can_edit: false, can_cancel: false, payment_registered: true }) })
+  assert.match(plain(paid.lead), /Registramos un pago/)
+  const late = hero({ window: CLOSED, request: waiting(), gates: gates('pago', { can_edit: false }) })
+  assert.match(plain(late.lead), /15\/12\/2026/)
+})
+
+test('Home hero S19: a sent request has nothing left to edit', () => {
+  const view = hero({ request: { status: 'pendiente' }, gates: gates('enviada', { can_edit: false }) })
+  assert.match(plain(view.lead), /enviada/)
+  assert.doesNotMatch(plain(view.lead), /ajustarla/)
   assert.equal(view.cta.label, 'Ver mi solicitud')
-  assert.equal(hero({ window: CLOSED, request: { status: 'pendiente' } }).cta.label, 'Ver mi rematrícula')
 })
 
 test('Home hero: an observed request says so and asks to fix it', () => {
-  const view = hero({ request: { status: 'observada', observation_label: 'Pago' } })
+  const view = hero({ request: { status: 'observada', observation_label: 'Cambio de materias' }, gates: gates('observada') })
   assert.match(plain(view.lead), /observada/)
-  assert.match(plain(view.lead), /Pago/)
+  assert.match(plain(view.lead), /Cambio de materias/)
   assert.equal(view.cta.label, 'Ver la observación')
 })
 
@@ -279,18 +283,28 @@ test('Home hero: a completed request has no deadline and its main button is «Ve
 test('Home hero: no window and a closed window without request keep «Ver mi rematrícula»', () => {
   assert.equal(hero({ window: null }).lead, 'Todavía no hay una rematrícula programada.')
   assert.equal(hero({ window: null }).cta.label, 'Ver mi rematrícula')
-  const closed = hero({ window: CLOSED })
+  const closed = hero({ window: CLOSED, gates: gates('cerrada') })
   assert.match(plain(closed.lead), /cerrada/)
   assert.equal(closed.cta.label, 'Ver mi rematrícula')
 })
 
-test('Home hero: a cancelled request goes back to the enablement steps', () => {
+test('Home hero: a cancelled request goes back to the choice, and unknown values never break it', () => {
   assert.equal(hero({ request: { status: 'anulada' } }).cta.label, 'Elige tu grupo')
+  const unknown = hero({ request: { status: 'algo_nuevo' }, gates: gates('algo_nuevo') })
+  assert.ok(unknown.lead && unknown.cta.label)
+})
+
+test('S25 Home hero never offers choosing to a blocked student; a cancelled or released one still gets the offer', () => {
+  const blocked = hero({ request: { status: 'anulada' }, gates: gates('anulada', { can_edit: false }) })
+  assert.match(plain(blocked.lead), /quedó anulada.*Acércate a Registro/)
+  assert.doesNotMatch(plain(blocked.lead), /Elige/)
+  assert.deepEqual(blocked.cta, { label: 'Ver mi rematrícula', to: '/estudiante/rematricula' })
+  assert.equal(hero({ request: { status: 'anulada' }, gates: gates('eleccion') }).cta.label, 'Elige tu grupo')
 })
 
 test('Home hero speaks Portuguese', () => {
   const pt = makeTranslator('pt-BR')
-  const view = homeHero({ window: OPEN, request: { status: 'realizada' }, payment: PAID, gates: NATIONAL }, [], pt)
+  const view = homeHero({ window: OPEN, request: { status: 'realizada' }, gates: gates('realizada') }, [], pt)
   assert.equal(view.cta.label, 'Ver meu horário')
 })
 
@@ -333,11 +347,178 @@ test('Home wires the hero, the average and the cards to the shared logic', () =>
   assert.doesNotMatch(home('StatsStrip.tsx'), /scholarship\?\.average \?\? ''/, 'no raw «63.67» in the sub line')
 })
 
-test('the hero follows the newest migration document: an expired approval after a rejection is expired, not rejected', () => {
-  const rejected = { id: 1, status: 'rechazado', rejection_reason: 'Foto borrosa' }
-  const expired = { id: 2, status: 'aprobado', expires_on: '2020-03-05' }
-  const view = hero({ gates: FOREIGN }, [rejected, expired])
-  assert.match(view.lead, /^Tu documento venció el 05\/03\/2020\. /)
-  assert.doesNotMatch(view.lead, /rechazó/)
-  assert.match(hero({ gates: FOREIGN }, [expired, { ...rejected, id: 3 }]).lead, /rechazó tu documento migratorio: Foto borrosa\./)
+test('Home shows the four steps from the same source as the re-enrollment page', () => {
+  assert.match(home('RequestStepper.tsx'), /enablementSteps\(/)
+  assert.match(page, /<RequestStepper view=\{data\}/)
+})
+
+test('S29 Home says what is still missing, and never that Registro is validating a part payment', () => {
+  const lines = [{ label: 'Cuota 1 del plan Sin beca', amount: 1650, state: 'paid', source: 'choice' }, { label: 'Cuota 1 de MEDICINAROT', amount: 400, state: 'pending', source: 'report' }]
+  const state = gates('pago', { can_edit: false, can_cancel: false, payment_registered: true })
+  const part = hero({ request: waiting(), gates: state, to_pay: { amount: 400, lines, complete: false } })
+  assert.match(part.lead, /\*\*Te falta pagar 400 Bs\*\* hasta el \d\d\/\d\d\/\d{4} inclusive/)
+  assert.doesNotMatch(part.lead, /validando/)
+  assert.equal(part.cta.label, 'Ver cuánto pagar')
+  const done = hero({ request: waiting(), gates: state, to_pay: { amount: 0, lines: lines.map((line) => ({ ...line, state: 'paid' })), complete: true } })
+  assert.match(done.lead, /validando/)
+  const review = hero({ request: waiting(), gates: state, financial_status: 'en_revision', to_pay: null })
+  assert.match(review.lead, /No pagues todavía/)
+  assert.doesNotMatch(review.lead, /400|validando/)
+})
+
+test('S30 Home tells a paid foreign student that only the document is missing', () => {
+  const lines = [{ label: 'Cuota 1 del plan Sin beca', amount: 1650, state: 'paid', source: 'choice' }]
+  const view = hero({ request: waiting(), gates: gates('documento', { is_foreign: true, document_status: 'en_revision' }), to_pay: { amount: 0, lines, complete: true } })
+  assert.match(view.lead, /cuando Registro apruebe tu documento/)
+  assert.doesNotMatch(view.lead, /No pagues/)
+})
+
+test('S33 Home under review says what the server says of the payment, with no amount', () => {
+  const message = 'Recibimos tu pago y Registro lo está revisando. No pagues todavía; te avisaremos.'
+  const view = hero({
+    request: waiting({ seat: { term_ends_on: null, paused: true, payment_deadline: '2026-12-25', first_payment: { amount: 1900, lines: [] } } }),
+    gates: gates('revision_pago'), financial_status: 'en_revision', financial_message: message,
+  })
+  assert.equal(plain(view.lead), `Guardamos tu elección de la rematrícula II/2026. ${message}`)
+  assert.doesNotMatch(view.lead, /Bs|hasta el/)
+})
+
+test('S32 Home never says «Paga 0 Bs»', () => {
+  const view = hero({ request: waiting(), gates: gates('pago'), to_pay: { amount: 0, lines: [], complete: false } })
+  assert.doesNotMatch(view.lead, /0 Bs|Paga/)
+})
+
+// ---- enrollment-order S33: before saving a choice, the screens read the server's review too. ----
+
+import { confirmSubmitSummary, enablementSteps } from '../src/components/student/reenrollment/reenrollment-view.ts'
+import { reviewMessage } from '../src/lib/studentSteps.ts'
+
+const REVIEW = 'Recibimos tu pago y Registro lo está revisando. No pagues todavía; te avisaremos.'
+const reviewing = { financial_status: 'en_revision', financial_message: REVIEW }
+
+test('S33 the review of an answer is the server message, and nothing when the money is in order', () => {
+  assert.equal(reviewMessage(reviewing), REVIEW)
+  assert.match(reviewMessage({ financial_status: 'en_revision' }), /revisando tu situación de pagos/)
+  assert.equal(reviewMessage({ financial_status: 'en_orden', financial_message: null }), null)
+  assert.equal(reviewMessage({}), null)
+})
+
+test('S33 without a saved choice the payment step says not to pay yet and the choice stays the current step', () => {
+  for (const request of [null, { status: 'anulada' }]) {
+    const view = enablementSteps({ request, gates: gates('eleccion'), ...reviewing })
+    assert.deepEqual(view.steps[2], { key: 'pago', label: 'Pago', state: 'locked', status: 'No pagues todavía', text: REVIEW, tone: 'warn' })
+    assert.equal(view.current, 'eleccion')
+  }
+  assert.equal(enablementSteps({ request: null, gates: gates('eleccion') }).steps[2].status, 'Bloqueado')
+})
+
+test('S33 Home keeps the next step and adds the review message while nothing is saved', () => {
+  const choose = hero({ ...reviewing })
+  assert.match(plain(choose.lead), /Elige tu grupo/)
+  assert.ok(choose.lead.endsWith(REVIEW))
+  assert.equal(choose.cta.label, 'Elige tu grupo')
+  const upload = hero({ ...reviewing, gates: gates('documento', { document_status: 'sin_documento' }) })
+  assert.match(plain(upload.lead), /Sube tu cédula de identidad/)
+  assert.ok(upload.lead.endsWith(REVIEW))
+  assert.doesNotMatch(hero({ financial_status: 'en_orden' }).lead, /revisando/)
+})
+
+test('S33 the confirmation of a first choice under review says the server message and no first payment', () => {
+  const input = { kind: 'elegida', semester: 4, groupLabel: 'M-01', extras: [], total: '8.250 Bs', firstPayment: { amount: 1900, lines: [] } }
+  const first = confirmSubmitSummary({ ...input, underReview: true, reviewText: REVIEW })
+  assert.equal(first.consequence, REVIEW)
+  assert.equal(first.rows.some((row) => row.label === 'Primer pago'), false)
+  const change = confirmSubmitSummary({ ...input, kind: 'guardada', underReview: true, reviewText: REVIEW })
+  assert.equal(change.consequence, `Guardamos los cambios. ${REVIEW}`)
+})
+
+// ---- enrollment-order S16, S17: the term ran out and the seat is not released yet. ----
+
+import { waitingPayment } from '../src/lib/studentSteps.ts'
+import { makeTranslator as translator } from '../src/i18n/student/core.ts'
+
+const overRequest = () => waiting({ seat: { term_ends_on: '2026-12-13', paused: false, payment_deadline: '2026-12-25', term_over: true, first_payment: { amount: 1900, lines: [] } } })
+const OVER = 'El plazo para pagar terminó el 13/12/2026. Si pagaste hasta ese día, el próximo reporte de pagos lo valida. Si no, tu lugar puede liberarse, y si pagas ahora, Registro revisará ese pago.'
+
+test('S16 an overdue term asks for no amount and shows no payment link, however complete the report looks', () => {
+  const late = { amount: 0, lines: [{ label: 'x', amount: 825, state: 'paid', source: 'choice' }], complete: true }
+  for (const to_pay of [undefined, late]) {
+    const due = waitingPayment({ window: OPEN, request: overRequest(), gates: gates('pago'), to_pay })
+    assert.deepEqual([due.tone, due.title, due.amount, due.showLink], ['hold', 'Plazo vencido', null, false])
+    assert.deepEqual([due.lines, due.paidLines], [[], []])
+    assert.equal(due.notes[0], OVER)
+  }
+})
+
+test('S16 Home and the payment step say the term is over, in both languages', () => {
+  const input = { request: overRequest(), gates: gates('pago') }
+  assert.ok(plain(hero(input).lead).endsWith(OVER))
+  assert.doesNotMatch(plain(hero(input).lead), /1\.900/)
+  const step = enablementSteps(input).steps[2]
+  assert.deepEqual([step.status, step.text, step.tone], ['Plazo vencido', OVER, 'warn'])
+  const pt = enablementSteps(input, [], translator('pt-BR')).steps[2]
+  assert.equal(pt.status, 'Prazo vencido')
+  assert.match(pt.text, /13\/12\/2026.*o Registro vai analisar esse pagamento/)
+})
+
+test('S16 the confirmation of a change after the term promises no date nor first payment', () => {
+  const summary = confirmSubmitSummary({ kind: 'guardada', semester: 4, groupLabel: 'M-01', extras: [], total: '1 Bs', firstPayment: { amount: 1900, lines: [] }, overText: OVER })
+  assert.equal(summary.consequence, OVER)
+  assert.equal(summary.rows.some((row) => row.label === 'Primer pago'), false)
+})
+
+test('S40 Home never calls a line charged at 0 Bs a payment', () => {
+  const free = { label: 'Cuota 1 del plan Beca Fundador', amount: 0, state: 'paid', source: 'choice' }
+  const carnet = { label: 'Carnet universitario', amount: 250, state: 'pending', source: 'choice' }
+  const owing = hero({ request: waiting(), gates: gates('pago'), to_pay: { amount: 250, lines: [free, carnet], complete: false } })
+  assert.match(owing.lead, /\*\*Paga 250 Bs\*\*/)
+  const nothing = hero({ request: waiting(), gates: gates('pago'), to_pay: { amount: 0, lines: [free], complete: true } })
+  assert.match(nothing.lead, /\*\*Sin costo\*\*/)
+  assert.doesNotMatch(nothing.lead, /0 Bs|Registramos un pago/)
+})
+
+// enrollment-changes C18: a lapsed document with money paid is the student's to solve, not a wait for Registro.
+const LAPSED = 'La aprobación de tu documento venció. Sube tu documento de nuevo. Tu pago está seguro y tu lugar sigue reservado; no pagues nada más todavía.'
+const lapsedView = (lapsed, paid) => ({
+  window: OPEN,
+  request: waiting({ seat: { term_ends_on: null, paused: true, payment_deadline: '2026-12-25', first_payment: { amount: 1900, lines: [] } } }),
+  gates: gates(lapsed === 'subir' ? 'documento' : 'revision_pago', {
+    document_status: lapsed === 'subir' ? 'vencido' : 'en_revision', document_lapsed: lapsed, payment_registered: paid,
+  }),
+  financial_status: 'en_revision', financial_message: LAPSED,
+})
+
+test('C18: with everything paid the card asks for the document and opens the upload, never «No pagues todavía»', () => {
+  const card = waitingPayment(lapsedView('subir', true))
+  assert.deepEqual([card.title, card.notes[0], card.upload, card.showLink], ['Sube tu documento de nuevo', LAPSED, true, false])
+  assert.doesNotMatch(card.notes.join(' '), /mientras Registro revisa/)
+  const pt = waitingPayment(lapsedView('subir', true), translator('pt-BR'))
+  assert.equal(pt.title, 'Envie seu documento novamente')
+})
+
+test('C18: with something still owed it keeps «No pagues todavía» and says to upload the document again', () => {
+  const card = waitingPayment(lapsedView('subir', false))
+  assert.deepEqual([card.title, card.notes[0], card.upload], ['No pagues todavía', LAPSED, true])
+  assert.doesNotMatch(card.notes.join(' '), /mientras Registro revisa/)
+})
+
+test('C18: with the new document in review nothing asks to upload, and a paid student is not told to hold payment', () => {
+  const paid = waitingPayment(lapsedView('revision', true))
+  assert.deepEqual([paid.title, paid.upload], ['Estamos revisando tu documento', false])
+  assert.deepEqual([waitingPayment(lapsedView('revision', false)).title, waitingPayment(lapsedView('revision', false)).upload], ['No pagues todavía', false])
+})
+
+test('C18: the stepper points at the document, and a paid payment reads as registered', () => {
+  const paid = enablementSteps(lapsedView('subir', true))
+  assert.deepEqual([paid.current, paid.steps[2].status], ['documento', 'Pago registrado'])
+  const owing = enablementSteps(lapsedView('subir', false))
+  assert.deepEqual([owing.current, owing.steps[2].status, owing.steps[2].text], ['documento', 'No pagues todavía', LAPSED])
+  assert.equal(enablementSteps(lapsedView('revision', true)).steps[2].status, 'Pago registrado')
+})
+
+test('C18: Home sends the student to upload the document', () => {
+  const view = homeHero(lapsedView('subir', true), [])
+  assert.match(plain(view.lead), /Sube tu documento de nuevo/)
+  assert.equal(view.cta.label, 'Sube tu documento')
+  assert.equal(homeHero(lapsedView('revision', true), []).cta.label, 'Ver mi rematrícula')
 })

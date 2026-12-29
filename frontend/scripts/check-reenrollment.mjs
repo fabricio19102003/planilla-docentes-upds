@@ -6,6 +6,8 @@ import test from 'node:test'
 import {
   OBSERVATION_REASONS,
   accountStatus,
+  accountSummaryText,
+  canSaveBirthDate,
   blockedRequirement,
   credentialsCsv,
   electiveSlotLabel,
@@ -13,8 +15,6 @@ import {
   exportPath,
   formatBs,
   formatImportTime,
-  importRefusal,
-  importSummary,
   inboxQueryParams,
   lastImportLabel,
   manualReviewText,
@@ -45,9 +45,10 @@ test('request statuses map to Spanish labels and badge variants', () => {
 
 test('observation reasons match the API values', () => {
   assert.deepEqual(OBSERVATION_REASONS.map((r) => [r.value, r.label]), [
-    ['documentos_migracion', 'Documentos de migración'],
+    ['documentos_migracion', 'Documento de identidad'],
     ['pago_pendiente', 'Pago pendiente'],
     ['otro', 'Otro'],
+    ['cambio_materias', 'Cambio de materias'],
   ])
 })
 
@@ -60,7 +61,7 @@ test('Registro must choose the observation reason: nothing is preselected and th
   assert.match(sheet, /useState<ObservationReason \| ''>\(''\)/)
   assert.match(sheet, /<Select value=\{reason \|\| null\}/)
   assert.match(sheet, /<SelectValue placeholder="Elige el motivo" \/>/)
-  assert.match(sheet, /disabled=\{handle\.isPending \|\| !observationReady\(reason, message\)\}/)
+  assert.match(sheet, /disabled=\{handle\.isPending \|\| closedReason !== null \|\| !observationReady\(reason, message\)\}/)
 })
 
 test('portal account status covers every state', () => {
@@ -69,6 +70,34 @@ test('portal account status covers every state', () => {
   assert.deepEqual(accountStatus(base), { label: 'Activa', variant: 'success' })
   assert.deepEqual(accountStatus({ ...base, must_change_password: true }), { label: 'Con clave temporal', variant: 'warning' })
   assert.deepEqual(accountStatus({ ...base, is_active: false, must_change_password: true }), { label: 'Deshabilitada', variant: 'error' })
+})
+
+test('the record says whether the student never entered, entered or still has to choose a password', () => {
+  const text = (account, available) => accountSummaryText(account, available, (value) => value)
+  const notYet = 'Todavía no entró: su primera contraseña es su fecha de nacimiento'
+  assert.equal(text(null, true), notYet)
+  assert.equal(text(null, false), 'Nunca ingresó. Genera una clave temporal para que el estudiante entre con su número de documento.')
+  const account = { is_active: true, must_change_password: false, temporary_issued_at: null, last_login: 'ayer' }
+  assert.equal(text(account, true), 'Último ingreso: ayer')
+  const byDate = { ...account, must_change_password: true, birth_date_access: true }
+  assert.equal(text({ ...byDate, last_login: null }, true), notYet)
+  assert.equal(text(byDate, true), 'Último ingreso: ayer · pendiente de elegir su contraseña: entra con su fecha de nacimiento')
+  assert.equal(text({ ...byDate, last_login: null }, false),
+    'Nunca ingresó · pendiente de elegir su contraseña: el acceso con fecha de nacimiento no está disponible')
+  assert.equal(text({ ...account, last_login: null, must_change_password: true, temporary_issued_at: 'hoy' }, true),
+    'Nunca ingresó · pendiente de elegir su contraseña · clave temporal generada: hoy')
+  assert.deepEqual(accountStatus(byDate), { label: 'Por elegir contraseña', variant: 'warning' })
+})
+
+test('a birth date correction is saved only with a different plausible date and a reason', () => {
+  const ready = (next, reason = 'Revisada', current = '2001-03-05') => canSaveBirthDate(current, next, reason, '2026-12-29')
+  assert.equal(ready('2001-04-05'), true)
+  assert.equal(ready('2001-04-05', 'Revisada', null), true)
+  assert.equal(ready('2001-04-05', '   '), false)
+  assert.equal(ready('2001-03-05'), false)
+  assert.equal(ready(''), false)
+  assert.equal(ready('1899-12-31'), false)
+  assert.equal(ready('2026-12-30'), false)
 })
 
 test('credentials export as an Excel-friendly CSV without formula injection', () => {
@@ -172,26 +201,6 @@ test('import times come in UTC and are shown in Bolivia time', () => {
   assert.equal(lastImportLabel(null), 'Todavía no se importó ningún reporte de pagos')
 })
 
-test('an import result is summarised in one line', () => {
-  assert.equal(importSummary({ filas_leidas: 40, nuevas: 30, actualizadas: 4, pagadas_nuevas: 12 }),
-    '40 fila(s) leída(s) · 30 nueva(s) · 4 actualizada(s) · 12 pagada(s) nueva(s)')
-})
-
-test('a refused report keeps its message and row errors; other errors are not refusals', () => {
-  const refused = { response: { status: 422, data: { message: 'El reporte tiene filas inválidas: no se importó nada', errors: [
-    { row: 3, message: 'Monto inválido' }, { row: 'x', message: 'ignorada' }, { row: 9, message: 'Estado de pago desconocido' },
-  ] } } }
-  assert.deepEqual(importRefusal(refused), {
-    message: 'El reporte tiene filas inválidas: no se importó nada',
-    errors: [{ row: 3, message: 'Monto inválido' }, { row: 9, message: 'Estado de pago desconocido' }],
-  })
-  assert.deepEqual(importRefusal({ response: { status: 422, data: { message: 'El archivo está vacío', errors: [] } } }),
-    { message: 'El archivo está vacío', errors: [] })
-  assert.equal(importRefusal({ response: { status: 413, data: { detail: 'El archivo supera el límite de 10 MB' } } }), null)
-  assert.equal(importRefusal({ response: { status: 422, data: { detail: [{ msg: 'x' }] } } }), null)
-  assert.equal(importRefusal(new Error('network')), null)
-})
-
 test('the student reads their payment state, what is missing and when the report was imported', () => {
   const updated = 'Último reporte importado el 09/12/2026 12:30'
   const base = { manual_review: [], last_import_at: '2026-12-09T16:30:00' }
@@ -249,7 +258,7 @@ test('the admin sheet and the student page download the server PDF receipt and t
 
 import {
   BOARD_COLUMNS, assigneeLabel, boardCompleteBlock, canTake, completedChartData, dropAction, eventTitle, medianLabel,
-  metricTiles, nextBoardPage, paymentChartData, parseView,
+  metricTiles, nextBoardPage, paymentChartData, parseView, takenFromNote,
 } from '../src/lib/reenrollmentBoard.ts'
 
 test('the board has one column per status, Anulada last', () => {
@@ -446,4 +455,31 @@ test('S8 the board card, the table row and the request sheet show the review hig
   const sheet = read('../src/components/reenrollment/RequestSheet.tsx')
   assert.match(sheet, /planReviewNotice\(data\?\.snapshot\.plans\?\.semester\)/)
   assert.match(sheet, /\{planReview && \(\s*<Alert variant="warning" role="alert">/)
+})
+
+test('S25 the board never says only the student can annul, nor that every annulment was the student\'s', () => {
+  for (const [from, to] of [['pendiente', 'anulada'], ['observada', 'anulada'], ['realizada', 'anulada'], ['anulada', 'pendiente']]) {
+    assert.doesNotMatch(dropAction(from, to).reason, /estudiante/i, `${from} to ${to}`)
+  }
+  assert.equal(dropAction('pendiente', 'anulada').reason, 'El tablero no anula solicitudes: ábrela y usa «Anular».')
+  assert.equal(dropAction('realizada', 'anulada').reason, 'Para anular una rematrícula realizada, ábrela, reábrela como pendiente y usa «Anular».')
+  assert.equal(dropAction('anulada', 'pendiente').reason, 'La solicitud está anulada y el tablero no la mueve: ábrela para ver si se puede reabrir.')
+})
+
+test('C22 a move that takes a ticket from somebody else says who had it', () => {
+  const ana = { id: 2, full_name: 'Ana Pérez' }
+  assert.equal(takenFromNote(ana, { userId: 1 }), 'Antes estaba a cargo de Ana Pérez; ahora está a tu cargo.')
+  assert.equal(takenFromNote(ana, { userId: 1, freed: true }), 'Antes estaba a cargo de Ana Pérez; quedó sin responsable.')
+  assert.equal(takenFromNote(ana, { userId: 2 }), null)
+  assert.equal(takenFromNote(null, { userId: 1 }), null)
+  assert.equal(takenFromNote(undefined, { userId: 1 }), null)
+})
+
+test('C22 every board move and every sheet action that moves a ticket tells who had it', () => {
+  const read = (path) => readFileSync(resolve(import.meta.dirname, '../src/components', path), 'utf8')
+  for (const file of [
+    'reenrollment/RequestBoard.tsx', 'reenrollment/RequestSheet.tsx', 'reenrollment/AnnulRequestForm.tsx',
+    'reenrollment/changes/ChangeSheet.tsx', 'intensive/IntensiveBoard.tsx', 'intensive/TicketSheet.tsx',
+    'financial-tickets/FinancialBoard.tsx', 'financial-tickets/FinancialTicketSheet.tsx',
+  ]) assert.match(read(file), /useTakenFrom\(\)/, file)
 })

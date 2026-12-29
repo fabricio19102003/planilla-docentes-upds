@@ -21,15 +21,12 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { teacherTypeLabel } from '@/domain/teacherTypes'
 import { useDebouncedValue } from '@/hooks/use-debounced-value'
 import { contractVersionLabel, groupByTeacher, splitLatest, type KindFilter } from '@/lib/contractHistoryView'
+import { formatDateInBolivia } from '@/lib/boliviaDates'
 
 const PER_PAGE = 15
 
 const hoursFormatter = new Intl.NumberFormat('es-BO', { maximumFractionDigits: 1 })
 const amountFormatter = new Intl.NumberFormat('es-BO', { maximumFractionDigits: 0 })
-
-function formatDate(value: string): string {
-  return new Intl.DateTimeFormat('es-BO', { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(value))
-}
 
 /** The six figures of the ledger on one line, from the server: they cover every document, not just the page. */
 function LedgerSummary({ summary }: { summary: ContractHistoryPage['summary'] | undefined }) {
@@ -70,7 +67,7 @@ function DocumentBlock({ document, downloading, onDownload }: { document: Contra
             <span className="text-sm font-medium text-foreground">{document.academic_period}</span>
           </div>
           <p className="mt-1 text-xs text-muted-foreground">
-            Efectiva {formatDate(document.effective_date)} · emitida {formatDate(document.issued_at)}
+            Efectiva {formatDateInBolivia(document.effective_date)} · emitida {formatDateInBolivia(document.issued_at)}
           </p>
         </div>
         <Button

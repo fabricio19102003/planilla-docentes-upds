@@ -1,6 +1,6 @@
 // Types and pure helpers of the staff review queue for the migration documents students upload (S9).
 // The API shape lives here, in one place: when the backend renames a field, this module is the only one to change.
-import { formatExpiry } from './migrationDocumentsState.ts'
+import { formatExpiry, type IdentityDocument } from './migrationDocumentsState.ts'
 import type { DecisionSource, SubmissionAlternative, SubmissionStatus } from './migrationSubmissions.ts'
 import { MIN_REASON_LENGTH, reasonProblem } from './migrationSubmissions.ts'
 import type { BadgeVariant, PaymentStatusValue, RequestStatusValue } from './reenrollmentState.ts'
@@ -11,6 +11,12 @@ export const QUEUE_ENDPOINT = '/admin/migration-documents/review-queue'
 export const DEFAULT_PAGE_SIZE = 50
 
 /** The three stored statuses plus «por vencer» and «vencido» of approved documents. */
+/** The national «cédula de identidad» is reviewed in the same queue as the migratory alternatives (enrollment-order S1). */
+export type ReviewAlternative = SubmissionAlternative | 'cedula_identidad'
+export type DocumentKind = 'migratorio' | 'cedula'
+export type KindFilter = 'all' | DocumentKind
+export type DocumentSide = 'front' | 'back'
+
 export type EffectiveStatus = 'en_revision' | 'rechazado' | 'aprobado' | 'por_vencer' | 'vencido'
 
 /** Status filter and counter keys: «con ticket» is the part of «en revisión» with an open ticket. */
@@ -71,11 +77,19 @@ export interface ReviewQueueItem {
   status: SubmissionStatus
   /** The status to show: an approved document past its expiry date is «vencido», one expiring within 30 days «por_vencer». */
   effective_status: EffectiveStatus
-  alternative: SubmissionAlternative
+  alternative: ReviewAlternative
   alternative_label: string
+  document_kind: DocumentKind
   original_name: string
   content_type: string
   size_bytes: number
+  /** Sides of this kind of document; one sent before the back was asked for has one file all the same. */
+  sides: number
+  /** The back side came as a second file. */
+  has_back: boolean
+  back_original_name: string | null
+  back_content_type: string | null
+  back_size_bytes: number | null
   rejection_reason: string | null
   expires_on: string | null
   issued_on: string | null
@@ -111,13 +125,20 @@ export interface QueueQuery {
   search: string
   page: number
   pageSize?: number
+  kind?: KindFilter
 }
 
 /** The query string of the review queue: an empty search is not sent. */
-export function queueParams({ status, search, page, pageSize = DEFAULT_PAGE_SIZE }: QueueQuery) {
+export function queueParams({ status, search, page, pageSize = DEFAULT_PAGE_SIZE, kind = 'all' }: QueueQuery) {
   const term = search.trim()
-  return { status, ...(term ? { search: term } : {}), page, page_size: pageSize }
+  return { status, ...(term ? { search: term } : {}), ...(kind !== 'all' ? { kind } : {}), page, page_size: pageSize }
 }
+
+export const KIND_FILTERS: { value: KindFilter; label: string }[] = [
+  { value: 'all', label: 'Todos' },
+  { value: 'migratorio', label: 'Migratorios' },
+  { value: 'cedula', label: 'Cédulas' },
+]
 
 export const QUEUE_FILTERS: { value: QueueStatus; label: string; hint?: string }[] = [
   { value: 'en_revision', label: 'En revisión' },
@@ -130,6 +151,29 @@ export const QUEUE_FILTERS: { value: QueueStatus; label: string; hint?: string }
 
 export function filterLabel(status: QueueStatus): string {
   return QUEUE_FILTERS.find((filter) => filter.value === status)?.label ?? status
+}
+
+// ── Links into the queue ─────────────────────────────────────────────────────
+
+/** Days before the expiry from which an approved document is «por vencer», as the API filters it. */
+const EXPIRING_DAYS = 30
+
+export interface QueueLink { status: QueueStatus; search: string; selectedId: number | null }
+
+/** The review queue opened on the upload that decides a student's status; null when no upload does. */
+export function reviewQueuePath(document: IdentityDocument, documentNumber: string, today: string): string | null {
+  const { status, submission_id: id, expires_on: expiresOn } = document
+  if (id === null || status === 'sin_documento') return null
+  const soon = status === 'aprobado' && expiresOn !== null && daysBetween(today, expiresOn) <= EXPIRING_DAYS
+  const query = new URLSearchParams({ status: soon ? 'por_vencer' : status, search: documentNumber, submission: String(id) })
+  return `/migration-documents?${query}`
+}
+
+/** What a link asks the queue to show; anything unknown keeps the usual start. */
+export function queueLinkFromParams(params: URLSearchParams): QueueLink {
+  const status = QUEUE_FILTERS.find((filter) => filter.value === params.get('status'))?.value ?? 'en_revision'
+  const id = Number(params.get('submission'))
+  return { status, search: params.get('search')?.trim() ?? '', selectedId: Number.isInteger(id) && id > 0 ? id : null }
 }
 
 // ── Status, waiting time and expiry text ────────────────────────────────────────────────────────────────────────────────
@@ -217,7 +261,7 @@ export function expiryText(expiresOn: string | null, today: string): string {
   const days = daysBetween(today, expiresOn)
   if (days < 0) return `Vencido hace ${plural(-days, 'día', 'días')}`
   if (days === 0) return 'Vence hoy'
-  if (days <= 30) return `Vence en ${plural(days, 'día', 'días')}`
+  if (days <= EXPIRING_DAYS) return `Vence en ${plural(days, 'día', 'días')}`
   return `Vence ${formatExpiry(expiresOn)}`
 }
 
@@ -254,7 +298,7 @@ export function pageRange(page: number, pageSize: number, total: number) {
 
 export const NO_SUBMISSIONS = {
   title: 'Todavía no hay documentos subidos',
-  text: 'Los estudiantes extranjeros suben una foto o PDF desde su portal; aparecerán aquí en cuanto lo hagan.',
+  text: 'Los estudiantes suben su documento migratorio o su cédula desde el portal; aparecerán aquí en cuanto lo hagan.',
 }
 
 export function emptyQueueMessage(status: QueueStatus, { search, reviewedCount }: { search: string; reviewedCount: number }) {
@@ -277,8 +321,9 @@ export function emptyQueueMessage(status: QueueStatus, { search, reviewedCount }
 
 // ── Student context and the effect of a decision ────────────────────────────────────────────────────────────────────────
 
-export function semesterLabel(semester: number | null): string {
-  return semester === null ? 'Semestre sin definir' : `${semester}.º semestre`
+/** `studied`: there is no request, so it is the last semester studied and not the one being enrolled. */
+export function semesterLabel(semester: number | null, studied = false): string {
+  return semester === null ? 'Semestre sin definir' : `${semester}.º semestre${studied ? ' cursado' : ''}`
 }
 
 const REQUEST_BADGES: Record<RequestStatusValue, { label: string; variant: BadgeVariant }> = {
@@ -301,19 +346,35 @@ export function requestBadge(reenrollment: QueueReenrollment): { label: string; 
 export type DecisionMode = 'approve' | 'reject'
 
 /** What the decision causes for this student: shown next to the warning that it cannot be undone. */
-export function approvalEffect(item: Pick<ReviewQueueItem, 'student' | 'reenrollment'>, mode: DecisionMode): string {
+export function approvalEffect(item: Pick<ReviewQueueItem, 'student' | 'reenrollment' | 'alternative'>, mode: DecisionMode): string {
   if (mode === 'reject') return 'El estudiante verá este motivo en su portal y podrá volver a subir el documento.'
+  if (item.alternative === 'cedula_identidad') return 'La cédula queda aprobada para su rematrícula y sus cursos intensivos.'
   const { request_status: status, blocked_by_migration: blocked } = item.reenrollment
-  if (blocked) return `Habilita a ${item.student.full_name.split(' ')[0]} para enviar su rematrícula.`
   if (status === 'realizada') return 'Sin efecto en la rematrícula: ya fue realizada.'
   if (status === 'pendiente' || status === 'observada') return 'Quita el aviso «Migración pendiente»: Registro podrá marcar su solicitud como realizada.'
+  if (blocked) return `Habilita la rematrícula de ${item.student.full_name.split(' ')[0]}: se envía sola a Registro cuando su pago esté validado.`
   return 'El estudiante queda regularizado con este documento mientras esté vigente.'
 }
 
-export const ALTERNATIVE_SHORT: Record<SubmissionAlternative, string> = {
+export const ALTERNATIVE_SHORT: Record<ReviewAlternative, string> = {
   visto_fronterizo: 'Tarjeta vecinal fronteriza',
   documento_mercosur: 'Residencia MERCOSUR',
   constancia_tramite: 'Hoja de entrada a trámite',
+  cedula_identidad: 'Cédula de identidad',
+}
+
+export const SIDE_LABELS: Record<DocumentSide, string> = { front: 'Anverso', back: 'Reverso' }
+
+export function documentSides(item: Pick<ReviewQueueItem, 'has_back'>): DocumentSide[] {
+  return item.has_back ? ['front', 'back'] : ['front']
+}
+
+type SideItem = Pick<ReviewQueueItem, 'original_name' | 'content_type' | 'size_bytes' | 'back_original_name' | 'back_content_type' | 'back_size_bytes'>
+
+export function sideFile(item: SideItem, side: DocumentSide) {
+  return side === 'front'
+    ? { original_name: item.original_name, content_type: item.content_type, size_bytes: item.size_bytes }
+    : { original_name: item.back_original_name ?? '', content_type: item.back_content_type ?? '', size_bytes: item.back_size_bytes ?? 0 }
 }
 
 export function initials(name: string): string {
@@ -400,7 +461,7 @@ export function addDays(iso: string, days: number): string {
 }
 
 /** The one alternative whose expiry the server computes when staff give none. */
-export function isProof(alternative: SubmissionAlternative): boolean {
+export function isProof(alternative: ReviewAlternative): boolean {
   return alternative === 'constancia_tramite'
 }
 
@@ -425,6 +486,11 @@ export function issueProblem(issuedOn: string, today: string): string | null {
 }
 
 /** The dates a proof of procedure is computed from; undefined for the other alternatives. */
+/** A cédula may be approved without saying when it expires. */
+export function hasOptionalExpiry(alternative: ReviewAlternative): boolean {
+  return alternative === 'cedula_identidad'
+}
+
 export function proofDates(item: Pick<ReviewQueueItem, 'alternative' | 'created_at'>, issuedOn: string, validityDays: number): ProofDates | undefined {
   return isProof(item.alternative) ? { issuedOn, uploadedOn: boliviaDay(item.created_at), validityDays } : undefined
 }
@@ -433,7 +499,7 @@ export const PROOF_EXPIRED = 'La constancia ya venció según la vigencia config
 
 /** The dates an approval sends: the explicit expiry and, for a proof of procedure, its issue date. */
 export function approvalDates({ alternative, expiry, issuedOn, today }: {
-  alternative: SubmissionAlternative; expiry: ExpiryChoice | null; issuedOn: string; today: string
+  alternative: ReviewAlternative; expiry: ExpiryChoice | null; issuedOn: string; today: string
 }) {
   return { expiresOn: expiry ? resolveExpiry(expiry, today) : null, issuedOn: isProof(alternative) && issuedOn ? issuedOn : null }
 }
@@ -466,14 +532,16 @@ export interface DecisionState {
   previewBlocked: boolean
   /** Set for a proof of procedure, whose expiry is optional. */
   proof?: ProofDates
+  /** A cédula: no expiry chosen means it does not expire. */
+  optionalExpiry?: boolean
 }
 
 /** Why the decision cannot be confirmed yet; null when it can. */
-export function decisionProblem({ mode, expiry, reason, today, previewBlocked, proof }: DecisionState): string | null {
+export function decisionProblem({ mode, expiry, reason, today, previewBlocked, proof, optionalExpiry }: DecisionState): string | null {
   if (mode === null) return 'Elige aprobar o rechazar.'
   if (mode === 'reject') return reasonProblem(reason)
   if (previewBlocked) return APPROVAL_FIRST_STEP
-  if (!proof) return expiryProblem(expiry, today)
+  if (!proof) return optionalExpiry && expiry === null ? null : expiryProblem(expiry, today)
   const issue = issueProblem(proof.issuedOn, today)
   if (issue) return issue
   if (expiry) return expiryProblem(expiry, today)
@@ -484,12 +552,29 @@ export { MIN_REASON_LENGTH }
 
 export const REJECTION_TEMPLATES: { id: string; label: string; text: string }[] = [
   { id: 'blur', label: 'Imagen borrosa', text: 'Imagen borrosa, no se leen los datos del documento. Vuelve a tomarla con buena luz y sin reflejos.' },
-  { id: 'incomplete', label: 'Documento incompleto', text: 'El documento está incompleto o cortado. Sube la foto completa, con anverso y reverso.' },
+  { id: 'incomplete', label: 'Documento incompleto', text: 'El documento está incompleto o cortado. Sube la foto completa.' },
   { id: 'name', label: 'Nombre no coincide', text: 'El nombre del documento no coincide con el de tu registro de estudiante. Verifica que sea tu documento.' },
   { id: 'expired', label: 'Vencido', text: 'El documento está vencido. Sube un documento vigente o la hoja de entrada a trámite.' },
   { id: 'wrong', label: 'Archivo equivocado', text: 'El archivo no es un documento migratorio. Elige una de las tres alternativas y sube el documento correspondiente.' },
   { id: 'unreadable', label: 'No se abre', text: 'El archivo no se pudo abrir. Súbelo de nuevo como PDF, JPG o PNG.' },
 ]
+
+const CEDULA_REJECTION_TEMPLATES: typeof REJECTION_TEMPLATES = [
+  { id: 'blur', label: 'Imagen borrosa', text: 'Imagen borrosa, no se leen los datos de tu cédula. Vuelve a tomarla con buena luz y sin reflejos.' },
+  { id: 'incomplete', label: 'Falta un lado', text: 'Falta una cara de la cédula o está cortada. Sube el anverso y el reverso completos.' },
+  { id: 'name', label: 'Nombre no coincide', text: 'El nombre de la cédula no coincide con el de tu registro de estudiante. Verifica que sea tu cédula.' },
+  { id: 'expired', label: 'Vencida', text: 'La cédula está vencida. Sube una cédula vigente.' },
+  { id: 'wrong', label: 'Archivo equivocado', text: 'El archivo no es tu cédula de identidad. Sube el anverso y el reverso.' },
+  { id: 'unreadable', label: 'No se abre', text: 'El archivo no se pudo abrir. Súbelo de nuevo como PDF, JPG o PNG.' },
+]
+
+const MISSING_SIDE = { id: 'incomplete', label: 'Falta un lado', text: 'Falta una cara del documento o está cortada. Sube el anverso y el reverso completos.' }
+const TWO_SIDED_REJECTION_TEMPLATES = REJECTION_TEMPLATES.map((template) => (template.id === MISSING_SIDE.id ? MISSING_SIDE : template))
+
+export function rejectionTemplates(alternative: ReviewAlternative, sides: number) {
+  if (alternative === 'cedula_identidad') return CEDULA_REJECTION_TEMPLATES
+  return sides === 2 ? TWO_SIDED_REJECTION_TEMPLATES : REJECTION_TEMPLATES
+}
 
 export const CHECKLIST = [
   'El nombre y el número coinciden con el registro',

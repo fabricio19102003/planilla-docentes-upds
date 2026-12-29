@@ -60,6 +60,7 @@
     "test:bundle-budget": "node --test scripts/check-bundle-budget.mjs",
     "test:launch-screen": "node --experimental-strip-types --test scripts/check-launch-screen.mjs",
     "test:push-notifications": "node --experimental-strip-types --test scripts/check-push-notifications.mjs",
+    "test:saads-audit": "node --experimental-strip-types --test scripts/check-saads-audit.mjs",
     "test:e2e": "playwright test",
     "test:e2e:install": "playwright install chromium",
     "preview": "vite preview",
@@ -106,6 +107,7 @@
     "test:group-opening": "node --experimental-strip-types --test scripts/check-group-opening.mjs",
     "test:migration-documents": "node --experimental-strip-types --test scripts/check-migration-documents.mjs",
     "test:migration-submissions": "node --experimental-strip-types --test scripts/check-migration-submissions.mjs",
+    "test:document-flow": "node --experimental-strip-types --test scripts/check-document-flow.mjs",
     "test:classroom-reservations": "node --experimental-strip-types --test scripts/check-classroom-reservations.mjs",
     "test:classroom-reservations-admin": "node --experimental-strip-types --test scripts/check-classroom-reservations-admin.mjs",
     "test:ux-wave1-fin": "node --experimental-strip-types --test scripts/check-ux-wave1-fin.mjs",
@@ -114,7 +116,12 @@
     "test:ux-wave2-aca": "node --experimental-strip-types --test scripts/check-ux-wave2-aca.mjs",
     "test:staff-copy": "node --experimental-strip-types --test scripts/check-staff-copy.mjs",
     "test:ux-wave3-aca": "node --experimental-strip-types --test scripts/check-ux-wave3-aca.mjs",
-    "test:reenrollment-request-link": "node --experimental-strip-types --test scripts/check-reenrollment-request-link.mjs"
+    "test:reenrollment-request-link": "node --experimental-strip-types --test scripts/check-reenrollment-request-link.mjs",
+    "test:payments": "node --experimental-strip-types --test scripts/check-payments.mjs",
+    "test:financial-tickets": "node --experimental-strip-types --test scripts/check-financial-tickets.mjs",
+    "test:reenrollment-waiting": "node --experimental-strip-types --test scripts/check-reenrollment-waiting.mjs",
+    "test:intensive-staff": "node --experimental-strip-types --test scripts/check-intensive-staff.mjs",
+    "test:enrollment-changes": "node --experimental-strip-types --test scripts/check-enrollment-changes.mjs"
   },
   "dependencies": {
     "@base-ui/react": "1.8.0",

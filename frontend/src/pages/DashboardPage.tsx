@@ -26,6 +26,7 @@ import { seriesColor } from '@/lib/chartPalette'
 import { deriveMonthlyClose } from '@/lib/monthlyClose'
 import { cn } from '@/lib/utils'
 import { formatPaymentBreakdown } from '@/lib/displayFormat'
+import { formatDateInBolivia } from '@/lib/boliviaDates'
 
 const MONTH_NAMES: Record<number, string> = {
   1: 'Enero', 2: 'Febrero', 3: 'Marzo', 4: 'Abril',
@@ -99,14 +100,6 @@ function DashboardSkeleton() {
       </div>
     </div>
   )
-}
-
-function formatDate(dateStr: string): string {
-  const d = new Date(dateStr)
-  const day = String(d.getDate()).padStart(2, '0')
-  const month = String(d.getMonth() + 1).padStart(2, '0')
-  const year = d.getFullYear()
-  return `${day}/${month}/${year}`
 }
 
 function formatCurrency(value: number): string {
@@ -438,7 +431,7 @@ export function DashboardPage() {
                     <TableCell>
                       {MONTH_NAMES[upload.month]} {upload.year}
                     </TableCell>
-                    <TableCell className="tabular-nums text-muted-foreground">{formatDate(upload.upload_date)}</TableCell>
+                    <TableCell className="tabular-nums text-muted-foreground">{formatDateInBolivia(upload.upload_date)}</TableCell>
                     <TableCell>
                       <StatusBadge tone={upload.status === 'PROCESSED' ? 'success' : 'warning'}>
                         {upload.status === 'PROCESSED' ? 'Procesado' : upload.status}

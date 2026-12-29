@@ -11,10 +11,11 @@ from fastapi.exception_handlers import http_exception_handler
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
+from sqlalchemy.exc import OperationalError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.config import settings
-from app.database import SessionLocal, create_tables, engine
+from app.database import SessionLocal, busy_error, create_tables, engine, is_wait_timeout
 from app.routers import (
     teachers_router,
     biometric_router,
@@ -54,8 +55,12 @@ from app.services import student_i18n
 from app.routers.student_portal import router as student_portal_router
 from app.routers.student_migration_documents import router as student_migration_documents_router
 from app.routers.reenrollment_admin import router as reenrollment_admin_router
+from app.routers.saads_admin import router as saads_admin_router
 from app.routers.public_reenrollment import router as public_reenrollment_router
+from app.routers.reenrollment_changes_admin import router as reenrollment_changes_router
 from app.routers.intensive_courses_admin import router as intensive_courses_admin_router
+from app.routers.financial_tickets_admin import router as financial_tickets_admin_router
+from app.routers.payments_admin import router as payments_admin_router
 from app.routers.migration_documents_admin import router as migration_documents_admin_router
 from app.routers.group_opening import router as group_opening_router
 from app.routers.period_context import router as period_context_router
@@ -287,6 +292,35 @@ def _run_column_migrations() -> None:
                     conn.execute(text("ALTER TABLE designations ADD COLUMN contract_end_date DATE"))
                     logger.info("Added column designations.contract_end_date")
 
+            # payment_portal_imports: the columns of a cut (enrollment-order S4)
+            if inspector.has_table("payment_portal_imports"):
+                cut_cols = {c["name"] for c in inspector.get_columns("payment_portal_imports")}
+                for name, sql_type in (("report_date", "TIMESTAMP"), ("digest", "VARCHAR(64)"),
+                                       ("files_digest", "VARCHAR(64)"), ("files", "JSON"), ("summary", "JSON")):
+                    if name not in cut_cols:
+                        conn.execute(text(f"ALTER TABLE payment_portal_imports ADD COLUMN {name} {sql_type}"))
+                        logger.info("Added column payment_portal_imports.%s", name)
+                conn.execute(text("CREATE UNIQUE INDEX IF NOT EXISTS uq_payment_portal_import_digest "
+                                  "ON payment_portal_imports (digest)"))
+
+            # Re-enrollment: seat days of a window and seat term of a request (enrollment-order S16, S17)
+            for table, columns in (
+                ("reenrollment_windows", (("seat_days", "INTEGER NOT NULL DEFAULT 3"),
+                                          ("payment_days", "INTEGER NOT NULL DEFAULT 5"),
+                                          ("group_changes_until", "DATE"), ("withdrawals_until", "DATE"))),
+                ("financial_tickets", (("reenrollment_change_id", "INTEGER"), ("amount_choice", "VARCHAR(10)"))),
+                ("reenrollment_requests", (("term_started_on", "DATE"), ("term_ends_on", "DATE"),
+                                           ("term_restarted", "BOOLEAN NOT NULL DEFAULT FALSE"),
+                                           ("term_paused", "VARCHAR(10)"), ("released_at", "TIMESTAMP"),
+                                           ("annulled_at", "TIMESTAMP"))),
+            ):
+                if inspector.has_table(table):
+                    present = {c["name"] for c in inspector.get_columns(table)}
+                    for name, sql_type in columns:
+                        if name not in present:
+                            conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {name} {sql_type}"))
+                            logger.info("Added column %s.%s", table, name)
+
             conn.commit()
     except Exception as exc:
         logger.warning("Column migration check failed (may be first run): %s", exc)
@@ -320,14 +354,12 @@ async def lifespan(app: FastAPI):
     # Seed default business settings if the table is empty.
     # This must run AFTER create_tables() so the ``app_settings`` table exists.
     try:
-        from app.models.app_setting import AppSetting
         from app.services import app_settings_service
 
         db = SessionLocal()
         try:
             # Per-key upsert: only seed keys that don't already exist.
             # This survives partial seeds and future additions of new keys.
-            existing_keys = {row[0] for row in db.query(AppSetting.key).all()}
             defaults_spec = [
                 ("ACTIVE_ACADEMIC_PERIOD", "I/2026", "Período académico activo (ej: I/2026, II/2025)"),
                 ("COMPANY_NAME", "UNIPANDO S.R.L.", "Nombre de la empresa para el encabezado de planilla salarios"),
@@ -342,12 +374,9 @@ async def lifespan(app: FastAPI):
                 ("DEFAULT_GROUP_SIZE", "40", "Estudiantes por grupo para sugerir cuántos grupos abrir en cada turno"),
                 ("MIGRATION_PROOF_VALIDITY_DAYS", "90", "Días de vigencia de una constancia de trámite sin vencimiento impreso"),
                 ("MIGRATION_DAILY_UPLOAD_LIMIT", "5", "Documentos migratorios que un estudiante puede enviar en 24 horas"),
+                ("STUDENT_BIRTH_DATE_ACCESS_ENABLED", "true", "Permite el primer ingreso del estudiante con su fecha de nacimiento"),
             ]
-            added = 0
-            for key, value, desc in defaults_spec:
-                if key not in existing_keys:
-                    db.add(AppSetting(key=key, value=value, description=desc))
-                    added += 1
+            added = app_settings_service.seed_missing(db, defaults_spec)
             if added:
                 db.commit()
                 logger.info("Seeded %d missing app settings", added)
@@ -422,6 +451,14 @@ async def student_localized_http_exception(request: Request, exc: StarletteHTTPE
     return await http_exception_handler(request, exc)
 
 
+@app.exception_handler(OperationalError)
+async def busy_database(request: Request, exc: OperationalError):
+    """A save that waited too long for a lock answers like a full pool (503), not as a server error."""
+    if not is_wait_timeout(exc):
+        raise exc
+    return await student_localized_http_exception(request, busy_error())
+
+
 # CORS middleware — allows frontend dev servers to call the API
 app.add_middleware(
     CORSMiddleware,
@@ -461,13 +498,17 @@ app.include_router(medicine_schedules_router)
 app.include_router(twilio_whatsapp_router)
 app.include_router(billing_media_router)
 app.include_router(public_reenrollment_router)
+app.include_router(reenrollment_changes_router)
 app.include_router(admin_whatsapp_router)
 app.include_router(academic_management_router)
 app.include_router(academic_records_router)
 app.include_router(student_portal_router)
 app.include_router(student_migration_documents_router)
 app.include_router(reenrollment_admin_router)
+app.include_router(saads_admin_router)
 app.include_router(intensive_courses_admin_router)
+app.include_router(payments_admin_router)
+app.include_router(financial_tickets_admin_router)
 app.include_router(migration_documents_admin_router)
 app.include_router(group_opening_router)
 app.include_router(period_context_router)

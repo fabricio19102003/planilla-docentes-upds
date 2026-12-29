@@ -21,6 +21,7 @@ import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from '@/c
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import type { BiometricUploadResult, TeacherProfileImportPreview, TeacherProfileImportResult, BiometricUpload } from '@/api/types'
 import type { Column } from '@/components/shared/DataTable'
+import { formatDateInBolivia } from '@/lib/boliviaDates'
 
 const MONTH_NAMES: Record<number, string> = {
   1: 'Enero', 2: 'Febrero', 3: 'Marzo', 4: 'Abril',
@@ -36,11 +37,6 @@ const PROFILE_FIELD_LABELS: Record<string, string> = {
   academic_level: 'Nivel académico', profession: 'Profesión', specialty: 'Especialidad',
   bank: 'Banco', account_number: 'N.º cuenta', nit: 'NIT', sap_code: 'Código SAP',
   invoice_retention: 'Retención',
-}
-
-function formatDate(dateStr: string): string {
-  const d = new Date(dateStr)
-  return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`
 }
 
 function getUploadErrorDetail(error: unknown): string {
@@ -60,7 +56,7 @@ const uploadHistoryColumns: Column<BiometricUpload>[] = [
     key: 'upload_date',
     header: 'Fecha de Subida',
     className: 'tabular-nums',
-    render: (item) => formatDate(item.upload_date),
+    render: (item) => formatDateInBolivia(item.upload_date),
   },
   { key: 'total_records', header: 'Registros', align: 'right' },
   { key: 'total_teachers', header: 'Docentes', align: 'right' },

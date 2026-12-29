@@ -3,6 +3,7 @@ import process from 'node:process'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 
 import { authenticateAdmin } from './support/admin'
+import { FIRST_RENDER_MS } from './support/timing'
 
 // reenrollment-qa-round S1/S6/S7: group filter in the tickets, livelier request sheet and groups with capacity.
 // qa-feedback-dec14 S1/S7/S8: the tickets scroll inside their container, dependent filters and the change of the main group.
@@ -322,7 +323,7 @@ test('every board column scrolls on its own while the page stays still', async (
   await page.goto('/reenrollment')
 
   const column = page.getByRole('region', { name: 'Columna Pendiente' })
-  await expect(column.getByRole('article')).toHaveCount(25)
+  await expect(column.getByRole('article')).toHaveCount(25, { timeout: FIRST_RENDER_MS })
   // the cards of the column live in its scrolling list, under the fixed column title
   const list = column.locator('[data-slot="board-column-list"]')
   expect(await list.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true)
@@ -404,7 +405,7 @@ test('with a semester chosen the Grupo filter lists only its groups, and changin
 
 // ── qa-feedback-dec14 S8 · change the main group ────────────────────────────────────────────────
 
-for (const status of ['pendiente', 'observada', 'realizada']) {
+for (const status of ['pendiente', 'observada']) {
   test(`a ${status} request offers «Cambiar grupo»`, async ({ page }) => {
     await mockAdmin(page, status)
     await page.goto('/reenrollment')
@@ -412,6 +413,17 @@ for (const status of ['pendiente', 'observada', 'realizada']) {
     await expect(page.getByRole('dialog').getByRole('button', { name: 'Cambiar grupo' })).toBeVisible()
   })
 }
+
+// enrollment-changes C12: a completed request changes through its own ticket.
+test('a realizada request offers «Crear cambio» instead of changing the group', async ({ page }) => {
+  await mockAdmin(page, 'realizada')
+  await page.goto('/reenrollment')
+  await page.getByRole('button', { name: /^#41 / }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByRole('list', { name: 'Grupos del semestre' })).toBeVisible()
+  await expect(dialog.getByRole('button', { name: 'Crear cambio' })).toBeVisible()
+  await expect(dialog.getByRole('button', { name: 'Cambiar grupo' })).toHaveCount(0)
+})
 
 test('an anulada request does not offer «Cambiar grupo»', async ({ page }) => {
   await mockAdmin(page, 'anulada')

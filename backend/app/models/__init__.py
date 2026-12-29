@@ -57,17 +57,19 @@ from app.models.intensive_courses import (
     IntensiveEnrollment,
     IntensiveEnrollmentEvent,
 )
-from app.models.payment_portal import PaymentPortalImport, PaymentPortalInstallment
+from app.models.payment_portal import PaymentPortalCutPeriod, PaymentPortalImport, PaymentPortalInstallment
 from app.models.migration_documents import (
     MigrationDocumentType, StudentMigrationDocument, StudentMigrationSubmission, StudentMigrationTicket,
     StudentMigrationVerification,
 )
+from app.models.saads import ReenrollmentSaadsLetter, SaadsReportImport, SaadsReportRegistration
 from app.models.student_portal import (
     ReenrollmentRequest,
     ReenrollmentRequestEvent,
     ReenrollmentRequestItem,
     ReenrollmentWindow,
     ReenrollmentWindowElective,
+    FirstAccessCounter,
     StudentAccount,
 )
 
@@ -87,7 +89,11 @@ __all__ = [
     "ReenrollmentRequestItem",
     "ReenrollmentWindow",
     "ReenrollmentWindowElective",
+    "FirstAccessCounter",
     "StudentAccount",
+    "ReenrollmentSaadsLetter",
+    "SaadsReportImport",
+    "SaadsReportRegistration",
     "TeacherCiAlias",
     "ContractCiCorrection",
     "ChatConversation",
@@ -164,3 +170,16 @@ __all__ += [
 from app.models.classroom_reservation import ClassroomReservation
 
 __all__ += ["ClassroomReservation"]
+
+from app.models.financial_tickets import FinancialTicket
+from app.models.reenrollment_changes import ReenrollmentChange, ReenrollmentChangeEvent
+from app.models.payment_concepts import PaymentConcept, PaymentPlantillaMapping
+
+__all__ += [
+    "FinancialTicket",
+    "ReenrollmentChange",
+    "ReenrollmentChangeEvent",
+    "PaymentConcept",
+    "PaymentPlantillaMapping",
+    "PaymentPortalCutPeriod",
+]

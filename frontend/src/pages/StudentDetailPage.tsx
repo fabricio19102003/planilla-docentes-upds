@@ -2,7 +2,8 @@ import { Link, useParams } from 'react-router-dom'
 import { ArrowLeft } from 'lucide-react'
 
 import { useStudent } from '@/api/hooks/useAcademicRecords'
-import { MigrationDocumentsCard } from '@/components/students/MigrationDocumentsCard'
+import { BirthDateCorrection } from '@/components/students/BirthDateCorrection'
+import { IdentityDocumentCard } from '@/components/students/IdentityDocumentCard'
 import { PortalAccountCard } from '@/components/students/PortalAccountCard'
 import { StudentHistory } from '@/components/students/StudentHistory'
 import { StudentSummaryStrip } from '@/components/students/StudentSummaryStrip'
@@ -37,7 +38,10 @@ function PersonalData({ student }: { student: StudentDetail['student'] }) {
   ]
   return (
     <Card>
-      <CardHeader><CardTitle className="text-base">Datos personales</CardTitle></CardHeader>
+      <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
+        <CardTitle className="text-base">Datos personales</CardTitle>
+        <BirthDateCorrection studentId={student.id} birthDate={student.birth_date} />
+      </CardHeader>
       <CardContent>
         <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2 lg:grid-cols-3">
           {fields.map(([label, value]) => (
@@ -93,8 +97,10 @@ export function StudentDetailPage() {
 
       <StudentSummaryStrip detail={detail.data} />
       <PersonalData student={student} />
-      <PortalAccountCard studentId={student.id} account={detail.data.account ?? null} />
-      {student.is_foreign && <MigrationDocumentsCard studentId={student.id} />}
+      <PortalAccountCard studentId={student.id} account={detail.data.account ?? null}
+        birthDateAvailable={detail.data.birth_date_access_available ?? false}
+        closedUntil={detail.data.first_access_closed_until ?? null} />
+      <IdentityDocumentCard studentId={student.id} documentNumber={student.document_number} isForeign={student.is_foreign} />
 
       <StudentHistory history={history} foldOlder />
     </div>

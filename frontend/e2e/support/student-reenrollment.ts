@@ -24,8 +24,13 @@ export const manyGroups = [
   group(99, 'EXTRA', 4, 'X'),
 ]
 
+export const firstPayment = {
+  amount: 1570, source: 'computed',
+  lines: [{ label: 'Cuota 1 del plan Diferenciado 20%', amount: 1320 }, { label: 'Carnet universitario', amount: 250 }],
+}
+
 export const reenrollment = {
-  window: { id: 1, term_code: 'I/2027', starts_on: '2027-01-10', ends_on: '2027-01-25', is_open: true },
+  window: { id: 1, term_code: 'I/2027', starts_on: '2027-01-10', ends_on: '2027-01-25', is_open: true, seat_days: 3, payment_days: 5, payment_deadline: '2027-01-30' },
   eligibility: {
     last_term: 'II/2026', graded_term: 'II/2026', primary_semester: 3, target_semester: 4,
     regular: [subject('FUN 0400', 'Fisiología II', 4), subject('INF 0410', 'Informática II', 4)],
@@ -33,8 +38,9 @@ export const reenrollment = {
     scholarship: { category: 'sin_beca', label: 'Sin beca', average: 72, cuota: 1600, cuotas: 5, total: 8000, never_failed: false },
     recursado_fee: { per_subject: 1200, subjects: 1, charged_subjects: 1, total: 1200 },
   },
-  plans, main_groups: manyGroups, groups_by_semester: {}, request: null, payment: alDia,
-  gates: { is_foreign: false, migration_regularizado: null },
+  plans, first_payment: firstPayment, main_groups: manyGroups, groups_by_semester: {}, request: null, payment: alDia,
+  to_pay: null, financial_status: 'en_orden', financial_message: null,
+  gates: { is_foreign: false, migration_regularizado: null, document_status: 'aprobado', step: 'eleccion', can_edit: true, can_cancel: true, payment_registered: false },
 }
 
 export const request = (over: Record<string, unknown> = {}) => ({

@@ -7,14 +7,14 @@ from types import SimpleNamespace
 import pytest
 
 from app.services import (
-    intensive_courses, intensive_payments, intensive_tickets, migration_documents, migration_rules, migration_submissions,
+    intensive_courses, intensive_payments, intensive_progress, intensive_tickets, migration_documents, migration_rules, migration_submissions,
     reenrollment, reenrollment_payments,
     reenrollment_plans, student_accounts, student_schedule,
 )
 from app.services import student_i18n
 from app.services.reenrollment_clashes import Block, Clash, clash_message
 from tests.payments_support import NEW_PLANTILLA, row, upload, xlsx
-from tests.test_reenrollment_api import ADMIN, PORTAL
+from tests.test_reenrollment_api import ADMIN, PORTAL, _as_sent
 from tests.test_reenrollment_student_gates import _send, _unpaid_world, frozen_today  # noqa: F401  (autouse)
 from tests.test_student_accounts import _as
 
@@ -64,7 +64,7 @@ def test_the_already_requested_intensive_message_does_not_promise_an_enrollment(
 def test_a_nested_reason_is_translated_and_the_plantilla_stays_as_stored():
     message = reenrollment.NOT_AL_DIA.format(reason=f"Cuota 1 de {NEW_PLANTILLA} sin pagar")
     assert student_i18n.translate(message, "pt-BR") == (
-        f"Para enviar sua rematrícula, você precisa estar em dia no portal de pagamentos: "
+        f"Para reenviar sua solicitação, você precisa estar em dia no portal de pagamentos: "
         f"Parcela 1 de {NEW_PLANTILLA} não paga")
 
 
@@ -133,15 +133,17 @@ def _student_messages() -> list[str]:
         student_schedule.NOT_PUBLISHED.format(term_code="I/2027"),
         intensive_courses.NOT_FOUND, intensive_courses.NOT_OPEN, intensive_courses.CLOSED,
         intensive_courses.NOT_ELIGIBLE.format(code="MRF 0100"), intensive_courses.ALREADY_ENROLLED,
-        intensive_courses.NO_SEATS, intensive_courses.NOT_ENROLLED, intensive_courses.CANCELLED,
+        intensive_courses.DOCUMENT_REQUIRED, intensive_courses.ALREADY_PAID, intensive_courses.NOT_ENROLLED,
+        intensive_courses.CANCELLED,
         intensive_courses.CANCEL_REASON, *intensive_tickets.OBSERVATION_LABELS.values(),
         intensive_courses.UNCLASSIFIED_ENROLL.format(code="LIN 0130"),
         intensive_courses.LIMIT_TRONCAL_HELD.format(held="MRF 0100 Anatomía Humana I", term="VER/2027"),
         intensive_courses.LIMIT_COMPLEMENTARIA_HELD.format(held="LIN 0130 Inglés Técnico I", term="VER/2027"),
         intensive_courses.LIMIT_COMPLEMENTARIAS_HELD.format(held="LIN 0130 Inglés Técnico I, PSI 0135 Salud", term="INV/2027"),
         intensive_courses.LIMIT_COMPLEMENTARIAS_FULL.format(held="LIN 0130 Inglés Técnico I, PSI 0135 Salud", term="INV/2027"),
-        intensive_payments.PAID, intensive_payments.NO_CONTROL, intensive_payments.DUE_FINAL.format(amount=1600),
-        intensive_payments.DUE_PROVISIONAL.format(amount=1600),
+        intensive_payments.PAID, intensive_payments.NO_CONTROL, intensive_payments.WAIT_DOCUMENT,
+        intensive_payments.LATE, intensive_payments.DUE.format(amount=1650, date="23/12/2026"),
+        intensive_progress.DEADLINE_MESSAGE.format(date="23/12/2026"),
         clash_message(clash),
         *reenrollment.OBSERVATION_LABELS.values(),
     ]
@@ -154,14 +156,20 @@ def test_every_student_message_has_a_portuguese_entry():
         assert student_i18n.translate(message, "es") == message
 
 
+def test_the_document_observation_does_not_call_a_cedula_migratory():
+    label = reenrollment.OBSERVATION_LABELS["documentos_migracion"]
+    assert label == "Documento de identidad"
+    assert student_i18n.translate(label, "pt-BR") == "Documento de identidade"
+
+
 def test_no_voseo_remains_in_the_student_messages():
     for message in _student_messages():
         assert not VOSEO.search(message), message
 
 
 def test_neutral_spanish_wording_of_the_rewritten_messages():
-    assert reenrollment.NOT_AL_DIA.startswith("Para enviar tu rematrícula tienes que estar al día")
-    assert reenrollment.NO_MIGRATION == "Para enviar tu rematrícula tienes que tener aprobado un documento migratorio."
+    assert reenrollment.NOT_AL_DIA.startswith("Para reenviar tu solicitud tienes que estar al día")
+    assert reenrollment.NO_MIGRATION == "Para reenviar tu solicitud tienes que tener aprobado un documento migratorio."
     assert reenrollment.NO_HISTORY == "No encontramos tu historial; acércate a Registro"
     assert student_accounts.MUST_CHANGE_PASSWORD == "Debes cambiar tu contraseña antes de continuar"
     assert migration_submissions.PENDING_EXISTS == "Ya tienes un documento en revisión"
@@ -172,6 +180,7 @@ def test_neutral_spanish_wording_of_the_rewritten_messages():
 def test_a_failing_student_request_is_answered_in_portuguese_on_request(client, db_session):
     student, main, token = _unpaid_world(client, db_session)
     assert upload(client, xlsx([row(document=student.document_number, code="U-1", estado="PENDIENTE")])).status_code == 200
+    _as_sent(db_session, _send(client, token, main).json()["id"])  # resending still asks to be al día
 
     portuguese = client.post(f"{PORTAL}/reenrollment/request", headers={**_as(token), **PT},
                              json={"main_group_id": main.id})
@@ -181,14 +190,15 @@ def test_a_failing_student_request_is_answered_in_portuguese_on_request(client, 
 
     assert portuguese.status_code == spanish.status_code == plain.status_code == 409
     assert portuguese.json()["detail"] == (
-        f"Para enviar sua rematrícula, você precisa estar em dia no portal de pagamentos: "
+        f"Para reenviar sua solicitação, você precisa estar em dia no portal de pagamentos: "
         f"Parcela 1 de {NEW_PLANTILLA} não paga")
-    expected = f"Para enviar tu rematrícula tienes que estar al día en el portal de pagos: Cuota 1 de {NEW_PLANTILLA} sin pagar"
+    expected = f"Para reenviar tu solicitud tienes que estar al día en el portal de pagos: Cuota 1 de {NEW_PLANTILLA} sin pagar"
     assert spanish.json()["detail"] == plain.json()["detail"] == expected
 
 
 def test_a_missing_payment_control_and_a_missing_migration_document_translate(client, db_session):
     _student, main, token = _unpaid_world(client, db_session)
+    _as_sent(db_session, _send(client, token, main).json()["id"])
 
     no_control = _send(client, token, main)
     assert no_control.json()["detail"] == "Registro todavía no cargó el control de pagos. Vuelve a intentar más tarde."
@@ -202,7 +212,7 @@ def test_a_missing_payment_control_and_a_missing_migration_document_translate(cl
     migration = client.post(f"{PORTAL}/reenrollment/request", headers={**_as(token), **PT},
                             json={"main_group_id": main.id})
     assert migration.json()["detail"] == (
-        "Para enviar sua rematrícula, você precisa ter um documento migratório aprovado.")
+        "Para reenviar sua solicitação, você precisa ter um documento migratório aprovado.")
 
 
 def test_student_auth_errors_follow_the_language_and_keep_status_and_headers(client):

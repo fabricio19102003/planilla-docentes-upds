@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import test from 'node:test'
 
-import { courseSeason, enrollmentProgress, weekGrid } from '../src/lib/intensiveCourses.ts'
+import { courseSeason, weekGrid } from '../src/lib/intensiveCourses.ts'
 import { ticketCourseItems, withTicketFilter } from '../src/lib/intensiveTickets.ts'
 import {
   canChangeMainGroup,
@@ -96,9 +96,9 @@ test('S7 intensive tickets: a new period clears a course of another period and k
 
 // ── S8 · change of the main group ──────────────────────────────────────────────────────────────
 
-test('S8 pendiente, observada and realizada requests can change group; anulada cannot', () => {
-  for (const status of ['pendiente', 'observada', 'realizada']) assert.equal(canChangeMainGroup(status), true, status)
-  assert.equal(canChangeMainGroup('anulada'), false)
+test('S8 pendiente and observada requests can change group; anulada cannot, and a realizada one asks for a change (enrollment-changes C12)', () => {
+  for (const status of ['pendiente', 'observada']) assert.equal(canChangeMainGroup(status), true, status)
+  for (const status of ['realizada', 'anulada']) assert.equal(canChangeMainGroup(status), false, status)
 })
 
 test('S8 a group tile is selectable unless it is the current group, full or without capacity', () => {
@@ -124,7 +124,7 @@ test('S8 the confirmation summarises from → to, the reason and the subjects th
     { id: 6, kind: 'pendiente', subject_code: 'FIS 102', subject_name: 'Física I', semester: 2, group: null },
   ]
   const summary = mainGroupChangeSummary({
-    studentName: 'Valeria Mamani', status: 'pendiente', from: { code: 'T-02', shift: 'T' }, to: group(), reason: '  El grupo T-02 se quedó sin cupos  ', items,
+    studentName: 'Valeria Mamani', from: { code: 'T-02', shift: 'T' }, to: group(), reason: '  El grupo T-02 se quedó sin cupos  ', items,
   })
   assert.equal(summary.title, 'Cambiar el grupo principal')
   assert.equal(summary.confirmLabel, 'Cambiar grupo')
@@ -140,10 +140,9 @@ test('S8 the confirmation summarises from → to, the reason and the subjects th
   assert.match(summary.consequence, /El estudiante verá el aviso y el motivo/)
 })
 
-test('S8 without subjects with a group the summary has no «Por asignar» warning; a realizada request reminds the academic system', () => {
+test('S8 without subjects with a group the summary has no «Por asignar» warning', () => {
   const base = { studentName: 'Ana', from: { code: 'T-02', shift: 'T' }, to: group(), reason: 'Sin cupos en T-02', items: [] }
-  assert.equal(mainGroupChangeSummary({ ...base, status: 'pendiente' }).warning, null)
-  assert.match(mainGroupChangeSummary({ ...base, status: 'realizada' }).warning, /ya está realizada.*sistema académico/)
+  assert.equal(mainGroupChangeSummary(base).warning, null)
 })
 
 test('S8 the history event is a note with details.type main_group_changed carrying from, to, reason and the subjects sent back', () => {
@@ -177,17 +176,6 @@ test('S6 the season comes from the period code', () => {
   assert.equal(courseSeason('VER/2027'), 'verano')
   assert.equal(courseSeason('INV/2026'), 'invierno')
   assert.equal(courseSeason('XYZ'), null)
-})
-
-test('S6 enrollment progress compares the enrolled students with the minimum and the capacity', () => {
-  assert.deepEqual(enrollmentProgress({ enrolled: 3, min_enrolled: 5, capacity: 30 }), {
-    enrolled: 3, min: 5, capacity: 30, minPercent: 60, capacityPercent: 10, reached: false,
-  })
-  assert.deepEqual(enrollmentProgress({ enrolled: 12, min_enrolled: 5, capacity: 30 }), {
-    enrolled: 12, min: 5, capacity: 30, minPercent: 100, capacityPercent: 40, reached: true,
-  })
-  assert.equal(enrollmentProgress({ enrolled: 0, min_enrolled: 0, capacity: 0 }).minPercent, 100)
-  assert.equal(enrollmentProgress({ enrolled: 0, min_enrolled: 0, capacity: 0 }).capacityPercent, 0)
 })
 
 test('S6 the week grid places each block by day and time inside the visible hours', () => {
@@ -246,11 +234,12 @@ test('S1 the staff re-enrollment page fixes its header, filters and metrics and 
 })
 
 test('S1 the board gives every column its own scroll and the board region the viewport height', () => {
-  const board = read('src/components/reenrollment/RequestBoard.tsx')
+  const board = read('src/components/reenrollment/RequestBoard.tsx') + read('src/components/shared/TicketBoard.tsx')
   assert.match(board, /lg:overflow-y-auto/)
   assert.match(board, /lg:min-h-0/)
   assert.match(board, /lg:flex-1/)
-  assert.match(board, /role="group" aria-label="Tablero de solicitudes"/)
+  assert.match(board, /label="Tablero de solicitudes"/)
+  assert.match(board, /role="group" aria-label=\{label\}/)
   assert.match(board, /scroll-pt-/)
 })
 
@@ -323,7 +312,8 @@ test('S6 the course sheet has a season band, stat chips, tinted section cards an
   assert.match(sheet, /<Section title="Horario" icon=\{CalendarDays\}/)
   assert.match(sheet, /<Section title=\{`Inscripciones \(/)
   assert.match(sheet, /<Section title="Pagos" icon=\{/)
-  assert.match(sheet, /<Section title="Cierre de inscripción" icon=\{/)
+  assert.match(sheet, /<Section title="Apertura" icon=\{/)
+  assert.match(sheet, /<Section title="Inscripción" icon=\{/)
   assert.match(sheet, /<WeekGrid\b/)
   assert.match(sheet, /<CountUp\b/)
   assert.match(sheet, /SectionHeader/)
@@ -340,7 +330,7 @@ test('S6 the course sheet has a season band, stat chips, tinted section cards an
 
 test('S6 the course sheet keeps every behaviour and anchor it had', () => {
   const sheet = read('src/components/intensive/CourseSheet.tsx')
-  for (const text of ['Editar curso', 'Cerrar inscripción', 'Curso cancelado', 'Inscripción cerrada: el precio quedó fijo.', 'Todavía no hay estudiantes inscritos.',
+  for (const text of ['Editar curso', 'Confirmar curso', 'No abrir', 'El curso no se abrió', 'Todavía no hay inscripciones pagadas.',
     'Sin control de pagos', 'Por definir', 'Plantilla de pago', 'Pago docente', 'Precio por estudiante']) {
     assert.ok(sheet.includes(text), text)
   }
@@ -348,7 +338,7 @@ test('S6 the course sheet keeps every behaviour and anchor it had', () => {
   assert.match(sheet, /<TicketRow\b/)
   assert.match(sheet, /<TicketSheet\b/)
   assert.match(sheet, /<CloseCourseDialog\b/)
-  assert.match(sheet, /minEnrollmentNotice\(/)
+  assert.match(sheet, /openingView\(/)
   assert.match(sheet, /classesLabel\(/)
   assert.match(sheet, /useCourseTickets\(/)
 })

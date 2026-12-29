@@ -273,10 +273,11 @@ def test_the_uploads_of_the_last_24_hours_are_limited(client, db_session, foreig
     assert (response.status_code, response.json()["detail"]) == (
         429, "Alcanzaste el máximo de 2 envíos en 24 horas. Vuelve a intentarlo más tarde.")
     assert db_session.query(StudentMigrationSubmission).count() == 3
-    assert len(list((tmp_path / "uploads").rglob("*.*"))) == 1
+    assert len(list((tmp_path / "uploads").rglob("*.*"))) == 2  # front and back
     portuguese = client.post(PORTAL, headers={**_as(token), **PT},
                              data={"alternative": "visto_fronterizo", "consent_version": "2026-12.2"},
-                             files={"file": ("a.pdf", PDF, "application/pdf")})
+                             files={"file": ("a.pdf", PDF, "application/pdf"),
+                                    "file_back": ("b.pdf", PDF, "application/pdf")})
     assert portuguese.json()["detail"] == "Você atingiu o máximo de 2 envios em 24 horas. Tente novamente mais tarde."
 
 

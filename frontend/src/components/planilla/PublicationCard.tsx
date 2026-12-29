@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardAction, CardDescription, CardHeader, CardPanel, CardTitle } from '@/components/ui/card'
 import { publicationDifference } from '@/lib/planillaStages'
 import type { PlanillaConfirmAction } from '@/lib/planillaGenerationGuard'
+import { formatDateInBolivia } from '@/lib/boliviaDates'
 
 import { HEADER_ACTION, MONTH_NAMES } from './planilla-constants'
 import type { PlanillaStatus, PublicationStatus, PublishBillingMutation, UnpublishBillingMutation } from './planilla-types'
@@ -110,7 +111,7 @@ export function PublicationCard({ month, year, publication, planillaStatus, excl
         <CardDescription className="col-start-1">
           {MONTH_NAMES[month]} {year} — {
             publication?.status === 'published'
-              ? `Publicado el ${new Date(publication.published_at!).toLocaleDateString('es-BO')}`
+              ? `Publicado el ${formatDateInBolivia(publication.published_at!)}`
               : 'No publicado para docentes'
           }
         </CardDescription>

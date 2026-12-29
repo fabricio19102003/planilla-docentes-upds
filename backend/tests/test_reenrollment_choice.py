@@ -8,8 +8,10 @@ from io import BytesIO
 import pytest
 from openpyxl import load_workbook
 
+from app.models.payment_portal import PaymentPortalInstallment
 from app.models.student_portal import ReenrollmentRequest
-from tests.payments_support import NEW_PLANTILLA, PREVIOUS_PLANTILLA, row, upload, xlsx
+from tests.cuts_support import CARNET, map_plantilla
+from tests.payments_support import NEW_PLANTILLA, PREVIOUS_PLANTILLA, pay_document, row, upload, xlsx
 from tests.test_reenrollment_api import ADMIN, PORTAL, _group, _ready, _student_token
 from tests.test_reenrollment_eligibility import I_2026, _load
 from tests.test_reenrollment_student_gates import (  # noqa: F401  (world is a fixture, frozen_today is autouse)
@@ -17,9 +19,12 @@ from tests.test_reenrollment_student_gates import (  # noqa: F401  (world is a f
 )
 from tests.test_student_accounts import _as
 
+# These tests start from a request Finance has in order: the plantillas are not what they check.
+pytestmark = pytest.mark.usefixtures("finance_in_order")
+
 PT = {"Accept-Language": "pt-BR"}
 LOCKED = ("Tu solicitud está en revisión por Registro: no puedes cambiar el grupo ni las materias. "
-          "Si necesitas cambiarla, anúlala y envía una nueva.")
+          "Si necesitas cambiarla, acércate a Registro.")
 
 
 def _view(client, token, headers=None):
@@ -338,12 +343,11 @@ def test_a_chosen_subject_that_became_blocked_is_refused(client, db_session, wor
     assert db_session.query(ReenrollmentRequest).count() == 0
 
 
-def test_sending_a_choice_still_needs_the_student_to_be_al_dia(client, db_session, unpaid, world):
+def test_a_choice_without_payment_is_stored_but_not_sent(client, db_session, unpaid, world):
     response = _submit(client, unpaid[1], world["main"], regular=["FUN 0300"], recursado=[])
 
-    assert response.status_code == 409
-    assert response.json()["detail"].startswith("Para enviar tu rematrícula tienes que estar al día")
-    assert db_session.query(ReenrollmentRequest).count() == 0
+    assert (response.status_code, response.json()["status"]) == (200, "por_pagar")
+    assert client.get(f"{ADMIN}/requests").json()["total"] == 0
 
 
 def test_staff_see_the_plans_and_only_the_chosen_subjects(client, world):
@@ -393,7 +397,8 @@ def test_the_view_says_whether_the_request_is_locked(client, world):
     _observe(client, request_id)
     assert _view(client, world["token"]).json()["request"]["locked"] is True
 
-    client.post(f"{PORTAL}/reenrollment/request/cancel", headers=_as(world["token"]))
+    annulled = client.post(f"{ADMIN}/requests/{request_id}/annul", json={"reason": "Datos duplicados"})
+    assert annulled.status_code == 200, annulled.text
     assert _view(client, world["token"]).json()["request"]["locked"] is False
 
 
@@ -439,16 +444,18 @@ def test_the_lock_message_speaks_portuguese_on_request(client, world, other_main
 
     assert (response.status_code, response.json()["detail"]) == (409, (
         "Sua solicitação está em revisão pelo Registro: você não pode alterar a turma nem as disciplinas. "
-        "Se precisar alterá-la, cancele-a e envie uma nova."))
+        "Se precisar alterá-la, procure o Registro."))
 
 
-def test_cancelling_still_works_while_in_review_and_frees_the_choice(client, db_session, world, other_main):
-    request_id = _submit(client, world["token"], world["main"]).json()["id"]
-    _observe(client, request_id)
+def test_cancelling_before_paying_frees_the_choice(client, db_session, world, other_main):
+    db_session.query(PaymentPortalInstallment).delete()
+    db_session.commit()
+    assert _submit(client, world["token"], world["main"]).json()["status"] == "por_pagar"
 
     cancelled = client.post(f"{PORTAL}/reenrollment/request/cancel", headers=_as(world["token"]))
     assert (cancelled.status_code, cancelled.json()["status"]) == (200, "anulada")
 
+    pay_document(client, world["ana"].document_number)
     again = _submit(client, world["token"], other_main, regular=["FUN 0300"], recursado=[])
     assert again.status_code == 200, again.text
     assert (again.json()["status"], again.json()["main_group"]["code"]) == ("pendiente", "M-02")
@@ -470,6 +477,7 @@ def test_a_completed_request_is_still_refused_as_before(client, world):
 # ── S7 · «te falta pagar» ────────────────────────────────────────────────────
 
 def test_an_al_dia_student_owes_nothing(client, world):
+    assert map_plantilla(client, NEW_PLANTILLA, "sin_beca").status_code == 200  # unmapped money is under review
     payment = _view(client, world["token"]).json()["payment"]
 
     assert payment["status"] == "al_dia"
@@ -480,6 +488,7 @@ def test_an_al_dia_student_owes_nothing(client, world):
 def test_the_due_from_the_report_is_cuota_one_per_plantilla_plus_overdue_cuotas_of_earlier_periods(client, unpaid):
     student, token = unpaid
     doc = student.document_number
+    assert map_plantilla(client, CARNET, "carnet_universitario").status_code == 200  # unmapped money is under review
     report = xlsx([
         row(plantilla=NEW_PLANTILLA, document=doc, code="D-1", monto="825.00", cuota="Cuota 1", estado="PENDIENTE"),
         row(plantilla=NEW_PLANTILLA, document=doc, code="D-2", monto="825.00", cuota="Cuota 2", estado="PENDIENTE"),
@@ -562,7 +571,7 @@ def test_the_computed_due_speaks_portuguese_on_request(client, unpaid):
     due = _view(client, unpaid[1], PT).json()["payment"]["due"]
 
     assert [line["label"] for line in due["lines"]] == [
-        "Parcela 1 do plano Sin beca", "Parcela 1 de disciplinas reprovadas"]
+        "Parcela 1 do plano Sem bolsa", "Parcela 1 de disciplinas reprovadas"]
 
 
 def test_the_payment_status_of_a_student_not_al_dia_is_unchanged(client, unpaid):

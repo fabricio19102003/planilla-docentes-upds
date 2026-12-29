@@ -1,15 +1,19 @@
 // Pure view helpers of the editorial Rematrícula (turno icons, seats meter, request flow). No React, so they run under node --test.
 
 import { tEs, type MessageKey, type Translate } from '../../../i18n/student/core.ts'
+import { formatDateInBolivia } from '../../../lib/boliviaDates.ts'
 import { formatExpiry } from '../../../lib/migrationDocumentsState.ts'
 import { latestSubmission, rejectionReason } from '../../../lib/migrationSubmissions.ts'
-import { dueSummary, planLines, planReview, plansLimitNote, plansTotal, planName, type PlanReview } from '../../../lib/reenrollmentPlans.ts'
+import { planLines, planReview, plansTotal, planName, type PlanReview } from '../../../lib/reenrollmentPlans.ts'
 import {
-  formatBs, formatImportTime, type GroupBlock, type GroupOption, type ObservationReason, type PaymentDue, type PaymentSummary,
-  type ReenrollmentPlans, type RequestItem,
+  formatBs, formatImportTime, type GroupBlock, type GroupOption, type PaymentSummary, type ReenrollmentPlans, type RequestItem,
 } from '../../../lib/reenrollmentState.ts'
+import type { FirstPayment, Seat, StudentGates, StudentObservationReason, ToPay } from '../../../lib/studentReenrollmentTypes.ts'
 import { PAYMENTS_URL, shiftLabel, type GroupChoices } from '../../../lib/studentPortalState.ts'
 import { formatCompletedDate } from '../../../lib/studentReceipt.ts'
+import {
+  costsNothing, firstPaymentTotal, hasPaidMoney, owesNothing, priceText, reviewMessage, termOverText,
+} from '../../../lib/studentSteps.ts'
 import type { StudentConfirmSummary } from '../confirm-dialog.ts'
 import { requestStatusView, type RequestStatus } from '../status.ts'
 import { blockLine, itemGroupText, itemScheduleText, paymentText, shiftTurno, weekdayName } from '../student-labels.ts'
@@ -83,19 +87,15 @@ interface FlowSpec {
 
 const MAIN_STEPS: MessageKey[] = ['flow.step.sent', 'flow.step.review', 'flow.step.done']
 const FLOWS: Record<RequestStatus, FlowSpec> = {
+  por_pagar: { steps: MAIN_STEPS, current: 0 },
   pendiente: { steps: MAIN_STEPS, current: 1 },
   realizada: { steps: MAIN_STEPS, current: 3 },
   observada: { steps: ['flow.step.sent', 'flow.step.observed', 'flow.step.done'], current: 1 },
   anulada: { steps: ['flow.step.sent', 'flow.step.cancelled'], current: 1 },
 }
 
-/** The student can cancel a pending or observed request only while the window is open. */
-export function canCancelRequest(status: RequestStatus, windowOpen: boolean): boolean {
-  return windowOpen && (status === 'pendiente' || status === 'observada')
-}
-
 export function requestFlow(status: RequestStatus, t: Translate = tEs): RequestFlow {
-  const { steps, current } = FLOWS[status]
+  const { steps, current } = Object.hasOwn(FLOWS, status) ? FLOWS[status] : FLOWS.pendiente
   const look = requestStatusView(status, t)
   return { steps: steps.map((key) => ({ label: t(key) })), current, label: look.label, tone: look.tone, hint: look.hint }
 }
@@ -179,21 +179,36 @@ export interface NextActionInput {
   window: { is_open: boolean } | null
   /** The closing date, already formatted for the student; omitted when unknown. */
   windowEnds?: string
-  request: { status: RequestStatus; observation_reason?: ObservationReason | null; observation_label?: string | null; observation_message?: string | null } | null
+  request: {
+    status: RequestStatus; observation_reason?: StudentObservationReason | null; observation_label?: string | null
+    observation_message?: string | null; annulled_notice?: string | null
+  } | null
+  /** The server lets the student choose (again). */
+  canChoose?: boolean
   paymentStatus?: string
   paymentReasons?: string[]
+  /** What the server says of a seat released for lack of payment, when that is why the request is cancelled. */
+  released?: string | null
 }
 
-const OBSERVED_BODY: Record<ObservationReason, MessageKey> = {
+const OBSERVED_BODY: Record<StudentObservationReason, MessageKey> = {
   documentos_migracion: 'next.observed.docs',
   pago_pendiente: 'next.observed.pay',
+  cambio_materias: 'next.observed.subjects',
   otro: 'next.observed.open',
 }
 
-/** Where the student stands and what to do next: no window, closed, not sent, pending, observed, completed or cancelled. The send gates (migration, payment) live in the enablement tracker. */
+/** Where the student stands and what to do next, outside the «Por pagar» card: no window, closed, not chosen, sent, observed, completed or cancelled. */
 export function nextAction(input: NextActionInput, t: Translate = tEs): NextAction {
-  const { window, windowEnds, request, paymentStatus, paymentReasons = [] } = input
+  const { window, windowEnds, request, paymentStatus, paymentReasons = [], released } = input
   const open = window?.is_open ?? false
+  if (released && (!request || request.status === 'anulada')) {
+    return { tone: 'warning', title: t('next.released.title'), body: released, details: [] }
+  }
+  if (request?.status === 'anulada' && request.annulled_notice) {
+    const details = input.canChoose && open ? [t('next.cancelled.open')] : []
+    return { tone: 'warning', title: t('next.annulled.title'), body: request.annulled_notice, details }
+  }
   if (!request) {
     if (!window) return { tone: 'info', title: t('home.noWindow'), body: t('next.noWindow.body'), details: [] }
     if (!open) return { tone: 'info', title: t('next.closed.title'), body: t('next.closed.body'), details: [] }
@@ -214,26 +229,31 @@ export function nextAction(input: NextActionInput, t: Translate = tEs): NextActi
     }
     const label = request.observation_label ?? t('next.observed.fallback')
     const message = request.observation_message ? `${request.observation_message} ` : ''
-    const body: MessageKey = open ? OBSERVED_BODY[request.observation_reason ?? 'otro'] : 'next.observed.closed'
+    const body: MessageKey = open ? OBSERVED_BODY[request.observation_reason ?? 'otro'] ?? 'next.observed.open' : 'next.observed.closed'
     return { tone: 'error', title: t('next.observed.title', { label }), body: t(body, { message }), details: [] }
   }
+  if (request.status !== 'pendiente') return { tone: 'info', title: t('next.unknown.title'), body: t('next.unknown.body'), details: [] }
   if (paymentStatus === 'no_al_dia') {
     return { tone: 'warning', title: t('next.review.title'), body: t('next.review.unpaid'), details: paymentReasons }
   }
-  if (paymentStatus === 'al_dia') return { tone: 'info', title: t('next.review.title'), body: t('next.review.paid'), details: [] }
-  return { tone: 'info', title: t('next.review.title'), body: t('next.review.wait'), details: [] }
+  return { tone: 'info', title: t('next.review.title'), body: t('next.review.sent'), details: [] }
 }
 
-export type SubmitKind = 'enviada' | 'guardada'
+/** What just happened: a first choice, a change of it, or the request reaching Registro. */
+export type SubmitKind = 'elegida' | 'guardada' | 'enviada'
 
-/** A first send (or a resend after cancelling) is "enviada"; changes to a live request are "guardada". */
+const SENT_TITLES: Record<SubmitKind, MessageKey> = {
+  elegida: 'sent.chosen.title', guardada: 'sent.saved.title', enviada: 'sent.sent.title',
+}
+
+/** A first choice (or a new one after cancelling) is "elegida"; changes to a live request are "guardada". */
 export function submitKind(request: { status: RequestStatus } | null | undefined): SubmitKind {
-  return request && request.status !== 'anulada' ? 'guardada' : 'enviada'
+  return request && request.status !== 'anulada' ? 'guardada' : 'elegida'
 }
 
-/** The one line the status block adds right after a send or a save; it must outlive the refetch that remounts the form. */
+/** The one line the page adds right after saving; it must outlive the refetch that remounts the form. */
 export function sentNotice(kind: SubmitKind, t: Translate = tEs): string {
-  return t(kind === 'guardada' ? 'sent.saved.title' : 'sent.sent.title')
+  return t(SENT_TITLES[kind])
 }
 
 export interface ConfirmSubmitInput {
@@ -246,25 +266,56 @@ export interface ConfirmSubmitInput {
   plan?: string | null
   /** Formatted informative total. */
   total: string
+  /** What is paid first, line by line. */
+  firstPayment?: FirstPayment | null
+  /** Formatted date the seat is kept until; null while the term is stopped; omitted when unknown. */
+  seatUntil?: string | null
+  /** Registro observed the request to change the subjects. */
+  observed?: boolean
+  /** Registro is looking at the payments of this request: no amount nor term is promised. */
+  underReview?: boolean
+  /** The server's message of that review, told on a first choice (there are no changes to speak of yet). */
+  reviewText?: string | null
+  /** The term of the saved choice ran out: saving does not extend it, so no date nor first payment. */
+  overText?: string | null
 }
 
-/** The summary the confirmation dialog shows before sending: what the student is about to send. */
-export function confirmSubmitSummary({ kind, semester, groupLabel, extras, plan, total }: ConfirmSubmitInput, t: Translate = tEs): StudentConfirmSummary {
-  const sending = kind === 'enviada'
+function choiceConsequence(seatUntil: string | null | undefined, t: Translate): string {
+  if (seatUntil === null) return t('confirm.choosePaused')
+  return seatUntil ? t('confirm.chooseConsequence', { date: seatUntil }) : t('confirm.chooseNoDate')
+}
+
+/** The summary the confirmation dialog shows: the choice, the plan, the first payment and until when the seat is kept. */
+export function confirmSubmitSummary({ kind, semester, groupLabel, extras, plan, total, firstPayment, seatUntil, observed, underReview, reviewText, overText }: ConfirmSubmitInput, t: Translate = tEs): StudentConfirmSummary {
+  const first = kind === 'elegida'
+  const label = t(first ? 'confirm.choose' : 'confirm.save')
+  const free = firstPayment ? costsNothing(firstPayment) : false
+  const paid = firstPayment?.amount === 0 && !free
+  // The server words the reason of a review (the payments, the document): a change quotes it, never a fixed one.
+  const reason = reviewText ?? t('enab.pay.review')
+  const consequence = underReview ? (first ? reason : t('confirm.reviewConsequence', { message: reason }))
+    : overText ? overText
+    : observed ? t('confirm.resubmitConsequence')
+    : !first ? t('confirm.saveConsequence')
+    : free ? t('confirm.chooseFree') : paid ? t('confirm.choosePaid') : choiceConsequence(seatUntil, t)
   return {
     tone: 'primary',
-    icon: sending ? 'send' : 'save',
-    title: t(sending ? 'confirm.send' : 'confirm.save'),
+    icon: first ? 'send' : 'save',
+    title: label,
     description: t('rm.confirmDesc'),
-    confirmLabel: t(sending ? 'confirm.send' : 'confirm.save'),
+    confirmLabel: label,
     rows: [
       { label: t('confirm.semester'), value: semester === null ? '—' : String(semester) },
       { label: t('confirm.group'), value: groupLabel },
       { label: t('confirm.extras'), value: extras.length > 0 ? extras.join(', ') : t('confirm.none') },
       ...(plan ? [{ label: t('confirm.plan'), value: plan }] : []),
       { label: t('confirm.total'), value: total },
+      ...(firstPayment && !underReview && !overText ? [
+        ...firstPayment.lines.map((line) => ({ label: line.label, value: priceText(line.amount, t) })),
+        { label: t('confirm.firstPayment'), value: firstPaymentTotal(firstPayment, t) },
+      ] : []),
     ],
-    consequence: t(sending ? 'confirm.sendConsequence' : 'confirm.saveConsequence'),
+    consequence,
   }
 }
 
@@ -284,36 +335,47 @@ export function cancelRequestSummary(request: { term_code: string; main_group: {
   }
 }
 
-export type EnablementKey = 'migration' | 'payment' | 'request'
-export type EnablementState = 'done' | 'current' | 'locked'
+// enrollment-order S14: the four steps of the request, in order, as `gates.step` says where the student is.
+
+export type EnablementKey = 'documento' | 'eleccion' | 'pago' | 'solicitud'
+/** `waiting`: nothing to do but wait for Registro. */
+export type EnablementState = 'done' | 'current' | 'waiting' | 'locked'
 
 export interface EnablementStep {
   key: EnablementKey
   label: string
   state: EnablementState
-  /** Short state label shown as a badge: "Falta subir", "En revisión", "Pendiente", "Bloqueado"... */
+  /** Short state label shown as a badge: "Falta subir", "En revisión", "Por pagar"... */
   status: string
   /** The situation, or why the step is locked and what to do next. */
   text: string
-  /** Extra lines, e.g. the payment reasons. */
-  details: string[]
-  /** 'bad' paints a step that needs attention red (an observed request). */
-  tone?: 'bad'
+  /** 'bad' needs attention (rejected, observed), 'warn' asks to wait before acting. */
+  tone?: 'bad' | 'warn'
 }
 
 export interface Enablement {
   steps: EnablementStep[]
-  /** The migration document (foreign) and the payment are done: the request can be sent. */
-  unlocked: boolean
-  /** The migration document is done (or not needed): the student can already choose subjects and see the plan, before paying. */
-  formOpen: boolean
+  /** The step the student is at; null when everything is done. */
+  current: EnablementKey | null
+}
+
+export interface EnablementRequest {
+  status: RequestStatus
+  observation_reason?: StudentObservationReason | null
+  observation_label?: string | null
+  observation_message?: string | null
+  main_group?: { code: string }
+  seat?: Seat | null
 }
 
 export interface EnablementView {
-  payment?: { status: string; reasons: string[] }
-  gates?: { is_foreign: boolean; migration_regularizado: boolean | null }
-  request: { status: RequestStatus; observation_reason?: ObservationReason | null; observation_label?: string | null; observation_message?: string | null } | null
-  /** Last day of the open window, already formatted; the open request step says it. */
+  request: EnablementRequest | null
+  gates?: StudentGates
+  to_pay?: ToPay | null
+  financial_status?: string
+  financial_message?: string | null
+  window?: { is_open?: boolean } | null
+  /** Last day of the open window, already formatted; the choice step says it. */
   windowEnds?: string
 }
 
@@ -324,75 +386,123 @@ export interface SubmissionLike {
   expires_on?: string | null
 }
 
-function migrationStep(regularizado: boolean, submissions: SubmissionLike[], t: Translate): EnablementStep {
-  const base = { key: 'migration' as const, label: t('enab.migration'), details: [] }
-  if (regularizado) return { ...base, state: 'done', status: t('enab.mig.approved'), text: t('enab.mig.approvedText') }
-  if (submissions.some((item) => item.status === 'en_revision')) {
-    return { ...base, state: 'current', status: t('enab.mig.review'), text: t('enab.mig.reviewText') }
-  }
+type StepBody = Omit<EnablementStep, 'key' | 'label'>
+
+const step = (state: EnablementState, status: string, text: string, tone?: 'bad' | 'warn'): StepBody => (
+  tone ? { state, status, text, tone } : { state, status, text }
+)
+
+const SENT_STATUSES: string[] = ['pendiente', 'observada', 'realizada']
+
+function documentStep({ gates, request }: EnablementView, submissions: SubmissionLike[], t: Translate): StepBody {
+  const foreign = gates?.is_foreign === true
   const latest = latestSubmission(submissions)
-  if (latest?.status === 'rechazado') {
-    return { ...base, state: 'current', status: t('enab.mig.rejected'), text: t('enab.mig.rejectedText', { reason: rejectionReason(latest, t) }) }
-  }
-  // The server says the student is not cleared, so an approval with an expiry date is an expired one.
-  if (latest?.expires_on) {
-    return { ...base, state: 'current', status: t('mig.badge.vencido'), text: `${t('mig.status.expired', { date: formatExpiry(latest.expires_on) })} ${t('enab.mig.missingText')}` }
-  }
-  return { ...base, state: 'current', status: t('enab.mig.missing'), text: t('enab.mig.missingText') }
-}
-
-function paymentStep(payment: EnablementView['payment'], locked: boolean, t: Translate): EnablementStep {
-  const base = { key: 'payment' as const, label: t('enab.payment'), details: [] as string[] }
-  if (locked) return { ...base, state: 'locked', status: t('enab.pay.locked'), text: t('enab.pay.lockedText') }
-  if (payment?.status === 'al_dia') return { ...base, state: 'done', status: t('enab.pay.confirmed'), text: t('enab.pay.confirmedText') }
-  if (payment?.status === 'no_al_dia') {
-    return { ...base, state: 'current', status: t('enab.pay.pending'), text: t('enab.pay.pendingText'), details: payment.reasons }
-  }
-  return { ...base, state: 'current', status: t('enab.pay.uncontrolled'), text: t('gate.noControl') }
-}
-
-/** The three steps to send the request, in order: migration document (foreign only), payment, request. A step waits for the previous. */
-export function enablementSteps(view: EnablementView, submissions: SubmissionLike[] = [], t: Translate = tEs): Enablement {
-  const foreign = view.gates?.is_foreign === true
-  const migration = foreign ? migrationStep(view.gates?.migration_regularizado === true, submissions, t) : null
-  const migrationDone = migration === null || migration.state === 'done'
-  const payment = paymentStep(view.payment, !migrationDone, t)
-  const unlocked = migrationDone && payment.state === 'done'
-  const live = view.request !== null && view.request.status !== 'anulada'
-  const base = { key: 'request' as const, label: t('enab.request'), details: [] }
-  let request: EnablementStep
-  if (view.request?.status === 'observada') {
-    const label = view.request.observation_label ?? t('next.observed.fallback')
-    const message = view.request.observation_message
-    // «Otro» adds nothing to the message: the status already says it is observed.
-    const generic = view.request.observation_reason === 'otro'
-    request = { ...base, state: 'current', tone: 'bad', status: t('enab.req.observed'), text: message ? (generic ? message : t('enab.req.observedText', { label, message })) : label }
-  } else if (view.request?.status === 'realizada') request = { ...base, state: 'done', status: t('enab.req.done'), text: t('enab.req.doneText') }
-  else if (live) request = { ...base, state: 'done', status: t('enab.req.sent'), text: t('enab.req.sentText') }
-  else if (unlocked) {
-    const until = view.windowEnds ? t('next.notSent.until', { date: view.windowEnds }) : ''
-    request = { ...base, state: 'current', status: t('enab.req.available'), text: `${t('enab.req.availableText')}${until}` }
-  }
-  else {
-    request = {
-      ...base, state: 'locked', status: t('enab.req.locked'),
-      text: t(migrationDone ? 'enab.req.lockedPay' : 'enab.req.lockedBoth'),
+  switch (gates?.document_status) {
+    case 'aprobado':
+      return step('done', t('enab.mig.approved'), t(foreign ? 'enab.doc.approvedForeign' : 'enab.doc.approvedCedula'))
+    case 'en_revision': {
+      // «Ya puedes elegir» only to a student who still can: never once chosen, held, closed or blocked.
+      const canChoose = (!request || request.status === 'anulada') && gates.step !== 'anulada' && gates.step !== 'cerrada'
+      const key = !canChoose ? 'enab.doc.reviewOnly' : foreign ? 'enab.doc.reviewForeign' : 'enab.doc.reviewCedula'
+      return step('waiting', t('enab.mig.review'), t(key))
     }
+    case 'sin_documento':
+      return step('current', t('enab.mig.missing'), t(foreign ? 'enab.doc.missingForeign' : 'enab.doc.missingCedula'))
+    case 'rechazado':
+      return step('current', t('enab.mig.rejected'), t('enab.doc.rejected', { reason: rejectionReason(latest ?? {}, t) }), 'bad')
+    case 'vencido': {
+      const text = latest?.expires_on ? `${t('mig.status.expired', { date: formatExpiry(latest.expires_on) })} ${t('enab.doc.again')}` : t('enab.doc.expired')
+      return step('current', t('mig.badge.vencido'), text, 'bad')
+    }
+    default:
+      return step('waiting', t('request.unknown'), t('enab.doc.unknown'))
   }
-  return { steps: [...(migration ? [migration] : []), payment, request], unlocked, formOpen: migrationDone }
 }
 
-/** The group selection and the form stay locked while the student could send a request but the migration document is missing; the payment only gates the send. */
-export function gatesLockRequest(
-  enablement: Pick<Enablement, 'formOpen'>,
-  { window, request }: { window: { is_open: boolean } | null | undefined; request: { status: RequestStatus } | null },
-): boolean {
-  const canSend = (window?.is_open ?? false) && (!request || request.status === 'anulada')
-  return canSend && !enablement.formOpen
+function choiceStep({ request, gates, windowEnds }: EnablementView, t: Translate): StepBody {
+  const live = request && request.status !== 'anulada' ? request : null
+  if (live) {
+    if (live.status === 'observada' && live.observation_reason === 'cambio_materias' && gates?.can_edit) {
+      return step('current', t('enab.choice.change'), t('enab.choice.changeText'), 'bad')
+    }
+    const saved = live.main_group ? t('enab.choice.savedText', { group: live.main_group.code }) : t('enab.choice.savedNoGroup')
+    const editable = live.status === 'por_pagar' && gates?.can_edit ? ` ${t('enab.choice.canEdit')}` : ''
+    return step('done', t('enab.choice.saved'), `${saved}${editable}`)
+  }
+  if (gates?.step === 'anulada') return step('locked', t('enab.choice.annulled'), t('enab.choice.annulledText'))
+  if (gates?.step === 'cerrada') return step('locked', t('enab.choice.closed'), t('next.closed.title'))
+  if (gates?.step === 'documento') return step('locked', t('enab.req.locked'), t('enab.choice.needsDocument'))
+  const until = windowEnds ? t('next.notSent.until', { date: windowEnds }) : ''
+  return step('current', t('enab.choice.pending'), `${t('enab.choice.pendingText')}${until}`)
 }
 
-// payment plans: money told once and right. Each block names its source: the imported payment report (what was paid and what is
-// left) or the SIPAD plans of the API (plan of the semester + reprobadas). Every cuota is paid at pagos.upds.edu.bo.
+function waitingPaymentStep({ request, gates, to_pay: toPay, financial_status: financialStatus, financial_message: message }: EnablementView, t: Translate): StepBody {
+  const holdsDocument = gates?.step === 'documento'
+  const nothingOwed = toPay ? owesNothing(toPay) : false
+  // A lapsed document is solved in the document step: the payment step only says whether something is still owed.
+  if (gates?.document_lapsed) {
+    return gates.payment_registered
+      ? step('waiting', t('enab.pay.registered'), t('due.paidAll'))
+      : step('locked', t('due.hold'), message ?? t('due.uploadAgain'), 'warn')
+  }
+  if (gates?.step === 'revision_pago' || financialStatus === 'en_revision') return step('current', t('due.hold'), message ?? t('enab.pay.review'), 'warn')
+  const over = termOverText(request?.seat, t)
+  if (over) return step('current', t('due.over'), over, 'warn')
+  const free = toPay ? costsNothing(toPay) : false
+  if (nothingOwed && holdsDocument) return step('waiting', t(free ? 'line.free' : 'enab.pay.registered'), t(free ? 'due.freeAll' : 'due.paidAll'))
+  if (holdsDocument && gates.is_foreign && gates.document_status === 'en_revision') return step('locked', t('due.hold'), t('enab.pay.holdDocument'))
+  if (holdsDocument) return step('locked', t('enab.pay.due'), t('due.uploadAgain'))
+  if (toPay ? nothingOwed : gates?.payment_registered) return step('waiting', t(free ? 'line.free' : 'enab.pay.registered'), t('due.validating'))
+  const seat = request?.seat
+  const amount = toPay ? toPay.amount : seat?.first_payment?.amount ?? null
+  const partly = toPay ? hasPaidMoney(toPay) : false
+  let text = t('enab.pay.dueNoDate')
+  if (seat && seat.term_ends_on === null) text = t('due.paused')
+  else if (seat?.term_ends_on && amount !== null) {
+    text = t(partly ? 'enab.pay.partText' : 'enab.pay.dueText', { amount: formatBs(amount), date: formatDateInBolivia(seat.term_ends_on) })
+  }
+  return step('current', t(partly ? 'enab.pay.part' : 'enab.pay.due'), text)
+}
+
+function paymentStep(view: EnablementView, t: Translate): StepBody {
+  const { request, to_pay: toPay } = view
+  if (request?.status === 'por_pagar') return waitingPaymentStep(view, t)
+  if (!request || !SENT_STATUSES.includes(request.status)) {
+    const review = reviewMessage(view, t)
+    if (review) return step('locked', t('due.hold'), review, 'warn')
+    // Blocked from choosing again: paying will not open «después de elegir».
+    return step('locked', t('enab.pay.locked'), t(view.gates?.step === 'anulada' ? 'enab.choice.annulledText' : 'enab.pay.afterChoice'))
+  }
+  // A choice Registro sent back before it was fully paid.
+  if (request.status === 'observada' && toPay && !toPay.complete) return waitingPaymentStep(view, t)
+  return step('done', t('enab.pay.confirmed'), t('enab.pay.confirmedText'))
+}
+
+function requestStep({ request }: EnablementView, t: Translate): StepBody {
+  if (!request || request.status === 'anulada' || request.status === 'por_pagar') return step('locked', t('enab.req.locked'), t('enab.req.lockedText'))
+  if (request.status === 'pendiente') return step('waiting', t('enab.req.sent'), t('enab.req.sentText'))
+  if (request.status === 'realizada') return step('done', t('enab.req.done'), t('enab.req.doneText'))
+  if (request.status !== 'observada') return step('waiting', t('request.unknown'), t('next.unknown.body'))
+  const label = request.observation_label ?? t('next.observed.fallback')
+  const message = request.observation_message
+  // «Otro» adds nothing to the message: the badge already says it is observed.
+  const generic = request.observation_reason === 'otro'
+  return step('current', t('enab.req.observed'), message ? (generic ? message : t('enab.req.observedText', { label, message })) : label, 'bad')
+}
+
+/** Document → choice → payment → request, each with its state. Shared by Home and the Rematrícula page. */
+export function enablementSteps(view: EnablementView, submissions: SubmissionLike[] = [], t: Translate = tEs): Enablement {
+  const steps: EnablementStep[] = [
+    { key: 'documento', label: t('enab.document'), ...documentStep(view, submissions, t) },
+    { key: 'eleccion', label: t('enab.choice'), ...choiceStep(view, t) },
+    { key: 'pago', label: t('enab.payment'), ...paymentStep(view, t) },
+    { key: 'solicitud', label: t('enab.request'), ...requestStep(view, t) },
+  ]
+  const current = steps.find((item) => item.state === 'current') ?? [...steps].reverse().find((item) => item.state === 'waiting')
+  return { steps, current: current?.key ?? null }
+}
+
+// payment plans: money told once and right. The estimate is the plans of the API; what was paid comes from the imported report.
 
 export interface SemesterEstimate {
   title: string
@@ -419,71 +529,37 @@ export function semesterEstimate(plans: ReenrollmentPlans | null | undefined, t:
   }
 }
 
-export interface PaymentBlocks {
-  paid: {
-    title: string
-    amount: string
-    /** «Según el reporte de pagos · Último reporte importado el 07/12/2026 08:35» */
-    source: string
-    planLabel: string
-    plantillas: { name: string; text: string; done: boolean; pagadas: number; cuotas: number; stateLabel: string }[]
-  } | null
-  due: { title: string; amount: string; text: string | null; source: string | null; lines: { label: string; amount: string }[]; reasons: string[]; channel: string }
-  plans: { title: string; lines: ReturnType<typeof planLines>; total: string; note: string; limitNote: string | null; review: PlanReview | null } | null
+export interface PaidBlock {
+  title: string
+  amount: string
+  /** «Según el reporte de pagos · Último reporte importado el 07/12/2026 08:35» */
+  source: string
+  planLabel: string
+  plantillas: { name: string; text: string; done: boolean; pagadas: number; cuotas: number; stateLabel: string }[]
 }
 
-interface PaymentBlocksOptions {
-  /** The plans of the current subject choice; the plans block is null without them. */
-  plans?: ReenrollmentPlans | null
-  /** The amount of the quote of the current choice: it wins over the amount of the page load. */
-  quoteDue?: PaymentDue | null
-}
-
-/** «Ya pagaste», «Te falta pagar» (exact amount, never 0 while not al día) and «Tu plan de pagos». */
-export function paymentBlocks(
-  payment: Pick<PaymentSummary, 'paid' | 'reasons' | 'status' | 'last_import_at'> & Partial<Pick<PaymentSummary, 'due'>>,
-  { plans = null, quoteDue = null }: PaymentBlocksOptions = {},
-  t: Translate = tEs,
-): PaymentBlocks {
-  const report = payment.paid && payment.paid.plantillas.length > 0 ? payment.paid : null
-  const updated = payment.last_import_at ? t('pay.lastImport', { date: formatImportTime(payment.last_import_at) }) : t('pay.noImport')
-  const due = dueSummary(payment, plans, quoteDue, t)
-  const reasons = payment.status === 'no_al_dia' ? payment.reasons : []
+/** «Ya pagaste», per plantilla of the report; null while it has no cuota of the period. */
+export function paidBlock(payment: Partial<Pick<PaymentSummary, 'paid' | 'last_import_at'>> | undefined, t: Translate = tEs): PaidBlock | null {
+  const report = payment?.paid && payment.paid.plantillas.length > 0 ? payment.paid : null
+  if (!report) return null
+  const updated = payment?.last_import_at ? t('pay.lastImport', { date: formatImportTime(payment.last_import_at) }) : t('pay.noImport')
   return {
-    paid: report && {
-      title: t('money.paid.title'),
-      amount: formatBs(report.totals.monto_pagado),
-      source: t('money.paid.source', { updated }),
-      planLabel: t('money.plan'),
-      plantillas: report.plantillas.map((item) => {
-        const done = item.pagadas >= item.cuotas
-        return {
-          name: item.plantilla,
-          text: t('money.planText', { paid: item.pagadas, total: item.cuotas, paidAmount: formatBs(item.monto_pagado), totalAmount: formatBs(item.monto_total) }),
-          done,
-          pagadas: item.pagadas,
-          cuotas: item.cuotas,
-          stateLabel: t(done ? 'paycard.planPaid' : 'paycard.planPending'),
-        }
-      }),
-    },
-    due: {
-      title: t('money.due.title'),
-      amount: formatBs(due.amount),
-      text: due.amount === 0 && reasons.length === 0 ? t('money.due.none') : null,
-      source: due.amount > 0 ? t(due.source === 'computed' ? 'money.due.sourceComputed' : 'money.due.sourceReport') : null,
-      lines: due.lines.map((line) => ({ label: line.label, amount: formatBs(line.amount) })),
-      reasons,
-      channel: t('money.due.channel'),
-    },
-    plans: plans && {
-      title: t('money.plans.title'),
-      lines: planLines(plans, t),
-      total: formatBs(plansTotal(plans)),
-      note: t('money.plans.payNote'),
-      limitNote: plansLimitNote(plans, t),
-      review: planReview(plans, t),
-    },
+    title: t('money.paid.title'),
+    amount: priceText(report.totals.monto_pagado, t),
+    source: t('money.paid.source', { updated }),
+    planLabel: t('money.plan'),
+    plantillas: report.plantillas.map((item) => {
+      const done = item.pagadas >= item.cuotas
+      return {
+        name: item.plantilla,
+        text: item.monto_total === 0 ? t('line.free')
+          : t('money.planText', { paid: item.pagadas, total: item.cuotas, paidAmount: formatBs(item.monto_pagado), totalAmount: formatBs(item.monto_total) }),
+        done,
+        pagadas: item.pagadas,
+        cuotas: item.cuotas,
+        stateLabel: t(done ? 'paycard.planPaid' : 'paycard.planPending'),
+      }
+    }),
   }
 }
 

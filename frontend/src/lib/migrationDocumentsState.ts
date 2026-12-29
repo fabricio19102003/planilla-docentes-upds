@@ -1,4 +1,4 @@
-// Shared types and pure helpers for the migration documents of foreign students.
+// Shared types and pure helpers for the identity documents: what staff record for foreign students and the status of any student.
 import type { BadgeVariant } from './reenrollmentState.ts'
 
 export type DocumentState = 'present' | 'missing' | 'expired'
@@ -33,6 +33,42 @@ export interface PendingDocuments {
 export interface MigrationStatus extends PendingDocuments {
   student_id?: number
   documents: StudentDocumentRow[]
+  document?: IdentityDocument
+}
+
+// ── Identity document of any student (enrollment-order S1) ─────────────────
+
+export type IdentityKind = 'migratorio' | 'cedula'
+export type IdentityStatus = 'sin_documento' | 'en_revision' | 'aprobado' | 'rechazado' | 'vencido'
+
+export interface IdentityDocument {
+  kind: IdentityKind
+  status: IdentityStatus
+  expires_on: string | null
+  /** The upload the status comes from; null when no upload decides it. */
+  submission_id: number | null
+}
+
+const IDENTITY_BADGES: Record<IdentityStatus, { label: string; variant: BadgeVariant }> = {
+  sin_documento: { label: 'Sin documento', variant: 'outline' },
+  en_revision: { label: 'En revisión', variant: 'warning' },
+  aprobado: { label: 'Aprobado', variant: 'success' },
+  rechazado: { label: 'Rechazado', variant: 'error' },
+  vencido: { label: 'Vencido', variant: 'warning' },
+}
+
+export function identityBadge(status: IdentityStatus) {
+  return IDENTITY_BADGES[status]
+}
+
+export function identityKindLabel(kind: IdentityKind): string {
+  return kind === 'cedula' ? 'Cédula de identidad' : 'Documento migratorio'
+}
+
+/** Why a national cannot be completed, as the API says it; foreign students are blocked by `completeBlockReason`. */
+export function identityBlockReason(document: Pick<IdentityDocument, 'kind' | 'status'> | undefined): string | null {
+  if (document?.kind !== 'cedula' || document.status === 'aprobado') return null
+  return 'No se puede completar: falta aprobar la cédula de identidad del estudiante'
 }
 
 export const MAX_NAME_LENGTH = 120

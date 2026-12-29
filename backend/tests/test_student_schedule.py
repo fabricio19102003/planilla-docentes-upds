@@ -19,6 +19,9 @@ from tests.test_reenrollment_api import _assign, _drop_ready, _group, _ready, _s
 from tests.test_reenrollment_eligibility import I_2026, _load
 from tests.test_student_accounts import _as
 
+# These tests start from a request Finance has in order: the plantillas are not what they check.
+pytestmark = pytest.mark.usefixtures("finance_in_order")
+
 ADMIN = "/api/admin/reenrollment"
 PORTAL = "/api/student-portal"
 URL = f"{PORTAL}/schedule"
@@ -358,14 +361,14 @@ def test_the_teacher_is_the_assignment_effective_today(client, db_session, world
 def _course(db_session, student, *, code="LIN 0130", term="VER/2027", teacher="T-100", enroll=True):
     subject = db_session.query(AcademicSubject).filter_by(code=code).one()
     course = IntensiveCourse(
-        term_code=term, subject_id=subject.id, teacher_ci=teacher, capacity=5,
+        term_code=term, subject_id=subject.id, teacher_ci=teacher, price=1650,
         enrollment_starts_on=date(2027, 1, 1), enrollment_ends_on=date(2027, 1, 20),
-        theory_hours=40, practice_hours=0,
+        payment_ends_on=date(2027, 1, 23), theory_hours=40, practice_hours=0,
     )
     db_session.add(course)
     db_session.flush()
     if enroll:
-        db_session.add(IntensiveEnrollment(course_id=course.id, student_id=student.id))
+        db_session.add(IntensiveEnrollment(course_id=course.id, student_id=student.id, status="pendiente"))
         db_session.flush()
     return course
 

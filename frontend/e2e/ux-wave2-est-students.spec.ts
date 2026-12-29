@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 
 import { authenticateAdmin } from './support/admin'
 import { mockInbox } from './support/reenrollment-inbox'
+import { FIRST_RENDER_MS } from './support/timing'
 
 // UX wave 2 (S3, S5) · EST M-5 student list (sort, sticky head, portal and request columns, selection chip),
 // M-8 student file (summary strip, older periods folded), M-11 intensive courses (amounts folded, no sideways table).
@@ -210,7 +211,7 @@ for (const param of ['request', 'solicitud']) {
     await mockInbox(page, { rows: 3 })
     await page.goto(`/reenrollment?${param}=41&tab=requests`)
     const sheet = page.getByRole('dialog')
-    await expect(sheet.getByRole('heading', { name: 'Valeria Mamani Quispe' })).toBeVisible()
+    await expect(sheet.getByRole('heading', { name: 'Valeria Mamani Quispe' })).toBeVisible({ timeout: FIRST_RENDER_MS })
     await page.keyboard.press('Escape')
     await expect(sheet).toBeHidden()
     await expect(page).not.toHaveURL(/request=|solicitud=/)
@@ -257,8 +258,8 @@ test('M-8 previous behaviour: a student with a single period has nothing folded 
 // ── M-11 · intensive courses ─────────────────────────────────────────────────────────────────────
 
 const course = (id: number, name: string) => ({
-  id, term_code: 'VER/2027', subject: { id, code: `BIO ${id}`, name }, teacher: { ci: '1', full_name: 'Ana Docente' }, capacity: 30, free: 27, enrolled: 3, is_full: false,
-  min_enrolled: 5, below_minimum: true, price: { amount: 1600, is_final: false }, enrollment_starts_on: '2027-01-10', enrollment_ends_on: '2027-01-20',
+  id, term_code: 'VER/2027', subject: { id, code: `BIO ${id}`, name }, teacher: { ci: '1', full_name: 'Ana Docente' }, price: 1650, required_enrolled: 4, paid_enrolled: 1, missing_enrolled: 3,
+  is_covered: false, requested: 0, waiting_document_paid: 0, payment_ends_on: '2027-01-23', room_capacity: null, over_room_capacity: false, payment_warning: null, enrollment_starts_on: '2027-01-10', enrollment_ends_on: '2027-01-20',
   is_enrollment_open: true, status: 'open', closed_at: null, cancel_reason: null, blocks: [], theory_hours: 48, practice_hours: 16, teacher_pay: 2000,
   classes_start_on: '2027-01-25', classes_end_on: '2027-02-26', payment_plantilla: 'VERANO 2027',
 })
@@ -268,7 +269,7 @@ async function mockIntensive(page: Page, calls: string[] = []) {
     const path = new URL(route.request().url()).pathname.replace('/api/admin/intensive-courses', '')
     calls.push(`${route.request().method()} ${path}`)
     const json = (body: unknown) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) })
-    if (path === '/settings') return json({ theory_hourly_rate: 80, practice_hourly_rate: 60, margin_factor: 1.1, min_price: 1200, max_price: 1600, is_configured: true })
+    if (path === '/settings') return json({ theory_hourly_rate: 80, practice_hourly_rate: 60, price: 1650, enrollment_starts_on: null, enrollment_ends_on: null, payment_days: 3, is_configured: true })
     if (path === '') return json(Array.from({ length: 8 }, (_, index) => course(index + 1, `Curso de prueba ${index + 1}`)))
     return route.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ detail: `Unmocked E2E request: ${path}` }) })
   })
@@ -283,16 +284,16 @@ test('M-11 the amounts are one line you can unfold and the first courses are on 
   await expect(first).toBeVisible()
   const summary = page.getByRole('button', { name: /Montos de cursos intensivos/ })
   await expect(summary).toContainText('80')
-  await expect(summary).toContainText('1,1')
-  await expect(summary).toContainText('1.200')
+  await expect(summary).toContainText('1.650 Bs')
+  await expect(summary).toContainText('3 días para pagar')
   // The explanation is folded away, and three courses fit without scrolling.
-  await expect(page.getByText('El precio por estudiante es el pago al docente')).toBeHidden()
+  await expect(page.getByText('El precio por materia es fijo')).toBeHidden()
   for (const index of [1, 2, 3]) {
     const box = (await page.getByRole('row').filter({ hasText: `Curso de prueba ${index}` }).boundingBox())!
     expect(box.y + box.height).toBeLessThanOrEqual(720)
   }
   await summary.click()
-  await expect(page.getByText('El precio por estudiante es el pago al docente')).toBeVisible()
+  await expect(page.getByText('El precio por materia es fijo')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Cambiar montos' })).toBeVisible()
 })
 
@@ -304,7 +305,7 @@ test('M-11 «Cambiar montos» is reachable from the folded line and opens the sa
   await expect(page.getByRole('button', { name: 'Guardar montos' })).toBeVisible()
 })
 
-test('M-11 the course table fits the screen: Estado and Precio are visible and the enrollment dates live under «Inscritos»', async ({ page }, testInfo) => {
+test('M-11 the course table fits the screen: Estado and Precio are visible and the enrollment dates live under «Inscritos para abrir»', async ({ page }, testInfo) => {
   test.skip(desktopOnly(testInfo.project.name), 'Desktop layout')
   await page.setViewportSize({ width: 1280, height: 720 })
   await mockIntensive(page)
@@ -312,10 +313,10 @@ test('M-11 the course table fits the screen: Estado and Precio are visible and t
   const table = page.locator('[data-slot="table-container"]').first()
   await expect(page.getByRole('columnheader', { name: 'Estado' })).toBeVisible()
   expect(await table.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
-  for (const name of ['Materia', 'Docente', 'Período', 'Inscritos', 'Precio', 'Estado']) await expect(page.getByRole('columnheader', { name, exact: true })).toBeVisible()
+  for (const name of ['Materia', 'Docente', 'Período', 'Inscritos para abrir', 'Precio', 'Estado']) await expect(page.getByRole('columnheader', { name, exact: true })).toBeVisible()
   await expect(page.getByRole('columnheader', { name: 'Inscripción', exact: true })).toHaveCount(0)
   const row = page.getByRole('row').filter({ hasText: 'Curso de prueba 1' })
-  await expect(row).toContainText('3 / 30')
+  await expect(row).toContainText('1 de 4 pagados')
   await expect(row).toContainText('10/01')
   await expect(row).toContainText('20/01')
 })

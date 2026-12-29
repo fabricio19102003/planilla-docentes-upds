@@ -517,6 +517,9 @@ div:has(> .rm-list)::before { display: none; }
   .rm-sbar-total small { font-size: 0.625rem; letter-spacing: 0.06em; }
   .rm-sbar-total b { font-size: 1.125rem; }
   .rm-sbar-button { flex: none; min-height: 2.75rem; padding-inline: 0.75rem; font-size: 0.875rem; }
+  /* While something is missing the reason needs the room: the icon and the amount wait. */
+  .rm-sbar-button svg { display: none; }
+  .rm-sbar[data-blocked] .rm-sbar-total { display: none; }
 }
 
 html:has(.rm-sbar) { scroll-padding-bottom: calc(11rem + env(safe-area-inset-bottom, 0px)); }
@@ -928,5 +931,62 @@ html:has(.rm-sbar) { scroll-padding-bottom: calc(11rem + env(safe-area-inset-bot
   .rm-group-flag { margin-left: 0.25rem; }
   /* The meter repeats the text next to it: it stays for assistive technology but takes no room. */
   .rm-group-seats .sp-seats { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  .rm-group-extra { grid-column: 1 / -1; grid-row: 2; font-size: 0.75rem; }
+  /* «Grupo especial» does not fit beside the places: it goes with its note on the second line. */
+  .rm-group[data-extra] .rm-group-name { grid-column: 1; grid-row: 2; }
+  .rm-group-extra { grid-column: 2 / -1; grid-row: 2; font-size: 0.75rem; }
+}
+
+/* The first payment under the estimate, while the student is choosing. */
+.rm-first, .rm-hold { display: grid; gap: 0.375rem; min-width: 0; padding: 1rem; border: 2px solid var(--sp-violet); border-radius: 1rem; }
+.rm-first-title { font-size: 0.75rem; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; color: var(--sp-violet-text); }
+.rm-first .gt-due-lines { margin: 0; }
+.rm-first-total { display: flex; justify-content: space-between; align-items: baseline; gap: 0.75rem; margin: 0; font-size: 1.25rem; font-weight: 900; color: var(--sp-ink); }
+.rm-first-total b { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rm-first-until { margin: 0; font-size: 0.875rem; font-weight: 700; line-height: 1.45; color: var(--sp-ink); }
+
+/* Changes of a completed re-enrollment (enrollment-changes C2-C7). Mobile first. */
+.rm-chg { scroll-margin-block: 6rem; }
+.rm-chg-intro { font-size: 0.9375rem; font-weight: 600; line-height: 1.5; color: var(--sp-ink-2); }
+.rm-chg-date { font-size: 0.875rem; font-weight: 600; line-height: 1.45; color: var(--sp-ink-2); }
+.rm-chg-actions { display: grid; gap: 0.875rem; }
+.rm-chg-action { display: grid; align-content: start; gap: 0.375rem; }
+.rm-chg-action button { width: 100%; }
+.rm-chg-current, .rm-chg-form { display: grid; gap: 0.75rem; min-width: 0; padding: 1rem; border: 2px solid var(--sp-violet); border-radius: 1rem; }
+.rm-chg-current .rm-note { margin: 0; }
+.rm-chg-cancel { justify-self: stretch; }
+.rm-chg-current-title, .rm-chg-form-title { display: flex; align-items: center; gap: 0.5rem; font-size: 1.25rem; font-weight: 900; letter-spacing: -0.02em; color: var(--sp-ink); }
+.rm-chg-current-title svg { flex: none; width: 1.25rem; height: 1.25rem; color: var(--sp-warn); }
+.rm-chg-kind { font-size: 0.75rem; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; color: var(--sp-violet-text); }
+.rm-chg-lines { display: grid; gap: 0.25rem; margin: 0; padding: 0; list-style: none; font-size: 1.0625rem; font-weight: 800; color: var(--sp-ink); overflow-wrap: anywhere; }
+.rm-chg-reason { font-size: 0.9375rem; line-height: 1.5; color: var(--sp-ink); white-space: pre-wrap; overflow-wrap: anywhere; }
+.rm-chg-reason[data-tone='bad'] { padding: 0.625rem 0.75rem; border-radius: 0.875rem; background: color-mix(in oklab, var(--sp-fill-bad) 12%, var(--sp-sheet)); }
+.rm-chg-field { display: grid; gap: 0.5rem; min-width: 0; margin: 0; padding: 0; border: 0; }
+.rm-chg-field legend, .rm-chg-field > label { margin-bottom: 0.375rem; font-size: 1rem; font-weight: 900; color: var(--sp-ink); }
+.rm-chg-targets, .rm-chg-groups { display: grid; gap: 0.5rem; }
+.rm-chg-form .rm-pick:not([data-locked]) .rm-pick-text { opacity: 1; }
+.rm-chg-form .rm-pick-input[type='radio'] + .rm-pick-box { border-radius: 999px; }
+.rm-chg-group .rm-pick-text small { display: flex; align-items: center; gap: 0.375rem; }
+.rm-chg-group small svg { width: 1rem; height: 1rem; }
+.rm-chg-clash { display: flex; align-items: flex-start; gap: 0.375rem; font-size: 0.8125rem; font-weight: 700; color: var(--sp-bad); }
+.rm-chg-clash svg { flex: none; width: 0.875rem; height: 0.875rem; margin-top: 0.125rem; }
+.rm-chg-textarea { width: 100%; padding: 0.625rem 0.75rem; border: 1px solid var(--sp-line); border-radius: 0.875rem; background: var(--sp-sheet); color: var(--sp-ink); font-size: 1rem; line-height: 1.5; resize: vertical; }
+.rm-chg-textarea:focus-visible { outline: 3px solid var(--student-accent-ring); outline-offset: 2px; }
+.rm-chg-finance { display: flex; align-items: flex-start; gap: 0.625rem; padding: 0.75rem 0.875rem; border: 1px solid color-mix(in oklab, var(--sp-fill-warn) 50%, transparent); border-radius: 0.875rem; background: color-mix(in oklab, var(--sp-fill-warn) 14%, var(--sp-sheet)); font-size: 0.875rem; font-weight: 700; line-height: 1.5; color: var(--sp-ink); }
+.rm-chg-finance svg { flex: none; width: 1.125rem; height: 1.125rem; margin-top: 0.125rem; color: var(--sp-warn); }
+.rm-chg-buttons { display: flex; flex-direction: column-reverse; gap: 0.5rem; }
+.rm-chg-result { display: grid; gap: 0.5rem; }
+.rm-chg-entry { display: grid; gap: 0.375rem; min-width: 0; padding: 0.75rem 0.875rem; border: 1px solid var(--sp-line); border-radius: 1rem; }
+.rm-chg-entry-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; color: var(--sp-ink); }
+.rm-chg-entry .rm-chg-lines { font-size: 0.9375rem; }
+.rm-chg-past button { display: flex; align-items: center; gap: 0.5rem; min-height: 2.75rem; cursor: pointer; font-weight: 800; color: var(--sp-violet-text); }
+.rm-chg-past button:focus-visible { outline: 3px solid var(--student-accent-ring); outline-offset: 2px; }
+.rm-chg-past svg { width: 1.125rem; height: 1.125rem; }
+.rm-chg-past button[aria-expanded='true'] svg { transform: rotate(180deg); }
+.rm-chg-past ul { display: grid; gap: 0.5rem; margin: 0.25rem 0 0; padding: 0; list-style: none; }
+.rm-chg-past ul[hidden] { display: none; }
+
+@media (min-width: 40rem) {
+  .rm-chg-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .rm-chg-buttons { flex-direction: row; justify-content: flex-end; }
+  .rm-chg-cancel { justify-self: start; }
 }

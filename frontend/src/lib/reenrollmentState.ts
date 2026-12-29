@@ -2,11 +2,13 @@
 
 export type BadgeVariant = 'success' | 'error' | 'warning' | 'info' | 'outline'
 export type RequestStatusValue = 'pendiente' | 'realizada' | 'observada' | 'anulada'
-export type ObservationReason = 'documentos_migracion' | 'pago_pendiente' | 'otro'
+export type ObservationReason = 'documentos_migracion' | 'pago_pendiente' | 'otro' | 'cambio_materias'
 
 export interface PortalAccount {
   is_active: boolean
   must_change_password: boolean
+  /** Only present while the birth date opens the account. */
+  birth_date_access?: boolean
   temporary_issued_at: string | null
   last_login: string | null
 }
@@ -33,6 +35,13 @@ export interface ReenrollmentWindow {
   requests?: Record<RequestStatusValue, number>
   /** Only in the staff list of windows. */
   payment_config?: PaymentConfig
+  /** Days a choice reserves its seat and days to pay after the window closes. */
+  seat_days?: number
+  payment_days?: number
+  payment_deadline?: string
+  /** Last day a student may ask for a group change or a withdrawal after completing (inclusive). */
+  group_changes_until?: string | null
+  withdrawals_until?: string | null
 }
 
 export type PaymentStatusValue = 'al_dia' | 'no_al_dia' | 'sin_configurar'
@@ -247,7 +256,7 @@ export interface ReenrollmentRequest {
   term_code: string
   target_semester: number
   status: RequestStatusValue
-  /** The group and the subjects cannot change while Registro reviews the request (pendiente, observada); cancelling is the way out. */
+  /** The group and the subjects cannot change while Registro reviews the request (pendiente, observada). */
   locked?: boolean
   main_group: GroupRef
   items: RequestItem[]
@@ -259,6 +268,10 @@ export interface ReenrollmentRequest {
   snapshot: Pick<Eligibility, 'scholarship' | 'recursado_fee' | 'regular' | 'recursado' | 'pending'> & { plans?: ReenrollmentPlans }
   submitted_at: string
   handled_at: string | null
+  /** Sent only while Registro has it annulled. */
+  annulled_at?: string | null
+  /** When the system released the seat for lack of payment. */
+  released_at?: string | null
 }
 
 /** The staff badge of a request whose plan Registro must review; null for any other plan. */
@@ -274,6 +287,7 @@ export function planReviewNotice(plan: Pick<SemesterPlan, 'label' | 'review_requ
 }
 
 export interface InboxRow {
+  released_at?: string | null
   id: number
   student_id: number
   document_number: string
@@ -306,6 +320,7 @@ export interface Assignee {
 
 export type RequestEventKind =
   | 'submitted' | 'resubmitted' | 'cancelled' | 'completed' | 'observed' | 'reopened' | 'assigned' | 'unassigned' | 'note' | 'scheduled'
+  | 'chosen' | 'expired' | 'payment_validated' | 'plan_ticket_opened' | 'plan_ticket_resolved' | 'annulled' | 'term_extended'
 
 /** One entry of a request's history; notes are internal and never reach the student. */
 export interface RequestEvent {
@@ -328,6 +343,8 @@ export interface WindowMetrics {
   pending_unassigned: number
   open_by_assignee: { user_id: number | null; full_name: string | null; pendiente: number; observada: number }[]
   completed_per_day: { date: string; count: number }[]
+  /** Chosen requests that have not reached the inbox yet. */
+  waiting_payment?: number
   /** Hours from submitting to the first staff answer (median); null before any request was handled. */
   median_hours_to_handle: number | null
   by_semester: ({ semester: number } & Record<RequestStatusValue, number>)[]
@@ -344,9 +361,10 @@ export interface Inbox {
 export const INBOX_PAGE_SIZE = 25
 
 export const OBSERVATION_REASONS: { value: ObservationReason; label: string }[] = [
-  { value: 'documentos_migracion', label: 'Documentos de migración' },
+  { value: 'documentos_migracion', label: 'Documento de identidad' },
   { value: 'pago_pendiente', label: 'Pago pendiente' },
   { value: 'otro', label: 'Otro' },
+  { value: 'cambio_materias', label: 'Cambio de materias' },
 ]
 
 /** The observe form sends only with a reason chosen by Registro (none is preselected) and a message of 5+ characters. */
@@ -375,8 +393,36 @@ export function requestStatus(status: RequestStatusValue) {
 export function accountStatus(account: PortalAccount | null): { label: string; variant: BadgeVariant } {
   if (!account) return { label: 'Sin cuenta', variant: 'outline' }
   if (!account.is_active) return { label: 'Deshabilitada', variant: 'error' }
+  if (account.birth_date_access) return { label: 'Por elegir contraseña', variant: 'warning' }
   if (account.must_change_password) return { label: 'Con clave temporal', variant: 'warning' }
   return { label: 'Activa', variant: 'success' }
+}
+
+/** What Registro reads in the record: whether the student ever entered, when, and what is pending. */
+export function accountSummaryText(
+  account: PortalAccount | null, birthDateAvailable: boolean, formatDateTime: (value: string) => string,
+): string {
+  if (birthDateAvailable && (!account || (account.birth_date_access && !account.last_login))) {
+    return 'Todavía no entró: su primera contraseña es su fecha de nacimiento'
+  }
+  if (!account) return 'Nunca ingresó. Genera una clave temporal para que el estudiante entre con su número de documento.'
+  const parts = [account.last_login ? `Último ingreso: ${formatDateTime(account.last_login)}` : 'Nunca ingresó']
+  if (account.birth_date_access) {
+    parts.push(birthDateAvailable
+      ? 'pendiente de elegir su contraseña: entra con su fecha de nacimiento'
+      : 'pendiente de elegir su contraseña: el acceso con fecha de nacimiento no está disponible')
+  } else if (account.must_change_password) {
+    parts.push('pendiente de elegir su contraseña')
+  }
+  if (account.temporary_issued_at) parts.push(`clave temporal generada: ${formatDateTime(account.temporary_issued_at)}`)
+  return parts.join(' · ')
+}
+
+export const EARLIEST_BIRTH_DATE = '1900-01-01'
+
+/** Dates are `YYYY-MM-DD`, so they compare as text. The server checks the same again. */
+export function canSaveBirthDate(current: string | null, next: string, reason: string, today: string): boolean {
+  return next !== current && next >= EARLIEST_BIRTH_DATE && next <= today && reason.trim() !== ''
 }
 
 function csvCell(value: string): string {
@@ -544,44 +590,12 @@ export function lastImportLabel(lastImportAt: string | null): string {
   return lastImportAt ? `Último reporte importado el ${formatImportTime(lastImportAt)}` : 'Todavía no se importó ningún reporte de pagos'
 }
 
-export interface PaymentImportResult {
-  filas_leidas: number
-  nuevas: number
-  actualizadas: number
-  pagadas_nuevas: number
-  alertas: { documento: string; codigo_cuota: string; estado: string }[]
-  documentos_no_reconocidos: string[]
-  imported_at: string
-}
-
 export interface PaymentImportReceipt {
   id: number
   file_name: string | null
   user: string | null
   counts: Record<'filas_leidas' | 'nuevas' | 'actualizadas' | 'pagadas_nuevas' | 'alertas' | 'documentos_no_reconocidos', number>
   imported_at: string
-}
-
-/** One line for the result of an import. */
-export function importSummary(result: Pick<PaymentImportResult, 'filas_leidas' | 'nuevas' | 'actualizadas' | 'pagadas_nuevas'>): string {
-  return `${result.filas_leidas} fila(s) leída(s) · ${result.nuevas} nueva(s) · ${result.actualizadas} actualizada(s) · ${result.pagadas_nuevas} pagada(s) nueva(s)`
-}
-
-export interface ImportRefusal {
-  message: string
-  errors: { row: number; message: string }[]
-}
-
-/** The 422 body of a refused report (`{ message, errors }`), or null when the error is something else. */
-export function importRefusal(error: unknown): ImportRefusal | null {
-  const response = (error as { response?: { status?: number; data?: { message?: unknown; errors?: unknown } } })?.response
-  if (response?.status !== 422 || typeof response.data?.message !== 'string') return null
-  const errors = Array.isArray(response.data.errors) ? response.data.errors : []
-  return {
-    message: response.data.message,
-    errors: errors.filter((item): item is { row: number; message: string } =>
-      typeof item?.row === 'number' && typeof item?.message === 'string'),
-  }
 }
 
 // ── Recursado and pendiente subjects scheduled by Registro ───────────────────
@@ -714,7 +728,8 @@ export function requestGroupsSummary(groups: RequestGroup[]): string {
 
 /** Only a request that is not anulada can have its main group changed by Registro. */
 export function canChangeMainGroup(status: RequestStatusValue): boolean {
-  return status !== 'anulada'
+  // A completed request changes through its own ticket (enrollment-changes C12).
+  return status === 'pendiente' || status === 'observada'
 }
 
 /** Whether a group tile of the semester panel can be picked as the new main group, and why not. */
@@ -751,19 +766,14 @@ const itemsLabel = (items: UnassignedItem[]) => items.map((item) => `${item.subj
  * Body of the confirmation dialog: from → to, the reason, and the subjects with a group that go back to «Por asignar»
  * if their schedule clashes with the new group (the server decides which ones and lists them afterwards).
  */
-export function mainGroupChangeSummary({ studentName, status, from, to, reason, items }: {
+export function mainGroupChangeSummary({ studentName, from, to, reason, items }: {
   studentName: string
-  status: RequestStatusValue
   from: Pick<RequestGroup, 'code' | 'shift'>
   to: Pick<RequestGroup, 'code' | 'shift'>
   reason: string
   items: Pick<RequestItem, 'subject_code' | 'subject_name' | 'group'>[]
 }): { title: string; confirmLabel: string; rows: { label: string; value: string }[]; warning: string | null; consequence: string } {
   const assigned = items.filter((item) => item.group)
-  const warnings = [
-    assigned.length > 0 ? `Si el horario de estas materias choca con el nuevo grupo, vuelven a «Por asignar»: ${itemsLabel(assigned)}.` : null,
-    status === 'realizada' ? 'La solicitud ya está realizada: registra también el cambio en el sistema académico.' : null,
-  ].filter((warning) => warning !== null)
   return {
     title: 'Cambiar el grupo principal',
     confirmLabel: 'Cambiar grupo',
@@ -773,7 +783,7 @@ export function mainGroupChangeSummary({ studentName, status, from, to, reason, 
       { label: 'Grupo nuevo', value: groupCodeShift(to) },
       { label: 'Motivo', value: reason.trim() },
     ],
-    warning: warnings.length > 0 ? warnings.join(' ') : null,
+    warning: assigned.length > 0 ? `Si el horario de estas materias choca con el nuevo grupo, vuelven a «Por asignar»: ${itemsLabel(assigned)}.` : null,
     consequence: 'El estudiante verá el aviso y el motivo en su rematrícula; el comprobante y el horario siguen al grupo nuevo.',
   }
 }

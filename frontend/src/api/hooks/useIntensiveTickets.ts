@@ -1,7 +1,8 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { api } from '@/api/client'
-import { ticketQueryParams, type TicketDetail, type TicketFilters, type TicketObservationReason, type TicketPage } from '@/lib/intensiveTickets'
+import { intensiveColumnFilters, ticketQueryParams, type TicketDetail, type TicketFilters, type TicketObservationReason, type TicketPage, type TicketStatus } from '@/lib/intensiveTickets'
+import { assigneeBody, BOARD_PAGE_SIZE, nextBoardPage, type AssigneeChange } from '@/lib/reenrollmentBoard'
 import type { Assignee, RequestEvent } from '@/lib/reenrollmentState'
 
 const root = '/admin/intensive-courses'
@@ -21,11 +22,25 @@ export function useCourseTickets(courseId: number | null) {
   })
 }
 
-export function useIntensiveTicketList(filters: TicketFilters) {
+export function useIntensiveTicketList(filters: TicketFilters, enabled = true) {
   return useQuery({
     queryKey: [...key, 'tickets', 'list', filters],
     queryFn: async () => (await api.get<TicketPage>(`${root}/enrollments`, { params: ticketQueryParams(filters) })).data,
     placeholderData: keepPreviousData,
+    enabled,
+  })
+}
+
+/** One board column: the requests of one status under the list filters, page by page («Ver más»). */
+export function useIntensiveColumn(column: TicketStatus, filters: TicketFilters) {
+  const columnFilters = intensiveColumnFilters(column, filters)
+  return useInfiniteQuery({
+    queryKey: [...key, 'tickets', 'board', column, columnFilters],
+    queryFn: async ({ pageParam }) => (await api.get<TicketPage>(`${root}/enrollments`, {
+      params: { ...ticketQueryParams({ ...columnFilters, page: pageParam }), page_size: BOARD_PAGE_SIZE },
+    })).data,
+    initialPageParam: 1,
+    getNextPageParam: (last) => nextBoardPage(last.page, last.page_size, last.total),
   })
 }
 
@@ -46,21 +61,23 @@ export function useIntensiveStaff() {
 }
 
 export function useHandleTicket() {
+  const queryClient = useQueryClient()
   const invalidate = useInvalidate()
   return useMutation({
     mutationFn: async ({ id, action, reason, message }: {
       id: number; action: 'complete' | 'observe' | 'reopen'; reason?: TicketObservationReason; message?: string
     }) => (await api.post<TicketDetail>(`${root}/enrollments/${id}/${action}`, action === 'observe' ? { reason, message } : undefined)).data,
-    onSuccess: invalidate,
+    // Reopening a paid enrollment Registro annulled closes its financial ticket.
+    onSuccess: () => { invalidate(); void queryClient.invalidateQueries({ queryKey: ['financial-tickets'] }) },
   })
 }
 
 export function useAssignTicket() {
   const invalidate = useInvalidate()
   return useMutation({
-    mutationFn: async ({ id, userId }: { id: number; userId: number | null }) =>
-      (await api.put<TicketDetail>(`${root}/enrollments/${id}/assignee`, { user_id: userId })).data,
-    onSuccess: invalidate,
+    mutationFn: async ({ id, ...change }: { id: number } & AssigneeChange) =>
+      (await api.put<TicketDetail>(`${root}/enrollments/${id}/assignee`, assigneeBody(change))).data,
+    onSettled: invalidate,
   })
 }
 
@@ -70,5 +87,18 @@ export function useAddTicketNote() {
     mutationFn: async ({ id, message }: { id: number; message: string }) =>
       (await api.post<RequestEvent>(`${root}/enrollments/${id}/notes`, { message })).data,
     onSuccess: invalidate,
+  })
+}
+
+/** Annul a request or a paid enrollment with a reason; a paid one opens a financial ticket. */
+export function useAnnulTicket() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ id, reason }: { id: number; reason: string }) =>
+      (await api.post<TicketDetail>(`${root}/enrollments/${id}/annul`, { reason })).data,
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: key })
+      void queryClient.invalidateQueries({ queryKey: ['financial-tickets'] })
+    },
   })
 }

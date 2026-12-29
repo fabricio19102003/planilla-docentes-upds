@@ -1,27 +1,29 @@
-import { KeyRound } from 'lucide-react'
+import { KeyRound, LockOpen, RotateCcw } from 'lucide-react'
 import { useState } from 'react'
 
-import { useIssueTemporaryPassword, useSetAccountActive } from '@/api/hooks/useReenrollment'
+import { useIssueTemporaryPassword, useResetToBirthDate, useSetAccountActive, useUnblockFirstAccess } from '@/api/hooks/useReenrollment'
 import { ConfirmAlertDialog, type ConfirmAlertSummary } from '@/components/shared/ConfirmAlertDialog'
 import { CredentialsDialog } from '@/components/students/CredentialsDialog'
 import { Alert, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { accountStatus, type PortalAccount, type TemporaryCredential } from '@/lib/reenrollmentState'
+import { accountStatus, accountSummaryText, type PortalAccount, type TemporaryCredential } from '@/lib/reenrollmentState'
 import { apiErrorMessage } from '@/lib/userCredentials'
+import { formatDateTimeInBolivia } from '@/lib/boliviaDates'
 
-function formatDateTime(value: string | null) {
-  return value ? new Date(`${value}Z`).toLocaleString('es-BO', { dateStyle: 'short', timeStyle: 'short' }) : '—'
-}
-
-export function PortalAccountCard({ studentId, account }: { studentId: number; account: PortalAccount | null }) {
+export function PortalAccountCard({ studentId, account, birthDateAvailable, closedUntil }: {
+  studentId: number; account: PortalAccount | null; birthDateAvailable: boolean; closedUntil: string | null
+}) {
   const issue = useIssueTemporaryPassword()
   const setActive = useSetAccountActive()
   const [credentials, setCredentials] = useState<TemporaryCredential[]>([])
   const [confirm, setConfirm] = useState<ConfirmAlertSummary | null>(null)
+  const reset = useResetToBirthDate()
+  const [confirmReset, setConfirmReset] = useState<ConfirmAlertSummary | null>(null)
+  const unblock = useUnblockFirstAccess()
   const status = accountStatus(account)
-  const error = issue.error ?? setActive.error
+  const error = issue.error ?? setActive.error ?? reset.error ?? unblock.error
 
   const issuePassword = () => issue.mutate(studentId, {
     onSuccess: (credential) => { setConfirm(null); setCredentials([credential]) },
@@ -34,12 +36,20 @@ export function PortalAccountCard({ studentId, account }: { studentId: number; a
           Portal del estudiante <Badge variant={status.variant}>{status.label}</Badge>
         </CardTitle>
         <CardDescription>
-          {account
-            ? `Último ingreso: ${formatDateTime(account.last_login)} · clave temporal generada: ${formatDateTime(account.temporary_issued_at)}`
-            : 'Genera una clave temporal para que el estudiante entre con su número de documento.'}
+          {accountSummaryText(account, birthDateAvailable, formatDateTimeInBolivia)}
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-wrap gap-2">
+        {closedUntil && (
+          <Alert variant="warning" role="status" className="basis-full">
+            <AlertTitle className="flex flex-wrap items-center justify-between gap-2">
+              Ingreso cerrado por intentos errados hasta el {formatDateTimeInBolivia(closedUntil)}
+              <Button size="sm" variant="outline" loading={unblock.isPending} onClick={() => unblock.mutate(studentId)}>
+                <LockOpen aria-hidden="true" />Abrir el acceso ahora
+              </Button>
+            </AlertTitle>
+          </Alert>
+        )}
         {error && <Alert variant="error" role="alert" className="w-full"><AlertTitle>{apiErrorMessage(error, 'No se pudo actualizar la cuenta.')}</AlertTitle></Alert>}
         <Button
           disabled={issue.isPending}
@@ -54,6 +64,20 @@ export function PortalAccountCard({ studentId, account }: { studentId: number; a
         >
           <KeyRound aria-hidden="true" />{account ? 'Generar nueva clave temporal' : 'Generar clave temporal'}
         </Button>
+        {account && birthDateAvailable && (
+          <Button
+            variant="outline"
+            disabled={reset.isPending}
+            onClick={() => setConfirmReset({
+              title: 'Restablecer el acceso con la fecha de nacimiento',
+              rows: [{ label: 'Cuenta', value: status.label }],
+              consequence: 'Confirma la identidad del estudiante. Volverá a entrar con su fecha de nacimiento.',
+              confirmLabel: 'Restablecer acceso',
+            })}
+          >
+            <RotateCcw aria-hidden="true" />Restablecer acceso
+          </Button>
+        )}
         {account && (
           <Button
             variant="outline"
@@ -65,6 +89,8 @@ export function PortalAccountCard({ studentId, account }: { studentId: number; a
         )}
       </CardContent>
       <ConfirmAlertDialog summary={confirm} pending={issue.isPending} onConfirm={issuePassword} onCancel={() => setConfirm(null)} />
+      <ConfirmAlertDialog summary={confirmReset} pending={reset.isPending} onCancel={() => setConfirmReset(null)}
+        onConfirm={() => reset.mutate(studentId, { onSettled: () => setConfirmReset(null) })} />
       <CredentialsDialog credentials={credentials} onClose={() => setCredentials([])} />
     </Card>
   )

@@ -1,16 +1,17 @@
-import { Upload } from 'lucide-react'
-import { useRef, useState } from 'react'
+import { ArrowRight } from 'lucide-react'
+import { useState } from 'react'
+import { Link } from 'react-router-dom'
 
-import { useImportPayments, usePaymentImports, useSavePaymentConfig } from '@/api/hooks/useReenrollment'
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { usePaymentImports, useSavePaymentConfig } from '@/api/hooks/useReenrollment'
+import { ConfirmAlertDialog } from '@/components/shared/ConfirmAlertDialog'
+import { Alert, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { mappingConflict, paymentPeriodChangeSummary } from '@/lib/payments'
 import {
   formatImportTime,
-  importRefusal,
-  importSummary,
   lastImportLabel,
   paymentPeriodLabel,
   paymentPeriodPayload,
@@ -23,6 +24,7 @@ function ConfigForm({ window }: { window: ReenrollmentWindow }) {
   const [year, setYear] = useState(window.payment_config?.year?.toString() ?? '')
   const [period, setPeriod] = useState(window.payment_config?.period?.toString() ?? '')
   const payload = paymentPeriodPayload(year, period)
+  const conflict = mappingConflict(save.error)
   return (
     <form
       className="grid gap-3 sm:grid-cols-2"
@@ -47,74 +49,24 @@ function ConfigForm({ window }: { window: ReenrollmentWindow }) {
         <Button type="submit" disabled={save.isPending || !payload}>Guardar período</Button>
         {save.isSuccess && <span role="status" className="text-sm text-muted-foreground">Período guardado.</span>}
       </div>
-      {save.isError && (
+      {save.isError && !conflict && (
         <Alert variant="error" role="alert" className="sm:col-span-2"><AlertTitle>{apiErrorMessage(save.error, 'No se pudo guardar el período.')}</AlertTitle></Alert>
       )}
+      <ConfirmAlertDialog
+        summary={conflict ? paymentPeriodChangeSummary(conflict.affected) : null}
+        pending={save.isPending}
+        onConfirm={() => { if (save.variables) save.mutate({ ...save.variables, confirm: true }) }}
+        onCancel={() => save.reset()}
+      />
     </form>
   )
 }
 
-function ImportReport() {
-  const importer = useImportPayments()
-  const input = useRef<HTMLInputElement>(null)
-  const [file, setFile] = useState<File | null>(null)
-  const refusal = importer.isError ? importRefusal(importer.error) : null
-  const result = importer.data
-  return (
-    <div className="space-y-3">
-      <form
-        className="flex flex-wrap items-end gap-3"
-        onSubmit={(event) => {
-          event.preventDefault()
-          if (!file) return
-          importer.mutate(file, { onSuccess: () => { setFile(null); if (input.current) input.current.value = '' } })
-        }}
-      >
-        <div className="min-w-64 flex-1">
-          <Label htmlFor="payment-file">Reporte del portal de pagos (.xlsx)</Label>
-          <Input id="payment-file" ref={input} type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-            onChange={(event) => { importer.reset(); setFile(event.target.files?.[0] ?? null) }} />
-        </div>
-        <Button type="submit" disabled={!file || importer.isPending}><Upload aria-hidden="true" />Importar reporte</Button>
-      </form>
-      {importer.isError && (
-        <Alert variant="error" role="alert">
-          <AlertTitle>{refusal?.message ?? apiErrorMessage(importer.error, 'No se pudo importar el reporte.')}</AlertTitle>
-          {refusal && refusal.errors.length > 0 && (
-            <AlertDescription>
-              <ul className="mt-1 max-h-48 list-disc space-y-0.5 overflow-y-auto pl-5" aria-label="Filas con errores">
-                {refusal.errors.map((error) => <li key={`${error.row}-${error.message}`}>Fila {error.row}: {error.message}</li>)}
-              </ul>
-            </AlertDescription>
-          )}
-        </Alert>
-      )}
-      {result && (
-        <Alert variant="success" role="status">
-          <AlertTitle>Reporte importado. {importSummary(result)}</AlertTitle>
-          <AlertDescription className="space-y-2">
-            {result.alertas.length > 0 && (
-              <div>
-                <p className="font-medium">Cuotas ya pagadas que el portal ahora informa con otro estado (siguen pagadas):</p>
-                <ul className="list-disc pl-5">
-                  {result.alertas.map((alert) => <li key={alert.codigo_cuota}>{alert.documento} · {alert.codigo_cuota} · {alert.estado}</li>)}
-                </ul>
-              </div>
-            )}
-            {result.documentos_no_reconocidos.length > 0 && (
-              <div>
-                <p className="font-medium">Documentos que no son de ningún estudiante ({result.documentos_no_reconocidos.length}):</p>
-                <p className="max-h-24 overflow-y-auto">{result.documentos_no_reconocidos.join(', ')}</p>
-              </div>
-            )}
-          </AlertDescription>
-        </Alert>
-      )}
-    </div>
-  )
+function paymentsPath({ payment_config: config }: ReenrollmentWindow): string {
+  return config?.year != null && config.period != null ? `/payments?year=${config.year}&period=${config.period}` : '/payments'
 }
 
-/** Payment control of the selected window: its payment period, the report import and the latest imports. */
+/** Payment control of the selected window: its payment period, the way to «Pagos» and the latest imports. */
 export function PaymentCard({ window }: { window: ReenrollmentWindow }) {
   const imports = usePaymentImports()
   const latest = imports.data?.[0]?.imported_at ?? null
@@ -134,7 +86,12 @@ export function PaymentCard({ window }: { window: ReenrollmentWindow }) {
           <Alert variant="warning"><AlertTitle>Indica el período de pago: sin él no se puede completar ninguna rematrícula.</AlertTitle></Alert>
         )}
         <ConfigForm key={`${window.id}-${JSON.stringify(window.payment_config ?? null)}`} window={window} />
-        <ImportReport />
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border px-4 py-3">
+          <p className="min-w-0 flex-1 basis-64 text-sm text-muted-foreground">
+            Los reportes del portal de pagos se importan en «Pagos», junto con las plantillas y los precios del período.
+          </p>
+          <Button variant="outline" size="sm" render={<Link to={paymentsPath(window)} />}>Ir a Pagos<ArrowRight aria-hidden="true" /></Button>
+        </div>
         {imports.data && imports.data.length > 0 && (
           <ul className="divide-y rounded-lg border text-sm" aria-label="Últimas importaciones">
             {imports.data.map((receipt) => (

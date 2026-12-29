@@ -1,4 +1,22 @@
 {
+  "changes": {
+    "blocked_reason": "Podrás pedir un cambio cuando Registro complete tu rematrícula.",
+    "can_change_group": false,
+    "can_withdraw": false,
+    "current": null,
+    "group_until": null,
+    "history": [],
+    "withdraw_until": null
+  },
+  "charges": [
+    {
+      "amount": 250,
+      "code": "carnet_universitario",
+      "cuotas": 1,
+      "label": "Carnet universitario",
+      "total": 250
+    }
+  ],
   "eligibility": {
     "blocked": [],
     "graded_term": "I/2026",
@@ -76,9 +94,31 @@
     "semester_size": 7,
     "target_semester": 3
   },
+  "financial_message": "Recibimos tu pago y Registro lo está revisando. No pagues todavía; te avisaremos.",
+  "financial_status": "en_revision",
+  "first_payment": {
+    "amount": 1075,
+    "lines": [
+      {
+        "amount": 825,
+        "label": "Cuota 1 del plan Beca Fundador"
+      },
+      {
+        "amount": 250,
+        "label": "Carnet universitario"
+      }
+    ],
+    "source": "computed"
+  },
   "gates": {
+    "can_cancel": false,
+    "can_edit": true,
+    "document_lapsed": null,
+    "document_status": "aprobado",
     "is_foreign": false,
-    "migration_regularizado": null
+    "migration_regularizado": null,
+    "payment_registered": false,
+    "step": "eleccion"
   },
   "groups_by_semester": {
     "2": []
@@ -98,26 +138,23 @@
   ],
   "payment": {
     "due": {
-      "amount": 0,
-      "lines": [],
-      "source": "report"
+      "amount": 825,
+      "lines": [
+        {
+          "amount": 825,
+          "label": "Cuota 1 del plan Beca Fundador"
+        }
+      ],
+      "source": "computed"
     },
     "last_import_at": "<datetime>",
     "manual_review": [],
     "paid": {
-      "plantillas": [
-        {
-          "cuotas": 1,
-          "monto_pagado": 150.0,
-          "monto_total": 150.0,
-          "pagadas": 1,
-          "plantilla": "MED SIN BECA"
-        }
-      ],
+      "plantillas": [],
       "totals": {
-        "monto_pagado": 150.0,
+        "monto_pagado": 0.0,
         "monto_pendiente": 0.0,
-        "monto_total": 150.0
+        "monto_total": 0.0
       }
     },
     "reasons": [],
@@ -138,11 +175,17 @@
     }
   },
   "request": null,
+  "to_pay": null,
   "window": {
     "ends_on": "2026-12-20",
+    "group_changes_until": null,
     "id": 1,
     "is_open": true,
+    "payment_days": 5,
+    "payment_deadline": "2026-12-25",
+    "seat_days": 3,
     "starts_on": "2026-12-01",
-    "term_code": "I/2027"
+    "term_code": "I/2027",
+    "withdrawals_until": null
   }
 }

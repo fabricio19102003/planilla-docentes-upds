@@ -19,17 +19,42 @@ La facturación publicada mantiene además sus avisos por WhatsApp y correo, sin
 
 | Aviso | Cuándo se crea | Enlace |
 |-------|----------------|--------|
+| Guardamos tu elección | El estudiante guarda una elección nueva o cambia de grupo y aún no se envía: dice hasta cuándo completar el primer pago (o que el plazo está detenido; si ya está pagada, que solo falta aprobar el documento) | `/estudiante/rematricula` |
+| Plan de pago en revisión | Se abre un ticket **Plan distinto** o **Cobro faltante**: que no pague todavía | `/estudiante/rematricula` |
+| Estamos revisando tu pago | Un pago en una plantilla sin concepto detiene el plazo: que no pague todavía | `/estudiante/rematricula` |
+| Plan de pago listo | El ticket se cierra (por el reporte o por Registro), o se asigna el concepto que faltaba, y falta pagar. A un extranjero con el documento en revisión se le dice que todavía no pague | `/estudiante/rematricula` |
+| Validamos tu pago | La solicitud pasa a *Pendiente* y llega a Registro | `/estudiante/rematricula` |
+| Se liberó tu lugar | Un corte completo posterior al plazo libera una solicitud sin ningún pago ni ticket (nombra lo que faltaba, con los mismos nombres que el portal), o Registro libera un plazo vencido (dice que Registro lo liberó, sin el motivo). Ofrece volver a elegir solo si el portal lo permite: la ventana sigue abierta y Registro no cerró el pago como «ya no sirve». Si Registro dejó el pago como usable, dice además cuánto sigue a favor del estudiante | `/estudiante/rematricula` |
+| Tu documento venció | Una rematrícula ya pagada no puede avanzar porque venció la aprobación del documento (se abre **Documento vencido con pago**): su pago está seguro, su lugar sigue reservado y que lo suba de nuevo (o que ya se está revisando el nuevo). Una vez por documento vencido | `/estudiante/rematricula` |
+| Registro está revisando tu caso | Termina el plazo de una solicitud con algún pago o ticket: su lugar sigue reservado y no debe pagar todavía | `/estudiante/rematricula` |
+| Registro te dio más plazo | Registro da más plazo: dice hasta qué día puede pagar (o que todavía no pague si queda otra revisión). Si ya estaba completa, solo recibe **Validamos tu pago** | `/estudiante/rematricula` |
+| Mañana vence tu plazo de pago | El día anterior al último día de pago, a quien no completó el primer pago; una vez por plazo | `/estudiante/rematricula` |
+| Registro anuló tu solicitud de rematrícula | Registro anula una elección o una solicitud. No incluye el motivo; si estaba pagada dice que revisará el pago con Finanzas | `/estudiante/rematricula` |
+| Registro reabrió tu solicitud de rematrícula | Registro reabre una que anuló, una que perdió el lugar con el pago usable o sin decidir, o una que anuló el estudiante con un pago usable | `/estudiante/rematricula` |
 | Rematrícula observada | Registro observa la solicitud; incluye el motivo | `/estudiante/rematricula` |
 | Rematrícula realizada | Registro marca la solicitud como realizada (ya se puede bajar el comprobante) | `/estudiante/rematricula` |
-| Cambió tu grupo principal | Registro cambia el grupo principal; incluye el motivo | `/estudiante/rematricula` |
-| Documento migratorio aprobado / rechazado | Registro revisa el documento; el rechazo incluye el motivo | `/estudiante/rematricula` |
+| Cambió tu grupo principal | Registro cambia el grupo principal de una solicitud todavía no realizada; incluye el motivo | `/estudiante/rematricula` |
+| Recibimos tu pedido de cambio | Se crea un cambio sobre una rematrícula realizada. Si lo creó Registro, dice que Registro anotó el cambio | `/estudiante/rematricula` |
+| Tu cambio fue realizado | Registro marca el cambio como realizado | `/estudiante/rematricula` |
+| Tu pedido de cambio fue rechazado | Registro rechaza el cambio; incluye el motivo | `/estudiante/rematricula` |
+| Finanzas revisó tu retiro de materias | Se cierra el ticket **Ajuste por cambio**: dice qué monto se aplica en el período | `/estudiante/rematricula` |
+| Documento de identidad aprobado / rechazado | Registro (o la verificación automática, solo para el migratorio) decide el documento migratorio o la cédula; el rechazo incluye el motivo | `/estudiante/rematricula` |
+| Documento de identidad en revisión otra vez | Registro reabre un documento ya decidido | `/estudiante/rematricula` |
 | Inscripción al curso intensivo realizada | Registro marca la inscripción como realizada | `/estudiante/intensivos` |
-| Curso intensivo confirmado / cancelado | Registro cierra el curso. La cancelación solo avisa cuando el personal cierra o anula el curso, nunca cuando el propio estudiante cancela | `/estudiante/intensivos` |
+| Inscrito en el curso intensivo | El pago llegó a tiempo y el documento está aprobado (al importar un corte, aprobar el documento o solicitar el curso). Con la Cuota 1 en 0 Bs no habla de un pago: dice que no había nada que pagar | `/estudiante/intensivos` |
+| Tu documento venció (curso) | Lo mismo con una solicitud pagada de un curso intensivo abierto: su pago está seguro y que suba el documento de nuevo | `/estudiante/intensivos` |
+| Mínimo alcanzado | La primera vez que los inscritos pagados cubren el pago docente. A todos los que tienen una solicitud activa, una sola vez | `/estudiante/intensivos` |
+| Curso confirmado | Cuando Registro confirma el curso. A todos los que tienen una solicitud activa | `/estudiante/intensivos` |
+| Solicitud de curso intensivo anulada | El primer corte posterior al plazo sin pago a tiempo, o Registro anula una solicitud sin pagar (con el motivo). Nunca cuando cancela el propio estudiante | `/estudiante/intensivos` |
+| Inscripción al curso intensivo anulada | Registro anula una inscripción ya pagada, o cierra como no utilizable el pago de una solicitud que esperaba; solo dice que revisará el pago con Finanzas | `/estudiante/intensivos` |
+| El curso intensivo no se abre | Registro cierra el curso como «no se abre»; a quien pagó se le dice que Registro revisará su pago con Finanzas; a los demás, el motivo (falta de inscritos, o decisión de Registro si ya cubría su costo) | `/estudiante/intensivos` |
 | Se abrió la rematrícula | Al llegar la fecha de inicio de la ventana (o al crearla/editarla ya abierta). A **todas las cuentas activas**, una vez por ventana | `/estudiante/rematricula` |
-| Recordatorio de rematrícula | 3 días antes del cierre y el último día, solo a quienes **no enviaron** solicitud (una solicitud anulada cuenta como no enviada). También el día de apertura, si coincide | `/estudiante/rematricula` |
-| Recordatorio de curso intensivo | 3 días antes del cierre de la inscripción y el último día, a los estudiantes a quienes el portal ofrece el curso (materia a recursar o pendiente, sin cupo tomado) | `/estudiante/intensivos` |
+| Recordatorio de rematrícula | 3 días antes del cierre y el último día, solo a quienes **todavía no eligieron** grupo y materias (una solicitud anulada cuenta como no elegida, salvo que Registro tenga su pago o lo haya cerrado como no utilizable, y por eso no pueda volver a elegir; quien espera pago ya eligió). También el día de apertura, si coincide | `/estudiante/rematricula` |
+| Recordatorio de curso intensivo | 3 días antes del cierre de la inscripción y el último día, a los estudiantes a quienes el portal ofrece el curso (materia a recursar o pendiente, sin solicitud) | `/estudiante/intensivos` |
 
-Los avisos programados (apertura y recordatorios) se envían **una sola vez** por ventana o curso: el sistema anota cada envío (`notification_markers`), así que reiniciar el servicio no los repite. La fecha es la de Bolivia. Si el servicio estuvo apagado justo el día de un recordatorio, ese recordatorio no se envía después.
+Cuando el estudiante cancela su propio pedido de cambio no se le avisa. En la rematrícula el recorrido normal es: **Guardamos tu elección** → pago → **Validamos tu pago** → **Rematrícula realizada**. Los de plan de pago, lugar liberado y vencimiento solo salen si algo se interpone (ver [Gestión estudiantil](gestion-estudiantil.md)). Cambiar o quitar el concepto de una plantilla **no manda avisos por sí solo**, salvo los de una solicitud que con ese cambio queda completa (**Validamos tu pago**) o la que sale de una revisión que ya se le había avisado (**Plan de pago listo**).
+
+Los avisos programados (apertura, recordatorios y vencimiento del plazo de pago) se envían **una sola vez** por ventana, curso o plazo: el sistema anota cada envío (`notification_markers`), así que reiniciar el servicio no los repite. La fecha es la de Bolivia. Si el servicio estuvo apagado justo el día de un recordatorio, ese recordatorio no se envía después.
 
 ## Configuración (una vez)
 
@@ -59,6 +84,7 @@ Es un proceso aparte (como `official_whatsapp_worker`) definido en `deploy/compo
 
 - Ejecuta `python -m app.workers.notifications_runner`, con la misma imagen y variables que `backend`, `read_only` y healthcheck propio. `deploy/scripts/deploy.sh` lo detiene antes de migrar y lo levanta después; `rollback.sh` lo deja detenido (la imagen anterior puede no tener el módulo).
 - Cada ciclo (≈30 s) hace dos cosas: **(1)** guarda los avisos programados que toquen hoy (apertura y recordatorios) y **(2)** envía los push pendientes de la cola `push_outbox`.
+- En (1), una vez por día (marca `lapsed_documents:<fecha>`), revisa quién pagó y espera con la aprobación del documento vencida y abre **Documento vencido con pago**. La marca y los tickets van en la misma transacción: si falla se reintenta, y un segundo proceso no los repite. Si el servicio está apagado, los cortes los detectan igual.
 - Un push se envía **como máximo una vez por aviso y suscripción**. Si el servicio de push responde 404/410, la suscripción venció y se borra. Cualquier otro error se reintenta con espera creciente (1, 2, 4… minutos, tope 1 hora, 6 intentos) y luego queda como `failed`; un aviso con más de 24 h se descarta sin enviar. Nada de esto toca el aviso guardado.
 - Sale a internet por `edge_net`, igual que `backend` (`backend_net` es interna).
 

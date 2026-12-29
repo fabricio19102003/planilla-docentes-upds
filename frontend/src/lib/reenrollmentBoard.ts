@@ -1,5 +1,7 @@
 // Pure helpers of the Registro board and the period metrics of re-enrollment requests.
 
+import { formatDateInBolivia } from './boliviaDates.ts'
+import { kindLabel } from './financialTickets.ts'
 import { paymentBlockReason, type Assignee, type InboxFilters, type InboxRow, type RequestEvent, type RequestStatusValue, type WindowMetrics } from './reenrollmentState.ts'
 
 export const BOARD_COLUMNS: RequestStatusValue[] = ['pendiente', 'observada', 'realizada', 'anulada']
@@ -35,8 +37,15 @@ export type DropAction =
 /** What dropping a card of column ``from`` on column ``to`` asks for; the API keeps enforcing every rule. */
 export function dropAction(from: RequestStatusValue, to: RequestStatusValue): DropAction {
   if (from === to) return { kind: 'none' }
-  if (from === 'anulada') return { kind: 'refuse', reason: 'La solicitud fue anulada por el estudiante y no se puede mover.' }
-  if (to === 'anulada') return { kind: 'refuse', reason: 'Solo el estudiante puede anular su solicitud.' }
+  if (from === 'anulada') return { kind: 'refuse', reason: 'La solicitud está anulada y el tablero no la mueve: ábrela para ver si se puede reabrir.' }
+  if (to === 'anulada') {
+    return {
+      kind: 'refuse',
+      reason: from === 'realizada'
+        ? 'Para anular una rematrícula realizada, ábrela, reábrela como pendiente y usa «Anular».'
+        : 'El tablero no anula solicitudes: ábrela y usa «Anular».',
+    }
+  }
   if (to === 'realizada') return { kind: 'complete' }
   if (to === 'observada') return { kind: 'observe' }
   return { kind: 'reopen' }
@@ -62,7 +71,21 @@ export function assigneeLabel(assignee: Assignee | null | undefined): string {
   return assignee ? assignee.full_name : 'Sin asignar'
 }
 
+/** What to say when a move takes a ticket from somebody else (or frees theirs); null when it was nobody's or mine. */
+export function takenFromNote(previous: Assignee | null | undefined, { userId, freed = false }: { userId: number | undefined; freed?: boolean }): string | null {
+  if (!previous || userId === undefined || previous.id === userId) return null
+  return `Antes estaba a cargo de ${previous.full_name}; ${freed ? 'quedó sin responsable' : 'ahora está a tu cargo'}.`
+}
+
 /** Whether the next «Tomar» makes sense: nobody has the ticket yet or somebody else does. */
+/** Who is responsible now. `expectedUserId` goes only when taking: who the screen showed, so the server refuses if
+ * somebody else took it meanwhile. Choosing somebody on purpose leaves it out. */
+export interface AssigneeChange { userId: number | null; expectedUserId?: number | null }
+
+export function assigneeBody({ userId, expectedUserId }: AssigneeChange) {
+  return { user_id: userId, ...(expectedUserId === undefined ? {} : { expected_user_id: expectedUserId }) }
+}
+
 export function canTake(assignee: Assignee | null | undefined, currentUserId: number | undefined): boolean {
   return currentUserId !== undefined && assignee?.id !== currentUserId
 }
@@ -124,6 +147,13 @@ const EVENT_LABELS: Record<RequestEvent['kind'], string> = {
   unassigned: 'Quitó el responsable',
   note: 'Nota interna',
   scheduled: 'Asignó un grupo',
+  chosen: 'Eligió grupo y materias',
+  expired: 'Se liberó el cupo',
+  payment_validated: 'Pago validado: se envió a Registro',
+  plan_ticket_opened: 'Abrió un ticket financiero',
+  plan_ticket_resolved: 'Cerró un ticket financiero',
+  annulled: 'Anuló la solicitud',
+  term_extended: 'Dio más plazo',
 }
 
 /** One line of the history: «Ana Pérez · Observó la solicitud (Pago pendiente)». */
@@ -132,5 +162,8 @@ export function eventTitle(event: Pick<RequestEvent, 'kind' | 'actor_name' | 'de
   let suffix = ''
   if (event.kind === 'observed' && typeof details.label === 'string') suffix = ` (${details.label})`
   if (event.kind === 'assigned' && typeof details.assignee_name === 'string') suffix = ` a ${details.assignee_name}`
+  if (event.kind === 'term_extended' && typeof details.last_payment_day === 'string') suffix = ` hasta el ${formatDateInBolivia(details.last_payment_day)}`
+  if (event.kind === 'expired' && typeof details.last_payment_day === 'string') suffix = `: no pagó hasta el ${formatDateInBolivia(details.last_payment_day)}`
+  if ((event.kind === 'plan_ticket_opened' || event.kind === 'plan_ticket_resolved') && typeof details.kind === 'string') suffix = ` (${kindLabel(details.kind)})`
   return `${event.actor_name} · ${EVENT_LABELS[event.kind]}${suffix}`
 }

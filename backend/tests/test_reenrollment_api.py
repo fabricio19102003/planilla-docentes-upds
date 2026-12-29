@@ -9,12 +9,18 @@ from app.models.academic_management import (
     AcademicGroup, AcademicScheduleDraft, AcademicSchedulePublication, AcademicSchedulePublishedBlock,
 )
 from app.models.academic_records import CurriculumPlan
+from app.database import get_db
+from app.main import app
 from app.models.activity_log import ActivityLog
+from app.models.migration_documents import StudentMigrationSubmission
 from app.models.student_portal import ReenrollmentRequest
 from app.services import reenrollment
 from tests.payments_support import pay, pay_document
 from tests.test_reenrollment_eligibility import I_2026, _load
 from tests.test_student_accounts import _as, _login
+
+# These tests start from a request Finance has in order: the plantillas are not what they check.
+pytestmark = pytest.mark.usefixtures("finance_in_order")
 
 ADMIN = "/api/admin/reenrollment"
 PORTAL = "/api/student-portal"
@@ -26,8 +32,39 @@ def frozen_today(monkeypatch):
     monkeypatch.setattr(reenrollment, "bolivia_today", lambda: TODAY)
 
 
-def _student_token(client, student, paid=True):
-    """A student session; the student is made al día first (sending needs it) unless ``paid`` is false."""
+def _cedula(db_session, student, status="aprobado"):
+    """A national's cédula on file, as choosing and completing need it."""
+    item = StudentMigrationSubmission(
+        student_id=student.id, alternative="cedula_identidad", status=status, file_path="x/front.png",
+        original_name="front.png", content_type="image/png", size_bytes=1, back_file_path="x/back.png",
+        back_original_name="back.png", back_content_type="image/png", back_size_bytes=1)
+    db_session.add(item)
+    db_session.flush()
+    return item
+
+
+def _migratory(db_session, student, status="aprobado"):
+    """A foreign student's migratory document on file."""
+    item = StudentMigrationSubmission(
+        student_id=student.id, alternative="visto_fronterizo", status=status, file_path="x/visa.png",
+        original_name="visa.png", content_type="image/png", size_bytes=1)
+    db_session.add(item)
+    db_session.flush()
+    return item
+
+
+def _as_sent(db_session, request_id):
+    """Put a request in Registro's inbox whatever its payment, as one sent before Registro's last import."""
+    request = db_session.get(ReenrollmentRequest, request_id)
+    request.status = "pendiente"
+    db_session.flush()
+
+
+def _student_token(client, student, paid=True, document=True):
+    """A student session; the student is made al día first unless ``paid`` is false, and a national gets an approved
+    cédula unless ``document`` is false (a foreign student's document is each test's own business)."""
+    if document and not student.is_foreign:
+        _cedula(next(app.dependency_overrides[get_db]()), student)
     if paid:
         pay_document(client, student.document_number)
     issued = client.post(f"/api/admin/academic-records/students/{student.id}/account/temporary-password").json()
@@ -305,7 +342,7 @@ def test_a_student_token_never_opens_the_inbox(client, world):
 
 
 @pytest.mark.parametrize("action", ["reopen", "complete"])
-def test_staff_actions_on_an_observed_request_never_overbook(client, db_session, world, action):
+def test_an_observed_request_keeps_its_place_so_staff_actions_never_overbook(client, db_session, world, action):
     _window(client)
     good, failing = _student_token(client, world["good"]), _student_token(client, world["failing"])
     m01 = world["groups"]["M-01"]  # capacity 1
@@ -313,15 +350,14 @@ def test_staff_actions_on_an_observed_request_never_overbook(client, db_session,
                              json={"main_group_id": m01.id, "items": []}).json()["id"]
     pay(client, request_id)
     client.post(f"{ADMIN}/requests/{request_id}/observe", json={"reason": "pago_pendiente", "message": "Falta pago en caja"})
-    # Observing gives the place back, so another student can take it.
-    assert client.post(f"{PORTAL}/reenrollment/request", headers=_as(failing),
-                       json={"main_group_id": m01.id, "items": []}).status_code == 200
 
+    second = client.post(f"{PORTAL}/reenrollment/request", headers=_as(failing),
+                         json={"main_group_id": m01.id, "items": []})
     response = client.post(f"{ADMIN}/requests/{request_id}/{action}")
 
-    assert (response.status_code, response.json()["detail"]) == (409, "El grupo M-01 ya no tiene cupos")
+    assert (second.status_code, second.json()["detail"]) == (409, "El grupo M-01 ya no tiene cupos")
+    assert response.status_code == 200, response.text
     assert reenrollment._taken(db_session, [m01.id])[m01.id] == 1
-    assert client.get(f"{ADMIN}/requests/{request_id}").json()["status"] == "observada"
 
 
 def test_a_student_takes_one_place_per_group_even_with_a_retake_there(client, db_session):

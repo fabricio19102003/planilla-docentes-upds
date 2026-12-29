@@ -14,7 +14,7 @@ from tests.test_reenrollment_tickets import (  # noqa: F401  (the fixtures are u
 )
 
 RECORDS = "/api/admin/academic-records"
-ROW_KEYS = {
+ROW_KEYS = {"released_at", 
     "id", "student_id", "document_number", "full_name", "is_foreign", "migration_regularizado", "target_semester",
     "main_group_code", "main_group_shift", "status", "recursado_count", "unscheduled_count", "pending_count",
     "scholarship_label", "review_required", "review_reason", "submitted_at", "payment", "assignee",
@@ -23,6 +23,10 @@ STUDENT_KEYS = {
     "id", "document_number", "full_name", "nationality", "is_foreign", "legacy_enrollment_status", "last_term",
     "record_count",
 }
+
+
+# These tests start from a request Finance has in order: the plantillas are not what they check.
+pytestmark = pytest.mark.usefixtures("finance_in_order")
 
 
 def _ids(client, **params):

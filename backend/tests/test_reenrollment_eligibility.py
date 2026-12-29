@@ -8,9 +8,15 @@ from types import SimpleNamespace
 import pytest
 
 from app.models.academic_records import Student
+from app.services import payment_concepts, reenrollment_plans
 from app.services import academic_history_import as importer
 from app.services import reenrollment_eligibility as eligibility
 from tests.test_academic_history_import import _csv, _row
+
+
+def _evaluate(db, student, *args):
+    """The eligibility with the amounts of the default prices, as the student sees it."""
+    return reenrollment_plans.with_prices(eligibility.evaluate(db, student, *args), payment_concepts.defaults())
 
 I_2025 = {"literal": "Primer Semestre", "year": "2025", "offer": "2025/ Semestre I"}
 II_2025 = {"literal": "Segundo Semestre", "year": "2025", "offer": "2025/ Semestre II"}
@@ -49,7 +55,7 @@ def test_a_student_who_never_failed_takes_the_next_semester_with_fundador(db_ses
         ("Caso Básico Clínico Integrador II CBC-0200", "Retirado", 0, I_2026),
     ])
 
-    result = eligibility.evaluate(db_session, student)
+    result = _evaluate(db_session, student)
 
     assert (result["last_term"], result["graded_term"]) == ("I/2026", "I/2026")
     assert (result["primary_semester"], result["target_semester"]) == (2, 3)
@@ -77,7 +83,7 @@ def test_failed_subjects_are_recursado_charged_for_three_at_most(db_session):
         ("Caso Básico II CBC-0200", "Aprobado", 70, I_2026),
     ])
 
-    result = eligibility.evaluate(db_session, student)
+    result = _evaluate(db_session, student)
 
     assert (result["primary_semester"], result["target_semester"]) == (2, 3)
     assert [(r["code"], r["semester"]) for r in result["recursado"]] == [
@@ -96,7 +102,7 @@ def test_a_failed_subject_approved_later_is_not_recursado_but_still_loses_the_sc
         ("Anatomía Humana II MRF-0200", "Aprobado", 90, I_2026),
     ])
 
-    result = eligibility.evaluate(db_session, student)
+    result = _evaluate(db_session, student)
 
     assert result["recursado"] == []
     assert result["scholarship"]["category"] == "sin_beca"
@@ -108,11 +114,11 @@ def test_desafio_needs_an_average_of_61_or_more_and_fundador_above_64(db_session
     none = _load(db_session, "DES-4", [("Anatomía II MRF-0200", "Aprobado", 60, I_2026)])
     fundador_edge = _load(db_session, "DES-3", [("Anatomía II MRF-0200", "Aprobado", 64, I_2026)])
 
-    assert eligibility.evaluate(db_session, desafio)["scholarship"]["category"] == "desafio"
-    assert eligibility.evaluate(db_session, desafio)["scholarship"]["cuota"] == 1320
-    assert eligibility.evaluate(db_session, desafio_edge)["scholarship"]["category"] == "desafio"
-    assert eligibility.evaluate(db_session, none)["scholarship"]["category"] == "sin_beca"
-    assert eligibility.evaluate(db_session, fundador_edge)["scholarship"]["category"] == "desafio"
+    assert _evaluate(db_session, desafio)["scholarship"]["category"] == "desafio"
+    assert _evaluate(db_session, desafio)["scholarship"]["cuota"] == 1320
+    assert _evaluate(db_session, desafio_edge)["scholarship"]["category"] == "desafio"
+    assert _evaluate(db_session, none)["scholarship"]["category"] == "sin_beca"
+    assert _evaluate(db_session, fundador_edge)["scholarship"]["category"] == "desafio"
 
 
 @pytest.mark.parametrize("grade,category", [
@@ -141,7 +147,7 @@ def test_ties_go_to_the_higher_semester_and_intensive_terms_are_ignored(db_sessi
         ("Epidemiología SCP-0500", "Aprobado", 90, INV_2026),
     ])
 
-    result = eligibility.evaluate(db_session, student)
+    result = _evaluate(db_session, student)
 
     assert (result["last_term"], result["primary_semester"], result["target_semester"]) == ("I/2026", 4, 5)
     assert result["scholarship"]["average"] == 70
@@ -154,7 +160,7 @@ def test_an_ungraded_current_term_sets_the_semester_and_the_last_graded_term_the
         ("Fisiología I FUN-0310", "Pendiente", 0, II_2026),
     ])
 
-    result = eligibility.evaluate(db_session, student)
+    result = _evaluate(db_session, student)
 
     assert (result["last_term"], result["graded_term"]) == ("II/2026", "I/2026")
     assert (result["primary_semester"], result["target_semester"]) == (3, 4)
@@ -169,7 +175,7 @@ def test_the_last_semester_is_the_cap_and_a_student_without_history_gets_no_targ
     db_session.add(empty)
     db_session.flush()
 
-    assert eligibility.evaluate(db_session, student)["target_semester"] == 10
-    result = eligibility.evaluate(db_session, empty)
+    assert _evaluate(db_session, student)["target_semester"] == 10
+    result = _evaluate(db_session, empty)
     assert (result["primary_semester"], result["target_semester"], result["regular"]) == (None, None, [])
     assert result["scholarship"]["average"] is None

@@ -2,6 +2,7 @@ import { expect, test, type FileChooser, type Page, type Route } from '@playwrig
 
 import { es } from '../src/i18n/student/es'
 import { ptBR } from '../src/i18n/student/pt-BR'
+import { MIGRATORY, acceptTerms, addSides, chooseDocument, fileInput, flow, nextButton, openFlow, submitButton } from './support/document-flow'
 
 // S1/S2/S4/S6/S9: the redesigned student shell (desktop top nav, mobile notch bar, 404).
 
@@ -17,15 +18,16 @@ const studentProfile = {
 }
 
 const reenrollment = {
-  window: { id: 1, term_code: 'I/2027', starts_on: '2027-01-10', ends_on: '2027-01-25', is_open: true },
+  window: { id: 1, term_code: 'I/2027', starts_on: '2027-01-10', ends_on: '2027-01-25', is_open: true, seat_days: 3, payment_days: 5, payment_deadline: '2027-01-30' },
   eligibility: {
     last_term: 'II/2026', graded_term: 'II/2026', primary_semester: 3, target_semester: 4, regular: [], recursado: [], pending: [],
     scholarship: { category: 'sin_beca', label: 'Sin beca', average: 72, cuota: 1150, cuotas: 5, total: 5750, never_failed: true },
     recursado_fee: {},
   },
   main_groups: [], groups_by_semester: {}, request: null,
+  to_pay: null, financial_status: 'en_orden', financial_message: null,
   payment: { status: 'al_dia', reasons: [], manual_review: [], last_import_at: null, paid: { plantillas: [], totals: { monto_total: 0, monto_pagado: 0, monto_pendiente: 0 } } },
-  gates: { is_foreign: false, migration_regularizado: null },
+  gates: { is_foreign: false, migration_regularizado: null, document_status: 'aprobado', step: 'eleccion', can_edit: true, can_cancel: false, payment_registered: false },
 }
 
 async function mockStudent(page: Page, extra: Record<string, unknown> = {}) {
@@ -215,9 +217,17 @@ const plansOf = (reprobadas: number) => ({
   semester: { category: 'diferenciado_20', label: 'Diferenciado 20%', cuota: 1320, cuotas: 5, total: 6600, counted_subjects: 2 + reprobadas },
   reprobadas: reprobadas === 0 ? null : { subjects: reprobadas, charged: reprobadas, cuota: 240 * reprobadas, cuotas: 5, total: 1200 * reprobadas },
 })
+const firstPaymentOf = (reprobadas: number) => ({
+  amount: 1570 + 240 * reprobadas, source: 'computed',
+  lines: [
+    { label: 'Cuota 1 del plan Diferenciado 20%', amount: 1320 },
+    ...(reprobadas > 0 ? [{ label: 'Cuota 1 de materias reprobadas', amount: 240 * reprobadas }] : []),
+    { label: 'Carnet universitario', amount: 250 },
+  ],
+})
 const alDia = { status: 'al_dia', reasons: [], manual_review: [], last_import_at: null, due: { amount: 0, source: 'report', lines: [] }, paid: { plantillas: [], totals: { monto_total: 0, monto_pagado: 0, monto_pendiente: 0 } } }
 const reenrollmentWithRecursado = {
-  window: { id: 1, term_code: 'I/2027', starts_on: '2027-01-10', ends_on: '2027-01-25', is_open: true },
+  window: { id: 1, term_code: 'I/2027', starts_on: '2027-01-10', ends_on: '2027-01-25', is_open: true, seat_days: 3, payment_days: 5, payment_deadline: '2027-01-30' },
   eligibility: {
     last_term: 'II/2026', graded_term: 'II/2026', primary_semester: 3, target_semester: 4,
     regular: [subject('FUN 0400', 'Fisiología II', 4), subject('INF 0410', 'Informática II', 4)],
@@ -228,11 +238,13 @@ const reenrollmentWithRecursado = {
     recursado_fee: { per_subject: 1200, subjects: 2, charged_subjects: 2, total: 2400 },
   },
   plans: plansOf(2),
+  first_payment: firstPaymentOf(2),
   main_groups: [group(7, 'M-01', 4)],
   groups_by_semester: { '2': [group(3, 'R-01', 2)] },
   request: null,
   payment: alDia,
-  gates: { is_foreign: false, migration_regularizado: null },
+  to_pay: null, financial_status: 'en_orden', financial_message: null,
+  gates: { is_foreign: false, migration_regularizado: null, document_status: 'aprobado', step: 'eleccion', can_edit: true, can_cancel: true, payment_registered: false },
 }
 const debtPayment = {
   status: 'no_al_dia', reasons: ['Cuota 1 de MED SIN BECA sin pagar'], manual_review: [], last_import_at: '2026-12-07T12:35:00',
@@ -257,7 +269,7 @@ test('Rematrícula shows the comprobante as a receipt ticket with the plan, show
     sentBody = route.request().postDataJSON()
     await new Promise((resolve) => setTimeout(resolve, 1500))
     mocks['/api/student-portal/reenrollment'] = { ...reenrollmentWithRecursado, request: pendingRequest() }
-    await route.fulfill({ status: 200, contentType: 'application/json', body: '{}' })
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(pendingRequest()) })
   })
   await page.goto('/estudiante/rematricula')
 
@@ -300,15 +312,22 @@ test('Rematrícula shows the comprobante as a receipt ticket with the plan, show
   await expect(blockedSection.getByRole('listitem').filter({ hasText: 'Fisiopatología' }).first()).toContainText('Aprueba Morfología para poder llevarla.')
   expect(await noHorizontalOverflow(page)).toBe(true)
 
+  // S15: before confirming, the first payment with every line and until when the seat is kept.
+  const first = page.locator('.rm-first')
+  await expect(first).toContainText('Carnet universitario')
+  await expect(first).toContainText('2.050 Bs')
+  await expect(first).toContainText(/Tu lugar queda reservado hasta el \d{2}\/\d{2}\/\d{4} inclusive\./)
   await page.getByRole('main').getByRole('radio').check()
-  await page.getByRole('button', { name: 'Enviar solicitud' }).click()
+  await page.getByRole('button', { name: 'Confirmar elección' }).click()
   // A confirmation dialog summarizes the choice and the plan before sending.
   const confirm = page.getByRole('alertdialog')
   await expect(confirm).toContainText('Costo estimado del semestre')
   await expect(confirm).toContainText('Plan de pagos')
   await expect(confirm).toContainText('Plan diferenciado 20%: 5 cuotas × 1.320 Bs = 6.600 Bs')
-  await confirm.getByRole('button', { name: 'Enviar solicitud' }).click()
-  await expect(page.getByRole('status').filter({ hasText: 'Enviando tu solicitud a Registro…' })).toBeVisible()
+  await expect(confirm).toContainText('Carnet universitario')
+  await expect(confirm).toContainText('Primer pago')
+  await confirm.getByRole('button', { name: 'Confirmar elección' }).click()
+  await expect(page.getByRole('status').filter({ hasText: 'Guardando tu elección…' })).toBeVisible()
   // The loader is a centered panel, fully inside the viewport and above the bottom bar.
   const loader = page.locator('.sp-printer')
   const loaderBox = (await loader.boundingBox())!
@@ -317,8 +336,8 @@ test('Rematrícula shows the comprobante as a receipt ticket with the plan, show
   expect(loaderBox.y + loaderBox.height).toBeLessThanOrEqual(viewport.height)
   const bar = page.getByRole('navigation', { name: 'Navegación' })
   if (await bar.isVisible()) expect(loaderBox.y + loaderBox.height).toBeLessThanOrEqual((await bar.boundingBox())!.y)
-  await expect(page.getByText('Enviando tu solicitud a Registro…')).toHaveCount(2)
-  await expect(page.locator('.rm-sbar').getByRole('button', { name: /Enviar solicitud/ })).toBeDisabled()
+  await expect(page.getByText('Guardando tu elección…')).toHaveCount(2)
+  await expect(page.locator('.rm-sbar').getByRole('button', { name: /Confirmar elección/ })).toBeDisabled()
   // S12: the request carries the chosen lists; S2/S3: one status block says it was sent.
   expect(sentBody).toEqual({ main_group_id: 7, regular: ['FUN 0400', 'INF 0410'], recursado: ['LIN 0130', 'MRF 0110'] })
   const block = page.getByRole('status', { name: 'Qué sigue' })
@@ -383,54 +402,40 @@ test('S6 while Registro reviews the request the group and the subjects are read-
   await expect(page.getByRole('main').getByRole('radio')).toHaveCount(0)
   await expect(page.getByRole('main').getByRole('checkbox')).toHaveCount(0)
   await expect(page.getByRole('region', { name: es['rm.review.title'], exact: true })).toContainText('M-01')
-  await expect(page.getByRole('button', { name: 'Enviar solicitud' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Confirmar elección' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Guardar cambios' })).toHaveCount(0)
-  // Cancelling stays: it is the way to change the request.
-  await expect(page.getByRole('button', { name: es['rm.cancelButton'] })).toBeVisible()
+  // A sent request is paid: only Registro can undo it (S25).
+  await expect(page.getByRole('button', { name: es['rm.cancelButton'] })).toHaveCount(0)
   // The notice is unmistakable: a thick outline in the warning colour.
   expect(parseFloat(await notice.evaluate((el) => getComputedStyle(el).borderTopWidth))).toBeGreaterThanOrEqual(3)
   expect(await noHorizontalOverflow(page)).toBe(true)
 })
 
-test('S12/S7 the student chooses subjects and sees the plan before paying; «te falta pagar» shows the exact amount and the payment portal', async ({ page }) => {
+test('S14/S15 the student chooses before paying: the payment report never blocks the choice', async ({ page }) => {
   await mockStudent(page, { '/api/student-portal/reenrollment': { ...reenrollmentWithRecursado, payment: debtPayment } })
   await page.goto('/estudiante/rematricula')
 
-  // Order: choose, see the plan, pay, then send. The form is open although the payment is pending.
   await expect(page.getByRole('main').getByRole('radio', { name: /M-01/ })).toBeEnabled()
   await expect(page.getByRole('main').getByRole('checkbox').first()).toBeEnabled()
-  const submit = page.getByRole('region', { name: 'Enviar solicitud' }).getByRole('button', { name: 'Enviar solicitud' })
-  await expect(submit).toBeDisabled()
-  await expect(page.getByRole('region', { name: 'Enviar solicitud' })).toContainText('Para enviar tu rematrícula debes estar al día en el portal de pagos')
-
-  const due = page.locator('[aria-labelledby="gt-money-due"]')
-  await expect(due.getByRole('heading', { name: 'Te falta pagar' })).toBeVisible()
-  await expect(due).toContainText('1.560 Bs')
-  await expect(due.locator('.gt-money-amount')).toHaveText('1.560 Bs')
-  await expect(due).toContainText('MED SIN BECA · Cuota 1')
-  await expect(due).toContainText('CARNET · Cuota 1')
-  // S11: the plans with cuota, cuotas and total, and the note that they can pay all at once or cuota by cuota.
-  const plans = page.locator('[aria-labelledby="gt-money-plans"]')
-  await expect(plans).toContainText('5 cuotas × 1.320 Bs = 6.600 Bs')
-  await expect(plans).toContainText('5 cuotas × 480 Bs = 2.400 Bs')
-  await expect(plans).toContainText('Puedes pagar todas tus cuotas de una vez o ir pagando cuota por cuota, mes a mes.')
-  // S10: the plantillas of the report, extras included, with their state.
-  const paid = page.locator('[aria-labelledby="gt-money-paid"]')
-  await expect(paid.locator('.gt-pay-item').filter({ hasText: 'CARNET' })).toContainText('Pendiente')
-  // S5: every cuota is paid at the payment portal, with the link.
-  await expect(page.locator('.gt-money-channel')).toContainText('se pagan en pagos.upds.edu.bo')
-  await expect(page.getByRole('link', { name: /Ir al portal de pagos/ }).first()).toHaveAttribute('href', 'https://pagos.upds.edu.bo/')
+  const bar = page.getByRole('region', { name: 'Confirmar elección' })
+  await expect(bar).toContainText(es['sub.pickGroup'])
+  await page.getByRole('main').getByRole('radio', { name: /M-01/ }).check()
+  await expect(bar.getByRole('button', { name: 'Confirmar elección' })).toBeEnabled()
+  // Nothing to pay yet: no «Por pagar» card until the choice is confirmed.
+  await expect(page.locator('.gt-due')).toHaveCount(0)
 })
 
 test('S12 unchecking a subject asks the quote and shows its plan; the choice survives a reload; at least one subject is required', async ({ page }) => {
-  await mockStudent(page, { '/api/student-portal/reenrollment': { ...reenrollmentWithRecursado, payment: debtPayment } })
+  await mockStudent(page, { '/api/student-portal/reenrollment': reenrollmentWithRecursado })
   const quotes: unknown[] = []
   await page.route((url) => url.pathname === '/api/student-portal/reenrollment/quote', async (route) => {
     const body = route.request().postDataJSON() as { regular: string[]; recursado: string[] }
     quotes.push(body)
     const plans = plansOf(body.recursado.length)
-    const due = { amount: 1320 + (body.recursado.length > 0 ? 240 * body.recursado.length : 0), source: 'report', lines: [{ label: 'MED SIN BECA · Cuota 1', amount: 1320 }] }
-    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ plans, due }) })
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({
+      plans, first_payment: firstPaymentOf(body.recursado.length), due: { amount: 0, source: 'report', lines: [] },
+      to_pay: null, financial_status: 'en_orden', financial_message: null,
+    }) })
   })
   await page.goto('/estudiante/rematricula')
 
@@ -443,7 +448,7 @@ test('S12 unchecking a subject asks the quote and shows its plan; the choice sur
   await expect(receipt).toContainText('Reprobadas · 1 materia')
   await expect(page.getByRole('group', { name: /Materias para recursar/ })).toContainText('1 de 2 elegidas')
   expect(quotes.at(-1)).toEqual({ regular: ['FUN 0400', 'INF 0410'], recursado: ['LIN 0130'] })
-  await expect(page.locator('[aria-labelledby="gt-money-due"]')).toContainText('1.560 Bs')
+  await expect(page.locator('.rm-first-total')).toContainText('1.810 Bs')
 
   // The choice is kept on this device until the request is sent.
   await page.reload()
@@ -590,7 +595,10 @@ test('S2 the subject limit: «N de 10 materias», the default is capped, an extr
   await page.route((url) => url.pathname === '/api/student-portal/reenrollment/quote', async (route) => {
     const body = route.request().postDataJSON() as { regular: string[]; recursado: string[] }
     quotes.push(body)
-    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ plans: plansOf(body.recursado.length), due: { amount: 1320, source: 'report', lines: [] } }) })
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({
+      plans: plansOf(body.recursado.length), due: { amount: 1320, source: 'report', lines: [] },
+      to_pay: null, financial_status: 'en_orden', financial_message: null,
+    }) })
   })
   await page.goto('/estudiante/rematricula')
 
@@ -696,17 +704,22 @@ const history = {
 }
 const intensiveCourse = (id: number, term: string, over: Record<string, unknown> = {}) => ({
   id, term_code: term, subject: { id, code: `MED 3${id}0`, name: id === 1 ? 'Fisiología humana con laboratorio integrado' : 'Bioquímica' },
-  capacity: 30, enrolled: 12, free: 18, is_full: false, enrollment_starts_on: '2099-01-05', enrollment_ends_on: '2099-01-20',
-  is_enrollment_open: true, theory_hours: 40, practice_hours: 20, status: 'open', price: { amount: 450, is_final: false },
+  price: 1650, required_enrolled: 4, paid_enrolled: 1, missing_enrolled: 3, is_covered: false,
+  enrollment_starts_on: '2099-01-05', enrollment_ends_on: '2099-01-20', payment_ends_on: '2099-01-23',
+  is_enrollment_open: true, theory_hours: 40, practice_hours: 20, status: 'open',
   teacher_name: 'Docente con un nombre bastante largo', ...over,
 })
 const intensiveEnrollment = (id: number, over: Record<string, unknown> = {}) => ({
-  id, status: 'pendiente', observation: null, payment: { status: 'pendiente', amount: 450, label: 'x', url: 'https://pagos.upds.edu.bo/' },
-  enrolled_at: '2099-01-06T12:00:00Z', ...over,
+  id, status: 'por_pagar', observation: null, payment: { status: 'pendiente', amount: 1650, label: 'x', url: 'https://pagos.upds.edu.bo/' },
+  enrolled_at: '2099-01-06T12:00:00Z', can_cancel: true, ...over,
+})
+const paidEnrollment = (id: number, over: Record<string, unknown> = {}) => intensiveEnrollment(id, {
+  status: 'pendiente', payment: { status: 'pagado', amount: 1650, label: 'Pago registrado' }, can_cancel: false, ...over,
 })
 const intensive = {
-  courses: [intensiveCourse(1, 'VER/2099'), intensiveCourse(2, 'INV/2099', { is_full: true, free: 0, enrolled: 30 })],
-  enrollments: [{ ...intensiveCourse(3, 'VER/2099'), enrolled_at: '2099-01-06T12:00:00Z', enrollment: intensiveEnrollment(70) }],
+  document_status: 'aprobado',
+  courses: [intensiveCourse(1, 'VER/2099'), intensiveCourse(2, 'INV/2099', { is_covered: true, paid_enrolled: 4, missing_enrolled: 0 })],
+  enrollments: [{ ...intensiveCourse(3, 'VER/2099'), enrolled_at: '2099-01-06T12:00:00Z', enrollment: paidEnrollment(70) }],
 }
 
 test('Inicio tooltips open on keyboard focus and close with Escape', async ({ page }, testInfo) => {
@@ -822,7 +835,7 @@ test('the login page offers the language switch', async ({ page }) => {
   await expect(page.getByRole('button', { name: ptBR['login.submit'] })).toBeVisible()
 })
 
-// beui-components S3: the migration document goes through the beUI upload queue; it is sent only on «Subir documento».
+// enrollment-changes C19, C20: the guided upload on the whole screen; it is sent only on «Subir documento».
 
 const migrationHome = {
   '/api/student-portal/reenrollment': reenrollment,
@@ -837,209 +850,242 @@ const sentSubmission = {
   expires_on: null, reviewed_at: null, created_at: '2026-12-11T10:00:00Z',
 }
 const visaPdf = { name: 'visto.pdf', mimeType: 'application/pdf', buffer: Buffer.alloc(2048, 1) }
+const backPdf = { ...visaPdf, name: 'reverso.pdf' }
+const sheet = es['mig.alt.constancia_tramite.title']
 
 const consentVersion = '2099-07'
-const acceptConsent = async (page: Page) => {
-  for (const key of ['msc.consent', 'msc.declare'] as const) await page.getByRole('checkbox', { name: es[key] }).check()
-}
 /** The multipart body carries the consent version the listing gave. */
 const expectConsentSent = (route: Route) =>
   expect(route.request().postDataBuffer()?.toString('latin1')).toContain(`name="consent_version"\r\n\r\n${consentVersion}\r\n`)
 
 /** Student home with the upload card. `onPost` answers the upload; every POST is counted in `posts`. */
-async function openMigrationUpload(page: Page, onPost: (route: Route, posts: number) => Promise<void> | void) {
+async function openMigrationCard(page: Page, onPost: (route: Route, posts: number) => Promise<void> | void) {
   await mockStudent(page, migrationHome)
-  const state = { posts: 0 }
+  const state = { posts: 0, bodies: [] as string[] }
   await page.route((url) => url.pathname === submissionsPath, async (route) => {
     if (route.request().method() === 'POST') {
       state.posts += 1
+      state.bodies.push(route.request().postDataBuffer()?.toString('latin1') ?? '')
       expectConsentSent(route)
       await onPost(route, state.posts)
       return
     }
-    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ alternatives: [], max_bytes: 10485760, consent_version: consentVersion, items: [] }) })
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ alternatives: MIGRATORY, max_bytes: 10485760, consent_version: consentVersion, items: [] }) })
   })
   await page.goto('/estudiante')
-  await page.locator('.gt-alt-input').first().check()
+  return state
+}
+async function openMigrationUpload(page: Page, onPost: (route: Route, posts: number) => Promise<void> | void, title = sheet) {
+  const state = await openMigrationCard(page, onPost)
+  await openFlow(page)
+  await chooseDocument(page, title)
   return state
 }
 const fulfilSent = (route: Route) => route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify(sentSubmission) })
-const queueInput = (page: Page) => page.locator('.gt-upload input[type=file]')
-const queueZone = (page: Page) => page.locator('.gt-upload button').first()
+const heading = (page: Page, name: string) => flow(page).getByRole('heading', { name, exact: true })
 
-test('migration upload: choosing a file queues it, nothing is sent until the submit button, then the success state', async ({ page }) => {
+test('migration upload: a one-file document takes six steps and nothing is sent until the send button', async ({ page }) => {
   let release: () => void = () => undefined
   const held = new Promise<void>((resolve) => { release = resolve })
   const state = await openMigrationUpload(page, async (route) => { await held; await fulfilSent(route) })
 
-  await queueInput(page).setInputFiles(visaPdf)
-  const row = page.locator('.gt-upload li')
-  await expect(row).toContainText('visto.pdf')
-  await expect(row).toContainText('PDF')
-  await expect(row).toContainText(es['upl.queued'])
-  await expect(row.getByRole('progressbar')).toHaveCount(0)
-  await page.waitForTimeout(300)
+  await expect(flow(page)).toContainText('Paso 2 de 6')
+  await expect(heading(page, es['docflow.title.sheet'])).toBeFocused()
+  await addSides(page, visaPdf)
+  await acceptTerms(page)
+  await expect(flow(page)).toContainText('Paso 6 de 6')
   expect(state.posts, 'no request on add').toBe(0)
 
-  await acceptConsent(page)
-  await page.getByRole('button', { name: es['msc.submit'] }).click()
-  await expect(row.getByRole('progressbar')).toBeVisible()
-  await expect(row).toContainText(es['upl.uploading'])
-  expect(state.posts).toBe(1)
+  await submitButton(page).click()
+  await expect(flow(page).getByRole('progressbar')).toBeVisible()
+  await expect(submitButton(page)).toHaveCount(0)
+  await expect.poll(() => state.posts).toBe(1)
   release()
-  await expect(page.getByText(es['msc.received'])).toBeVisible()
+  await expect(page.getByText(es['msc.received'])).toBeFocused()
+  await expect(flow(page)).toHaveCount(0)
   expect(state.posts).toBe(1)
+  expect(state.bodies[0]).not.toContain('name="file_back"')
 })
 
-test('migration upload: a wrong type, a big file or several files are not queued and say why', async ({ page }) => {
+test('migration upload: a two-sided document takes seven steps and sends both sides', async ({ page }) => {
+  const state = await openMigrationUpload(page, fulfilSent, es['mig.alt.visto_fronterizo.title'])
+  await expect(flow(page)).toContainText('Paso 2 de 7')
+  await addSides(page, visaPdf, backPdf)
+  await acceptTerms(page)
+  await submitButton(page).click()
+  await expect(page.getByText(es['msc.received'])).toBeVisible()
+  expect(state.bodies[0]).toContain('name="file"; filename="visto.pdf"')
+  expect(state.bodies[0]).toContain('name="file_back"; filename="reverso.pdf"')
+})
+
+test('migration upload: a wrong type, a big file or several files are refused next to their side', async ({ page }) => {
   const state = await openMigrationUpload(page, fulfilSent)
-  await queueInput(page).setInputFiles({ name: 'nota.txt', mimeType: 'text/plain', buffer: Buffer.from('hola') })
-  await expect(page.getByRole('alert').filter({ hasText: es['mig.file.type'] })).toBeVisible()
-  await expect(page.locator('.gt-upload li')).toHaveCount(0)
-
-  await queueInput(page).setInputFiles({ name: 'grande.pdf', mimeType: 'application/pdf', buffer: Buffer.alloc(10 * 1024 * 1024 + 1, 1) })
-  await expect(page.getByRole('alert').filter({ hasText: 'El archivo pesa 10 MB' })).toBeVisible()
-  await expect(page.locator('.gt-upload li')).toHaveCount(0)
-
-  await queueZone(page).evaluate((zone) => {
+  const problem = flow(page).locator('.df-err')
+  await fileInput(page).setInputFiles({ name: 'nota.txt', mimeType: 'text/plain', buffer: Buffer.from('hola') })
+  await expect(problem).toContainText(es['mig.file.type'])
+  await fileInput(page).setInputFiles({ name: 'grande.pdf', mimeType: 'application/pdf', buffer: Buffer.alloc(10 * 1024 * 1024 + 1, 1) })
+  await expect(problem).toContainText('El archivo pesa 10 MB')
+  await flow(page).locator('.df-hero').evaluate((zone) => {
     const data = new DataTransfer()
     data.items.add(new File(['a'], 'a.pdf', { type: 'application/pdf' }))
     data.items.add(new File(['b'], 'b.pdf', { type: 'application/pdf' }))
     zone.dispatchEvent(new DragEvent('drop', { dataTransfer: data, bubbles: true, cancelable: true }))
   })
-  await expect(page.getByRole('alert').filter({ hasText: es['mig.drop.one'] })).toBeVisible()
-  await expect(page.locator('.gt-upload li')).toHaveCount(0)
-  await expect(page.getByRole('button', { name: es['msc.submit'] })).toBeDisabled()
+  await expect(problem).toContainText(es['mig.drop.one'])
+  await expect(flow(page).locator('.df-fname')).toHaveCount(0)
   expect(state.posts).toBe(0)
 })
 
-test('migration upload: drop and paste queue one file; remove clears it and lets the student choose again', async ({ page }) => {
+test('migration upload: a dropped photo gets a thumbnail and «Cambiar» replaces it', async ({ page }) => {
   await openMigrationUpload(page, fulfilSent)
-  await queueZone(page).evaluate((zone) => {
+  await flow(page).locator('.df-hero').evaluate((zone) => {
     const data = new DataTransfer()
     data.items.add(new File(['a'], 'foto.png', { type: 'image/png' }))
-    zone.dispatchEvent(new DragEvent('dragenter', { dataTransfer: data, bubbles: true, cancelable: true }))
     zone.dispatchEvent(new DragEvent('drop', { dataTransfer: data, bubbles: true, cancelable: true }))
   })
-  const row = page.locator('.gt-upload li')
-  await expect(row).toContainText('foto.png')
-  await expect(queueZone(page)).toBeDisabled()
-
-  await row.getByRole('button', { name: es['upl.remove'].replace('{name}', 'foto.png') }).click()
-  await expect(row).toHaveCount(0)
-  await expect(queueZone(page)).toBeEnabled()
-
-  await page.evaluate(() => {
-    const data = new DataTransfer()
-    data.items.add(new File(['b'], 'captura.webp', { type: 'image/webp' }))
-    document.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }))
-  })
-  await expect(row).toContainText('captura.webp')
-  await acceptConsent(page)
-  await expect(page.getByRole('button', { name: es['msc.submit'] })).toBeEnabled()
+  await expect(flow(page).locator('.df-fname')).toHaveText('foto.png')
+  await expect(flow(page).locator('.df-shot img')).toHaveAttribute('src', /^blob:/)
+  await expect(nextButton(page, es['docflow.continue'])).toBeFocused()
+  await flow(page).getByLabel(es['docflow.change.sheet']).setInputFiles(visaPdf)
+  await expect(flow(page).locator('.df-fname')).toHaveText('visto.pdf')
+  await expect(flow(page).locator('.df-shot')).toContainText('PDF')
 })
 
-test('migration upload: Enter on the zone opens the file picker', async ({ page }, testInfo) => {
+test('migration upload: Enter on the file button opens the picker', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'desktop-chromium', 'Keyboard behavior')
-  // Playwright turns on file-chooser interception asynchronously after the first listener is added; a listener added
-  // right before the key press can lose the race and the picker opens unobserved. Listen from before the page loads.
+  // Listen from before the page loads: a listener added right before the key press can lose the race.
   const chooser = new Promise<FileChooser>((resolve) => page.once('filechooser', resolve))
   await openMigrationUpload(page, fulfilSent)
-  await queueZone(page).focus()
-  await expect(queueZone(page)).toBeFocused()
+  await fileInput(page).focus()
   await page.keyboard.press('Enter')
   const picker = await chooser
   expect(picker.isMultiple()).toBe(false)
 })
 
-test('migration upload: a failed upload shows the error, retry sends it again and remove clears it', async ({ page }) => {
-  const state = await openMigrationUpload(page, (route, posts) =>
-    posts === 1
-      ? route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ detail: 'Servidor ocupado' }) })
-      : fulfilSent(route))
-  await queueInput(page).setInputFiles(visaPdf)
-  await acceptConsent(page)
-  await page.getByRole('button', { name: es['msc.submit'] }).click()
-
-  const row = page.locator('.gt-upload li')
-  await expect(row).toContainText('Servidor ocupado')
-  await expect(row).toContainText(es['upl.error'])
+test('migration upload: a lost connection keeps the file and sends again without choosing it', async ({ page }) => {
+  const state = await openMigrationUpload(page, (route, posts) => (posts === 1 ? route.abort('failed') : fulfilSent(route)))
+  await addSides(page, visaPdf)
+  await acceptTerms(page)
+  await submitButton(page).click()
+  await expect(flow(page).locator('.df-err')).toContainText(es['msc.uploadError'])
   expect(state.posts).toBe(1)
-  await row.getByRole('button', { name: es['upl.retry'].replace('{name}', 'visto.pdf') }).click()
+  await nextButton(page, es['docflow.retry']).click()
   await expect(page.getByText(es['msc.received'])).toBeVisible()
   expect(state.posts).toBe(2)
+  expect(state.bodies[1]).toContain('filename="visto.pdf"')
 })
 
-test('migration upload: remove cancels an upload in flight', async ({ page }) => {
-  const state = await openMigrationUpload(page, async (route) => {
-    await new Promise((resolve) => setTimeout(resolve, 1500))
-    await route.abort().catch(() => undefined)
-  })
-  await queueInput(page).setInputFiles(visaPdf)
-  await acceptConsent(page)
-  await page.getByRole('button', { name: es['msc.submit'] }).click()
-  const row = page.locator('.gt-upload li')
-  await expect(row).toContainText(es['upl.uploading'])
-  await row.getByRole('button', { name: es['upl.remove'].replace('{name}', 'visto.pdf') }).click()
-  await expect(row).toHaveCount(0)
-  await expect(queueZone(page)).toBeEnabled()
-  expect(state.posts).toBe(1)
+test('migration upload: back goes one step, and closing with files asks first and keeps them', async ({ page }) => {
+  const state = await openMigrationUpload(page, fulfilSent, es['mig.alt.visto_fronterizo.title'])
+  await fileInput(page).setInputFiles(visaPdf)
+  await nextButton(page, es['docflow.next.back']).click()
+  await expect(heading(page, es['docflow.title.back'])).toBeFocused()
+
+  await page.goBack()
+  await expect(heading(page, es['docflow.title.front'])).toBeVisible()
+  await expect(flow(page).locator('.df-fname')).toHaveText('visto.pdf')
+  await page.goBack()
+  await expect(heading(page, es['alt.legend'])).toBeVisible()
+  await expect(flow(page).getByRole('radio', { name: es['mig.alt.visto_fronterizo.title'] })).toBeChecked()
+
+  await page.keyboard.press('Escape')
+  const confirm = page.getByRole('alertdialog')
+  await expect(confirm).toContainText(es['docflow.confirm.title'])
+  await confirm.getByRole('button', { name: es['docflow.confirm.stay'] }).click()
+  await expect(flow(page)).toBeVisible()
+  await nextButton(page, es['docflow.close']).click()
+  await confirm.getByRole('button', { name: es['docflow.close'] }).click()
+  await expect(flow(page)).toHaveCount(0)
+  await expect(page.getByRole('button', { name: es['docflow.resume'] })).toBeFocused()
+
+  await openFlow(page)
+  await expect(heading(page, es['docflow.title.back'])).toBeVisible()
+  await expect(flow(page).locator('.df-chip').first()).toContainText(es['docflow.ready'])
+  await nextButton(page, es['docflow.back']).click()
+  await expect(flow(page).locator('.df-fname')).toHaveText('visto.pdf')
+  expect(state.posts).toBe(0)
+})
+
+test('migration upload: Escape with nothing chosen closes at once and returns the focus', async ({ page }) => {
+  await openMigrationCard(page, fulfilSent)
+  await openFlow(page)
+  await expect(flow(page)).toContainText('Paso 1 de 6')
+  await page.keyboard.press('Escape')
+  await expect(flow(page)).toHaveCount(0)
+  await expect(page.getByRole('button', { name: es['docflow.open'] })).toBeFocused()
 })
 
 test('migration upload speaks Portuguese', async ({ page }) => {
   await page.addInitScript(() => window.localStorage.setItem('sipad.student.lang', 'pt-BR'))
-  await openMigrationUpload(page, fulfilSent)
-  await expect(page.getByText(ptBR['drop.idle'])).toBeVisible()
-  await expect(page.getByText(ptBR['upl.browse'], { exact: true })).toBeVisible()
-  await queueInput(page).setInputFiles(visaPdf)
-  await expect(page.locator('.gt-upload li')).toContainText(ptBR['upl.queued'])
+  await openMigrationCard(page, fulfilSent)
+  await page.getByRole('button', { name: ptBR['docflow.open'] }).click()
+  await flow(page).getByRole('radio', { name: ptBR['mig.alt.constancia_tramite.title'] }).check()
+  await nextButton(page, ptBR['docflow.continue']).click()
+  await expect(flow(page)).toContainText('Passo 2 de 6')
+  await expect(flow(page)).toContainText(ptBR['upl.browse'])
+  await expect(flow(page)).toContainText(ptBR['docflow.title.sheet'])
 })
 
-test('migration upload: a long file name does not overflow the card at 320px', async ({ page }) => {
-  await page.setViewportSize(phone)
-  await openMigrationUpload(page, fulfilSent)
-  await queueInput(page).setInputFiles({ ...visaPdf, name: 'visto-fronterizo-de-valeria-mamani-quispe-con-nombre-muy-largo-escaneado-2026.pdf' })
-  await expect(page.locator('.gt-upload li')).toContainText('visto-fronterizo')
+test('migration upload: at 320px nothing overflows and every control is at least 44px', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 })
+  await openMigrationUpload(page, fulfilSent, es['mig.alt.visto_fronterizo.title'])
+  await fileInput(page).setInputFiles({ ...visaPdf, name: 'visto-fronterizo-de-valeria-mamani-quispe-con-nombre-muy-largo-escaneado-2026.pdf' })
+  await expect(flow(page).locator('.df-fname')).toContainText('visto-fronterizo')
+  const small = () => flow(page).evaluate((dialog) => [...dialog.querySelectorAll('button, label.df-file')]
+    .map((element) => element.getBoundingClientRect())
+    .filter((box) => box.width > 0 && (box.height < 43.5 || box.width < 43.5)).length)
+  const overflow = () => flow(page).locator('.df-body').evaluate((body) => body.scrollWidth - body.clientWidth)
+  expect(await small()).toBe(0)
+  expect(await overflow()).toBeLessThanOrEqual(0)
+  await nextButton(page, es['docflow.next.back']).click()
+  await fileInput(page).setInputFiles(backPdf)
+  await nextButton(page, es['docflow.continue']).click()
+  expect(await overflow()).toBeLessThanOrEqual(0)
+  await acceptTerms(page)
+  expect(await small()).toBe(0)
+  expect(await overflow()).toBeLessThanOrEqual(0)
   expect(await fitsLayoutWidth(page)).toBe(true)
 })
 
 // intensive-tickets T3 (S1-S5): class dates and weekly schedule, minimum, enrollment tickets and course payment.
 
 const classes = {
-  classes_start_on: '2099-01-25', classes_end_on: '2099-02-20', min_enrolled: 5, below_minimum: false, cancel_reason: null,
+  classes_start_on: '2099-01-25', classes_end_on: '2099-02-20', cancel_reason: null,
   blocks: [
     { id: 11, weekday: 3, start_time: '14:00', end_time: '16:00', classroom: null },
     { id: 10, weekday: 1, start_time: '08:00', end_time: '10:00', classroom: { id: 4, code: 'A-1', name: 'Aula 1' } },
   ],
 }
-const closedCourse = { status: 'closed', is_enrollment_open: false, price: { amount: 1600, is_final: true } }
+const closedCourse = { status: 'closed', is_enrollment_open: false, is_covered: true, paid_enrolled: 4, missing_enrolled: 0 }
 const ticketRow = (id: number, term: string, course: Record<string, unknown>, enrollment: Record<string, unknown>) => ({
-  ...intensiveCourse(id, term, { ...classes, ...course }), enrolled_at: '2099-01-06T12:00:00Z', enrollment: intensiveEnrollment(id * 10, enrollment),
+  ...intensiveCourse(id, term, { ...classes, ...course }), enrolled_at: '2099-01-06T12:00:00Z', enrollment,
 })
 const ticketsView = {
+  document_status: 'aprobado',
   courses: [
-    intensiveCourse(1, 'VER/2099', { ...classes, enrolled: 3, below_minimum: true }),
-    intensiveCourse(2, 'INV/2099', { enrollment_starts_on: '2099-06-01', enrollment_ends_on: '2099-06-20', is_enrollment_open: false }),
+    intensiveCourse(1, 'VER/2099', { ...classes, paid_enrolled: 3, missing_enrolled: 1 }),
+    intensiveCourse(2, 'INV/2099', { enrollment_starts_on: '2099-06-01', enrollment_ends_on: '2099-06-20', payment_ends_on: '2099-06-23', is_enrollment_open: false }),
   ],
   enrollments: [
-    ticketRow(3, 'VER/2099', { enrolled: 2, below_minimum: true }, {}),
-    ticketRow(4, 'VER/2099', closedCourse, {
-      status: 'observada', observation: { reason: 'documentos', message: 'Falta una copia de tu carnet' }, payment: { status: 'pendiente', amount: 1600 },
-    }),
-    ticketRow(5, 'INV/2099', closedCourse, { status: 'realizada', payment: { status: 'pagado', amount: 1600 } }),
-    ticketRow(6, 'INV/2099', closedCourse, { status: 'pendiente', payment: { status: 'sin_control', amount: null } }),
-    ticketRow(7, 'VER/2099', { status: 'cancelled', is_enrollment_open: false, cancel_reason: 'Curso cancelado por no alcanzar el mínimo' }, {
-      status: 'anulada', observation: { reason: 'curso_cancelado', label: 'Curso cancelado', message: 'Curso cancelado por no alcanzar el mínimo' },
-    }),
+    ticketRow(3, 'VER/2099', {}, intensiveEnrollment(30)),
+    ticketRow(4, 'VER/2099', closedCourse, paidEnrollment(40, { status: 'observada', observation: { reason: 'documentos', message: 'Falta una copia de tu carnet' } })),
+    ticketRow(5, 'INV/2099', closedCourse, paidEnrollment(50, { status: 'realizada' })),
+    ticketRow(6, 'INV/2099', {}, intensiveEnrollment(60, { payment: { status: 'sin_control', amount: 1650, label: 'Sin control de pagos' } })),
+    ticketRow(7, 'VER/2099', { status: 'cancelled', is_enrollment_open: false, cancel_reason: 'El curso no se abrió por falta de inscritos' }, intensiveEnrollment(70, {
+      status: 'anulada', observation: { reason: 'curso_cancelado', label: 'Curso cancelado', message: 'El curso no se abrió por falta de inscritos' },
+      payment: { status: 'pagado', amount: null, label: 'Pago registrado' }, can_cancel: false,
+    })),
   ],
 }
 
-test('Cursos: an offered course shows class dates, weekly schedule, the minimum and «Inscripción desde» for the upcoming one', async ({ page }) => {
+test('Cursos: an offered course shows its price, class dates, weekly schedule, what is missing to open it and «Inscripción desde» for the upcoming one', async ({ page }) => {
   await mockStudent(page, { '/api/student-portal/intensive-courses': ticketsView })
   await page.goto('/estudiante/intensivos')
 
   const offered = page.locator('section[aria-labelledby="cc-available-title"]')
   const open = offered.locator('li.cc-card').first()
+  await expect(open).toContainText('1.650')
+  await expect(open).toContainText('por materia')
   await expect(open).toContainText('Clases del 25 de enero al 20 de febrero')
   const lines = open.locator('.ci-block')
   await expect(lines).toHaveCount(2)
@@ -1048,17 +1094,19 @@ test('Cursos: an offered course shows class dates, weekly schedule, the minimum 
   await expect(lines.nth(0)).toContainText('Aula 1')
   await expect(lines.nth(1)).toContainText('Miércoles')
   await expect(lines.nth(1)).toContainText('Aula por asignar')
-  await expect(open).toContainText('3 de mínimo 5 inscritos')
-  await expect(open).toContainText('Aún no alcanza el mínimo: Registro decidirá si el curso se dicta')
+  await expect(open).toContainText('Falta 1 inscrito para abrir el curso')
+  await expect(open).toContainText('Paga hasta el 23/01/2099')
+  await expect(offered).not.toContainText(/cupo/i)
 
   const upcoming = offered.locator('li.cc-card').nth(1)
+  await expect(upcoming).toContainText('Faltan 3 inscritos para abrir el curso')
   await expect(upcoming).toContainText('Inscripción desde 01/06/2099')
   await expect(upcoming).toContainText('Fechas por definir')
   await expect(upcoming).toContainText('Horario por definir')
   await expect(upcoming.getByRole('button', { name: 'Inscripción no abierta' })).toBeDisabled()
 })
 
-test('Cursos: «Mis inscripciones» shows each enrollment as a ticket with its status, payment and cancel rule', async ({ page }) => {
+test('Cursos: «Mis inscripciones» shows each request as a ticket with its status, payment and cancel rule', async ({ page }) => {
   await mockStudent(page, { '/api/student-portal/intensive-courses': ticketsView })
   await page.goto('/estudiante/intensivos')
 
@@ -1066,36 +1114,35 @@ test('Cursos: «Mis inscripciones» shows each enrollment as a ticket with its s
   const tickets = mine.locator('li.ci-ticket')
   await expect(tickets).toHaveCount(5)
 
-  // Pendiente before the close: provisional price, no payment due, the student can still cancel.
-  await expect(tickets.nth(0)).toContainText('En revisión')
-  await expect(tickets.nth(0)).toContainText('Precio provisorio 450 Bs · pagas cuando Registro cierre la inscripción')
-  await expect(tickets.nth(0)).toContainText('2 de mínimo 5 inscritos')
-  await expect(tickets.nth(0).getByRole('button', { name: 'Cancelar inscripción' })).toBeVisible()
-  await expect(tickets.nth(0).getByRole('link')).toHaveCount(0)
-
-  // Observada after the close: Registro's message, the amount due, one link to the payment portal and the single-payment note.
-  await expect(tickets.nth(1)).toContainText('Observada')
-  await expect(tickets.nth(1)).toContainText('Falta una copia de tu carnet')
-  await expect(tickets.nth(1)).toContainText('Te falta pagar 1.600 Bs')
-  await expect(tickets.nth(1)).toContainText('un solo pago')
-  const pay = tickets.nth(1).getByRole('link', { name: /Ir al portal de pagos/ })
+  // To pay: the amount, the last day, one link to the portal, and it can still be cancelled.
+  await expect(tickets.nth(0)).toContainText('Por pagar')
+  await expect(tickets.nth(0)).toContainText('Paga 1.650 Bs hasta el 23/01/2099')
+  await expect(tickets.nth(0)).toContainText('un solo pago')
+  const pay = tickets.nth(0).getByRole('link', { name: /Ir al portal de pagos/ })
   await expect(pay).toHaveAttribute('href', 'https://pagos.upds.edu.bo/')
   await expect(pay).toHaveAttribute('rel', /noopener/)
-  await expect(tickets.nth(1).getByRole('button', { name: 'Cancelar inscripción' })).toHaveCount(0)
-  await expect(tickets.nth(1)).toContainText('Ya no puedes cancelar')
+  await expect(tickets.nth(0).getByRole('button', { name: 'Cancelar solicitud' })).toBeVisible()
 
-  await expect(tickets.nth(2)).toContainText('Realizada')
-  await expect(tickets.nth(2).locator('.ci-pay[data-tone="ok"]')).toHaveText('Pagado')
-  await expect(tickets.nth(3).locator('.ci-pay[data-tone="neutral"]')).toContainText('Sin control de pagos')
+  // Observed after paying: Registro's message; only Registro can annul it.
+  await expect(tickets.nth(1)).toContainText('Observada')
+  await expect(tickets.nth(1)).toContainText('Falta una copia de tu carnet')
+  await expect(tickets.nth(1).locator('.ci-pay')).toHaveText('Pago validado')
+  await expect(tickets.nth(1).getByRole('button', { name: 'Cancelar solicitud' })).toHaveCount(0)
+  await expect(tickets.nth(1)).toContainText('solo Registro puede anularla')
 
-  // A cancelled course stays visible with its reason and without payment or cancel button.
-  await expect(tickets.nth(4)).toContainText('Anulada')
-  await expect(tickets.nth(4)).toContainText('Motivo: Curso cancelado por no alcanzar el mínimo')
-  await expect(tickets.nth(4).locator('.ci-pay')).toHaveCount(0)
+  await expect(tickets.nth(2)).toContainText('Inscripción realizada')
+  await expect(tickets.nth(2)).toContainText('Curso confirmado')
+  await expect(tickets.nth(2).locator('.ci-pay[data-tone="ok"]')).toHaveText('Pago validado')
+  await expect(tickets.nth(3).locator('.ci-pay[data-tone="neutral"]')).toContainText('Todavía no puedes pagar este curso')
+
+  // A course that did not open stays visible with its reason and what happens with the money.
+  await expect(tickets.nth(4)).toContainText('No se abrió')
+  await expect(tickets.nth(4)).toContainText('Motivo: El curso no se abrió por falta de inscritos')
+  await expect(tickets.nth(4).locator('.ci-pay')).toContainText('Registro revisará tu pago con Finanzas')
   await expect(tickets.nth(4).getByRole('button')).toHaveCount(0)
 })
 
-test('Cursos: cancelling an open enrollment asks for confirmation and sends the cancel', async ({ page }) => {
+test('Cursos: cancelling a request asks for confirmation and sends the cancel', async ({ page }) => {
   await mockStudent(page, {
     '/api/student-portal/intensive-courses': ticketsView,
     '/api/student-portal/intensive-courses/3/cancel': {},
@@ -1106,27 +1153,27 @@ test('Cursos: cancelling an open enrollment asks for confirmation and sends the 
   })
   await page.goto('/estudiante/intensivos')
 
-  await page.locator('li.ci-ticket').first().getByRole('button', { name: 'Cancelar inscripción' }).click()
+  await page.locator('li.ci-ticket').first().getByRole('button', { name: 'Cancelar solicitud' }).click()
   const dialog = page.getByRole('alertdialog')
   await expect(dialog).toContainText('Clases del 25 de enero al 20 de febrero')
   expect(sent).toEqual([])
-  await dialog.getByRole('button', { name: 'Cancelar inscripción' }).click()
+  await dialog.getByRole('button', { name: 'Cancelar solicitud' }).click()
   await expect.poll(() => sent).toEqual(['/api/student-portal/intensive-courses/3/cancel'])
 })
 
-test('Cursos speaks Portuguese: dates, minimum and payment come from the dictionary', async ({ page }) => {
+test('Cursos speaks Portuguese: dates, what is missing and payment come from the dictionary', async ({ page }) => {
   await page.addInitScript(() => window.localStorage.setItem('sipad.student.lang', 'pt-BR'))
   await mockStudent(page, { '/api/student-portal/intensive-courses': ticketsView })
   await page.goto('/estudiante/intensivos')
 
   const tickets = page.locator('li.ci-ticket')
   await expect(tickets.nth(0)).toContainText('Aulas de 25 de janeiro a 20 de fevereiro')
-  await expect(tickets.nth(1)).toContainText('Falta pagar 1.600 Bs')
-  await expect(tickets.nth(0)).toContainText('2 de mínimo 5 inscritos')
+  await expect(tickets.nth(0)).toContainText('Pague 1.650 Bs até 23/01/2099')
+  await expect(tickets.nth(0)).toContainText('Faltam 3 inscritos para abrir o curso')
 })
 
 for (const [name, extra, due] of [
-  ['shows the pending action when a closed course payment is due', ticketsView, true],
+  ['shows the pending action while a course request can be paid', ticketsView, true],
   ['has no intensive action when nothing is due', intensive, false],
 ] as const) {
   test(`Inicio ${name}`, async ({ page }) => {
@@ -1143,7 +1190,7 @@ for (const [name, extra, due] of [
     const notice = page.locator('.sph-intensive-due')
     if (due) {
       await expect(notice).toContainText('Pago pendiente de tu curso de verano o invierno')
-      await expect(notice).toContainText('Te falta pagar 1.600 Bs del curso Bioquímica')
+      await expect(notice).toContainText('Paga 1.650 Bs del curso Bioquímica hasta el 23/01/2099')
       await notice.getByRole('link', { name: 'Ver mis cursos' }).click()
       await expect(page).toHaveURL(/\/estudiante\/intensivos$/)
     } else {
@@ -1196,9 +1243,9 @@ test('Horario: an intensive block carries the season tag and «Aula por asignar�
 // qa-feedback-dec14 T3 (S3, S4, S5, S8): the shared confirmation dialog, the enrollment message, the blocked subjects and the group change notice.
 
 const phoneSheet = { width: 390, height: 780 }
-const sendButton = (page: Page, name = 'Enviar solicitud') => page.locator('.rm-sbar').getByRole('button', { name })
+const sendButton = (page: Page, name = 'Confirmar elección') => page.locator('.rm-sbar').getByRole('button', { name })
 
-async function openSendDialog(page: Page, sendLabel = 'Enviar solicitud') {
+async function openSendDialog(page: Page, sendLabel = 'Confirmar elección') {
   await mockStudent(page, { '/api/student-portal/reenrollment': reenrollmentWithRecursado, '/api/student-portal/reenrollment/request': {} })
   await page.goto('/estudiante/rematricula')
   await page.getByRole('main').getByRole('radio').check()
@@ -1216,7 +1263,7 @@ test('S3 the confirmation dialog is labelled, summarizes what happens, traps foc
   const dialog = await openSendDialog(page)
 
   await expect(dialog).toBeVisible()
-  await expect(dialog).toHaveAccessibleName('Enviar solicitud')
+  await expect(dialog).toHaveAccessibleName('Confirmar elección')
   await expect(dialog).toHaveAccessibleDescription(es['rm.confirmDesc'])
   await expect(dialog).toHaveAttribute('data-tone', 'primary')
   await expect(dialog.getByRole('heading', { name: es['dlg.summary'] })).toBeVisible()
@@ -1233,8 +1280,11 @@ test('S3 the confirmation dialog is labelled, summarizes what happens, traps foc
   const box = (await dialog.boundingBox())!
   const viewport = page.viewportSize()!
   if (mobile) {
-    // Phones: a bottom sheet glued to the bottom edge, full width.
-    expect(Math.round(box.y + box.height)).toBe(viewport.height)
+    // Phones: a bottom sheet glued to the bottom edge, full width. Polled: the sheet is visible while it still slides in.
+    await expect.poll(async () => {
+      const settled = (await dialog.boundingBox())!
+      return Math.round(settled.y + settled.height)
+    }).toBe(viewport.height)
     expect(Math.round(box.width)).toBe(viewport.width)
   } else {
     expect(box.width).toBeLessThanOrEqual(470)
@@ -1250,7 +1300,7 @@ test('S3 the confirmation dialog is labelled, summarizes what happens, traps foc
   await expect(dialog).toBeHidden()
   expect(sent).toBe(0)
   await sendButton(page).click()
-  await dialog.getByRole('button', { name: 'Enviar solicitud' }).click()
+  await dialog.getByRole('button', { name: 'Confirmar elección' }).click()
   await expect.poll(() => sent).toBe(1)
   await expect(dialog).toBeHidden()
 })
@@ -1261,9 +1311,9 @@ test('S3 the dialog respects reduced motion and reads in Portuguese and in dark 
     window.localStorage.setItem('sipad.student.lang', 'pt-BR')
     window.localStorage.setItem('sipad-theme', 'dark')
   })
-  const dialog = await openSendDialog(page, ptBR['confirm.send'])
+  const dialog = await openSendDialog(page, ptBR['confirm.choose'])
   await expect(dialog).toBeVisible()
-  await expect(dialog).toHaveAccessibleName(ptBR['confirm.send'])
+  await expect(dialog).toHaveAccessibleName(ptBR['confirm.choose'])
   await expect(dialog.getByRole('heading', { name: ptBR['dlg.next'] })).toBeVisible()
   expect(await dialog.evaluate((el) => getComputedStyle(el).transitionDuration)).toBe('0s')
   await dialog.getByRole('button', { name: ptBR['rm.back'] }).click()
@@ -1272,7 +1322,9 @@ test('S3 the dialog respects reduced motion and reads in Portuguese and in dark 
 
 test('S3 cancelling the request asks first in the same dialog, in the danger tone, and sends the cancel on confirm', async ({ page }) => {
   let cancelled = 0
-  await mockStudent(page, { '/api/student-portal/reenrollment': { ...reenrollmentWithRecursado, request: pendingRequest() } })
+  const waiting = pendingRequest({ status: 'por_pagar', locked: false, seat: { term_ends_on: '2027-01-15', paused: false, term_over: false, payment_deadline: '2027-01-30', first_payment: firstPaymentOf(1) } })
+  const gates = { ...reenrollmentWithRecursado.gates, step: 'pago' }
+  await mockStudent(page, { '/api/student-portal/reenrollment': { ...reenrollmentWithRecursado, request: waiting, gates } })
   await page.route((url) => url.pathname === '/api/student-portal/reenrollment/request/cancel', async (route) => {
     cancelled += 1
     await route.fulfill({ status: 200, contentType: 'application/json', body: '{}' })
@@ -1305,7 +1357,7 @@ test('S3/S4 enrolling in an intensive course asks first and then says the reques
   await page.locator('section[aria-labelledby="cc-available-title"] li.cc-card').first().getByRole('button', { name: es['courses.enroll'] }).click()
   const dialog = page.getByRole('alertdialog')
   await expect(dialog).toHaveAccessibleName(es['courses.enrollTitle'])
-  await expect(dialog).toContainText(es['courses.enrollConsequence'])
+  await expect(dialog).toContainText(es['courses.enrollConsequence'].replace('{amount}', '1.650').replace('{date}', '23/01/2099'))
   expect(enrolled).toEqual([])
   await dialog.getByRole('button', { name: es['courses.enrollConfirm'] }).click()
   await expect.poll(() => enrolled).toEqual(['/api/student-portal/intensive-courses/1/enroll'])
@@ -1315,7 +1367,7 @@ test('S3/S4 enrolling in an intensive course asks first and then says the reques
   await expect(message).toHaveAttribute('data-slot', 'alert')
   await expect(message.locator('xpath=self::*[contains(@class, "border-info")]')).toHaveCount(1)
   await expect(page.getByText(/Quedaste inscrito/)).toHaveCount(0)
-  await expect(page.getByText(/Enviaste tu solicitud de inscripción\. Registro la revisará y te avisaremos cuando la confirme\./)).toBeVisible()
+  await expect(page.getByText('Guardamos tu solicitud: ahora te falta pagar.')).toBeVisible()
 })
 
 test('S4 the enrollment message speaks Portuguese', async ({ page }) => {
@@ -1338,7 +1390,7 @@ for (const lang of ['es', 'pt-BR'] as const) {
     const text = lang === 'es' ? es : ptBR
     await mockStudent(page, {
       '/api/student-portal/reenrollment': reenrollmentWithRecursado,
-      '/api/student-portal/intensive-courses': { courses: [morphologyCourse], enrollments: [] },
+      '/api/student-portal/intensive-courses': { document_status: 'aprobado', courses: [morphologyCourse], enrollments: [] },
     })
     await page.goto('/estudiante/rematricula')
 

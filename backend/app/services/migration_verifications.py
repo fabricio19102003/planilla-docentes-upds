@@ -7,6 +7,7 @@ from __future__ import annotations
 from datetime import date
 from typing import Any, Iterable, Optional
 
+from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
 from app.models.migration_documents import StudentMigrationSubmission, StudentMigrationVerification as Verification
@@ -14,6 +15,7 @@ from app.services import app_settings_service, migration_rules, migration_submis
 from app.services.activity_logger import log_activity
 
 SHADOW, ACTIVE = "sombra", "activa"
+NOT_EVALUATED = "La cédula de identidad no se verifica automáticamente; la revisa Registro"
 
 
 def record_result(db: Session, submission_id: int, extracted: migration_rules.ExtractedDocument, *, mode: str,
@@ -24,6 +26,8 @@ def record_result(db: Session, submission_id: int, extracted: migration_rules.Ex
     the decision is theirs.
     """
     item = migration_submissions.lock(db, submission_id)
+    if migration_submissions.kind_of(item) == migration_submissions.CEDULA_KIND:
+        raise HTTPException(status_code=409, detail=NOT_EVALUATED)
     policy = migration_rules.Policy(app_settings_service.get_migration_proof_validity_days(db))
     decision = migration_rules.evaluate(extracted, item.student.full_name, item.alternative, policy, today)
     row = Verification(

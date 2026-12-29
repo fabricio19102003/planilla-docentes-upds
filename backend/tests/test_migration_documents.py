@@ -11,9 +11,12 @@ from app.models.student_portal import ReenrollmentRequest
 from app.services import migration_documents as service
 from app.services import reenrollment
 from tests.payments_support import pay
-from tests.test_reenrollment_api import ADMIN as REENROLLMENT, _group, _ready, _student_token, _window
+from tests.test_reenrollment_api import ADMIN as REENROLLMENT, _cedula, _group, _ready, _student_token, _window
 from tests.test_reenrollment_eligibility import I_2026, _load
 from tests.test_student_accounts import _as
+
+# These tests start from a request Finance has in order: the plantillas are not what they check.
+pytestmark = pytest.mark.usefixtures("finance_in_order")
 
 ADMIN = "/api/admin/migration-documents"
 PORTAL = "/api/student-portal/migration-documents"
@@ -317,10 +320,18 @@ def test_the_request_can_be_completed_once_the_student_is_regularizado(client, d
     assert (done.status_code, done.json()["status"]) == (200, "realizada")
 
 
-def test_students_who_are_not_foreign_complete_without_documents(client, db_session, types, foreign_request):
+def test_students_who_are_not_foreign_complete_with_an_approved_cedula(client, db_session, types, foreign_request):
     foreign_request["student"].is_foreign = False
     db_session.flush()
+    cedula = db_session.query(StudentMigrationSubmission).filter_by(
+        student_id=foreign_request["student"].id, alternative="cedula_identidad").one_or_none()
+    if cedula is not None:
+        db_session.delete(cedula)
+        db_session.flush()
+    refused = _complete(client, foreign_request["request_id"])
+    _cedula(db_session, foreign_request["student"])
 
+    assert (refused.status_code, refused.json()["detail"]) == (409, reenrollment.CEDULA_PENDING)
     assert _complete(client, foreign_request["request_id"]).status_code == 200
 
 

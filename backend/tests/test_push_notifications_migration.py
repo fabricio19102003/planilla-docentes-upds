@@ -1,6 +1,7 @@
 """Push notification tables: push subscriptions, student notifications, outbox, markers and notifications.url."""
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 
 import pytest
@@ -160,3 +161,13 @@ def test_downgrade_drops_the_new_tables_and_the_column_and_keeps_the_existing_ro
         assert set(NEW_TABLES) <= set(sa.inspect(connection).get_table_names())
         assert _rows(connection) == before
     engine.dispose()
+
+
+def test_running_a_migration_leaves_the_application_loggers_working(tmp_path, monkeypatch):
+    _, config = _config(tmp_path, monkeypatch)
+    logger = logging.getLogger("app.services.notification_scheduler")
+    monkeypatch.setattr(logger, "disabled", False)
+
+    command.upgrade(config, PREVIOUS)
+
+    assert not logger.disabled

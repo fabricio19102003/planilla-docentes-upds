@@ -1,4 +1,4 @@
-import { Bell, BellRing, CheckCheck, ChevronRight, Clock } from 'lucide-react'
+import { Bell, BellRing, BookmarkCheck, BookOpenCheck, CalendarClock, CalendarX, CheckCheck, ChevronRight, Clock, FileText, Hourglass, Send, TriangleAlert, Wallet, type LucideIcon } from 'lucide-react'
 import { Link } from 'react-router-dom'
 
 import {
@@ -16,8 +16,14 @@ import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useStudentLanguage } from '@/i18n/student/useStudentLanguage'
 import { formatNotificationTime, safeNotificationPath } from '@/lib/pushNotifications'
+import { notificationKind, type NotificationKind } from '@/lib/studentNotifications'
 import '@/styles/student/history.css'
 import '@/styles/student/notifications.css'
+
+const ICONS: Record<NotificationKind, LucideIcon> = {
+  saved: BookmarkCheck, review: Hourglass, payment: Wallet, sent: Send, released: CalendarX, deadline: CalendarClock,
+  confirmed: BookOpenCheck, document: FileText, observed: TriangleAlert, general: Bell,
+}
 
 /** `/estudiante/notificaciones`: the history of every notice sent to the student, with mark as read. */
 export function StudentNotificationsPage() {
@@ -90,9 +96,10 @@ export function StudentNotificationsPage() {
         <ul className="spn-list" aria-label={t('notifications.title')}>
           {items.map((item) => {
             const path = safeNotificationPath(item.url, window.location.origin, 'student')
+            const Icon = ICONS[notificationKind(item.notification_type)]
             const content = (
               <>
-                <span aria-hidden="true" className="spn-chip"><Bell /></span>
+                <span aria-hidden="true" className="spn-chip"><Icon /></span>
                 <span className="spn-body">
                   <span className="spn-title">
                     {item.title}
