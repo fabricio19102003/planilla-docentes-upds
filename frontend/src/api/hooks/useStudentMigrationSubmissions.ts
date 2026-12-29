@@ -6,7 +6,8 @@ import type { DocumentKind, StudentAlternative, StudentSubmission } from '@/lib/
 import { STUDENT_REFETCH_MS } from '@/lib/studentSteps'
 
 export interface StudentSubmissions {
-  alternatives: { value: StudentAlternative; label: string }[]
+  /** The documents this student may present, each with its number of sides (2: front and back). */
+  alternatives: { value: StudentAlternative; label: string; sides: number }[]
   max_bytes: number
   /** The consent text version the upload must send back. */
   consent_version: string

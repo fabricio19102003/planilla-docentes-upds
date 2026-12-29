@@ -67,8 +67,8 @@ const item = (doc: Doc) => ({
   ticket: doc.ticket ?? null, verification: doc.verification ?? null,
   reviewed_at: doc.reviewed, reviewed_by_name: doc.reviewed && doc.source !== 'automatica' ? 'Rosa Registro' : null, waiting_since: minutesAgo(doc.waiting),
   ...(doc.alternative === 'cedula_identidad'
-    ? { document_kind: 'cedula', has_back: true, back_original_name: 'ci-reverso.png', back_content_type: 'image/png', back_size_bytes: 1_100_000 }
-    : { document_kind: 'migratorio', has_back: false, back_original_name: null, back_content_type: null, back_size_bytes: null }),
+    ? { document_kind: 'cedula', sides: 2, has_back: true, back_original_name: 'ci-reverso.png', back_content_type: 'image/png', back_size_bytes: 1_100_000 }
+    : { document_kind: 'migratorio', sides: 2, has_back: false, back_original_name: null, back_content_type: null, back_size_bytes: null }),
   student: { id: doc.id + 1000, full_name: doc.name, document_number: doc.document, nationality: doc.nationality, career: 'Medicina', semester: doc.semester },
   reenrollment: { request_status: doc.request, blocked_by_migration: doc.blocked }, payment: { status: doc.payment }, previous_submissions: doc.previous ?? [],
 })

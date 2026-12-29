@@ -1,123 +1,146 @@
-import { Camera } from 'lucide-react'
-import { useEffect, useId, useMemo, useRef, type DragEvent } from 'react'
+import { Camera, Check, TriangleAlert, Upload } from 'lucide-react'
+import { useId, type ChangeEvent, type DragEvent, type RefObject } from 'react'
 
-import { FileUpload, type FileUploadItem } from '@/components/beui/file-upload'
+import { buttonVariants } from '@/components/ui/button'
 import { useFinePointer } from '@/components/student/use-fine-pointer'
-import { LocaleProvider } from '@/lib/beui/i18n'
-import { useStudentLanguage } from '@/i18n/student/useStudentLanguage'
-import { ACCEPT, MAX_FILE_BYTES, dropProblem, fileProblem, formatSize, uploadQueueState, type UploadPhase } from '@/lib/migrationSubmissions'
+import type { MessageKey } from '@/i18n/student/core'
+import { useStudentT } from '@/i18n/student/useStudentLanguage'
+import type { DocumentDraft } from '@/lib/documentDraft'
+import { sideList, type Side } from '@/lib/documentFlow'
+import { ACCEPT, MAX_FILE_BYTES, dropProblem, fileProblem, formatSize } from '@/lib/migrationSubmissions'
+import type { DocumentKind } from '@/lib/studentDocument'
+import { cn } from '@/lib/utils'
+import { SideDrawing, Thumbnail } from './SideDrawing'
+import { SIDE_COPY, countKey, faceOf, hintOf } from './sideCopy'
 
-interface DropZoneProps {
-  /** The chosen file, shown as the only row of the queue until it is removed. */
-  file: File | null
-  phase: UploadPhase
-  /** Real upload percent while sending; null while the browser does not know the total. */
-  percent: number | null
-  /** Why the upload failed, shown on the row. */
-  error: string | null
-  /** Why the last chosen file was not taken (type, size, several files). */
-  problem: string | null
-  disabled?: boolean
-  /** Heading of the drop area and accessible name of its file input, when there is more than one zone. */
-  title?: string
-  inputLabel?: string
-  cameraLabel?: string
-  /** False for a zone that must leave a pasted file to another one. */
-  acceptsPaste?: boolean
-  onFile: (file: File) => void
-  onRemove: () => void
-  onRetry: () => void
-  onProblem: (message: string | null) => void
+/** Both sides together, each saying whether it is missing or ready; a tap goes to it. */
+export function SideStrip({ sides, draft, current, serverSide, onGo }: {
+  sides: number | null
+  draft: DocumentDraft
+  current?: Side
+  /** The side the server refused on the last send. */
+  serverSide: Side | null
+  onGo: (side: Side) => void
+}) {
+  const t = useStudentT()
+  return (
+    <div className="df-strip" data-one={sides !== 2 || undefined}>
+      {sideList(sides).map((side) => {
+        const picked = draft.files[side]
+        const bad = draft.problems[side] !== null || serverSide === side
+        const face = faceOf(side, sides)
+        return (
+          <button key={side} type="button" className="df-chip" data-bad={bad || undefined}
+            aria-current={current === side ? 'step' : undefined} onClick={() => onGo(side)}>
+            {picked ? <Thumbnail picked={picked} label={t(SIDE_COPY[face].preview)} /> : <SideDrawing kind={face} />}
+            <span>
+              <b>{t(SIDE_COPY[face].name)}</b>
+              {bad ? <span className="df-miss">{t('docflow.invalid')}</span>
+                : picked ? <span className="df-ready"><Check aria-hidden="true" />{t('docflow.ready')}</span>
+                  : <span className="df-miss">{t('docflow.missing')}</span>}
+            </span>
+          </button>
+        )
+      })}
+    </div>
+  )
 }
 
-const LOCALES = { es: 'es-BO', 'pt-BR': 'pt-BR' } as const
+interface SideProps {
+  side: Side
+  sides: number | null
+  draft: DocumentDraft
+  /** A file the student picked or dropped, already checked: taken or refused with its reason. */
+  onFile: (side: Side, file: File) => void
+  onProblem: (side: Side, problem: string) => void
+}
 
-/** The beUI upload queue, limited to one file: drag, drop, paste, browse or, on phones, the camera; the row shows the real upload progress. */
-export function DropZone({ file, phase, percent, error, problem, disabled = false, title, inputLabel, cameraLabel, acceptsPaste = true, onFile, onRemove, onRetry, onProblem }: DropZoneProps) {
-  const { lang, t } = useStudentLanguage()
-  const finePointer = useFinePointer()
-  const problemId = useId()
-  // The queue keeps the first file of a drop; how many came with it decides whether to ask for one at a time.
-  const offered = useRef(1)
-
-  const choose = (files: File[], count: number) => {
-    const first = files[0]
-    const message = dropProblem(count, t) ?? (first ? fileProblem(first, t) : null)
-    onProblem(message)
-    if (!message && first) onFile(first)
+function useChoose({ side, onFile, onProblem }: Pick<SideProps, 'side' | 'onFile' | 'onProblem'>) {
+  const t = useStudentT()
+  return (files: FileList | null) => {
+    const first = files?.[0]
+    if (!first) return
+    const problem = dropProblem(files.length, t) ?? fileProblem(first, t)
+    if (problem) onProblem(side, problem)
+    else onFile(side, first)
   }
+}
 
-  const chooseRef = useRef(choose)
-  useEffect(() => {
-    chooseRef.current = choose
-  })
-  // A pasted screenshot or file anywhere on the page goes to the queue, unless it is full or the upload is running.
-  useEffect(() => {
-    if (disabled || file || !acceptsPaste) return undefined
-    const onPaste = (event: ClipboardEvent) => {
-      const files = Array.from(event.clipboardData?.files ?? [])
-      if (files.length === 0) return
+/** One side on its own screen: what goes in it, the drawing or the chosen file, and what was wrong with a refused one. */
+export function SideBody({ side, sides, kind, draft, serverError, onGo, onFile, onProblem, headingRef }: SideProps & {
+  kind: DocumentKind
+  serverError: { side: Side; message: string } | null
+  onGo: (side: Side) => void
+  headingRef: RefObject<HTMLHeadingElement | null>
+}) {
+  const t = useStudentT()
+  const errorId = useId()
+  const choose = useChoose({ side, onFile, onProblem })
+  const face = faceOf(side, sides)
+  const picked = draft.files[side]
+  const refused = draft.problems[side] ?? (serverError?.side === side ? serverError.message : null)
+  const drop = {
+    onDragOver: (event: DragEvent) => event.preventDefault(),
+    onDrop: (event: DragEvent) => {
       event.preventDefault()
-      chooseRef.current(files, files.length)
-    }
-    document.addEventListener('paste', onPaste)
-    return () => document.removeEventListener('paste', onPaste)
-  }, [disabled, file, acceptsPaste])
-
-  const item = useMemo<FileUploadItem[]>(() => {
-    if (!file) return []
-    const state = uploadQueueState(phase, percent, error)
-    return [{ id: `${file.name}-${file.size}-${file.lastModified}`, name: file.name, size: file.size, type: file.type, file, ...state }]
-  }, [file, phase, percent, error])
-
+      if (!draft.sending) choose(event.dataTransfer.files)
+    },
+  }
   return (
-    <div className="gt-zone">
-    <div className="gt-upload" onDropCapture={(event: DragEvent) => { offered.current = event.dataTransfer.files.length }}
-      onChangeCapture={() => { offered.current = 1 }}>
-      <LocaleProvider locale={LOCALES[lang]}>
-        <FileUpload
-          value={item}
-          onValueChange={() => undefined}
-          multiple={false}
-          maxFiles={1}
-          accept={ACCEPT}
-          disabled={disabled}
-          variant="centered"
-          classNames={phase === 'error' ? { meta: 'text-destructive-foreground' } : undefined}
-          title={title ?? t('drop.idle')}
-          description={t('drop.hint', { max: formatSize(MAX_FILE_BYTES) })}
-          browseLabel={t('upl.browse')}
-          labels={{
-            input: inputLabel ?? t('upl.input'),
-            limitTitle: t('upl.limitTitle'),
-            limitDescription: t('upl.limitDescription'),
-            queued: t('upl.queued'),
-            uploading: t('upl.uploading'),
-            success: t('upl.success'),
-            error: t('upl.error'),
-            retry: t('upl.retry'),
-            remove: t('upl.remove'),
-            progress: t('upl.progress'),
-          }}
-          onFilesAdded={(_items, files) => { choose(files, offered.current); offered.current = 1 }}
-          onRemove={onRemove}
-          onRetry={onRetry}
-        />
-      </LocaleProvider>
-      {problem && <p id={problemId} className="gt-upload-problem" role="alert">{problem}</p>}
-    </div>
-    {/* `capture` opens the camera straight away; the zone above still offers the gallery and PDF files. */}
-    {!finePointer && !file && !disabled && (
-      <label className="gt-camera">
-        <Camera aria-hidden="true" />{cameraLabel ?? t('doc.camera')}
-        <input type="file" accept="image/*" capture="environment" className="gt-sr"
-          onChange={(event) => {
-            const files = Array.from(event.target.files ?? [])
-            if (files.length > 0) choose(files, files.length)
-            event.target.value = ''
-          }} />
+    <>
+      <SideStrip sides={sides} draft={draft} current={side} serverSide={serverError?.side ?? null} onGo={onGo} />
+      <p className="df-legend">{t(countKey(sides, draft.files))}</p>
+      <h2 ref={headingRef} tabIndex={-1}>{t(SIDE_COPY[face].title)}</h2>
+      <p className="df-lead">{t(hintOf(face, kind))}</p>
+      {picked ? (
+        <div {...drop}>
+          <div className="df-shot"><Thumbnail picked={picked} label={t(SIDE_COPY[face].preview)} /></div>
+          <p className="df-fname">{picked.file.name}</p>
+        </div>
+      ) : (
+        <div className="df-hero" data-bad={refused ? true : undefined} {...drop}><SideDrawing kind={face} /></div>
+      )}
+      {refused && (
+        <p id={errorId} className="df-err" role="alert">
+          <TriangleAlert aria-hidden="true" /><span><span className="sr-only">{t(SIDE_COPY[face].name)}: </span>{refused}</span>
+        </p>
+      )}
+      <p className="df-hint">{t('drop.hint', { max: formatSize(MAX_FILE_BYTES) })}</p>
+    </>
+  )
+}
+
+/** The actions of a side: on a phone the camera first; with a file, «Cambiar». */
+export function SideButtons({ side, sides, draft, onFile, onProblem }: SideProps) {
+  const t = useStudentT()
+  const finePointer = useFinePointer()
+  const choose = useChoose({ side, onFile, onProblem })
+  const copy = SIDE_COPY[faceOf(side, sides)]
+  const onChange = (event: ChangeEvent<HTMLInputElement>) => {
+    choose(event.target.files)
+    event.target.value = ''
+  }
+  const input = (label: MessageKey, camera = false) => (
+    <input type="file" aria-label={t(label)} onChange={onChange} disabled={draft.sending}
+      {...(camera ? { accept: 'image/*', capture: 'environment' as const } : { accept: ACCEPT })} />
+  )
+  if (draft.files[side]) {
+    return (
+      <label className={cn(buttonVariants({ variant: 'ghost' }), 'df-btn df-file df-btn-text')}>
+        <span>{t('docflow.change')}</span>{input(copy.change)}
       </label>
-    )}
-    </div>
+    )
+  }
+  return (
+    <>
+      {!finePointer && (
+        <label className={cn(buttonVariants(), 'df-btn df-file')}>
+          <Camera aria-hidden="true" /><span>{t('doc.camera')}</span>{input(copy.camera, true)}
+        </label>
+      )}
+      <label className={cn(buttonVariants({ variant: finePointer ? 'default' : 'outline' }), 'df-btn df-file')}>
+        <Upload aria-hidden="true" /><span>{t('upl.browse')}</span>{input(copy.choose)}
+      </label>
+    </>
   )
 }

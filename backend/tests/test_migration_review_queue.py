@@ -26,7 +26,7 @@ ITEM_KEYS = {
     "size_bytes", "rejection_reason", "expires_on", "created_at", "reviewed_at", "reviewed_by_name",
     "waiting_since", "student", "reenrollment", "payment", "previous_submissions",
     "issued_on", "decision_source", "ticket", "verification",
-    "document_kind", "has_back", "back_original_name", "back_content_type", "back_size_bytes",
+    "document_kind", "sides", "has_back", "back_original_name", "back_content_type", "back_size_bytes",
 }
 
 

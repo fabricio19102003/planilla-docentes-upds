@@ -1,5 +1,6 @@
 // Payloads of each step and state of the enrollment order (document → choice → payment → request) for the mocked API.
 import type { ToPay, ToPayLine } from '../../src/lib/studentReenrollmentTypes'
+import { CEDULA, MIGRATORY } from './document-flow'
 
 const group = (id: number, code: string, shift: string, taken: number) => ({
   id, code, shift, semester: 4, capacity: 40, taken, free: 40 - taken, is_full: false,
@@ -131,7 +132,7 @@ export const states = {
 }
 
 export const listing = (kind: 'cedula' | 'migratorio', items: unknown[] = []) => ({
-  alternatives: [], max_bytes: 10485760, consent_version: kind === 'cedula' ? 'cedula-2099' : '2099-07', document_kind: kind,
+  alternatives: kind === 'cedula' ? CEDULA : MIGRATORY, max_bytes: 10485760, consent_version: kind === 'cedula' ? 'cedula-2099' : '2099-07', document_kind: kind,
   document_status: { status: 'sin_documento', expires_on: null }, items,
 })
 

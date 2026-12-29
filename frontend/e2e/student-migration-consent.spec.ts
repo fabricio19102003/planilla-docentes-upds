@@ -2,6 +2,7 @@ import { expect, test, type Page, type Route } from '@playwright/test'
 
 import { es } from '../src/i18n/student/es'
 import { ptBR } from '../src/i18n/student/pt-BR'
+import { MIGRATORY, acceptTerms, addSides, chooseDocument, fileInput, flow, nextButton, openFlow, submitButton } from './support/document-flow'
 import { firstPayment, mockStudent, reenrollment, request } from './support/student-reenrollment'
 
 // ai-migratory-review S8, S9, S10: consent, upload limit, expired approval and a decision that arrives by itself.
@@ -18,6 +19,8 @@ const waitingChoice = (termEndsOn: string | null) => request({
 const IN_REVIEW = { ...reenrollment, request: waitingChoice(null), gates: foreignGates({ document_status: 'en_revision', step: 'documento' }) }
 const APPROVED = { ...reenrollment, request: waitingChoice('2027-01-15'), gates: foreignGates({ document_status: 'aprobado', step: 'pago', migration_regularizado: true }) }
 const visaPdf = { name: 'visto.pdf', mimeType: 'application/pdf', buffer: Buffer.alloc(2048, 1) }
+
+const SHEET = es['mig.alt.constancia_tramite.title']
 
 const submission = (over: Record<string, unknown> = {}) => ({
   id: 9, student_id: 7, alternative: 'visto_fronterizo', alternative_label: 'Tarjeta vecinal fronteriza (visto fronterizo)',
@@ -48,7 +51,7 @@ async function openPortal(page: Page, options: { items?: ReturnType<typeof submi
   await page.route((url) => url.pathname === SUBMISSIONS, async (route) => {
     if (route.request().method() !== 'POST') {
       portal.gets += 1
-      await json(route, 200, { alternatives: [], max_bytes: 10485760, consent_version: CONSENT_VERSION, items: portal.items })
+      await json(route, 200, { alternatives: MIGRATORY, max_bytes: 10485760, consent_version: CONSENT_VERSION, items: portal.items })
       return
     }
     portal.posts.push(route.request().postDataBuffer()?.toString('latin1') ?? '')
@@ -62,32 +65,38 @@ async function openPortal(page: Page, options: { items?: ReturnType<typeof submi
   return portal
 }
 
-const submitButton = (page: Page) => page.getByRole('button', { name: es['msc.submit'] })
 const consentBox = (page: Page) => page.getByRole('checkbox', { name: es['msc.consent'] })
 const declarationBox = (page: Page) => page.getByRole('checkbox', { name: es['msc.declare'] })
-const acceptTerms = async (page: Page) => { await consentBox(page).check(); await declarationBox(page).check() }
-async function chooseDocument(page: Page) {
-  await page.locator('.gt-alt-input').first().check()
-  await page.locator('.gt-upload input[type=file]').setInputFiles(visaPdf)
+/** Opens the guided upload and gives the one-file document: it stops at the text to read. */
+async function chooseDocumentAndFile(page: Page) {
+  await openFlow(page)
+  await chooseDocument(page, SHEET)
+  await addSides(page, visaPdf)
 }
 const fitsWidth = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)
 
-test('the upload needs the authorization and the declaration, both unchecked by default, and sends the version of the listing', async ({ page }) => {
+test('each act has its own screen and box, both unchecked, and the upload sends the version of the listing', async ({ page }) => {
   const portal = await openPortal(page)
+  await chooseDocumentAndFile(page)
+  await nextButton(page, es['docflow.read.next']).click()
+  const consentNext = nextButton(page, es['docflow.consent.next'])
   await expect(consentBox(page)).not.toBeChecked()
-  await chooseDocument(page)
-  await expect(submitButton(page)).toBeDisabled()
-  await expect(submitButton(page)).toHaveAccessibleDescription(es['msc.acceptConsent'])
-  await expect(page.locator('.gt-form-hint')).toHaveCount(1)
-
+  await expect(declarationBox(page)).toHaveCount(0)
+  await expect(consentNext).toBeDisabled()
+  await expect(consentNext).toHaveAccessibleDescription(es['msc.acceptConsent'])
   await consentBox(page).focus()
   await page.keyboard.press('Space')
   await expect(consentBox(page)).toBeChecked()
-  await expect(submitButton(page)).toBeDisabled()
-  await expect(submitButton(page)).toHaveAccessibleDescription(es['msc.acceptDeclaration'])
+  await consentNext.click()
+
+  const declarationNext = nextButton(page, es['docflow.declaration.next'])
+  await expect(consentBox(page)).toHaveCount(0)
+  await expect(declarationBox(page)).not.toBeChecked()
+  await expect(declarationNext).toBeDisabled()
+  await expect(declarationNext).toHaveAccessibleDescription(es['msc.acceptDeclaration'])
   await declarationBox(page).focus()
   await page.keyboard.press('Space')
-  await expect(page.locator('.gt-form-hint')).toHaveCount(0)
+  await declarationNext.click()
   expect(portal.posts).toHaveLength(0)
   await submitButton(page).click()
   await expect(page.getByText(es['msc.received'])).toBeVisible()
@@ -96,21 +105,34 @@ test('the upload needs the authorization and the declaration, both unchecked by 
   expect(await fitsWidth(page)).toBe(true)
 })
 
-test('the full terms open in place, with the sanctions and the use of the data', async ({ page }) => {
+test('the full text is read in its order before accepting, and can be read again from each act', async ({ page }) => {
   await openPortal(page)
-  const paragraph = (key: 'msc.terms.law' | 'msc.terms.data') => page.getByText(es[key].replaceAll('**', ''))
-  const law = paragraph('msc.terms.law')
-  await expect(law).toBeHidden()
-  await page.getByText(es['msc.terms.open']).click()
-  await expect(law).toBeVisible()
-  await expect(paragraph('msc.terms.data')).toBeVisible()
+  await chooseDocumentAndFile(page)
+  const parts = flow(page).locator('.df-part')
+  const expected = (['msc.terms.liability', 'msc.terms.outcome', 'msc.terms.law', 'msc.terms.data'] as const).map((key) => es[key].replaceAll('**', ''))
+  await expect(parts).toHaveCount(4)
+  for (const [index, text] of expected.entries()) {
+    const read = await parts.nth(index).locator('div').innerText()
+    expect(read.replace(/\s+/g, ' ')).toBe(text)
+  }
+  await nextButton(page, es['docflow.read.next']).click()
+  await nextButton(page, es['msc.terms.open']).click()
+  await expect(parts).toHaveCount(4)
   expect(await fitsWidth(page)).toBe(true)
 })
 
 test('the consent is written in Portuguese too', async ({ page }) => {
   await page.addInitScript(() => window.localStorage.setItem('sipad.student.lang', 'pt-BR'))
   await openPortal(page)
+  await openFlow(page)
+  await flow(page).getByRole('radio', { name: ptBR['mig.alt.constancia_tramite.title'] }).check()
+  await nextButton(page, ptBR['docflow.continue']).click()
+  await fileInput(page).setInputFiles(visaPdf)
+  await nextButton(page, ptBR['docflow.continue']).click()
+  await nextButton(page, ptBR['docflow.read.next']).click()
   await expect(page.getByRole('checkbox', { name: ptBR['msc.consent'] })).not.toBeChecked()
+  await page.getByRole('checkbox', { name: ptBR['msc.consent'] }).check()
+  await nextButton(page, ptBR['docflow.consent.next']).click()
   await expect(page.getByRole('checkbox', { name: ptBR['msc.declare'] })).not.toBeChecked()
 })
 
@@ -121,7 +143,7 @@ for (const path of ['/estudiante', '/estudiante/rematricula']) {
     await expect(page.getByText(es['msc.approved'])).toHaveCount(0)
     await expect(page.locator('.gt-tl-text')).toHaveText(es['mig.status.expired'].replace('{date}', '05/03/2020'))
     await expect(page.locator('.gt-tl-title')).toContainText(es['mig.badge.vencido'])
-    await chooseDocument(page)
+    await chooseDocumentAndFile(page)
     await acceptTerms(page)
     await submitButton(page).click()
     await expect(page.getByText(es['msc.received'])).toBeVisible()
@@ -133,19 +155,19 @@ for (const path of ['/estudiante', '/estudiante/rematricula']) {
 test('the upload limit shows the server message and keeps the chosen file', async ({ page }) => {
   const limit = 'Alcanzaste el máximo de 5 envíos en 24 horas. Vuelve a intentarlo más tarde.'
   const portal = await openPortal(page, { post: (route) => json(route, 429, { detail: limit }) })
-  await chooseDocument(page)
+  await chooseDocumentAndFile(page)
   await acceptTerms(page)
   await submitButton(page).click()
 
-  const row = page.locator('.gt-upload li')
-  await expect(row).toContainText(limit)
-  await expect(row).toContainText('visto.pdf')
-  await expect(submitButton(page)).toBeEnabled()
+  await expect(flow(page).locator('.df-err')).toContainText(limit)
+  await expect(nextButton(page, es['docflow.retry'])).toBeEnabled()
+  await expect(flow(page).locator('.df-chip')).toContainText(es['docflow.ready'])
   expect(await fitsWidth(page)).toBe(true)
 
+  await flow(page).getByRole('button', { name: new RegExp(`^${es['docflow.see']}\\s*: ${es['docflow.step.consent']}`) }).click()
   await consentBox(page).uncheck()
-  await row.getByRole('button', { name: es['upl.retry'].replace('{name}', 'visto.pdf') }).click()
-  await page.waitForTimeout(300)
+  await page.goBack()
+  await expect(nextButton(page, es['docflow.retry'])).toBeDisabled()
   expect(portal.posts, 'no retry without consent').toHaveLength(1)
 })
 
@@ -173,7 +195,7 @@ test('an approval that arrives while the student waits unlocks the next step wit
 test('a rejection that arrives shows its lines and asks for the consent again; a hidden tab does not poll', async ({ page }) => {
   await page.clock.install()
   const portal = await openPortal(page)
-  await chooseDocument(page)
+  await chooseDocumentAndFile(page)
   await acceptTerms(page)
   await submitButton(page).click()
   await expect(page.getByText(es['msc.received'])).toBeVisible()
@@ -196,6 +218,8 @@ test('a rejection that arrives shows its lines and asks for the consent again; a
   await expect(reason).toContainText('El documento está vencido.')
   expect(await reason.innerText()).toContain('borrosa.\nEl documento')
   await expect(page.getByText(es['msc.received'])).toHaveCount(0)
+  await chooseDocumentAndFile(page)
+  await nextButton(page, es['docflow.read.next']).click()
   await expect(consentBox(page)).not.toBeChecked()
-  await expect(submitButton(page)).toBeDisabled()
+  await expect(nextButton(page, es['docflow.consent.next'])).toBeDisabled()
 })

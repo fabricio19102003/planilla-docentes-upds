@@ -83,7 +83,9 @@ export interface ReviewQueueItem {
   original_name: string
   content_type: string
   size_bytes: number
-  /** A cédula brings its back side as a second file. */
+  /** Sides of this kind of document; one sent before the back was asked for has one file all the same. */
+  sides: number
+  /** The back side came as a second file. */
   has_back: boolean
   back_original_name: string | null
   back_content_type: string | null
@@ -550,7 +552,7 @@ export { MIN_REASON_LENGTH }
 
 export const REJECTION_TEMPLATES: { id: string; label: string; text: string }[] = [
   { id: 'blur', label: 'Imagen borrosa', text: 'Imagen borrosa, no se leen los datos del documento. Vuelve a tomarla con buena luz y sin reflejos.' },
-  { id: 'incomplete', label: 'Documento incompleto', text: 'El documento está incompleto o cortado. Sube la foto completa, con anverso y reverso.' },
+  { id: 'incomplete', label: 'Documento incompleto', text: 'El documento está incompleto o cortado. Sube la foto completa.' },
   { id: 'name', label: 'Nombre no coincide', text: 'El nombre del documento no coincide con el de tu registro de estudiante. Verifica que sea tu documento.' },
   { id: 'expired', label: 'Vencido', text: 'El documento está vencido. Sube un documento vigente o la hoja de entrada a trámite.' },
   { id: 'wrong', label: 'Archivo equivocado', text: 'El archivo no es un documento migratorio. Elige una de las tres alternativas y sube el documento correspondiente.' },
@@ -566,8 +568,12 @@ const CEDULA_REJECTION_TEMPLATES: typeof REJECTION_TEMPLATES = [
   { id: 'unreadable', label: 'No se abre', text: 'El archivo no se pudo abrir. Súbelo de nuevo como PDF, JPG o PNG.' },
 ]
 
-export function rejectionTemplates(alternative: ReviewAlternative) {
-  return alternative === 'cedula_identidad' ? CEDULA_REJECTION_TEMPLATES : REJECTION_TEMPLATES
+const MISSING_SIDE = { id: 'incomplete', label: 'Falta un lado', text: 'Falta una cara del documento o está cortada. Sube el anverso y el reverso completos.' }
+const TWO_SIDED_REJECTION_TEMPLATES = REJECTION_TEMPLATES.map((template) => (template.id === MISSING_SIDE.id ? MISSING_SIDE : template))
+
+export function rejectionTemplates(alternative: ReviewAlternative, sides: number) {
+  if (alternative === 'cedula_identidad') return CEDULA_REJECTION_TEMPLATES
+  return sides === 2 ? TWO_SIDED_REJECTION_TEMPLATES : REJECTION_TEMPLATES
 }
 
 export const CHECKLIST = [

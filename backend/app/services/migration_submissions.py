@@ -1,6 +1,7 @@
 """The identity document students upload, and the decisions on it (S6; enrollment-order S1).
 
-Foreign students present a migratory document (one file), nationals the cédula de identidad (front and back).
+Foreign students present a migratory document, nationals the cédula de identidad; ``TWO_SIDED_ALTERNATIVES`` says
+which are uploaded with front and back.
 """
 from __future__ import annotations
 
@@ -17,7 +18,8 @@ from sqlalchemy.orm import Session, lazyload
 from app.config import settings
 from app.models.academic_records import Student
 from app.models.migration_documents import (
-    CEDULA_ALTERNATIVE, MIGRATORY_ALTERNATIVES, SUBMISSION_STATUSES, StudentMigrationSubmission,
+    CEDULA_ALTERNATIVE, MIGRATORY_ALTERNATIVES, SUBMISSION_STATUSES, TWO_SIDED_ALTERNATIVES,
+    StudentMigrationSubmission,
 )
 from app.models.user import User
 from app.services import (
@@ -47,6 +49,7 @@ EXTENSIONS = {"application/pdf": "pdf", "image/jpeg": "jpg", "image/png": "png",
 NOT_FOREIGN = "Solo los estudiantes extranjeros presentan documentos migratorios; sube tu cédula de identidad"
 NOT_NATIONAL = "La cédula de identidad es solo para estudiantes nacionales; sube tu documento migratorio"
 BACK_REQUIRED = "Falta el reverso de tu cédula de identidad; sube el anverso y el reverso"
+DOCUMENT_BACK_REQUIRED = "Falta el reverso de tu documento; sube el anverso y el reverso"
 BACK_NOT_ALLOWED = "Este documento se sube en un solo archivo"
 FRONT_ERROR = "Anverso: {reason}"
 BACK_ERROR = "Reverso: {reason}"
@@ -103,6 +106,10 @@ def kind_of(item: StudentMigrationSubmission) -> str:
     return CEDULA_KIND if item.alternative == CEDULA_ALTERNATIVE else MIGRATORY_KIND
 
 
+def sides_of(alternative: str) -> int:
+    return 2 if alternative in TWO_SIDED_ALTERNATIVES else 1
+
+
 def noun(item: StudentMigrationSubmission) -> str:
     return DOCUMENT_NOUNS[kind_of(item)]
 
@@ -129,7 +136,8 @@ def payload(item: StudentMigrationSubmission) -> dict[str, Any]:
         "id": item.id, "student_id": item.student_id, "alternative": item.alternative,
         "alternative_label": ALTERNATIVE_LABELS[item.alternative], "original_name": item.original_name,
         "content_type": item.content_type, "size_bytes": item.size_bytes, "status": item.status,
-        "document_kind": kind_of(item), "has_back": item.back_file_path is not None,
+        "document_kind": kind_of(item), "sides": sides_of(item.alternative),
+        "has_back": item.back_file_path is not None,
         "back_original_name": item.back_original_name, "back_content_type": item.back_content_type,
         "back_size_bytes": item.back_size_bytes,
         "rejection_reason": item.rejection_reason, "expires_on": item.expires_on,
@@ -207,12 +215,13 @@ def _check_alternative(student: Student, alternative: str) -> str:
 
 def create(db: Session, student: Student, alternative: str, upload: UploadFile, consent_version: str,
            now: datetime, back: Optional[UploadFile] = None) -> StudentMigrationSubmission:
-    """``now`` is naive UTC: it dates the upload, the consent and the 24-hour limit. ``back`` is the cédula's."""
+    """``now`` is naive UTC: it dates the upload, the consent and the 24-hour limit. ``back`` is the reverse side."""
     kind = _check_alternative(student, alternative)
     if consent_version != CONSENT_VERSIONS[kind]:
         raise HTTPException(status_code=422, detail=CONSENT_REQUIRED)
-    if (back is None) == (kind == CEDULA_KIND):
-        raise HTTPException(status_code=422, detail=BACK_REQUIRED if back is None else BACK_NOT_ALLOWED)
+    if (back is not None) != (sides_of(alternative) == 2):
+        missing = BACK_REQUIRED if kind == CEDULA_KIND else DOCUMENT_BACK_REQUIRED
+        raise HTTPException(status_code=422, detail=missing if back is None else BACK_NOT_ALLOWED)
     if _in_review(db, student.id):
         raise HTTPException(status_code=409, detail=PENDING_EXISTS)
     _check_upload_limit(db, student.id, now)

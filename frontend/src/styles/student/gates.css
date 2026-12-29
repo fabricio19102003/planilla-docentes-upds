@@ -123,62 +123,13 @@
 .gt-approved { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.75rem; font-weight: 700; color: var(--sp-ok); }
 .gt-approved svg { flex: none; width: 1.25rem; height: 1.25rem; }
 .gt-wait { font-size: 0.9375rem; color: var(--sp-ink-2); }
-.gt-form { display: grid; gap: 1.25rem; margin-top: 1rem; }
-.gt-form-hint { margin-top: 0.5rem; font-size: 0.8125rem; color: var(--sp-ink-2); }
-.gt-consent { display: flex; align-items: flex-start; gap: 0.625rem; min-height: 2.75rem; font-size: 0.875rem; line-height: 1.45; color: var(--sp-ink); cursor: pointer; }
-.gt-consent input { flex: none; width: 1.25rem; height: 1.25rem; accent-color: var(--sp-violet); cursor: inherit; }
-.gt-consent input:focus-visible { outline: 3px solid var(--student-accent-ring); outline-offset: 2px; }
-.gt-consent:has(input:disabled) { cursor: not-allowed; opacity: 0.65; }
-
-.gt-terms { display: grid; gap: 0.75rem; }
-.gt-terms-full { font-size: 0.875rem; line-height: 1.55; color: var(--sp-ink); }
-.gt-terms-full summary { display: list-item; width: fit-content; padding-block: 0.625rem; font-weight: 600; color: var(--sp-violet-text); cursor: pointer; }
-.gt-terms-full summary:focus-visible { outline: 3px solid var(--student-accent-ring); outline-offset: 2px; }
-.gt-terms-full p { max-width: 68ch; margin: 0 0 0.75rem; }
-
-/* Alternative cards */
-.gt-alts { display: grid; gap: 0.5rem; border: 0; margin: 0; padding: 0; min-width: 0; }
-.gt-legend { margin-bottom: 0.5rem; font-size: 0.75rem; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; color: var(--sp-ink-2); }
-.gt-alts-grid { display: grid; gap: 0.75rem; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); }
-.gt-alt {
-  position: relative;
-  display: grid;
-  gap: 0.25rem;
-  align-content: start;
-  min-height: 2.75rem;
-  padding: 1rem;
-  border-radius: 1rem;
-  border: 2px solid var(--sp-line);
-  background: var(--sp-sheet);
-  cursor: pointer;
-  transition: border-color 0.2s, background-color 0.2s, transform 0.2s;
-}
-.gt-alt:hover { border-color: color-mix(in oklab, var(--sp-violet) 55%, var(--sp-line)); }
-.gt-alt:has(.gt-alt-input:checked) { border-color: var(--sp-violet); background: color-mix(in oklab, var(--sp-violet) 9%, var(--sp-sheet)); }
-.gt-alt:has(.gt-alt-input:focus-visible) { outline: 3px solid var(--student-accent-ring); outline-offset: 2px; }
-.gt-alt:has(.gt-alt-input:disabled) { cursor: not-allowed; opacity: 0.65; }
-.gt-alt-input { position: absolute; opacity: 0; inset: 0; width: 100%; height: 100%; margin: 0; cursor: inherit; }
-.gt-alt-icon { display: grid; place-items: center; width: 2.5rem; height: 2.5rem; border-radius: 0.75rem; background: var(--sp-sheet-2); color: var(--sp-violet-text); }
-.gt-alt-icon svg { width: 1.375rem; height: 1.375rem; }
-.gt-alt:has(.gt-alt-input:checked) .gt-alt-icon { background: var(--sp-violet); color: #fff; }
-.gt-alt-title { margin-top: 0.25rem; font-weight: 800; color: var(--sp-ink); }
-.gt-alt-desc { font-size: 0.8125rem; line-height: 1.4; color: var(--sp-ink-2); }
-
-/* Upload queue (beUI file-upload, vendored): the component brings its own look from the SIPAD tokens; only the message below it lives here. */
-.gt-upload { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.75rem; }
+/* What the upload takes and the button that opens the guided flow (document-flow.css). */
+.gt-start { display: grid; gap: 0.875rem; }
+.gt-need { display: grid; gap: 0.625rem; margin: 0; padding: 0; list-style: none; }
+.gt-need li { display: flex; align-items: center; gap: 0.75rem; font-size: 0.90625rem; color: var(--sp-ink); }
+.gt-need span { display: grid; place-items: center; flex: none; width: 1.75rem; height: 1.75rem; border-radius: 9999px; background: var(--sp-tint); color: var(--sp-violet-text); font-size: 0.8125rem; font-weight: 900; }
+.student-scope .gt-start-button { width: 100%; height: auto; min-height: 3rem; padding-block: 0.625rem; border-radius: 0.875rem; font-weight: 800; white-space: normal; }
 .gt-upload-problem { font-size: 0.875rem; font-weight: 700; color: var(--sp-bad); }
-.gt-zone { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.5rem; min-width: 0; }
-
-/* The two sides of the cédula: side by side when they fit, one under the other on a phone. */
-.gt-sides { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: 1rem; }
-.gt-side { display: grid; align-content: start; gap: 0.375rem; min-width: 0; margin: 0; padding: 0.875rem; border: 1px solid var(--sp-line); border-radius: 1rem; background: var(--sp-sheet-2); }
-.gt-side .gt-legend { margin: 0; padding: 0 0.375rem; color: var(--sp-ink); }
-.gt-side-hint { margin: 0; font-size: 0.8125rem; color: var(--sp-ink-2); }
-
-/* «Tomar foto»: only on touch screens; the label is the button of its hidden camera input. */
-.gt-camera { display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; text-align: center; min-height: 2.75rem; padding: 0.5rem 1rem; border: 2px solid var(--sp-violet); border-radius: 9999px; color: var(--sp-violet-text); font-size: 0.9375rem; font-weight: 800; cursor: pointer; }
-.gt-camera svg { width: 1.125rem; height: 1.125rem; }
-.gt-camera:focus-within { outline: 3px solid var(--student-accent-ring); outline-offset: 2px; }
 
 /* Success confirmation */
 .gt-success { display: flex; align-items: center; gap: 1rem; margin-bottom: 1rem; padding: 1rem; border-radius: 1rem; border: 1px solid color-mix(in oklab, var(--sp-fill-ok) 45%, transparent); background: color-mix(in oklab, var(--sp-fill-ok) 12%, var(--sp-sheet)); }
@@ -294,7 +245,6 @@
     animation: none !important;
   }
 
-  .gt-alt,
   .gt-step-toggle svg,
   .gt-pay-link {
     transition: none !important;

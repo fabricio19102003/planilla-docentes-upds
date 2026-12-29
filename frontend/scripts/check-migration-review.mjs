@@ -489,7 +489,7 @@ test('the decision panel has the context chips, the checklist, the explicit expi
     'Contexto del estudiante', 'Rematrícula', 'Pagos',
   ]) assert.ok(copy.includes(text), text)
   assert.match(panel, /Mínimo \{MIN_REASON_LENGTH\} caracteres/, 'the minimum is the backend one (5)')
-  assert.match(panel, /rejectionTemplates\(item\.alternative\)/)
+  assert.match(panel, /rejectionTemplates\(item\.alternative, item\.sides\)/)
   assert.match(panel, /type="date"/)
   assert.match(panel, /min=\{today\}/, 'the date picker offers no past day')
   assert.match(panel, /role="alert"/)
@@ -573,9 +573,20 @@ test('S1: the cédula has its own name, rejection templates and effect, and the 
   const cedula = rejectionTemplates('cedula_identidad').map((template) => template.text).join(' ')
   assert.doesNotMatch(cedula, /migratorio|trámite|tres alternativas/)
   assert.match(cedula, /cédula/)
-  assert.deepEqual(rejectionTemplates('visto_fronterizo'), REJECTION_TEMPLATES)
+  assert.deepEqual(rejectionTemplates('constancia_tramite', 1), REJECTION_TEMPLATES)
   const item = { alternative: 'cedula_identidad', student: { full_name: 'Ana Pérez' }, reenrollment: { request_status: null, blocked_by_migration: false } }
   assert.equal(approvalEffect(item, 'approve'), 'La cédula queda aprobada para su rematrícula y sus cursos intensivos.')
+})
+
+test('C19: a two-sided migratory document offers «Falta un lado»; a one-file one never asks for two sides', () => {
+  for (const alternative of ['visto_fronterizo', 'documento_mercosur']) {
+    const missing = rejectionTemplates(alternative, 2).find((template) => template.label === 'Falta un lado')
+    assert.equal(missing?.text, 'Falta una cara del documento o está cortada. Sube el anverso y el reverso completos.')
+    assert.deepEqual(rejectionTemplates(alternative, 2).map((template) => template.id), REJECTION_TEMPLATES.map((template) => template.id))
+  }
+  const sheet = rejectionTemplates('constancia_tramite', 1)
+  assert.equal(sheet.some((template) => template.label === 'Falta un lado'), false)
+  assert.doesNotMatch(sheet.map((template) => template.text).join(' '), /anverso|reverso/)
 })
 
 test('S1: a cédula is approved without an expiry, computed or chosen; a given date is still checked', () => {

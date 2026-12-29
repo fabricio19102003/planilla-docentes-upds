@@ -136,7 +136,8 @@ def test_the_upgrade_keeps_the_rows_and_protects_the_back_file(database):
     assert _rows(engine) == MIGRATORY_ROWS
     _refused(engine, 4, "en_revision", "cedula_identidad")
     _refused(engine, 4, "en_revision", "cedula_identidad", **{**BACK, "back_size_bytes": None})
-    _refused(engine, 4, "en_revision", "visto_fronterizo", **BACK)
+    _refused(engine, 4, "en_revision", "constancia_tramite", **BACK)
+    _refused(engine, 4, "en_revision", "visto_fronterizo", back_file_path="x/b.png")
     _refused(engine, 4, "en_revision", "pasaporte")
     _assert_kept_protections(engine)
     with engine.begin() as connection:
@@ -151,11 +152,54 @@ def test_the_downgrade_refuses_while_there_are_cedulas(database):
     with engine.begin() as connection:
         _insert(connection, 5, "aprobado", "cedula_identidad", **BACK)
 
-    with pytest.raises(RuntimeError, match="1 cédula"):
+    with pytest.raises(RuntimeError, match="1 cédula or two-sided"):
         command.downgrade(config, PREVIOUS)
 
     assert _version(engine) == REVISION and NEW_COLUMNS <= _columns(engine)
     assert _rows(engine) == [*MIGRATORY_ROWS, (5, "cedula_identidad", "aprobado")]
+
+
+@pytest.mark.parametrize("alternative", ["visto_fronterizo", "documento_mercosur"])
+def test_one_sided_rows_of_two_sided_documents_survive_up_down_and_up(database, alternative):
+    engine, config = database
+    command.upgrade(config, PREVIOUS)
+    with engine.begin() as connection:
+        for identifier, status in enumerate(STATUSES, start=1):
+            _student(connection, identifier)
+            _insert(connection, identifier, status, alternative)
+    expected = [(n, alternative, status) for n, status in enumerate(STATUSES, start=1)]
+
+    for move, revision in ((command.upgrade, REVISION), (command.downgrade, PREVIOUS), (command.upgrade, REVISION)):
+        move(config, revision)
+        assert _rows(engine) == expected
+
+    with engine.begin() as connection:
+        _student(connection, 9)
+        _insert(connection, 9, "en_revision", alternative, **BACK)
+
+
+def test_the_downgrade_refuses_while_a_migratory_document_has_a_back(database):
+    engine, config = database
+    command.upgrade(config, PREVIOUS)
+    _seed(engine)
+    command.upgrade(config, REVISION)
+    with engine.begin() as connection:
+        _insert(connection, 5, "aprobado", "documento_mercosur", **BACK)
+
+    with pytest.raises(RuntimeError, match="1 cédula or two-sided"):
+        command.downgrade(config, PREVIOUS)
+
+    assert _version(engine) == REVISION and NEW_COLUMNS <= _columns(engine)
+
+
+def test_the_migration_and_the_model_hold_the_same_rule():
+    config = Config(str(Path(__file__).parents[1] / "alembic.ini"))
+    config.set_main_option("script_location", str(Path(__file__).parents[1] / "alembic"))
+    migration = ScriptDirectory.from_config(config).get_revision(REVISION).module
+    (check,) = (constraint for constraint in Base.metadata.tables[TABLE].constraints
+                if constraint.name == migration.BACK_CHECK)
+
+    assert str(check.sqltext) == migration.BACK_CONDITION
 
 
 def test_the_downgrade_without_cedulas_keeps_the_migratory_rows_and_upgrades_again(database):

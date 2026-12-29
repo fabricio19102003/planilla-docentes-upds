@@ -51,8 +51,10 @@ class StudentMigrationDocument(TimestampedCatalog, Base):
 
 
 MIGRATORY_ALTERNATIVES = ("visto_fronterizo", "documento_mercosur", "constancia_tramite")  # foreign students
-CEDULA_ALTERNATIVE = "cedula_identidad"  # national students: two sides, the second in the back columns
+CEDULA_ALTERNATIVE = "cedula_identidad"  # national students
 SUBMISSION_ALTERNATIVES = (*MIGRATORY_ALTERNATIVES, CEDULA_ALTERNATIVE)
+# Uploaded with front and back; the database rule, the API and (through it) the screens read this.
+TWO_SIDED_ALTERNATIVES = ("visto_fronterizo", "documento_mercosur", CEDULA_ALTERNATIVE)
 BACK_FILE_COLUMNS = ("back_file_path", "back_original_name", "back_content_type", "back_size_bytes")
 SUBMISSION_STATUSES = ("en_revision", "aprobado", "rechazado")
 DECISION_SOURCES = ("registro", "automatica")
@@ -67,10 +69,11 @@ def _in_list(column: str, values: tuple[str, ...]) -> str:
 
 
 def _back_file_check() -> str:
-    """A cédula has its whole back file and no other alternative has any of it."""
+    """Only a two-sided alternative has a back file, whole or absent. A cédula always has it; the migratory ones may
+    lack it, because documents sent with one side stay valid (the API asks every new upload for both)."""
     present = " AND ".join(f"{column} IS NOT NULL" for column in BACK_FILE_COLUMNS)
     absent = " AND ".join(f"{column} IS NULL" for column in BACK_FILE_COLUMNS)
-    return (f"(alternative = '{CEDULA_ALTERNATIVE}' AND {present}) OR "
+    return (f"({_in_list('alternative', TWO_SIDED_ALTERNATIVES)} AND {present}) OR "
             f"(alternative <> '{CEDULA_ALTERNATIVE}' AND {absent})")
 
 

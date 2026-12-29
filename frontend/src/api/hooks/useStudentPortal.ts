@@ -15,6 +15,7 @@ import { receiptFilename, type ReceiptDownloadRequest } from '@/lib/reenrollment
 import type { GroupOption, PaymentSummary, ReenrollmentPlans, ReenrollmentQuote } from '@/lib/reenrollmentState'
 import type { ChargeLine, FirstPayment, StudentEligibility, StudentGates, StudentReenrollmentRequest, StudentWindow, ToPay } from '@/lib/studentReenrollmentTypes'
 import { reenrollmentRefetchInterval } from '@/lib/studentSteps'
+import { documentDraft } from '@/lib/documentDraft'
 
 const key = ['student-portal'] as const
 
@@ -87,6 +88,7 @@ export function useStudentLogout() {
     localStorage.removeItem(STUDENT_TOKEN_KEY)
     // Shared devices: nothing of this session survives in memory or in the service worker.
     queryClient.clear()
+    documentDraft.reset()
     clearServiceWorkerCaches()
   }
 }

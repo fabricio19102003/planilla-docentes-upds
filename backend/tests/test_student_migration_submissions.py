@@ -7,7 +7,7 @@ import pytest
 
 from app.config import settings
 from app.models.activity_log import ActivityLog
-from app.models.migration_documents import StudentMigrationSubmission
+from app.models.migration_documents import TWO_SIDED_ALTERNATIVES, StudentMigrationSubmission
 from app.models.user import User
 from app.services import migration_documents as service
 from app.services import reenrollment
@@ -30,8 +30,11 @@ def isolated(monkeypatch, tmp_path):
 
 
 def _upload(client, token, content=PNG, name="visto.png", alternative="visto_fronterizo", content_type="image/png"):
+    files = [("file", (name, content, content_type))]
+    if alternative in TWO_SIDED_ALTERNATIVES:
+        files.append(("file_back", ("reverso.png", PNG, "image/png")))
     return client.post(PORTAL, headers=_as(token), data={"alternative": alternative, "consent_version": "2026-12.2"},
-                       files={"file": (name, content, content_type)})
+                       files=files)
 
 
 @pytest.fixture

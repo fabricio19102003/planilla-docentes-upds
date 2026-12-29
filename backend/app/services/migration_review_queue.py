@@ -173,7 +173,7 @@ def _row(item: Submission, today: date, context: dict[str, Any]) -> dict[str, An
         **{key: fields[key] for key in (
             "id", "status", "alternative", "alternative_label", "original_name", "content_type", "size_bytes",
             "rejection_reason", "expires_on", "issued_on", "decision_source", "created_at", "reviewed_at",
-            "document_kind", "has_back", "back_original_name", "back_content_type", "back_size_bytes")},
+            "document_kind", "sides", "has_back", "back_original_name", "back_content_type", "back_size_bytes")},
         "ticket": migration_tickets.payload(context["tickets"].get(item.id)),
         "verification": migration_verifications.payload(context["verifications"].get(item.id)),
         "effective_status": effective_status(item, today),
