@@ -5,14 +5,16 @@ The re-enrollment and intensive flows ask here. ``regularizado`` of ``migration_
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from typing import Any, Iterable, Optional, Sequence
 
 from sqlalchemy.orm import Session
 
 from app.models.academic_records import Student
-from app.models.migration_documents import CEDULA_ALTERNATIVE, StudentMigrationSubmission as Submission
+from app.models.migration_documents import (
+    CEDULA_ALTERNATIVE, StudentMigrationDocument, StudentMigrationSubmission as Submission,
+)
 from app.services import migration_documents, migration_submissions
 
 SIN_DOCUMENTO, EN_REVISION = "sin_documento", "en_revision"
@@ -20,9 +22,24 @@ APROBADO, RECHAZADO, VENCIDO = "aprobado", "rechazado", "vencido"
 
 
 @dataclass(frozen=True)
+class Lapsed:
+    """An approval that expired and nothing approved has replaced."""
+
+    label: str
+    expires_on: date
+    submission_id: Optional[int] = None  # none for a document only Registro recorded
+
+    def record(self) -> dict[str, Any]:
+        """As a ticket stores it; ``key`` tells one lapsed document from another."""
+        return {"key": f"{self.submission_id or 'registro'}:{self.expires_on.isoformat()}", "label": self.label,
+                "expires_on": self.expires_on.isoformat(), "submission_id": self.submission_id}
+
+
+@dataclass(frozen=True)
 class DocumentStatus:
     status: str
     expires_on: Optional[date] = None  # of the approval in force, or the date it lapsed
+    lapsed: Optional[Lapsed] = None  # only while nothing is approved, whatever else is in review or rejected
 
 
 def resolve(uploads: Sequence[tuple[str, Optional[date]]], today: date,
@@ -64,25 +81,59 @@ def deciding_upload(uploads: Sequence[tuple[int, str, Optional[date]]], status: 
     return next(found, None)
 
 
+def lapsed_approval(approvals: Iterable[Lapsed], today: date) -> Optional[Lapsed]:
+    """The one that expired last; an approval is still valid on its expiry day."""
+    expired = [item for item in approvals if item.expires_on < today]
+    return max(expired, key=lambda item: (item.expires_on, item.submission_id or 0), default=None)
+
+
+def _with_lapse(found: DocumentStatus, approvals: Iterable[Lapsed], today: date) -> DocumentStatus:
+    return found if found.status == APROBADO else replace(found, lapsed=lapsed_approval(approvals, today))
+
+
+def _foreign_approvals(migration: dict[str, Any]) -> list[Lapsed]:
+    approvals = [Lapsed(item["alternative_label"], item["expires_on"], item["id"]) for item in migration["submissions"]
+                 if item["status"] == APROBADO and item["expires_on"] is not None]
+    if migration["expired"] and not migration["missing"]:  # what Registro recorded was the approval
+        first = min(migration["expired"], key=lambda row: row["expires_on"])
+        approvals.append(Lapsed(first["name"], first["expires_on"]))
+    return approvals
+
+
+def lapse_candidates(db: Session, today: date) -> set[int]:
+    """The students with some approval or recorded document past its expiry: who may have lapsed."""
+    return {student_id for (student_id,) in (
+        db.query(Submission.student_id).filter(Submission.status == APROBADO, Submission.expires_on < today)
+        .union(db.query(StudentMigrationDocument.student_id).filter(StudentMigrationDocument.expires_on < today))
+    )}
+
+
 def statuses(db: Session, students: Iterable[Student], today: date) -> dict[int, DocumentStatus]:
     """The status of each student with a fixed number of queries, whatever their number."""
     students = list(students)
     foreign = migration_documents.statuses(db, [s for s in students if s.is_foreign], today)
     result = {
-        student_id: resolve([(item["status"], item["expires_on"]) for item in migration["submissions"]], today,
-                            _recorded(migration))
+        student_id: _with_lapse(
+            resolve([(item["status"], item["expires_on"]) for item in migration["submissions"]], today,
+                    _recorded(migration)), _foreign_approvals(migration), today)
         for student_id, migration in foreign.items()
     }
     national_ids = [s.id for s in students if not s.is_foreign]
     if national_ids:
         uploads: dict[int, list[tuple[str, Optional[date]]]] = {}
-        for student_id, status, expires_on in (
-            db.query(Submission.student_id, Submission.status, Submission.expires_on)
+        approvals: dict[int, list[Lapsed]] = {}
+        for student_id, status, expires_on, upload_id in (
+            db.query(Submission.student_id, Submission.status, Submission.expires_on, Submission.id)
             .filter(Submission.student_id.in_(national_ids), Submission.alternative == CEDULA_ALTERNATIVE)
             .order_by(Submission.created_at.desc(), Submission.id.desc())
         ):
             uploads.setdefault(student_id, []).append((status, expires_on))
-        result.update({student_id: resolve(uploads.get(student_id, []), today) for student_id in national_ids})
+            if status == APROBADO and expires_on is not None:
+                approvals.setdefault(student_id, []).append(Lapsed(
+                    migration_submissions.ALTERNATIVE_LABELS[CEDULA_ALTERNATIVE], expires_on, upload_id))
+        result.update({
+            student_id: _with_lapse(resolve(uploads.get(student_id, []), today), approvals.get(student_id, []), today)
+            for student_id in national_ids})
     return result
 
 

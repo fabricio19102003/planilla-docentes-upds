@@ -247,3 +247,9 @@ test('changing the payment period says how many waiting requests paid before it 
   assert.match(summary.consequence, /dejan de contar/)
   assert.equal(summary.confirmLabel, 'Cambiar el período')
 })
+
+test('C18 the preview of a cut names the lapsed-document tickets it opens', () => {
+  const effects = { documento_vencido_abiertos: 2 }
+  assert.deepEqual(effectLines(effects).map((line) => line.text), ['2 tickets «Documento vencido con pago» que se abren'])
+  assert.equal(effectTiles(effects).find((tile) => tile.id === 'abiertos').value, 2)
+})

@@ -10,6 +10,8 @@ const KINDS: Record<string, NotificationKind> = {
   reenrollment_term_extended: 'payment',
   reenrollment_request_sent: 'sent',
   reenrollment_seat_released: 'released',
+  reenrollment_document_lapsed: 'document',
+  intensive_document_lapsed: 'document',
   reenrollment_term_ending: 'deadline',
   reenrollment_observed: 'observed',
   reenrollment_annulled: 'released',

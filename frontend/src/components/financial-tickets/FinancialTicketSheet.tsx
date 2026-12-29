@@ -1,4 +1,4 @@
-import { ArrowUpRight, Hourglass, Link2, Scale, TicketCheck, UserRound } from 'lucide-react'
+import { ArrowUpRight, FileClock, Hourglass, Link2, Scale, TicketCheck, UserRound } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 
@@ -18,7 +18,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { useAuth } from '@/context/AuthContext'
 import {
   AMOUNT_CHOICES, amountOutcome, REASON_MAX, TERM_CHOICES, asksPayment, correctionSummary, decisionText, financialStatus, kindHelp, kindLabel, otherOutcome, paymentChoices, paymentOutcome, planComparison, refusalWarning, resolutionText, resolveBlockReason,
-  resolveConsequence, resolvePayload, resolveProblem, ticketSource, lastExtensionDay, paidLineText, paymentLineText, type AmountChoice, type FinancialTicketDetail, type TermDecision, type TermForm, type TicketPayment,
+  resolveConsequence, resolvePayload, resolveProblem, ticketSource, lastExtensionDay, lapsedDocumentPath, lapsedDocumentText, paidLineText, paymentLineText, type AmountChoice, type FinancialTicketDetail, type TermDecision, type TermForm, type TicketPayment,
 } from '@/lib/financialTickets'
 import { formatDateInBolivia, getTodayInBolivia } from '@/lib/boliviaDates'
 import { paymentPeriodName } from '@/lib/payments'
@@ -240,6 +240,18 @@ function History({ entries }: { entries: FinancialTicketDetail['history'] }) {
   )
 }
 
+function LapsedDocumentSection({ ticket, lapsed }: { ticket: FinancialTicketDetail; lapsed: NonNullable<FinancialTicketDetail['lapsed']> }) {
+  const review = lapsedDocumentPath(lapsed, ticket.student.document_number, getTodayInBolivia())
+  return (
+    <Section title="Documento vencido" icon={FileClock} tone="warning">
+      <p className="text-sm font-semibold text-foreground wrap-anywhere">{lapsedDocumentText(lapsed)}</p>
+      <Link to={review ?? `/students/${lapsed.student_id}`} className="inline-flex items-center gap-1 text-sm font-medium text-foreground underline underline-offset-4">
+        {review ? 'Ver la revisión de documentos' : 'Ver el documento en su ficha'}<ArrowUpRight aria-hidden="true" className="size-3.5" />
+      </Link>
+    </Section>
+  )
+}
+
 function Body({ ticket }: { ticket: FinancialTicketDetail }) {
   const source = ticketSource(ticket)
   const comparison = planComparison(ticket)
@@ -266,6 +278,7 @@ function Body({ ticket }: { ticket: FinancialTicketDetail }) {
           )}
         </dl>
       </Section>
+      {ticket.lapsed && <LapsedDocumentSection ticket={ticket} lapsed={ticket.lapsed} />}
       {ticket.adjustment && (
         <Section title="Montos del cambio" icon={Scale} tone="violet">
           <dl className="grid grid-cols-3 gap-2 text-sm">

@@ -16,10 +16,11 @@ from app.models.student_portal import ReenrollmentRequest
 from app.models.user import User
 
 TICKET_KINDS = ("plan_distinto", "cobro_faltante", "pago_fuera_de_plazo", "curso_no_abierto", "pago_sin_inscripcion",
-                "plazo_vencido", "ajuste_por_cambio")
+                "plazo_vencido", "ajuste_por_cambio", "documento_vencido")
 TICKET_STATUSES = ("abierto", "resuelto")
-# ``eleccion``: the choice or enrollment changed (chosen again, cancelled, annulled, reopened).
-RESOLUTION_SOURCES = ("reporte", "registro", "eleccion")
+# ``eleccion``: the choice or enrollment changed (chosen again, cancelled, annulled, reopened). ``documento``: a new
+# document let the request go ahead.
+RESOLUTION_SOURCES = ("reporte", "registro", "eleccion", "documento")
 # Tickets about money: closing one by hand says what happens to the payment.
 MONEY_KINDS = ("pago_fuera_de_plazo", "curso_no_abierto", "pago_sin_inscripcion")
 PAYMENT_OUTCOMES = ("usable", "not_usable")
@@ -33,6 +34,8 @@ _ASKS_PAYMENT = f"{_BY_REGISTRO} AND {in_list('kind', MONEY_KINDS)}"
 _MAY_SAY_PAYMENT = f"({_ASKS_PAYMENT}) OR (decision IS NOT NULL AND decision = 'release')"
 # A completed withdrawal changed what the period costs: Finance says which amount applies (enrollment-changes C10).
 CHANGE_ADJUSTMENT = "ajuste_por_cambio"
+# A paid request waits because the approval of the student's document expired (enrollment-changes C18).
+DOCUMENT_LAPSED = "documento_vencido"
 AMOUNT_CHOICES = ("nuevo", "anterior")
 NEW_AMOUNT = AMOUNT_CHOICES[0]
 REASON_MIN, REASON_MAX = 5, 500
@@ -79,6 +82,9 @@ class FinancialTicket(Base):
             f"CASE WHEN kind = '{CHANGE_ADJUSTMENT}' AND {_BY_REGISTRO} THEN amount_choice IS NOT NULL AND "
             f"{in_list('amount_choice', AMOUNT_CHOICES)} ELSE amount_choice IS NULL END",
             name="ck_financial_ticket_amount",
+        ),
+        CheckConstraint(
+            f"(lapsed_document IS NOT NULL) = (kind = '{DOCUMENT_LAPSED}')", name="ck_financial_ticket_lapsed",
         ),
         # The cuts read every ticket of a source, open or not.
         Index("ix_financial_tickets_reenrollment_request_id", "reenrollment_request_id"),
@@ -131,6 +137,8 @@ class FinancialTicket(Base):
         ForeignKey("reenrollment_changes.id", ondelete="CASCADE"), index=True
     )
     amount_choice: Mapped[Optional[str]] = mapped_column(String(10))
+    # Of a lapsed document: which one (``student_documents.Lapsed.record``), so it is ticketed once.
+    lapsed_document: Mapped[Optional[dict]] = mapped_column(JSON(none_as_null=True))
     resolved_at: Mapped[Optional[datetime]] = mapped_column(DateTime)
     assigned_to_id: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), index=True)
     opened_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)

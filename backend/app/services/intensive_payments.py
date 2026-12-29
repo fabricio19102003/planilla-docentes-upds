@@ -27,6 +27,8 @@ PAID = "Pago registrado"
 NO_CONTROL = "Sin control de pagos"
 DUE = "Te falta pagar {amount} Bs hasta el {date}"
 WAIT_DOCUMENT = "Paga cuando tu documento esté aprobado"
+PAID_LAPSED = "Tu pago está seguro: sube tu documento de nuevo"
+PAID_LAPSED_IN_REVIEW = "Tu pago está seguro: estamos revisando tu documento"
 LATE = "Tu pago llegó fuera de plazo; Registro lo revisará"
 FREE = "Sin costo"
 STATES = ("pagado", "pendiente", "sin_control")
@@ -107,7 +109,7 @@ def status_for_enrollments(db: Session, enrollments: Iterable[IntensiveEnrollmen
     ``student_payment`` drops it."""
     enrollments = list(enrollments)
     payments = payments_for(db, enrollments)
-    waiting = [e.student for e in enrollments if e.status == "por_pagar" and not payments[e.id].settled]
+    waiting = [e.student for e in enrollments if e.status == "por_pagar" and not payments[e.id].free]
     documents = student_documents.statuses(db, waiting, today) if waiting else {}
 
     def of(enrollment: IntensiveEnrollment) -> dict[str, Any]:
@@ -121,6 +123,10 @@ def status_for_enrollments(db: Session, enrollments: Iterable[IntensiveEnrollmen
         elif payment.paid:
             state = "pagado"
             label = LATE if payment.late and enrollment.status in ("por_pagar", "anulada") else PAID
+            document = documents.get(enrollment.student_id)
+            if label == PAID and enrollment.status == "por_pagar" and document is not None and document.lapsed:
+                label = (PAID_LAPSED_IN_REVIEW if document.status == student_documents.EN_REVISION
+                         else PAID_LAPSED)
         else:
             state = "pendiente"
             document = documents.get(enrollment.student_id)

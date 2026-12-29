@@ -626,6 +626,8 @@ def restore(db: Session, enrollment_id: int, actor: User) -> IntensiveEnrollment
     financial_tickets.close_money_tickets(db, enrollment.student_id, course.id, now)
     approved = student_documents.status(db, enrollment.student, bolivia_today()).status == student_documents.APROBADO
     intensive_tickets.restore(db, enrollment, actor, "pendiente" if approved else "por_pagar")
+    if not approved:  # a lapsed approval is told to Registro at once (enrollment-changes C18)
+        intensive_progress.advance(db, enrollment, now)
     intensive_progress.check_coverage(db, [course], now)
     return enrollment
 

@@ -25,6 +25,7 @@ La facturación publicada mantiene además sus avisos por WhatsApp y correo, sin
 | Plan de pago listo | El ticket se cierra (por el reporte o por Registro), o se asigna el concepto que faltaba, y falta pagar. A un extranjero con el documento en revisión se le dice que todavía no pague | `/estudiante/rematricula` |
 | Validamos tu pago | La solicitud pasa a *Pendiente* y llega a Registro | `/estudiante/rematricula` |
 | Se liberó tu lugar | Un corte completo posterior al plazo libera una solicitud sin ningún pago ni ticket (nombra lo que faltaba, con los mismos nombres que el portal), o Registro libera un plazo vencido (dice que Registro lo liberó, sin el motivo). Ofrece volver a elegir solo si el portal lo permite: la ventana sigue abierta y Registro no cerró el pago como «ya no sirve». Si Registro dejó el pago como usable, dice además cuánto sigue a favor del estudiante | `/estudiante/rematricula` |
+| Tu documento venció | Una rematrícula ya pagada no puede avanzar porque venció la aprobación del documento (se abre **Documento vencido con pago**): su pago está seguro, su lugar sigue reservado y que lo suba de nuevo (o que ya se está revisando el nuevo). Una vez por documento vencido | `/estudiante/rematricula` |
 | Registro está revisando tu caso | Termina el plazo de una solicitud con algún pago o ticket: su lugar sigue reservado y no debe pagar todavía | `/estudiante/rematricula` |
 | Registro te dio más plazo | Registro da más plazo: dice hasta qué día puede pagar (o que todavía no pague si queda otra revisión). Si ya estaba completa, solo recibe **Validamos tu pago** | `/estudiante/rematricula` |
 | Mañana vence tu plazo de pago | El día anterior al último día de pago, a quien no completó el primer pago; una vez por plazo | `/estudiante/rematricula` |
@@ -41,6 +42,7 @@ La facturación publicada mantiene además sus avisos por WhatsApp y correo, sin
 | Documento de identidad en revisión otra vez | Registro reabre un documento ya decidido | `/estudiante/rematricula` |
 | Inscripción al curso intensivo realizada | Registro marca la inscripción como realizada | `/estudiante/intensivos` |
 | Inscrito en el curso intensivo | El pago llegó a tiempo y el documento está aprobado (al importar un corte, aprobar el documento o solicitar el curso). Con la Cuota 1 en 0 Bs no habla de un pago: dice que no había nada que pagar | `/estudiante/intensivos` |
+| Tu documento venció (curso) | Lo mismo con una solicitud pagada de un curso intensivo abierto: su pago está seguro y que suba el documento de nuevo | `/estudiante/intensivos` |
 | Mínimo alcanzado | La primera vez que los inscritos pagados cubren el pago docente. A todos los que tienen una solicitud activa, una sola vez | `/estudiante/intensivos` |
 | Curso confirmado | Cuando Registro confirma el curso. A todos los que tienen una solicitud activa | `/estudiante/intensivos` |
 | Solicitud de curso intensivo anulada | El primer corte posterior al plazo sin pago a tiempo, o Registro anula una solicitud sin pagar (con el motivo). Nunca cuando cancela el propio estudiante | `/estudiante/intensivos` |
@@ -82,6 +84,7 @@ Es un proceso aparte (como `official_whatsapp_worker`) definido en `deploy/compo
 
 - Ejecuta `python -m app.workers.notifications_runner`, con la misma imagen y variables que `backend`, `read_only` y healthcheck propio. `deploy/scripts/deploy.sh` lo detiene antes de migrar y lo levanta después; `rollback.sh` lo deja detenido (la imagen anterior puede no tener el módulo).
 - Cada ciclo (≈30 s) hace dos cosas: **(1)** guarda los avisos programados que toquen hoy (apertura y recordatorios) y **(2)** envía los push pendientes de la cola `push_outbox`.
+- En (1), una vez por día (marca `lapsed_documents:<fecha>`), revisa quién pagó y espera con la aprobación del documento vencida y abre **Documento vencido con pago**. La marca y los tickets van en la misma transacción: si falla se reintenta, y un segundo proceso no los repite. Si el servicio está apagado, los cortes los detectan igual.
 - Un push se envía **como máximo una vez por aviso y suscripción**. Si el servicio de push responde 404/410, la suscripción venció y se borra. Cualquier otro error se reintenta con espera creciente (1, 2, 4… minutos, tope 1 hora, 6 intentos) y luego queda como `failed`; un aviso con más de 24 h se descarta sin enviar. Nada de esto toca el aviso guardado.
 - Sale a internet por `edge_net`, igual que `backend` (`backend_net` es interna).
 

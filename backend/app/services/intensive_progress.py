@@ -14,7 +14,7 @@ from typing import Any, Iterable, Optional
 from sqlalchemy import func, or_, text
 from sqlalchemy.orm import Session, joinedload
 
-from app.models.financial_tickets import FinancialTicket
+from app.models.financial_tickets import DOCUMENT_LAPSED, FinancialTicket
 from app.models.academic_records import Student
 from app.models.intensive_courses import ENROLLED_STATUSES, IntensiveCourse, IntensiveEnrollment
 from app.models.payment_portal import PaymentPortalImport, PaymentPortalInstallment
@@ -260,17 +260,59 @@ def _never_requested(db: Session, batch: PaymentPortalImport, courses: list[Inte
 
 # ── Payment and document ─────────────────────────────────────────────────────
 
+def _tickets_of(db: Session, enrollments: list[IntensiveEnrollment]) -> dict[int, list[FinancialTicket]]:
+    """Enrollment id -> its tickets, locked."""
+    found: dict[int, list[FinancialTicket]] = {}
+    if enrollments:
+        for ticket in db.query(FinancialTicket).filter(
+            FinancialTicket.intensive_enrollment_id.in_([e.id for e in enrollments])
+        ).order_by(FinancialTicket.id).with_for_update().populate_existing():
+            found.setdefault(ticket.intensive_enrollment_id, []).append(ticket)
+    return found
+
+
+def _ticket_lapsed(db: Session, blocked: list[IntensiveEnrollment], payments: dict[int, CoursePayment],
+                   documents: dict[int, student_documents.DocumentStatus], now: datetime) -> int:
+    """Paid requests of open courses waiting for a document whose approval expired (enrollment-changes C18): one ticket
+    per lapsed document, and none beside another open one. Returns how many it opened."""
+    lapsed = [e for e in blocked if documents[e.student_id].lapsed and e.course.status == "open"
+              and payments[e.id].paid]
+    tickets = _tickets_of(db, lapsed)
+    opened = 0
+    for enrollment in lapsed:
+        document, own = documents[enrollment.student_id], tickets.get(enrollment.id, [])
+        if any(t.status == "abierto" for t in own) or financial_tickets.lapse_told(own, document.lapsed):
+            continue
+        financial_tickets.open_ticket(db, kind=DOCUMENT_LAPSED, now=now, enrollment=enrollment,
+                                      lapsed_document=document.lapsed.record())
+        template = (notification_copy.INTENSIVE_DOCUMENT_LAPSED_IN_REVIEW
+                    if document.status == student_documents.EN_REVISION
+                    else notification_copy.INTENSIVE_DOCUMENT_LAPSED)
+        notify(db, [enrollment], title=notification_copy.DOCUMENT_LAPSED_TITLE,
+               message=template.format(subject=notification_copy.subject_label(enrollment.course.subject),
+                                       date=notification_copy.day(document.lapsed.expires_on)),
+               notification_type="intensive_document_lapsed")
+        opened += 1
+    return opened
+
+
 def _advance(db: Session, enrollments: list[IntensiveEnrollment], payments: dict[int, CoursePayment],
-             now: datetime) -> tuple[int, int]:
-    """Enroll the locked por_pagar requests paid on time with an approved document; ticket the late payments.
-    Returns how many enrolled and how many tickets were opened."""
+             now: datetime, today: Optional[date] = None) -> tuple[int, int, int]:
+    """Enroll the locked por_pagar requests paid on time with an approved document; ticket the late payments and the
+    lapsed documents. Returns how many enrolled and how many late and lapsed-document tickets were opened."""
     late = [e for e in enrollments if payments[e.id].late]
     tickets = open_missing_tickets(db, LATE_TICKET, late, payments, now)
     paid = [e for e in enrollments if payments[e.id].on_time]
     if not paid:
-        return 0, tickets
-    documents = student_documents.statuses(db, [e.student for e in paid], migration_rules.bolivia_date(now))
+        return 0, tickets, 0
+    documents = student_documents.statuses(
+        db, [e.student for e in paid], today or migration_rules.bolivia_date(now))
     ready = [e for e in paid if documents[e.student_id].status == student_documents.APROBADO]
+    for own in _tickets_of(db, ready).values():
+        for ticket in own:
+            if ticket.kind == DOCUMENT_LAPSED:
+                financial_tickets.resolve_by_document(ticket, now)
+    lapsed = _ticket_lapsed(db, [e for e in paid if e not in ready], payments, documents, now)
     for enrollment in ready:
         enrollment.status = "pendiente"
         db.add(intensive_tickets.new_event(enrollment, "enrolled", actor_name=intensive_tickets.SYSTEM_ACTOR))
@@ -289,7 +331,7 @@ def _advance(db: Session, enrollments: list[IntensiveEnrollment], payments: dict
         notify(db, own, title=notification_copy.INTENSIVE_ENROLLED_TITLE,
                message=template.format(subject=notification_copy.subject_label(own[0].course.subject)),
                notification_type="intensive_enrollment_paid")
-    return len(ready), tickets
+    return len(ready), tickets, lapsed
 
 
 def _document_blocked(db: Session, enrollments: list[IntensiveEnrollment],
@@ -304,8 +346,16 @@ def _document_blocked(db: Session, enrollments: list[IntensiveEnrollment],
 
 def _ticket_document_blocked(db: Session, enrollments: list[IntensiveEnrollment],
                              payments: dict[int, CoursePayment], now: datetime) -> int:
-    """Ticket them once the course is closed or its deadline passed (S30)."""
+    """Ticket them once the course is closed or its deadline passed (S30). While it is open, a lapsed document Registro
+    was already told about is not told twice (C18)."""
     paid = [e for e in _document_blocked(db, enrollments, payments, now) if payments[e.id].paid]
+    open_ones = [e for e in paid if e.course.status == "open"]
+    if open_ones:
+        documents = student_documents.statuses(db, [e.student for e in open_ones], migration_rules.bolivia_date(now))
+        tickets = _tickets_of(db, open_ones)
+        told = {e.id for e in open_ones if (found := documents[e.student_id].lapsed)
+                and financial_tickets.lapse_told(tickets.get(e.id, []), found)}
+        paid = [e for e in paid if e.id not in told]
     return open_missing_tickets(db, UNENROLLED_TICKET, paid, payments, now)
 
 
@@ -365,6 +415,8 @@ def ticket_closed_course(db: Session, course: IntensiveCourse, now: datetime) ->
     """Registro closed the locked course: ticket the paid requests that cannot enroll."""
     requests = lock_enrollments(db, IntensiveEnrollment.course_id == course.id,
                                 IntensiveEnrollment.status == "por_pagar")
+    # The course starts now: what Registro has to solve is the money (S30).
+    financial_tickets.close_document_tickets(db, [e.id for e in requests], now)
     _ticket_document_blocked(db, requests, intensive_payments.payments_for(db, requests), now)
 
 
@@ -405,7 +457,8 @@ def after_ticket_resolved(db: Session, ticket: FinancialTicket, actor: User, now
            notification_type="intensive_request_annulled")
 
 
-def advance_many(db: Session, enrollments: Iterable[IntensiveEnrollment], now: datetime) -> int:
+def advance_many(db: Session, enrollments: Iterable[IntensiveEnrollment], now: datetime,
+                 today: Optional[date] = None) -> int:
     """Move every por_pagar request that now meets both conditions to pendiente. Idempotent; returns how many."""
     enrollments = list(enrollments)
     if not enrollments:
@@ -417,7 +470,7 @@ def advance_many(db: Session, enrollments: Iterable[IntensiveEnrollment], now: d
                               IntensiveEnrollment.course_id.in_(running), IntensiveEnrollment.status == "por_pagar")
     if not locked:
         return 0
-    advanced, _tickets = _advance(db, locked, intensive_payments.payments_for(db, locked), now)
+    advanced, *_tickets = _advance(db, locked, intensive_payments.payments_for(db, locked), now, today)
     check_coverage(db, courses, now)
     return advanced
 
@@ -431,6 +484,11 @@ def on_document_approved(db: Session, student_id: int, now: datetime) -> None:
     lock_student(db, student_id)
     advance_many(db, db.query(IntensiveEnrollment).filter(
         IntensiveEnrollment.student_id == student_id, IntensiveEnrollment.status == "por_pagar").all(), now)
+
+
+def after_lapsed_documents(db: Session, student_ids: set[int], now: datetime, today: date) -> None:
+    advance_many(db, db.query(IntensiveEnrollment).filter(
+        IntensiveEnrollment.student_id.in_(student_ids), IntensiveEnrollment.status == "por_pagar").all(), now, today)
 
 
 def after_foreign_documents_change(db: Session, now: datetime) -> None:
@@ -486,7 +544,8 @@ def after_cut(db: Session, batch: PaymentPortalImport, now: datetime, annulled_i
     payments = intensive_payments.payments_for(db, enrollments)
     cancelled = {c.id for c in courses if c.status == "cancelled"}
     requests = [e for e in enrollments if e.status == "por_pagar" and e.course_id not in cancelled]
-    result["intensivo_inscritos"], result["intensivo_fuera_de_plazo"] = _advance(db, requests, payments, now)
+    result["intensivo_inscritos"], result["intensivo_fuera_de_plazo"], result[f"{DOCUMENT_LAPSED}_abiertos"] = _advance(
+        db, requests, payments, now)
     result["intensivo_anulados"] = _annul_unpaid(
         db, courses, enrollments, payments, reenrollment_payments.evidence_day(batch), now, annulled_ids)
     # Money without an active enrollment still needs a person (S24).

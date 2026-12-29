@@ -16,12 +16,15 @@ from sqlalchemy.orm import Session, joinedload
 from app.models.academic_records import Student
 from app.models.intensive_courses import IntensiveCourse, IntensiveEnrollment, IntensiveEnrollmentEvent
 from app.models.user import User
-from app.services import intensive_payments, notification_copy, push_notifications, reenrollment_tickets
+from app.services import (
+    financial_tickets, intensive_payments, notification_copy, push_notifications, reenrollment_tickets,
+)
 from app.services.reenrollment import bolivia_today
 
 SYSTEM_ACTOR = "UPDS Cobija"
 NOT_PAID_YET = "La solicitud todavía no está pagada: no es una inscripción"
 NOT_FOUND = "Inscripción no encontrada"
+TAKEN = "{name} ya la tomó: revisa quién la tiene antes de cambiarla"
 ANULADA = "La inscripción fue anulada"
 SAME_STATE = "La inscripción ya está en ese estado"
 ALREADY_PENDING = "La inscripción ya está pendiente"
@@ -90,7 +93,7 @@ def set_assignee(db: Session, enrollment: IntensiveEnrollment, actor: User, user
             raise HTTPException(status_code=422, detail="Solo se puede asignar a personal de Registro activo")
     previous = enrollment.assignee
     if taking is not None and user_id is not None:
-        reenrollment_tickets.refuse_if_taken(previous, taking[0], user_id)
+        reenrollment_tickets.refuse_if_taken(previous, taking[0], user_id, TAKEN)
     if (previous.id if previous else None) == user_id:
         return target
     enrollment.assigned_to_id = user_id
@@ -131,6 +134,8 @@ def annul_many(db: Session, enrollments: Iterable[IntensiveEnrollment], *, actor
                actor_name: Optional[str] = None, reason: Optional[str] = None, message: Optional[str] = None,
                details: Optional[dict[str, Any]] = None) -> None:
     """Annul requests with one flush: cancelled, expired, or the course did not open (``reason`` explains it)."""
+    enrollments = list(enrollments)
+    financial_tickets.close_document_tickets(db, [e.id for e in enrollments], datetime.utcnow())
     for enrollment in enrollments:
         enrollment.status = "anulada"
         enrollment.observation_reason = reason

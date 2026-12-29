@@ -10,7 +10,9 @@ from app.models.academic_management import Classroom
 from app.models.intensive_courses import IntensiveCourse, IntensiveEnrollment, IntensiveEnrollmentEvent
 from app.models.migration_documents import StudentMigrationSubmission
 from app.models.payment_portal import PaymentPortalInstallment
-from app.services import intensive_progress, migration_rules, reenrollment, reenrollment_payments
+from app.services import (
+    intensive_progress, migration_rules, notification_scheduler, reenrollment, reenrollment_payments,
+)
 from app.services.payment_portal_report import normalize_document
 from tests.cuts_support import apply_cut, preview, resolve_ticket
 from tests.notification_support import student_notifications
@@ -539,3 +541,132 @@ def test_advancing_reads_the_same_for_one_or_three_requests(client, db_session, 
 
 
 NOON = datetime(2026, 12, 10, 16)
+
+
+# ── Enrollment-changes C18: a paid request whose document approval lapsed ────
+
+def _lapse(db_session, student, day=date(2026, 12, 9)):
+    """The approved document expired on ``day``."""
+    _submission(db_session, student).expires_on = day
+    db_session.flush()
+
+
+def _paid_and_lapsed(client, db_session, world):
+    """A request made with a valid document, whose payment arrives after it expired."""
+    course = _course(client)
+    _submission(db_session, world["failing2"]).expires_on = date(2026, 12, 10)
+    db_session.flush()
+    token, _body = _request(client, world, course, "failing2")
+    set_today(date(2026, 12, 11))
+    _cut(client, world["failing2"].document_number)
+    return course, token
+
+
+def _lapsed_job(db_session):
+    return notification_scheduler.run_scheduled(db_session, today=reenrollment.bolivia_today())["lapsed_documents"]
+
+
+def _kinds(client):
+    return [(t["kind"], t["status"], t["resolved_via"]) for t in _tickets(client)]
+
+
+def test_a_lapsed_document_on_a_paid_course_request_is_ticketed_once_and_approval_enrolls(
+        client, db_session, world):
+    course, token = _paid_and_lapsed(client, db_session, world)
+    student = world["failing2"]
+
+    assert _status(db_session, student) == "por_pagar"
+    assert _kinds(client) == [("documento_vencido", "abierto", None)]
+    [notice] = _notices(db_session, student, "intensive_document_lapsed")
+    assert "venció el 10/12/2026" in notice.message and "Sube tu documento de nuevo" in notice.message
+    [own] = client.get(PORTAL, headers=_as(token)).json()["enrollments"]
+    assert own["enrollment"]["payment"]["label"] == "Tu pago está seguro: sube tu documento de nuevo"
+    assert _lapsed_job(db_session) == 0
+    set_today(date(2026, 12, 24))  # past the payment deadline: no second ticket while the course is open
+    assert _intensive(_cut(client, student.document_number)) == _effects()
+    assert _kinds(client) == [("documento_vencido", "abierto", None)]
+
+    submission = _submission(db_session, student)
+    submission.status, submission.expires_on = "en_revision", None
+    db_session.flush()
+    approved = client.post(f"/api/admin/migration-documents/submissions/{submission.id}/approve", json={})
+
+    assert approved.status_code == 200, approved.text
+    assert _status(db_session, student) == "pendiente"
+    assert _kinds(client) == [("documento_vencido", "resuelto", "documento")]
+
+
+def test_closing_the_course_turns_the_lapsed_document_into_the_money_ticket(client, db_session, world):
+    course, _token = _paid_and_lapsed(client, db_session, world)
+    set_today(date(2026, 12, 24))
+
+    closed = _close(client, course, "confirm")
+
+    assert closed.status_code == 200, closed.text
+    assert _kinds(client) == [("documento_vencido", "resuelto", "eleccion"), ("pago_sin_inscripcion", "abierto", None)]
+    set_today(date(2026, 12, 25))
+    assert _lapsed_job(db_session) == 0
+
+
+def test_annulling_a_course_request_closes_its_lapsed_document_ticket(client, db_session, world):
+    _paid_and_lapsed(client, db_session, world)
+    enrollment = db_session.query(IntensiveEnrollment).one()
+
+    annulled = client.post(f"{ADMIN}/enrollments/{enrollment.id}/annul", json={"reason": "Pidió anular"})
+
+    assert annulled.status_code == 200, annulled.text
+    assert _kinds(client) == [("documento_vencido", "resuelto", "eleccion"), ("pago_sin_inscripcion", "abierto", None)]
+
+
+def test_the_daily_job_finds_a_lapsed_document_on_a_paid_course_request(client, db_session, world):
+    course = _course(client)
+    _submission(db_session, world["failing2"]).status = "en_revision"
+    db_session.flush()
+    _request(client, world, course, "failing2")
+    _cut(client, world["failing2"].document_number)
+    submission = _submission(db_session, world["failing2"])
+    submission.status, submission.expires_on = "aprobado", date(2026, 12, 10)  # approved without moving anything
+    db_session.flush()
+    set_today(date(2026, 12, 11))
+
+    assert (_lapsed_job(db_session), _lapsed_job(db_session)) == (1, 0)
+
+
+def test_a_cut_that_opens_a_course_lapsed_document_ticket_counts_it_in_its_preview(client, db_session, world):
+    course = _course(client)
+    student = world["failing2"]
+    _submission(db_session, student).expires_on = date(2026, 12, 10)
+    db_session.flush()
+    _request(client, world, course, "failing2")
+    set_today(date(2026, 12, 11))
+    files = [_report(student.document_number)]
+
+    shown = preview(client, files, report_date="2026-12-11").json()["effects"]
+    done = _cut(client, student.document_number)
+    again = _cut(client, student.document_number)
+
+    assert [effects["documento_vencido_abiertos"] for effects in (shown, done, again)] == [1, 1, 0]
+
+
+def test_a_course_payment_closed_as_usable_still_tells_registro_about_the_lapsed_document(client, db_session, world):
+    course = _course(client)
+    student = world["failing2"]
+    _submission(db_session, student).status = "en_revision"
+    db_session.flush()
+    _request(client, world, course, "failing2")
+    set_today(date(2026, 12, 24))
+    _cut(client, student.document_number, paid_at="24/12/2026 09:00:00 a. m.")
+    [late] = _tickets(client)
+    submission = _submission(db_session, student)
+    submission.status, submission.expires_on = "aprobado", date(2026, 12, 23)
+    db_session.flush()
+
+    closed = resolve_ticket(client, late["id"], {"reason": "Visto con Finanzas", "payment": "usable"})
+
+    assert closed.status_code == 200, closed.text
+    enrollment = db_session.query(IntensiveEnrollment).one()
+    restored = client.post(f"{ADMIN}/enrollments/{enrollment.id}/reopen")
+
+    assert restored.status_code == 200, restored.text
+    assert _status(db_session, student) == "por_pagar"
+    assert _kinds(client)[-1] == ("documento_vencido", "abierto", None)

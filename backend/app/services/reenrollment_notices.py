@@ -75,6 +75,11 @@ class Notices:
     def sent(self, request: ReenrollmentRequest) -> None:
         self.add(request, copy.REQUEST_SENT_TITLE, copy.REQUEST_SENT, "reenrollment_request_sent")
 
+    def document_lapsed(self, request: ReenrollmentRequest, expired_on: date, in_review: bool) -> None:
+        self.add(request, copy.DOCUMENT_LAPSED_TITLE,
+                 copy.DOCUMENT_LAPSED_IN_REVIEW if in_review else copy.DOCUMENT_LAPSED,
+                 "reenrollment_document_lapsed", expired_on)
+
     def released(self, request: ReenrollmentRequest, last_day: date, missing: list[str], closed: bool) -> None:
         """``closed``: the window is over, so there is no choosing again."""
         self.add(request, copy.SEAT_RELEASED_TITLE, released_template(missing, closed), "reenrollment_seat_released",

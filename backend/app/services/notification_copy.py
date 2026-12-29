@@ -91,6 +91,16 @@ SEAT_RELEASED_MISSING_CLOSED = ("Se liberó tu lugar en el grupo {code} porque n
 SEAT_RELEASED_BLOCKED = "Se liberó tu lugar en el grupo {code} porque no registramos tu pago hasta el {ends_on}."
 MISSING_SEPARATOR = "; "
 
+DOCUMENT_LAPSED_TITLE = "Tu documento venció"
+_DOCUMENT_SAFE = ("La aprobación de tu documento venció el {ends_on}. Tu pago de la rematrícula de {term_code} está "
+                  "seguro y tu lugar en el grupo {code} sigue reservado. ")
+DOCUMENT_LAPSED = _DOCUMENT_SAFE + "Sube tu documento de nuevo."
+DOCUMENT_LAPSED_IN_REVIEW = _DOCUMENT_SAFE + "Estamos revisando el nuevo."
+_COURSE_DOCUMENT_SAFE = ("La aprobación de tu documento venció el {date}. Tu pago del curso de {subject} está "
+                         "seguro. ")
+INTENSIVE_DOCUMENT_LAPSED = _COURSE_DOCUMENT_SAFE + "Sube tu documento de nuevo para quedar inscrito."
+INTENSIVE_DOCUMENT_LAPSED_IN_REVIEW = _COURSE_DOCUMENT_SAFE + "Estamos revisando el nuevo."
+
 TERM_REVIEW_TITLE = "Registro está revisando tu caso"
 TERM_REVIEW = ("Tu plazo para pagar la rematrícula de {term_code} terminó el {ends_on}. Registro está revisando tu caso "
                "y tu lugar en el grupo {code} sigue reservado. No pagues todavía; te avisaremos.")
@@ -228,6 +238,19 @@ STUDENT_PAIRS: list[tuple[str, str]] = [
     (REQUEST_SENT_TITLE, "Validamos seu pagamento"),
     (REQUEST_SENT, "Validamos seu pagamento e enviamos sua solicitação de rematrícula de {term_code} ao Registro."),
     (SEAT_RELEASED_TITLE, "Sua vaga foi liberada"),
+    (DOCUMENT_LAPSED_TITLE, "Seu documento venceu"),
+    (DOCUMENT_LAPSED,
+     "A aprovação do seu documento venceu em {ends_on}. Seu pagamento da rematrícula de {term_code} está seguro e sua "
+     "vaga na turma {code} continua reservada. Envie seu documento novamente."),
+    (DOCUMENT_LAPSED_IN_REVIEW,
+     "A aprovação do seu documento venceu em {ends_on}. Seu pagamento da rematrícula de {term_code} está seguro e sua "
+     "vaga na turma {code} continua reservada. Estamos analisando o novo."),
+    (INTENSIVE_DOCUMENT_LAPSED,
+     "A aprovação do seu documento venceu em {date}. Seu pagamento do curso de {subject} está seguro. Envie seu "
+     "documento novamente para ficar inscrito."),
+    (INTENSIVE_DOCUMENT_LAPSED_IN_REVIEW,
+     "A aprovação do seu documento venceu em {date}. Seu pagamento do curso de {subject} está seguro. Estamos "
+     "analisando o novo."),
     (TERM_REVIEW_TITLE, "O Registro está analisando seu caso"),
     (TERM_REVIEW,
      "Seu prazo para pagar a rematrícula de {term_code} terminou em {ends_on}. O Registro está analisando seu caso e "

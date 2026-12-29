@@ -168,6 +168,8 @@ test('S28 closing a money ticket asks what happens to the payment, with no defau
   const sheet = page.getByRole('dialog')
   const usable = sheet.getByRole('radio', { name: 'El estudiante puede usar este pago para inscribirse' })
   const refused = sheet.getByRole('radio', { name: 'El pago ya no sirve para inscribirse, por ejemplo porque se devolvió' })
+  // the sheet opens on «Cargando ticket…»; on a busy machine the detail can take longer than one assertion waits
+  await expect(usable).toBeVisible({ timeout: 20_000 })
   await expect(usable).not.toBeChecked()
   await expect(refused).not.toBeChecked()
   await expect(refused).toHaveAccessibleDescription('El estudiante no podrá inscribirse con este pago. Si paga de nuevo, se abre otro ticket.')
@@ -474,4 +476,26 @@ test('on a phone the filters fold behind one button and the board is in view', a
   await toggle.click()
   await expect(toggle).toHaveText('Filtros (1)')
   await expect(page.getByLabel('Estudiante', { exact: true })).toBeHidden()
+})
+
+test('a lapsed document ticket names the document, links to its review and closes with a reason only', async ({ page }) => {
+  const calls = await mockTickets(page, { view: 'table' })
+  await page.route((url) => url.pathname === '/api/admin/financial-tickets/1', (route) => route.fulfill({
+    status: 200, contentType: 'application/json', body: JSON.stringify({
+      ...makeTickets()[0], kind: 'documento_vencido', expected: [], assigned: [], payment_period: { year: 2027, period: 1 },
+      reason: null, resolved_by: null, history: [], correctable: false, not_usable_annuls: false, term: null, payments: [], seen: 'mark-1',
+      lapsed: { label: 'Cédula de identidad', expires_on: '2026-12-12', student_id: 101, status: 'vencido', submission_id: 31 },
+    }),
+  }))
+  await page.goto('/financial-tickets?ticket=1')
+  const sheet = page.getByRole('dialog')
+  await expect(sheet.getByRole('heading', { name: 'Documento vencido con pago' })).toBeVisible()
+  await expect(sheet).toContainText('Cédula de identidad · venció el 12/12/2026')
+  await expect(sheet.getByRole('link', { name: 'Ver la revisión de documentos' })).toHaveAttribute('href', '/migration-documents?status=vencido&search=7000001&submission=31')
+  await expect(sheet).toContainText('no libera su lugar ni decide sobre su dinero')
+  await expect(sheet.getByRole('radio')).toHaveCount(0)
+  await reviewShots(page, 'ticket-lapsed-document')
+  await sheet.getByLabel('Motivo').fill('Hablamos con ella')
+  await sheet.getByRole('button', { name: 'Cerrar ticket' }).click()
+  await expect.poll(() => calls.find((call) => call.path.endsWith('/1/resolve'))?.body).toEqual({ reason: 'Hablamos con ella' })
 })

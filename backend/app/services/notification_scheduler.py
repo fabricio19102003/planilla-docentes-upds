@@ -1,4 +1,5 @@
-"""Scheduled notifications (push-notifications S3, S4): window opened and the 3-days / last-day reminders.
+"""The daily jobs: window opened, the 3-days / last-day reminders (push-notifications S3, S4) and the tickets of
+lapsed documents.
 
 ``run_scheduled`` is idempotent: each notice of a window or course is recorded in ``notification_markers`` in the same
 transaction that stores the notifications, so a second run (or a restart) of the worker never repeats it. The day is
@@ -7,7 +8,7 @@ the Bolivia date (``reenrollment.bolivia_today``) unless the caller fixes it.
 from __future__ import annotations
 
 import logging
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any, Optional
 
 from sqlalchemy.exc import IntegrityError
@@ -16,8 +17,10 @@ from sqlalchemy.orm import Session, joinedload
 from app.models.intensive_courses import IntensiveCourse, IntensiveEnrollment
 from app.models.push_notifications import NotificationMarker
 from app.models.student_portal import WAITING_STATUS, ReenrollmentRequest, ReenrollmentWindow, StudentAccount
+from app.models.financial_tickets import DOCUMENT_LAPSED, FinancialTicket
 from app.services import (
-    intensive_courses, notification_copy as copy, push_notifications, reenrollment, reenrollment_progress,
+    enrollment_progress, intensive_courses, notification_copy as copy, push_notifications, reenrollment,
+    reenrollment_progress, student_documents,
 )
 from app.services.reenrollment_notices import Notices
 
@@ -30,6 +33,7 @@ WINDOW_REMINDER_3D = "window_reminder_3d"
 WINDOW_REMINDER_LAST = "window_reminder_last"
 INTENSIVE_REMINDER_3D = "intensive_reminder_3d"
 INTENSIVE_REMINDER_LAST = "intensive_reminder_last"
+LAPSED_DOCUMENTS = "lapsed_documents:{day}"  # one look per day
 TERM_ENDING = "term_ending:{day}"  # one per request and end date: a new term is warned again
 
 
@@ -137,6 +141,31 @@ def _term_ending_notices(db: Session, today: date) -> dict[str, int]:
     return {"term_ending": len(unpaid)}
 
 
+def _lapsed_documents(db: Session, today: date) -> dict[str, int]:
+    """Once a day: the paid requests whose document approval expired get their ticket (enrollment-changes C18). The
+    mark and the tickets are one transaction, so a failed run is retried and a second process does nothing."""
+    students = student_documents.lapse_candidates(db, today)
+    if not students or not _claim(db, LAPSED_DOCUMENTS.format(day=today.isoformat()), 0):
+        return {"lapsed_documents": 0}
+    opened = db.query(FinancialTicket.id).filter(FinancialTicket.kind == DOCUMENT_LAPSED)
+    before = opened.count()
+    enrollment_progress.after_lapsed_documents(db, students, datetime.utcnow(), today)
+    return {"lapsed_documents": opened.count() - before}
+
+
+def _tickets_of_lapsed_documents(db: Session, today: date) -> dict[str, int]:
+    """``_lapsed_documents`` in its own transaction: a failure is logged and retried by the next cycle, and never
+    holds the notices."""
+    try:
+        counts = _lapsed_documents(db, today)
+        db.commit()
+        return counts
+    except Exception:
+        db.rollback()
+        logger.exception("The tickets of lapsed documents failed; the next cycle retries")
+        return {"lapsed_documents": 0}
+
+
 def _intensive_notices(db: Session, today: date) -> dict[str, int]:
     courses = db.query(IntensiveCourse).options(joinedload(IntensiveCourse.subject)).filter(
         IntensiveCourse.status == "open", IntensiveCourse.enrollment_starts_on <= today,
@@ -184,7 +213,8 @@ def run_scheduled(db: Session, today: Optional[date] = None) -> dict[str, Any]:
     """Store (and queue the push of) every notice due today, then commit; returns how many each kind sent."""
     today = today or reenrollment.bolivia_today()
     try:
-        counts = _window_notices(db, today)
+        counts = _tickets_of_lapsed_documents(db, today)  # first: a stopped term is not warned as ending
+        counts.update(_window_notices(db, today))
         counts.update(_term_ending_notices(db, today))
         db.commit()  # these never wait for the slower intensive reminders
         counts.update(_intensive_notices(db, today))

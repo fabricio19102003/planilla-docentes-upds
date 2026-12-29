@@ -668,7 +668,7 @@ def test_taking_a_request_somebody_else_took_meanwhile_is_refused(client, db_ses
     refused = client.put(f"{url}/assignee", json=take)
 
     assert (refused.status_code, refused.json()["detail"]) == (
-        409, "Registro Dos ya lo tomó: revisa quién lo tiene antes de cambiarlo")
+        409, "Registro Dos ya la tomó: revisa quién la tiene antes de cambiarla")
     assert client.get(url).json()["assignee"]["id"] == other.id and len(client.get(url).json()["events"]) == events
     # Taking over from whoever the screen showed, or choosing somebody on the sheet, is on purpose.
     assert client.put(f"{url}/assignee", json={**take, "expected_user_id": other.id}).status_code == 200

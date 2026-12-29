@@ -30,7 +30,7 @@ from app.models.teacher import Teacher
 from app.models.user import User
 from app.services import (
     financial_tickets, intensive_courses, intensive_pricing, intensive_progress, migration_submissions,
-    payment_concepts, payment_cuts, payment_mapping, reenrollment, reenrollment_annulment, reenrollment_progress,
+    notification_scheduler, payment_concepts, payment_cuts, payment_mapping, reenrollment, reenrollment_annulment, reenrollment_progress,
 )
 from tests import test_reenrollment_payment_flow_migration as flow_migration
 from tests.payments_support import row, xlsx
@@ -565,3 +565,31 @@ def test_a_cut_with_three_thousand_waiting_requests(database, capsys):
     assert measured["confirm"][1] < 200 and measured["preview"][1] < 200
     with Session() as db:
         assert db.query(StudentNotification).count() == 3 * 750
+
+
+def test_two_processes_running_the_daily_job_open_one_lapsed_document_ticket(database):
+    Session, first_group, _second, accounts, staff_id = _setup(database)
+    with Session.begin() as db:
+        student = db.get(StudentAccount, accounts[0]).student
+        db.query(StudentMigrationSubmission).filter_by(student_id=student.id).delete()
+        student.is_foreign = True
+        submission_id = _migratory(db, student, status="en_revision").id
+    request_id = _choose(Session, accounts[0], first_group)
+    with Session.begin() as db:
+        _confirm(db, _cut_files(db, accounts[0], paid=True), staff_id)
+    today = reenrollment.bolivia_today()
+    with Session.begin() as db:  # approved and expired since, with nothing to react to
+        submission = db.get(StudentMigrationSubmission, submission_id)
+        submission.status, submission.expires_on = "aprobado", today - timedelta(days=1)
+
+    def job(_index):
+        with Session() as db:
+            return notification_scheduler.run_scheduled(db, today=today)["lapsed_documents"]
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        opened = sorted(pool.map(job, range(2)))
+
+    assert opened == [0, 1]
+    with Session() as db:
+        assert [(t.kind, t.status) for t in db.query(FinancialTicket)] == [("documento_vencido", "abierto")]
+        assert db.get(ReenrollmentRequest, request_id).status == "por_pagar"

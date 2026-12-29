@@ -145,6 +145,12 @@ _PAIRS: list[tuple[str, str]] = [
            "pague ainda; avisaremos você."),
           (reenrollment_status.PAYMENT_IN_REVIEW_MESSAGE,
            "Recebemos seu pagamento e o Registro está analisando. Não pague ainda; avisaremos você."))),
+    (reenrollment_status.DOCUMENT_LAPSED_MESSAGE,
+     "A aprovação do seu documento venceu. Envie seu documento novamente. Seu pagamento está seguro e sua vaga "
+     "continua reservada; não pague mais nada por enquanto."),
+    (reenrollment_status.DOCUMENT_LAPSED_IN_REVIEW_MESSAGE,
+     "A aprovação do seu documento venceu e estamos analisando o novo. Seu pagamento está seguro e sua vaga continua "
+     "reservada; não pague mais nada por enquanto."),
     (database.BUSY, "O serviço está ocupado; tente novamente em alguns segundos."),
     (reenrollment_status.DOCUMENT_IN_REVIEW_MESSAGE,
      "Não pague ainda: o Registro está analisando seu documento. Avisaremos você."),
@@ -229,6 +235,8 @@ _PAIRS: list[tuple[str, str]] = [
     (intensive_payments.NO_CONTROL, "Sem controle de pagamentos"),
     (intensive_payments.DUE, "Falta pagar {amount} Bs até {date}"),
     (intensive_payments.WAIT_DOCUMENT, "Pague quando seu documento for aprovado"),
+    (intensive_payments.PAID_LAPSED, "Seu pagamento está seguro: envie seu documento novamente"),
+    (intensive_payments.PAID_LAPSED_IN_REVIEW, "Seu pagamento está seguro: estamos analisando seu documento"),
     (intensive_payments.LATE, "Seu pagamento chegou fora do prazo; o Registro vai analisá-lo"),
     (intensive_progress.DEADLINE_MESSAGE, "Não registramos o pagamento até {date}"),
     ("Notificación no encontrada", "Notificação não encontrada"),

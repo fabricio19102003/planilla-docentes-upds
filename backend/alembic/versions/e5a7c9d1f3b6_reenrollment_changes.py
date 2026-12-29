@@ -4,7 +4,8 @@ Revision ID: e5a7c9d1f3b6
 Revises: d4f6b8c0e2a5
 
 enrollment-changes C1-C13. New tables for the changes and their history, two window dates, and the financial ticket
-kind ``ajuste_por_cambio`` with the amount Registro decides. Additive: stored rows are not touched. Tables and columns
+kind ``ajuste_por_cambio`` with the amount Registro decides. C18: the kind ``documento_vencido``, which document lapsed
+and the resolution source ``documento``. Additive: stored rows are not touched. Tables and columns
 created at startup are adopted. The downgrade refuses while anything new is in use, so it never loses history.
 """
 from typing import Sequence, Union
@@ -21,16 +22,24 @@ depends_on: Union[str, Sequence[str], None] = None
 WINDOWS, TICKETS = "reenrollment_windows", "financial_tickets"
 CHANGES, EVENTS = "reenrollment_changes", "reenrollment_change_events"
 ADJUSTMENT = "ajuste_por_cambio"
+LAPSED = "documento_vencido"
 WINDOW_DATES = ("group_changes_until", "withdrawals_until")
-TICKET_COLUMNS = ("reenrollment_change_id", "amount_choice")
+TICKET_COLUMNS = ("reenrollment_change_id", "amount_choice", "lapsed_document")
 CHANGE_INDEX = "ix_financial_tickets_reenrollment_change_id"
 CHANGE_FK = "fk_financial_tickets_reenrollment_change"
 KIND_CHECK, AMOUNT_CHECK = "ck_financial_ticket_kind", "ck_financial_ticket_amount"
+RESOLUTION_CHECK, LAPSED_CHECK = "ck_financial_ticket_resolution", "ck_financial_ticket_lapsed"
 _OLD_KINDS = ("'plan_distinto', 'cobro_faltante', 'pago_fuera_de_plazo', 'curso_no_abierto', "
               "'pago_sin_inscripcion', 'plazo_vencido'")
 _AMOUNT = (f"CASE WHEN kind = '{ADJUSTMENT}' AND resolved_via IS NOT NULL AND resolved_via = 'registro' THEN "
            "amount_choice IS NOT NULL AND amount_choice IN ('nuevo', 'anterior') ELSE amount_choice IS NULL END")
 _PENDING = sa.text("status = 'pendiente'")
+_OLD_SOURCES = "'reporte', 'registro', 'eleccion'"
+
+
+def _resolution(sources: str) -> str:
+    return ("(status = 'abierto' AND resolved_via IS NULL AND resolved_at IS NULL) OR (status = 'resuelto' AND "
+            f"resolved_via IS NOT NULL AND resolved_at IS NOT NULL AND resolved_via IN ({sources}))")
 
 
 def _user(name: str) -> sa.Column:
@@ -131,13 +140,20 @@ def upgrade() -> None:
             batch.add_column(sa.Column("reenrollment_change_id", sa.Integer(), nullable=True))
         if "amount_choice" not in columns:
             batch.add_column(sa.Column("amount_choice", sa.String(10), nullable=True))
+        if "lapsed_document" not in columns:
+            batch.add_column(sa.Column("lapsed_document", sa.JSON(), nullable=True))
         if not links_change:
             batch.create_foreign_key(CHANGE_FK, CHANGES, ["reenrollment_change_id"], ["id"], ondelete="CASCADE")
         if KIND_CHECK in checks:
             batch.drop_constraint(KIND_CHECK, type_="check")
-        batch.create_check_constraint(KIND_CHECK, f"kind IN ({_OLD_KINDS}, '{ADJUSTMENT}')")
+        batch.create_check_constraint(KIND_CHECK, f"kind IN ({_OLD_KINDS}, '{ADJUSTMENT}', '{LAPSED}')")
+        if RESOLUTION_CHECK in checks:
+            batch.drop_constraint(RESOLUTION_CHECK, type_="check")
+        batch.create_check_constraint(RESOLUTION_CHECK, _resolution(f"{_OLD_SOURCES}, 'documento'"))
         if AMOUNT_CHECK not in checks:
             batch.create_check_constraint(AMOUNT_CHECK, _AMOUNT)
+        if LAPSED_CHECK not in checks:
+            batch.create_check_constraint(LAPSED_CHECK, f"(lapsed_document IS NOT NULL) = (kind = '{LAPSED}')")
     if CHANGE_INDEX not in {index["name"] for index in sa.inspect(op.get_bind()).get_indexes(TICKETS)}:
         op.create_index(CHANGE_INDEX, TICKETS, ["reenrollment_change_id"])
     if op.get_bind().dialect.name == "sqlite":
@@ -147,16 +163,19 @@ def upgrade() -> None:
 def downgrade() -> None:
     bind = op.get_bind()
     used = bind.scalar(sa.text(
-        f"SELECT (SELECT count(*) FROM {CHANGES}) + (SELECT count(*) FROM {TICKETS} WHERE kind = '{ADJUSTMENT}')"
+        f"SELECT (SELECT count(*) FROM {CHANGES}) + (SELECT count(*) FROM {TICKETS} WHERE kind IN ('{ADJUSTMENT}', '{LAPSED}'))"
         f" + (SELECT count(*) FROM {WINDOWS} WHERE group_changes_until IS NOT NULL OR withdrawals_until IS NOT NULL)"))
     if used:
         raise RuntimeError(f"Cannot downgrade {revision}: {used} rows use the changes after re-enrollment")
     op.drop_index(CHANGE_INDEX, table_name=TICKETS)
     links = [fk["name"] for fk in sa.inspect(bind).get_foreign_keys(TICKETS) if fk["referred_table"] == CHANGES]
     with op.batch_alter_table(TICKETS) as batch:
+        batch.drop_constraint(LAPSED_CHECK, type_="check")
         batch.drop_constraint(AMOUNT_CHECK, type_="check")
         batch.drop_constraint(KIND_CHECK, type_="check")
         batch.create_check_constraint(KIND_CHECK, f"kind IN ({_OLD_KINDS})")
+        batch.drop_constraint(RESOLUTION_CHECK, type_="check")
+        batch.create_check_constraint(RESOLUTION_CHECK, _resolution(_OLD_SOURCES))
         for name in links:
             if name:
                 batch.drop_constraint(name, type_="foreignkey")

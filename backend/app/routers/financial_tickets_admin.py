@@ -49,7 +49,8 @@ class AssigneeChange(BaseModel):
 def list_tickets(
     status: Optional[Literal["abierto", "resuelto"]] = None,
     kind: Optional[Literal["plan_distinto", "cobro_faltante", "pago_fuera_de_plazo", "curso_no_abierto",
-                           "pago_sin_inscripcion", "plazo_vencido", "ajuste_por_cambio"]] = None,
+                           "pago_sin_inscripcion", "plazo_vencido", "ajuste_por_cambio",
+                           "documento_vencido"]] = None,
     source: Optional[Literal["rematricula", "intensivo"]] = None,
     assignee: Optional[str] = Query(None, max_length=10),
     search: Optional[str] = Query(None, max_length=120),

@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session, joinedload
 
 from app.models.academic_records import Student
 from app.models.financial_tickets import (
-    AMOUNT_CHOICES, CHANGE_ADJUSTMENT, EXPIRED_TERM, MAX_EXTENSION_DAYS, MONEY_KINDS, OUTCOME_KINDS, PAYMENT_OUTCOMES, REASON_MAX, REASON_MIN,
+    AMOUNT_CHOICES, CHANGE_ADJUSTMENT, DOCUMENT_LAPSED, EXPIRED_TERM, MAX_EXTENSION_DAYS, MONEY_KINDS, OUTCOME_KINDS, PAYMENT_OUTCOMES, REASON_MAX, REASON_MIN,
     TERM_DECISIONS, TICKET_KINDS, TICKET_STATUSES, FinancialTicket,
 )
 from app.models.intensive_courses import ENROLLED_STATUSES, IntensiveCourse, IntensiveEnrollment
@@ -22,7 +22,7 @@ from app.models.student_portal import WAITING_STATUS, ReenrollmentRequest
 from app.models.user import User
 from app.services import (
     migration_rules, payment_mapping, payment_plan_check, reenrollment_payments, reenrollment_situation,
-    reenrollment_tickets,
+    reenrollment_tickets, student_documents,
 )
 from app.services.payment_concepts import Period
 from app.services.payment_portal_report import normalize_document, plantilla_key
@@ -72,7 +72,8 @@ def open_ticket(db: Session, *, kind: str, now: datetime, request: Optional[Reen
                 enrollment: Optional[IntensiveEnrollment] = None, course: Optional[IntensiveCourse] = None,
                 student_id: Optional[int] = None, period: Optional[Period] = None,
                 expected: Optional[list[dict[str, Any]]] = None,
-                assigned: Optional[list[dict[str, Any]]] = None) -> tuple[FinancialTicket, bool]:
+                assigned: Optional[list[dict[str, Any]]] = None,
+                lapsed_document: Optional[dict[str, Any]] = None) -> tuple[FinancialTicket, bool]:
     """The open ticket of this source and kind, created if there is none; an existing one takes the new facts.
 
     Exactly one source; a ``course`` never requested also needs its ``student_id``. Returns the ticket and whether
@@ -89,7 +90,7 @@ def open_ticket(db: Session, *, kind: str, now: datetime, request: Optional[Reen
     facts = _facts(period, expected, assigned)
     ticket = _open_one(db, source, kind)
     if ticket is None:
-        ticket = _new({**source, "student_id": student_id}, kind, now, facts)
+        ticket = _new({**source, "student_id": student_id, "lapsed_document": lapsed_document}, kind, now, facts)
         try:
             with db.begin_nested():
                 db.add(ticket)
@@ -157,6 +158,30 @@ def resolve_by_choice(ticket: FinancialTicket, now: datetime) -> None:
     course's for an intensive course)."""
     if ticket.status == "abierto":
         _close(ticket, "eleccion", now)
+
+
+def lapse_told(tickets: Iterable[FinancialTicket], lapsed: student_documents.Lapsed) -> bool:
+    """Whether Registro was already told about this lapsed document; a ticket that stopped applying with the choice or
+    enrollment does not count."""
+    key = lapsed.record()["key"]
+    return any(t.kind == DOCUMENT_LAPSED and t.resolved_via != "eleccion" and t.lapsed_document["key"] == key
+               for t in tickets)
+
+
+def resolve_by_document(ticket: FinancialTicket, now: datetime) -> None:
+    """A new document lets the request go ahead. The caller holds the source's row lock."""
+    if ticket.status == "abierto":
+        _close(ticket, "documento", now)
+
+
+def close_document_tickets(db: Session, enrollment_ids: list[int], now: datetime) -> None:
+    """The requests stopped waiting: their lapsed-document tickets no longer apply. The caller holds the course lock."""
+    for ticket in db.query(FinancialTicket).filter(
+        FinancialTicket.intensive_enrollment_id.in_(enrollment_ids), FinancialTicket.kind == DOCUMENT_LAPSED,
+        FinancialTicket.status == "abierto",
+    ).with_for_update().populate_existing():
+        resolve_by_choice(ticket, now)
+    db.flush()
 
 
 def _money_tickets(db: Session, student_id: int, course_id: Optional[int], request_id: Optional[int]):
@@ -523,7 +548,17 @@ def detail(db: Session, ticket_id: int) -> dict[str, Any]:
             "resolved_by": reenrollment_tickets.user_payload(ticket.resolved_by),
             "history": ticket.outcome_history or [], "correctable": _correctable(ticket) and not _used(db, ticket),
             "not_usable_annuls": would_annul(db, ticket), "term": _term(db, ticket, cuotas, other),
-            "adjustment": _adjustment(db, ticket)}
+            "adjustment": _adjustment(db, ticket), "lapsed": _lapsed(db, ticket)}
+
+
+def _lapsed(db: Session, ticket: FinancialTicket) -> Optional[dict[str, Any]]:
+    """The document that lapsed and the upload to review now; none for the other tickets."""
+    if ticket.kind != DOCUMENT_LAPSED:
+        return None
+    record = ticket.lapsed_document
+    current = student_documents.summary(db, ticket.student, migration_rules.bolivia_date(datetime.utcnow()))
+    return {"label": record["label"], "expires_on": record["expires_on"], "student_id": ticket.student_id,
+            "status": current["status"], "submission_id": current["submission_id"]}
 
 
 def _adjustment(db: Session, ticket: FinancialTicket) -> Optional[dict[str, Any]]:

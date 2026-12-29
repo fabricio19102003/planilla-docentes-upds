@@ -69,6 +69,14 @@ def assert_checks(engine):
     assert _accepts(engine, ticket, f"{resolved}, amount_choice = 'nuevo' WHERE kind = 'ajuste_por_cambio'")
     assert not _accepts(engine, ticket, f"{resolved} WHERE kind = 'ajuste_por_cambio'")
     assert not _accepts(engine, f"{resolved}, amount_choice = 'nuevo' WHERE id = 900")
+    lapsed = ticket.replace("ajuste_por_cambio", "documento_vencido")
+    assert not _accepts(engine, lapsed)  # it says which document lapsed
+    assert not _accepts(engine, ticket.replace("expected,", "lapsed_document, expected,").replace("'[]', '[]'", "'{}', '[]', '[]'"))
+    lapsed = lapsed.replace("expected,", "lapsed_document, expected,").replace("'[]', '[]'", "'{}', '[]', '[]'")
+    assert _accepts(engine, lapsed)
+    closed = f"UPDATE financial_tickets SET status = 'resuelto', resolved_at = {AT}, resolved_via = "
+    assert _accepts(engine, lapsed, f"{closed}'documento' WHERE kind = 'documento_vencido'")
+    assert not _accepts(engine, lapsed, f"{closed}'otro' WHERE kind = 'documento_vencido'")
 
 
 def schema_differences(engine) -> list:
@@ -114,4 +122,17 @@ def test_the_upgrade_keeps_the_rows_and_the_downgrade_refuses_once_used(tmp_path
 
     assert schema_differences(engine) == []
     refuses_to_lose_history(engine, config)
+    engine.dispose()
+
+
+def test_the_downgrade_refuses_while_a_lapsed_document_ticket_exists(tmp_path, monkeypatch):
+    engine, config = _config(tmp_path, monkeypatch)
+    round_trip(engine, config)
+    with engine.begin() as connection:
+        connection.execute(sa.text(
+            "INSERT INTO financial_tickets (student_id, kind, reenrollment_request_id, lapsed_document, expected, assigned, "
+            f"status, opened_at, updated_at) VALUES (903, 'documento_vencido', 903, '{{}}', '[]', '[]', 'abierto', {AT}, {AT})"))
+
+    with pytest.raises(RuntimeError, match="Cannot downgrade"):
+        command.downgrade(config, PREVIOUS)
     engine.dispose()

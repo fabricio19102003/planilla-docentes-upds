@@ -23,7 +23,7 @@ from sqlalchemy.orm.attributes import flag_modified
 
 from app.models.academic_records import Student
 from app.models.financial_tickets import (
-    CHANGE_ADJUSTMENT, EXPIRED_TERM, MONEY_KINDS, OUTCOME_KINDS, TERM_DECISIONS, FinancialTicket,
+    CHANGE_ADJUSTMENT, DOCUMENT_LAPSED, EXPIRED_TERM, MONEY_KINDS, OUTCOME_KINDS, TERM_DECISIONS, FinancialTicket,
 )
 from app.models.payment_portal import PaymentPortalImport, PaymentPortalInstallment
 from app.models.student_portal import (
@@ -44,7 +44,7 @@ LATE_PAYMENT = financial_tickets.LATE_PAYMENT
 UNENROLLED = financial_tickets.UNENROLLED_PAYMENT
 RELEASE = TERM_DECISIONS[0]
 # What a choice that stops being one leaves nothing to decide about.
-REVIEW_KINDS = (*PLAN_KINDS, EXPIRED_TERM)
+REVIEW_KINDS = (*PLAN_KINDS, EXPIRED_TERM, DOCUMENT_LAPSED)
 BATCH = 500
 SYSTEM_NAME = "UPDS Cobija"
 # Everything the flow can change in a request.
@@ -55,8 +55,8 @@ PROGRESS_COLUMNS = (
 )
 EFFECTS = (
     *(f"{kind}_{what}" for kind in PLAN_KINDS for what in ("abiertos", "resueltos")),
-    f"{LATE_PAYMENT}_abiertos", f"{UNENROLLED}_abiertos", "rematriculas_enviadas", "cupos_liberados",
-    "cupos_a_registro",
+    f"{LATE_PAYMENT}_abiertos", f"{UNENROLLED}_abiertos", f"{DOCUMENT_LAPSED}_abiertos", "rematriculas_enviadas",
+    "cupos_liberados", "cupos_a_registro",
 )
 
 
@@ -354,6 +354,24 @@ class _Batch(Facts):
                    and reenrollment_payments.payment_key(c) not in decided
                    for c in self.choice_money(request, period))
 
+    def lapsed_ticket(self, request: ReenrollmentRequest, period: Period,
+                      lapsed: student_documents.Lapsed) -> None:
+        """Money waits for a document whose approval expired (enrollment-changes C18): one ticket per lapsed document,
+        and none beside another that already says why the request waits."""
+        if (self.open_tickets(request) or not self.money(request)
+                or financial_tickets.lapse_told(self.tickets.get(request.id, []), lapsed)):
+            return
+        self.put_ticket(request, DOCUMENT_LAPSED, period, [], [])
+        self.open_tickets(request)[DOCUMENT_LAPSED].lapsed_document = lapsed.record()
+        self.event(request, "plan_ticket_opened", {"kind": DOCUMENT_LAPSED})
+        self.notices.document_lapsed(
+            request, lapsed.expires_on,
+            in_review=self.documents[request.student_id].status == student_documents.EN_REVISION)
+
+    def lapse_already_told(self, request: ReenrollmentRequest) -> bool:
+        lapsed = self.documents[request.student_id].lapsed
+        return lapsed is not None and financial_tickets.lapse_told(self.tickets.get(request.id, []), lapsed)
+
     def money_ticket(self, request: ReenrollmentRequest, period: Period, kind: str) -> None:
         expected, found = self.check(request, period)
         self.put_ticket(request, kind, period, expected, found.assigned, self.open_tickets(request).get(kind))
@@ -389,7 +407,7 @@ class _Batch(Facts):
         """Paid, past the payment deadline and the document does not let it be sent (S30): one ticket. Returns whether
         one is due now."""
         due = (self.today > deadline_of(request.window) and not self.money_ticket_open(request)
-               and self.undecided_money(request, period))
+               and not self.lapse_already_told(request) and self.undecided_money(request, period))
         if due:
             self.money_ticket(request, period, UNENROLLED)
         return due
@@ -476,10 +494,14 @@ class _Batch(Facts):
                 # A released seat has its own rule; the student or Registro annulled the others.
                 (self.released_payment if request.released_at else self.cancelled_payment)(request, period)
             return
-        document = self.documents[request.student_id].status
+        found = self.documents[request.student_id]
+        document = found.status
         allows = seat.document_allows_sending(request.student.is_foreign, document)
         if chosen or allows:  # the money has somewhere to go
             self.close_money_tickets(request)
+        if allows and DOCUMENT_LAPSED in self.open_tickets(request):
+            financial_tickets.resolve_by_document(self.open_tickets(request)[DOCUMENT_LAPSED], self.now)
+            self.event(request, "plan_ticket_resolved", {"kind": DOCUMENT_LAPSED, "via": "documento"})
         now = self.situation(request)
         # A change of the mapping opens and announces nothing, and neither does what follows it until a cut or the
         # student's own choice (S42).
@@ -493,6 +515,9 @@ class _Batch(Facts):
         if allows and self.completed_within_term(request, chosen):
             self.send(request)
             return
+        # A change of the mapping opens nothing by itself (S42).
+        if not allows and found.lapsed and remap is None and period is not None:
+            self.lapsed_ticket(request, period, found.lapsed)
         review = self.review(request, now)
         was_unplaced = paused == situations.BY_MAPPING and not unannounced
         stopped = self.pause_or_resume(request, review, document, chosen, fresh)
@@ -666,6 +691,13 @@ def after_cut(db: Session, batch: PaymentPortalImport, now: datetime, released: 
               reenrollment_payments.evidence_day(batch))
     affected = ReenrollmentRequest.status.in_((WAITING_STATUS, "anulada"))
     return _advance_waiting(db, _ids_of_periods(db, periods, affected), affected, now, cut=cut, released=released)
+
+
+def after_lapsed_documents(db: Session, student_ids: set[int], now: datetime, today: date) -> None:
+    """The daily look at the waiting requests of students whose documents expired (enrollment-changes C18)."""
+    condition = and_(ReenrollmentRequest.status == WAITING_STATUS, ReenrollmentRequest.student_id.in_(student_ids))
+    ids = [row_id for (row_id,) in db.query(ReenrollmentRequest.id).filter(condition).order_by(ReenrollmentRequest.id)]
+    _advance_waiting(db, ids, condition, now, today=today)
 
 
 def after_document_change(db: Session, student_id: int, now: datetime) -> None:

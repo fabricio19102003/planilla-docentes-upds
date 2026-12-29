@@ -104,10 +104,11 @@ def staff_target(db: Session, user_id: Optional[int]) -> Optional[User]:
 TAKEN = "{name} ya lo tomó: revisa quién lo tiene antes de cambiarlo"
 
 
-def refuse_if_taken(current: Optional[User], expected_user_id: Optional[int], user_id: int) -> None:
+def refuse_if_taken(current: Optional[User], expected_user_id: Optional[int], user_id: int,
+                    message: str = TAKEN) -> None:
     """Refuse to take a locked ticket from somebody the screen did not show (``expected_user_id``)."""
     if current is not None and current.id not in (expected_user_id, user_id):
-        raise HTTPException(status_code=409, detail=TAKEN.format(name=current.full_name))
+        raise HTTPException(status_code=409, detail=message.format(name=current.full_name))
 
 
 def set_assignee(db: Session, request: ReenrollmentRequest, actor: User, user_id: Optional[int]) -> Optional[User]:

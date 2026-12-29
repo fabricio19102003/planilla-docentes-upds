@@ -238,3 +238,17 @@ def test_a_closed_or_cancelled_course_gets_no_intensive_reminder(client, db_sess
 
     assert result["intensive_reminders"] == 0
     assert [n for n in all_student_notifications(db_session) if n.notification_type.startswith("intensive")] == []
+
+
+def test_a_failure_with_the_lapsed_documents_never_stops_the_notices(client, db_session, world, monkeypatch, caplog):
+    _student_token(client, world["good"], paid=False)
+    db_session.commit()
+
+    def fail(*_args, **_kwargs):
+        raise RuntimeError("broken")
+
+    monkeypatch.setattr(notification_scheduler.student_documents, "lapse_candidates", fail)
+    counts = notification_scheduler.run_scheduled(db_session, today=date(2026, 12, 10))
+    assert counts["window_opened"] == 1
+    assert counts["lapsed_documents"] == 0
+    assert "lapsed documents" in caplog.text

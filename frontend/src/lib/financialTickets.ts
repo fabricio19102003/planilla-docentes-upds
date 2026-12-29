@@ -1,12 +1,14 @@
 // Staff side of the financial tickets (enrollment-order S5, S24).
 
+import type { IdentityDocument } from './migrationDocumentsState.ts'
+import { reviewQueuePath } from './migrationReviewQueue.ts'
 import { conceptLabel, isChargeConcept } from './payments.ts'
 import { requestPath } from './reenrollmentRequestLink.ts'
 import { formatBs, type Assignee, type BadgeVariant } from './reenrollmentState.ts'
 import { formatDateInBolivia, getTodayInBolivia, parseServerTime } from './boliviaDates.ts'
 import { addDays } from './reenrollmentWaiting.ts'
 
-export const TICKET_KINDS = ['plan_distinto', 'cobro_faltante', 'pago_fuera_de_plazo', 'curso_no_abierto', 'pago_sin_inscripcion', 'plazo_vencido', 'ajuste_por_cambio'] as const
+export const TICKET_KINDS = ['plan_distinto', 'cobro_faltante', 'pago_fuera_de_plazo', 'curso_no_abierto', 'pago_sin_inscripcion', 'plazo_vencido', 'ajuste_por_cambio', 'documento_vencido'] as const
 export type FinancialTicketKind = (typeof TICKET_KINDS)[number]
 export type FinancialTicketStatus = 'abierto' | 'resuelto'
 export type TicketPayment = 'usable' | 'not_usable'
@@ -27,7 +29,7 @@ export interface FinancialTicket {
   assignee: Assignee | null
   opened_at: string
   resolved_at: string | null
-  resolved_via: 'reporte' | 'registro' | 'eleccion' | null
+  resolved_via: 'reporte' | 'registro' | 'eleccion' | 'documento' | null
   /** What Registro decided about the money of a closed ticket; null for any other. */
   payment: TicketPayment | null
   decision: TermDecision | null
@@ -90,6 +92,25 @@ export interface FinancialTicketDetail extends FinancialTicket {
   seen: string
   /** Only for `ajuste_por_cambio`. */
   adjustment?: { before: number; after: number; paid: number; change_id: number } | null
+  /** Only for `documento_vencido`. */
+  lapsed?: LapsedDocument | null
+}
+
+/** The document whose approval expired; `status` and `submission_id` say what there is to review now. */
+export interface LapsedDocument {
+  label: string
+  expires_on: string
+  student_id: number
+  status: IdentityDocument['status']
+  submission_id: number | null
+}
+
+export function lapsedDocumentText({ label, expires_on: expiresOn }: LapsedDocument): string {
+  return `${label} · venció el ${formatDateInBolivia(expiresOn)}`
+}
+
+export function lapsedDocumentPath({ status, expires_on, submission_id }: LapsedDocument, documentNumber: string, today: string): string | null {
+  return reviewQueuePath({ status, expires_on, submission_id } as IdentityDocument, documentNumber, today)
 }
 
 export function paymentLineText({ plantilla, amount, paid_on: paidOn, other }: PaymentLine): string {
@@ -160,6 +181,10 @@ const KINDS: Record<FinancialTicketKind, { label: string; help: string }> = {
     label: 'Ajuste por cambio',
     help: 'Se retiró una materia y el monto de la rematrícula cambia. Decide con Finanzas qué monto vale.',
   },
+  documento_vencido: {
+    label: 'Documento vencido con pago',
+    help: 'El estudiante pagó y no puede avanzar porque venció la aprobación de su documento. Su lugar se mantiene y el plazo está detenido; se cierra solo cuando un documento nuevo lo deja seguir.',
+  },
 }
 
 export function kindLabel(kind: string): string {
@@ -188,6 +213,7 @@ const RESOLVED_VIA = {
   reporte: 'Se cerró solo: el reporte de pagos ya coincide',
   registro: 'Lo cerró Registro',
   eleccion: 'Se cerró solo: ya no aplica porque la elección o la inscripción cambió',
+  documento: 'Se cerró solo: el documento nuevo deja seguir la solicitud',
 }
 
 export function resolutionText(ticket: Pick<FinancialTicket, 'resolved_via'>): string | null {
@@ -340,6 +366,9 @@ const TERM_CONSEQUENCES: Record<TermDecision, string> = {
 export function resolveConsequence(ticket: Pick<FinancialTicket, 'kind'>, decision?: TermDecision | null): string {
   if (ticket.kind === 'ajuste_por_cambio') {
     return 'El estudiante lee qué monto vale. El horario no cambia; si vale el monto nuevo, el comprobante y el QR lo muestran. Una devolución se gestiona con Finanzas, fuera de este sistema.'
+  }
+  if (ticket.kind === 'documento_vencido') {
+    return 'Cerrarlo no libera su lugar ni decide sobre su dinero: para eso usa «Anular» en la solicitud. No se vuelve a abrir por este mismo documento.'
   }
   if (ticket.kind === 'plazo_vencido') {
     return decision ? TERM_CONSEQUENCES[decision] : 'El lugar sigue reservado y el plazo detenido hasta que decidas.'

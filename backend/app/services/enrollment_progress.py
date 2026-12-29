@@ -5,7 +5,7 @@ Each flow checks the document itself, so any decision is safe. Flushes only.
 """
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 
 from sqlalchemy.orm import Session
 
@@ -46,3 +46,10 @@ def after_document_types_change(db: Session, now: datetime) -> None:
     """A required document type changed: foreign students may now be regularized, or not any more."""
     reenrollment_progress.after_foreign_documents_change(db, now)
     intensive_progress.after_foreign_documents_change(db, now)
+
+
+def after_lapsed_documents(db: Session, student_ids: set[int], now: datetime, today: date) -> None:
+    """Approvals expire by the calendar, with no action to react to: the daily job looks at who waits (C18).
+    Re-enrollments before courses, the order of a cut."""
+    reenrollment_progress.after_lapsed_documents(db, student_ids, now, today)
+    intensive_progress.after_lapsed_documents(db, student_ids, now, today)

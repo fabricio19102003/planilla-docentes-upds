@@ -6,13 +6,13 @@ from typing import Any, Optional
 
 from sqlalchemy.orm import Session
 
-from app.models.financial_tickets import EXPIRED_TERM, FinancialTicket
+from app.models.financial_tickets import DOCUMENT_LAPSED, EXPIRED_TERM, FinancialTicket
 from app.models.student_portal import (
     SUBJECT_CHANGE_REASON, WAITING_STATUS, ReenrollmentRequest, ReenrollmentRequestEvent,
 )
 from app.services import (
     financial_tickets, notification_copy, reenrollment_progress, reenrollment_seat as seat,
-    reenrollment_situation as situations,
+    reenrollment_situation as situations, student_documents,
 )
 from app.services.reenrollment_notices import registro_released_template, released_template, with_favour
 
@@ -24,6 +24,10 @@ PLAN_IN_REVIEW_MESSAGE = ("Registro está revisando tu situación de pagos con F
                           "te avisaremos.")
 TERM_IN_REVIEW_MESSAGE = ("Tu plazo para pagar terminó. Registro está revisando tu caso y tu lugar sigue reservado. "
                           "No pagues todavía; te avisaremos.")
+DOCUMENT_LAPSED_MESSAGE = ("La aprobación de tu documento venció. Sube tu documento de nuevo. Tu pago está seguro y "
+                           "tu lugar sigue reservado; no pagues nada más todavía.")
+DOCUMENT_LAPSED_IN_REVIEW_MESSAGE = ("La aprobación de tu documento venció y estamos revisando el nuevo. Tu pago está "
+                                     "seguro y tu lugar sigue reservado; no pagues nada más todavía.")
 PAYMENT_IN_REVIEW_MESSAGE = "Recibimos tu pago y Registro lo está revisando. No pagues todavía; te avisaremos."
 FINANCES_IN_REVIEW_MESSAGE = "Registro está revisando tu situación de pagos con Finanzas. Te avisaremos."
 DOCUMENT_IN_REVIEW_MESSAGE = "No pagues todavía: Registro está revisando tu documento. Te avisaremos."
@@ -93,7 +97,7 @@ def annulled_notice(request: Optional[ReenrollmentRequest], blocked: bool) -> Op
 
 
 def review_message(status: Optional[str], review: Optional[str], ticket_kinds: set[str],
-                   received: bool = False) -> Optional[str]:
+                   received: bool = False, document_in_review: bool = False) -> Optional[str]:
     """What the student reads while Registro looks at their payments; neutral, never the reasons. ``received``: a
     payment of theirs is what waits to be placed."""
     if status == WAITING_STATUS:
@@ -101,6 +105,8 @@ def review_message(status: Optional[str], review: Optional[str], ticket_kinds: s
             return None
         if EXPIRED_TERM in ticket_kinds:
             return TERM_IN_REVIEW_MESSAGE
+        if ticket_kinds == {DOCUMENT_LAPSED}:
+            return DOCUMENT_LAPSED_IN_REVIEW_MESSAGE if document_in_review else DOCUMENT_LAPSED_MESSAGE
         return PAYMENT_IN_REVIEW_MESSAGE if review == situations.BY_MAPPING and received else PLAN_IN_REVIEW_MESSAGE
     if not ticket_kinds:
         return None
@@ -169,7 +175,8 @@ def student_progress(
         "can_cancel": window_open and status == WAITING_STATUS and not money,
         "payment_registered": due is not None and due.complete,
     }
-    message = review_message(status, review, kinds, due is not None and due.unplaced_money)
+    message = review_message(status, review, kinds, due is not None and due.unplaced_money,
+                             document_status == student_documents.EN_REVISION)
     if message and can_edit and request is not None and request.observation_reason == SUBJECT_CHANGE_REASON:
         message = f"{message} {CHANGE_UNLOCKED_MESSAGE}"
     # The document stops the term (S16): nothing still owed is asked for meanwhile (S33).

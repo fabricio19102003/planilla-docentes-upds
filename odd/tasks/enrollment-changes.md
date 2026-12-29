@@ -32,7 +32,7 @@ Out of scope: adding subjects, changing or leaving an intensive course, changes 
 - [x] T3 One independent verification with a time limit; only blockers stop it.
 - [x] T5 [C14-C17] Mediums, lows and texts of the verification.
 - [ ] T7 [C19-C21] Upload with both sides and a better legal presentation, after the user sees the mockup.
-- [ ] T6 [C18] Ticket for a lapsed document with a payment.
+- [x] T6 [C18] Ticket for a lapsed document with a payment.
 - [x] T4 Guides, QA cases and the supervised operator with five migrations.
 
 ## Contract
@@ -55,3 +55,4 @@ Out of scope: adding subjects, changing or leaving an intensive course, changes 
 - L6 (T4, after merging feat/enrollment-order): backend 4535, PostgreSQL 195, checks 1696, CSP 32, whole Playwright 1296 passed and 24 failed under load, all 24 passed alone (one real race in a test fixed). Guides, QA (15 minutes route: main path, expired term, group change, withdrawal) and the supervised operator with five migrations are ready. Waiting for the user: Finance's answer about the discount after a withdrawal, and the rule for a lapsed document with a usable payment.
 - L7 (user, 2026-12-28): «ok necesito que si se abra un ticket para un documento vencido por favor.» The question was: a foreign student's document approval lapses after paying, with the payment already marked as valid; today they wait and nobody is told.
 - L8 (user, 2026-12-28, after trying QA): «ok quieor que detengas qa y anotes unos detalles a corregir por ejemplo el aspecto de la UI al momento de subir los archivos de migracion y que el usuario sepa visualmente que tenga que subir el anverso y reverso de los tipos de documentos que corresponda, y tambien quiero que se vea mucho mejor el contenido de consentimiento y legal». Asked which foreign documents need both sides, they chose «Tarjeta vecinal y Residencia MERCOSUR (recomendado)».
+- L10 (T6): C18 done. Backend 4555, PostgreSQL 196, touched Playwright specs pass (37 failed under load and passed alone). No ticket beside another open one of the same request; closing a course hands over to its money ticket; a failure of the daily job is logged and never holds the other notices.

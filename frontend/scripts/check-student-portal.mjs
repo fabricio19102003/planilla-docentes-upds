@@ -302,3 +302,8 @@ test('S25 the notices of an annulment and of its reopening get their icons', () 
   assert.equal(notificationKind('reenrollment_annulled'), 'released')
   assert.equal(notificationKind('reenrollment_restored'), 'confirmed')
 })
+
+test('C18 the lapsed document notices use the document icon', () => {
+  assert.equal(notificationKind('reenrollment_document_lapsed'), 'document')
+  assert.equal(notificationKind('intensive_document_lapsed'), 'document')
+})

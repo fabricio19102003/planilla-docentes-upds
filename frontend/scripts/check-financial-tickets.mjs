@@ -7,12 +7,13 @@ import {
   AMOUNT_CHOICES, amountOutcome, PAYMENT_CHOICES, TICKET_KINDS, correctionSummary, paymentLineText, paidLineText, otherOutcome, paymentChoices, asksPayment, paymentOutcome, resolveBlockReason, resolvePayload, lastExtensionDay, emptyFinancialFilters, financialQueryParams, kindHelp, kindLabel, openTicketsLabel, planComparison,
   resolutionText, resolveConsequence, resolveProblem, ticketSource, withFinancialFilter, TERM_CHOICES, refusalWarning, decisionText,
   FINANCIAL_COLUMNS, FINANCIAL_COLUMN_LABELS, counterPressed, financialColumnFilters, financialColumnOf, financialDropAction, ticketAge,
+  lapsedDocumentPath, lapsedDocumentText,
 } from '../src/lib/financialTickets.ts'
 
 test('S5 every kind reads in Spanish, with what it means', () => {
   assert.deepEqual(TICKET_KINDS.map(kindLabel), [
     'Plan distinto al elegido', 'Falta un cobro', 'Pago fuera de plazo', 'Curso no abierto', 'Pago sin inscripción',
-    'Plazo vencido con pago o ticket', 'Ajuste por cambio',
+    'Plazo vencido con pago o ticket', 'Ajuste por cambio', 'Documento vencido con pago',
   ])
   for (const kind of TICKET_KINDS) assert.ok(kindHelp(kind).length > 20, kind)
   assert.equal(kindLabel('otro_tipo'), 'otro tipo')
@@ -328,4 +329,18 @@ test('a payment closed as no longer usable says so next to what is still missing
   assert.equal(paidLineText(line, 'usable'), paymentLineText(line))
   assert.equal(paidLineText(line, null), paymentLineText(line))
   assert.equal(paidLineText({ ...line, other: true }, 'not_usable'), paymentLineText({ ...line, other: true }))
+})
+
+// ── A lapsed document with a payment (enrollment-changes C18) ────────────────
+
+test('a lapsed document ticket is named, closes without deciding about money and links to its review', () => {
+  assert.equal(kindLabel('documento_vencido'), 'Documento vencido con pago')
+  assert.equal(asksPayment('documento_vencido'), false)
+  assert.deepEqual(resolvePayload('documento_vencido', ' Hablamos ', null, undefined, 'mark'), { reason: 'Hablamos' })
+  assert.match(resolveConsequence({ kind: 'documento_vencido' }), /no libera su lugar ni decide sobre su dinero/)
+  assert.equal(resolutionText({ resolved_via: 'documento' }), 'Se cerró solo: el documento nuevo deja seguir la solicitud')
+  const lapsed = { label: 'Cédula de identidad', expires_on: '2026-12-12', student_id: 7, status: 'vencido', submission_id: 31 }
+  assert.equal(lapsedDocumentText(lapsed), 'Cédula de identidad · venció el 12/12/2026')
+  assert.equal(lapsedDocumentPath(lapsed, '123', '2026-12-28'), '/migration-documents?status=vencido&search=123&submission=31')
+  assert.equal(lapsedDocumentPath({ ...lapsed, submission_id: null }, '123', '2026-12-28'), null)
 })
