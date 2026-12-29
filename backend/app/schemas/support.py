@@ -48,6 +48,16 @@ class StatusBody(BaseModel):
     status: Literal["nuevo", "en_atencion"]
 
 
+class ShownTicket(BaseModel):
+    id: int
+    last_message_id: int  # the newest one the table showed
+
+
+class GroupResolveBody(BaseModel):
+    body: str
+    tickets: list[ShownTicket] = Field(..., min_length=1, max_length=support_rules.BULK_RESOLVE_LIMIT)
+
+
 class NoteBody(BaseModel):
     message: str = Field(..., max_length=10_000)
 

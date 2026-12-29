@@ -166,7 +166,7 @@ def test_three_not_resolved_per_document_however_it_is_spelled(client, db_sessio
 
     first = db_session.query(SupportTicket).order_by(SupportTicket.id).first()
     client.post(f"{STAFF}/tickets/{first.id}/messages", headers=bearer(admin_token),
-                data={"body": "Listo", "resolve": "true"})
+                data={"body": "Listo", "resolve": "true", "last_message_id": "1000000"})
     assert _send(client).status_code == 201
 
 
@@ -207,7 +207,7 @@ def test_a_reply_reopens_only_within_thirty_days_and_the_limit(client, db_sessio
     code = _send(client).json()["code"]
     ticket = db_session.query(SupportTicket).one()
     client.post(f"{STAFF}/tickets/{ticket.id}/messages", headers=bearer(admin_token),
-                data={"body": "Listo", "resolve": "true"})
+                data={"body": "Listo", "resolve": "true", "last_message_id": "1000000"})
     for _ in range(3):
         assert _send(client).status_code == 201
     assert client.post(f"{PUBLIC}/reply", json={"code": code, "body": "otra vez"}).status_code == 429
@@ -244,3 +244,20 @@ def test_nginx_limits_the_public_support_apart_from_the_logins():
     assert "limit_req zone=support_code burst=29 nodelay;" in public
     assert "limit_req zone=support_open burst=29 nodelay;" in _location(public, "location = /api/public/support/tickets")
     assert "zone=login" not in public
+
+
+def test_nginx_drops_slow_public_bodies_and_says_where_to_go():
+    """Two addresses with slow requests must not take the whole public support from everybody else."""
+    conf = NGINX.read_text()
+    public = _location(conf, "location ^~ /api/public/support/")
+    assert "client_body_timeout 10s;" in public
+    assert conf.count("client_body_timeout") == 1
+    per_address = int(re.search(r"limit_conn conn_support (\d+);", public).group(1))
+    total = int(re.search(r"limit_conn conn_support_all (\d+);", public).group(1))
+    assert 2 * per_address < total
+    assert "error_page 429 = @support_rate_limited;" in public
+    said = _location(conf, "location @support_rate_limited")
+    assert "$support_limit_detail" in said
+    texts = conf[conf.index("map $http_accept_language $support_limit_detail"):]
+    texts = texts[:texts.index("}")]
+    assert texts.count("Registro") == 2 and '"~*^pt' in texts

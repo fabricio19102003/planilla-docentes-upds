@@ -76,6 +76,11 @@ def _open(db, subject="s"):
     return support_student.open_ticket(db, _account(db), category.id, subject, "Hola", [])
 
 
+def _shown(db):
+    """The newest message, as the screen that resolves would have read it."""
+    return db.query(sa.func.max(SupportMessage.id)).scalar()
+
+
 def _waiting(engine, days=8):
     with _session(engine) as db:
         ticket_id = _open(db)
@@ -108,12 +113,15 @@ def test_the_student_answers_while_staff_resolve(database):
     with _session(database) as db:
         ticket_id = _open(db)
     for _ in range(5):
+        with _session(database) as db:
+            shown = _shown(db)
         outcomes = _at_once(
             database,
             lambda db: support_student.reply(db, _account(db), ticket_id, "Sigo", []),
-            lambda db: support_staff.answer(db, ticket_id, _user(db), "Listo", [], True, None),
+            lambda db: support_staff.answer(db, ticket_id, _user(db), "Listo", [], True, None, shown),
         )
-        assert outcomes == [None, None]
+        # Either staff closed before the student wrote, or what the student wrote stops the closing.
+        assert outcomes in ([None, None], [None, 409])
         with _session(database) as db:
             ticket = db.get(SupportTicket, ticket_id)
             last = db.query(SupportMessage).order_by(SupportMessage.id.desc()).first()
@@ -139,7 +147,7 @@ def test_two_staff_take_one_ticket(database):
         with _session(database) as db:
             ticket = db.get(SupportTicket, ticket_id)
             assert ticket.status == "en_atencion" and ticket.assigned_to_id == (one if outcomes[0] is None else two)
-            support_staff.answer(db, ticket_id, _user(db), "Listo", [], True, None)
+            support_staff.answer(db, ticket_id, _user(db), "Listo", [], True, None, _shown(db))
 
 
 def test_the_job_while_the_student_answers(database):
@@ -161,7 +169,7 @@ def test_the_job_while_the_student_answers(database):
             assert ticket.status == "en_atencion"
             assert senders == (["student", "staff", "system", "student"] if closed else
                                ["student", "staff", "student"])
-            support_staff.answer(db, ticket_id, _user(db), "Listo", [], True, None)
+            support_staff.answer(db, ticket_id, _user(db), "Listo", [], True, None, _shown(db))
 
 
 def test_two_runs_of_the_job_close_once(database):
@@ -194,7 +202,7 @@ def test_the_longest_names_fit_and_the_board_searches_on_postgres(database):
         student.first_names, student.last_names = "N" * 120, "A" * 120
         db.commit()
         ticket_id = _open(db, "100% de beca_1")
-        support_staff.answer(db, ticket_id, _user(db), "Listo", [], True, None)
+        support_staff.answer(db, ticket_id, _user(db), "Listo", [], True, None, _shown(db))
 
         def found(term):
             page = support_staff.list_tickets(db, status=None, category_id=None, assignee=None, source=None,

@@ -22,7 +22,7 @@ Out of scope: recovery by email, WhatsApp, teachers, per-category teams.
 - [x] T1 [H1-H13] Backend: model, one migration on top of `a9c3e7f1b4d8`, services, API, job, nginx limits, notices.
 - [x] T2 [H1-H13] Frontend: portal «Ayuda», login «No puedo entrar», staff board and settings.
 - [x] T3 One independent verification with a time limit, centred on H9-H12.
-- [ ] T4 Corrections of the verification, guide and whole suites (QA cases and operator done).
+- [x] T4 Corrections of the verification, guide and whole suites (QA cases and operator done).
 
 ## Contract
 - Student, prefix `/api/student-portal/support`: `GET /categories` -> `[{id, name, answers: [{id, question, answer}]}]` (active, in the language of the request); `GET /tickets` -> `{items: [TicketRow], open_limit_reached}`; `POST /tickets` (multipart: `category_id, subject, body, files[]`) -> 201 Ticket; `GET /tickets/{id}` -> Ticket; `POST /tickets/{id}/messages` (multipart: `body, files[]`) -> Ticket; `POST /tickets/{id}/read`; `GET /attachments/{id}`; `GET /unread-count` -> `{count}`.
@@ -40,3 +40,4 @@ Out of scope: recovery by email, WhatsApp, teachers, per-category teams.
 - L2 (user, answers): tickets, one board for all staff, the four categories; «no vamos a usar whatsapp»; «Si registro podra registrar respuestas a dudas comunes»; closing after 7 days with reopening: «correcto me parece bien»; identity confirmed by Registro calling the phone on file; no recovery by email.
 - L3 (agent): limits (5 open tickets, 3 per document, 30 days to reopen) chosen as defaults; production sends no email.
 - L4 (T3, verification of 47405e1): GO, no blocker. Known and unknown documents cannot be told apart; permissions, transitions and closings hold in parallel. To fix: private-output/support/pendientes.md. An identity confirmation is spent by the reset and lasts 24 hours.
+- L5 (T4): every item of the verification fixed, guide written. Backend 5019, PostgreSQL 212 plus the three calls updated to the new guard, checks 1749, CSP 32, whole Playwright 1373 without failures. Resolving needs `last_message_id`; group resolve of public tickets, at most 100.

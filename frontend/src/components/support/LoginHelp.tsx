@@ -1,6 +1,6 @@
 import { isAxiosError } from 'axios'
 import { ArrowLeft, Copy, KeyRound, LifeBuoy, RefreshCw, Send } from 'lucide-react'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 
 import { useAccessAnswers, useAskForHelp, useLookupByCode, useReplyByCode } from '@/api/hooks/usePublicSupport'
 import { AccessCard } from '@/components/student/access/AccessCard'
@@ -77,23 +77,54 @@ function AskForm({ copy, onCode }: { copy: HelpCopy; onCode: (code: string) => v
   )
 }
 
+const GUARD = 'supportCodeGuard'
+
+/** While the code is on screen, «Atrás», reload and close must not lose it: «Atrás» lands on a copy of this same
+ * entry and only warns. Heard in the capture phase, before the router moves. Returns how to leave. */
+function useKeepOnScreen(onBack: () => void) {
+  useEffect(() => {
+    const push = () => window.history.pushState({ ...window.history.state, [GUARD]: true }, '')
+    const back = (event: PopStateEvent) => {
+      event.stopImmediatePropagation()
+      push()
+      onBack()
+    }
+    const unload = (event: BeforeUnloadEvent) => event.preventDefault()
+    if (!window.history.state?.[GUARD]) push()
+    window.addEventListener('popstate', back, true)
+    window.addEventListener('beforeunload', unload)
+    return () => {
+      window.removeEventListener('popstate', back, true)
+      window.removeEventListener('beforeunload', unload)
+    }
+  }, [onBack])
+  return () => { if (window.history.state?.[GUARD]) window.history.back() }
+}
+
 /** The code is shown once: it is kept nowhere in the browser, which may be shared. */
 function CodeShown({ code, copy, onDone }: { code: string; copy: HelpCopy; onDone: () => void }) {
   const [copied, setCopied] = useState<boolean | null>(null)
   const ref = useRef<HTMLParagraphElement>(null)
   useEffect(() => ref.current?.focus(), [])
+  const [warned, setWarned] = useState(false)
+  const warn = useCallback(() => setWarned(true), [])
+  const leave = useKeepOnScreen(warn)
   const copyCode = () => (navigator.clipboard?.writeText(code) ?? Promise.reject(new Error('no clipboard')))
     .then(() => setCopied(true), () => setCopied(false))
   return (
     <div className="sa-form">
       <Alert variant="warning" role="note"><AlertDescription className="font-bold text-(--sp-ink)">{copy.codeWarning}</AlertDescription></Alert>
       <p ref={ref} tabIndex={-1} aria-label={`${copy.code}: ${code}`}
-        className="select-all rounded-2xl border-2 border-dashed border-(--sp-violet-text) bg-(--sp-tint) px-3 py-5 text-center font-mono text-2xl font-black tracking-wider text-(--sp-ink) outline-none break-all">
-        {code}
+        className="select-all rounded-2xl border-2 border-dashed border-(--sp-violet-text) bg-(--sp-tint) px-3 py-5 text-center font-mono text-2xl font-black tracking-wider text-(--sp-ink) outline-none wrap-anywhere">
+        {/* A line breaks only between groups: a group cut in two is copied wrong. */}
+        {code.split('-').map((group, index, groups) => (
+          <Fragment key={index}><span className="whitespace-nowrap">{index < groups.length - 1 ? `${group}-` : group}</span><wbr /></Fragment>
+        ))}
       </p>
+      {warned && <Failure>{copy.codeLeave}</Failure>}
       <Button type="button" size="lg" variant="outline" className="sa-submit w-full" onClick={() => void copyCode()}><Copy aria-hidden="true" />{copy.copy}</Button>
       <p role="status" className="min-h-5 text-center text-sm font-bold text-(--sp-ink-2)">{copied === true ? copy.copied : copied === false ? copy.copyFailed : ''}</p>
-      <Button type="button" size="lg" className="sa-submit w-full" onClick={onDone}>{copy.codeDone}</Button>
+      <Button type="button" size="lg" className="sa-submit w-full" onClick={() => { leave(); onDone() }}>{copy.codeDone}</Button>
     </div>
   )
 }

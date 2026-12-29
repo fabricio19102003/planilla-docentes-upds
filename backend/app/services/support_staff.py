@@ -10,7 +10,7 @@ from sqlalchemy import func, or_
 from sqlalchemy.orm import Session, joinedload
 
 from app.models.academic_records import Student
-from app.models.support import SupportEvent, SupportTicket
+from app.models.support import SupportEvent, SupportMessage, SupportTicket
 from app.models.user import User
 from app.services import (
     chat_service, reenrollment_tickets, student_accounts, support_catalog, support_copy, support_notices,
@@ -24,6 +24,10 @@ NO_PUBLIC_FILES = "En una consulta sin sesión no se pueden enviar archivos: qui
 NOTHING_TO_CONFIRM = "El documento de esta consulta no corresponde a un estudiante con teléfono registrado."
 NOT_CONFIRMED = "Primero confirma la identidad llamando al teléfono registrado."
 NOTE_LENGTH = "La nota debe tener entre 1 y {limit} caracteres"
+UNREAD_ANSWER = "El estudiante acaba de responder: léelo antes de cerrar"
+NOT_IN_A_GROUP = "Solo se resuelven en grupo las consultas sin sesión que siguen sin resolver."
+RESOLVED_TICKET = ("Esta consulta está resuelta y la confirmación ya no sirve. Si la persona vuelve a escribir, "
+                   "llámala de nuevo.")
 
 
 def log(db: Session, request: Request, admin: User, action: str, description: str, details: dict) -> None:
@@ -32,7 +36,7 @@ def log(db: Session, request: Request, admin: User, action: str, description: st
 
 
 def _log_ticket(db, request, admin, ticket, action: str, description: str, **details) -> None:
-    log(db, request, admin, action, f"{description} (ticket {ticket.id})", {"ticket_id": ticket.id, **details})
+    log(db, request, admin, action, f"{description} (consulta {ticket.id})", {"ticket_id": ticket.id, **details})
 
 
 # ── Reading ──────────────────────────────────────────────────────────────────
@@ -48,13 +52,14 @@ def _requester(student: Optional[Student]) -> Optional[dict[str, Any]]:
     return {"id": student.id, "full_name": student.full_name, "document_number": student.document_number}
 
 
-def _row(ticket: SupportTicket) -> dict[str, Any]:
+def _row(ticket: SupportTicket, last_message_id: Optional[int]) -> dict[str, Any]:
     public = {"document_number": ticket.public_document, "name": ticket.public_name}
     return {
         "id": ticket.id, "category": support_catalog.category_ref(ticket.category), "subject": ticket.subject,
         "status": ticket.status, "source": ticket.source, "created_at": ticket.created_at,
         "updated_at": ticket.updated_at, "assignee": reenrollment_tickets.user_payload(ticket.assignee),
         "student": _requester(ticket.student), "public": public if ticket.source == "public" else None,
+        "last_message_id": last_message_id,
     }
 
 
@@ -92,7 +97,8 @@ def list_tickets(db: Session, *, status: Optional[str], category_id: Optional[in
     rows = _board_query(db).filter(*filters) \
         .order_by(SupportTicket.updated_at.desc(), SupportTicket.id.desc()) \
         .offset((page - 1) * page_size).limit(page_size).all()
-    return {"items": [_row(t) for t in rows], "total": total, "page": page, "page_size": page_size}
+    last = support_tickets.last_message_ids(db, [t.id for t in rows])
+    return {"items": [_row(t, last.get(t.id)) for t in rows], "total": total, "page": page, "page_size": page_size}
 
 
 def new_count(db: Session) -> int:
@@ -116,10 +122,10 @@ def _account_state(db: Session, student: Student) -> str:
     return "pending" if account.must_change_password else "active"
 
 
-def _confirmed(ticket: SupportTicket, student: Optional[Student]) -> bool:
+def _confirmed(ticket: SupportTicket, student: Optional[Student], now: datetime) -> bool:
     """A confirmation holds only for the student who was called."""
-    return (student is not None and ticket.identity_confirmed_at is not None
-            and ticket.identity_confirmed_student_id == student.id)
+    return (student is not None and ticket.identity_confirmed_student_id == student.id
+            and support_rules.identity_holds(ticket.identity_confirmed_at, ticket.status, now))
 
 
 def detail(db: Session, ticket_id: int) -> dict[str, Any]:
@@ -129,7 +135,8 @@ def detail(db: Session, ticket_id: int) -> dict[str, Any]:
     student = _student_of(db, ticket)
     now = datetime.utcnow()
     events = db.query(SupportEvent).filter(SupportEvent.ticket_id == ticket.id).order_by(SupportEvent.id).all()
-    row = _row(ticket)
+    messages = support_tickets.messages_of(db, ticket.id)
+    row = _row(ticket, messages[-1].id if messages else None)
     if row["public"] is not None:
         row["public"]["contact"] = ticket.public_contact
     row["student"] = None if student is None else {
@@ -139,9 +146,9 @@ def detail(db: Session, ticket_id: int) -> dict[str, Any]:
         "can_reply": support_rules.can_reply(ticket.status, ticket.resolved_at, now),
         "can_reopen": support_rules.can_reopen(ticket.status, ticket.resolved_at, now),
         "messages": [{**support_tickets.message_payload(m), "author_name": m.author_name}
-                     for m in support_tickets.messages_of(db, ticket.id)],
+                     for m in messages],
         "identity_confirmed": {"by": ticket.identity_confirmed_name, "at": ticket.identity_confirmed_at}
-        if _confirmed(ticket, student) else None,
+        if _confirmed(ticket, student, now) else None,
         "events": [{"id": e.id, "kind": e.kind, "actor_name": e.actor_name, "message": e.message,
                     "created_at": e.created_at} for e in events if e.kind != NOTE],
         "notes": [{"id": e.id, "message": e.message, "actor_name": e.actor_name, "created_at": e.created_at}
@@ -173,10 +180,24 @@ def _give_to(db: Session, ticket: SupportTicket, target: Optional[User], actor: 
     return reenrollment_tickets.reassign(db, ticket, target, actor, record)
 
 
+def _refuse_unread(db: Session, ticket: SupportTicket, shown_id: int) -> None:
+    """Nobody closes over an answer they have not seen. Asked with the ticket locked."""
+    newer = db.query(SupportMessage.id).filter(
+        SupportMessage.ticket_id == ticket.id, SupportMessage.sender == support_tickets.STUDENT,
+        SupportMessage.id > shown_id).first()
+    if newer is not None:
+        raise HTTPException(status_code=409, detail=UNREAD_ANSWER)
+
+
 def answer(db: Session, ticket_id: int, admin: User, body: str, files: list[UploadFile], resolve: bool,
-           request: Request) -> None:
+           request: Request, last_message_id: int = 0, *, in_group: bool = False) -> None:
+    """``last_message_id``: the newest message the screen showed, checked before resolving."""
     message, prepared = chat_service.prepare_message(support_rules.clean_text(body), files)
     ticket = _lock(db, ticket_id)
+    if in_group and (ticket.source != "public" or ticket.status == support_rules.RESOLVED):
+        raise HTTPException(status_code=409, detail=NOT_IN_A_GROUP)
+    if resolve:
+        _refuse_unread(db, ticket, last_message_id)
     if prepared and ticket.source == "public":
         raise HTTPException(status_code=422, detail=NO_PUBLIC_FILES)
     now = datetime.utcnow()
@@ -190,6 +211,23 @@ def answer(db: Session, ticket_id: int, admin: User, body: str, files: list[Uplo
         _log_ticket(db, request, admin, ticket, "answer_support_ticket",
                     "Respondió y resolvió" if resolve else "Respondió", resolved=resolve, attachments=len(prepared))
         db.commit()
+
+
+def resolve_group(db: Session, admin: User, body: str, tickets: list[tuple[int, int]],
+                  request: Request) -> dict[str, Any]:
+    """Resolve several public tickets with one text: each through ``answer``, in its own transaction, so that one
+    refused does not stop the others. ``tickets``: ``(id, last message the table showed)``."""
+    chat_service.prepare_message(support_rules.clean_text(body), [])  # a wrong text refuses the whole group
+    resolved, refused = [], []
+    for ticket_id, last_message_id in dict(tickets).items():
+        try:
+            answer(db, ticket_id, admin, body, [], True, request, last_message_id, in_group=True)
+        except HTTPException as exc:
+            db.rollback()  # releases the lock of the refused one
+            refused.append({"id": ticket_id, "detail": exc.detail})
+        else:
+            resolved.append(ticket_id)
+    return {"resolved": resolved, "refused": refused}
 
 
 def move(db: Session, ticket_id: int, admin: User, status: str, request: Request) -> None:
@@ -240,8 +278,15 @@ def _callable_student(db: Session, ticket: SupportTicket) -> Student:
     return student
 
 
-def confirm_identity(db: Session, ticket_id: int, admin: User, request: Request) -> None:
+def _lock_open(db: Session, ticket_id: int) -> SupportTicket:
     ticket = _lock(db, ticket_id)
+    if ticket.status == support_rules.RESOLVED:
+        raise HTTPException(status_code=409, detail=RESOLVED_TICKET)
+    return ticket
+
+
+def confirm_identity(db: Session, ticket_id: int, admin: User, request: Request) -> None:
+    ticket = _lock_open(db, ticket_id)
     student = _callable_student(db, ticket)
     now = datetime.utcnow()
     ticket.identity_confirmed_by = admin.id
@@ -255,12 +300,15 @@ def confirm_identity(db: Session, ticket_id: int, admin: User, request: Request)
 
 
 def reset_access(db: Session, ticket_id: int, admin: User, request: Request) -> None:
-    ticket = _lock(db, ticket_id)
+    ticket = _lock_open(db, ticket_id)
     student = _callable_student(db, ticket)
-    if not _confirmed(ticket, student):
+    now = datetime.utcnow()
+    if not _confirmed(ticket, student, now):
         raise HTTPException(status_code=409, detail=NOT_CONFIRMED)
     student_accounts.reset_to_birth_date(db, student)
-    now = datetime.utcnow()
+    # One call, one reset.
+    ticket.identity_confirmed_by = ticket.identity_confirmed_name = None
+    ticket.identity_confirmed_student_id = ticket.identity_confirmed_at = None
     ticket.updated_at = now
     support_tickets.record_event(db, ticket, "access_reset", now=now, actor=admin)
     _log_ticket(db, request, admin, ticket, "reset_support_access",

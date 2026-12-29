@@ -44,6 +44,9 @@ def set_status(ticket: SupportTicket, status: str, now: datetime) -> None:
     ticket.status = status
     ticket.waiting_since = now if status == support_rules.WAITING else None
     ticket.resolved_at = now if status == support_rules.RESOLVED else None
+    if status == support_rules.RESOLVED:  # a confirmation of identity never outlives the question it was made for
+        ticket.identity_confirmed_by = ticket.identity_confirmed_name = None
+        ticket.identity_confirmed_student_id = ticket.identity_confirmed_at = None
     ticket.updated_at = now
 
 
@@ -91,6 +94,12 @@ def answer_as_requester(db: Session, ticket: SupportTicket, body: str, now: date
     record_event(db, ticket, "reopened" if reopening else "replied", now=now, actor_name=author_name)
 
 
+def last_message_ids(db: Session, ticket_ids: list[int]) -> dict[int, int]:
+    """The newest message of each ticket, in one query."""
+    return dict(db.query(SupportMessage.ticket_id, func.max(SupportMessage.id))
+                .filter(SupportMessage.ticket_id.in_(ticket_ids)).group_by(SupportMessage.ticket_id).all())
+
+
 def messages_of(db: Session, ticket_id: int) -> list[SupportMessage]:
     return db.query(SupportMessage).options(selectinload(SupportMessage.attachments)) \
         .filter(SupportMessage.ticket_id == ticket_id).order_by(SupportMessage.id).all()
@@ -100,7 +109,7 @@ def message_payload(message: SupportMessage, body: Optional[str] = None) -> dict
     return {
         "id": message.id, "from": message.sender, "body": message.body if body is None else body,
         "created_at": message.created_at,
-        "attachments": [{"id": a.id, "name": a.original_filename, "content_type": a.content_type,
+        "attachments": [{"id": a.id, "name": chat_service.shown_name(a), "content_type": a.content_type,
                          "size_bytes": a.size_bytes} for a in message.attachments],
     }
 

@@ -11,6 +11,7 @@ import {
 import {
   SUPPORT_COLUMNS, answerProblem, byOrder, categoryPayload, emptySupportFilters, identityState as identity, inLanguage,
   requesterOf, supportColumnFilters, supportDropAction, supportQueryParams, canSwitchOff, answerPayload,
+  BULK_LIMIT, canResolveInGroup, eventText, selectForGroup,
 } from '../src/lib/supportStaff.ts'
 
 const source = (path) => readFileSync(new URL(`../src/${path}`, import.meta.url), 'utf8')
@@ -156,4 +157,52 @@ test('the lazy help copy has the same entries in es and pt-BR, none empty, with 
     assert.ok(es[key].trim() && pt[key].trim(), key)
     assert.equal(slots(pt[key]), slots(es[key]), key)
   }
+})
+
+test('the history says in Spanish what happened, never an internal key', () => {
+  const say = (kind, message = null) => eventText({ kind, message })
+  assert.equal(say('opened'), 'Se abrió la consulta')
+  assert.equal(say('replied'), 'Respondió quien consulta')
+  assert.equal(say('reopened'), 'Se reabrió con una respuesta')
+  assert.equal(say('answered'), 'Respondió')
+  assert.equal(say('resolved'), 'Respondió y resolvió')
+  assert.equal(say('closed'), 'Se cerró sola por falta de respuesta')
+  assert.equal(say('moved', 'nuevo'), 'Pasó a «Nuevo»')
+  assert.equal(say('moved', 'en_atencion'), 'Pasó a «En atención»')
+  assert.equal(say('assigned', 'Rosa'), 'Quedó a cargo de Rosa')
+  assert.equal(say('unassigned', 'Rosa'), 'Quedó sin responsable (antes: Rosa)')
+  assert.equal(say('identity_confirmed'), 'Confirmó la identidad llamando al teléfono registrado')
+  assert.equal(say('access_reset'), 'Restableció el acceso a la fecha de nacimiento')
+  assert.equal(say('algo_nuevo'), 'Movimiento de la consulta')
+})
+
+test('a resolved ticket offers no confirmation nor reset', () => {
+  const student = { phone: '700', account_state: 'active' }
+  const base = { source: 'public', student, status: 'resuelto' }
+  assert.equal(identity({ ...base, identity_confirmed: null }), 'resolved')
+  assert.equal(identity({ ...base, identity_confirmed: { by: 'R', at: 'x' } }), 'resolved')
+  assert.equal(identity({ ...base, status: 'nuevo', identity_confirmed: null }), 'to_confirm')
+})
+
+test('a group is made of public unresolved rows, with what the table showed, up to 100', () => {
+  const row = (id, extra = {}) => ({ id, source: 'public', status: 'nuevo', last_message_id: id * 10, ...extra })
+  assert.equal(canResolveInGroup(row(1)), true)
+  assert.equal(canResolveInGroup(row(1, { source: 'portal' })), false)
+  assert.equal(canResolveInGroup(row(1, { status: 'resuelto' })), false)
+  const two = selectForGroup(new Map(), [row(1), row(2), row(3, { source: 'portal' })], true)
+  assert.deepEqual([...two], [[1, 10], [2, 20]])
+  // What was chosen keeps the message it showed then, even if a later read brings a newer one.
+  assert.equal(selectForGroup(two, [row(1, { last_message_id: 99 })], true).get(1), 10)
+  assert.deepEqual([...selectForGroup(two, [row(1)], false)], [[2, 20]])
+  const many = selectForGroup(new Map(), Array.from({ length: 130 }, (_, index) => row(index + 1)), true)
+  assert.equal(many.size, BULK_LIMIT)
+  assert.equal(BULK_LIMIT, 100)
+})
+
+test('pt-BR says «Registro» and «consulta», like the rest of the portal', async () => {
+  const { HELP_COPY } = await import('../src/i18n/student/help.ts')
+  for (const copy of Object.values(HELP_COPY)) {
+    for (const [key, text] of Object.entries(copy)) assert.doesNotMatch(text, /Secretaria|chamado|ticket/i, key)
+  }
+  assert.doesNotMatch(source('i18n/student/pt-BR.ts'), /Secretaria|chamado/)
 })

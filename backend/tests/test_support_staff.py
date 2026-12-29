@@ -12,7 +12,7 @@ from app.models.student_portal import StudentAccount
 from app.models.support import SupportAnswer, SupportCategory, SupportTicket
 from app.services import student_accounts
 from tests.support_helpers import (
-    PNG, PUBLIC, STAFF, STUDENT, categories, session, staff, staff_user, student,
+    PNG, PUBLIC, STAFF, STUDENT, categories, session, shown, staff, staff_user, student,
 )
 
 
@@ -44,8 +44,11 @@ def _public(client, db_session, document="7485000"):
 
 
 def _answer(client, ticket_id, resolve=False, **headers):
-    return client.post(f"{STAFF}/tickets/{ticket_id}/messages", headers=headers.get("headers", {}),
-                       data={"body": "Respuesta", "resolve": "true" if resolve else "false"})
+    data = {"body": "Respuesta", "resolve": "true" if resolve else "false"}
+    if resolve:
+        shown_on_screen = client.get(f"{STAFF}/tickets/{ticket_id}").json()["messages"][-1]["id"]
+        data["last_message_id"] = str(shown_on_screen)
+    return client.post(f"{STAFF}/tickets/{ticket_id}/messages", headers=headers.get("headers", {}), data=data)
 
 
 # ── Transitions (H5): who acts x status x action ─────────────────────────────
@@ -130,7 +133,8 @@ def test_taking_takes_a_new_one_and_keeps_the_conflict_check(client, db_session,
 
 # ── Payload shapes of the contract ───────────────────────────────────────────
 
-ROW = {"id", "category", "subject", "status", "source", "created_at", "updated_at", "assignee", "student", "public"}
+ROW = {"id", "category", "subject", "status", "source", "created_at", "updated_at", "assignee", "student", "public",
+       "last_message_id"}
 DETAIL = ROW | {"can_reply", "can_reopen", "messages", "identity_confirmed", "events", "notes"}
 
 
@@ -369,7 +373,7 @@ def test_only_staff_use_the_staff_endpoints(client, db_session, world, who, expe
                "docente": staff(db_session, "DOC", "docente")}[who]
     client.headers.pop("Authorization")
     routes = _routes(STAFF)
-    assert len(routes) == 17
+    assert len(routes) == 18
     for method, url in routes:
         response = client.request(method, url, headers=headers)
         assert response.status_code == expected, (method, url, response.status_code)

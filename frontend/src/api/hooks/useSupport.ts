@@ -3,7 +3,7 @@ import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClie
 import { api } from '@/api/client'
 import { messageFormData, type TicketStatus } from '@/lib/support'
 import {
-  supportColumnFilters, supportQueryParams, type AdminAnswer, type AdminCategory, type StaffTicket, type StaffTicketPage, type SupportFilters,
+  supportColumnFilters, supportQueryParams, type AdminAnswer, type AdminCategory, type GroupResult, type StaffTicket, type StaffTicketPage, type SupportFilters,
 } from '@/lib/supportStaff'
 import { assigneeBody, BOARD_PAGE_SIZE, nextBoardPage, type AssigneeChange } from '@/lib/reenrollmentBoard'
 
@@ -66,6 +66,8 @@ function useTicketAction<Variables>(request: (variables: Variables) => Promise<{
   return useMutation({
     mutationFn: async (variables: Variables) => (await request(variables)).data,
     onSuccess: (ticket) => queryClient.setQueryData(detailKey(ticket.id), ticket),
+    // A refusal usually means the ticket changed: read it again, so the person sees what did.
+    onError: () => { void queryClient.invalidateQueries({ queryKey: [...key, 'ticket'] }) },
     onSettled: () => {
       for (const part of ['list', 'board', 'new-count']) void queryClient.invalidateQueries({ queryKey: [...key, part] })
     },
@@ -74,11 +76,34 @@ function useTicketAction<Variables>(request: (variables: Variables) => Promise<{
 
 const ticketUrl = (id: number) => `${root}/tickets/${id}`
 
+interface Answer {
+  id: number
+  body: string
+  files: File[]
+  resolve: boolean
+  /** The newest message on screen: resolving is refused when a newer one arrived. */
+  lastMessageId: number
+}
+
 export function useAnswerTicket() {
-  return useTicketAction(({ id, body, files, resolve }: { id: number; body: string; files: File[]; resolve: boolean }) =>
-    api.post<StaffTicket>(`${ticketUrl(id)}/messages`, messageFormData(body, files, { resolve: String(resolve) }), {
-      headers: { 'Content-Type': 'multipart/form-data' },
-    }))
+  return useTicketAction(({ id, body, files, resolve, lastMessageId }: Answer) =>
+    api.post<StaffTicket>(`${ticketUrl(id)}/messages`,
+      messageFormData(body, files, { resolve: String(resolve), last_message_id: String(lastMessageId) }), {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      }))
+}
+
+export function useResolveGroup() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ body, chosen }: { body: string; chosen: ReadonlyMap<number, number> }) =>
+      (await api.post<GroupResult>(`${root}/tickets/resolve`, {
+        body, tickets: [...chosen].map(([id, lastMessageId]) => ({ id, last_message_id: lastMessageId })),
+      })).data,
+    onSettled: () => {
+      for (const part of ['list', 'board', 'new-count', 'ticket']) void queryClient.invalidateQueries({ queryKey: [...key, part] })
+    },
+  })
 }
 
 export function useMoveTicket() {

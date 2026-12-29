@@ -18,6 +18,8 @@ PUBLIC_UNATTENDED_LIMIT = 500  # new public tickets nobody took: beyond it, it i
 PUBLIC_MESSAGES_UNANSWERED = 10
 CLOSE_AFTER = timedelta(days=7)
 REOPEN_FOR = timedelta(days=30)
+IDENTITY_VALID_FOR = timedelta(hours=24)
+BULK_RESOLVE_LIMIT = 100
 
 SUBJECT_MAX = 120
 NAME_MAX = 120
@@ -27,6 +29,8 @@ DOCUMENT_MAX = 30
 CODE_ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"  # no I, L, O or U: it is copied by hand
 CODE_LENGTH = 20  # 100 bits
 _CODE_LOOKALIKES = str.maketrans("OIL", "011")
+# Letters and symbols that draw nothing (Hangul fillers, the empty braille cell, invisible joiners).
+_INVISIBLE = frozenset("\u034f\u115f\u1160\u17b4\u17b5\u2800\u3164\uffa0")
 
 
 def after_student_answer(has_assignee: bool) -> str:
@@ -52,6 +56,11 @@ def can_reply(status: str, resolved_at: Optional[datetime], now: datetime) -> bo
     return status != RESOLVED or can_reopen(status, resolved_at, now)
 
 
+def identity_holds(confirmed_at: Optional[datetime], status: str, now: datetime) -> bool:
+    """A call proves who somebody is for one day, and never for a resolved ticket; the reset spends it."""
+    return status != RESOLVED and confirmed_at is not None and now < confirmed_at + IDENTITY_VALID_FOR
+
+
 def waiting_cutoff(now: datetime) -> datetime:
     """What has waited since this moment or longer closes by itself."""
     return now - CLOSE_AFTER
@@ -69,6 +78,8 @@ def code_hash(typed: str) -> str:
 
 
 def clean_text(value: str) -> str:
-    """Plain text as it is stored: no control, format or surrogate characters; line breaks and tabs stay."""
+    """Plain text as it is stored: no control, format, surrogate or invisible characters; line breaks and tabs stay."""
     text = value.replace("\r\n", "\n")
-    return "".join(ch for ch in text if ch in "\n\t" or unicodedata.category(ch) not in ("Cc", "Cf", "Cs")).strip()
+    return "".join(
+        ch for ch in text
+        if ch in "\n\t" or (ch not in _INVISIBLE and unicodedata.category(ch) not in ("Cc", "Cf", "Cs"))).strip()

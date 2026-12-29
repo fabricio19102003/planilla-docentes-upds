@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { studentApi } from '@/api/studentClient'
+import { useRefreshNotifications } from '@/api/hooks/useStudentNotifications'
 import { STUDENT_SUPPORT_POLL_MS, studentSupportKey } from '@/api/hooks/useStudentSupportUnread'
 import { messageFormData, ticketFormData, type SupportCategory, type Ticket, type TicketDraft, type TicketRow } from '@/lib/support'
 
@@ -56,18 +57,24 @@ export function useOpenTicket() {
 
 export function useReplyTicket(ticketId: number) {
   const store = useStoreTicket()
+  const refreshNotices = useRefreshNotifications()
   return useMutation({
     mutationFn: async ({ body, files }: { body: string; files: File[] }) =>
       (await studentApi.post<Ticket>(`/support/tickets/${ticketId}/messages`, messageFormData(body, files), MULTIPART)).data,
-    onSuccess: store,
+    onSuccess: (ticket) => {
+      store(ticket)
+      refreshNotices() // answering reads the notice of the ticket
+    },
   })
 }
 
 export function useMarkTicketRead(ticketId: number) {
   const queryClient = useQueryClient()
+  const refreshNotices = useRefreshNotifications()
   return useMutation({
     mutationFn: async () => (await studentApi.post<{ count: number }>(`/support/tickets/${ticketId}/read`)).data,
     onSuccess: ({ count }) => {
+      refreshNotices() // the server read the notice too: the bell follows
       queryClient.setQueryData([...studentSupportKey, 'unread'], count)
       queryClient.setQueryData<Ticket>(ticketKey(ticketId), (ticket) => ticket && { ...ticket, unread: false })
       void queryClient.invalidateQueries({ queryKey: [...studentSupportKey, 'tickets'] })

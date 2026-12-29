@@ -26,7 +26,7 @@ export const ptBR = {
   // help (support tickets)
   "nav.help": "Ajuda",
   "shell.helpUnread": "Respostas não lidas em Ajuda: {count}",
-  "help.link": "Precisa de ajuda? Escreva à Secretaria",
+  "help.link": "Precisa de ajuda? Escreva ao Registro",
   "login.cantEnter": "Não consigo acessar",
 
   // receipt

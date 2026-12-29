@@ -84,7 +84,8 @@ def detect_content_type(content: bytes) -> Optional[str]:
 
 
 def sanitize_filename(name: Optional[str], content_type: str) -> str:
-    """Reduce a client-supplied name to a harmless display name."""
+    """Reduce a client-supplied name to a harmless display name, ending in the extension of the detected type: a
+    download must never open as something else than what was checked."""
     extension = ALLOWED_CONTENT_TYPES[content_type]
     base = re.split(r"[\\/]", unicodedata.normalize("NFC", name or ""))[-1]
     base = "".join(ch for ch in base if unicodedata.category(ch)[0] != "C")
@@ -92,10 +93,20 @@ def sanitize_filename(name: Optional[str], content_type: str) -> str:
     base = re.sub(r"\.{2,}", ".", base)
     if not base or base.lower() == extension.lstrip("."):
         base = "adjunto" + extension
+    allowed = (extension, ".jpeg") if content_type == "image/jpeg" else (extension,)
+    if not base.lower().endswith(allowed):
+        # «nota.html» loses its extension; «notas v1.2 final» has none to lose.
+        stem = re.sub(r"\.\w{1,10}$", "", base).strip(" .") or base
+        base = stem if stem.lower().endswith(allowed) else stem + extension
     if len(base) > 100:
         stem, dot, suffix = base.rpartition(".")
         base = (stem[: 100 - len(suffix) - 1] + dot + suffix) if dot else base[:100]
     return base
+
+
+def shown_name(attachment) -> str:
+    """The name of a stored attachment; files stored before the extension rule get a safe one too."""
+    return sanitize_filename(attachment.original_filename, attachment.content_type)
 
 
 def content_disposition(filename: str, content_type: str) -> str:
@@ -295,7 +306,7 @@ def private_file_response(attachment) -> FileResponse:
         path,
         media_type=attachment.content_type,
         headers={
-            "Content-Disposition": content_disposition(attachment.original_filename, attachment.content_type),
+            "Content-Disposition": content_disposition(shown_name(attachment), attachment.content_type),
             "X-Content-Type-Options": "nosniff",
             "Cache-Control": "private, no-store",
         },
@@ -392,7 +403,7 @@ def serialize_message(message: ChatMessage, viewer_role: str) -> ChatMessageResp
         created_at=message.created_at,
         attachments=[
             ChatAttachmentResponse(
-                id=a.id, filename=a.original_filename, content_type=a.content_type, size_bytes=a.size_bytes
+                id=a.id, filename=shown_name(a), content_type=a.content_type, size_bytes=a.size_bytes
             )
             for a in message.attachments
         ],
@@ -413,7 +424,7 @@ def serialize_conversation(db: Session, conversation: ChatConversation, side: st
 def _preview(message: ChatMessage) -> str:
     text = " ".join(message.body.split())
     if not text and message.attachments:
-        text = "📎 " + message.attachments[0].original_filename
+        text = "📎 " + shown_name(message.attachments[0])
     return text if len(text) <= PREVIEW_LENGTH else text[: PREVIEW_LENGTH - 1] + "…"
 
 

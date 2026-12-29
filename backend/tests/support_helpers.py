@@ -3,8 +3,10 @@ from __future__ import annotations
 
 from datetime import date
 
+from sqlalchemy import func
+
 from app.models.academic_records import Student
-from app.models.support import SupportCategory
+from app.models.support import SupportCategory, SupportMessage
 from app.models.user import User
 from app.services import student_accounts, support_catalog
 from app.services.auth_service import auth_service
@@ -56,3 +58,8 @@ def staff_user(db, ci: str, role: str = "admin") -> User:
 def staff(db, ci: str, role: str = "admin") -> dict:
     user = staff_user(db, ci, role)
     return bearer(auth_service.create_access_token({"sub": str(user.id), "role": role}))
+
+
+def shown(db, ticket_id: int) -> int:
+    """The last message of a ticket, as a screen that just read it would send it."""
+    return db.query(func.max(SupportMessage.id)).filter(SupportMessage.ticket_id == ticket_id).scalar()

@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.models.user import User
 from app.routers.reenrollment_admin import assignee_filter
-from app.schemas.support import AnswerBody, AssigneeBody, CategoryBody, NoteBody, StatusBody
+from app.schemas.support import AnswerBody, AssigneeBody, CategoryBody, GroupResolveBody, NoteBody, StatusBody
 from app.services import support_catalog, support_staff
 from app.utils.auth import require_admin
 
@@ -42,10 +42,18 @@ def get_ticket(ticket_id: int, db: Session = Depends(get_db), _: User = Depends(
     return support_staff.detail(db, ticket_id)
 
 
+@router.post("/tickets/resolve")
+def resolve_group(payload: GroupResolveBody, request: Request, db: Session = Depends(get_db),
+                  admin: User = Depends(require_admin)):
+    shown = [(t.id, t.last_message_id) for t in payload.tickets]
+    return support_staff.resolve_group(db, admin, payload.body, shown, request)
+
+
 @router.post("/tickets/{ticket_id}/messages")
 def answer(ticket_id: int, request: Request, body: str = Form(""), files: list[UploadFile] = File(default=[]),
-           resolve: bool = Form(False), db: Session = Depends(get_db), admin: User = Depends(require_admin)):
-    support_staff.answer(db, ticket_id, admin, body, files, resolve, request)
+           resolve: bool = Form(False), last_message_id: int = Form(0), db: Session = Depends(get_db),
+           admin: User = Depends(require_admin)):
+    support_staff.answer(db, ticket_id, admin, body, files, resolve, request, last_message_id)
     return support_staff.detail(db, ticket_id)
 
 

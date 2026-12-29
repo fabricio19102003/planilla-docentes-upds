@@ -34,7 +34,7 @@ export function useStudentUnreadCount() {
   })
 }
 
-function useRefreshNotifications() {
+export function useRefreshNotifications() {
   const queryClient = useQueryClient()
   return () => {
     void queryClient.invalidateQueries({ queryKey: key })

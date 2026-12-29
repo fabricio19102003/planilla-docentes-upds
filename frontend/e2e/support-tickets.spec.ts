@@ -92,7 +92,7 @@ async function mockStudent(page: Page, { lang = 'es' as 'es' | 'pt-BR' } = {}) {
     const method = request.method()
     if (path === '/me') return json(route, { id: 7, document_number: '9876543', document_type: 'CI', first_names: 'Valeria', last_names: 'Mamani', full_name: 'Valeria Mamani', is_foreign: false, must_change_password: false })
     if (path === '/notifications') return json(route, [])
-    if (path === '/notifications/unread-count') return json(route, { count: 0 })
+    if (path === '/notifications/unread-count') return json(route, { count: state.unread })
     if (path === '/support/unread-count') return json(route, { count: state.unread })
     if (path === '/support/categories') return json(route, categories)
     if (path.startsWith('/support/attachments/')) return route.fulfill({ status: 200, contentType: 'image/png', body: PIXEL })
@@ -140,6 +140,9 @@ test('student: «Ayuda» from the account menu, the conversation, its attachment
   await expect(page.getByRole('heading', { name: 'Mi documento sigue pendiente' })).toBeFocused()
   await expect.poll(() => posted.some((call) => call.path === '/support/tickets/11/read')).toBe(true)
   await expect(page.getByTestId('help-unread-dot')).toHaveCount(0)
+  // The notice of the ticket was read with it: the bell follows at once.
+  await expect(page.getByRole('link', { name: /sin leer/ })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /sin leer/ })).toHaveCount(0)
   const conversation = page.getByRole('list', { name: 'Conversación' })
   await expect(conversation).toContainText('Registro')
   // The long name is cut inside the screen, not pushed past its left edge.
@@ -208,7 +211,8 @@ test('student: three steps with the common answers, by keyboard, and the context
 test('student: the screens speak Portuguese', async ({ page }) => {
   await mockStudent(page, { lang: 'pt-BR' })
   await page.goto('/estudiante/ayuda?ticket=11')
-  await expect(page.getByRole('list', { name: 'Conversa' })).toContainText('Secretaria')
+  await expect(page.getByRole('list', { name: 'Conversa' })).toContainText('Registro')
+  await expect(page.locator('body')).not.toContainText(/Secretaria|chamado/)
   await expect(page.getByRole('button', { name: 'Responder', exact: true })).toBeVisible()
   await shots(page, 'student-conversation-pt')
 })
@@ -270,6 +274,21 @@ test('login: «No puedo entrar», the code shown once, then reading and replying
   await expect(page.getByRole('heading', { name: 'Guarda tu código' })).toBeVisible()
   await expect(page.getByText('K7QM-2FXA-9TRB-4WHD')).toBeVisible()
   expect(sent[0].body).toEqual({ document_number: '9876543', name: 'Valeria Mamani', body: 'No puedo entrar con mi fecha de nacimiento.', website: '' })
+  // «Atrás» does not lose the code, shown once: it stays and the page says why.
+  await page.goBack()
+  await expect(page.getByRole('alert')).toContainText('Si sales ahora pierdes tu código')
+  await expect(page.getByRole('heading', { name: 'Guarda tu código' })).toBeVisible()
+  await page.goBack()
+  await expect(page.getByText('K7QM-2FXA-9TRB-4WHD')).toBeVisible()
+  await expect(page).toHaveURL(/ayuda=1/)
+  // A line may break between groups, never inside one, also on a narrow phone.
+  const original = page.viewportSize()!
+  await page.setViewportSize({ width: 320, height: 700 })
+  const groups = page.locator('[aria-label^="Tu código"] span')
+  await expect(groups).toHaveCount(4)
+  expect(await groups.evaluateAll((spans) => spans.map((span) => span.getClientRects().length))).toEqual([1, 1, 1, 1])
+  expect(await pageOverflow(page)).toBeLessThanOrEqual(0)
+  await page.setViewportSize(original)
   await page.getByRole('button', { name: 'Copiar' }).click()
   await expect(page.getByRole('status').filter({ hasText: /copi/i })).toBeVisible()
   expect(await pageOverflow(page)).toBeLessThanOrEqual(0)
@@ -323,7 +342,12 @@ const student = { id: 41, full_name: 'Valeria Mamani', document_number: '9876543
 const base = {
   category: { id: 1, name: 'Acceso y contraseña' }, created_at: '2027-01-10T10:00:00', updated_at: '2027-01-12T10:00:00', assignee: null,
   identity_confirmed: null,
-  events: [{ id: 1, kind: 'created', actor_name: 'Sistema', message: 'Ticket creado', created_at: '2027-01-10T10:00:00' }],
+  events: [
+    { id: 1, kind: 'opened', actor_name: 'Valeria M.', message: null, created_at: '2027-01-10T10:00:00' },
+    { id: 2, kind: 'assigned', actor_name: 'E2E Admin', message: 'Rosa Registro', created_at: '2027-01-10T11:00:00' },
+    { id: 3, kind: 'moved', actor_name: 'E2E Admin', message: 'en_atencion', created_at: '2027-01-10T11:00:00' },
+  ],
+  last_message_id: 1,
   notes: [],
 }
 const makeStaffTickets = (): StaffTicket[] => [
@@ -424,6 +448,12 @@ test('staff: a public ticket, identity before the reset, answers and notes', asy
   await expect(sheet.getByRole('region', { name: 'Lo que escribió la persona' })).toContainText('Sin verificar')
   const identity = sheet.getByRole('region', { name: 'Identidad y acceso' })
   await expect(identity.getByRole('link', { name: '72911111' })).toBeVisible()
+  await expect(identity).toContainText('documento registrado: 9876543')
+  const history = sheet.getByRole('list', { name: 'Historial' })
+  await expect(history).toContainText('Se abrió la consulta')
+  await expect(history).toContainText('Quedó a cargo de Rosa Registro')
+  await expect(history).toContainText('Pasó a «En atención»')
+  await expect(history).not.toContainText(/opened|assigned|moved|en_atencion/)
   await expect(identity.getByRole('link', { name: 'Ver su ficha' })).toHaveAttribute('href', '/students/41')
   await expect(identity.getByRole('button', { name: 'Restablecer acceso' })).toHaveCount(0)
   // Nothing can be attached for whoever asked without a session.
@@ -518,4 +548,70 @@ test('login: a refused send says why in place and keeps what the person wrote', 
   await page.getByRole('button', { name: 'Responder' }).click()
   await expect(page.getByRole('alert')).toHaveText(detail)
   await expect(page.getByLabel('Tu respuesta')).toHaveValue('Sigo sin poder entrar.')
+})
+
+test('staff: resolving over an unread answer is refused, keeps the text and shows the answer', async ({ page }) => {
+  await mockStaff(page, { view: 'table' })
+  const sent: string[] = []
+  let arrived = false
+  const ticket = { ...makeStaffTickets()[1] }
+  await page.route((url) => url.pathname.startsWith('/api/admin/support/tickets/22'), async (route) => {
+    const request = route.request()
+    if (request.method() === 'GET') return json(route, ticket)
+    sent.push(request.postData() ?? '')
+    if (arrived) return json(route, ticket)
+    arrived = true
+    ticket.messages = [...ticket.messages, { id: 60, from: 'student', body: 'Espera, tengo otra duda.', created_at: '2027-01-13T10:00:00' }]
+    return json(route, { detail: 'El estudiante acaba de responder: léelo antes de cerrar' }, 409)
+  })
+  await page.goto('/support?ticket=22')
+  const sheet = sheetOf(page)
+  await sheet.getByLabel('Respuesta para el estudiante').fill('Listo, quedó resuelto.')
+  await sheet.getByRole('button', { name: 'Responder y resolver' }).click()
+  await expect(sheet.getByRole('alert')).toContainText('léelo antes de cerrar')
+  await expect(sheet.getByRole('list', { name: 'Mensajes del ticket' })).toContainText('Espera, tengo otra duda.')
+  await expect(sheet.getByLabel('Respuesta para el estudiante')).toHaveValue('Listo, quedó resuelto.')
+  expect(sent[0]).toContain('name="last_message_id"\r\n\r\n2\r\n')
+  await shots(page, 'fix-staff-unread-answer')
+  await sheet.getByRole('button', { name: 'Responder y resolver' }).click()
+  await expect.poll(() => sent.length).toBe(2)
+  expect(sent[1]).toContain('name="last_message_id"\r\n\r\n60\r\n')
+})
+
+test('staff: several public questions are resolved from the table with one text', async ({ page }) => {
+  await mockStaff(page, { view: 'table' })
+  const sent: unknown[] = []
+  await page.route((url) => url.pathname === '/api/admin/support/tickets/resolve', async (route) => {
+    sent.push(route.request().postDataJSON())
+    return json(route, { resolved: [21], refused: [{ id: 23, detail: 'El estudiante acaba de responder: léelo antes de cerrar' }] })
+  })
+  await page.goto('/support')
+  // Only public questions still open can be chosen: not the portal one, nor the resolved one.
+  await expect(page.getByRole('checkbox', { name: /^Elegir la consulta \d/ })).toHaveCount(2)
+  await page.getByRole('checkbox', { name: 'Elegir las consultas sin sesión de esta página' }).click()
+  await expect(page.getByRole('status').filter({ hasText: '2 elegida(s)' })).toBeVisible()
+  await shots(page, 'fix-staff-group-chosen')
+  await page.getByRole('button', { name: 'Resolver elegidas' }).click()
+  const dialog = page.getByRole('alertdialog')
+  await expect(dialog.getByRole('button', { name: 'Resolver', exact: true })).toBeDisabled()
+  await dialog.getByLabel('Texto de cierre').fill('Pasa por Registro.')
+  await shots(page, 'fix-staff-group-dialog')
+  await dialog.getByRole('button', { name: 'Resolver', exact: true }).click()
+  await expect(page.getByRole('status').filter({ hasText: 'Se resolvieron 1' })).toContainText('#23')
+  expect(sent).toEqual([{ body: 'Pasa por Registro.', tickets: [{ id: 21, last_message_id: 1 }, { id: 23, last_message_id: 1 }] }])
+  await expect(page.getByRole('button', { name: 'Resolver elegidas' })).toHaveCount(0)
+})
+
+test('staff: a resolved public question offers no confirmation, and the reset says it was spent', async ({ page }) => {
+  await mockStaff(page, { view: 'table' })
+  await page.goto('/support?ticket=21')
+  const identity = sheetOf(page).getByRole('region', { name: 'Identidad y acceso' })
+  await expect(identity).toContainText('vence a las 24 horas')
+  await shots(page, 'fix-staff-identity')
+  const resolved = { ...makeStaffTickets()[0], status: 'resuelto' as const }
+  await page.route((url) => url.pathname === '/api/admin/support/tickets/21', (route) => json(route, resolved))
+  await page.reload()
+  await expect(identity).toContainText('llámala de nuevo')
+  await expect(identity.getByRole('checkbox')).toHaveCount(0)
+  await expect(identity.getByRole('button', { name: 'Restablecer acceso' })).toHaveCount(0)
 })

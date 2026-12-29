@@ -19,7 +19,7 @@ import { Sheet, SheetDescription, SheetHeader, SheetPanel, SheetPopup, SheetTitl
 import { Textarea } from '@/components/ui/textarea'
 import { formatImportTime, type SheetTone } from '@/lib/reenrollmentState'
 import { SUPPORT_BODY_MAX } from '@/lib/support'
-import { STATUS_LABELS, identityState, requesterOf, type StaffTicket, type TicketEntry } from '@/lib/supportStaff'
+import { STATUS_LABELS, eventText, identityState, requesterOf, type StaffTicket, type TicketEntry } from '@/lib/supportStaff'
 import { apiErrorMessage } from '@/lib/userCredentials'
 
 const FILE_WORDS = {
@@ -69,7 +69,7 @@ function Identity({ ticket }: { ticket: StaffTicket }) {
         {!student && <p className="text-sm text-foreground">Ese documento no pertenece a ningún estudiante. No se puede restablecer ningún acceso desde aquí.</p>}
         {student && (
           <>
-            <p className="text-sm text-foreground">El documento pertenece a <strong className="wrap-anywhere">{student.full_name}</strong>.</p>
+            <p className="text-sm text-foreground">El documento pertenece a <strong className="wrap-anywhere">{student.full_name}</strong> (documento registrado: <strong className="tabular-nums wrap-anywhere">{student.document_number}</strong>).</p>
             <div className="flex flex-wrap items-center gap-2 rounded-lg border border-info/40 bg-info/8 px-3 py-2">
               <Phone aria-hidden="true" className="size-4 shrink-0" />
               <span className="text-sm text-muted-foreground">Teléfono registrado, el que hay que llamar:</span>
@@ -81,6 +81,12 @@ function Identity({ ticket }: { ticket: StaffTicket }) {
         {state === 'never_entered' && <p className="text-sm font-medium text-foreground">Nunca ingresó al portal: su primera contraseña es su fecha de nacimiento. Si la fecha está mal, corrígela en su ficha.</p>}
         {state === 'disabled' && <p className="text-sm font-medium text-foreground">La cuenta está deshabilitada: no se puede restablecer el acceso desde aquí. Revísala en su ficha.</p>}
         {state === 'no_phone' && <p className="text-sm font-medium text-foreground">Sin teléfono registrado no se puede confirmar la identidad desde aquí.</p>}
+        {state === 'resolved' && <p className="text-sm font-medium text-foreground">La consulta está resuelta: la confirmación de identidad ya no sirve. Si la persona vuelve a escribir, llámala de nuevo.</p>}
+        {reset.isSuccess && <Alert variant="success" role="status"><AlertTitle>Acceso restablecido: entra con su fecha de nacimiento.</AlertTitle></Alert>}
+        {(state === 'to_confirm' || state === 'confirmed') && (
+          <p className="text-sm text-muted-foreground">La confirmación sirve para un solo restablecimiento y vence a las 24 horas.
+            {state === 'to_confirm' && ticket.events.some((event) => event.kind === 'access_reset') && ' El acceso ya se restableció una vez: para hacerlo de nuevo, vuelve a llamar.'}</p>
+        )}
         {state === 'to_confirm' && (
           <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border px-3 py-2 text-sm font-medium">
             <Checkbox checked={confirm.isPending} disabled={confirm.isPending} onCheckedChange={(checked) => { if (checked) confirm.mutate(ticket.id) }} />
@@ -91,7 +97,6 @@ function Identity({ ticket }: { ticket: StaffTicket }) {
           <>
             <p className="text-sm text-foreground">✓ Identidad confirmada por {ticket.identity_confirmed.by} el {formatImportTime(ticket.identity_confirmed.at)}.</p>
             <Button type="button" variant="outline" disabled={reset.isPending} onClick={() => { reset.reset(); setAsking(true) }}>Restablecer acceso</Button>
-            {reset.isSuccess && <Alert variant="success" role="status"><AlertTitle>Acceso restablecido: entra con su fecha de nacimiento.</AlertTitle></Alert>}
           </>
         )}
         {student && <RecordLink id={student.id}>Ver su ficha</RecordLink>}
@@ -124,7 +129,7 @@ function Answer({ ticket }: { ticket: StaffTicket }) {
   const sendable = (body.trim().length > 0 || files.length > 0) && !answer.isPending
   const send = (resolve: boolean) => {
     if (!sendable) return
-    answer.mutate({ id: ticket.id, body, files, resolve }, {
+    answer.mutate({ id: ticket.id, body, files, resolve, lastMessageId: ticket.messages.at(-1)?.id ?? 0 }, {
       onSuccess: () => { taken.tell(ticket.assignee); setBody(''); setFiles([]) },
     })
   }
@@ -146,13 +151,15 @@ function Answer({ ticket }: { ticket: StaffTicket }) {
   )
 }
 
-function Entries({ label, entries, empty }: { label: string; entries: TicketEntry[]; empty: string }) {
+function Entries({ label, entries, empty, text }: {
+  label: string; entries: TicketEntry[]; empty: string; text: (entry: TicketEntry) => string | null
+}) {
   if (entries.length === 0) return <p className="text-sm text-muted-foreground">{empty}</p>
   return (
     <ul aria-label={label} className="list-none divide-y rounded-lg border p-0">
       {entries.map((entry) => (
         <li key={entry.id} className="px-3 py-2">
-          <p className="whitespace-pre-wrap text-sm text-foreground wrap-anywhere">{entry.message || entry.kind}</p>
+          <p className="whitespace-pre-wrap text-sm text-foreground wrap-anywhere">{text(entry)}</p>
           <p className="text-xs text-muted-foreground">{formatImportTime(entry.created_at)}{entry.actor_name && ` · ${entry.actor_name}`}</p>
         </li>
       ))}
@@ -181,12 +188,12 @@ function Body({ ticket }: { ticket: StaffTicket }) {
         <Answer ticket={ticket} />
       </Section>
       <Section title="Notas internas (no las ve el estudiante)" icon={StickyNote} tone="warning">
-        <Entries label="Notas internas" entries={ticket.notes} empty="Sin notas." />
+        <Entries label="Notas internas" entries={ticket.notes} empty="Sin notas." text={(entry) => entry.message} />
         <NoteForm id="support-note" pending={note.isPending} error={note.error}
           onAdd={(message, done) => note.mutate({ id: ticket.id, message }, { onSuccess: done })} />
       </Section>
       <Section title="Historial" icon={History}>
-        <Entries label="Historial" entries={ticket.events} empty="Sin movimientos." />
+        <Entries label="Historial" entries={ticket.events} empty="Sin movimientos." text={eventText} />
       </Section>
     </>
   )

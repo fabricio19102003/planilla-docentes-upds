@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.routing import APIRoute
 from sqlalchemy.orm import Session
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.database import get_db
 from app.schemas.support import CodeBody, PublicTicketBody, ReplyBody
@@ -29,6 +30,11 @@ class BoundedRoute(APIRoute):
             try:
                 return await handle(request)
             except RequestValidationError:
+                raise HTTPException(status_code=422, detail=support_copy.INVALID_FORM) from None
+            except StarletteHTTPException as exc:
+                # FastAPI says in English that it could not parse the body (e.g. JSON nested too deep).
+                if exc.status_code != 400:
+                    raise
                 raise HTTPException(status_code=422, detail=support_copy.INVALID_FORM) from None
 
         return bounded

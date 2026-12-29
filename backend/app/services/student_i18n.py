@@ -247,10 +247,10 @@ _PAIRS: list[tuple[str, str]] = [
     # push notifications and their history
     *notification_copy.STUDENT_PAIRS,
     # support tickets
-    (support_copy.NOT_FOUND, "Chamado não encontrado"),
-    (support_copy.CLOSED, "Foi fechado há mais de 30 dias e não pode mais ser reaberto. Abra um novo."),
+    (support_copy.NOT_FOUND, "Consulta não encontrada"),
+    (support_copy.CLOSED, "Foi encerrada há mais de 30 dias e não pode mais ser reaberta. Abra uma nova."),
     (support_copy.STUDENT_LIMIT,
-     "Você já tem {limit} chamados sem resolver. Espere algum ser resolvido para abrir ou reabrir outro."),
+     "Você já tem {limit} consultas sem resolver. Espere alguma ser resolvida para abrir ou reabrir outra."),
     (support_copy.DOCUMENT_LIMIT,
      "Já há {limit} consultas recentes com este documento. Use seu código de acompanhamento para continuar ou vá ao "
      "Registro."),
@@ -266,8 +266,8 @@ _PAIRS: list[tuple[str, str]] = [
     (support_copy.INVALID_FORM, "Confira os dados que você escreveu"),
     (support_copy.TOO_LARGE, "O envio é grande demais"),
     (support_copy.AUTO_CLOSED,
-     "Fechamos este chamado porque se passaram 7 dias sem sua resposta. Se ainda precisar de ajuda, escreva em até "
-     "30 dias para reabri-lo."),
+     "Encerramos esta consulta porque se passaram 7 dias sem sua resposta. Se ainda precisar de ajuda, escreva em até "
+     "30 dias para reabri-la."),
     (chat_service.MESSAGE_TOO_LONG, "A mensagem não pode passar de {limit} caracteres"),
     (chat_service.TOO_MANY_FILES, "São permitidos no máximo {limit} arquivos por mensagem"),
     (chat_service.EMPTY_MESSAGE, "Escreva uma mensagem ou anexe um arquivo"),

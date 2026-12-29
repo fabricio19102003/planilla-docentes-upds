@@ -12,11 +12,13 @@ import { PageHeader } from '@/components/shared/PageHeader'
 import { PaginationFooter } from '@/components/shared/PaginationFooter'
 import { TableCard } from '@/components/shared/TableCard'
 import { ViewSwitch } from '@/components/shared/ViewSwitch'
+import { GroupResolve } from '@/components/support/staff/GroupResolve'
 import { SupportBoard } from '@/components/support/staff/SupportBoard'
 import { SupportTicketSheet } from '@/components/support/staff/SupportTicketSheet'
 import { Alert, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -25,7 +27,9 @@ import { useDebouncedValue } from '@/hooks/use-debounced-value'
 import { useStoredView } from '@/hooks/use-stored-view'
 import { assigneeLabel } from '@/lib/reenrollmentBoard'
 import { formatImportTime } from '@/lib/reenrollmentState'
-import { STATUS_LABELS, SUPPORT_COLUMNS, emptySupportFilters, requesterOf, type SupportFilters } from '@/lib/supportStaff'
+import {
+  STATUS_LABELS, SUPPORT_COLUMNS, canResolveInGroup, emptySupportFilters, requesterOf, selectForGroup, type SupportFilters,
+} from '@/lib/supportStaff'
 import { apiErrorMessage } from '@/lib/userCredentials'
 import { cn } from '@/lib/utils'
 
@@ -64,8 +68,14 @@ export function SupportPage() {
   const tickets = useSupportList({ ...filters, search }, !board)
   const categories = useAdminCategories()
   const staff = useStaff()
+  // Chosen rows stay while turning pages; another filter shows other rows, so the choice starts over.
+  const [chosen, setChosen] = useState<Map<number, number>>(new Map())
+  const clearChosen = () => setChosen(new Map())
   // Every filter starts the list again from its first page.
-  const update = (patch: Partial<SupportFilters>) => setFilters((current) => ({ ...current, page: 1, ...patch }))
+  const update = (patch: Partial<SupportFilters>) => {
+    if (Object.keys(patch).some((name) => name !== 'page')) clearChosen()
+    setFilters((current) => ({ ...current, page: 1, ...patch }))
+  }
   const categoryItems = [{ value: ALL, label: 'Todas' }, ...(categories.data ?? []).map((category) => ({ value: String(category.id), label: category.name }))]
   const assigneeItems = [
     { value: ALL, label: 'Todos' }, { value: 'me', label: 'Mis tickets' }, { value: 'none', label: 'Sin asignar' },
@@ -73,6 +83,8 @@ export function SupportPage() {
   ]
   const page = board ? undefined : tickets.data
   const pages = page ? Math.max(1, Math.ceil(page.total / page.page_size)) : 1
+  const selectable = page?.items.filter(canResolveInGroup) ?? []
+  const allChosen = selectable.length > 0 && selectable.every((ticket) => chosen.has(ticket.id))
 
   return (
     <div className={cn('space-y-5', board && VIEWPORT_PAGE)}>
@@ -98,6 +110,7 @@ export function SupportPage() {
         </div>
       </FoldingFilters>
 
+      {!board && <GroupResolve chosen={chosen} onClear={clearChosen} />}
       {board && <SupportBoard filters={{ ...filters, status: '', search }} onOpen={open} />}
       {!board && tickets.isError && <Alert variant="error"><AlertTitle>{apiErrorMessage(tickets.error, 'No se pudieron cargar los tickets.')}</AlertTitle></Alert>}
       {board ? null : page && page.items.length === 0 ? (
@@ -113,14 +126,26 @@ export function SupportPage() {
           )}
         >
           <TableHeader>
-            <TableRow className="bg-muted/40 hover:bg-muted/40">{HEADINGS.map((heading) => <TableHead key={heading} className="px-4">{heading}</TableHead>)}</TableRow>
+            <TableRow className="bg-muted/40 hover:bg-muted/40">
+              <TableHead className="w-10 px-4">
+                <Checkbox aria-label="Elegir las consultas sin sesión de esta página" checked={allChosen} disabled={selectable.length === 0}
+                  onCheckedChange={(checked) => setChosen((current) => selectForGroup(current, selectable, checked))} />
+              </TableHead>
+              {HEADINGS.map((heading) => <TableHead key={heading} className="px-4">{heading}</TableHead>)}
+            </TableRow>
           </TableHeader>
           <TableBody>
-            {!page && !tickets.isError && <TableRow><TableCell colSpan={HEADINGS.length} role="status" className="px-4 py-10 text-center text-muted-foreground">Cargando tickets…</TableCell></TableRow>}
+            {!page && !tickets.isError && <TableRow><TableCell colSpan={HEADINGS.length + 1} role="status" className="px-4 py-10 text-center text-muted-foreground">Cargando tickets…</TableCell></TableRow>}
             {page?.items.map((ticket) => {
               const who = requesterOf(ticket)
               return (
                 <TableRow key={ticket.id} className="cursor-pointer" onClick={() => open(ticket.id)}>
+                  <TableCell className="px-4 py-3" onClick={(event) => event.stopPropagation()}>
+                    {canResolveInGroup(ticket) && (
+                      <Checkbox aria-label={`Elegir la consulta ${ticket.id} de ${who.name}`} checked={chosen.has(ticket.id)}
+                        onCheckedChange={(checked) => setChosen((current) => selectForGroup(current, [ticket], checked))} />
+                    )}
+                  </TableCell>
                   <TableCell className="px-4 py-3 whitespace-normal">
                     <button type="button" className="min-w-44 text-left font-medium text-foreground underline-offset-4 hover:underline wrap-break-word"
                       aria-label={`Abrir ticket ${ticket.id} de ${who.name}`} onClick={(event) => { event.stopPropagation(); open(ticket.id) }}>

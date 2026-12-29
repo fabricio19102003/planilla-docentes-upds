@@ -29,7 +29,7 @@ def tell(db: Session, ticket: SupportTicket, kind: str) -> None:
     title, message = _TEXTS[kind]
     push_notifications.discard_unread_of_student(db, account_id, url)
     push_notifications.notify_student(
-        db, ticket.student_id, title=title, message=message.format(number=ticket.id), notification_type=kind, url=url)
+        db, ticket.student_id, title=title, message=message.format(subject=ticket.subject), notification_type=kind, url=url)
 
 
 def seen(db: Session, account_id: int, ticket_id: int) -> None:

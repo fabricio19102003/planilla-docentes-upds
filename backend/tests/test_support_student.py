@@ -35,7 +35,8 @@ def _open(client, headers, category, subject="No veo mis notas", body="Ayuda", f
 
 def _answer(client, ticket_id, body="Te respondo", resolve=False):
     return client.post(f"{STAFF}/tickets/{ticket_id}/messages",
-                       data={"body": body, "resolve": "true" if resolve else "false"})
+                       data={"body": body, "resolve": "true" if resolve else "false",
+                             "last_message_id": "1000000"})
 
 
 def _reply(client, headers, ticket_id, body="Sigo igual"):
