@@ -1,6 +1,7 @@
 import { useState } from 'react'
 
 import { useAnnulRequest } from '@/api/hooks/useReenrollment'
+import { useTakenFrom } from '@/components/shared/useTakenFrom'
 import { ConfirmAlertDialog } from '@/components/shared/ConfirmAlertDialog'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -8,11 +9,13 @@ import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { REASON_MAX, resolveProblem } from '@/lib/financialTickets'
 import { ANNUL_CONSEQUENCE, annulmentSummary } from '@/lib/reenrollmentAnnulment'
+import type { Assignee } from '@/lib/reenrollmentState'
 import { apiErrorMessage } from '@/lib/userCredentials'
 
 /** The reason of an annulment, its consequences and the confirmation before it happens. */
-export function AnnulRequestForm({ request, onDone }: { request: { id: number; name: string; group: string }; onDone: () => void }) {
+export function AnnulRequestForm({ request, onDone }: { request: { id: number; name: string; group: string; assignee?: Assignee | null }; onDone: () => void }) {
   const annul = useAnnulRequest()
+  const taken = useTakenFrom()
   const [reason, setReason] = useState('')
   const [confirming, setConfirming] = useState(false)
   const problem = resolveProblem(reason)
@@ -38,7 +41,7 @@ export function AnnulRequestForm({ request, onDone }: { request: { id: number; n
       <ConfirmAlertDialog
         summary={confirming ? annulmentSummary(request, reason) : null}
         pending={annul.isPending}
-        onConfirm={() => annul.mutate({ id: request.id, reason: reason.trim() }, { onSuccess: onDone, onSettled: () => setConfirming(false) })}
+        onConfirm={() => annul.mutate({ id: request.id, reason: reason.trim() }, { onSuccess: () => { taken.tell(request.assignee); onDone() }, onSettled: () => setConfirming(false) })}
         onCancel={() => setConfirming(false)}
       />
     </form>

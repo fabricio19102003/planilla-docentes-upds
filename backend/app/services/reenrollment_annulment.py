@@ -65,6 +65,7 @@ def annul(db: Session, request_id: int, actor: User, reason: str, now: datetime)
     notices = Notices()
     notices.annulled(request, paid)
     notices.send(db)
+    reenrollment_tickets.set_assignee(db, request, actor, actor.id)
     return request
 
 
@@ -125,4 +126,5 @@ def restore(db: Session, request_id: int, actor: User, now: datetime) -> Reenrol
     notices.restored(request)
     notices.send(db)
     reenrollment_progress.advance(db, request, now, today=today)
+    reenrollment_tickets.set_assignee(db, request, actor, actor.id)
     return request

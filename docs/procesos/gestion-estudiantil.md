@@ -62,6 +62,8 @@ Podés importar el mismo archivo, o uno más nuevo, las veces que haga falta: lo
 2. Buscá por **nombre o documento**, o filtrá por **Estado de inscripción** y **Nacionalidad** (**Bolivianos** / **Extranjeros**). Los extranjeros llevan la insignia *Extranjero*.
 3. Tocá el nombre para abrir el detalle (título **Detalle de estudiante**). Ahí ves **Datos personales**, la tarjeta **Portal del estudiante**, **Documento de identidad** (ver abajo) y el **Historial académico** agrupado por período, con grupo, docente, estado y nota. Las materias que no están en la malla llevan la insignia *Fuera de malla*; los cursos de verano/invierno, *Curso intensivo*.
 
+Registro ve ahí también las materias **retiradas**. El estudiante no: el historial de su portal no las muestra en ninguna lista ni conteo, y un período que solo tenía materias retiradas no aparece. Sus promedios no cambian, y una materia retirada de un semestre anterior sigue contando como **pendiente** en la rematrícula.
+
 La tarjeta **Documento de identidad** vale para todos: muestra el estado (*Sin documento*, *En revisión*, *Aprobado*, *Rechazado* o *Vencido*), los archivos subidos (anverso y reverso cuando el documento tiene dos caras), los botones para aprobar o rechazar y **Abrir en la revisión de documentos**. En los extranjeros incluye además **Documentos migratorios requeridos**, lo que Registro anota a mano.
 
 ### 4. Crear la cuenta del portal y entregar la clave temporal
@@ -195,6 +197,13 @@ En **Tickets financieros** abrí cada uno, **tomalo** o asignalo, arreglá con F
 
 **Cómo se ve.** En el celular los filtros se pliegan bajo **Filtros** (también en las solicitudes de cursos intensivos). **Tickets financieros** abre en **Tablero**; con **Tabla** ves la lista, y tu elección se recuerda. El tablero tiene **Por atender** (abierto, sin responsable), **En atención** (abierto, con responsable) y **Resuelto**. Cada tarjeta muestra estudiante y documento, tipo de ticket, si viene de **Rematrícula** o de un **Curso intensivo**, hace cuánto se abrió y el responsable. Tócala para abrir el ticket, o toca **Tomar**. Si otra persona lo tomó después de que cargó tu pantalla, no se cambia y se avisa quién lo tiene (igual en las solicitudes de cursos intensivos); para pasarlo a otra persona a propósito, usa **Asignar a** dentro del ticket. Arrastrarla a **En atención** lo toma y devolverla a **Por atender** lo suelta (con teclado: foco en el asa, Espacio, flechas y Espacio). Soltarla en **Resuelto** solo abre el ticket: se cierra con **Cerrar ticket**, su motivo y, si corresponde, qué pasa con el pago. De **Resuelto** no se vuelve. Los filtros **Tipo**, **Origen**, **Responsable** y **Estudiante** valen en las dos vistas; **Estado**, solo en la tabla, y el contador **Resueltos** la abre.
 
+**Quién queda como responsable.** Quien resuelve un ticket o lo mueve pasa a ser su responsable, aunque lo tuviera otra persona. Vale igual para las solicitudes de rematrícula, los cambios, los tickets financieros y las solicitudes de cursos intensivos: marcar como realizada, observar, reabrir, rechazar, anular, cerrar un ticket, **Corregir resultado** y **No abrir** un curso (cada solicitud anulada). Si el ticket era de otra persona, el aviso lo dice. El historial de la solicitud o del cambio anota la reasignación; la de un ticket financiero queda en el registro de actividad.
+
+- Una acción que se rechaza no cambia el responsable.
+- Soltar un ticket financiero en **Por atender** lo deja sin responsable: eso significa la columna.
+- Lo que el sistema cierra o mueve solo (cortes, documentos, la revisión diaria) conserva su responsable, igual que **Confirmar curso**.
+- **Tomar** sigue avisando si otra persona lo tomó después de que cargó tu pantalla.
+
 **Lo que aceptas queda aceptado.** Cerrar un **Plan distinto** o un **Cobro faltante** acepta exactamente la diferencia que muestra el ticket: qué concepto de la elección falta y qué plan lo reemplaza (o ninguno). El ticket abierto muestra siempre lo que dice el último reporte, también después de un corte parcial. Otros cargos, cortes parciales y cambios de precio no anulan lo aceptado: se suman a lo que se debe. Solo termina si el estudiante cambia de plan o Finanzas cobra otro plan más; en ese caso se abre un ticket por la diferencia nueva. Un plan aceptado **en lugar de otro** vale mientras ese reemplazo siga cargado: si Finanzas lo anula y no carga el elegido, vuelve a faltar un cobro, se abre su ticket y el plazo se detiene. Un cobro aceptado como faltante, sin reemplazo, sigue aceptado, también si antes habías aceptado un plan en su lugar y Finanzas lo anuló.
 
 **Plazo vencido con pago o ticket.** El ticket muestra lo que pagó, lo que falta y las decisiones anteriores; mientras está abierto, el plazo está detenido, el estudiante lee que Registro está revisando y **Esperando pago** dice **Decide Registro**. Elige una de las dos opciones, con un motivo:
@@ -273,6 +282,8 @@ El cambio muestra **Antes y después**, **Montos** (en un retiro: antes, despué
 3. Recién ahí se actualizan materias, grupos, horario, comprobante y la página del QR, se libera el lugar anterior y se avisa al estudiante. Todo se vuelve a revisar (cupo, grupo listo, choques y que la solicitud siga *Realizada*): si algo ya no vale, no se aplica nada y se dice el motivo.
 
 **Rechazar:** tocá **Rechazar**, escribí el **Motivo del rechazo** (5 a 500 caracteres; **el estudiante lo lee**) y confirmá con **Rechazar cambio**. Se libera el lugar reservado y todo queda como estaba.
+
+**Una materia reprobada retirada se paga igual.** Retirar una materia recursada no baja lo que se debe: su cargo de reprobadas se mantiene y sigue contando para el plan del semestre. Por eso un retiro de recursadas solas no cambia ningún monto ni abre ticket. En un retiro mixto, solo las materias regulares pueden cambiar el plan. El estudiante lo lee antes de enviar («Esta materia reprobada se paga igual aunque no la lleves este semestre») y Registro lo ve al crear el cambio y al abrirlo.
 
 **Retiros y el ticket «Ajuste por cambio»**
 

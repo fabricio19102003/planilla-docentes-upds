@@ -10,10 +10,10 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import {
-  CHANGE_REASON_MAX, changeBody, draftProblem, draftTarget, emptyDraft, groupCode, groupPickBlock, targetsOf,
+  CHANGE_REASON_MAX, changeBody, draftProblem, draftTarget, emptyDraft, groupCode, groupPickBlock, paidRetakes, targetsOf,
   type Change, type ChangeDraft, type ChangeKind, type ChangeOptions,
 } from '@/lib/enrollmentChanges'
-import { CHANGE_KIND_LABELS, CHANGE_STATUS, STAFF_DRAFT_PROBLEMS, changeLines, createChangeBlock } from '@/lib/enrollmentChangeStaff'
+import { CHANGE_KIND_LABELS, CHANGE_STATUS, STAFF_DRAFT_PROBLEMS, changeLines, createChangeBlock, staffStillPaid } from '@/lib/enrollmentChangeStaff'
 import { formatImportTime, groupCodeShift } from '@/lib/reenrollmentState'
 import { apiErrorMessage } from '@/lib/userCredentials'
 import { cn } from '@/lib/utils'
@@ -27,6 +27,7 @@ const RADIO = 'mt-0.5 size-4 shrink-0 accent-primary'
 function Fields({ options, draft, onChange }: { options: ChangeOptions; draft: ChangeDraft; onChange: (patch: Partial<ChangeDraft>) => void }) {
   if (draft.kind === 'retiro_materia') {
     const toggle = (code: string, on: boolean) => onChange({ codes: on ? [...draft.codes, code] : draft.codes.filter((item) => item !== code) })
+    const stillPaid = staffStillPaid(paidRetakes(draft, options))
     return (
       <fieldset className="space-y-1.5">
         <legend className="mb-1 text-sm font-medium text-foreground">Materias que se retiran</legend>
@@ -36,6 +37,7 @@ function Fields({ options, draft, onChange }: { options: ChangeOptions; draft: C
             <span className="min-w-0">{subject.name} <span className="text-muted-foreground">({subject.code})</span></span>
           </label>
         ))}
+        {stillPaid && <Alert variant="info" role="note"><AlertTitle>{stillPaid}</AlertTitle></Alert>}
       </fieldset>
     )
   }

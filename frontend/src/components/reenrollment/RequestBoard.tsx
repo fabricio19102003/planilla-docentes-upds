@@ -1,5 +1,6 @@
 import { useAssignRequest, useBoardColumn, useHandleRequest } from '@/api/hooks/useReenrollment'
 import { BoardCard, BoardColumn, TicketBoard, type BoardFeedback, type BoardWords } from '@/components/shared/TicketBoard'
+import { useTakenFrom } from '@/components/shared/useTakenFrom'
 import { Badge } from '@/components/ui/badge'
 import { toastManager } from '@/components/ui/toast'
 import { useAuth } from '@/context/AuthContext'
@@ -81,11 +82,12 @@ export function RequestBoard({ windowId, filters, showCancelled = true, onOpen }
   onOpen: (id: number, observe?: boolean) => void
 }) {
   const handle = useHandleRequest()
+  const taken = useTakenFrom()
   const columns = boardColumns(showCancelled)
 
   const move = (row: InboxRow, action: 'complete' | 'reopen', done: string, say: BoardFeedback) => {
     handle.mutate({ id: row.id, action }, {
-      onSuccess: () => say.done(done),
+      onSuccess: () => say.done([done, taken.note(row.assignee)].filter(Boolean).join('. ')),
       onError: (error) => say.refuse('No se pudo mover la solicitud', apiErrorMessage(error, 'Intenta de nuevo.')),
     })
   }

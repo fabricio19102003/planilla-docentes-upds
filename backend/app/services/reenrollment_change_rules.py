@@ -5,6 +5,7 @@ from datetime import date
 from typing import Any, Mapping, Optional
 
 from app.models.reenrollment_changes import GROUP_CHANGE, REASON_MAX, REASON_MIN, WITHDRAWAL
+from app.services import reenrollment_plans
 
 NOT_COMPLETED = "Solo se piden cambios sobre una rematrícula realizada"
 PENDING_EXISTS = "Ya hay un cambio pendiente para esta rematrícula"
@@ -61,6 +62,18 @@ def period_total(plans: Mapping[str, Any]) -> float:
 
 def _keep_amounts(computed: dict[str, Any], stored: Mapping[str, Any]) -> dict[str, Any]:
     return {**computed, **{key: stored[key] for key in ("cuota", "cuotas", "total")}}
+
+
+def withdrawal_plans(stored: Mapping[str, Any], scholarship: Mapping[str, Any], regular_left: Optional[int],
+                     prices: Mapping[str, Any]) -> Mapping[str, Any]:
+    """The plans after a withdrawal. A retake is paid although it is not taken (C23): it keeps its charge and still
+    counts for the semester plan, so only regular subjects move it. ``regular_left`` is None when none of them leaves."""
+    if regular_left is None:
+        return stored
+    retakes = (stored.get("reprobadas") or {}).get("subjects", 0)  # the ones already withdrawn included
+    computed = reenrollment_plans.plans_for(
+        scholarship, regular_left, retakes, stored["semester"]["total_subjects"], prices)
+    return adjusted_plans(stored, computed)
 
 
 def adjusted_plans(stored: Mapping[str, Any], computed: Mapping[str, Any]) -> dict[str, Any]:

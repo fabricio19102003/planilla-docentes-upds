@@ -7,12 +7,12 @@ import { Button } from '@/components/ui/button'
 import { useStudentT } from '@/i18n/student/useStudentLanguage'
 import {
   CHANGE_REASON_MAX, draftProblem, draftTarget, emptyDraft, groupCode, groupPickBlock, targetsOf,
-  type ChangeBody, type ChangeDraft, type ChangeKind, type ChangeOptions, changeBody,
+  type ChangeBody, type ChangeDraft, type ChangeKind, type ChangeOptions, changeBody, paidRetakes,
 } from '@/lib/enrollmentChanges'
 import { shiftLabel } from '@/lib/studentPortalState'
 import { apiErrorMessage } from '@/lib/userCredentials'
 import { StudentConfirmDialog } from '../StudentConfirmDialog'
-import { draftSummary, problemText } from './change-view'
+import { draftSummary, problemText, stillPaidNote } from './change-view'
 import { ShiftGlyph } from './ShiftGlyph'
 
 interface FieldsProps {
@@ -78,6 +78,7 @@ function GroupFields({ options, draft, onChange }: FieldsProps) {
 function SubjectFields({ options, draft, onChange }: FieldsProps) {
   const t = useStudentT()
   const toggle = (code: string) => onChange({ codes: draft.codes.includes(code) ? draft.codes.filter((item) => item !== code) : [...draft.codes, code] })
+  const stillPaid = stillPaidNote(paidRetakes(draft, options), t)
   return (
     <fieldset className="rm-chg-field">
       <legend>{t('chg.form.withdraw')}</legend>
@@ -100,6 +101,7 @@ function SubjectFields({ options, draft, onChange }: FieldsProps) {
           )
         })}
       </ul>
+      {stillPaid && <p className="rm-chg-finance" role="status"><Wallet aria-hidden="true" />{stillPaid}</p>}
     </fieldset>
   )
 }

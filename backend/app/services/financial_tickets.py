@@ -383,6 +383,11 @@ def _locked(db: Session, ticket_id: int) -> FinancialTicket:
     return ticket
 
 
+def lock_assignee(db: Session, ticket_id: int) -> Optional[int]:
+    """Who has the ticket, locking it, for the log of an action that moves it to whoever acts."""
+    return _locked(db, ticket_id).assigned_to_id
+
+
 def _check_decision(db: Session, ticket: FinancialTicket, today: date, payment: Optional[str],
                     decision: Optional[str], last_day: Optional[date], seen: Optional[str],
                     amount: Optional[str]) -> Optional[list[str]]:
@@ -446,6 +451,7 @@ def resolve_by_registro(db: Session, ticket_id: int, actor: User, reason: str, n
             [entry["concept"] for entry in ticket.expected], ticket.assigned)
     _close(ticket, "registro", now)
     db.flush()
+    reenrollment_tickets.reassign(db, ticket, actor, actor)
     return ticket
 
 
@@ -488,6 +494,7 @@ def correct_payment(db: Session, ticket_id: int, actor: User, reason: str, payme
     ticket.resolved_at = ticket.updated_at = now
     db.flush()
     db.expire(ticket, ["resolved_by"])
+    reenrollment_tickets.reassign(db, ticket, actor, actor)
     return ticket
 
 
@@ -496,12 +503,10 @@ def assign(db: Session, ticket_id: int, actor: User, user_id: Optional[int],
     """Give the ticket to an active staff user, or free it with ``None``. ``taking``: who the screen showed, when
     taking it. Flushes only."""
     ticket = _locked(db, ticket_id)
-    reenrollment_tickets.staff_target(db, user_id)
+    target = reenrollment_tickets.staff_target(db, user_id)
     if taking is not None and user_id is not None:
         reenrollment_tickets.refuse_if_taken(ticket.assignee, taking[0], user_id)
-    ticket.assigned_to_id = user_id
-    db.flush()
-    db.expire(ticket, ["assignee"])
+    reenrollment_tickets.reassign(db, ticket, target, actor)
     return ticket
 
 

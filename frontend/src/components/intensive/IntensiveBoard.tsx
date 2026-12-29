@@ -1,5 +1,6 @@
 import { useAssignTicket, useHandleTicket, useIntensiveColumn } from '@/api/hooks/useIntensiveTickets'
 import { BoardCard, BoardColumn, TicketBoard, type BoardFeedback, type BoardWords } from '@/components/shared/TicketBoard'
+import { useTakenFrom } from '@/components/shared/useTakenFrom'
 import { Badge } from '@/components/ui/badge'
 import { toastManager } from '@/components/ui/toast'
 import { useAuth } from '@/context/AuthContext'
@@ -81,14 +82,18 @@ export function IntensiveBoard({ filters, courses, showCancelled, onOpen }: {
   onOpen: (id: number, observe?: boolean) => void
 }) {
   const handle = useHandleTicket()
+  const taken = useTakenFrom()
   const columns = intensiveColumns(showCancelled)
 
   const move = (ticket: Ticket, action: 'complete' | 'reopen', say: BoardFeedback) => {
     handle.mutate({ id: ticket.id, action }, {
       // A reopened request may still wait for its document: the server says where it landed.
-      onSuccess: (result) => say.done(action === 'complete'
-        ? `Solicitud #${ticket.id} marcada como realizada`
-        : `Solicitud #${ticket.id} reabierta: queda en «${INTENSIVE_COLUMN_LABELS[result.status]}»`),
+      onSuccess: (result) => say.done([
+        action === 'complete'
+          ? `Solicitud #${ticket.id} marcada como realizada`
+          : `Solicitud #${ticket.id} reabierta: queda en «${INTENSIVE_COLUMN_LABELS[result.status]}»`,
+        taken.note(ticket.assignee),
+      ].filter(Boolean).join('. ')),
       onError: (error) => say.refuse('No se pudo mover la solicitud', apiErrorMessage(error, 'Intenta de nuevo.')),
     })
   }

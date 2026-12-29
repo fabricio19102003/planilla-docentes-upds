@@ -1,5 +1,6 @@
 import { useAssignFinancialTicket, useFinancialColumn } from '@/api/hooks/useFinancialTickets'
 import { BoardCard, BoardColumn, TicketBoard, type BoardFeedback, type BoardWords } from '@/components/shared/TicketBoard'
+import { useTakenFrom } from '@/components/shared/useTakenFrom'
 import { Badge } from '@/components/ui/badge'
 import { toastManager } from '@/components/ui/toast'
 import { useAuth } from '@/context/AuthContext'
@@ -61,11 +62,12 @@ function FinancialColumnList({ column, filters, onOpen }: {
 export function FinancialBoard({ filters, onOpen }: { filters: FinancialFilters; onOpen: (id: number) => void }) {
   const { user } = useAuth()
   const assign = useAssignFinancialTicket()
+  const taken = useTakenFrom()
 
   const move = (ticket: FinancialTicket, userId: number | null, done: string, say: BoardFeedback) => {
     const taking = userId === null ? {} : { expectedUserId: ticket.assignee?.id ?? null }
     assign.mutate({ id: ticket.id, userId, ...taking }, {
-      onSuccess: () => say.done(done),
+      onSuccess: () => say.done([done, taken.note(ticket.assignee, userId === null)].filter(Boolean).join('. ')),
       onError: (error) => say.refuse('No se pudo mover el ticket', apiErrorMessage(error, 'Intenta de nuevo.')),
     })
   }

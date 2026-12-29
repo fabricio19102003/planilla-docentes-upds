@@ -136,16 +136,16 @@ def test_the_amount_is_refused_for_the_other_tickets(world, db_session):
     assert refusal(refused) == (422, "Este ticket no pide elegir un monto")
 
 
-def test_one_more_reprobada_less_moves_the_amount(world):
+def test_a_withdrawn_reprobada_is_still_charged(world):
     world.open_dates()
     world.pay("failing", REPROBADA2, 480)
     request_id = world.completed("failing", plantilla=SIN, monto=1650)
     pending = created(world.withdraw())
 
-    # Sin beca 1650 x 5 = 8250 either way (8 of 7 subjects). Reprobadas: two 480 x 5 = 2400, one 240 x 5 = 1200.
-    assert world.detail(pending["id"])["amounts"] == {"before": 10650, "after": 9450, "paid": 2130}
+    # Sin beca 1650 x 5 = 8250 (8 of 7 subjects) and two reprobadas 480 x 5 = 2400, withdrawn or not (C23).
+    assert world.detail(pending["id"])["amounts"] == {"before": 10650, "after": 10650, "paid": 2130}
     assert world.complete(pending["id"]).status_code == 200
-    assert _tickets(world)[0]["kind"] == "ajuste_por_cambio"
+    assert _tickets(world) == []
     assert [i.subject_code for i in world.request(request_id).items] == ["MRF 0100"]
     assert world.taken("r1") == (1,)
     assert world.view("failing")["request"]["items"][0]["subject_code"] == "MRF 0100"
@@ -191,7 +191,7 @@ def test_a_request_without_stored_plans_keeps_its_amount_until_finance_decides(w
     world.open_dates()
     _, token = _receipt(world, "failing")
 
-    change_id = _done(world)
+    change_id = _done(world, codes=REGULAR[:4])
 
     amounts = world.detail(change_id)["amounts"]
     assert amounts["before"] != amounts["after"]

@@ -1,6 +1,6 @@
 // Registro's side of the changes of completed re-enrollments (enrollment-changes C8-C13): board, sheet and window dates.
 
-import { groupMoves, pendingChange, removedSubjects, type Change, type ChangeKind, type ChangeStatus, type DraftProblem } from './enrollmentChanges.ts'
+import { groupMoves, pendingChange, removedSubjects, type Change, type ChangeKind, type ChangeStatus, type ChangeSubject, type DraftProblem } from './enrollmentChanges.ts'
 import type { Assignee, BadgeVariant } from './reenrollmentState.ts'
 
 export interface ChangeRow extends Change {
@@ -119,6 +119,15 @@ export function completeChangeSummary(change: Pick<ChangeRow, 'before' | 'after'
     consequence: 'Haz primero este cambio en el SAADS antiguo. Al confirmar, se actualizan materias, grupos, horario, comprobante y QR, y se avisa al estudiante.',
     blocked: !saadsDone,
   }
+}
+
+/** What Registro reads about the failed subjects of a withdrawal (C23). */
+export function staffStillPaid(subjects: ChangeSubject[] | undefined): string | null {
+  if (!subjects?.length) return null
+  const names = subjects.map((subject) => `${subject.name} (${subject.code})`).join(', ')
+  return subjects.length === 1
+    ? `Se paga igual aunque no la curse este semestre: ${names}.`
+    : `Se pagan igual aunque no las curse este semestre: ${names}.`
 }
 
 export const STAFF_DRAFT_PROBLEMS: Record<NonNullable<DraftProblem>, string> = {

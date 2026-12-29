@@ -3,7 +3,7 @@
 import type { Translate } from '../../../i18n/student/core.ts'
 import { formatDateInBolivia } from '../../../lib/boliviaDates.ts'
 import {
-  draftProblem, draftTarget, groupCode, groupMoves, pendingChange, removedSubjects,
+  draftProblem, draftTarget, groupCode, groupMoves, paidRetakes, pendingChange, removedSubjects,
   type Change, type ChangeDraft, type ChangeKind, type ChangeOptions, type ChangeStatus, type DraftProblem,
 } from '../../../lib/enrollmentChanges.ts'
 import { formatBs } from '../../../lib/reenrollmentState.ts'
@@ -81,6 +81,11 @@ export function problemText(problem: DraftProblem, t: Translate): string | null 
   return problem ? t(`chg.problem.${problem}`) : null
 }
 
+export function stillPaidNote(subjects: { name: string }[], t: Translate): string | null {
+  if (subjects.length === 0) return null
+  return t(subjects.length === 1 ? 'chg.stillPaid.one' : 'chg.stillPaid.many', { subjects: subjects.map((subject) => subject.name).join(', ') })
+}
+
 /** Before and after of what is about to be sent; null while it cannot be sent. */
 export function draftSummary(draft: ChangeDraft, options: ChangeOptions, t: Translate): StudentConfirmSummary | null {
   if (draftProblem(draft, options)) return null
@@ -110,7 +115,8 @@ export function draftSummary(draft: ChangeDraft, options: ChangeOptions, t: Tran
       }] : []),
       { label: t('chg.reason'), value: draft.reason.trim() },
     ],
-    consequence: t(draft.kind === 'retiro_materia' ? 'chg.sum.withdrawNext' : 'chg.sum.groupNext'),
+    consequence: [stillPaidNote(paidRetakes(draft, options), t), t(draft.kind === 'retiro_materia' ? 'chg.sum.withdrawNext' : 'chg.sum.groupNext')]
+      .filter(Boolean).join(' '),
   }
 }
 

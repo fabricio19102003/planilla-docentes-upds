@@ -38,7 +38,7 @@ def paid_amount(db: Session, request: ReenrollmentRequest) -> Any:
 
 
 def subjects_left(request: ReenrollmentRequest, codes: Iterable[str]) -> tuple[int, int]:
-    """How many regular and recursado subjects stay once ``codes`` are withdrawn."""
+    """How many regular and recursado subjects are still taken once ``codes`` are withdrawn."""
     gone, snapshot = set(codes), request.snapshot or {}
     regular = sum(1 for s in snapshot.get("regular") or [] if s.get("code") not in gone)
     recursado = sum(1 for i in request.items if i.kind == "recursado" and i.subject_code not in gone)
@@ -53,11 +53,10 @@ def withdrawal(db: Session, request: ReenrollmentRequest,
     stored = reenrollment_receipt_pdf.plans_of(request)
     if not stored:
         return None, None
-    regular, recursado = subjects_left(request, codes)
-    computed = reenrollment_plans.plans_for(
-        (request.snapshot or {})["scholarship"], regular, recursado, stored["semester"]["total_subjects"],
-        reenrollment._prices(db, request.window))
-    after = rules.adjusted_plans(stored, computed)
+    regular, _recursado = subjects_left(request, codes)
+    taken = len((request.snapshot or {}).get("regular") or [])
+    after = rules.withdrawal_plans(stored, (request.snapshot or {}).get("scholarship"),
+                                   regular if regular < taken else None, reenrollment._prices(db, request.window))
     amounts = {"before": situations.number_of(rules.period_total(stored)),
                "after": situations.number_of(rules.period_total(after)), "paid": paid_amount(db, request)}
     return amounts, {"before": stored, "after": after}

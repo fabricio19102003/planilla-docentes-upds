@@ -1,19 +1,21 @@
 // Changes after a completed re-enrollment (enrollment-changes C1-C13): the pure rules of the student, Registro and QR screens.
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import test from 'node:test'
 
 import { es } from '../src/i18n/student/es.ts'
 import { ptBR } from '../src/i18n/student/pt-BR.ts'
 import { loadStudentDictionary, makeTranslator } from '../src/i18n/student/core.ts'
 import {
-  changeBody, draftProblem, emptyDraft, groupMoves, groupPickBlock, pendingChange, removedSubjects, targetsOf,
+  changeBody, draftProblem, emptyDraft, groupMoves, groupPickBlock, paidRetakes, pendingChange, removedSubjects, targetsOf,
 } from '../src/lib/enrollmentChanges.ts'
 import {
   changeColumns, changeDropAction, changeEventTitle, changeLines, changeQueryParams, completeChangeSummary, createChangeBlock, emptyChangeFilters,
-  windowDeadlines,
+  staffStillPaid, windowDeadlines,
 } from '../src/lib/enrollmentChangeStaff.ts'
 import {
-  amountNote, cancelChangeSummary, changeActions, changeResult, changeSummary, draftSummary, problemText,
+  amountNote, cancelChangeSummary, changeActions, changeResult, changeSummary, draftSummary, problemText, stillPaidNote,
 } from '../src/components/student/reenrollment/change-view.ts'
 import { verificationView } from '../src/pages/public/receipt-verification-view.ts'
 import { notificationKind } from '../src/lib/studentNotifications.ts'
@@ -126,7 +128,8 @@ test('C3 the confirmation shows before, after and the reason; C7 a withdrawal na
   assert.equal(moved.consequence, es['chg.sum.groupNext'])
   const left = draftSummary(withdrawDraft(), options, t)
   assert.deepEqual(left.rows.slice(0, 2).map((row) => row.value), ['Fisiología II, Lingüística', 'Fisiología II'])
-  assert.equal(left.consequence, es['chg.sum.withdrawNext'])
+  // The draft withdraws a failed subject, so it also says that it is paid all the same (C23).
+  assert.equal(left.consequence, `${stillPaidNote([options.withdrawable[1]], t)} ${es['chg.sum.withdrawNext']}`)
   assert.match(es['chg.finance'], /Finanzas/)
   for (const dictionary of [es, ptBR]) {
     for (const name of ['chg.finance', 'chg.sum.withdrawNext']) assert.doesNotMatch(dictionary[name], /te (vamos a )?devolv|vamos te devolver|reembolsaremos/i, name)
@@ -250,4 +253,29 @@ test('the history says who asked: the student asks, Registro creates', () => {
 
 test('the student cancels a «pedido»', () => {
   assert.equal(es['chg.current.cancel'], 'Cancelar pedido')
+})
+
+test('C23 a withdrawn retake is said to be paid all the same, before sending, in es and pt-BR', async () => {
+  const draft = withdrawDraft({ codes: ['LIN 0130'] })
+  assert.deepEqual(paidRetakes(draft, options).map((subject) => subject.code), ['LIN 0130'])
+  assert.deepEqual(paidRetakes(withdrawDraft({ codes: ['FUN 0400'] }), options), [])
+  assert.deepEqual(paidRetakes(groupDraft(), options), [])
+
+  const [retake] = paidRetakes(draft, options)
+  assert.equal(stillPaidNote([retake], t), `Esta materia reprobada se paga igual aunque no la lleves este semestre: ${retake.name}.`)
+  assert.equal(stillPaidNote([retake, { code: 'X', name: 'Otra' }], t),
+    `Estas materias reprobadas se pagan igual aunque no las lleves este semestre: ${retake.name}, Otra.`)
+  assert.equal(stillPaidNote([], t), null)
+  const pt = makeTranslator('pt-BR')
+  assert.match(stillPaidNote([retake], pt), /é cobrada mesmo que você não a curse neste semestre/)
+  assert.match(draftSummary(draft, options, t).consequence, /se paga igual aunque no la lleves/)
+  assert.doesNotMatch(draftSummary(withdrawDraft({ codes: ['FUN 0400'] }), options, t).consequence, /se paga igual/)
+
+  assert.equal(staffStillPaid([retake]), `Se paga igual aunque no la curse este semestre: ${retake.name} (LIN 0130).`)
+  assert.match(staffStillPaid([retake, { code: 'X', name: 'Otra' }]), /^Se pagan igual aunque no las curse/)
+  assert.equal(staffStillPaid(undefined), null)
+  for (const file of ['ChangeSheet.tsx', 'RequestChanges.tsx']) {
+    assert.match(readFileSync(resolve(import.meta.dirname, '../src/components/reenrollment/changes', file), 'utf8'), /staffStillPaid\(/, file)
+  }
+  assert.match(readFileSync(resolve(import.meta.dirname, '../src/components/student/reenrollment/ChangeForm.tsx'), 'utf8'), /stillPaidNote\(/)
 })

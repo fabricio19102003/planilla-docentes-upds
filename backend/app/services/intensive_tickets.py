@@ -7,6 +7,7 @@ closed and paid) or *observada*. *Anulada* requests were cancelled, expired or b
 from __future__ import annotations
 
 from datetime import datetime
+from functools import partial
 from typing import Any, Iterable, Literal, Optional, Union
 
 from fastapi import HTTPException
@@ -94,19 +95,13 @@ def set_assignee(db: Session, enrollment: IntensiveEnrollment, actor: User, user
     previous = enrollment.assignee
     if taking is not None and user_id is not None:
         reenrollment_tickets.refuse_if_taken(previous, taking[0], user_id, TAKEN)
-    if (previous.id if previous else None) == user_id:
-        return target
-    enrollment.assigned_to_id = user_id
-    db.flush()
-    db.refresh(enrollment)
-    details = {"previous_id": previous.id if previous else None,
-               "previous_name": previous.full_name if previous else None}
-    if target is None:
-        record_event(db, enrollment, "unassigned", actor=actor, details=details)
-    else:
-        record_event(db, enrollment, "assigned", actor=actor, details={**details, "assignee_id": target.id,
-                                                                      "assignee_name": target.full_name})
+    reenrollment_tickets.reassign(db, enrollment, target, actor, partial(record_event, db, enrollment))
     return target
+
+
+def take(db: Session, enrollment: IntensiveEnrollment, actor: User) -> None:
+    """Whoever resolves or moves the locked ticket becomes its assignee (C22)."""
+    reenrollment_tickets.reassign(db, enrollment, actor, actor, partial(record_event, db, enrollment))
 
 
 # ── Lifecycle ────────────────────────────────────────────────────────────────
@@ -197,6 +192,7 @@ def handle(db: Session, enrollment: IntensiveEnrollment, actor: User, status: st
                      details={"reason": reason, "label": OBSERVATION_LABELS.get(reason or "")})
     else:
         record_event(db, enrollment, "reopened", actor=actor)
+    take(db, enrollment, actor)
     return enrollment
 
 

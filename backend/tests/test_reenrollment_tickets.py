@@ -173,7 +173,7 @@ def test_the_student_submit_resubmit_and_cancel_are_recorded(client, db_session,
     events = db_session.query(ReenrollmentRequestEvent).filter_by(request_id=request_id).order_by(
         ReenrollmentRequestEvent.id).all()
 
-    assert [e.kind for e in events] == [*SENT, "observed", "resubmitted"]
+    assert [e.kind for e in events] == [*SENT, "observed", "assigned", "resubmitted"]
     student = events[0]
     assert (student.actor_user_id, student.actor_name) == (None, world["good"].full_name)
     cancelled = db_session.query(ReenrollmentRequestEvent).filter_by(request_id=unpaid_id).order_by(
@@ -193,7 +193,8 @@ def test_staff_observe_complete_and_reopen_are_recorded_with_their_actor(client,
 
     events = client.get(f"{ADMIN}/requests/{request_id}/events").json()
 
-    assert [e["kind"] for e in events] == [*SENT, "observed", "reopened", "completed", "reopened"]
+    # The first action takes the request; the next ones find it already theirs (enrollment-changes C22).
+    assert [e["kind"] for e in events] == [*SENT, "observed", "assigned", "reopened", "completed", "reopened"]
     observed = events[2]
     assert (observed["message"], observed["details"]["reason"], observed["actor_user_id"], observed["actor_name"]) == (
         OBSERVATION["message"], "pago_pendiente", me.id, "Test Admin")
@@ -312,7 +313,11 @@ def test_metrics_count_unassigned_pending_and_observed_load(client, db_session, 
     metrics = client.get(f"{ADMIN}/windows/{window_id}/metrics").json()
 
     assert (metrics["pending_unassigned"], metrics["by_status"]["observada"]) == (1, 1)
-    assert metrics["open_by_assignee"] == [{"user_id": None, "full_name": None, "pendiente": 1, "observada": 1}]
+    me = _me(client, db_session)  # who observed it has it (enrollment-changes C22)
+    assert metrics["open_by_assignee"] == [
+        {"user_id": me.id, "full_name": me.full_name, "pendiente": 0, "observada": 1},
+        {"user_id": None, "full_name": None, "pendiente": 1, "observada": 0},
+    ]
     assert isinstance(metrics["median_hours_to_handle"], float)
 
 

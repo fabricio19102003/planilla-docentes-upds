@@ -3,6 +3,7 @@ import { useState } from 'react'
 
 import { useIntensiveCourse } from '@/api/hooks/useIntensiveCourses'
 import { useAddTicketNote, useAnnulTicket, useAssignTicket, useHandleTicket, useIntensiveStaff, useIntensiveTicket } from '@/api/hooks/useIntensiveTickets'
+import { useTakenFrom } from '@/components/shared/useTakenFrom'
 import { TicketPaymentCell } from '@/components/intensive/TicketRow'
 import { DisabledReason } from '@/components/shared/DisabledReason'
 import { AssigneeAvatar, EVENT_ICONS, STATUS_BAND, SectionCard, SectionHeader, StatChip } from '@/components/reenrollment/TicketParts'
@@ -29,12 +30,13 @@ const WAITING_BAND = { header: 'from-info/28 via-info/10 to-card', strip: 'bg-in
 /** Annul with a reason, saying first what it does to the money. */
 function AnnulForm({ ticket, onDone }: { ticket: TicketDetail; onDone: () => void }) {
   const annul = useAnnulTicket()
+  const taken = useTakenFrom()
   const [reason, setReason] = useState('')
   const problem = annulProblem(reason)
   return (
     <form
       className="space-y-3"
-      onSubmit={(event) => { event.preventDefault(); if (!problem) annul.mutate({ id: ticket.id, reason: reason.trim() }, { onSuccess: onDone }) }}
+      onSubmit={(event) => { event.preventDefault(); if (!problem) annul.mutate({ id: ticket.id, reason: reason.trim() }, { onSuccess: () => { taken.tell(ticket.assignee); onDone() } }) }}
     >
       <Alert variant="warning" role="note">
         <AlertDescription>{annulConsequence(ticket)}</AlertDescription>
@@ -149,6 +151,7 @@ export function TicketSheet({ ticketId, startObserving = false, onClose }: {
 }) {
   const detail = useIntensiveTicket(ticketId)
   const handle = useHandleTicket()
+  const taken = useTakenFrom()
   const [observing, setObserving] = useState(false)
   const [reason, setReason] = useState<TicketObservationReason | ''>('')
   const [message, setMessage] = useState('')
@@ -174,7 +177,7 @@ export function TicketSheet({ ticketId, startObserving = false, onClose }: {
     if (ticketId === null) return
     handle.mutate(
       { id: ticketId, action, reason: reason || undefined, message: message.trim() },
-      { onSuccess: () => { setObserving(false); setMessage(''); setReason('') } },
+      { onSuccess: () => { taken.tell(data?.assignee); setObserving(false); setMessage(''); setReason('') } },
     )
   }
 

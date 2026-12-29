@@ -2,8 +2,9 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
+from functools import partial
 from statistics import median
-from typing import Any, Optional
+from typing import Any, Callable, Optional
 
 from fastapi import HTTPException
 from sqlalchemy import func
@@ -111,22 +112,32 @@ def refuse_if_taken(current: Optional[User], expected_user_id: Optional[int], us
         raise HTTPException(status_code=409, detail=message.format(name=current.full_name))
 
 
+def reassign(db: Session, ticket: Any, target: Optional[User], actor: User,
+             record: Optional[Callable[..., Any]] = None) -> Optional[dict[str, Any]]:
+    """The one way a ticket of any kind changes hands (``None`` frees it). ``record`` writes the history of the kinds
+    that have one. Returns who had it and who has it now, or ``None`` when nothing changed. The caller locked it.
+
+    Staff actions that resolve or move a ticket pass ``actor`` as the target: who acts takes it (enrollment-changes
+    C22). What the system closes by itself never comes here."""
+    previous = ticket.assignee
+    if (previous.id if previous else None) == (target.id if target else None):
+        return None
+    moved = {"previous_id": previous.id if previous else None,
+             "previous_name": previous.full_name if previous else None}
+    if target is not None:
+        moved.update(assignee_id=target.id, assignee_name=target.full_name)
+    ticket.assigned_to_id = target.id if target else None
+    db.flush()
+    db.expire(ticket, ["assignee"])
+    if record is not None:
+        record("assigned" if target else "unassigned", actor=actor, details=moved)
+    return moved
+
+
 def set_assignee(db: Session, request: ReenrollmentRequest, actor: User, user_id: Optional[int]) -> Optional[User]:
     """Assign the request to an active staff user, or free it with ``None``; unchanged assignments record nothing."""
     target = staff_target(db, user_id)
-    previous = request.assignee
-    if (previous.id if previous else None) == user_id:
-        return target
-    request.assigned_to_id = user_id
-    db.flush()
-    db.refresh(request)
-    details = {"previous_id": previous.id if previous else None,
-               "previous_name": previous.full_name if previous else None}
-    if target is None:
-        record_event(db, request, "unassigned", actor=actor, details=details)
-    else:
-        record_event(db, request, "assigned", actor=actor, details={**details, "assignee_id": target.id,
-                                                                   "assignee_name": target.full_name})
+    reassign(db, request, target, actor, partial(record_event, db, request))
     return target
 
 

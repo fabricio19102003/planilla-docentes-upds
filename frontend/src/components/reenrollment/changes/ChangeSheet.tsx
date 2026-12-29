@@ -2,6 +2,7 @@ import { Ban, CircleCheck, FileText, History, Scale, Wallet } from 'lucide-react
 import { useState } from 'react'
 
 import { useAddChangeNote, useAssignChange, useChange, useCompleteChange, useRejectChange } from '@/api/hooks/useEnrollmentChanges'
+import { useTakenFrom } from '@/components/shared/useTakenFrom'
 import { AssigneeControl, NoteForm, SectionCard, SectionHeader } from '@/components/reenrollment/TicketParts'
 import { ConfirmAlertDialog } from '@/components/shared/ConfirmAlertDialog'
 import { DisabledReason } from '@/components/shared/DisabledReason'
@@ -13,7 +14,7 @@ import { Label } from '@/components/ui/label'
 import { Sheet, SheetDescription, SheetFooter, SheetHeader, SheetPanel, SheetPopup, SheetTitle } from '@/components/ui/sheet'
 import { Textarea } from '@/components/ui/textarea'
 import { CHANGE_REASON_MAX, CHANGE_REASON_MIN, groupMoves, removedSubjects } from '@/lib/enrollmentChanges'
-import { CHANGE_STATUS, changeEventTitle, completeChangeSummary, type ChangeDetail } from '@/lib/enrollmentChangeStaff'
+import { CHANGE_STATUS, changeEventTitle, completeChangeSummary, staffStillPaid, type ChangeDetail } from '@/lib/enrollmentChangeStaff'
 import { amountOutcome } from '@/lib/financialTickets'
 import { formatBs, formatImportTime, type SheetTone } from '@/lib/reenrollmentState'
 import { apiErrorMessage } from '@/lib/userCredentials'
@@ -80,6 +81,7 @@ function Body({ change, startRejecting, onOpenRequest }: { change: ChangeDetail;
   const assign = useAssignChange()
   const complete = useCompleteChange()
   const reject = useRejectChange()
+  const taken = useTakenFrom()
   const [rejecting, setRejecting] = useState(startRejecting)
   const [confirming, setConfirming] = useState(false)
   const [saadsDone, setSaadsDone] = useState(false)
@@ -122,6 +124,9 @@ function Body({ change, startRejecting, onOpenRequest }: { change: ChangeDetail;
             <Side title="Antes" change={change} side="before" />
             <Side title="Después" change={change} side="after" />
           </div>
+          {change.after.still_paid && (
+            <Alert variant="info" role="note" className="mt-2"><AlertTitle>{staffStillPaid(change.after.still_paid)}</AlertTitle></Alert>
+          )}
         </Section>
         {change.amounts && (
           <Section title="Montos" icon={Wallet} tone="primary">
@@ -151,7 +156,7 @@ function Body({ change, startRejecting, onOpenRequest }: { change: ChangeDetail;
           <Section title="Rechazar el cambio" icon={Ban} tone="destructive">
             <form id="change-reject" className="space-y-1.5" onSubmit={(event) => {
               event.preventDefault()
-              if (!short) reject.mutate({ id: change.id, reason: reason.trim() }, { onSuccess: () => setRejecting(false) })
+              if (!short) reject.mutate({ id: change.id, reason: reason.trim() }, { onSuccess: () => { taken.tell(change.assignee); setRejecting(false) } })
             }}>
               <Label htmlFor="change-reject-reason">Motivo del rechazo</Label>
               {/* Focus lands here when the sheet was opened by a drop on «Rechazado». */}
@@ -185,7 +190,7 @@ function Body({ change, startRejecting, onOpenRequest }: { change: ChangeDetail;
       <ConfirmAlertDialog
         summary={confirming ? completeChangeSummary(change, saadsDone) : null}
         pending={complete.isPending}
-        onConfirm={() => complete.mutate(change.id, { onSettled: () => setConfirming(false) })}
+        onConfirm={() => complete.mutate(change.id, { onSuccess: () => taken.tell(change.assignee), onSettled: () => setConfirming(false) })}
         onCancel={() => setConfirming(false)}
       >
         <label className="flex items-start gap-2.5 rounded-lg border px-3 py-2.5 text-sm font-medium text-foreground">

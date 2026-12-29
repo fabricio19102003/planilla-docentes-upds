@@ -538,8 +538,9 @@ def test_realizar_works_on_a_closed_paid_course_and_records_who_and_when(client,
     body = done.json()
     assert (body["status"], body["observation"], body["payment"]["status"]) == ("realizada", None, "pagado")
     assert body["handled_at"] is not None
-    assert [e["kind"] for e in body["events"]] == ["submitted", "enrolled", "completed"]
-    assert (body["events"][-1]["actor_name"], body["events"][-1]["actor_user_id"] is not None) == ("Test Admin", True)
+    # Whoever completes it takes it (enrollment-changes C22).
+    assert [e["kind"] for e in body["events"]] == ["submitted", "enrolled", "completed", "assigned"]
+    assert (body["events"][-2]["actor_name"], body["events"][-2]["actor_user_id"] is not None) == ("Test Admin", True)
     db_session.expire_all()
     stored = db_session.get(IntensiveEnrollment, ticket["id"])
     assert stored.handled_by is not None and stored.handled_at is not None
@@ -577,8 +578,8 @@ def test_observing_and_reopening_a_ticket(client, db_session, world):
     assert observed.json()["status"] == "observada"
     assert observed.json()["observation"] == {"reason": "pago_pendiente", "label": "Pago pendiente",
                                               "message": "Falta el comprobante"}
-    assert observed.json()["events"][-1]["kind"] == "observed"
-    assert observed.json()["events"][-1]["details"] == {"reason": "pago_pendiente", "label": "Pago pendiente"}
+    assert [e["kind"] for e in observed.json()["events"][-2:]] == ["observed", "assigned"]
+    assert observed.json()["events"][-2]["details"] == {"reason": "pago_pendiente", "label": "Pago pendiente"}
     seen = client.get(PORTAL, headers=_as(token)).json()["enrollments"][0]["enrollment"]
     assert (seen["status"], seen["observation"]["message"], seen["observation"]["reason"]) == (
         "observada", "Falta el comprobante", "pago_pendiente")
@@ -590,7 +591,7 @@ def test_observing_and_reopening_a_ticket(client, db_session, world):
     reopened = client.post(f"{ADMIN}/enrollments/{ticket['id']}/reopen")
     assert reopened.status_code == 200, reopened.text
     assert (reopened.json()["status"], reopened.json()["observation"]) == ("pendiente", None)
-    assert [e["kind"] for e in reopened.json()["events"]] == ["submitted", "enrolled", "observed", "reopened"]
+    assert [e["kind"] for e in reopened.json()["events"]] == ["submitted", "enrolled", "observed", "assigned", "reopened"]
     already = client.post(f"{ADMIN}/enrollments/{ticket['id']}/reopen")
     assert (already.status_code, already.json()["detail"]) == (409, "La inscripción ya está pendiente")
     assert db_session.query(ActivityLog).filter(ActivityLog.action.in_(
@@ -742,9 +743,9 @@ def test_the_ticket_list_filters_and_paginates(client, db_session, world):
     assert ids(status="realizada") == []
     assert ids(search="fail2") == ["IC-FAIL2"]
     assert ids(search="ic-ret") == ["IC-RETIRED"]
-    assert ids(assignee="none") == ["IC-FAIL2", "IC-RETIRED", "IC-RECOVERED"]
+    assert ids(assignee="none") == ["IC-RETIRED", "IC-RECOVERED"]  # IC-FAIL2 was observed: who did it has it
     assert ids(assignee=str(staff.id)) == ["IC-FAIL"]
-    assert ids(assignee="me") == []
+    assert ids(assignee="me") == ["IC-FAIL2"]
     assert ids(payment="pagado") == ["IC-FAIL", "IC-FAIL2", "IC-RETIRED"]
     assert ids(payment="pendiente") == ["IC-RECOVERED"]
     assert ids(payment="sin_control", term_code="VER/2027") == []

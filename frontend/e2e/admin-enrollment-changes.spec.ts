@@ -383,3 +383,22 @@ test('a refused «Crear cambio» keeps the server text while the sheet shows wha
   await expect(sheet.getByRole('list', { name: 'Cambios de la solicitud' })).toContainText('Grupo principal: M-01 → T-01')
   await expect(sheet.getByRole('region', { name: 'Cambios' }).getByRole('alert')).toHaveText('Ya hay un cambio pendiente para esta rematrícula')
 })
+
+test('C22/C23 completing a withdrawal somebody else had says who, and that the retake is still paid', async ({ page }) => {
+  await mock(page)
+  // The mocked withdrawal is Rosa's; here the subject that leaves is also a failed one.
+  await page.route('**/api/admin/reenrollment/changes/8', (route) => route.fulfill({
+    json: {
+      ...withdrawal({ assignee: staff[1], after: { subjects: subjects.slice(0, 2), still_paid: [subjects[2]] } }),
+      events: [], blocks: [],
+    },
+  }))
+  const sheet = await openChange(page, 8, 'Carlos Flores Rivero')
+  await expect(sheet).toContainText('Se paga igual aunque no la curse este semestre: Lingüística (LIN 0130).')
+  await reviewShots(page, 'staff-sheet-still-paid')
+  await sheet.getByRole('button', { name: 'Marcar como realizado' }).click()
+  const dialog = page.getByRole('alertdialog')
+  await dialog.getByRole('checkbox', { name: 'Ya hice este cambio en el SAADS antiguo' }).click()
+  await dialog.getByRole('button', { name: 'Marcar como realizado' }).click()
+  await expect(page.getByText('Antes estaba a cargo de Rosa Registro; ahora está a tu cargo.')).toBeVisible()
+})

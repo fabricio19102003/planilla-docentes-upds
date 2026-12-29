@@ -499,3 +499,14 @@ test('a lapsed document ticket names the document, links to its review and close
   await sheet.getByRole('button', { name: 'Cerrar ticket' }).click()
   await expect.poll(() => calls.find((call) => call.path.endsWith('/1/resolve'))?.body).toEqual({ reason: 'Hablamos con ella' })
 })
+
+test('C22 freeing on the board a ticket somebody else had says who had it', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop-chromium', 'Keyboard drag on the desktop layout')
+  await mockTickets(page, { view: 'board' })
+  await page.goto('/financial-tickets')
+
+  await moveWithKeyboard(page, 'Mover el ticket 3 de Marta Ríos Cruz', 'Por atender', 'ArrowLeft')
+
+  await expect(column(page, 'Por atender').getByRole('article', { name: 'Ticket 3 de Marta Ríos Cruz' })).toBeVisible()
+  await expect(page.getByText(/Antes estaba a cargo de Rosa Registro; quedó sin responsable/).first()).toBeVisible()
+})

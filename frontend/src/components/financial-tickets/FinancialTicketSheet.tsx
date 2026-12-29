@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom'
 
 import { useAssignFinancialTicket, useCorrectFinancialTicket, useFinancialTicket, useResolveFinancialTicket } from '@/api/hooks/useFinancialTickets'
 import { useStaff } from '@/api/hooks/useReenrollment'
+import { useTakenFrom } from '@/components/shared/useTakenFrom'
 import { AssigneeAvatar, SectionCard, SectionHeader } from '@/components/reenrollment/TicketParts'
 import { ConfirmAlertDialog } from '@/components/shared/ConfirmAlertDialog'
 import { DisabledReason } from '@/components/shared/DisabledReason'
@@ -100,6 +101,7 @@ function Choices<Value extends string>({ legend, name, choices, value, onChange 
 
 function ResolveForm({ ticket }: { ticket: FinancialTicketDetail }) {
   const resolve = useResolveFinancialTicket()
+  const taken = useTakenFrom()
   const [reason, setReason] = useState('')
   // A choice about the money only holds for the payments it was made on: with others it is asked again (S49).
   const [choice, setChoice] = useState<{ payment: TicketPayment; seen: string } | null>(null)
@@ -115,7 +117,7 @@ function ResolveForm({ ticket }: { ticket: FinancialTicketDetail }) {
   return (
     <form
       className="space-y-3"
-      onSubmit={(event) => { event.preventDefault(); if (!blocked) resolve.mutate({ id: ticket.id, ...resolvePayload(ticket.kind, reason, payment, term, ticket.seen, amount) }) }}
+      onSubmit={(event) => { event.preventDefault(); if (!blocked) resolve.mutate({ id: ticket.id, ...resolvePayload(ticket.kind, reason, payment, term, ticket.seen, amount) }, { onSuccess: () => taken.tell(ticket.assignee) }) }}
     >
       <Alert variant="warning" role="note">
         <AlertTitle>Qué pasa al cerrarlo</AlertTitle>
@@ -186,6 +188,7 @@ function ExpiredTermFacts({ term, payment }: { term: NonNullable<FinancialTicket
 /** Registro changes what it decided about the money; the earlier decision stays in the history. */
 function CorrectForm({ ticket }: { ticket: FinancialTicketDetail }) {
   const correct = useCorrectFinancialTicket()
+  const taken = useTakenFrom()
   const [open, setOpen] = useState(false)
   const [reason, setReason] = useState('')
   const [confirming, setConfirming] = useState(false)
@@ -213,7 +216,7 @@ function CorrectForm({ ticket }: { ticket: FinancialTicketDetail }) {
         summary={confirming ? correctionSummary(ticket, reason) : null}
         pending={correct.isPending}
         onConfirm={() => correct.mutate({ id: ticket.id, reason: reason.trim(), payment: after }, {
-          onSuccess: () => { setOpen(false); setReason('') },
+          onSuccess: () => { taken.tell(ticket.assignee); setOpen(false); setReason('') },
           onSettled: () => setConfirming(false),
         })}
         onCancel={() => setConfirming(false)}

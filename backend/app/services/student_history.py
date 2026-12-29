@@ -1,4 +1,5 @@
-"""The student portal history: the staff history plus the semester studied per term and the period average.
+"""The student portal history: the staff history without withdrawn subjects, plus the semester studied per term and
+the period average.
 
 Rules (odd/tasks/student-portal-polish.md S6, S7): the semester studied follows the eligibility rule (regular
 terms only); the average is the one of the concluded regular period before the re-enrollment window's term,
@@ -16,6 +17,7 @@ from app.services import reenrollment, reenrollment_eligibility as eligibility
 from app.services.academic_records_queries import term_sort_key
 
 FINAL = ("aprobado", "reprobado")
+WITHDRAWN = "retirado"
 
 
 def _previous_regular_code(window_term_code: str) -> Optional[str]:
@@ -46,9 +48,15 @@ def _period_average(records: list[StudentSubjectRecord], window_term_code: Optio
     return {"term_code": code, "average": average, "subjects": subjects}
 
 
+def _without_withdrawn(history: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """What the student reads (enrollment-changes C24): no withdrawn subject, and no period left without subjects."""
+    kept = [{**item, "records": [r for r in item["records"] if r["status"] != WITHDRAWN]} for item in history]
+    return [item for item in kept if item["records"]]
+
+
 def student_history(db: Session, student: Student) -> dict[str, Any]:
     detail, plan, records = records_queries.student_detail_with_sources(db, student)
-    history = detail["history"]
+    history = _without_withdrawn(detail["history"])
     semester_of = eligibility.semester_by_code(plan if plan is not None else eligibility.plan_for(db, student))
     for item in history:
         regular = item["term"]["kind"] in eligibility.REGULAR_KINDS

@@ -7,6 +7,7 @@ data, request, the change, groups, tickets.
 from __future__ import annotations
 
 from datetime import datetime
+from functools import partial
 from typing import Any, Literal, Optional, Union
 
 from fastapi import HTTPException
@@ -136,8 +137,13 @@ def _group_fields(db: Session, request: ReenrollmentRequest, target: Optional[di
 def _subjects(request: ReenrollmentRequest, gone: set[str]) -> dict[str, Any]:
     snapshot = request.snapshot or {}
     listed = [(s.get("code"), s.get("name") or "") for s in snapshot.get("regular") or []]
-    listed += [(i.subject_code, i.subject_name) for i in sorted(request.items, key=lambda i: i.id)]
-    return {"subjects": [{"code": code, "name": name} for code, name in listed if code not in gone]}
+    items = sorted(request.items, key=lambda i: i.id)
+    listed += [(i.subject_code, i.subject_name) for i in items]
+    result = {"subjects": [{"code": code, "name": name} for code, name in listed if code not in gone]}
+    # A withdrawn retake is paid all the same (C23): the screens say so.
+    still_paid = [{"code": i.subject_code, "name": i.subject_name}
+                  for i in items if i.kind == "recursado" and i.subject_code in gone]
+    return {**result, "still_paid": still_paid} if still_paid else result
 
 
 def _withdrawal_problem(request: ReenrollmentRequest, codes: list[str], by_staff: bool) -> Optional[tuple[int, str]]:
@@ -213,6 +219,10 @@ def cancel(db: Session, account: StudentAccount, change_id: int) -> Reenrollment
     return change
 
 
+def _hand_over(db: Session, change: ReenrollmentChange, target: Optional[User], actor: User) -> None:
+    reenrollment_tickets.reassign(db, change, target, actor, partial(_record, db, change))
+
+
 def reject(db: Session, change_id: int, actor: User, reason: str) -> ReenrollmentChange:
     text = _reason(reason)
     request, change = _lock_pending(db, get_change(db, change_id))
@@ -221,6 +231,7 @@ def reject(db: Session, change_id: int, actor: User, reason: str) -> Reenrollmen
     _record(db, change, "rejected", actor=actor, message=text)
     _notify(db, request, "rejected", notification_copy.CHANGE_REJECTED_TITLE, notification_copy.CHANGE_REJECTED,
             reason=text)
+    _hand_over(db, change, actor, actor)
     return change
 
 
@@ -273,7 +284,7 @@ def _withdraw(db: Session, request: ReenrollmentRequest, change: ReenrollmentCha
     db.flush()
     if money.differ(amounts):
         return True
-    if plan_change:
+    if plan_change and plan_change["after"] != plan_change["before"]:  # retakes alone leave the request as it was
         money.apply_plans(db, request, plan_change["after"])
     return False
 
@@ -300,6 +311,7 @@ def complete(db: Session, change_id: int, actor: User, saads_done: bool) -> Reen
         money.open_adjustment(db, request, change, change.resolved_at)
     _record(db, change, "completed", actor=actor)
     _notify(db, request, "completed", notification_copy.CHANGE_COMPLETED_TITLE, notification_copy.CHANGE_COMPLETED)
+    _hand_over(db, change, actor, actor)
     return change
 
 
@@ -308,17 +320,7 @@ def complete(db: Session, change_id: int, actor: User, saads_done: bool) -> Reen
 def set_assignee(db: Session, change_id: int, actor: User, user_id: Optional[int]) -> Optional[User]:
     _request, change = _lock(db, get_change(db, change_id))
     target = reenrollment_tickets.staff_target(db, user_id)
-    if change.assigned_to_id == user_id:
-        return target
-    details = {"previous_id": change.assigned_to_id}
-    change.assigned_to_id = user_id
-    db.flush()
-    db.expire(change, ["assignee"])
-    if target is None:
-        _record(db, change, "unassigned", actor=actor, details=details)
-    else:
-        _record(db, change, "assigned", actor=actor,
-                details={**details, "assignee_id": target.id, "assignee_name": target.full_name})
+    _hand_over(db, change, target, actor)
     return target
 
 

@@ -15,6 +15,8 @@ export interface ChangeSide {
   main_group?: GroupValue
   items?: (ChangeSubject & { group: GroupValue })[]
   subjects?: ChangeSubject[]
+  /** In `after`: the withdrawn retakes, paid although they are not taken (C23). */
+  still_paid?: ChangeSubject[]
 }
 
 export interface ChangeAmounts {
@@ -139,6 +141,12 @@ export function draftProblem(draft: ChangeDraft, options: ChangeOptions): DraftP
   }
   const length = draft.reason.trim().length
   return length < CHANGE_REASON_MIN || length > CHANGE_REASON_MAX ? 'reason' : null
+}
+
+/** The failed subjects a withdrawal draft takes out: their charge stays (C23). */
+export function paidRetakes(draft: ChangeDraft, options: ChangeOptions): ChangeSubject[] {
+  if (draft.kind !== 'retiro_materia') return []
+  return options.withdrawable.filter((subject) => subject.kind === 'recursado' && draft.codes.includes(subject.code))
 }
 
 export function changeBody(draft: ChangeDraft, options: ChangeOptions): ChangeBody {

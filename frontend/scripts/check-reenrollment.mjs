@@ -228,7 +228,7 @@ test('the admin sheet and the student page download the server PDF receipt and t
 
 import {
   BOARD_COLUMNS, assigneeLabel, boardCompleteBlock, canTake, completedChartData, dropAction, eventTitle, medianLabel,
-  metricTiles, nextBoardPage, paymentChartData, parseView,
+  metricTiles, nextBoardPage, paymentChartData, parseView, takenFromNote,
 } from '../src/lib/reenrollmentBoard.ts'
 
 test('the board has one column per status, Anulada last', () => {
@@ -434,4 +434,22 @@ test('S25 the board never says only the student can annul, nor that every annulm
   assert.equal(dropAction('pendiente', 'anulada').reason, 'El tablero no anula solicitudes: ábrela y usa «Anular».')
   assert.equal(dropAction('realizada', 'anulada').reason, 'Para anular una rematrícula realizada, ábrela, reábrela como pendiente y usa «Anular».')
   assert.equal(dropAction('anulada', 'pendiente').reason, 'La solicitud está anulada y el tablero no la mueve: ábrela para ver si se puede reabrir.')
+})
+
+test('C22 a move that takes a ticket from somebody else says who had it', () => {
+  const ana = { id: 2, full_name: 'Ana Pérez' }
+  assert.equal(takenFromNote(ana, { userId: 1 }), 'Antes estaba a cargo de Ana Pérez; ahora está a tu cargo.')
+  assert.equal(takenFromNote(ana, { userId: 1, freed: true }), 'Antes estaba a cargo de Ana Pérez; quedó sin responsable.')
+  assert.equal(takenFromNote(ana, { userId: 2 }), null)
+  assert.equal(takenFromNote(null, { userId: 1 }), null)
+  assert.equal(takenFromNote(undefined, { userId: 1 }), null)
+})
+
+test('C22 every board move and every sheet action that moves a ticket tells who had it', () => {
+  const read = (path) => readFileSync(resolve(import.meta.dirname, '../src/components', path), 'utf8')
+  for (const file of [
+    'reenrollment/RequestBoard.tsx', 'reenrollment/RequestSheet.tsx', 'reenrollment/AnnulRequestForm.tsx',
+    'reenrollment/changes/ChangeSheet.tsx', 'intensive/IntensiveBoard.tsx', 'intensive/TicketSheet.tsx',
+    'financial-tickets/FinancialBoard.tsx', 'financial-tickets/FinancialTicketSheet.tsx',
+  ]) assert.match(read(file), /useTakenFrom\(\)/, file)
 })

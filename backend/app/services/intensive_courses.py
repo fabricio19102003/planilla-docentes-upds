@@ -552,6 +552,8 @@ def _do_not_open(db: Session, course: IntensiveCourse, actor: User, now: datetim
         db, intensive_progress.NOT_OPENED_TICKET, paid, payments, now, again=True)
     intensive_tickets.annul_many(db, held, actor=actor, reason="curso_cancelado", message=reason,
                                  details={"reason": "course_cancelled"})
+    for enrollment in held:  # Registro's decision annuls each of them
+        intensive_tickets.take(db, enrollment, actor)
     paid_ids = {e.id for e in paid}
     subject = notification_copy.subject_label(course.subject)
     for students, message in (
@@ -590,6 +592,7 @@ def annul_request(db: Session, enrollment_id: int, actor: User, reason: str) -> 
         message = notification_copy.INTENSIVE_ANNULLED.format(subject=subject, reason=reason)
     intensive_progress.notify(db, [enrollment], title=title, message=message,
                               notification_type="intensive_request_annulled")
+    intensive_tickets.take(db, enrollment, actor)
     return enrollment
 
 
@@ -626,6 +629,7 @@ def restore(db: Session, enrollment_id: int, actor: User) -> IntensiveEnrollment
     financial_tickets.close_money_tickets(db, enrollment.student_id, course.id, now)
     approved = student_documents.status(db, enrollment.student, bolivia_today()).status == student_documents.APROBADO
     intensive_tickets.restore(db, enrollment, actor, "pendiente" if approved else "por_pagar")
+    intensive_tickets.take(db, enrollment, actor)
     if not approved:  # a lapsed approval is told to Registro at once (enrollment-changes C18)
         intensive_progress.advance(db, enrollment, now)
     intensive_progress.check_coverage(db, [course], now)

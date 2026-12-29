@@ -1124,6 +1124,7 @@ def _ask_waiting_for_change(db: Session, request: ReenrollmentRequest, actor: Us
     request.handled_by, request.handled_at = actor.id, datetime.utcnow()
     db.flush()
     _tell_observed(db, request, actor, SUBJECT_CHANGE_REASON, message)
+    reenrollment_tickets.set_assignee(db, request, actor, actor.id)
     return request
 
 
@@ -1179,6 +1180,7 @@ def handle(db: Session, request: ReenrollmentRequest, actor: User, status: str,
         _tell_observed(db, request, actor, reason, message)
     else:
         reenrollment_tickets.record_event(db, request, "reopened", actor=actor)
+    reenrollment_tickets.set_assignee(db, request, actor, actor.id)
     return request
 
 

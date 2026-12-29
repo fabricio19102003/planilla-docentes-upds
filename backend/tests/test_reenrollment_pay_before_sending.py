@@ -715,7 +715,7 @@ def test_a_subject_change_observation_unlocks_the_choice_and_sends_it_again(flow
 
     body = response.json()
     assert (body["status"], body["main_group"]["code"], body["observation_reason"]) == ("pendiente", "N-01", None)
-    assert flow.events(request_id)[-3:] == ["observed", "chosen", "payment_validated"]
+    assert flow.events(request_id)[-4:] == ["observed", "assigned", "chosen", "payment_validated"]
 
 
 def test_a_subject_change_that_adds_a_charge_waits_again_keeping_the_seat(flow):

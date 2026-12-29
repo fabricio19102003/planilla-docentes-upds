@@ -8,6 +8,7 @@ import {
   useAddNote, useAssignRequest, useDownloadRequestReceipt, useHandleRequest, useReenrollmentWindows, useRequestDetail, useRequestEvents,
 } from '@/api/hooks/useReenrollment'
 import { eventTitle } from '@/lib/reenrollmentBoard'
+import { useTakenFrom } from '@/components/shared/useTakenFrom'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -126,6 +127,7 @@ export function RequestSheet({ requestId, onClose, onOpenChange, startObserving 
 }) {
   const detail = useRequestDetail(requestId)
   const handle = useHandleRequest()
+  const taken = useTakenFrom()
   const receipt = useDownloadRequestReceipt()
   const assign = useAssignRequest()
   const [observing, setObserving] = useState(startObserving)
@@ -162,7 +164,7 @@ export function RequestSheet({ requestId, onClose, onOpenChange, startObserving 
     if (requestId === null) return
     handle.mutate(
       { id: requestId, action, reason: reason || undefined, message: message.trim() },
-      { onSuccess: () => { setObserving(false); setMessage(''); setReason('') } },
+      { onSuccess: () => { taken.tell(data?.assignee); setObserving(false); setMessage(''); setReason('') } },
     )
   }
 
@@ -367,7 +369,7 @@ export function RequestSheet({ requestId, onClose, onOpenChange, startObserving 
               )}
               {annulling && annullable && (
                 <Section id="request-annul" title="Anular solicitud" icon={Ban} tone="destructive">
-                  <AnnulRequestForm request={{ id: data.id, name: data.student.full_name, group: groupCodeShift(data.main_group) }}
+                  <AnnulRequestForm request={{ id: data.id, name: data.student.full_name, group: groupCodeShift(data.main_group), assignee: data.assignee }}
                     onDone={() => setAnnulling(false)} />
                 </Section>
               )}

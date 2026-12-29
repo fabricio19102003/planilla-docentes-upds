@@ -78,9 +78,9 @@ def test_annulling_an_unpaid_choice_releases_the_seat_and_leaves_the_student_fre
     assert (response.json()["id"], response.json()["status"]) == (request_id, "anulada")
     assert response.json()["annulled_at"] is not None
     assert _taken(flow) == {} and flow.tickets() == []
-    assert flow.events(request_id) == ["chosen", "annulled"]
+    assert flow.events(request_id) == ["chosen", "annulled", "assigned"]
     history = flow.client.get(f"{ADMIN}/requests/{request_id}/events").json()
-    assert history[-1]["message"] == REASON and history[-1]["actor_user_id"] is not None
+    assert history[-2]["message"] == REASON and history[-2]["actor_user_id"] is not None
     [log] = flow.db.query(ActivityLog).filter_by(action="annul_reenrollment_request").all()
     assert log.category == "reenrollment"
     notice = flow.notices(kind="reenrollment_annulled")[0]
@@ -254,7 +254,7 @@ def test_reopening_a_paid_request_sends_it_again_and_closes_the_ticket(flow):
     assert response.json()["status"] == "pendiente" and "annulled_at" not in response.json()
     assert flow.tickets() == [(UNENROLLED, "resuelto", "eleccion")]
     assert _taken(flow) == {flow.main.id: 1}
-    assert flow.events(request_id)[-3:] == ["annulled", "reopened", "payment_validated"]
+    assert flow.events(request_id)[-4:] == ["annulled", "assigned", "reopened", "payment_validated"]
     assert flow.db.query(ActivityLog).filter_by(action="reopen_reenrollment_request").count() == 1
     restored = flow.notices(kind="reenrollment_restored")[0]
     assert (restored.title, restored.message) == (
@@ -285,7 +285,7 @@ def test_reopening_an_unpaid_choice_waits_for_the_payment_with_a_new_term(flow):
 
     body = response.json()
     assert (response.status_code, body["status"], body["seat"]["term_ends_on"]) == (200, "por_pagar", "2026-12-22")
-    assert flow.events(request_id) == ["chosen", "annulled", "reopened"]
+    assert flow.events(request_id) == ["chosen", "annulled", "assigned", "reopened"]
     assert _taken(flow) == {flow.main.id: 1}
 
 

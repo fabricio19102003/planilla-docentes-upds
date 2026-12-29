@@ -71,6 +71,12 @@ export function assigneeLabel(assignee: Assignee | null | undefined): string {
   return assignee ? assignee.full_name : 'Sin asignar'
 }
 
+/** What to say when a move takes a ticket from somebody else (or frees theirs); null when it was nobody's or mine. */
+export function takenFromNote(previous: Assignee | null | undefined, { userId, freed = false }: { userId: number | undefined; freed?: boolean }): string | null {
+  if (!previous || userId === undefined || previous.id === userId) return null
+  return `Antes estaba a cargo de ${previous.full_name}; ${freed ? 'quedó sin responsable' : 'ahora está a tu cargo'}.`
+}
+
 /** Whether the next «Tomar» makes sense: nobody has the ticket yet or somebody else does. */
 /** Who is responsible now. `expectedUserId` goes only when taking: who the screen showed, so the server refuses if
  * somebody else took it meanwhile. Choosing somebody on purpose leaves it out. */
