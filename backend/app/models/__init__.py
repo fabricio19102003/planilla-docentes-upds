@@ -69,6 +69,7 @@ from app.models.student_portal import (
     ReenrollmentRequestItem,
     ReenrollmentWindow,
     ReenrollmentWindowElective,
+    FirstAccessCounter,
     StudentAccount,
 )
 
@@ -88,6 +89,7 @@ __all__ = [
     "ReenrollmentRequestItem",
     "ReenrollmentWindow",
     "ReenrollmentWindowElective",
+    "FirstAccessCounter",
     "StudentAccount",
     "ReenrollmentSaadsLetter",
     "SaadsReportImport",

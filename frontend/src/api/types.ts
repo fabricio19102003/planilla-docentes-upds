@@ -1317,6 +1317,7 @@ export interface AppSettings {
   academic_hour_minutes: number
   docente_can_edit_profile: boolean
   docente_can_edit_photo: boolean
+  student_birth_date_access_enabled: boolean
   whatsapp_billing_delivery: WhatsAppBillingDeliveryStatus
   contract_representative_name: string
   contract_representative_ci: string
@@ -1372,6 +1373,7 @@ export interface AppSettingsUpdate {
   academic_hour_minutes?: number
   docente_can_edit_profile?: boolean
   docente_can_edit_photo?: boolean
+  student_birth_date_access_enabled?: boolean
   whatsapp_billing_requested_enabled?: boolean
   contract_representative_name?: string
   contract_representative_ci?: string

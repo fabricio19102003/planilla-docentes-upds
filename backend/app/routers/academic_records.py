@@ -339,6 +339,7 @@ def get_student(student_id: int, overview: bool = False, db: Session = Depends(g
     detail = records_queries.student_detail(db, student)
     body = {**detail, "account": student_accounts.account_summary(student_accounts.get_account(db, student))}
     if overview:
+        body["birth_date_access_available"] = student_accounts.birth_date_access_available(db, student)
         body["reenrollment"] = student_overview.reenrollment_detail(db, student.id)
     return body
 
@@ -389,6 +390,20 @@ def issue_temporary_passwords(
     _log_issue(db, request, admin, credentials)
     db.commit()
     return {"credentials": credentials}
+
+
+@router.post("/students/{student_id}/account/reset-to-birth-date")
+def reset_to_birth_date(
+    student_id: int, request: Request, db: Session = Depends(get_db), admin: User = Depends(require_admin)
+):
+    account = student_accounts.reset_to_birth_date(db, _student_or_404(db, student_id))
+    log_activity(
+        db, action="reset_student_access", category=CATEGORY,
+        description="Restableció el acceso de un estudiante a su fecha de nacimiento",
+        user=admin, details={"student_id": student_id}, request=request,
+    )
+    db.commit()
+    return {"account": student_accounts.account_summary(account)}
 
 
 def _set_account_active(db: Session, request: Request, admin: User, student_id: int, active: bool):

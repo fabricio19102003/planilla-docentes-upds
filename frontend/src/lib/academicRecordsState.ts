@@ -105,6 +105,8 @@ export interface StudentDetail {
   }[]
   /** Student portal account; only the admin student detail includes it. */
   account?: PortalAccount | null
+  /** The birth date can open this student's access (setting on and date on file); only with `overview`. */
+  birth_date_access_available?: boolean
   /** The request of the current re-enrollment window; only the admin student detail includes it (null: none). */
   reenrollment?: StudentReenrollmentLink | null
 }

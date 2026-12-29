@@ -6,6 +6,7 @@ import test from 'node:test'
 import {
   OBSERVATION_REASONS,
   accountStatus,
+  accountSummaryText,
   blockedRequirement,
   credentialsCsv,
   electiveSlotLabel,
@@ -68,6 +69,21 @@ test('portal account status covers every state', () => {
   assert.deepEqual(accountStatus(base), { label: 'Activa', variant: 'success' })
   assert.deepEqual(accountStatus({ ...base, must_change_password: true }), { label: 'Con clave temporal', variant: 'warning' })
   assert.deepEqual(accountStatus({ ...base, is_active: false, must_change_password: true }), { label: 'Deshabilitada', variant: 'error' })
+})
+
+test('the record says whether the student never entered, entered or still has to choose a password', () => {
+  const text = (account, available) => accountSummaryText(account, available, (value) => value)
+  assert.equal(text(null, true), 'Nunca ingresó. La primera vez entra con su documento y su fecha de nacimiento (día, mes y año en 8 números).')
+  assert.equal(text(null, false), 'Nunca ingresó. Genera una clave temporal para que el estudiante entre con su número de documento.')
+  const account = { is_active: true, must_change_password: false, temporary_issued_at: null, last_login: 'ayer' }
+  assert.equal(text(account, true), 'Último ingreso: ayer')
+  const byDate = { ...account, must_change_password: true, birth_date_access: true }
+  assert.equal(text(byDate, true), 'Último ingreso: ayer · pendiente de elegir su contraseña: entra con su fecha de nacimiento')
+  assert.equal(text({ ...byDate, last_login: null }, false),
+    'Nunca ingresó · pendiente de elegir su contraseña: el acceso con fecha de nacimiento no está disponible')
+  assert.equal(text({ ...account, last_login: null, must_change_password: true, temporary_issued_at: 'hoy' }, true),
+    'Nunca ingresó · pendiente de elegir su contraseña · clave temporal generada: hoy')
+  assert.deepEqual(accountStatus(byDate), { label: 'Por elegir contraseña', variant: 'warning' })
 })
 
 test('credentials export as an Excel-friendly CSV without formula injection', () => {

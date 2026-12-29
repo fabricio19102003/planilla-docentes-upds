@@ -93,7 +93,8 @@ export function StudentDetailPage() {
 
       <StudentSummaryStrip detail={detail.data} />
       <PersonalData student={student} />
-      <PortalAccountCard studentId={student.id} account={detail.data.account ?? null} />
+      <PortalAccountCard studentId={student.id} account={detail.data.account ?? null}
+        birthDateAvailable={detail.data.birth_date_access_available ?? false} />
       <IdentityDocumentCard studentId={student.id} documentNumber={student.document_number} isForeign={student.is_foreign} />
 
       <StudentHistory history={history} foldOlder />

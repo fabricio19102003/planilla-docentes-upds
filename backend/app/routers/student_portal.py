@@ -53,14 +53,19 @@ async def login(payload: StudentLoginRequest, request: Request, db: Session = De
 
 
 def _finish_login(db: Session, request: Request, target, valid: bool):
-    result = student_accounts.finish_login(db, target, valid)
-    account = student_accounts.account_from_token(db, result["access_token"])
+    entry = student_accounts.finish_login(db, target, valid)
+    if entry.first_access:
+        log_activity(
+            db, action="student_first_access", category=CATEGORY,
+            description="Primer ingreso de un estudiante con su fecha de nacimiento",
+            details={"student_id": entry.student_id}, request=request,
+        )
     log_activity(
         db, action="student_login", category=CATEGORY, description="Ingreso al portal de estudiante",
-        details={"student_id": account.student_id}, request=request,
+        details={"student_id": entry.student_id}, request=request,
     )
     db.commit()
-    return result
+    return entry.result
 
 
 @router.put("/auth/change-password")
@@ -85,6 +90,8 @@ def exams_handoff(hints: Optional[exams_sso_service.ContinuityHints] = None,
 
 @router.get("/me")
 def me(db: Session = Depends(get_db), account: StudentAccount = Depends(require_student_session)):
+    if account.birth_date_access:  # nothing about the student until they choose a password
+        return {"must_change_password": True, "first_access": True}
     profile = records_queries.student_profile_of(db, account.student)
     return {**profile, "must_change_password": account.must_change_password}
 

@@ -30,6 +30,8 @@ export function StudentChangePasswordPage() {
 
   if (!localStorage.getItem(STUDENT_TOKEN_KEY)) return <Navigate to="/estudiante/login" replace />
 
+  const firstAccess = me.data?.first_access === true
+
   const rules = passwordRules(next, confirm, t)
   const valid = rules.every((rule) => rule.passes) && current !== ''
   const toggle = { visible, onToggle: () => setVisible((v) => !v), plural: true, disabled: change.isPending, invalid: false }
@@ -40,7 +42,7 @@ export function StudentChangePasswordPage() {
       <AccessCard
         icon={<Lock />} eyebrow={t('pw.eyebrow')} shake={change.isError}
         title={t('pw.title')}
-        lead={me.data?.must_change_password === false ? t('pw.leadChange') : t('pw.leadForced')}
+        lead={firstAccess ? t('pw.leadFirst') : me.data?.must_change_password === false ? t('pw.leadChange') : t('pw.leadForced')}
       >
         <form className="sa-form" onSubmit={(event) => {
           event.preventDefault()
@@ -48,10 +50,10 @@ export function StudentChangePasswordPage() {
         }}>
           <Field>
             <div className="sa-label-row">
-              <FieldLabel htmlFor="student-current" className="sa-label">{t('pw.current')}</FieldLabel>
-              <InfoTip label={t('pw.whichLabel')} content={t('pw.whichTip')} />
+              <FieldLabel htmlFor="student-current" className="sa-label">{t(firstAccess ? 'pw.birth' : 'pw.current')}</FieldLabel>
+              {!firstAccess && <InfoTip label={t('pw.whichLabel')} content={t('pw.whichTip')} />}
             </div>
-            <StudentPasswordField id="student-current" value={current} onChange={setCurrent} placeholder={t('pw.currentPlaceholder')} autoComplete="current-password" {...toggle} />
+            <StudentPasswordField id="student-current" value={current} onChange={setCurrent} placeholder={t(firstAccess ? 'pw.birthPlaceholder' : 'pw.currentPlaceholder')} autoComplete="current-password" {...toggle} />
           </Field>
           <Field>
             <FieldLabel htmlFor="student-new" className="sa-label">{t('pw.new')}</FieldLabel>

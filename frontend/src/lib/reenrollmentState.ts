@@ -7,6 +7,8 @@ export type ObservationReason = 'documentos_migracion' | 'pago_pendiente' | 'otr
 export interface PortalAccount {
   is_active: boolean
   must_change_password: boolean
+  /** Only present while the birth date opens the account. */
+  birth_date_access?: boolean
   temporary_issued_at: string | null
   last_login: string | null
 }
@@ -391,8 +393,30 @@ export function requestStatus(status: RequestStatusValue) {
 export function accountStatus(account: PortalAccount | null): { label: string; variant: BadgeVariant } {
   if (!account) return { label: 'Sin cuenta', variant: 'outline' }
   if (!account.is_active) return { label: 'Deshabilitada', variant: 'error' }
+  if (account.birth_date_access) return { label: 'Por elegir contraseña', variant: 'warning' }
   if (account.must_change_password) return { label: 'Con clave temporal', variant: 'warning' }
   return { label: 'Activa', variant: 'success' }
+}
+
+/** What Registro reads in the record: whether the student ever entered, when, and what is pending. */
+export function accountSummaryText(
+  account: PortalAccount | null, birthDateAvailable: boolean, formatDateTime: (value: string) => string,
+): string {
+  if (!account) {
+    return birthDateAvailable
+      ? 'Nunca ingresó. La primera vez entra con su documento y su fecha de nacimiento (día, mes y año en 8 números).'
+      : 'Nunca ingresó. Genera una clave temporal para que el estudiante entre con su número de documento.'
+  }
+  const parts = [account.last_login ? `Último ingreso: ${formatDateTime(account.last_login)}` : 'Nunca ingresó']
+  if (account.birth_date_access) {
+    parts.push(birthDateAvailable
+      ? 'pendiente de elegir su contraseña: entra con su fecha de nacimiento'
+      : 'pendiente de elegir su contraseña: el acceso con fecha de nacimiento no está disponible')
+  } else if (account.must_change_password) {
+    parts.push('pendiente de elegir su contraseña')
+  }
+  if (account.temporary_issued_at) parts.push(`clave temporal generada: ${formatDateTime(account.temporary_issued_at)}`)
+  return parts.join(' · ')
 }
 
 function csvCell(value: string): string {

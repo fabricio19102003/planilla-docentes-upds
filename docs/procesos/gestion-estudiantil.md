@@ -66,11 +66,29 @@ Registro ve ahí también las materias **retiradas**. El estudiante no: el histo
 
 La tarjeta **Documento de identidad** vale para todos: muestra el estado (*Sin documento*, *En revisión*, *Aprobado*, *Rechazado* o *Vencido*), los archivos subidos (anverso y reverso cuando el documento tiene dos caras), los botones para aprobar o rechazar y **Abrir en la revisión de documentos**. En los extranjeros incluye además **Documentos migratorios requeridos**, lo que Registro anota a mano.
 
-### 4. Crear la cuenta del portal y entregar la clave temporal
+### 4. Dar acceso al portal
 
-**Un estudiante:**
+**Primer ingreso con la fecha de nacimiento (no hace falta crear nada antes):**
 
-1. En el detalle del estudiante, tarjeta **Portal del estudiante** (estado *Sin cuenta*), tocá **Generar clave temporal**.
+1. El estudiante entra en `/estudiante/login` con su número de documento y, como contraseña, su fecha de nacimiento: día, mes y año en 8 números (quien nació el 5 de marzo de 2001 escribe `05032001`; también vale `05/03/2001` o `5-3-2001`; no vale el año con dos cifras ni el orden mes-día).
+2. En ese momento se crea la cuenta y **solo puede elegir su contraseña**: no ve ningún otro dato hasta hacerlo. La nueva no puede ser su fecha de nacimiento ni su documento.
+3. Elegida la contraseña, la fecha de nacimiento no vuelve a abrir esa cuenta.
+
+Después de 5 intentos errados, ese primer ingreso se cierra 15 minutos (aunque escriba bien la fecha); la pantalla muestra siempre el mismo mensaje. No se crea la cuenta mientras la fecha no sea correcta.
+
+En la tarjeta **Portal del estudiante** se ve si **nunca ingresó**, cuándo fue el último ingreso o si está **Por elegir contraseña**. Los primeros ingresos, los bloqueos y los restablecimientos quedan en el registro de actividad (categoría del portal y de registro académico), sin la fecha escrita.
+
+**Si no puede entrar u olvidó su contraseña:**
+
+1. Verificá quién es (documento en mano).
+2. En su ficha, tarjeta **Portal del estudiante**, tocá **Restablecer acceso** y confirmá. La cuenta vuelve a la fecha de nacimiento, se cierran sus sesiones abiertas y se levanta el bloqueo. Una cuenta deshabilitada sigue deshabilitada.
+3. Si su fecha de nacimiento falta o está mal, el botón no aparece o no le sirve: usá la clave temporal (abajo).
+
+**Apagar el ingreso con fecha de nacimiento:** en **Configuración → Acceso de estudiantes**, desactivá **Primer ingreso con la fecha de nacimiento**. Deja de abrir de inmediato (también las sesiones que todavía no eligieron contraseña) y queda solo la clave temporal.
+
+**Clave temporal para un estudiante:**
+
+1. En el detalle del estudiante, tarjeta **Portal del estudiante**, tocá **Generar clave temporal** (o **Generar nueva clave temporal**). Desde ese momento la fecha de nacimiento ya no abre la cuenta.
 2. Se abre «Clave temporal generada». Copiala con **Copiar clave** y entregásela **en persona**: se muestra una sola vez.
 3. El estudiante entra con su número de documento (da igual si lo escribe con mayúsculas o minúsculas, con o sin guiones, puntos o espacios: `I-11626046`, `i11626046` e `I 11626046` son el mismo) y esa clave, y debe cambiarla en su primer ingreso (mientras tanto el estado es *Con clave temporal*).
 
@@ -463,6 +481,8 @@ Qué significa cada mensaje y qué hacer.
 | El ticket dejó de coincidir antes de completarlo en lote | «La auditoría de SAADS no coincide con el ticket: no se completó» | Actualiza la auditoría y revisa la diferencia |
 
 ## Preguntas frecuentes
+
+**¿Un estudiante olvidó su contraseña?** Verificá quién es y usá **Restablecer acceso** (paso 4).
 
 **¿Perdí la clave temporal de un estudiante?** No se puede volver a ver. Tocá **Generar nueva clave temporal**: la anterior deja de funcionar y se cierran sus sesiones.
 

@@ -59,20 +59,24 @@ export const ptBR = {
 
   // login
   "login.eyebrow": "UPDS Cobija · Estudantes",
-  "login.lead": "Entre com seu número de documento. Na primeira vez, use a senha temporária que o Registro lhe entregou.",
+  "login.lead": "Entre com seu número de documento. Na primeira vez, sua senha é sua data de nascimento: dia, mês e ano em 8 números (se você nasceu em 5 de março de 2001, digite 05032001).",
   "login.document": "Número do documento",
   "login.documentPlaceholder": "Ex.: 7485000 ou I-11626046",
   "login.password": "Senha",
   "login.passwordPlaceholder": "Sua senha",
   "login.error": "Não foi possível entrar. Tente novamente.",
   "login.submit": "Entrar",
-  "login.forgot": "Esqueceu sua senha? Peça uma nova senha temporária ao Registro.",
+  "login.forgot": "Não consegue entrar ou esqueceu sua senha? Procure o Registro.",
+  "login.help": "Se não conseguir entrar, procure o Registro.",
 
   // pw
   "pw.eyebrow": "Sua conta",
   "pw.title": "Crie sua senha",
   "pw.leadChange": "Altere sua senha do portal.",
   "pw.leadForced": "Antes de continuar, substitua a senha temporária por uma senha sua.",
+  "pw.leadFirst": "Antes de continuar, crie uma senha sua. Ela não pode ser sua data de nascimento nem seu documento.",
+  "pw.birth": "Sua data de nascimento",
+  "pw.birthPlaceholder": "Ex.: 05032001",
   "pw.current": "Senha atual",
   "pw.whichLabel": "Qual senha usar",
   "pw.whichTip": "Senha atual (a temporária, se for seu primeiro acesso): é a que o Registro lhe entregou.",
