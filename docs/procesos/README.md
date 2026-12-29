@@ -11,7 +11,7 @@ Guías paso a paso para el personal administrativo que opera UPDS Cobija. Cada g
 | Armar, revisar y publicar el horario semanal | [Planificador de horarios](planificador-de-horarios.md) | Docentes y académico → **Planificador de horarios** |
 | Emitir contratos, recuperar PDFs y revisar sus versiones | [Contratos](contratos.md) | Docentes y académico → **Contratos** |
 | Cerrar el mes: biométrico, asistencia, planilla, aprobación y publicación | [Cierre mensual](cierre-mensual.md) | **Cierre mensual** |
-| Malla, estudiantes, rematrícula, cursos intensivos, grupos y documentos migratorios | [Gestión estudiantil](gestion-estudiantil.md) | **Gestión estudiantil** |
+| Malla, estudiantes, rematrícula, cursos intensivos, grupos, documentos migratorios, cambios, auditoría SAADS y soporte | [Gestión estudiantil](gestion-estudiantil.md) | **Estudiantes** |
 | Saber qué avisos reciben docentes y estudiantes, y activar el push (claves VAPID, worker) | [Notificaciones](notificaciones.md) | Campana de cada portal |
 | Dar de alta docentes, crear usuarios y entregar credenciales | [Docentes y usuarios](docentes-y-usuarios.md) | Docentes y académico → **Docentes** · Administración → **Usuarios** |
 
