@@ -11,7 +11,7 @@ from app.database import Base
 from tests.test_academic_records_migration import _config
 
 REVISION = "a9c3e7f1b4d8"
-PREVIOUS = "e5a7c9d1f3b6"
+PREVIOUS = "d6f8a0b2c4e7"
 AT = "'2026-12-01 10:00:00'"
 COUNTERS = "student_first_access_counters"
 
