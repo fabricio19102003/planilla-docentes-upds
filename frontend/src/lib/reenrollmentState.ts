@@ -402,11 +402,10 @@ export function accountStatus(account: PortalAccount | null): { label: string; v
 export function accountSummaryText(
   account: PortalAccount | null, birthDateAvailable: boolean, formatDateTime: (value: string) => string,
 ): string {
-  if (!account) {
-    return birthDateAvailable
-      ? 'Nunca ingresó. La primera vez entra con su documento y su fecha de nacimiento (día, mes y año en 8 números).'
-      : 'Nunca ingresó. Genera una clave temporal para que el estudiante entre con su número de documento.'
+  if (birthDateAvailable && (!account || (account.birth_date_access && !account.last_login))) {
+    return 'Todavía no entró: su primera contraseña es su fecha de nacimiento'
   }
+  if (!account) return 'Nunca ingresó. Genera una clave temporal para que el estudiante entre con su número de documento.'
   const parts = [account.last_login ? `Último ingreso: ${formatDateTime(account.last_login)}` : 'Nunca ingresó']
   if (account.birth_date_access) {
     parts.push(birthDateAvailable
@@ -417,6 +416,13 @@ export function accountSummaryText(
   }
   if (account.temporary_issued_at) parts.push(`clave temporal generada: ${formatDateTime(account.temporary_issued_at)}`)
   return parts.join(' · ')
+}
+
+export const EARLIEST_BIRTH_DATE = '1900-01-01'
+
+/** Dates are `YYYY-MM-DD`, so they compare as text. The server checks the same again. */
+export function canSaveBirthDate(current: string | null, next: string, reason: string, today: string): boolean {
+  return next !== current && next >= EARLIEST_BIRTH_DATE && next <= today && reason.trim() !== ''
 }
 
 function csvCell(value: string): string {

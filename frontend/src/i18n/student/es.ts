@@ -57,7 +57,10 @@ export const es = {
 
   // login
   "login.eyebrow": "UPDS Cobija · Estudiantes",
-  "login.lead": "Ingresa con tu número de documento. La primera vez, tu contraseña es tu fecha de nacimiento: día, mes y año en 8 números (si naciste el 5 de marzo de 2001, escribe 05032001).",
+  "login.lead": "Ingresa con tu número de documento.",
+  "login.leadBirth": "La fecha de nacimiento se escribe con día, mes y año en 8 números: si naciste el 5 de marzo de 2001, escribe 05032001.",
+  "login.leadKey": "La primera vez usa la clave temporal que te dio Registro.",
+  "login.birthHint": "La primera vez, o si Registro restableció tu acceso, tu contraseña es tu fecha de nacimiento.",
   "login.document": "Número de documento",
   "login.documentPlaceholder": "Ej: 7485000 o I-11626046",
   "login.password": "Contraseña",
@@ -65,14 +68,14 @@ export const es = {
   "login.error": "No se pudo iniciar sesión. Inténtalo de nuevo.",
   "login.submit": "Ingresar",
   "login.forgot": "¿No puedes entrar u olvidaste tu contraseña? Acércate a Registro.",
-  "login.help": "Si no puedes entrar, acércate a Registro.",
+  "login.help": "Si fallaste varias veces, espera 15 minutos o acércate a Registro.",
 
   // pw
   "pw.eyebrow": "Tu cuenta",
   "pw.title": "Crea tu contraseña",
   "pw.leadChange": "Cambia tu contraseña del portal.",
   "pw.leadForced": "Antes de seguir, reemplaza la clave temporal por una contraseña tuya.",
-  "pw.leadFirst": "Antes de seguir, crea una contraseña tuya. No puede ser tu fecha de nacimiento ni tu documento.",
+  "pw.leadFirst": "Antes de seguir, crea una contraseña tuya. No puede contener tu fecha de nacimiento ni tu documento.",
   "pw.birth": "Tu fecha de nacimiento",
   "pw.birthPlaceholder": "Ej.: 05032001",
   "pw.current": "Clave actual",

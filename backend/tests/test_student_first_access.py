@@ -53,7 +53,17 @@ def test_the_date_and_the_document_cannot_be_the_password(password):
     assert rules.is_personal_data(password, BIRTH, "I-11626046") is True
 
 
-@pytest.mark.parametrize("password", [NEW, "Marzo2001x", "05032001Aa", "Clave7485000"])
+@pytest.mark.parametrize("password", [
+    "05032001Aa", "Ana05/03/2001", "Clave20010305", "Nac050301x", "x5deMarzo2001Y", "Aa11626046", "I-11626046Aa",
+    "Clave 11.626.046",
+])
+def test_a_password_cannot_contain_the_whole_date_or_document(password):
+    assert rules.is_personal_data(password, BIRTH, "I-11626046") is True
+
+
+@pytest.mark.parametrize("password", [
+    NEW, "Marzo2001x", "Clave7485000", "Clave0503x", "Ano2001Bien", "Nota5301Aa", "Aa1162604",
+])
 def test_other_passwords_are_not_personal_data(password):
     assert rules.is_personal_data(password, BIRTH, "I-11626046") is False
 
@@ -144,7 +154,7 @@ def test_the_birth_date_opens_until_a_password_is_chosen_and_never_after(client,
     for forbidden in ("5deMarzo2001", "05 de Marzo de 2001"):
         refused = _change(client, again, RIGHT, forbidden)
         assert (refused.status_code, refused.json()["detail"]) == (
-            400, "Tu contraseña no puede ser tu fecha de nacimiento ni tu número de documento")
+            400, CONTAINS_PERSONAL)
     changed = _change(client, again, "5-3-2001")
     assert changed.status_code == 200, changed.text
 
@@ -211,7 +221,7 @@ def test_every_refusal_answers_and_works_the_same(client, db_session, monkeypatc
 
     def record(conn, cursor, statement, parameters, context, executemany):
         words = statement.split()
-        if words[0] in ("SELECT", "INSERT", "UPDATE", "DELETE") and "students." not in statement:
+        if words[0] in ("SELECT", "INSERT", "UPDATE", "DELETE"):
             statements.append(" ".join(words))
 
     event.listen(db_session.get_bind(), "before_cursor_execute", record)
@@ -324,3 +334,224 @@ def test_the_record_says_whether_the_date_opens(client, db_session):
     assert "birth_date_access_available" not in client.get(f"{ADMIN}/students/{student.id}").json()
     _switch(db_session, False)
     assert client.get(f"{ADMIN}/students/{student.id}?overview=true").json()["birth_date_access_available"] is False
+
+
+# ── F9: Registro corrects the birth date ─────────────────────────────────────
+
+CORRECTED = date(2001, 4, 5)
+
+
+def _correct(client, student_id, birth_date="2001-04-05", reason="Revisada contra su cédula"):
+    return client.put(f"{ADMIN}/students/{student_id}/birth-date",
+                      json={"birth_date": birth_date, "reason": reason})
+
+
+@pytest.mark.parametrize("before", [BIRTH, None])
+def test_registro_corrects_the_birth_date_and_the_student_enters_with_it(client, db_session, before):
+    student = _student(db_session, birth=before)
+
+    corrected = _correct(client, student.id, reason="  Revisada contra su cédula  ")
+
+    assert (corrected.status_code, corrected.json()) == (200, {"birth_date": "2001-04-05"}), corrected.text
+    db_session.expire_all()
+    assert db_session.get(Student, student.id).birth_date == CORRECTED
+    [log] = _logs(db_session, "correct_student_birth_date")
+    assert log.user_id is not None and log.details == {
+        "student_id": student.id, "birth_date_before": before and before.isoformat(),
+        "birth_date_after": "2001-04-05", "reason": "Revisada contra su cédula"}
+    assert _login(client, DOC, RIGHT).status_code == 401
+    assert _login(client, DOC, "05042001").status_code == 200
+
+
+def test_correcting_the_date_opens_a_closed_access_and_ends_the_unchosen_sessions(client, db_session):
+    student = _student(db_session)
+    session = _login(client, DOC, RIGHT)
+    for _ in range(5):
+        _login(client, DOC, "01012001")
+
+    assert _correct(client, student.id).status_code == 200
+
+    assert client.get(f"{PORTAL}/me", headers=_as(session)).status_code == 401
+    assert _login(client, DOC, "05042001").status_code == 200
+
+
+def test_correcting_the_date_leaves_a_chosen_password_as_it_was(client, db_session):
+    student = _student(db_session)
+    chosen = _change(client, _login(client, DOC, RIGHT), RIGHT)
+
+    assert _correct(client, student.id).status_code == 200
+
+    assert client.get(f"{PORTAL}/me", headers=_as(chosen)).status_code == 200
+    assert _login(client, DOC, NEW).status_code == 200
+    assert _login(client, DOC, "05042001").status_code == 401
+
+
+@pytest.mark.parametrize("body,expected", [
+    ({"birth_date": "2001-04-05", "reason": "   "}, 422),
+    ({"birth_date": "2001-04-05"}, 422),
+    ({"reason": "Revisada"}, 422),
+    ({"birth_date": "2001-04-05", "reason": "x" * 301}, 422),
+    ({"birth_date": "2001-04-05", "reason": "a\x00b"}, 422),
+    ({"birth_date": "05/04/2001", "reason": "Revisada"}, 422),
+    ({"birth_date": "1899-12-31", "reason": "Revisada"}, 409),
+    ({"birth_date": "2999-01-01", "reason": "Revisada"}, 409),
+    ({"birth_date": "2001-03-05", "reason": "Revisada"}, 409),
+])
+def test_a_birth_date_correction_is_refused(client, db_session, body, expected):
+    student = _student(db_session)
+
+    refused = client.put(f"{ADMIN}/students/{student.id}/birth-date", json=body)
+
+    assert refused.status_code == expected, refused.text
+    db_session.expire_all()
+    assert db_session.get(Student, student.id).birth_date == BIRTH
+    assert _logs(db_session, "correct_student_birth_date") == []
+
+
+def test_the_correction_needs_an_existing_student_and_an_admin(client, db_session):
+    student = _student(db_session)
+    session = _login(client, DOC, RIGHT)
+    assert _correct(client, 999999).status_code == 404
+    admin = client.headers.pop("Authorization")
+    assert _correct(client, student.id).status_code == 401
+    client.headers.update(_as(session))  # a student token is not staff
+    assert _correct(client, student.id).status_code == 401
+    assert client.post(f"{ADMIN}/students/{student.id}/account/unblock-first-access").status_code == 401
+    client.headers["Authorization"] = admin
+    db_session.expire_all()
+    assert db_session.get(Student, student.id).birth_date == BIRTH
+
+
+# ── F10: the closed access is visible and Registro opens it ──────────────────
+
+def _closed_until(client, student_id):
+    return client.get(f"{ADMIN}/students/{student_id}?overview=true").json()["first_access_closed_until"]
+
+
+def test_the_record_says_until_when_the_access_is_closed_and_registro_opens_it(client, db_session):
+    student = _student(db_session)
+    assert _closed_until(client, student.id) is None
+    for _ in range(5):
+        _login(client, DOC, "01012001")
+
+    until = datetime.fromisoformat(_closed_until(client, student.id))
+    assert timedelta(minutes=14) < until - datetime.utcnow() <= timedelta(minutes=15)
+    opened = client.post(f"{ADMIN}/students/{student.id}/account/unblock-first-access")
+
+    assert (opened.status_code, opened.json()) == (200, {"first_access_closed_until": None}), opened.text
+    assert (_closed_until(client, student.id), _accounts(db_session)) == (None, 0)
+    [log] = _logs(db_session, "unblock_student_first_access")
+    assert log.details == {"student_id": student.id} and log.user_id is not None
+    assert _login(client, DOC, RIGHT).status_code == 200
+    assert client.post(f"{ADMIN}/students/999999/account/unblock-first-access").status_code == 404
+
+
+def test_a_closed_access_is_only_reported_while_the_date_could_open(client, db_session):
+    student = _student(db_session)
+    for _ in range(5):
+        _login(client, DOC, "01012001")
+    _switch(db_session, False)
+    assert _closed_until(client, student.id) is None
+    _switch(db_session, True)
+    assert _closed_until(client, student.id) is not None
+    key = client.post(f"{ADMIN}/students/{student.id}/account/temporary-password").json()["temporary_password"]
+    assert _login(client, DOC, key).status_code == 200
+    assert _closed_until(client, student.id) is None
+
+
+def test_an_expired_block_is_not_reported(client, db_session):
+    student = _student(db_session)
+    for _ in range(5):
+        _login(client, DOC, "01012001")
+    db_session.query(FirstAccessCounter).filter_by(student_id=student.id).update(
+        {"blocked_until": datetime.utcnow() - timedelta(seconds=1)})
+    db_session.commit()
+    assert _closed_until(client, student.id) is None
+
+
+# ── F11: what the login screen may know without a session ────────────────────
+
+def test_the_login_screen_learns_only_whether_the_birth_date_opens(client, db_session):
+    client.headers.pop("Authorization")
+    on = client.get(f"{PORTAL}/auth/options")
+    assert (on.status_code, on.json()) == (200, {"birth_date_access": True})
+    assert on.headers["cache-control"] == "public, max-age=60"
+    _switch(db_session, False)
+    assert client.get(f"{PORTAL}/auth/options").json() == {"birth_date_access": False}
+
+
+# ── F13: the same database work whatever is typed ────────────────────────────
+
+def test_a_login_reads_the_students_once_whatever_is_typed(client, db_session):
+    _student(db_session)
+    _student(db_session, "I-11626046")
+    reads = []
+
+    def record(conn, cursor, statement, parameters, context, executemany):
+        if statement.lstrip().startswith("SELECT") and "FROM students" in statement:
+            reads.append(statement)
+
+    event.listen(db_session.get_bind(), "before_cursor_execute", record)
+    try:
+        counts = {}
+        for name, document in (("exact", DOC), ("loose", "i 11.626.046"), ("unknown", "99999999"),
+                               ("no letters", "..--")):
+            reads.clear()
+            assert _login(client, document, "01012001").status_code == 401
+            counts[name] = len(reads)
+    finally:
+        event.remove(db_session.get_bind(), "before_cursor_execute", record)
+    assert counts == {"exact": 1, "loose": 1, "unknown": 1, "no letters": 1}
+
+
+def test_the_exact_spelling_wins_and_an_ambiguous_loose_one_never_logs_in(client, db_session):
+    _student(db_session, "AB-1", birth=date(2000, 1, 1))
+    _student(db_session, "AB1", birth=date(2000, 2, 2))
+    assert _login(client, "AB-1", "01012000").status_code == 200
+    assert _login(client, "AB1", "02022000").status_code == 200
+    assert _login(client, "ab 1", "01012000").status_code == 401
+
+
+# ── Lows ─────────────────────────────────────────────────────────────────────
+
+def test_the_block_entry_carries_the_address(client, db_session):
+    _student(db_session)
+    for _ in range(5):
+        _login(client, DOC, "01012001")
+    [log] = _logs(db_session, "block_student_first_access")
+    assert log.ip_address == "testclient"
+
+
+@pytest.mark.parametrize("document,password", [(f"{DOC}\x00", RIGHT), (DOC, f"{RIGHT}\x00"), ("\x00", "\x00")])
+def test_a_nul_character_answers_like_a_wrong_login(client, db_session, document, password):
+    _student(db_session)
+
+    refused = _login(client, document, password)
+
+    assert refused.status_code in (401, 422), refused.text
+    assert _accounts(db_session) == 0
+
+
+@pytest.mark.parametrize("field", ["current_password", "new_password"])
+def test_a_nul_character_is_refused_when_choosing_a_password(client, db_session, field):
+    _student(db_session)
+    session = _login(client, DOC, RIGHT)
+    body = {"current_password": RIGHT, "new_password": NEW}
+    body[field] += "\x00"
+
+    refused = client.put(f"{PORTAL}/auth/change-password", headers=_as(session), json=body)
+
+    assert refused.status_code == 422, refused.text
+    assert _login(client, DOC, RIGHT).status_code == 200
+
+
+def test_a_password_that_contains_the_date_or_document_is_refused_with_its_reason(client, db_session):
+    _student(db_session)
+    session = _login(client, DOC, RIGHT)
+    for password in ("Aa05032001", f"Clave{DOC}"):
+        refused = _change(client, session, RIGHT, password)
+        assert (refused.status_code, refused.json()["detail"]) == (400, CONTAINS_PERSONAL), password
+    assert _login(client, DOC, RIGHT).status_code == 200
+
+
+CONTAINS_PERSONAL = "Tu contraseña no puede contener tu fecha de nacimiento ni tu número de documento"

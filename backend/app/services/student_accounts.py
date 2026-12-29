@@ -5,8 +5,9 @@ import secrets
 from datetime import date, datetime
 from typing import Any, NamedTuple, Optional
 
-from fastapi import HTTPException, status
+from fastapi import HTTPException, Request, status
 from passlib.context import CryptContext
+from sqlalchemy import func, or_
 from sqlalchemy.dialects.postgresql import insert as postgresql_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Session
@@ -28,9 +29,11 @@ INVALID_SESSION = "Sesión inválida o expirada"
 MUST_CHANGE_PASSWORD = "Debes cambiar tu contraseña antes de continuar"
 WRONG_CURRENT_PASSWORD = "Contraseña actual incorrecta"
 SAME_PASSWORD = "La nueva contraseña debe ser diferente de la actual"
-PERSONAL_PASSWORD = "Tu contraseña no puede ser tu fecha de nacimiento ni tu número de documento"
+PERSONAL_PASSWORD = "Tu contraseña no puede contener tu fecha de nacimiento ni tu número de documento"
 NO_BIRTH_DATE = "El estudiante no tiene fecha de nacimiento registrada: genera una clave temporal."
 BIRTH_ACCESS_OFF = "El acceso con la fecha de nacimiento está desactivado: genera una clave temporal."
+IMPLAUSIBLE_BIRTH_DATE = "La fecha de nacimiento no puede ser anterior a 1900 ni posterior a hoy."
+SAME_BIRTH_DATE = "Esa ya es la fecha de nacimiento registrada."
 # The counter row of the attempts that concern no first access (see ``FirstAccessCounter``).
 _NOBODY = 0
 # Unambiguous characters: staff read these passwords out loud or print them.
@@ -137,6 +140,41 @@ def _locked_account(db: Session, student_id: int) -> Optional[StudentAccount]:
             .with_for_update().populate_existing().one_or_none())
 
 
+def first_access_closed_until(
+    db: Session, student: Student, account: Optional[StudentAccount]
+) -> Optional[datetime]:
+    """Until when failed attempts keep the birth date from opening; ``None`` if it opens or could not anyway."""
+    if not birth_date_access_available(db, student) or (account is not None and not account.birth_date_access):
+        return None
+    blocked = db.query(FirstAccessCounter.blocked_until).filter(FirstAccessCounter.id == student.id).scalar()
+    return first_access_rules.closed_until(blocked, datetime.utcnow())
+
+
+def open_first_access(db: Session, student: Student) -> None:
+    """Forget the wrong attempts and lift the block."""
+    _locked_counter(db, student.id)
+    _write_counter(db, student.id, 0, None, datetime.utcnow())
+
+
+def correct_birth_date(db: Session, student: Student, birth_date: date, today: date) -> Optional[date]:
+    """Set the right birth date and return the one before. A first access closed by the wrong one opens, and the
+    sessions that still had to choose a password end."""
+    if not first_access_rules.is_plausible_birth_date(birth_date, today):
+        raise HTTPException(status_code=409, detail=IMPLAUSIBLE_BIRTH_DATE)
+    _locked_counter(db, student.id)  # first, as a first access does: they wait for each other
+    db.refresh(student, with_for_update=True)
+    before = student.birth_date
+    if before == birth_date:
+        raise HTTPException(status_code=409, detail=SAME_BIRTH_DATE)
+    student.birth_date = birth_date
+    open_first_access(db, student)
+    account = _locked_account(db, student.id)
+    if account is not None and account.birth_date_access:
+        account.token_version += 1
+    db.flush()
+    return before
+
+
 def reset_to_birth_date(db: Session, student: Student) -> Optional[StudentAccount]:
     """Registro gives the access back to the birth date: the block is lifted and open sessions end. A student without
     an account still has none."""
@@ -144,8 +182,7 @@ def reset_to_birth_date(db: Session, student: Student) -> Optional[StudentAccoun
         raise HTTPException(status_code=409, detail=BIRTH_ACCESS_OFF)
     if student.birth_date is None:
         raise HTTPException(status_code=409, detail=NO_BIRTH_DATE)
-    _locked_counter(db, student.id)
-    _write_counter(db, student.id, 0, None, datetime.utcnow())
+    open_first_access(db, student)
     account = _locked_account(db, student.id)
     if account is not None:
         # A disabled account stays disabled.
@@ -163,24 +200,27 @@ def _token(account: StudentAccount) -> str:
     return auth_service.create_access_token({"sub": str(account.id), "scope": SCOPE, "ver": account.token_version})
 
 
-def _student_by_document(db: Session, document_number: str) -> Optional[Student]:
+class _Found(NamedTuple):
+    id: int
+    birth_date: Optional[date]
+
+
+def _student_by_document(db: Session, document_number: str) -> Optional[_Found]:
     """The student whose document is the one typed, ignoring case, hyphens, dots and spaces.
 
     The exact spelling wins; otherwise the normalized document must match exactly one student (two documents that
-    only differ by those characters are ambiguous and never log in by the loose match).
+    only differ by those characters are ambiguous and never log in by the loose match). One query, the same for a
+    known, a loosely typed or an unknown document, so the work does not tell them apart; the database compares, not
+    this process, whose CPU a queue of logins needs.
     """
     typed = document_number.strip()
-    exact = db.query(Student).filter(Student.document_number == typed).one_or_none()
-    if exact is not None:
-        return exact
-    wanted = normalize_document(typed)
-    if not wanted:
-        return None
-    matches = [
-        student_id for student_id, document in db.query(Student.id, Student.document_number)
-        if normalize_document(document or "") == wanted
-    ]
-    return db.get(Student, matches[0]) if len(matches) == 1 else None
+    key = func.lower(Student.document_number)
+    for separator in ("-", ".", " "):
+        key = func.replace(key, separator, "")
+    rows = db.query(Student.id, Student.document_number, Student.birth_date).filter(
+        or_(Student.document_number == typed, key == normalize_document(typed).lower())).all()
+    matches = [row for row in rows if row.document_number == typed] or rows
+    return _Found(matches[0].id, matches[0].birth_date) if len(matches) == 1 else None
 
 
 class LoginTarget(NamedTuple):
@@ -257,7 +297,7 @@ def _first_access(db: Session, target: LoginTarget, right_date: bool) -> tuple[O
     return account, False
 
 
-def finish_login(db: Session, target: LoginTarget, verified: Verified) -> Entry:
+def finish_login(db: Session, target: LoginTarget, verified: Verified, request: Optional[Request] = None) -> Entry:
     """The session once the checks ran: 401 if not right, 403 if the account is disabled.
 
     A refusal is committed here, so that the counter and the block stay; the caller commits a session.
@@ -270,7 +310,7 @@ def finish_login(db: Session, target: LoginTarget, verified: Verified) -> Entry:
             if block_started:
                 log_activity(db, action="block_student_first_access", category=CATEGORY,
                              description="Bloqueó 15 minutos el primer ingreso de un estudiante por intentos errados",
-                             details={"student_id": target.student_id}, status="warning")
+                             details={"student_id": target.student_id}, status="warning", request=request)
             db.commit()
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=LOGIN_FAILED)
     if not account.is_active:

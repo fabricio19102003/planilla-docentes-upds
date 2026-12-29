@@ -83,6 +83,24 @@ export function useResetToBirthDate() {
   })
 }
 
+export function useUnblockFirstAccess() {
+  const invalidate = useInvalidate(['academic-records', 'students'])
+  return useMutation({
+    mutationFn: async (studentId: number) =>
+      (await api.post(`${records}/students/${studentId}/account/unblock-first-access`)).data,
+    onSuccess: invalidate,
+  })
+}
+
+export function useCorrectBirthDate() {
+  const invalidate = useInvalidate(['academic-records', 'students'])
+  return useMutation({
+    mutationFn: async ({ studentId, ...body }: { studentId: number; birth_date: string; reason: string }) =>
+      (await api.put(`${records}/students/${studentId}/birth-date`, body)).data,
+    onSuccess: invalidate,
+  })
+}
+
 export function useReenrollmentWindows() {
   return useQuery({
     queryKey: [...key, 'windows'],

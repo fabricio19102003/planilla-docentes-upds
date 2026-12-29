@@ -15,11 +15,11 @@ from sqlalchemy.orm import Session
 from app.database import get_db, slot_released
 from app.models.push_notifications import StudentNotification
 from app.models.student_portal import StudentAccount
-from app.schemas.auth import PasswordChange
+from app.schemas.auth import NO_NUL_PATTERN, PasswordChange
 from app.schemas.push import PublicKeyResponse, PushEndpointPayload, PushSubscriptionPayload
 from app.services import academic_records_queries as records_queries
 from app.services import (
-    exams_sso_service, intensive_courses, migration_documents, push_notifications, reenrollment,
+    app_settings_service, exams_sso_service, intensive_courses, migration_documents, push_notifications, reenrollment,
     reenrollment_changes, reenrollment_receipt_pdf, reenrollment_verification, student_accounts, student_history, student_i18n,
     student_schedule,
 )
@@ -38,8 +38,15 @@ def _localized(request: Request, payload):
 
 
 class StudentLoginRequest(BaseModel):
-    document_number: str = Field(..., min_length=1, max_length=30)
-    password: str = Field(..., min_length=1, max_length=128)
+    document_number: str = Field(..., min_length=1, max_length=30, pattern=NO_NUL_PATTERN)
+    password: str = Field(..., min_length=1, max_length=128, pattern=NO_NUL_PATTERN)
+
+
+@router.get("/auth/options")
+def login_options(response: Response, db: Session = Depends(get_db)):
+    """What the login screen needs before any session: whether to explain the birth date. Nothing else."""
+    response.headers["Cache-Control"] = "public, max-age=60"
+    return {"birth_date_access": app_settings_service.get_student_birth_date_access_enabled(db)}
 
 
 @router.post("/auth/login")
@@ -53,7 +60,7 @@ async def login(payload: StudentLoginRequest, request: Request, db: Session = De
 
 
 def _finish_login(db: Session, request: Request, target, valid: bool):
-    entry = student_accounts.finish_login(db, target, valid)
+    entry = student_accounts.finish_login(db, target, valid, request)
     if entry.first_access:
         log_activity(
             db, action="student_first_access", category=CATEGORY,

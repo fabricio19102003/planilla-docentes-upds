@@ -71,20 +71,26 @@ La tarjeta **Documento de identidad** vale para todos: muestra el estado (*Sin d
 **Primer ingreso con la fecha de nacimiento (no hace falta crear nada antes):**
 
 1. El estudiante entra en `/estudiante/login` con su número de documento y, como contraseña, su fecha de nacimiento: día, mes y año en 8 números (quien nació el 5 de marzo de 2001 escribe `05032001`; también vale `05/03/2001` o `5-3-2001`; no vale el año con dos cifras ni el orden mes-día).
-2. En ese momento se crea la cuenta y **solo puede elegir su contraseña**: no ve ningún otro dato hasta hacerlo. La nueva no puede ser su fecha de nacimiento ni su documento.
+2. En ese momento se crea la cuenta y **solo puede elegir su contraseña**: no ve ningún otro dato hasta hacerlo. La nueva no puede contener su fecha de nacimiento ni su documento.
 3. Elegida la contraseña, la fecha de nacimiento no vuelve a abrir esa cuenta.
 
-Después de 5 intentos errados, ese primer ingreso se cierra 15 minutos (aunque escriba bien la fecha); la pantalla muestra siempre el mismo mensaje. No se crea la cuenta mientras la fecha no sea correcta.
+Después de 5 intentos errados, ese primer ingreso se cierra 15 minutos (aunque escriba bien la fecha); la pantalla muestra siempre el mismo mensaje. No se crea la cuenta mientras la fecha no sea correcta. La ficha del estudiante dice **hasta cuándo está cerrado**; si ya verificaste quién es, tocá **Abrir el acceso ahora** y puede volver a intentar de inmediato.
+
+Quien todavía no entró figura como «Todavía no entró: su primera contraseña es su fecha de nacimiento». No hay nada que restablecer: entra con su documento y su fecha.
+
+**Si la fecha de nacimiento está mal o falta:** verificá su documento, tocá **Corregir fecha de nacimiento** en **Datos personales**, escribí la fecha correcta y el **motivo**, y guardá. Quien todavía no eligió contraseña entra con la fecha corregida (si estaba cerrado por intentos errados, se abre). El registro de actividad guarda quién la cambió, el motivo y la fecha de antes y de después. Si también está mal en el SAADS antiguo, corregila allí: una nueva importación del historial la reemplaza por la del SAADS.
 
 En la tarjeta **Portal del estudiante** se ve si **nunca ingresó**, cuándo fue el último ingreso o si está **Por elegir contraseña**. Los primeros ingresos, los bloqueos y los restablecimientos quedan en el registro de actividad (categoría del portal y de registro académico), sin la fecha escrita.
 
 **Si no puede entrar u olvidó su contraseña:**
 
 1. Verificá quién es (documento en mano).
-2. En su ficha, tarjeta **Portal del estudiante**, tocá **Restablecer acceso** y confirmá. La cuenta vuelve a la fecha de nacimiento, se cierran sus sesiones abiertas y se levanta el bloqueo. Una cuenta deshabilitada sigue deshabilitada.
-3. Si su fecha de nacimiento falta o está mal, el botón no aparece o no le sirve: usá la clave temporal (abajo).
+2. En su ficha, tarjeta **Portal del estudiante**, tocá **Restablecer acceso** y confirmá (el botón solo aparece a quien ya tiene cuenta). La cuenta vuelve a la fecha de nacimiento, se cierran sus sesiones abiertas y se levanta el bloqueo. Una cuenta deshabilitada sigue deshabilitada.
+3. Si su fecha de nacimiento falta o está mal, corregila primero (arriba) o usá la clave temporal (abajo).
 
-**Apagar el ingreso con fecha de nacimiento:** en **Configuración → Acceso de estudiantes**, desactivá **Primer ingreso con la fecha de nacimiento**. Deja de abrir de inmediato (también las sesiones que todavía no eligieron contraseña) y queda solo la clave temporal.
+**Apagar el ingreso con fecha de nacimiento:** en **Configuración → Acceso de estudiantes**, desactivá **Primer ingreso con la fecha de nacimiento**. Deja de abrir de inmediato (también las sesiones que todavía no eligieron contraseña), la pantalla de ingreso deja de mencionar la fecha (puede tardar un minuto) y queda solo la clave temporal.
+
+**Muchos a la vez desde la red del campus:** el ingreso de estudiantes admite una ráfaga de 200 intentos y 60 por minuto desde una misma dirección. Si aparece «Demasiados intentos», que esperen un minuto.
 
 **Clave temporal para un estudiante:**
 

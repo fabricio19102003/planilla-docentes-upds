@@ -57,6 +57,15 @@ function useSession() {
   }
 }
 
+/** Public: what the login screen explains depends on whether the birth date opens an access. */
+export function useStudentLoginOptions() {
+  return useQuery({
+    queryKey: [...key, 'login-options'],
+    queryFn: async () => (await studentApi.get<{ birth_date_access: boolean }>('/auth/options')).data,
+    staleTime: 60_000,
+  })
+}
+
 export function useStudentLogin() {
   const save = useSession()
   return useMutation({

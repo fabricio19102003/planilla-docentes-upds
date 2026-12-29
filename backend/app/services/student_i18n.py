@@ -64,7 +64,7 @@ _PAIRS: list[tuple[str, str]] = [
     ("Not authenticated", "Não autenticado"),  # the bearer scheme when no token comes
     (student_accounts.WRONG_CURRENT_PASSWORD, "Senha atual incorreta"),
     (student_accounts.SAME_PASSWORD, "A nova senha deve ser diferente da atual"),
-    (student_accounts.PERSONAL_PASSWORD, "Sua senha não pode ser sua data de nascimento nem o número do seu documento"),
+    (student_accounts.PERSONAL_PASSWORD, "Sua senha não pode conter sua data de nascimento nem o número do seu documento"),
     # re-enrollment
     (reenrollment.NO_PAYMENT_CONTROL,
      "O Registro ainda não carregou o controle de pagamentos. Tente novamente mais tarde."),

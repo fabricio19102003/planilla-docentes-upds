@@ -92,9 +92,13 @@ class PasswordReset(BaseModel):
         return v
 
 
+# Neither PostgreSQL text nor bcrypt takes a NUL character: refused as invalid input instead of failing.
+NO_NUL_PATTERN = r"^[^\x00]*$"
+
+
 class PasswordChange(BaseModel):
-    current_password: str
-    new_password: str
+    current_password: str = Field(..., pattern=NO_NUL_PATTERN)
+    new_password: str = Field(..., pattern=NO_NUL_PATTERN)
 
     @field_validator('new_password')
     @classmethod

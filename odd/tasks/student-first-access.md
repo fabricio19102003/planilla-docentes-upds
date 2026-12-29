@@ -20,10 +20,11 @@ Branch `feat/student-first-access`, on top of `feat/enrollment-changes`. In prod
 ## Tasks
 - [x] T1 [F1-F8] Backend, screens and guide.
 
-- [ ] T2 [F9-F11] Gaps found while preparing QA (F9-F11) and the verification (F12-F13, lows and texts).
+- [x] T2 [F9-F11] Gaps found while preparing QA (F9-F11) and the verification (F12-F13, lows and texts).
 
 ## Log
 - L1 (user, 2026-12-29): «mi idea es que todos tengan una passwd por deffault y al primer login que lo tengan que cambiar». Told that one key for everybody lets anyone who knows a document take the account, and that the birth date has a smaller form of the same risk, they chose «Fecha de nacimiento como contraseña inicial». No WhatsApp. Recovery by a link to the email on file is left for the support module.
 - L2 (production, counts only): 3.231 birth dates, 2.627 different, no more than 4 students per date, no placeholder dates, no documents equal after normalizing.
 - L3 (agent): found preparing QA: a wrong birth date could not be corrected and a closed access was invisible to Registro. The setting is published on (user, 2026-12-29: «quiero que se publique y quede encendido»).
 - L4 (verification of e26c44d): GO, no blocker. The birth date opens nothing but choosing the password on 401 routes; counter holds in parallel over two processes; answers identical. To fix: the limit per address refuses 120 of 300 students of one network; unknown documents answer 14 ms slower; lows and texts.
+- L5 (T2 and the whole suites): F9-F13 done. Backend 4853, PostgreSQL 207, checks 112 scripts, CSP 32, Playwright 1349 (the 12 `launch-screen` cases need the dev server and pass there). 200 logins at once on 1,5 CPUs: all enter, the queue drains in 80 s and the rest of the API stays responsive. The seed of missing settings tolerates API processes that start together.

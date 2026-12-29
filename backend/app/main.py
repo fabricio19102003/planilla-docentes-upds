@@ -354,14 +354,12 @@ async def lifespan(app: FastAPI):
     # Seed default business settings if the table is empty.
     # This must run AFTER create_tables() so the ``app_settings`` table exists.
     try:
-        from app.models.app_setting import AppSetting
         from app.services import app_settings_service
 
         db = SessionLocal()
         try:
             # Per-key upsert: only seed keys that don't already exist.
             # This survives partial seeds and future additions of new keys.
-            existing_keys = {row[0] for row in db.query(AppSetting.key).all()}
             defaults_spec = [
                 ("ACTIVE_ACADEMIC_PERIOD", "I/2026", "Período académico activo (ej: I/2026, II/2025)"),
                 ("COMPANY_NAME", "UNIPANDO S.R.L.", "Nombre de la empresa para el encabezado de planilla salarios"),
@@ -378,11 +376,7 @@ async def lifespan(app: FastAPI):
                 ("MIGRATION_DAILY_UPLOAD_LIMIT", "5", "Documentos migratorios que un estudiante puede enviar en 24 horas"),
                 ("STUDENT_BIRTH_DATE_ACCESS_ENABLED", "true", "Permite el primer ingreso del estudiante con su fecha de nacimiento"),
             ]
-            added = 0
-            for key, value, desc in defaults_spec:
-                if key not in existing_keys:
-                    db.add(AppSetting(key=key, value=value, description=desc))
-                    added += 1
+            added = app_settings_service.seed_missing(db, defaults_spec)
             if added:
                 db.commit()
                 logger.info("Seeded %d missing app settings", added)

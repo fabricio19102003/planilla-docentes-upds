@@ -9,6 +9,10 @@ from typing import NamedTuple, Optional
 
 MAX_FAILURES = 5
 BLOCK_FOR = timedelta(minutes=15)
+EARLIEST_BIRTH_YEAR = 1900
+# Shorter pieces («5301», a short document) turn up by chance inside a good password.
+_MIN_CONTAINED_DATE = 6
+_MIN_CONTAINED_DOCUMENT = 5
 
 # Day, month and year of eight digits, or with one same separator between them; nothing else is guessed.
 _TYPED_DATE = re.compile(r"([0-9]{2})([0-9]{2})([0-9]{4})|([0-9]{1,2})([/. -])([0-9]{1,2})\5([0-9]{4})")
@@ -29,7 +33,7 @@ def parse_typed_date(typed: str) -> Optional[date]:
         read = date(int(year), int(month), int(day))
     except ValueError:
         return None
-    return read if read.year >= 1900 else None  # «20010305» is not the year 305
+    return read if read.year >= EARLIEST_BIRTH_YEAR else None  # «20010305» is not the year 305
 
 
 def _digits(value: date) -> bytes:
@@ -64,13 +68,23 @@ def _date_spellings(value: date) -> set[str]:
     return spellings
 
 
+def is_plausible_birth_date(value: date, today: date) -> bool:
+    return value.year >= EARLIEST_BIRTH_YEAR and value <= today
+
+
+def _is_or_contains(plain: str, secret: str, min_contained: int) -> bool:
+    return plain == secret or (len(secret) >= min_contained and secret in plain)
+
+
 def is_personal_data(password: str, birth_date: Optional[date], document_number: str) -> bool:
-    """Whether the password is just the birth date or the document, however they are usually written."""
+    """Whether the password is, or contains, the whole birth date or document, however they are usually written."""
     plain = _plain(password)
     document = _plain(document_number)
     # «I-11626046» is also written without the letter of its kind.
     documents = {document, document.lstrip("abcdefghijklmnopqrstuvwxyz")} - {""}
-    return plain in documents or (birth_date is not None and plain in _date_spellings(birth_date))
+    dates = _date_spellings(birth_date) if birth_date is not None else set()
+    return (any(_is_or_contains(plain, each, _MIN_CONTAINED_DOCUMENT) for each in documents)
+            or any(_is_or_contains(plain, each, _MIN_CONTAINED_DATE) for each in dates))
 
 
 class Attempt(NamedTuple):
@@ -80,9 +94,14 @@ class Attempt(NamedTuple):
     block_started: bool
 
 
+def closed_until(blocked_until: Optional[datetime], now: datetime) -> Optional[datetime]:
+    """When the access opens again, or ``None`` if it is open now."""
+    return blocked_until if blocked_until is not None and now < blocked_until else None
+
+
 def register_attempt(failures: int, blocked_until: Optional[datetime], correct: bool, now: datetime) -> Attempt:
     """The counter after one attempt: while blocked even a right date is refused, and the block does not grow."""
-    if blocked_until is not None and now < blocked_until:
+    if closed_until(blocked_until, now) is not None:
         return Attempt(False, failures, blocked_until, False)
     if correct:
         return Attempt(True, 0, None, False)

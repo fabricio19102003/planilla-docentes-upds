@@ -79,6 +79,23 @@ def test_wrong_attempts_at_once_are_all_counted(database):
     assert _at_once(database, [RIGHT]) == [401]
 
 
+def test_a_loose_login_a_closed_access_and_a_correction_on_postgres(database):
+    Session = sessionmaker(bind=database, autoflush=False)
+    with Session() as db:
+        assert student_accounts.find_login_account(db, " 748-50.00 ").student_id is not None
+        assert student_accounts.find_login_account(db, "9999999").student_id is None
+        assert student_accounts.find_login_account(db, "..--").student_id is None
+    assert _at_once(database, [WRONG] * 5) == [401] * 5
+
+    with Session.begin() as db:
+        student = db.query(Student).one()
+        assert student_accounts.first_access_closed_until(db, student, None) is not None
+        before = student_accounts.correct_birth_date(db, student, date(2001, 4, 5), date(2026, 12, 29))
+        assert before == date(2001, 3, 5)
+
+    assert _at_once(database, ["05042001"]) == [(True, True)]
+
+
 def test_the_upgrade_keeps_the_accounts_and_the_downgrade_works_on_postgres(monkeypatch):
     url = os.getenv(URL_VARIABLE)
     if not url:

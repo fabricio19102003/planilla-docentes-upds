@@ -59,7 +59,10 @@ export const ptBR = {
 
   // login
   "login.eyebrow": "UPDS Cobija · Estudantes",
-  "login.lead": "Entre com seu número de documento. Na primeira vez, sua senha é sua data de nascimento: dia, mês e ano em 8 números (se você nasceu em 5 de março de 2001, digite 05032001).",
+  "login.lead": "Entre com seu número de documento.",
+  "login.leadBirth": "A data de nascimento se escreve com dia, mês e ano em 8 números: se você nasceu em 5 de março de 2001, digite 05032001.",
+  "login.leadKey": "Na primeira vez, use a senha temporária que o Registro lhe entregou.",
+  "login.birthHint": "Na primeira vez, ou se o Registro redefiniu seu acesso, sua senha é sua data de nascimento.",
   "login.document": "Número do documento",
   "login.documentPlaceholder": "Ex.: 7485000 ou I-11626046",
   "login.password": "Senha",
@@ -67,14 +70,14 @@ export const ptBR = {
   "login.error": "Não foi possível entrar. Tente novamente.",
   "login.submit": "Entrar",
   "login.forgot": "Não consegue entrar ou esqueceu sua senha? Procure o Registro.",
-  "login.help": "Se não conseguir entrar, procure o Registro.",
+  "login.help": "Se você errou várias vezes, espere 15 minutos ou procure o Registro.",
 
   // pw
   "pw.eyebrow": "Sua conta",
   "pw.title": "Crie sua senha",
   "pw.leadChange": "Altere sua senha do portal.",
   "pw.leadForced": "Antes de continuar, substitua a senha temporária por uma senha sua.",
-  "pw.leadFirst": "Antes de continuar, crie uma senha sua. Ela não pode ser sua data de nascimento nem seu documento.",
+  "pw.leadFirst": "Antes de continuar, crie uma senha sua. Ela não pode conter sua data de nascimento nem seu documento.",
   "pw.birth": "Sua data de nascimento",
   "pw.birthPlaceholder": "Ex.: 05032001",
   "pw.current": "Senha atual",

@@ -17,6 +17,7 @@ from __future__ import annotations
 import logging
 from typing import Optional
 
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.models.app_setting import AppSetting
@@ -285,3 +286,23 @@ def get_student_birth_date_access_enabled(db: Session) -> bool:
 
 def set_student_birth_date_access_enabled(db: Session, value: bool) -> AppSetting:
     return update_setting(db, KEY_STUDENT_BIRTH_DATE_ACCESS_ENABLED, _format_bool(value))
+
+
+def _existing_keys(db: Session) -> set[str]:
+    return {key for (key,) in db.query(AppSetting.key)}
+
+
+def seed_missing(db: Session, defaults: list[tuple[str, str, str]]) -> int:
+    """Add the settings that do not exist yet; returns how many. API processes that start together may both miss a
+    key: the second insert is refused by the database and the value already stored stays. Does not commit."""
+    known, added = _existing_keys(db), 0
+    for key, value, description in defaults:
+        if key in known:
+            continue
+        try:
+            with db.begin_nested():
+                db.add(AppSetting(key=key, value=value, description=description))
+            added += 1
+        except IntegrityError:
+            logger.info("Setting %s was added by another process", key)
+    return added

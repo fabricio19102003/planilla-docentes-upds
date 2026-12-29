@@ -107,6 +107,8 @@ export interface StudentDetail {
   account?: PortalAccount | null
   /** The birth date can open this student's access (setting on and date on file); only with `overview`. */
   birth_date_access_available?: boolean
+  /** Until when failed attempts keep the birth date from opening (server time, UTC); only with `overview`. */
+  first_access_closed_until?: string | null
   /** The request of the current re-enrollment window; only the admin student detail includes it (null: none). */
   reenrollment?: StudentReenrollmentLink | null
 }

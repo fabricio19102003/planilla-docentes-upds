@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 import logging
+import math
 import os
 import secrets
 from datetime import datetime, timedelta
+from pathlib import Path
 from typing import Optional
 
 import anyio
@@ -28,11 +30,29 @@ def _cost(hashed: str) -> str:
     return hashed.split("$")[2]
 
 
+def read_cpu_max(proc_cgroup: Path = Path("/proc/self/cgroup"), root: Path = Path("/sys/fs/cgroup")) -> Optional[str]:
+    """``cpu.max`` of this process's cgroup (v2), or ``None`` where there is none to read."""
+    try:
+        own = proc_cgroup.read_text().strip().rpartition("::")[2]
+        return (root / own.lstrip("/") / "cpu.max").read_text()
+    except OSError:
+        return None
+
+
+def usable_cpus(cpus: int, cpu_max: Optional[str]) -> int:
+    """``cpus``, capped by a CPU quota: a container limited to 1.5 CPUs still sees every core of its host."""
+    quota, _, period = (cpu_max or "").strip().partition(" ")
+    if not (quota.isdigit() and period.isdigit()):
+        return cpus
+    return min(cpus, max(1, math.ceil(int(quota) / int(period))))
+
+
 _hashing: Optional[anyio.CapacityLimiter] = None
 
 
 def hashing_limiter() -> anyio.CapacityLimiter:
-    """The threads that may run bcrypt at once in this process: one per CPU, created inside the running event loop.
+    """The threads that may run bcrypt at once in this process: one per usable CPU, created inside the running
+    event loop.
 
     bcrypt is CPU-bound, so more threads than CPUs only make each one slower. They are kept apart from the thread
     pool the requests' database steps use: in a burst of logins the hashing queue is long, and a step queued behind
@@ -41,7 +61,7 @@ def hashing_limiter() -> anyio.CapacityLimiter:
     global _hashing
     if _hashing is None:
         cpus = len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else os.cpu_count()
-        _hashing = anyio.CapacityLimiter(cpus or 2)
+        _hashing = anyio.CapacityLimiter(usable_cpus(cpus or 2, read_cpu_max()))
     return _hashing
 
 

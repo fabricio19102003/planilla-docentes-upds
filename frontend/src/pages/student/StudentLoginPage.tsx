@@ -3,7 +3,7 @@ import { AlertCircle, GraduationCap, IdCard, KeyRound, LogIn } from 'lucide-reac
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 
-import { useStudentLogin } from '@/api/hooks/useStudentPortal'
+import { useStudentLogin, useStudentLoginOptions } from '@/api/hooks/useStudentPortal'
 import { LanguageSwitch } from '@/components/student/LanguageSwitch'
 import { AccessCard } from '@/components/student/access/AccessCard'
 import { AccessInput } from '@/components/student/access/AccessInput'
@@ -19,6 +19,8 @@ export function StudentLoginPage() {
   const navigate = useNavigate()
   const t = useStudentT()
   const login = useStudentLogin()
+  // Unknown (still loading or failed) says nothing about the birth date.
+  const birthDateAccess = useStudentLoginOptions().data?.birth_date_access
   const [documentNumber, setDocumentNumber] = useState('')
   const [password, setPassword] = useState('')
   const [visible, setVisible] = useState(false)
@@ -36,7 +38,11 @@ export function StudentLoginPage() {
       <AccessCard
         icon={<GraduationCap />} eyebrow={t('login.eyebrow')} shake={login.isError}
         title={t('portal.title')}
-        lead={t('login.lead')}
+        lead={[
+          t('login.lead'),
+          birthDateAccess === true && t('login.leadBirth'),
+          birthDateAccess === false && t('login.leadKey'),
+        ].filter(Boolean).join(' ')}
       >
         <form onSubmit={submit} className="sa-form">
           <Field>
@@ -57,7 +63,8 @@ export function StudentLoginPage() {
               <AlertDescription className="font-bold text-(--sp-bad)">
                 {apiErrorMessage(login.error, t('login.error'))}
                 {/* The same for every refused entry, so it does not say whether the document exists. */}
-                {isAxiosError(login.error) && login.error.response?.status === 401 && <span className="block">{t('login.help')}</span>}
+                {birthDateAccess && isAxiosError(login.error) && login.error.response?.status === 401
+                  && <span className="block">{t('login.help')}</span>}
               </AlertDescription>
             </Alert>
           )}
@@ -65,7 +72,7 @@ export function StudentLoginPage() {
             className="sa-submit w-full active:scale-95 motion-reduce:active:scale-100">
             <LogIn aria-hidden="true" />{t('login.submit')}
           </Button>
-          <p className="sa-hint"><KeyRound aria-hidden="true" />{t('login.forgot')}</p>
+          <p className="sa-hint"><KeyRound aria-hidden="true" />{t(birthDateAccess ? 'login.birthHint' : 'login.forgot')}</p>
         </form>
       </AccessCard>
     </main>
