@@ -10,12 +10,13 @@ from typing import Any, Optional
 from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
-from app.models.support import SupportTicket
+from app.models.support import SupportMessage, SupportTicket
 from app.services import student_i18n, support_catalog, support_copy, support_rules, support_tickets
 from app.services.chat_service import MAX_BODY_LENGTH
 from app.services.payment_portal_report import normalize_document
 
 SUBJECT = "No puedo entrar"
+
 
 def _checked(value: str, maximum: int, message: str, required: bool = True) -> str:
     cleaned = support_rules.clean_text(value)
@@ -24,8 +25,25 @@ def _checked(value: str, maximum: int, message: str, required: bool = True) -> s
     return cleaned
 
 
-def _of_document(key: str) -> tuple:
-    return (SupportTicket.source == "public", SupportTicket.document_key == key)
+def _of_document(key: str, now: datetime) -> tuple:
+    """The recent questions of a document: the ones its limit counts."""
+    return (SupportTicket.source == "public", SupportTicket.document_key == key,
+            SupportTicket.created_at > now - support_rules.DOCUMENT_WINDOW)
+
+
+def _refuse_flood(db: Session) -> None:
+    support_tickets.refuse_over_limit(
+        db, support_rules.PUBLIC_UNATTENDED_LIMIT, 429, support_copy.PUBLIC_FULL,
+        SupportTicket.source == "public", SupportTicket.status == support_rules.NEW)
+
+
+def _refuse_monologue(db: Session, ticket: SupportTicket) -> None:
+    """Many messages in a row without an answer of staff only fill the board."""
+    limit = support_rules.PUBLIC_MESSAGES_UNANSWERED
+    last = db.query(SupportMessage.sender).filter(SupportMessage.ticket_id == ticket.id).order_by(
+        SupportMessage.id.desc()).limit(limit).all()
+    if len(last) == limit and all(sender == support_tickets.STUDENT for (sender,) in last):
+        raise HTTPException(status_code=429, detail=support_copy.WAIT_FOR_ANSWER.format(limit=limit))
 
 
 def open_ticket(db: Session, *, document_number: str, name: str, contact: Optional[str], body: str,
@@ -41,9 +59,11 @@ def open_ticket(db: Session, *, document_number: str, name: str, contact: Option
     code = support_rules.new_code()
     if website.strip():
         return code
-    support_tickets.lock_owner(db, f"document:{key}")
-    support_tickets.refuse_over_limit(db, support_rules.DOCUMENT_OPEN_LIMIT, 429, support_copy.DOCUMENT_LIMIT, *_of_document(key))
     now = datetime.utcnow()
+    support_tickets.lock_owner(db, f"document:{key}")
+    support_tickets.refuse_over_limit(
+        db, support_rules.DOCUMENT_OPEN_LIMIT, 429, support_copy.DOCUMENT_LIMIT, *_of_document(key, now))
+    _refuse_flood(db)
     ticket = SupportTicket(
         category_id=support_catalog.access_category(db).id, source="public", public_document=document,
         document_key=key, public_name=name, public_contact=contact, code_hash=support_rules.code_hash(code),
@@ -85,8 +105,10 @@ def reply(db: Session, code: str, body: str, language: str) -> dict[str, Any]:
     key = found.document_key
     support_tickets.lock_owner(db, f"document:{key}")
     ticket = support_tickets.locked(db, SupportTicket.id == found.id)
+    _refuse_monologue(db, ticket)
+    now = datetime.utcnow()
     support_tickets.answer_as_requester(
-        db, ticket, body, datetime.utcnow(), author_name=ticket.public_name, limit=support_rules.DOCUMENT_OPEN_LIMIT,
-        limit_status=429, limit_message=support_copy.DOCUMENT_LIMIT, owner=_of_document(key))
+        db, ticket, body, now, author_name=ticket.public_name, limit=support_rules.DOCUMENT_OPEN_LIMIT,
+        limit_status=429, limit_message=support_copy.DOCUMENT_LIMIT, owner=_of_document(key, now))
     db.commit()
     return _view(db, ticket, language)

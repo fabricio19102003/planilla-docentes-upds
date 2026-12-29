@@ -252,7 +252,10 @@ _PAIRS: list[tuple[str, str]] = [
     (support_copy.STUDENT_LIMIT,
      "Você já tem {limit} chamados sem resolver. Espere algum ser resolvido para abrir ou reabrir outro."),
     (support_copy.DOCUMENT_LIMIT,
-     "Já existem {limit} consultas sem resolver com este documento. Use seu código de acompanhamento para continuar."),
+     "Já há {limit} consultas recentes com este documento. Use seu código de acompanhamento para continuar ou vá ao "
+     "Registro."),
+    (support_copy.PUBLIC_FULL, "Há consultas demais em espera. Tente mais tarde ou vá ao Registro."),
+    (support_copy.WAIT_FOR_ANSWER, "Você já enviou {limit} mensagens. Aguarde a resposta ou vá ao Registro."),
     (support_copy.SUBJECT_REQUIRED, "Escreva um assunto de até {limit} caracteres"),
     (support_copy.UNKNOWN_CATEGORY, "Escolha uma categoria disponível"),
     (support_copy.WRONG_CODE, "Não encontramos uma consulta com esse código."),

@@ -13,6 +13,9 @@ ACCESS_KEY = "access"
 
 STUDENT_OPEN_LIMIT = 5
 DOCUMENT_OPEN_LIMIT = 3
+DOCUMENT_WINDOW = timedelta(hours=24)  # whoever fills somebody else's document blocks it one day at most
+PUBLIC_UNATTENDED_LIMIT = 500  # new public tickets nobody took: beyond it, it is a flood
+PUBLIC_MESSAGES_UNANSWERED = 10
 CLOSE_AFTER = timedelta(days=7)
 REOPEN_FOR = timedelta(days=30)
 

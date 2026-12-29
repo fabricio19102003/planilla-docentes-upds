@@ -170,6 +170,39 @@ def test_three_not_resolved_per_document_however_it_is_spelled(client, db_sessio
     assert _send(client).status_code == 201
 
 
+def test_filling_the_document_of_somebody_blocks_it_one_day_at_most(client, db_session, anonymous):
+    for _ in range(3):
+        assert _send(client).status_code == 201
+    refused = _send(client)
+    assert refused.status_code == 429 and "Registro" in refused.json()["detail"]
+    db_session.query(SupportTicket).update({"created_at": datetime.utcnow() - timedelta(hours=24, minutes=1)})
+    db_session.flush()
+    assert _send(client).status_code == 201
+
+
+def test_a_flood_of_unattended_questions_stops_new_ones(client, db_session, anonymous, monkeypatch):
+    monkeypatch.setattr(support_rules, "PUBLIC_UNATTENDED_LIMIT", 2)
+    code = _send(client, document_number="1").json()["code"]
+    assert _send(client, document_number="2").status_code == 201
+    refused = _send(client, document_number="3")
+    assert refused.status_code == 429 and "Registro" in refused.json()["detail"]
+    assert client.post(f"{PUBLIC}/lookup", json={"code": code}).status_code == 200  # who already asked goes on
+    db_session.query(SupportTicket).filter_by(public_document="1").update({"status": "en_atencion"})
+    db_session.flush()
+    assert _send(client, document_number="3").status_code == 201
+
+
+def test_ten_messages_without_an_answer_at_most(client, db_session, anonymous, admin_token):
+    code = _send(client).json()["code"]
+    say = lambda: client.post(f"{PUBLIC}/reply", json={"code": code, "body": "hola"}).status_code
+    assert [say() for _ in range(9)] == [200] * 9
+    assert say() == 429
+    ticket = db_session.query(SupportTicket).one()
+    assert db_session.query(SupportMessage).filter_by(ticket_id=ticket.id).count() == 10
+    client.post(f"{STAFF}/tickets/{ticket.id}/messages", headers=bearer(admin_token), data={"body": "Te ayudo"})
+    assert say() == 200
+
+
 def test_a_reply_reopens_only_within_thirty_days_and_the_limit(client, db_session, anonymous, admin_token):
     code = _send(client).json()["code"]
     ticket = db_session.query(SupportTicket).one()
