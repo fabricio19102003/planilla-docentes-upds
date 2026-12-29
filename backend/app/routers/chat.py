@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import logging
 from typing import Optional
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile, status
@@ -20,8 +19,6 @@ from app.schemas.chat import (
 )
 from app.services import chat_service
 from app.utils.auth import get_current_user, require_admin, require_docente
-
-logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/chat", tags=["chat"])
 
@@ -224,18 +221,4 @@ def download_attachment(
             raise not_found
     elif current_user.role != "admin":
         raise not_found
-    path = chat_service.resolve_attachment_path(attachment)
-    if path is None:
-        logger.warning("Chat attachment %s is missing on disk", attachment.id)
-        raise not_found
-    return FileResponse(
-        path,
-        media_type=attachment.content_type,
-        headers={
-            "Content-Disposition": chat_service.content_disposition(
-                attachment.original_filename, attachment.content_type
-            ),
-            "X-Content-Type-Options": "nosniff",
-            "Cache-Control": "private, no-store",
-        },
-    )
+    return chat_service.private_file_response(attachment)

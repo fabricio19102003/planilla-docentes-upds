@@ -54,6 +54,12 @@ def chat_preview(body: str) -> str:
 STUDENT_REENROLLMENT_URL = "/estudiante/rematricula"
 STUDENT_INTENSIVE_URL = "/estudiante/intensivos"
 STUDENT_EXAMS_URL = "/estudiante/examenes"
+STUDENT_SUPPORT_URL = "/estudiante/ayuda?ticket={ticket_id}"
+
+SUPPORT_ANSWERED_TITLE = "Respondimos tu ticket"
+SUPPORT_ANSWERED = "Registro respondió tu ticket n.º {number}. Ábrelo en Ayuda para leerlo."
+SUPPORT_CLOSED_TITLE = "Tu ticket fue resuelto"
+SUPPORT_CLOSED = "El ticket n.º {number} quedó resuelto. Puedes reabrirlo respondiendo durante 30 días."
 
 REENROLLMENT_OBSERVED_TITLE = "Tu rematrícula tiene una observación"
 REENROLLMENT_OBSERVED = "Registro observó tu solicitud de rematrícula de {term_code}. Motivo: {reason}"
@@ -205,6 +211,10 @@ EXAM_RESULT_SCORED = "Ya puedes ver tu resultado de «{exam_title}» de {subject
 EXAM_RESULT = "Ya puedes ver tu resultado de «{exam_title}» de {subject}."
 
 STUDENT_PAIRS: list[tuple[str, str]] = [
+    (SUPPORT_ANSWERED_TITLE, "Respondemos seu chamado"),
+    (SUPPORT_ANSWERED, "O Registro respondeu seu chamado n.º {number}. Abra-o em Ajuda para ler."),
+    (SUPPORT_CLOSED_TITLE, "Seu chamado foi resolvido"),
+    (SUPPORT_CLOSED, "O chamado n.º {number} foi resolvido. Você pode reabri-lo respondendo em até 30 dias."),
     (REENROLLMENT_OBSERVED_TITLE, "Sua rematrícula tem uma observação"),
     (REENROLLMENT_OBSERVED,
      "O Registro fez uma observação na sua solicitação de rematrícula de {term_code}. Motivo: {reason}"),

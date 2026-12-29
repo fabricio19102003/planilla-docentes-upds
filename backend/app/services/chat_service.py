@@ -5,6 +5,7 @@ import logging
 import re
 import secrets
 import unicodedata
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -12,6 +13,7 @@ from typing import Iterable, Optional
 from urllib.parse import quote
 
 from fastapi import HTTPException, Request, UploadFile, status
+from fastapi.responses import FileResponse
 from sqlalchemy import func, or_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -41,6 +43,13 @@ PREVIEW_LENGTH = 120
 DEFAULT_PAGE_SIZE = 200
 MAX_PAGE_SIZE = 500
 STAFF_NAME = "Administración"
+MESSAGE_TOO_LONG = "El mensaje no puede superar los {limit} caracteres"
+TOO_MANY_FILES = "Solo se permiten hasta {limit} archivos por mensaje"
+EMPTY_MESSAGE = "Escribe un mensaje o adjunta un archivo"
+FILE_TOO_LARGE = "El archivo supera el máximo de {limit} MB"
+FILES_TOO_LARGE = "Los archivos de un mensaje no pueden superar {limit} MB en total"
+INVALID_FILE = "Solo se permiten archivos PDF, JPEG, PNG o WEBP válidos"
+FILE_NOT_FOUND = "Archivo no encontrado"
 
 ALLOWED_CONTENT_TYPES = {
     "application/pdf": ".pdf",
@@ -109,18 +118,18 @@ def prepare_message(body: Optional[str], uploads: Iterable[UploadFile]) -> tuple
     if len(text) > MAX_BODY_LENGTH:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail=f"El mensaje no puede superar los {MAX_BODY_LENGTH} caracteres",
+            detail=MESSAGE_TOO_LONG.format(limit=MAX_BODY_LENGTH),
         )
     files = [upload for upload in uploads if upload.filename]
     if len(files) > MAX_ATTACHMENTS:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail=f"Solo se permiten hasta {MAX_ATTACHMENTS} archivos por mensaje",
+            detail=TOO_MANY_FILES.format(limit=MAX_ATTACHMENTS),
         )
     if not text and not files:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="Escribe un mensaje o adjunta un archivo",
+            detail=EMPTY_MESSAGE,
         )
 
     prepared: list[PreparedAttachment] = []
@@ -130,16 +139,13 @@ def prepare_message(body: Optional[str], uploads: Iterable[UploadFile]) -> tuple
         if len(content) > MAX_ATTACHMENT_BYTES:
             raise HTTPException(
                 status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
-                detail=f"El archivo supera el máximo de {MAX_ATTACHMENT_BYTES // (1024 * 1024)} MB",
+                detail=FILE_TOO_LARGE.format(limit=MAX_ATTACHMENT_BYTES // (1024 * 1024)),
             )
         total_bytes += len(content)
         if total_bytes > MAX_MESSAGE_ATTACHMENT_BYTES:
             raise HTTPException(
                 status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
-                detail=(
-                    "Los archivos de un mensaje no pueden superar "
-                    f"{MAX_MESSAGE_ATTACHMENT_BYTES // (1024 * 1024)} MB en total"
-                ),
+                detail=FILES_TOO_LARGE.format(limit=MAX_MESSAGE_ATTACHMENT_BYTES // (1024 * 1024)),
             )
         detected = detect_content_type(content)
         declared = (upload.content_type or "").split(";")[0].strip().lower()
@@ -148,7 +154,7 @@ def prepare_message(body: Optional[str], uploads: Iterable[UploadFile]) -> tuple
         if detected is None or declared != detected:
             raise HTTPException(
                 status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
-                detail="Solo se permiten archivos PDF, JPEG, PNG o WEBP válidos",
+                detail=INVALID_FILE,
             )
         prepared.append(
             PreparedAttachment(
@@ -208,9 +214,7 @@ def send_message(
     request: Optional[Request] = None,
 ) -> ChatMessage:
     """Store files, then the message and its audit entry; remove the files if the write fails."""
-    directory = attachments_dir()
-    written: list[Path] = []
-    try:
+    with attachment_writes(db) as store:
         now = _utcnow()
         message = ChatMessage(
             conversation_id=conversation.id,
@@ -220,14 +224,9 @@ def send_message(
             created_at=now,
         )
         for item in attachments:
-            stored = f"{secrets.token_hex(16)}{ALLOWED_CONTENT_TYPES[item.content_type]}"
-            path = directory / stored
-            with open(path, "xb") as handle:
-                written.append(path)
-                handle.write(item.content)
             message.attachments.append(
                 ChatAttachment(
-                    stored_filename=stored,
+                    stored_filename=store(item),
                     original_filename=item.original_filename,
                     content_type=item.content_type,
                     size_bytes=len(item.content),
@@ -259,6 +258,25 @@ def send_message(
         )
         db.commit()
         return message
+
+
+@contextmanager
+def attachment_writes(db: Session):
+    """Yields what stores one prepared attachment and returns its random name. When the block fails, the transaction
+    is rolled back and the stored files are removed."""
+    directory = attachments_dir()
+    written: list[Path] = []
+
+    def store(item: PreparedAttachment) -> str:
+        stored = f"{secrets.token_hex(16)}{ALLOWED_CONTENT_TYPES[item.content_type]}"
+        path = directory / stored
+        with open(path, "xb") as handle:
+            written.append(path)
+            handle.write(item.content)
+        return stored
+
+    try:
+        yield store
     except Exception:
         db.rollback()
         for path in written:
@@ -266,12 +284,22 @@ def send_message(
         raise
 
 
-def resolve_attachment_path(attachment: ChatAttachment) -> Optional[Path]:
+def private_file_response(attachment) -> FileResponse:
+    """A stored attachment (of the chat or of a support ticket) for somebody already allowed to read it."""
     name = attachment.stored_filename
-    if not name or Path(name).name != name:
-        return None
-    path = Path(settings.CHAT_ATTACHMENTS_DIR) / name
-    return path if path.is_file() else None
+    path = Path(settings.CHAT_ATTACHMENTS_DIR) / name if name and Path(name).name == name else None
+    if path is None or not path.is_file():
+        logger.warning("Attachment %s is missing on disk", attachment.id)
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=FILE_NOT_FOUND)
+    return FileResponse(
+        path,
+        media_type=attachment.content_type,
+        headers={
+            "Content-Disposition": content_disposition(attachment.original_filename, attachment.content_type),
+            "X-Content-Type-Options": "nosniff",
+            "Cache-Control": "private, no-store",
+        },
+    )
 
 
 # ── Reading ──────────────────────────────────────────────────────────────────
