@@ -17,12 +17,17 @@ from app.models.user import User
 
 class StudentAccount(TimestampedCatalog, Base):
     __tablename__ = "student_accounts"
-    __table_args__ = (UniqueConstraint("student_id", name="uq_student_account_student"),)
+    __table_args__ = (
+        UniqueConstraint("student_id", name="uq_student_account_student"),
+        # The birth date opens only an account whose password is still to be chosen.
+        CheckConstraint("NOT birth_date_access OR must_change_password", name="ck_student_account_birth_access"),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     student_id: Mapped[int] = mapped_column(ForeignKey("students.id", ondelete="RESTRICT"), nullable=False)
     password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
     must_change_password: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    birth_date_access: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false(), nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     # Part of every student token: issuing a new temporary password bumps it and ends open sessions.
     token_version: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
@@ -33,6 +38,25 @@ class StudentAccount(TimestampedCatalog, Base):
     last_login: Mapped[Optional[datetime]] = mapped_column(DateTime)
 
     student: Mapped[Student] = relationship()
+
+
+class FirstAccessCounter(Base):
+    """Wrong attempts of the first access of one student. Row 0 takes those that concern nobody's, so that every
+    refused login writes the same and unknown documents add no rows."""
+
+    __tablename__ = "student_first_access_counters"
+    __table_args__ = (
+        CheckConstraint("(id = 0 AND student_id IS NULL) OR (student_id IS NOT NULL AND id = student_id)",
+                        name="ck_first_access_counter_key"),
+        CheckConstraint("failures >= 0", name="ck_first_access_counter_failures"),
+        UniqueConstraint("student_id", name="uq_first_access_counter_student"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
+    student_id: Mapped[Optional[int]] = mapped_column(ForeignKey("students.id", ondelete="CASCADE"))
+    failures: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    blocked_until: Mapped[Optional[datetime]] = mapped_column(DateTime)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
 
 
 # The student chose and Registro does not see the request yet: it waits for the payment to be validated.

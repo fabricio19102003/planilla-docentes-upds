@@ -375,6 +375,7 @@ async def lifespan(app: FastAPI):
                 ("DEFAULT_GROUP_SIZE", "40", "Estudiantes por grupo para sugerir cuántos grupos abrir en cada turno"),
                 ("MIGRATION_PROOF_VALIDITY_DAYS", "90", "Días de vigencia de una constancia de trámite sin vencimiento impreso"),
                 ("MIGRATION_DAILY_UPLOAD_LIMIT", "5", "Documentos migratorios que un estudiante puede enviar en 24 horas"),
+                ("STUDENT_BIRTH_DATE_ACCESS_ENABLED", "true", "Permite el primer ingreso del estudiante con su fecha de nacimiento"),
             ]
             added = 0
             for key, value, desc in defaults_spec:

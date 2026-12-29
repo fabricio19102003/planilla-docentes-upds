@@ -26,6 +26,7 @@ const seededSettings = {
   academic_hour_minutes: 45,
   docente_can_edit_profile: false,
   docente_can_edit_photo: false,
+  student_birth_date_access_enabled: true,
   whatsapp_billing_delivery: {
     requested_enabled: false,
     effective_enabled: false,
@@ -135,4 +136,13 @@ test('the settings page confirms before saving and shows the reason the server g
   assert.match(page, /validatePeriod\(/)
   assert.match(page, /rateChangeWarnings\(/)
   assert.match(page, /describeApiError\(/)
+})
+
+test('turning off the students first access with the birth date is saved and reviewed', () => {
+  const form = { ...toSettingsFormState(seededSettings), student_birth_date_access_enabled: false }
+  const payload = buildSettingsPayload(form, seededSettings)
+  assert.deepEqual(payload, { student_birth_date_access_enabled: false })
+  assert.deepEqual(buildSettingsChangeSummary(payload, seededSettings).rows,
+    [{ label: 'Primer ingreso con fecha de nacimiento', value: 'Sí → No' }])
+  assert.match(page, /student-birth-date-access/)
 })

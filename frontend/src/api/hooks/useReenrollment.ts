@@ -72,6 +72,16 @@ export function useSetAccountActive() {
   })
 }
 
+export function useResetToBirthDate() {
+  const invalidate = useInvalidate(['academic-records', 'students'])
+  return useMutation({
+    mutationFn: async (studentId: number) =>
+      (await api.post<{ account: PortalAccount | null }>(
+        `${records}/students/${studentId}/account/reset-to-birth-date`)).data.account,
+    onSuccess: invalidate,
+  })
+}
+
 export function useReenrollmentWindows() {
   return useQuery({
     queryKey: [...key, 'windows'],

@@ -385,6 +385,18 @@ export function SettingsPage() {
               </div>
             </section>
 
+            <section aria-labelledby="settings-students-heading" className="border-t pt-6">
+              <h4 id="settings-students-heading" className="mb-3 text-sm font-semibold text-foreground">Acceso de estudiantes</h4>
+              <PermissionToggle
+                id="student-birth-date-access"
+                checked={form.student_birth_date_access_enabled}
+                title="Primer ingreso con la fecha de nacimiento"
+                description="Quien todavía no eligió contraseña entra con su documento y su fecha de nacimiento. Apagado, solo entra con una clave temporal de Registro."
+                onChange={(checked) => setForm({ ...form, student_birth_date_access_enabled: checked })}
+                disabled={updateMutation.isPending}
+              />
+            </section>
+
             <section aria-labelledby="settings-whatsapp-heading" className="border-t pt-6">
               <div className="mb-3">
                 <h4 id="settings-whatsapp-heading" className="text-sm font-semibold text-foreground">Entrega de facturación por WhatsApp</h4>

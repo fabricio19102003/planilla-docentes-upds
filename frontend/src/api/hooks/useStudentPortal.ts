@@ -20,7 +20,8 @@ import { documentDraft } from '@/lib/documentDraft'
 const key = ['student-portal'] as const
 
 interface Session { access_token: string; must_change_password: boolean }
-export type StudentProfile = StudentDetail['student'] & { must_change_password: boolean }
+/** With `first_access` (entered with the birth date, no password yet) the server sends nothing else of the student. */
+export type StudentProfile = StudentDetail['student'] & { must_change_password: boolean; first_access?: boolean }
 export interface StudentReenrollment {
   window: StudentWindow | null
   eligibility: StudentEligibility
@@ -75,6 +76,11 @@ export function useStudentChangePassword() {
       save(session)
       // The portal guard reads this cached profile as soon as the page navigates home: clear the flag now,
       // not after the refetch that `save` starts, or the stale `true` bounces the student back to the form.
+      // After a first access the cached profile holds nothing to show: drop it and load the whole one.
+      if (queryClient.getQueryData<StudentProfile>([...key, 'me'])?.first_access) {
+        void queryClient.resetQueries({ queryKey: [...key, 'me'] })
+        return
+      }
       queryClient.setQueryData<StudentProfile>([...key, 'me'], (me) => me && { ...me, must_change_password: false })
     },
   })

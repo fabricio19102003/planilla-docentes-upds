@@ -13,7 +13,7 @@ Branch `feat/student-first-access`, on top of `feat/enrollment-changes`. In prod
 - F8 The login screen explains it (es «tú», pt-BR): the first time, the birth date, with an example; what to do when it does not work: go to Registro. The guide explains it to Registro.
 
 ## Tasks
-- [ ] T1 [F1-F8] Backend, screens and guide.
+- [x] T1 [F1-F8] Backend, screens and guide.
 
 ## Log
 - L1 (user, 2026-12-29): «mi idea es que todos tengan una passwd por deffault y al primer login que lo tengan que cambiar». Told that one key for everybody lets anyone who knows a document take the account, and that the birth date has a smaller form of the same risk, they chose «Fecha de nacimiento como contraseña inicial». No WhatsApp. Recovery by a link to the email on file is left for the support module.

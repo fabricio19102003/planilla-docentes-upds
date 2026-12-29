@@ -44,6 +44,7 @@ KEY_CONTRACT_POWER_DATE = "CONTRACT_POWER_DATE"
 KEY_CONTRACT_NOTARY_OFFICE = "CONTRACT_NOTARY_OFFICE"
 KEY_CONTRACT_NOTARY_NAME = "CONTRACT_NOTARY_NAME"
 KEY_CONTRACT_CITY = "CONTRACT_CITY"
+KEY_STUDENT_BIRTH_DATE_ACCESS_ENABLED = "STUDENT_BIRTH_DATE_ACCESS_ENABLED"
 
 # Contract comitente fields: settings key -> snapshot field, in render order.
 CONTRACT_COMITENTE_KEYS: dict[str, str] = {
@@ -79,6 +80,7 @@ _DEFAULTS: dict[str, str] = {
     KEY_CONTRACT_NOTARY_OFFICE: "10",
     KEY_CONTRACT_NOTARY_NAME: "Jaime David Canedo Encinas",
     KEY_CONTRACT_CITY: "Cobija",
+    KEY_STUDENT_BIRTH_DATE_ACCESS_ENABLED: "true",
 }
 
 # ── Generic accessors ──────────────────────────────────────────────────────
@@ -273,3 +275,13 @@ def set_medicine_schedule_assistant_enabled(db: Session, value: bool) -> AppSett
 
 def set_billing_whatsapp_delivery_enabled(db: Session, value: bool) -> AppSetting:
     return update_setting(db, KEY_BILLING_WHATSAPP_DELIVERY_ENABLED, _format_bool(value))
+
+
+def get_student_birth_date_access_enabled(db: Session) -> bool:
+    """Whether a student may enter for the first time with the birth date."""
+    return _parse_bool(get_setting(db, KEY_STUDENT_BIRTH_DATE_ACCESS_ENABLED,
+                                   _DEFAULTS[KEY_STUDENT_BIRTH_DATE_ACCESS_ENABLED]))
+
+
+def set_student_birth_date_access_enabled(db: Session, value: bool) -> AppSetting:
+    return update_setting(db, KEY_STUDENT_BIRTH_DATE_ACCESS_ENABLED, _format_bool(value))

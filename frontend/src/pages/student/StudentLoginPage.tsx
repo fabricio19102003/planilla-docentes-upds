@@ -1,3 +1,4 @@
+import { isAxiosError } from 'axios'
 import { AlertCircle, GraduationCap, IdCard, KeyRound, LogIn } from 'lucide-react'
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -53,7 +54,11 @@ export function StudentLoginPage() {
             <Alert variant="error" role="alert">
               <AlertCircle aria-hidden="true" />
               {/* Strong red text, not the muted grey of the alert: AA contrast on the pink tint in both themes. */}
-              <AlertDescription className="font-bold text-(--sp-bad)">{apiErrorMessage(login.error, t('login.error'))}</AlertDescription>
+              <AlertDescription className="font-bold text-(--sp-bad)">
+                {apiErrorMessage(login.error, t('login.error'))}
+                {/* The same for every refused entry, so it does not say whether the document exists. */}
+                {isAxiosError(login.error) && login.error.response?.status === 401 && <span className="block">{t('login.help')}</span>}
+              </AlertDescription>
             </Alert>
           )}
           <Button type="submit" size="lg" loading={login.isPending} disabled={!documentNumber.trim() || !password}

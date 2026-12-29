@@ -49,6 +49,7 @@ class SettingsResponse(BaseModel):
     docente_can_edit_profile: bool
     docente_can_edit_photo: bool
     medicine_schedule_assistant_enabled: bool
+    student_birth_date_access_enabled: bool
     whatsapp_billing_delivery: "WhatsAppBillingDeliveryStatus"
     contract_representative_name: str
     contract_representative_ci: str
@@ -71,6 +72,7 @@ class SettingsUpdateRequest(BaseModel):
     docente_can_edit_profile: Optional[bool] = None
     docente_can_edit_photo: Optional[bool] = None
     medicine_schedule_assistant_enabled: Optional[bool] = None
+    student_birth_date_access_enabled: Optional[bool] = None
     whatsapp_billing_requested_enabled: Optional[bool] = None
     contract_representative_name: Optional[ContractText] = None
     contract_representative_ci: Optional[ContractText] = None
@@ -101,6 +103,7 @@ def _current_settings(db: Session) -> SettingsResponse:
         docente_can_edit_profile=app_settings_service.get_docente_can_edit_profile(db),
         docente_can_edit_photo=app_settings_service.get_docente_can_edit_photo(db),
         medicine_schedule_assistant_enabled=app_settings_service.get_medicine_schedule_assistant_enabled(db),
+        student_birth_date_access_enabled=app_settings_service.get_student_birth_date_access_enabled(db),
         whatsapp_billing_delivery=current_delivery_status(db),
         **{
             f"contract_{field}": value
@@ -203,6 +206,10 @@ def update_settings(
                 db, payload.medicine_schedule_assistant_enabled
             )
             changes["medicine_schedule_assistant_enabled"] = payload.medicine_schedule_assistant_enabled
+
+        if payload.student_birth_date_access_enabled is not None:
+            app_settings_service.set_student_birth_date_access_enabled(db, payload.student_birth_date_access_enabled)
+            changes["student_birth_date_access_enabled"] = payload.student_birth_date_access_enabled
 
         if payload.whatsapp_billing_requested_enabled is not None:
             app_settings_service.set_billing_whatsapp_delivery_enabled(

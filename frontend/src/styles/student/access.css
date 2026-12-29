@@ -13,7 +13,7 @@
     justify-content: center;
     gap: 1.5rem;
     padding: 1.5rem 1rem;
-    overflow: hidden;
+    overflow: clip; /* `hidden` still lets focus scroll the glow sideways on a phone */
   }
 
   /* Soft violet glow behind the sheet; decorative only. */
