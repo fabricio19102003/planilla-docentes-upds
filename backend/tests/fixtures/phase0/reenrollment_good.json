@@ -113,6 +113,7 @@
   "gates": {
     "can_cancel": false,
     "can_edit": true,
+    "document_lapsed": null,
     "document_status": "aprobado",
     "is_foreign": false,
     "migration_regularizado": null,

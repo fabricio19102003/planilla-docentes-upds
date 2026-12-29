@@ -1,8 +1,8 @@
 import { Camera, CircleCheck, FileText } from 'lucide-react'
-import { Suspense, useEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
+import { Suspense, useEffect, useRef, useState, type RefObject } from 'react'
 
 import { STUDENT_TOKEN_KEY } from '@/api/studentClient'
-import { useStudentMigrationSubmissions, useUploadMigrationSubmission } from '@/api/hooks/useStudentMigrationSubmissions'
+import { useUploadMigrationSubmission } from '@/api/hooks/useStudentMigrationSubmissions'
 import { Eyebrow, Sheet } from '@/components/student'
 import { useNow } from '@/components/student/use-now'
 import { Alert, AlertTitle } from '@/components/ui/alert'
@@ -11,14 +11,14 @@ import { RichText } from '@/i18n/student/RichText'
 import { useStudentT } from '@/i18n/student/useStudentLanguage'
 import { getTodayInBolivia } from '@/lib/boliviaDates'
 import { documentDraft } from '@/lib/documentDraft'
-import { flowHint, flowSteps, historyTrail, resumeStep, type FlowState } from '@/lib/documentFlow'
+import { flowHint } from '@/lib/documentFlow'
 import { lazyNamed } from '@/lib/lazyNamed'
 import { canUpload, hasApproved, uploadPercent } from '@/lib/migrationSubmissions'
-import { CEDULA_ALTERNATIVE, DOCUMENT_COPY, type DocumentKind } from '@/lib/studentDocument'
+import { DOCUMENT_COPY, type DocumentKind } from '@/lib/studentDocument'
 import { apiErrorMessage } from '@/lib/userCredentials'
 import '@/styles/student/gates.css'
 import { SubmissionTimeline } from './SubmissionTimeline'
-import { useFlowHistory } from './useFlowHistory'
+import { useDocumentUploadFlow } from './useDocumentUploadFlow'
 
 const DocumentFlow = lazyNamed(() => import('./DocumentFlow'), 'DocumentFlow')
 
@@ -45,10 +45,8 @@ function UploadSuccess({ kind, titleRef }: { kind: DocumentKind; titleRef: RefOb
  */
 export function MigrationSubmissionCard({ compact = false, embedded = false }: { compact?: boolean; embedded?: boolean }) {
   const t = useStudentT()
-  const query = useStudentMigrationSubmissions()
+  const { query, draft, history, kind, alternative, sides, state, start } = useDocumentUploadFlow()
   const upload = useUploadMigrationSubmission()
-  const draft = useSyncExternalStore(documentDraft.subscribe, documentDraft.get)
-  const history = useFlowHistory()
   const today = getTodayInBolivia(useNow())
   const opener = useRef<HTMLButtonElement>(null)
   const successTitle = useRef<HTMLParagraphElement>(null)
@@ -57,7 +55,6 @@ export function MigrationSubmissionCard({ compact = false, embedded = false }: {
   if (history.flow && !used) setUsed(true)
 
   const items = query.data?.items ?? []
-  const kind = query.data?.document_kind ?? 'migratorio'
   const copy = DOCUMENT_COPY[kind]
   // A foreign student can also be cleared by documents Registro recorded without an upload.
   const approved = hasApproved(items, today) || query.data?.document_status?.status === 'aprobado'
@@ -65,12 +62,6 @@ export function MigrationSubmissionCard({ compact = false, embedded = false }: {
   const justSent = draft.sentId !== null && (items.find((item) => item.id === draft.sentId)?.status ?? 'en_revision') === 'en_revision'
   const showForm = query.isSuccess && !approved && canUpload(items) && !justSent
 
-  const alternative = kind === 'cedula' ? CEDULA_ALTERNATIVE : draft.alternative
-  const sides = query.data?.alternatives.find((option) => option.value === alternative)?.sides ?? null
-  const state: FlowState = {
-    kind, alternative, sides, consent: draft.consent, declaration: draft.declaration,
-    files: { front: draft.files.front !== null, back: draft.files.back !== null },
-  }
   const started = draft.alternative !== null || draft.files.front !== null || draft.files.back !== null
 
   useEffect(() => documentDraft.claim(localStorage.getItem(STUDENT_TOKEN_KEY)), [])
@@ -89,7 +80,6 @@ export function MigrationSubmissionCard({ compact = false, embedded = false }: {
     if (justSent) successTitle.current?.focus({ preventScroll: false })
   }, [justSent])
 
-  const start = () => history.open(historyTrail(resumeStep(state), flowSteps(kind, sides)))
   const send = () => {
     const front = draft.files.front?.file
     if (!query.data || flowHint(state) !== null || alternative === null || !front) return

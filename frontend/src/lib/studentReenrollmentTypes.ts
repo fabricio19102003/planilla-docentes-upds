@@ -55,6 +55,8 @@ export type StudentWindow = ReenrollmentWindow & {
 
 /** Where the student is (`step`) and what can be done now. Values a newer server sends must not break the page. */
 export interface StudentGates {
+  /** A lapsed document holds a paid request: the student has to upload it (`subir`) or Registro reviews the new one. */
+  document_lapsed?: 'subir' | 'revision' | null
   is_foreign: boolean
   migration_regularizado?: boolean | null
   document_status?: string

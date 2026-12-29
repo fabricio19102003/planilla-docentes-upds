@@ -408,3 +408,14 @@ test('S46: a course charged at 0 Bs reads «Sin costo», never «ya registramos 
   assert.doesNotMatch(held.hint, /pago/)
   assert.equal(paymentDue([ticket({}, { payment: free })], 'aprobado', '2027-01-05'), null)
 })
+
+test('C18: a paid course with a lapsed or rejected document is titled by what the student has to do, and says the payment is safe', () => {
+  const item = ticket({}, { payment: payment({ status: 'pagado', label: 'Pago registrado' }), can_cancel: false })
+  for (const status of ['vencido', 'rechazado']) {
+    const view = ticketView(item, at(status)).payment
+    assert.equal(view.title, 'Sube tu documento de nuevo', status)
+    assert.match(view.note, /Tu pago está seguro/, status)
+    assert.equal(ticketView(item, at(status), pt).payment.title, 'Envie seu documento novamente', status)
+  }
+  assert.equal(ticketView(item, at('sin_documento')).payment.title, 'Registramos tu pago')
+})

@@ -393,7 +393,7 @@ test('S1 both sides are sent together and each side has its own screen', () => {
   assert.match(hook, /form\.append\('file_back', input\.fileBack\)/)
   assert.match(hook, /side=/)
   const card = raw('src/components/student/migration/MigrationSubmissionCard.tsx')
-  assert.match(card, /document_kind/)
+  assert.match(raw('src/components/student/migration/useDocumentUploadFlow.ts'), /query\.data\?\.document_kind/)
   assert.match(card, /sides === 2 \? draft\.files\.back\?\.file : undefined/)
   assert.equal(es['doc.front'], 'Anverso')
   assert.equal(es['doc.back'], 'Reverso')

@@ -140,6 +140,14 @@ def step(status: Optional[str], document_status: str, is_foreign: bool, under_re
     return "revision_pago" if under_review else "pago"
 
 
+def _lapsed_turn(review: Optional[str], ticket_kinds: set[str], document_status: str) -> Optional[str]:
+    """Who has to act while only a lapsed document holds a paid request: the student (``subir``) or Registro
+    (``revision``). None when something else, or nothing, holds it."""
+    if review is None or ticket_kinds != {DOCUMENT_LAPSED}:
+        return None
+    return "revision" if document_status == student_documents.EN_REVISION else "subir"
+
+
 def student_progress(
         db: Session, request: Optional[ReenrollmentRequest], document_status: str, is_foreign: bool,
         window_open: bool, today: date,
@@ -174,6 +182,7 @@ def student_progress(
         "can_edit": can_edit,
         "can_cancel": window_open and status == WAITING_STATUS and not money,
         "payment_registered": due is not None and due.complete,
+        "document_lapsed": _lapsed_turn(review, kinds, document_status),
     }
     message = review_message(status, review, kinds, due is not None and due.unplaced_money,
                              document_status == student_documents.EN_REVISION)

@@ -3,12 +3,14 @@ from __future__ import annotations
 
 import pytest
 
+from app.models.migration_documents import StudentMigrationSubmission
 from app.models.push_notifications import NotificationMarker
 from app.services import notification_scheduler
+from app.services.migration_submissions import CONSENT_VERSIONS, DOCUMENT_BACK_REQUIRED
 from tests.cuts_support import resolve_ticket
 from tests.reenrollment_progress_support import CARNET, FUND, TICKETS, clock, flow  # noqa: F401 - fixtures
 from tests.test_reenrollment_api import ADMIN, _cedula, _migratory
-from tests.test_reenrollment_pay_before_sending import _day, _decide, _paid, _status, _upload, uploads  # noqa: F401
+from tests.test_reenrollment_pay_before_sending import PORTAL, _as, _day, _decide, _paid, _status, _upload, uploads  # noqa: F401
 
 KIND = "documento_vencido"
 LAPSED_MESSAGE = ("La aprobación de tu documento venció. Sube tu documento de nuevo. Tu pago está seguro y tu lugar "
@@ -218,3 +220,59 @@ def test_the_job_looks_once_a_day_and_marks_it(flow, db_session):
 
     assert [m.kind for m in db_session.query(NotificationMarker).filter(
         NotificationMarker.kind.like("lapsed%"))] == ["lapsed_documents:2026-12-13"]
+
+
+def test_the_portal_is_told_who_has_to_act_and_whether_anything_is_left_to_pay(flow, uploads):  # noqa: F811
+    _approved_until(flow, 12)
+    flow.chosen(document=False)
+    assert flow.view()["gates"]["document_lapsed"] is None
+    flow.clock.on(13)
+
+    def told():
+        gates = flow.view()["gates"]
+        return gates["document_lapsed"], gates["payment_registered"]
+
+    flow.cut(*_half_paid(flow, day=13))
+    assert told() == ("subir", False)
+    flow.cut(*_paid(flow, day=_day(13)))
+    assert told() == ("subir", True)
+    _upload(flow)
+    assert told() == ("revision", True)
+
+
+def test_an_old_one_sided_approval_counts_until_it_lapses_and_the_two_sided_one_releases_the_request(
+        flow, uploads):  # noqa: F811
+    old = _approved_until(flow, 12)  # approved before two sides were asked: it has no back
+    assert old.back_file_path is None
+    request_id = flow.chosen(document=False)
+    assert flow.view()["gates"]["document_status"] == "aprobado"
+    flow.cut(*_half_paid(flow))
+    flow.clock.on(13)
+    assert _job(flow) == 1
+    [notice] = _lapsed_notices(flow)
+    assert notice.url == "/estudiante/rematricula"  # where the guided upload is
+
+    flow.cut(*_paid(flow, day=_day(13)))
+    refused = flow.client.post(
+        f"{PORTAL}/migration-submissions", headers=_as(flow.tokens["ana"]),
+        files={"file": ("a.png", b"\x89PNG\r\n\x1a\n" + b"0" * 16, "image/png")},
+        data={"alternative": "visto_fronterizo", "consent_version": CONSENT_VERSIONS["migratorio"]})
+    assert (refused.status_code, refused.json()["detail"]) == (422, DOCUMENT_BACK_REQUIRED)
+    upload = _upload(flow)  # front and back of the Tarjeta vecinal
+    stored = flow.db.get(StudentMigrationSubmission, upload)
+    assert stored.alternative == "visto_fronterizo" and stored.back_file_path is not None
+    _decide(flow, upload)
+
+    assert _kinds_of(flow) == [(KIND, "resuelto", "documento")]
+    assert _status(flow, request_id) == "pendiente"
+    assert flow.view()["gates"]["document_lapsed"] is None
+
+
+def test_an_old_one_sided_approval_still_sends_a_paid_request(flow):
+    old = _approved_until(flow, 28)
+    request_id = flow.chosen(document=False)
+
+    flow.cut(*_paid(flow))
+
+    assert old.back_file_path is None
+    assert _status(flow, request_id) == "pendiente" and _kinds_of(flow) == []

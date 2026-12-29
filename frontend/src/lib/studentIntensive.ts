@@ -360,6 +360,10 @@ function coursePayment(item: StudentEnrollment, { documentStatus, today }: Ticke
     }
     if (status !== 'por_pagar') return payment('paid', 'ok', t('ci.pay.paid'))
     // Received but not enrolled: the document is still pending, or the server says why (e.g. it arrived late).
+    // An expired or rejected document: the money is safe and the student is the one who has to act.
+    if (documentStatus === 'vencido' || documentStatus === 'rechazado') {
+      return { ...payment('paid', 'warn', t('due.uploadTitle'), t('ci.pay.uploadAgainSafe')), documentLink: true }
+    }
     if (documentNeeded(documentStatus)) return { ...payment('paid', 'warn', t('ci.pay.received'), t('ci.pay.uploadAgain')), documentLink: true }
     return documentStatus === 'aprobado'
       ? payment('paid', 'warn', money.label ?? t('ci.pay.received'))

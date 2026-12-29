@@ -439,6 +439,12 @@ function choiceStep({ request, gates, windowEnds }: EnablementView, t: Translate
 function waitingPaymentStep({ request, gates, to_pay: toPay, financial_status: financialStatus, financial_message: message }: EnablementView, t: Translate): StepBody {
   const holdsDocument = gates?.step === 'documento'
   const nothingOwed = toPay ? owesNothing(toPay) : false
+  // A lapsed document is solved in the document step: the payment step only says whether something is still owed.
+  if (gates?.document_lapsed) {
+    return gates.payment_registered
+      ? step('waiting', t('enab.pay.registered'), t('due.paidAll'))
+      : step('locked', t('due.hold'), message ?? t('due.uploadAgain'), 'warn')
+  }
   if (gates?.step === 'revision_pago' || financialStatus === 'en_revision') return step('current', t('due.hold'), message ?? t('enab.pay.review'), 'warn')
   const over = termOverText(request?.seat, t)
   if (over) return step('current', t('due.over'), over, 'warn')

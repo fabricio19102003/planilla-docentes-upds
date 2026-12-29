@@ -21,7 +21,8 @@ config.set_main_option("sqlalchemy.url", settings.DATABASE_URL)
 
 # Interpret the config file for Python logging
 if config.config_file_name is not None:
-    fileConfig(config.config_file_name)
+    # Tests and tools run migrations inside a process whose application loggers must keep working.
+    fileConfig(config.config_file_name, disable_existing_loggers=False)
 
 # Use our declarative Base metadata for autogenerate support
 target_metadata = Base.metadata

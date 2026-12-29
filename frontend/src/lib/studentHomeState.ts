@@ -121,7 +121,8 @@ function waitingHero(input: HomeHeroInput, term: string, t: Translate): HomeHero
   const view = (key: 'cta.upload' | 'cta.pay' | 'cta.view') => ({ label: t(key), to: REENROLL })
   if (gates.step === 'revision_pago' || input.financial_status === 'en_revision') {
     const message = input.financial_message
-    return { lead: message ? t('home.hero.review', { term, message }) : t('home.hero.hold', { term }), cta: view('cta.view') }
+    const cta = view(gates.document_lapsed === 'subir' ? 'cta.upload' : 'cta.view')
+    return { lead: message ? t('home.hero.review', { term, message }) : t('home.hero.hold', { term }), cta }
   }
   const over = termOverText(input.request?.seat, t)
   if (over) return { lead: t('home.hero.review', { term, message: over }), cta: view('cta.view') }

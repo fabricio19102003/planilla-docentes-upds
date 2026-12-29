@@ -1,8 +1,10 @@
 import type { CSSProperties, ReactNode } from 'react'
 
-import { CircleAlert, CircleCheck, ExternalLink, Hourglass } from 'lucide-react'
+import { Camera, CircleAlert, CircleCheck, ExternalLink, Hourglass } from 'lucide-react'
 
 import { Eyebrow, Meter, Sheet } from '@/components/student'
+import { useDocumentUploadFlow } from '@/components/student/migration/useDocumentUploadFlow'
+import { Button } from '@/components/ui/button'
 import { useStudentT } from '@/i18n/student/useStudentLanguage'
 import type { PaymentSummary } from '@/lib/reenrollmentState'
 import { PAYMENTS_URL } from '@/lib/studentPortalState'
@@ -20,6 +22,19 @@ interface PaymentStatusCardProps {
   onToggleEdit: () => void
   /** The cancel control. */
   children?: ReactNode
+}
+
+/** Opens the same guided upload as the document step, which shows it. */
+function UploadAgain() {
+  const t = useStudentT()
+  const { query, start } = useDocumentUploadFlow()
+  return (
+    <div className="gt-pay-cta">
+      <Button type="button" className="gt-start-button" disabled={!query.data} onClick={start}>
+        <Camera aria-hidden="true" />{t('cta.upload')}
+      </Button>
+    </div>
+  )
 }
 
 /** «Cuota 1» per plantilla the imported report already shows as paid or pending. */
@@ -95,6 +110,7 @@ export function PaymentStatusCard({ view, notice = null, editing, onToggleEdit, 
         <div className="gt-due-notes" aria-live="polite">
           {due.notes.map((note) => <p key={note} className="gt-due-note">{note}</p>)}
         </div>
+        {due.upload && <UploadAgain />}
         {view.to_pay ? (
           <>
             <DueLines title={t('due.pendingLines')} lines={due.lines} state="pending" />

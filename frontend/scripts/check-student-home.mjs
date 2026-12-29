@@ -476,3 +476,49 @@ test('S40 Home never calls a line charged at 0 Bs a payment', () => {
   assert.match(nothing.lead, /\*\*Sin costo\*\*/)
   assert.doesNotMatch(nothing.lead, /0 Bs|Registramos un pago/)
 })
+
+// enrollment-changes C18: a lapsed document with money paid is the student's to solve, not a wait for Registro.
+const LAPSED = 'La aprobación de tu documento venció. Sube tu documento de nuevo. Tu pago está seguro y tu lugar sigue reservado; no pagues nada más todavía.'
+const lapsedView = (lapsed, paid) => ({
+  window: OPEN,
+  request: waiting({ seat: { term_ends_on: null, paused: true, payment_deadline: '2026-12-25', first_payment: { amount: 1900, lines: [] } } }),
+  gates: gates(lapsed === 'subir' ? 'documento' : 'revision_pago', {
+    document_status: lapsed === 'subir' ? 'vencido' : 'en_revision', document_lapsed: lapsed, payment_registered: paid,
+  }),
+  financial_status: 'en_revision', financial_message: LAPSED,
+})
+
+test('C18: with everything paid the card asks for the document and opens the upload, never «No pagues todavía»', () => {
+  const card = waitingPayment(lapsedView('subir', true))
+  assert.deepEqual([card.title, card.notes[0], card.upload, card.showLink], ['Sube tu documento de nuevo', LAPSED, true, false])
+  assert.doesNotMatch(card.notes.join(' '), /mientras Registro revisa/)
+  const pt = waitingPayment(lapsedView('subir', true), translator('pt-BR'))
+  assert.equal(pt.title, 'Envie seu documento novamente')
+})
+
+test('C18: with something still owed it keeps «No pagues todavía» and says to upload the document again', () => {
+  const card = waitingPayment(lapsedView('subir', false))
+  assert.deepEqual([card.title, card.notes[0], card.upload], ['No pagues todavía', LAPSED, true])
+  assert.doesNotMatch(card.notes.join(' '), /mientras Registro revisa/)
+})
+
+test('C18: with the new document in review nothing asks to upload, and a paid student is not told to hold payment', () => {
+  const paid = waitingPayment(lapsedView('revision', true))
+  assert.deepEqual([paid.title, paid.upload], ['Estamos revisando tu documento', false])
+  assert.deepEqual([waitingPayment(lapsedView('revision', false)).title, waitingPayment(lapsedView('revision', false)).upload], ['No pagues todavía', false])
+})
+
+test('C18: the stepper points at the document, and a paid payment reads as registered', () => {
+  const paid = enablementSteps(lapsedView('subir', true))
+  assert.deepEqual([paid.current, paid.steps[2].status], ['documento', 'Pago registrado'])
+  const owing = enablementSteps(lapsedView('subir', false))
+  assert.deepEqual([owing.current, owing.steps[2].status, owing.steps[2].text], ['documento', 'No pagues todavía', LAPSED])
+  assert.equal(enablementSteps(lapsedView('revision', true)).steps[2].status, 'Pago registrado')
+})
+
+test('C18: Home sends the student to upload the document', () => {
+  const view = homeHero(lapsedView('subir', true), [])
+  assert.match(plain(view.lead), /Sube tu documento de nuevo/)
+  assert.equal(view.cta.label, 'Sube tu documento')
+  assert.equal(homeHero(lapsedView('revision', true), []).cta.label, 'Ver mi rematrícula')
+})

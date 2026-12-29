@@ -66,6 +66,8 @@ export interface WaitingPayment {
   /** What the last payment report says is still owed besides this payment (only without `to_pay`). */
   reasons: string[]
   showLink: boolean
+  /** The card offers the guided upload: a lapsed document holds the request and the student has to send it again. */
+  upload: boolean
   canEdit: boolean
   canCancel: boolean
 }
@@ -168,6 +170,7 @@ export function waitingPayment(view: WaitingPaymentInput, t: Translate = tEs): W
     reasons: !toPay && view.payment?.status === 'no_al_dia' ? view.payment.reasons : [],
     canEdit: gates.can_edit === true,
     canCancel: gates.can_cancel === true,
+    upload: false,
   }
   // While Finance and Registro look at the payments, nothing of them is shown: no plantilla, reason nor amount.
   const hold = (notes: string[], over: Partial<WaitingPayment> = {}): WaitingPayment => (
@@ -175,8 +178,14 @@ export function waitingPayment(view: WaitingPaymentInput, t: Translate = tEs): W
   )
   if (gates.step === 'revision_pago' || view.financial_status === 'en_revision') {
     const kept = registered ? [t('due.registered')] : []
-    return hold([view.financial_message ?? t('due.holdReview'), ...kept, ...(lastDay ? [] : [t('due.paused')])],
-      { amount: null, lines: [], paidLines: [], reasons: [] })
+    const lapsed = gates.document_lapsed
+    // A lapsed document to upload stops the term because of the student, not because Registro is looking.
+    const paused = lastDay || lapsed === 'subir' ? [] : [t('due.paused')]
+    // With everything paid there is no payment to hold back: the title says what happens to the document.
+    const paidTitle = lapsed && gates.payment_registered === true
+      ? { title: t(lapsed === 'subir' ? 'due.uploadTitle' : 'due.documentReviewTitle') } : {}
+    return hold([view.financial_message ?? t('due.holdReview'), ...kept, ...paused],
+      { amount: null, lines: [], paidLines: [], reasons: [], upload: lapsed === 'subir', ...paidTitle })
   }
   const over = termOverText(request.seat, t)
   if (over) {
