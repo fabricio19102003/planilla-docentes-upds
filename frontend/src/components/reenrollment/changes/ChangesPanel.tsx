@@ -30,7 +30,7 @@ const KIND_ITEMS = [{ value: ALL, label: 'Todos' }, ...Object.entries(CHANGE_KIN
 const CANCELLED_ITEMS = [{ value: 'hide', label: 'Ocultar' }, { value: 'show', label: 'Mostrar' }]
 const HEADINGS = ['Estudiante', 'Tipo', 'Cambio', 'Estado', 'Responsable', 'Pedido el']
 
-function FilterSelect({ id, label, value, items, onChange }: {
+export function FilterSelect({ id, label, value, items, onChange }: {
   id: string; label: string; value: string; items: { value: string; label: string }[]; onChange: (value: string) => void
 }) {
   return (

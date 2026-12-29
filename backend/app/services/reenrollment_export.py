@@ -14,8 +14,8 @@ from app.services import reenrollment
 
 HEADERS = ["CI", "Nombre", "Extranjero", "Semestre", "Grupo", "Turno", "Estado", "Beca", "Materias recursadas",
            "Materias pendientes", "Estado de pago", "Enviada", "Atendida", "Observación", "Responsable",
-           "Plan del semestre", "Revisión de Registro"]
-WIDTHS = [14, 32, 11, 10, 10, 8, 12, 22, 44, 44, 22, 17, 17, 48, 28, 22, 48]
+           "Plan del semestre", "Revisión de Registro", "Letras SAADS"]
+WIDTHS = [14, 32, 11, 10, 10, 8, 12, 22, 44, 44, 22, 17, 17, 48, 28, 22, 48, 60]
 STATUS_LABELS = {"pendiente": "Pendiente", "realizada": "Realizada", "observada": "Observada", "anulada": "Anulada"}
 PAYMENT_LABELS = {"al_dia": "Al día", "no_al_dia": "Con pagos pendientes", "sin_configurar": "Pagos sin controlar"}
 
@@ -43,7 +43,13 @@ def export_filename(window: Optional[ReenrollmentWindow]) -> str:
     return f"solicitudes_rematricula_{term}.xlsx" if term else "solicitudes_rematricula.xlsx"
 
 
-def requests_workbook(requests: list[ReenrollmentRequest], payments: dict[int, dict[str, Any]]) -> bytes:
+def _saads_letters(plan: list[dict[str, Any]]) -> str:
+    """«FUN-0300 B; MRF-0100 Sin letra»: the SAADS code and letter of every subject, in registration order."""
+    return "; ".join(f"{p['saads_code']} {p['letter'] or 'Sin letra'}" for p in plan)
+
+
+def requests_workbook(requests: list[ReenrollmentRequest], payments: dict[int, dict[str, Any]],
+                      plans: Optional[dict[int, list[dict[str, Any]]]] = None) -> bytes:
     workbook = Workbook()
     sheet = workbook.active
     sheet.title = "Solicitudes"
@@ -62,6 +68,7 @@ def requests_workbook(requests: list[ReenrollmentRequest], payments: dict[int, d
             reenrollment.bolivia_label(request.submitted_at), reenrollment.bolivia_label(request.handled_at),
             _observation(request), request.assignee.full_name if request.assignee else "",
             semester_plan.get("label") or "", semester_plan.get("review_reason") or "",
+            _saads_letters((plans or {}).get(request.id, [])),
         ])
     for index, width in enumerate(WIDTHS, start=1):
         sheet.column_dimensions[get_column_letter(index)].width = width

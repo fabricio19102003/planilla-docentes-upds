@@ -1,7 +1,8 @@
-import { Ban, CircleCheck, FileText, History, Scale, Wallet } from 'lucide-react'
+import { Ban, CircleCheck, FileText, History, Keyboard, Scale, Wallet } from 'lucide-react'
 import { useState } from 'react'
 
 import { useAddChangeNote, useAssignChange, useChange, useCompleteChange, useRejectChange } from '@/api/hooks/useEnrollmentChanges'
+import { SaadsSteps } from '@/components/reenrollment/SaadsPlan'
 import { AssigneeControl, NoteForm, SectionCard, SectionHeader } from '@/components/reenrollment/TicketParts'
 import { ConfirmAlertDialog } from '@/components/shared/ConfirmAlertDialog'
 import { DisabledReason } from '@/components/shared/DisabledReason'
@@ -123,6 +124,11 @@ function Body({ change, startRejecting, onOpenRequest }: { change: ChangeDetail;
             <Side title="Después" change={change} side="after" />
           </div>
         </Section>
+        {pending && (
+          <Section title="Qué escribir en el SAADS" icon={Keyboard} tone="cyan">
+            <SaadsSteps changeId={change.id} />
+          </Section>
+        )}
         {change.amounts && (
           <Section title="Montos" icon={Wallet} tone="primary">
             <dl className="grid grid-cols-3 gap-2 text-sm">

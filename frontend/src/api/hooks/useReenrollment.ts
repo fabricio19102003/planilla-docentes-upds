@@ -8,6 +8,7 @@ import type { BulkAssignResult } from '@/lib/reenrollmentBulk'
 import type { StudentDetail } from '@/lib/academicRecordsState'
 import type { IdentityDocument, MigrationStatus } from '@/lib/migrationDocumentsState'
 import type { OpenTicket } from '@/lib/financialTickets'
+import type { SaadsPlanItem } from '@/lib/saadsAudit'
 import {
   exportPath,
   inboxQueryParams,
@@ -190,6 +191,8 @@ export type RequestDetail = ReenrollmentRequest & StudentDetail & {
   assignee: Assignee | null
   /** The changes asked after it was completed; absent from servers before them. */
   changes?: Change[]
+  /** Subjects to register in SAADS in order, with their letter; null while waiting for payment or once annulled. */
+  saads_plan?: SaadsPlanItem[] | null
 }
 
 export function useRequestDetail(requestId: number | null) {

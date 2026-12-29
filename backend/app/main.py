@@ -55,6 +55,7 @@ from app.services import student_i18n
 from app.routers.student_portal import router as student_portal_router
 from app.routers.student_migration_documents import router as student_migration_documents_router
 from app.routers.reenrollment_admin import router as reenrollment_admin_router
+from app.routers.saads_admin import router as saads_admin_router
 from app.routers.public_reenrollment import router as public_reenrollment_router
 from app.routers.reenrollment_changes_admin import router as reenrollment_changes_router
 from app.routers.intensive_courses_admin import router as intensive_courses_admin_router
@@ -509,6 +510,7 @@ app.include_router(academic_records_router)
 app.include_router(student_portal_router)
 app.include_router(student_migration_documents_router)
 app.include_router(reenrollment_admin_router)
+app.include_router(saads_admin_router)
 app.include_router(intensive_courses_admin_router)
 app.include_router(payments_admin_router)
 app.include_router(financial_tickets_admin_router)

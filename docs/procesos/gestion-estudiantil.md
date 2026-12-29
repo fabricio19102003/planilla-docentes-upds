@@ -224,7 +224,7 @@ Si un mismo pago quedó cubierto por varios tickets, vale **la decisión más re
 
 ### 12. Atender la lista de espera y las solicitudes
 
-**Rematrícula** tiene cuatro pestañas: **Solicitudes** (ya pagadas), **Cambios** (pedidos sobre rematrículas ya realizadas, paso 14), **Esperando pago** (estudiante, grupo, plan, lo que debe —nada mientras Registro revisa sus pagos—, fin de la reserva, motivo de pausa: ticket, documento o falta el concepto de una plantilla, y cuántos esperan ese mapeo; se puede pedir **Cambio de materias** o **Anular**) y **Configuración del período**.
+**Rematrícula** tiene cinco pestañas: **Solicitudes** (ya pagadas), **Cambios** (pedidos sobre rematrículas ya realizadas, paso 14), **Auditoría SAADS** (paso 14b), **Esperando pago** (estudiante, grupo, plan, lo que debe —nada mientras Registro revisa sus pagos—, fin de la reserva, motivo de pausa: ticket, documento o falta el concepto de una plantilla, y cuántos esperan ese mapeo; se puede pedir **Cambio de materias** o **Anular**) y **Configuración del período**.
 
 1. En **Solicitudes**, **Cómo va la rematrícula** resume estados, pendientes sin asignar, mediana de atención, realizadas por día, semestres y carga por responsable.
 2. Usá **Tablero** o **Tabla** (25 por página; el tablero carga de a 30). Filtrá por **Semestre**, **Nacionalidad**, **Responsable** o **Buscar**. En el tablero podés arrastrar (o con Espacio y flechas) a *Realizada*, *Observada* o *Pendiente*; a *Anulada* no se arrastra: se usa **Anular**. Con **Exportar Excel** bajás lo filtrado.
@@ -290,6 +290,42 @@ El ticket no frena el horario ni el comprobante. Una devolución se gestiona con
 - Al resolverse: **Tu último pedido** con **Realizado** o **Rechazado** (con el motivo), y los anteriores en **Pedidos anteriores**. El portal muestra los cambios de la ventana vigente; al programarse la siguiente dejan de verse ahí.
 - Después de un retiro: «Finanzas está revisando el monto de tu rematrícula. Te avisaremos cuál se aplica.», y luego «Se aplica el monto nuevo: … en el período.» o «Se mantiene el monto anterior: … en el período.» Sin diferencia: «El monto de tu rematrícula sigue igual.»
 - El comprobante lleva **Último cambio** con su fecha. Uno impreso antes sigue verificando: su QR muestra los datos actuales y avisa «Este comprobante cambió después de imprimirse: estos son los datos actuales.», también cuando cambió el monto por decisión de Finanzas.
+
+### 14b. Registrar en el SAADS y auditar con su reporte
+
+El registro oficial se sigue haciendo en el SAADS antiguo, materia por materia. El SAADS no conoce los grupos M-1, T-1 o N-1: a cada materia abierta le asigna una **letra** (por ejemplo, Anatomía Humana I «D»). UPDS Cobija guarda qué letra corresponde a cada materia de cada grupo, la muestra en cada ticket y después compara lo registrado en el SAADS con los tickets. La misma letra se repite en otros semestres, por eso se compara siempre materia y letra, nunca la letra sola.
+
+**Recorrido de Registro:** 1) carga las letras, 2) registra en el SAADS, 3) genera el reporte del SAADS, 4) impórtalo, 5) lee cada resultado, 6) completa en lote.
+
+**1. Carga las letras** (una vez por ventana, en **Rematrícula → Configuración del período → Letras SAADS**):
+
+- Toca **Descargar plantilla**: trae, por cada grupo listo, una fila «Todas las materias del grupo» y una por materia, con las columnas `Semestre`, `Grupo`, `Código materia`, `Materia` y `Letra SAADS`.
+- Completa la **Letra SAADS** (1 a 3 letras). La letra de la fila del grupo vale para todas sus materias; la de una materia la reemplaza. Una celda vacía deja la letra como estaba.
+- Toca **Importar plantilla**. Si alguna fila tiene un error no se importa nada y ves la lista `Fila N: …`. También puedes editarlas en la tarjeta y tocar **Guardar letras** (ahí se quita una letra).
+
+**2. Registra en el SAADS.** Abre el ticket: en **Materias y grupos → Registro en SAADS** está, en orden, cada materia con el código como lo escribe el SAADS (`MRF-0100`), el grupo y la **letra** (o **Sin letra**). El botón copia «código letra». Una solicitud que espera pago o está anulada no muestra nada: no se registra. El Excel de solicitudes trae la columna **Letras SAADS**. Para un **cambio** pendiente, la hoja del cambio dice **Qué escribir en el SAADS**: cada materia con su letra antes y después, o **Retirar la materia**. Hazlo en el SAADS y recién entonces márcalo como realizado.
+
+**3. Genera el reporte** de registro por grupo de materia en el SAADS (una hoja por materia abierta, con su código, período, letra y estudiantes).
+
+**4. Impórtalo** en **Rematrícula → Auditoría SAADS**: elige el archivo y toca **Revisar archivo**. Ves el período, las materias abiertas, los estudiantes, los registros, los documentos que no son de ningún estudiante y a qué reporte reemplaza; todavía no se guardó nada. Toca **Importar reporte** (o **Importar y reemplazar**). El período tiene que ser el de la ventana (`2/1/2026` es II/2026, `1/1/2027` es I/2027); si no, se rechaza. Si alguna hoja no se puede leer no se importa nada. Queda el historial de importaciones. Límites: 10 MB, 2000 hojas y 5000 filas por hoja.
+
+**5. Lee cada resultado.** Se auditan las solicitudes *Pendientes*, *Observadas* y *Realizadas*, con las materias y grupos que tienen hoy (los cambios completados ya cuentan). Las que esperan pago y las anuladas quedan fuera.
+
+| Resultado | Qué significa y qué hacer |
+|-----------|---------------------------|
+| **Coincide** | Está en todas sus materias con la letra correcta y en nada más. |
+| **Faltan materias** | Alguna materia del ticket no está registrada: regístrala. |
+| **Grupo distinto** | Alguna materia está con otra letra: corrígela en el SAADS o el grupo del ticket. |
+| **Materias de más** | Está en materias que el ticket no tiene (por ejemplo una retirada): quítala en el SAADS. |
+| **Realizada sin registro en SAADS** | El ticket está realizado y el estudiante no aparece en el reporte. |
+| **Sin letra configurada** | Falta la letra de alguna materia, o una materia del semestre no tiene materia asignada: no se puede verificar. |
+| **Recursado sin grupo asignado** | Asigna el grupo en el ticket y se verifica. |
+
+Si la solicitud tiene un **cambio pendiente**, la fila lo dice y el detalle muestra qué pide junto a la diferencia: el cambio se aplica recién al completarlo. Filtra por **Resultado**, **Semestre**, **Grupo** o **Responsable**; **Exportar Excel** descarga lo filtrado. **Sin ticket** lista, con buscador, a quienes están registrados en el SAADS sin una solicitud enviada (incluye las anuladas y las que esperan pago).
+
+**6. Completa en lote.** Marca los tickets que **coinciden** y están *Pendientes* u *Observados* (hasta una página por vez) y toca **Marcar como realizadas**. Cada uno pasa por los mismos controles que uno por uno: pago al día, cédula o documento migratorio aprobado, ningún cambio ni ticket abierto, grupos asignados y correlativas. Al terminar ves cuáles se marcaron y, de los demás, el motivo.
+
+Para dejar de usar la auditoría basta con no importar reportes: sin reporte no hay resultados ni se completa nada en lote.
 
 ## Cursos intensivos, de la apertura al cierre
 
@@ -411,6 +447,9 @@ Qué significa cada mensaje y qué hacer.
 | Creás o completás un cambio de grupo y el grupo se llenó | «El grupo X ya no tiene cupos» | Pedile que elija otro, o ampliá el cupo |
 | **Marcar como realizado** un cambio cuyo grupo de partida ya no es el mismo | «El grupo de la solicitud cambió desde que se pidió el cambio» | Rechazalo y creá uno nuevo |
 | **Marcar como realizado** sin marcar la casilla | El botón queda deshabilitado | Hacé el cambio en el SAADS antiguo y marcá **Ya hice este cambio en el SAADS antiguo** |
+| Importas un reporte del SAADS de otro período | «El reporte es de II/2026 y la ventana es I/2027» | Genera el reporte del período de la ventana o cambia de ventana |
+| Completas en lote sin reporte importado | «Importa el reporte de SAADS antes de completar en lote» | Impórtalo en **Auditoría SAADS** |
+| El ticket dejó de coincidir antes de completarlo en lote | «La auditoría de SAADS no coincide con el ticket: no se completó» | Actualiza la auditoría y revisa la diferencia |
 
 ## Preguntas frecuentes
 

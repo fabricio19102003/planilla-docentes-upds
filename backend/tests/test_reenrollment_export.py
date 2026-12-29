@@ -24,7 +24,7 @@ EXPORT = f"{ADMIN}/requests/export.xlsx"
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 HEADERS = ["CI", "Nombre", "Extranjero", "Semestre", "Grupo", "Turno", "Estado", "Beca", "Materias recursadas",
            "Materias pendientes", "Estado de pago", "Enviada", "Atendida", "Observación", "Responsable",
-           "Plan del semestre", "Revisión de Registro"]
+           "Plan del semestre", "Revisión de Registro", "Letras SAADS"]
 
 
 @pytest.fixture(autouse=True)
@@ -194,3 +194,20 @@ def test_the_export_names_the_assignee(client, world, db_session):
     assert (rows["GOOD-XLS"]["Responsable"], rows["FAIL-XLS"]["Responsable"]) == ("Test Admin", None)
     only_mine = _rows(client.get(EXPORT, params={"assignee": "me"}))
     assert [row["CI"] for row in only_mine] == ["GOOD-XLS"]
+
+
+def test_the_export_lists_the_saads_code_and_letter_of_every_subject(client, world):
+    from tests.test_saads_support import set_letters
+
+    window_id = client.get(f"{ADMIN}/windows").json()[0]["id"]
+    assert set_letters(client, window_id, [
+        {"group_id": world["night"].id, "subject_code": None, "letter": "B"},
+        {"group_id": world["retakes"].id, "subject_code": "LIN 0130", "letter": "j"},
+    ]).status_code == 200
+
+    rows = {row["CI"]: row for row in _rows(client.get(EXPORT))}
+
+    assert rows["FAIL-XLS"]["Letras SAADS"] == (
+        "FUN-0300 B; FUN-0310 B; CIR-0300 B; SCP-0300 B; INF-0310 B; CBC-0300 B; LIN-0330 B; LIN-0130 J")
+    # No letters configured for the morning group: every subject says so.
+    assert rows["GOOD-XLS"]["Letras SAADS"].startswith("FUN-0300 Sin letra; FUN-0310 Sin letra")

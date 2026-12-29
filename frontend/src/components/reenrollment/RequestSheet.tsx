@@ -32,6 +32,7 @@ import { AnnulRequestForm } from './AnnulRequestForm'
 import { RequestChanges } from './changes/RequestChanges'
 import { RecursadoScheduling } from './RecursadoScheduling'
 import { SemesterGroups } from './RequestGroups'
+import { SaadsPlan } from './SaadsPlan'
 import { AssigneeControl, EVENT_ICONS, NoteForm, STATUS_BAND, SectionCard, SectionHeader } from './TicketParts'
 
 /** A request still waiting for its payment: Registro can read it, not work on it. */
@@ -311,6 +312,7 @@ export function RequestSheet({ requestId, onClose, onOpenChange, startObserving 
                     {data.items.map((item) => <li key={item.id} className="px-3 py-2">{item.subject_name} <span className="text-muted-foreground">({item.subject_code})</span></li>)}
                   </ul>
                 ) : <RecursadoScheduling request={data} />}
+                {data.saads_plan && <SaadsPlan plan={data.saads_plan} />}
               </Section>
               {(data.status === 'realizada' || Boolean(data.changes?.length)) && (
                 <Section id="request-changes" title="Cambios" icon={ArrowRightLeft} tone="primary">
