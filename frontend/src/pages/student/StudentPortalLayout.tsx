@@ -4,6 +4,7 @@ import { Suspense } from 'react'
 import { NavLink, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom'
 
 import { useStudentLogout, useStudentMe } from '@/api/hooks/useStudentPortal'
+import { useStudentSupportUnread } from '@/api/hooks/useStudentSupportUnread'
 import { STUDENT_TOKEN_KEY } from '@/api/studentClient'
 import { Logo } from '@/components/layout/Logo'
 import { RouteFallback } from '@/components/layout/RouteFallback'
@@ -44,6 +45,7 @@ export function StudentPortalLayout() {
   const { pathname } = useLocation()
   const me = useStudentMe()
   const logout = useStudentLogout()
+  const helpUnread = useStudentSupportUnread().data ?? 0
   const reduceMotion = useReducedMotion()
 
   if (!localStorage.getItem(STUDENT_TOKEN_KEY)) return <Navigate to="/estudiante/login" replace />
@@ -73,6 +75,8 @@ export function StudentPortalLayout() {
               profile={me.data}
               onChangePassword={() => navigate('/estudiante/cambiar-clave')}
               onOpenExams={() => navigate('/estudiante/examenes')}
+              onOpenHelp={() => navigate('/estudiante/ayuda')}
+              helpUnread={helpUnread}
               onLogout={() => { logout(); navigate('/estudiante/login', { replace: true }) }}
             />
           </div>

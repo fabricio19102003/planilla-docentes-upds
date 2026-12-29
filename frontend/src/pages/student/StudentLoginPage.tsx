@@ -1,9 +1,11 @@
 import { isAxiosError } from 'axios'
-import { AlertCircle, GraduationCap, IdCard, KeyRound, LogIn } from 'lucide-react'
+import { AlertCircle, GraduationCap, IdCard, KeyRound, LifeBuoy, LogIn } from 'lucide-react'
 import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Suspense } from 'react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 
 import { useStudentLogin, useStudentLoginOptions } from '@/api/hooks/useStudentPortal'
+import { RouteFallback } from '@/components/layout/RouteFallback'
 import { LanguageSwitch } from '@/components/student/LanguageSwitch'
 import { AccessCard } from '@/components/student/access/AccessCard'
 import { AccessInput } from '@/components/student/access/AccessInput'
@@ -12,8 +14,12 @@ import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Field, FieldLabel } from '@/components/ui/field'
 import { useStudentT } from '@/i18n/student/useStudentLanguage'
+import { lazyNamed } from '@/lib/lazyNamed'
+import { LOGIN_HELP_PARAM } from '@/lib/support'
 import { apiErrorMessage } from '@/lib/userCredentials'
 import '@/styles/student/access.css'
+
+const LoginHelp = lazyNamed(() => import('@/components/support/LoginHelp'), 'LoginHelp')
 
 export function StudentLoginPage() {
   const navigate = useNavigate()
@@ -24,12 +30,24 @@ export function StudentLoginPage() {
   const [documentNumber, setDocumentNumber] = useState('')
   const [password, setPassword] = useState('')
   const [visible, setVisible] = useState(false)
+  const [params, setParams] = useSearchParams()
 
   const submit = (event: React.FormEvent) => {
     event.preventDefault()
     login.mutate({ document_number: documentNumber.trim(), password }, {
       onSuccess: (session) => navigate(session.must_change_password ? '/estudiante/cambiar-clave' : '/estudiante', { replace: true }),
     })
+  }
+
+  if (params.has(LOGIN_HELP_PARAM)) {
+    return (
+      <main className="student-scope font-student bg-brand sa-root">
+        <LanguageSwitch className="sa-lang" />
+        <Suspense fallback={<RouteFallback />}>
+          <LoginHelp birthDateAccess={birthDateAccess === true} onClose={() => setParams({})} />
+        </Suspense>
+      </main>
+    )
   }
 
   return (
@@ -73,6 +91,9 @@ export function StudentLoginPage() {
             <LogIn aria-hidden="true" />{t('login.submit')}
           </Button>
           <p className="sa-hint"><KeyRound aria-hidden="true" />{t(birthDateAccess ? 'login.birthHint' : 'login.forgot')}</p>
+          <Button type="button" variant="outline" size="lg" className="sa-submit w-full" onClick={() => setParams({ [LOGIN_HELP_PARAM]: '1' })}>
+            <LifeBuoy aria-hidden="true" />{t('login.cantEnter')}
+          </Button>
         </form>
       </AccessCard>
     </main>

@@ -46,6 +46,9 @@ const StudentChangePasswordPage = lazyNamed(() => import('./pages/student/Studen
 const StudentHistoryPage = lazyNamed(() => import('./pages/student/StudentHistoryPage'), 'StudentHistoryPage')
 const StudentHomePage = lazyNamed(() => import('./pages/student/StudentHomePage'), 'StudentHomePage')
 const StudentNotificationsPage = lazyNamed(() => import('./pages/student/StudentNotificationsPage'), 'StudentNotificationsPage')
+const StudentHelpPage = lazyNamed(() => import('./pages/student/StudentHelpPage'), 'StudentHelpPage')
+const SupportPage = lazyNamed(() => import('./pages/SupportPage'), 'SupportPage')
+const SupportSettingsPage = lazyNamed(() => import('./pages/SupportSettingsPage'), 'SupportSettingsPage')
 const StudentLoginPage = lazyNamed(() => import('./pages/student/StudentLoginPage'), 'StudentLoginPage')
 const StudentNotFoundPage = lazyNamed(() => import('./pages/student/StudentNotFoundPage'), 'StudentNotFoundPage')
 const StudentPortalLayout = lazyNamed(() => import('./pages/student/StudentPortalLayout'), 'StudentPortalLayout')
@@ -110,6 +113,7 @@ function AppRoutes() {
                 <Route path="/estudiante/intensivos" element={<StudentIntensivePage />} />
                 <Route path="/estudiante/examenes" element={<StudentExamsPage />} />
                 <Route path="/estudiante/notificaciones" element={<StudentNotificationsPage />} />
+                <Route path="/estudiante/ayuda" element={<StudentHelpPage />} />
                 <Route path="/estudiante/*" element={<StudentNotFoundPage />} />
               </Route>
             </Route>
@@ -168,6 +172,8 @@ function AppRoutes() {
               <Route path="curriculum" element={<CurriculumPage />} />
               <Route path="academic-history-import" element={<AcademicHistoryImportPage />} />
               <Route path="chat" element={<AdminChatPage />} />
+              <Route path="support" element={<SupportPage />} />
+              <Route path="support/settings" element={<SupportSettingsPage />} />
             </Route>
   
             {/* Docente routes */}

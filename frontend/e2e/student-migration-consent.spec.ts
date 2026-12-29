@@ -216,6 +216,7 @@ test('a rejection that arrives shows its lines and asks for the consent again; a
   await page.clock.fastForward(61_000)
   const reason = page.locator('.gt-tl-text')
   await expect(reason).toContainText('El documento está vencido.')
+  await expect(page.getByRole('link', { name: es['help.link'] })).toHaveAttribute('href', '/estudiante/ayuda?nueva=documents')
   expect(await reason.innerText()).toContain('borrosa.\nEl documento')
   await expect(page.getByText(es['msc.received'])).toHaveCount(0)
   await chooseDocumentAndFile(page)

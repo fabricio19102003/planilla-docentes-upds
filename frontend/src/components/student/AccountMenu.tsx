@@ -1,4 +1,4 @@
-import { ClipboardCheck, IdCard, KeyRound, LogOut, NotebookPen } from 'lucide-react'
+import { ClipboardCheck, IdCard, KeyRound, LifeBuoy, LogOut, NotebookPen } from 'lucide-react'
 import type { ReactElement, ReactNode } from 'react'
 
 import { Menu, MenuGroup, MenuGroupLabel, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from '@/components/ui/menu'
@@ -20,6 +20,8 @@ interface AccountMenuProps {
   profile: AccountProfile | undefined
   onChangePassword: () => void
   onOpenExams: () => void
+  onOpenHelp: () => void
+  helpUnread: number
   onLogout: () => void
   /** Opens as soon as it mounts: the stand-in was already pressed. */
   defaultOpen: boolean
@@ -28,7 +30,7 @@ interface AccountMenuProps {
 }
 
 /** The popup half of the account menu of the student shell: its own chunk, loaded on the first hover, focus or press. */
-export function AccountMenu({ trigger, triggerContent, profile, onChangePassword, onOpenExams, onLogout, defaultOpen, focusOnMount }: AccountMenuProps) {
+export function AccountMenu({ trigger, triggerContent, profile, onChangePassword, onOpenExams, onOpenHelp, helpUnread, onLogout, defaultOpen, focusOnMount }: AccountMenuProps) {
   const t = useStudentT()
   return (
     <Menu defaultOpen={defaultOpen}>
@@ -49,6 +51,15 @@ export function AccountMenu({ trigger, triggerContent, profile, onChangePassword
           )}
           <MenuItem className="sps-menu-item min-h-11 sm:min-h-11 md:hidden" onClick={onOpenExams}>
             <NotebookPen aria-hidden="true" />{t('nav.exams')}
+          </MenuItem>
+          <MenuItem className="sps-menu-item min-h-11 sm:min-h-11" onClick={onOpenHelp}>
+            <LifeBuoy aria-hidden="true" />{t('nav.help')}
+            {helpUnread > 0 && (
+              <span className="ml-auto min-w-5 rounded-full bg-destructive px-1.5 text-center text-xs font-bold text-white">
+                <span aria-hidden="true">{helpUnread > 9 ? '9+' : helpUnread}</span>
+                <span className="sr-only">{t('shell.helpUnread', { count: helpUnread })}</span>
+              </span>
+            )}
           </MenuItem>
           <MenuItem className="sps-menu-item min-h-11 sm:min-h-11" onClick={onChangePassword}>
             <KeyRound aria-hidden="true" />{t('shell.changePassword')}

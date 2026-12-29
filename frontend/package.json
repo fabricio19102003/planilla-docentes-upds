@@ -121,7 +121,8 @@
     "test:financial-tickets": "node --experimental-strip-types --test scripts/check-financial-tickets.mjs",
     "test:reenrollment-waiting": "node --experimental-strip-types --test scripts/check-reenrollment-waiting.mjs",
     "test:intensive-staff": "node --experimental-strip-types --test scripts/check-intensive-staff.mjs",
-    "test:enrollment-changes": "node --experimental-strip-types --test scripts/check-enrollment-changes.mjs"
+    "test:enrollment-changes": "node --experimental-strip-types --test scripts/check-enrollment-changes.mjs",
+    "test:support": "node --experimental-strip-types --test scripts/check-support.mjs"
   },
   "dependencies": {
     "@base-ui/react": "1.8.0",

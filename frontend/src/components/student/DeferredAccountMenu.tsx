@@ -21,11 +21,14 @@ interface DeferredAccountMenuProps {
   onChangePassword: () => void
   /** Exámenes is not a tab of the phone bar: the account menu offers it there. */
   onOpenExams: () => void
+  /** «Ayuda» lives in this menu, on every page, so neither bar gets wider. */
+  onOpenHelp: () => void
+  helpUnread: number
   onLogout: () => void
 }
 
 /** Account menu of the student header; the popup code loads on first use. */
-export function DeferredAccountMenu({ profile, onChangePassword, onOpenExams, onLogout }: DeferredAccountMenuProps) {
+export function DeferredAccountMenu({ profile, onChangePassword, onOpenExams, onOpenHelp, helpUnread, onLogout }: DeferredAccountMenuProps) {
   const t = useStudentT()
   const { intent, handlers } = useLoadOnIntent()
   const [menu, setMenu] = useState<{ Component: typeof AccountMenuComponent } | null>(null)
@@ -48,7 +51,7 @@ export function DeferredAccountMenu({ profile, onChangePassword, onOpenExams, on
       type="button"
       variant="outline"
       aria-label={profile ? t('shell.accountOf', { name: profile.full_name }) : t('shell.account')}
-      className="sps-account h-11 gap-2 border-brand-foreground/30 bg-brand-foreground/10 px-1.5 text-brand-foreground hover:bg-brand-foreground/20 hover:text-brand-foreground active:scale-95 motion-reduce:active:scale-100 sm:h-10 md:pr-3"
+      className="sps-account relative h-11 gap-2 border-brand-foreground/30 bg-brand-foreground/10 px-1.5 text-brand-foreground hover:bg-brand-foreground/20 hover:text-brand-foreground active:scale-95 motion-reduce:active:scale-100 sm:h-10 md:pr-3"
     />
   )
   const content = (
@@ -58,6 +61,7 @@ export function DeferredAccountMenu({ profile, onChangePassword, onOpenExams, on
       </span>
       {profile && <span className="hidden max-w-48 truncate text-sm font-extrabold md:inline">{profile.full_name}</span>}
       <ChevronDown aria-hidden="true" className="sps-chevron hidden md:block" />
+      {helpUnread > 0 && <span aria-hidden="true" data-testid="help-unread-dot" className="absolute -right-1 -top-1 size-3 rounded-full border-2 border-brand bg-destructive" />}
     </>
   )
   const standIn = cloneElement(button, {
@@ -87,6 +91,8 @@ export function DeferredAccountMenu({ profile, onChangePassword, onOpenExams, on
       profile={profile}
       onChangePassword={onChangePassword}
       onOpenExams={onOpenExams}
+      onOpenHelp={onOpenHelp}
+      helpUnread={helpUnread}
       onLogout={onLogout}
       defaultOpen={openRequested}
       focusOnMount={focused}

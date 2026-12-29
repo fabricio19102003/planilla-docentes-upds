@@ -98,6 +98,7 @@ export const adminNav: AdminNavEntry[] = [
     icon: 'students',
     children: [
       { to: '/students', label: 'Estudiantes', icon: 'students' },
+      { to: '/support', label: 'Soporte', icon: 'messages' },
       { to: '/reenrollment', label: 'Rematrícula', icon: 'requests' },
       { to: '/intensive-courses', label: 'Cursos intensivos', icon: 'schedule' },
       { to: '/payments', label: 'Pagos', icon: 'payments' },
@@ -209,6 +210,7 @@ const routeTitles: Record<string, string> = {
     ]),
   ),
   '/practice-planilla': 'Planilla',
+  '/support/settings': 'Ajustes de soporte',
   '/portal/retention-letter': 'Carta de Retención',
 }
 

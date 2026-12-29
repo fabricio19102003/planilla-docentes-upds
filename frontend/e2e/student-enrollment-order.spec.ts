@@ -434,6 +434,8 @@ const underReview = (over: Record<string, unknown> = {}) => view({
 test('S33 under review for the mapping the card and Home say the payment arrived, without an amount or a term', async ({ page }) => {
   await openState(page, underReview())
   await expect(due(page)).toContainText(MAPPING_REVIEW)
+  // Financial review: the help link opens a consultation about payments.
+  await expect(page.getByRole('link', { name: es['help.link'] })).toHaveAttribute('href', '/estudiante/ayuda?nueva=payments')
   await expect(due(page)).not.toContainText('Bs')
   await expect(due(page)).not.toContainText(es['due.until'].split(':')[0])
   await expect(payLink(page)).toHaveCount(0)
@@ -503,6 +505,7 @@ test('S16 after the term the screens say it ended and ask for nothing, also whil
   await openState(page, view({ request: request('por_pagar', { seat }), to_pay: toPay(choiceLines('pending')), gates: gates('pago', { can_cancel: true }) }))
   await expect(due(page)).toContainText(es['due.over'])
   await expect(due(page)).toContainText(over)
+  await expect(page.getByRole('link', { name: es['help.link'] })).toHaveAttribute('href', '/estudiante/ayuda?nueva=payments')
   await expect(due(page).locator('.gt-due-amount')).toHaveCount(0)
   await expect(payLink(page)).toHaveCount(0)
   await expect(stepOf(page, 2)).toContainText(over)

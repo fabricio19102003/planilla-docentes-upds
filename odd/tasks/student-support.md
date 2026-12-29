@@ -20,7 +20,7 @@ Out of scope: recovery by email, WhatsApp, teachers, per-category teams.
 
 ## Tasks
 - [x] T1 [H1-H13] Backend: model, one migration on top of `a9c3e7f1b4d8`, services, API, job, nginx limits, notices.
-- [ ] T2 [H1-H13] Frontend: portal «Ayuda», login «No puedo entrar», staff board and settings.
+- [x] T2 [H1-H13] Frontend: portal «Ayuda», login «No puedo entrar», staff board and settings.
 - [ ] T3 One independent verification with a time limit, centred on H9-H12.
 - [ ] T4 Guide, QA cases, supervised operator.
 

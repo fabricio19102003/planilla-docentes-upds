@@ -40,6 +40,7 @@ import { buildSubmission, shiftLabel, submissionProblem } from '@/lib/studentPor
 import type { StudentCourse } from '@/lib/studentIntensive'
 import { buildReceipt } from '@/lib/studentReceipt'
 import { seatEndsOn, termOverText } from '@/lib/studentSteps'
+import { HelpLink } from '@/components/student/HelpLink'
 import { apiErrorMessage } from '@/lib/userCredentials'
 import '@/styles/student/reenrollment.css'
 
@@ -305,6 +306,8 @@ function ReenrollmentContent({ view, student }: { view: StudentReenrollment; stu
       {!request && !window?.is_open && <NextActionPanel {...panel} request={null} />}
       {/* While choosing, the message is the one of the choice on screen. */}
       {!waiting && notice && <Alert variant="warning" role="status"><AlertTitle>{notice}</AlertTitle></Alert>}
+      {/* A financial review or an expired term: where people get stuck. */}
+      {(view.financial_message || (request?.status === 'por_pagar' && termOverText(request.seat, t))) && <HelpLink topic="payments" />}
       {saved && !done && <GroupChangeNotice change={saved.group_change} />}
       {window && !done && <EnablementTracker enablement={enablement} />}
       {/* Without a window, and after completing, the document is still needed for the courses. */}
