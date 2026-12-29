@@ -32,8 +32,22 @@ export interface AttachmentValidation<T extends AttachmentCandidate> {
 
 const MB = 1024 * 1024
 
+export interface AttachmentMessages {
+  type: (name: string) => string
+  size: (name: string, maxMb: number) => string
+  count: (name: string, max: number) => string
+  total: (name: string, maxMb: number) => string
+}
+
+const ATTACHMENT_MESSAGES: AttachmentMessages = {
+  type: (name) => `«${name}»: solo se permiten archivos PDF, JPEG, PNG o WEBP`,
+  size: (name, max) => `«${name}» supera el máximo de ${max} MB por archivo`,
+  count: (name, max) => `Solo puedes adjuntar hasta ${max} archivos por mensaje; «${name}» no se agregó`,
+  total: (name, max) => `«${name}» haría que los archivos del mensaje superen los ${max} MB en total`,
+}
+
 /** Validates picked files against what is already attached; rejected files never enter `accepted`. */
-export function validateAttachments<T extends AttachmentCandidate>(existing: T[], incoming: T[]): AttachmentValidation<T> {
+export function validateAttachments<T extends AttachmentCandidate>(existing: T[], incoming: T[], say: AttachmentMessages = ATTACHMENT_MESSAGES): AttachmentValidation<T> {
   const accepted: T[] = []
   const errors: string[] = []
   let count = existing.length
@@ -41,13 +55,13 @@ export function validateAttachments<T extends AttachmentCandidate>(existing: T[]
 
   for (const file of incoming) {
     if (!(CHAT_ALLOWED_TYPES as readonly string[]).includes(file.type)) {
-      errors.push(`«${file.name}»: solo se permiten archivos PDF, JPEG, PNG o WEBP`)
+      errors.push(say.type(file.name))
     } else if (file.size > CHAT_MAX_FILE_BYTES) {
-      errors.push(`«${file.name}» supera el máximo de ${CHAT_MAX_FILE_BYTES / MB} MB por archivo`)
+      errors.push(say.size(file.name, CHAT_MAX_FILE_BYTES / MB))
     } else if (count >= CHAT_MAX_FILES) {
-      errors.push(`Solo puedes adjuntar hasta ${CHAT_MAX_FILES} archivos por mensaje; «${file.name}» no se agregó`)
+      errors.push(say.count(file.name, CHAT_MAX_FILES))
     } else if (total + file.size > CHAT_MAX_TOTAL_BYTES) {
-      errors.push(`«${file.name}» haría que los archivos del mensaje superen los ${CHAT_MAX_TOTAL_BYTES / MB} MB en total`)
+      errors.push(say.total(file.name, CHAT_MAX_TOTAL_BYTES / MB))
     } else {
       accepted.push(file)
       count += 1

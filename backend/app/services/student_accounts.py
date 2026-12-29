@@ -205,7 +205,7 @@ class _Found(NamedTuple):
     birth_date: Optional[date]
 
 
-def _student_by_document(db: Session, document_number: str) -> Optional[_Found]:
+def student_by_document(db: Session, document_number: str) -> Optional[_Found]:
     """The student whose document is the one typed, ignoring case, hyphens, dots and spaces.
 
     The exact spelling wins; otherwise the normalized document must match exactly one student (two documents that
@@ -245,7 +245,7 @@ class Entry(NamedTuple):
 
 def find_login_account(db: Session, document_number: str) -> LoginTarget:
     """The student who typed this document and their account, if any; committed, so no connection is held after it."""
-    student = _student_by_document(db, document_number)
+    student = student_by_document(db, document_number)
     account = db.query(StudentAccount).filter(
         StudentAccount.student_id == (student.id if student else _NOBODY)).one_or_none()
     target = LoginTarget(account.id if account else None, account.password_hash if account else None,

@@ -133,6 +133,20 @@ def notify_student(
     return notification
 
 
+def discard_unread_of_student(db: Session, account_id: int, url: str) -> None:
+    """Remove the unread notices of an account that open ``url``, with their pending pushes: a newer one replaces them."""
+    ids = [row.id for row in db.query(StudentNotification.id).filter_by(
+        student_account_id=account_id, url=url, is_read=False)]
+    if ids:
+        db.query(PushOutbox).filter(PushOutbox.student_notification_id.in_(ids)).delete(synchronize_session=False)
+        db.query(StudentNotification).filter(StudentNotification.id.in_(ids)).delete(synchronize_session="fetch")
+
+
+def mark_student_url_read(db: Session, account_id: int, url: str) -> None:
+    db.query(StudentNotification).filter_by(student_account_id=account_id, url=url, is_read=False).update(
+        {"is_read": True}, synchronize_session="fetch")
+
+
 # ── Subscriptions ────────────────────────────────────────────────────────────
 
 def _owner_filter(audience: str, owner_id: int):

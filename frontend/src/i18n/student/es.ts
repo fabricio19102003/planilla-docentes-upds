@@ -21,6 +21,12 @@ export const es = {
   // nav
   "nav.label": "Navegación",
 
+  // help (support tickets)
+  "nav.help": "Ayuda",
+  "shell.helpUnread": "Respuestas sin leer en Ayuda: {count}",
+  "help.link": "¿Necesitas ayuda? Escribe a Registro",
+  "login.cantEnter": "No puedo entrar",
+
   // receipt
   "receipt.total": "Total",
 

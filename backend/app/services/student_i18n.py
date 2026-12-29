@@ -14,6 +14,7 @@ from fastapi import HTTPException, Request
 
 from app import database
 from app.services import (
+    chat_service, support_copy,
     intensive_courses, intensive_payments, intensive_progress, intensive_tickets, migration_documents,
     migration_rules, migration_submissions, notification_copy, payment_concepts, reenrollment,
     reenrollment_change_rules, reenrollment_changes, reenrollment_payments, reenrollment_plans, reenrollment_situation,
@@ -23,6 +24,7 @@ from app.services.reenrollment_clashes import WEEKDAYS_ES
 
 SPANISH, PORTUGUESE = "es", "pt-BR"
 STUDENT_PREFIX = "/api/student-portal"
+_STUDENT_ROUTES = (STUDENT_PREFIX, "/api/public/support")  # the pages a student reads, with or without a session
 NESTED = frozenset({"reason", "plan"})  # fields that hold a message themselves
 LISTED = frozenset({"missing"})  # fields that hold several, joined
 
@@ -244,6 +246,35 @@ _PAIRS: list[tuple[str, str]] = [
     ("Notificación no encontrada", "Notificação não encontrada"),
     # push notifications and their history
     *notification_copy.STUDENT_PAIRS,
+    # support tickets
+    (support_copy.NOT_FOUND, "Consulta não encontrada"),
+    (support_copy.CLOSED, "Foi encerrada há mais de 30 dias e não pode mais ser reaberta. Abra uma nova."),
+    (support_copy.STUDENT_LIMIT,
+     "Você já tem {limit} consultas sem resolver. Espere alguma ser resolvida para abrir ou reabrir outra."),
+    (support_copy.DOCUMENT_LIMIT,
+     "Já há {limit} consultas recentes com este documento. Use seu código de acompanhamento para continuar ou vá ao "
+     "Registro."),
+    (support_copy.PUBLIC_FULL, "Há consultas demais em espera. Tente mais tarde ou vá ao Registro."),
+    (support_copy.WAIT_FOR_ANSWER, "Você já enviou {limit} mensagens. Aguarde a resposta ou vá ao Registro."),
+    (support_copy.SUBJECT_REQUIRED, "Escreva um assunto de até {limit} caracteres"),
+    (support_copy.UNKNOWN_CATEGORY, "Escolha uma categoria disponível"),
+    (support_copy.WRONG_CODE, "Não encontramos uma consulta com esse código."),
+    (support_copy.INVALID_DOCUMENT, "Escreva o número do seu documento (até {limit} caracteres)"),
+    (support_copy.INVALID_NAME, "Escreva seu nome (até {limit} caracteres)"),
+    (support_copy.INVALID_CONTACT, "O dado de contato não pode passar de {limit} caracteres"),
+    (support_copy.INVALID_BODY, "Escreva o que está acontecendo (até {limit} caracteres)"),
+    (support_copy.INVALID_FORM, "Confira os dados que você escreveu"),
+    (support_copy.TOO_LARGE, "O envio é grande demais"),
+    (support_copy.AUTO_CLOSED,
+     "Encerramos esta consulta porque se passaram 7 dias sem sua resposta. Se ainda precisar de ajuda, escreva em até "
+     "30 dias para reabri-la."),
+    (chat_service.MESSAGE_TOO_LONG, "A mensagem não pode passar de {limit} caracteres"),
+    (chat_service.TOO_MANY_FILES, "São permitidos no máximo {limit} arquivos por mensagem"),
+    (chat_service.EMPTY_MESSAGE, "Escreva uma mensagem ou anexe um arquivo"),
+    (chat_service.FILE_TOO_LARGE, "O arquivo passa do máximo de {limit} MB"),
+    (chat_service.FILES_TOO_LARGE, "Os arquivos de uma mensagem não podem passar de {limit} MB no total"),
+    (chat_service.INVALID_FILE, "São permitidos apenas arquivos PDF, JPEG, PNG ou WEBP válidos"),
+    (chat_service.FILE_NOT_FOUND, "Arquivo não encontrado"),
     # schedule clash (one entry per weekday, so the Portuguese article agrees)
     *((_CLASH_ES.replace("{day}", WEEKDAYS_ES[day]), _CLASH_PT.replace("{day}", pt))
       for day, pt in _WEEKDAYS_PT.items()),
@@ -328,7 +359,7 @@ def _walk(value: Any, key: Optional[str]) -> Any:
 
 def localized_error(request: Request, exc: HTTPException) -> HTTPException:
     """The error of a student route in the request's language; other routes and non-text details are kept."""
-    if (not request.url.path.startswith(STUDENT_PREFIX) or not isinstance(exc.detail, str)
+    if (not request.url.path.startswith(_STUDENT_ROUTES) or not isinstance(exc.detail, str)
             or language_from(request) != PORTUGUESE):
         return exc
     return HTTPException(status_code=exc.status_code, detail=translate(exc.detail, PORTUGUESE), headers=exc.headers)

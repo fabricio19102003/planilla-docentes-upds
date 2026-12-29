@@ -45,6 +45,7 @@ import { useMyProfile } from '@/api/hooks/useAuth'
 import { useChatUnreadCount, type ChatSide } from '@/api/hooks/useChat'
 import { ChatNavBadge } from '@/components/chat/ChatNavBadge'
 import { OpenTicketsBadge } from '@/components/financial-tickets/OpenTicketsBadge'
+import { SupportNewBadge } from '@/components/support/staff/SupportNewBadge'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import {
   Command,
@@ -223,6 +224,7 @@ function NavItemLink({ item, className }: { item: NavItemDef; className?: string
       {item.to === CHAT_ADMIN_PATH && <ChatNavBadge side="admin" />}
       {item.to === CHAT_PORTAL_PATH && <ChatNavBadge side="docente" />}
       {item.to === FINANCIAL_TICKETS_PATH && <OpenTicketsBadge />}
+      {item.to === '/support' && <SupportNewBadge />}
     </SidebarMenuItem>
   )
 }

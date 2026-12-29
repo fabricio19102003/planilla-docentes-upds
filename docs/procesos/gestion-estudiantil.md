@@ -8,7 +8,7 @@ El sistema académico anterior sigue siendo el registro oficial; UPDS Cobija lo 
 
 - **Rol:** solo administradores. Todas las pantallas de este grupo y sus APIs son exclusivas de admin.
 - **Dónde está en el menú:** grupo **Estudiantes** de la barra lateral, con estos ítems:
-  **Estudiantes**, **Rematrícula**, **Cursos intensivos**, **Pagos**, **Tickets financieros**, **Documentos de identidad** e **Importar historial**. **Malla curricular** y **Apertura de grupos** están en el grupo **Académico**.
+  **Estudiantes**, **Soporte**, **Rematrícula**, **Cursos intensivos**, **Pagos**, **Tickets financieros**, **Documentos de identidad** e **Importar historial**. **Malla curricular** y **Apertura de grupos** están en el grupo **Académico**.
 - **Orden recomendado para cada gestión:** **Malla curricular** (y correlatividades) → ofertas → grupos con cupo en **Gestión académica** → horario publicado en el **Planificador de horarios** → **Importar historial** → **Estudiantes** (claves del portal) → **Pagos** (precios y plantillas) → **Rematrícula** (ventana y electivas) → documentos, reportes y tickets → **Apertura de grupos**.
 - **Grupos listos:** el estudiante solo ve, y solo puede elegir, los grupos *listos*: activos, del período de la ventana, con **capacidad cargada** y con al menos un bloque en el **horario publicado** (vigente o el próximo). Los grupos se cargan en **Docentes y académico → Gestión académica** y el horario se publica en el **Planificador de horarios**, no acá. Sin ningún grupo listo no se puede crear la ventana.
 - **Qué ven los estudiantes:** entran por `/estudiante/login` con su número de documento. Su portal tiene: **Inicio**, **Historial académico**, **Rematrícula**, **Mi horario**, **Cursos de verano e invierno** y **Cambiar contraseña**. Es una sesión independiente de la de admin/docente. El **Inicio** sigue los mismos pasos que la página de rematrícula: su mensaje y su botón principal dicen el paso pendiente (documento, elección, pago, el estado de la solicitud o, si ya está realizada, «Ver mi horario»). El promedio grande del Inicio es el del período que define la beca.
@@ -389,12 +389,79 @@ La **plantilla** de un curso no se puede cambiar ni quitar cuando ya tiene pagos
 1. En **Apertura de grupos** elegí la **Ventana de rematrícula** y, si querés, **Estudiantes por grupo** (1 a 200; 40) y **Guardar**.
 2. Por semestre y turno ves **Solicitudes** (pendientes y realizadas), **Recursantes** (informativo), **Grupos sugeridos**, **creados**, **Capacidad** y **Diferencia**. Los grupos que falten se crean en **Gestión académica**.
 
+## Soporte: las consultas de los estudiantes
+
+Registro responde en **Estudiantes → Soporte** las consultas de los estudiantes, con sesión o sin ella. Todo el personal administrador ve el mismo tablero. El chat de docentes es otra cosa y no cambia. No se avisa por WhatsApp ni por correo.
+
+### 17. Atender el tablero
+
+1. Abre **Estudiantes → Soporte**. El número del menú es la cantidad de consultas **nuevas**.
+2. Elige **Tablero** (columnas **Nuevo**, **En atención**, **Esperando al estudiante** y **Resuelto**) o **Tabla**. Puedes filtrar por categoría, responsable, origen (**Portal del estudiante** o **Pantalla de ingreso**) y buscar por asunto, nombre o documento.
+3. Toca **Tomar** para hacerte cargo. Quien responde, mueve o resuelve una consulta se la queda. Si otra persona la tomó antes, la pantalla lo dice y no se la quita sin que lo veas.
+4. En el tablero puedes arrastrar a **En atención** (la tomas) o a **Nuevo** (queda sin responsable). Arrastrar a **Esperando al estudiante** o **Resuelto** solo abre la consulta, porque el estudiante tiene que leer algo.
+5. **Notas internas** no las ve el estudiante. El **Historial** dice quién hizo cada cosa.
+
+### 18. Responder y resolver
+
+1. Abre la consulta y escribe en **Respuesta para el estudiante**. En las del portal puedes adjuntar hasta 3 archivos PDF o imagen de 10 MB; en las de la pantalla de ingreso solo texto, porque quien escribió no puede abrir archivos.
+2. **Responder** la deja **Esperando al estudiante**. **Responder y resolver** la cierra.
+3. Si el estudiante escribió mientras redactabas, no se cierra: «El estudiante acaba de responder: léelo antes de cerrar». Tu texto queda en el cuadro y el mensaje nuevo aparece arriba; léelo y vuelve a tocar el botón.
+
+**Cerrar varias de la pantalla de ingreso a la vez** (por ejemplo, muchas repetidas):
+
+1. En **Tabla**, marca las filas (o la casilla del encabezado para toda la página). Solo se pueden marcar las de la pantalla de ingreso que siguen sin resolver. La selección se conserva al cambiar de página, hasta 100; al cambiar un filtro se vacía.
+2. Toca **Resolver elegidas**, escribe el **Texto de cierre** (cada persona lo lee con su código) y confirma.
+3. La pantalla dice cuántas se resolvieron y cuáles no, con el motivo. Las que recibieron un mensaje después de marcarlas quedan abiertas: léelas.
+
+### 19. «No puedo entrar»: verificar y restablecer
+
+Estas consultas llegan sin sesión: nada prueba quién escribió. **Lo que escribió la persona** está marcado **Sin verificar**; **Identidad y acceso** dice si el documento pertenece a un estudiante, con el documento y el teléfono registrados.
+
+1. **Llama al teléfono registrado**, nunca al contacto que dejó la persona.
+2. Solo si confirmas que es el estudiante, marca **Confirmé su identidad llamando al teléfono registrado**. Queda anotado quién y cuándo.
+3. Toca **Restablecer acceso** y confirma: vuelve a entrar con su fecha de nacimiento y se cierran sus sesiones.
+4. Respóndele por la consulta y resuélvela.
+
+La confirmación sirve para **un solo restablecimiento**, vence a las **24 horas** y no sirve en una consulta resuelta: para hacerlo otra vez hay que volver a llamar.
+
+| Lo que dice la ficha | Qué hacer |
+|----------------------|-----------|
+| «Nunca ingresó al portal» | No hay nada que restablecer: entra con su fecha de nacimiento. Si la fecha está mal, corrígela en **Ver su ficha** |
+| «La cuenta está deshabilitada» | Revísala en su ficha; desde Soporte no se restablece |
+| «Sin teléfono registrado…» | No se puede confirmar desde aquí: que se presente en Registro con su documento, y atiéndelo desde su ficha |
+| «Ese documento no pertenece a ningún estudiante» | Respóndele pidiendo que revise su documento o se presente en Registro |
+| «El acceso con la fecha de nacimiento está desactivado…» o «…no tiene fecha de nacimiento registrada…» | Desde su ficha, genera una clave temporal (paso 4) |
+
+Si la persona perdió su código, no se puede recuperar: que escriba de nuevo o se presente en Registro.
+
+### 20. Categorías y respuestas comunes
+
+En **Soporte → Categorías y respuestas** creas y editas categorías (nombre en español y portugués, orden, activa) y respuestas comunes (pregunta y respuesta, orden, activa). Las cuatro primeras categorías son **Acceso y contraseña**, **Documentos y migración**, **Consultas académicas** y **Pagos y becas**. Sin texto en portugués se muestra el español. Las respuestas activas de **Acceso y contraseña** se ven también **sin sesión**, en «No puedo entrar»: no pongas datos internos ni de personas. Una categoría en uso se desactiva, no se borra.
+
+### Qué se cierra solo y qué límites hay
+
+- Una consulta **Esperando al estudiante** durante 7 días se cierra sola, con un mensaje que lo dice.
+- El estudiante puede reabrir una consulta resuelta respondiendo durante 30 días; después abre una nueva.
+- Un estudiante puede tener 5 consultas sin resolver.
+- Sin sesión: 3 consultas sin resolver por documento creadas en las últimas 24 horas, 10 mensajes seguidos sin respuesta, 500 consultas nuevas sin atender en total, y un límite de envíos por conexión (todo el campus puede compartir una). Cada rechazo indica acercarse a Registro.
+
+### Qué ve el estudiante
+
+- **Con sesión:** **Ayuda**, en el menú de su cuenta (y enlaces desde rematrícula y documentos). Elige el tema, lee las respuestas comunes y, si no alcanzan, escribe. Ve sus consultas como **Enviada**, **En atención**, **Te respondieron** o **Resuelta**, y un punto rojo cuando hay respuesta sin leer. No ve notas internas ni nombres del personal: firma **Registro**.
+- **Sin sesión:** en el ingreso, **No puedo entrar**. Lee las respuestas de acceso, escribe su documento, nombre y lo que pasa, y recibe un **código** que se muestra una sola vez. Con **Ya tengo un código** lee las respuestas y contesta. Esas consultas nunca aparecen en su portal.
+- **Avisos:** con sesión, recibe un aviso (campana y push) por cada respuesta y al cerrarse, con el asunto de la consulta ([Notificaciones](notificaciones.md)). Sin sesión no hay avisos: tiene que volver con su código, así que si es urgente llámalo.
+
 ## Reglas y bloqueos
 
 Qué significa cada mensaje y qué hacer.
 
 | Situación | Qué pasa | Qué hacer |
 |-----------|----------|-----------|
+| Soporte: «El estudiante acaba de responder: léelo antes de cerrar» | Llegó un mensaje después de lo que veías | Léelo y vuelve a resolver |
+| Soporte: «Primero confirma la identidad llamando al teléfono registrado» | No hay confirmación, venció (24 horas) o ya se usó | Llama de nuevo y marca la casilla |
+| Soporte: «Esta consulta está resuelta y la confirmación ya no sirve…» | No se confirma ni se restablece en una consulta resuelta | Si la persona vuelve a escribir, llámala; o restablece desde su ficha tras verificarla |
+| Soporte: «El documento de esta consulta no corresponde a un estudiante con teléfono registrado» | No hay a quién llamar | Que se presente en Registro |
+| Soporte: «Solo se resuelven en grupo las consultas sin sesión que siguen sin resolver» | Ya la resolvieron o es del portal | Ábrela si hace falta responder |
 | El estudiante elige sin haber subido su documento (o lo tiene rechazado) | «Para elegir tu grupo primero tienes que subir tu documento de identidad» | Que suba el documento migratorio o la cédula |
 | El estudiante cambia una elección congelada, o la anula | «Ya registramos tu pago: no puedes cambiar ni anular tu elección» | Observación **Cambio de materias**, o anulala vos |
 | El estudiante anula con solo el carnet o la rotación pagados | «Ya registramos un pago tuyo: solo Registro puede anular tu elección» | Anulala vos si corresponde |

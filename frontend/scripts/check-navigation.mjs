@@ -86,6 +86,7 @@ test('admin sidebar groups pages by task, in the agreed order', () => {
       icon: 'students',
       items: [
         ['Estudiantes', '/students'],
+        ['Soporte', '/support'],
         ['Rematrícula', '/reenrollment'],
         ['Cursos intensivos', '/intensive-courses'],
         ['Pagos', '/payments'],

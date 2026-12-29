@@ -1,5 +1,5 @@
-"""The daily jobs: window opened, the 3-days / last-day reminders (push-notifications S3, S4) and the tickets of
-lapsed documents.
+"""The daily jobs: window opened, the 3-days / last-day reminders (push-notifications S3, S4), the tickets of
+lapsed documents and the closing of support tickets.
 
 ``run_scheduled`` is idempotent: each notice of a window or course is recorded in ``notification_markers`` in the same
 transaction that stores the notifications, so a second run (or a restart) of the worker never repeats it. The day is
@@ -20,7 +20,7 @@ from app.models.student_portal import WAITING_STATUS, ReenrollmentRequest, Reenr
 from app.models.financial_tickets import DOCUMENT_LAPSED, FinancialTicket
 from app.services import (
     enrollment_progress, intensive_courses, notification_copy as copy, push_notifications, reenrollment,
-    reenrollment_progress, student_documents,
+    reenrollment_progress, student_documents, support_closing,
 )
 from app.services.reenrollment_notices import Notices
 
@@ -166,6 +166,16 @@ def _tickets_of_lapsed_documents(db: Session, today: date) -> dict[str, int]:
         return {"lapsed_documents": 0}
 
 
+def _closed_support_tickets(db: Session) -> dict[str, int]:
+    """Support tickets that waited too long, in their own transaction: a failure never holds the other jobs."""
+    try:
+        return {"support_closed": support_closing.close_waiting(db, push_notifications.utcnow())}
+    except Exception:
+        db.rollback()
+        logger.exception("Closing the waiting support tickets failed; the next cycle retries")
+        return {"support_closed": 0}
+
+
 def _intensive_notices(db: Session, today: date) -> dict[str, int]:
     courses = db.query(IntensiveCourse).options(joinedload(IntensiveCourse.subject)).filter(
         IntensiveCourse.status == "open", IntensiveCourse.enrollment_starts_on <= today,
@@ -214,6 +224,7 @@ def run_scheduled(db: Session, today: Optional[date] = None) -> dict[str, Any]:
     today = today or reenrollment.bolivia_today()
     try:
         counts = _tickets_of_lapsed_documents(db, today)  # first: a stopped term is not warned as ending
+        counts.update(_closed_support_tickets(db))
         counts.update(_window_notices(db, today))
         counts.update(_term_ending_notices(db, today))
         db.commit()  # these never wait for the slower intensive reminders

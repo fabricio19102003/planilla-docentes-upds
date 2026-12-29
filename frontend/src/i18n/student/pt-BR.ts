@@ -23,6 +23,12 @@ export const ptBR = {
   // nav
   "nav.label": "Navegação",
 
+  // help (support tickets)
+  "nav.help": "Ajuda",
+  "shell.helpUnread": "Respostas não lidas em Ajuda: {count}",
+  "help.link": "Precisa de ajuda? Escreva ao Registro",
+  "login.cantEnter": "Não consigo acessar",
+
   // receipt
   "receipt.total": "Total",
 

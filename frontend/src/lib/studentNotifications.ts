@@ -25,6 +25,8 @@ const KINDS: Record<string, NotificationKind> = {
   intensive_request_expired: 'released',
   intensive_request_annulled: 'released',
   intensive_course_cancelled: 'released',
+  support_answered: 'sent',
+  support_closed: 'confirmed',
   migration_document_approved: 'document',
   migration_document_rejected: 'document',
   migration_document_reopened: 'document',

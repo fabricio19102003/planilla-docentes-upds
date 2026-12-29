@@ -42,6 +42,9 @@ from app.routers import (
 )
 from app.routers.docente_attendance import router as docente_attendance_router
 from app.routers.chat import router as chat_router
+from app.routers.support_public import router as support_public_router
+from app.routers.support_staff import router as support_staff_router
+from app.routers.support_student import router as support_student_router
 from app.routers.csp_reports import router as csp_reports_router
 from app.routers.exams_integration import router as exams_integration_router
 from app.routers.exams_sso import router as exams_sso_router
@@ -326,6 +329,17 @@ def _run_column_migrations() -> None:
         logger.warning("Column migration check failed (may be first run): %s", exc)
 
 
+def _seed_support_categories() -> None:
+    """A database built from the models (development) gets the categories a migrated one is born with."""
+    from app.services import support_catalog
+
+    try:
+        with SessionLocal.begin() as db:
+            support_catalog.seed_categories(db)
+    except Exception as exc:
+        logger.exception("Failed to seed the support categories on startup: %s", exc)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """
@@ -346,6 +360,9 @@ async def lifespan(app: FastAPI):
     else:
         _verify_database_schema()
         logger.info("Database schema matches the packaged Alembic head")
+
+    if settings.AUTO_SCHEMA_BOOTSTRAP:
+        _seed_support_categories()
 
     # Ensure local storage for public docente profile photos exists.
     _ensure_teacher_photo_storage()
@@ -513,6 +530,9 @@ app.include_router(migration_documents_admin_router)
 app.include_router(group_opening_router)
 app.include_router(period_context_router)
 app.include_router(chat_router)
+app.include_router(support_student_router)
+app.include_router(support_public_router)
+app.include_router(support_staff_router)
 app.include_router(csp_reports_router)
 app.include_router(exams_sso_router)
 app.include_router(exams_integration_router)

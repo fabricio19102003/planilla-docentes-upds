@@ -4,6 +4,9 @@ from app.models.teacher import Teacher
 from app.models.teacher_ci_alias import TeacherCiAlias
 from app.models.contract_ci_correction import ContractCiCorrection
 from app.models.chat import ChatAttachment, ChatConversation, ChatMessage
+from app.models.support import (
+    SupportAnswer, SupportAttachment, SupportCategory, SupportEvent, SupportMessage, SupportTicket,
+)
 from app.models.designation import Designation
 from app.models.biometric import BiometricUpload, BiometricRecord
 from app.models.attendance import AttendanceRecord

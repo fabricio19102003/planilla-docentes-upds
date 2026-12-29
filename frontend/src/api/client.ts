@@ -34,7 +34,7 @@ export function consumePostLoginReturnUrl(role: 'admin' | 'docente'): string | n
     'teachers', 'users', 'requests', 'reports', 'contracts', 'activity', 'backup',
     'practice-attendance', 'practice-planilla', 'settings', 'academic-management', 'schedule-planner', 'classroom-reservations', 'chat',
     'students', 'curriculum', 'academic-history-import', 'reenrollment',
-    'intensive-courses', 'group-opening', 'migration-documents', 'payments', 'financial-tickets',
+    'intensive-courses', 'group-opening', 'migration-documents', 'payments', 'financial-tickets', 'support',
   ])
   return adminRoots.has(pathname.split('/')[1] ?? '') ? returnUrl : null
 }

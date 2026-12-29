@@ -14,7 +14,8 @@ import { documentDraft } from '@/lib/documentDraft'
 import { flowHint } from '@/lib/documentFlow'
 import { lazyNamed } from '@/lib/lazyNamed'
 import { canUpload, hasApproved, uploadPercent } from '@/lib/migrationSubmissions'
-import { DOCUMENT_COPY, type DocumentKind } from '@/lib/studentDocument'
+import { HelpLink } from '../HelpLink'
+import { DOCUMENT_COPY, documentTimeline, type DocumentKind } from '@/lib/studentDocument'
 import { apiErrorMessage } from '@/lib/userCredentials'
 import '@/styles/student/gates.css'
 import { SubmissionTimeline } from './SubmissionTimeline'
@@ -114,6 +115,8 @@ export function MigrationSubmissionCard({ compact = false, embedded = false }: {
         )}
         {query.isError && <Alert variant="error" role="alert"><AlertTitle>{apiErrorMessage(query.error, t('msc.loadError'))}</AlertTitle></Alert>}
         <div aria-live="polite">{justSent && <UploadSuccess kind={kind} titleRef={successTitle} />}</div>
+        {/* The newest document was rejected or expired: the student may not know what to do. */}
+        {!approved && documentTimeline(items, today)[0]?.tone === 'bad' && <HelpLink topic="documents" />}
         {items.length > 0 && <SubmissionTimeline items={items} today={today} onRetry={start} />}
         {showForm && (
           <div className="gt-start">
