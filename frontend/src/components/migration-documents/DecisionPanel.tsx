@@ -262,7 +262,7 @@ function RejectForm({ item, reason, onReasonChange, reasonRef }: Pick<DecisionPa
       <fieldset className="m-0 min-w-0 border-0 p-0">
         <legend className="mb-1.5 p-0 text-sm font-semibold">Motivo del rechazo</legend>
         <div role="group" aria-label="Plantillas de motivo" className="mb-2 flex flex-wrap gap-1.5">
-          {rejectionTemplates(item.alternative).map((template) => (
+          {rejectionTemplates(item.alternative, item.sides).map((template) => (
             <Chip key={template.id} pressed={false} onClick={() => { onReasonChange(template.text); reasonRef.current?.focus() }}>{template.label}</Chip>
           ))}
         </div>

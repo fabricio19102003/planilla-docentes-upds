@@ -401,7 +401,7 @@ def _upload(flow, who="ana"):
     foreign = flow.students[who].is_foreign
     alternative = "visto_fronterizo" if foreign else "cedula_identidad"
     version = migration_submissions.CONSENT_VERSIONS["migratorio" if foreign else "cedula"]
-    files = {"file": ("a.png", png, "image/png"), **({} if foreign else {"file_back": ("b.png", png, "image/png")})}
+    files = {"file": ("a.png", png, "image/png"), "file_back": ("b.png", png, "image/png")}
     response = flow.client.post(f"{PORTAL}/migration-submissions", headers=_as(flow.tokens[who]), files=files,
                                 data={"alternative": alternative, "consent_version": version})
     assert response.status_code == 201, response.text

@@ -2,6 +2,7 @@ import { expect, test, type FileChooser, type Page, type Route } from '@playwrig
 
 import { es } from '../src/i18n/student/es'
 import { ptBR } from '../src/i18n/student/pt-BR'
+import { MIGRATORY, acceptTerms, addSides, chooseDocument, fileInput, flow, nextButton, openFlow, submitButton } from './support/document-flow'
 
 // S1/S2/S4/S6/S9: the redesigned student shell (desktop top nav, mobile notch bar, 404).
 
@@ -834,7 +835,7 @@ test('the login page offers the language switch', async ({ page }) => {
   await expect(page.getByRole('button', { name: ptBR['login.submit'] })).toBeVisible()
 })
 
-// beui-components S3: the migration document goes through the beUI upload queue; it is sent only on «Subir documento».
+// enrollment-changes C19, C20: the guided upload on the whole screen; it is sent only on «Subir documento».
 
 const migrationHome = {
   '/api/student-portal/reenrollment': reenrollment,
@@ -849,169 +850,200 @@ const sentSubmission = {
   expires_on: null, reviewed_at: null, created_at: '2026-12-11T10:00:00Z',
 }
 const visaPdf = { name: 'visto.pdf', mimeType: 'application/pdf', buffer: Buffer.alloc(2048, 1) }
+const backPdf = { ...visaPdf, name: 'reverso.pdf' }
+const sheet = es['mig.alt.constancia_tramite.title']
 
 const consentVersion = '2099-07'
-const acceptConsent = async (page: Page) => {
-  for (const key of ['msc.consent', 'msc.declare'] as const) await page.getByRole('checkbox', { name: es[key] }).check()
-}
 /** The multipart body carries the consent version the listing gave. */
 const expectConsentSent = (route: Route) =>
   expect(route.request().postDataBuffer()?.toString('latin1')).toContain(`name="consent_version"\r\n\r\n${consentVersion}\r\n`)
 
 /** Student home with the upload card. `onPost` answers the upload; every POST is counted in `posts`. */
-async function openMigrationUpload(page: Page, onPost: (route: Route, posts: number) => Promise<void> | void) {
+async function openMigrationCard(page: Page, onPost: (route: Route, posts: number) => Promise<void> | void) {
   await mockStudent(page, migrationHome)
-  const state = { posts: 0 }
+  const state = { posts: 0, bodies: [] as string[] }
   await page.route((url) => url.pathname === submissionsPath, async (route) => {
     if (route.request().method() === 'POST') {
       state.posts += 1
+      state.bodies.push(route.request().postDataBuffer()?.toString('latin1') ?? '')
       expectConsentSent(route)
       await onPost(route, state.posts)
       return
     }
-    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ alternatives: [], max_bytes: 10485760, consent_version: consentVersion, items: [] }) })
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ alternatives: MIGRATORY, max_bytes: 10485760, consent_version: consentVersion, items: [] }) })
   })
   await page.goto('/estudiante')
-  await page.locator('.gt-alt-input').first().check()
+  return state
+}
+async function openMigrationUpload(page: Page, onPost: (route: Route, posts: number) => Promise<void> | void, title = sheet) {
+  const state = await openMigrationCard(page, onPost)
+  await openFlow(page)
+  await chooseDocument(page, title)
   return state
 }
 const fulfilSent = (route: Route) => route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify(sentSubmission) })
-const queueInput = (page: Page) => page.locator('.gt-upload input[type=file]')
-const queueZone = (page: Page) => page.locator('.gt-upload button').first()
+const heading = (page: Page, name: string) => flow(page).getByRole('heading', { name, exact: true })
 
-test('migration upload: choosing a file queues it, nothing is sent until the submit button, then the success state', async ({ page }) => {
+test('migration upload: a one-file document takes six steps and nothing is sent until the send button', async ({ page }) => {
   let release: () => void = () => undefined
   const held = new Promise<void>((resolve) => { release = resolve })
   const state = await openMigrationUpload(page, async (route) => { await held; await fulfilSent(route) })
 
-  await queueInput(page).setInputFiles(visaPdf)
-  const row = page.locator('.gt-upload li')
-  await expect(row).toContainText('visto.pdf')
-  await expect(row).toContainText('PDF')
-  await expect(row).toContainText(es['upl.queued'])
-  await expect(row.getByRole('progressbar')).toHaveCount(0)
-  await page.waitForTimeout(300)
+  await expect(flow(page)).toContainText('Paso 2 de 6')
+  await expect(heading(page, es['docflow.title.sheet'])).toBeFocused()
+  await addSides(page, visaPdf)
+  await acceptTerms(page)
+  await expect(flow(page)).toContainText('Paso 6 de 6')
   expect(state.posts, 'no request on add').toBe(0)
 
-  await acceptConsent(page)
-  await page.getByRole('button', { name: es['msc.submit'] }).click()
-  await expect(row.getByRole('progressbar')).toBeVisible()
-  await expect(row).toContainText(es['upl.uploading'])
-  expect(state.posts).toBe(1)
+  await submitButton(page).click()
+  await expect(flow(page).getByRole('progressbar')).toBeVisible()
+  await expect(submitButton(page)).toHaveCount(0)
+  await expect.poll(() => state.posts).toBe(1)
   release()
-  await expect(page.getByText(es['msc.received'])).toBeVisible()
+  await expect(page.getByText(es['msc.received'])).toBeFocused()
+  await expect(flow(page)).toHaveCount(0)
   expect(state.posts).toBe(1)
+  expect(state.bodies[0]).not.toContain('name="file_back"')
 })
 
-test('migration upload: a wrong type, a big file or several files are not queued and say why', async ({ page }) => {
+test('migration upload: a two-sided document takes seven steps and sends both sides', async ({ page }) => {
+  const state = await openMigrationUpload(page, fulfilSent, es['mig.alt.visto_fronterizo.title'])
+  await expect(flow(page)).toContainText('Paso 2 de 7')
+  await addSides(page, visaPdf, backPdf)
+  await acceptTerms(page)
+  await submitButton(page).click()
+  await expect(page.getByText(es['msc.received'])).toBeVisible()
+  expect(state.bodies[0]).toContain('name="file"; filename="visto.pdf"')
+  expect(state.bodies[0]).toContain('name="file_back"; filename="reverso.pdf"')
+})
+
+test('migration upload: a wrong type, a big file or several files are refused next to their side', async ({ page }) => {
   const state = await openMigrationUpload(page, fulfilSent)
-  await queueInput(page).setInputFiles({ name: 'nota.txt', mimeType: 'text/plain', buffer: Buffer.from('hola') })
-  await expect(page.getByRole('alert').filter({ hasText: es['mig.file.type'] })).toBeVisible()
-  await expect(page.locator('.gt-upload li')).toHaveCount(0)
-
-  await queueInput(page).setInputFiles({ name: 'grande.pdf', mimeType: 'application/pdf', buffer: Buffer.alloc(10 * 1024 * 1024 + 1, 1) })
-  await expect(page.getByRole('alert').filter({ hasText: 'El archivo pesa 10 MB' })).toBeVisible()
-  await expect(page.locator('.gt-upload li')).toHaveCount(0)
-
-  await queueZone(page).evaluate((zone) => {
+  const problem = flow(page).locator('.df-err')
+  await fileInput(page).setInputFiles({ name: 'nota.txt', mimeType: 'text/plain', buffer: Buffer.from('hola') })
+  await expect(problem).toContainText(es['mig.file.type'])
+  await fileInput(page).setInputFiles({ name: 'grande.pdf', mimeType: 'application/pdf', buffer: Buffer.alloc(10 * 1024 * 1024 + 1, 1) })
+  await expect(problem).toContainText('El archivo pesa 10 MB')
+  await flow(page).locator('.df-hero').evaluate((zone) => {
     const data = new DataTransfer()
     data.items.add(new File(['a'], 'a.pdf', { type: 'application/pdf' }))
     data.items.add(new File(['b'], 'b.pdf', { type: 'application/pdf' }))
     zone.dispatchEvent(new DragEvent('drop', { dataTransfer: data, bubbles: true, cancelable: true }))
   })
-  await expect(page.getByRole('alert').filter({ hasText: es['mig.drop.one'] })).toBeVisible()
-  await expect(page.locator('.gt-upload li')).toHaveCount(0)
-  await expect(page.getByRole('button', { name: es['msc.submit'] })).toBeDisabled()
+  await expect(problem).toContainText(es['mig.drop.one'])
+  await expect(flow(page).locator('.df-fname')).toHaveCount(0)
   expect(state.posts).toBe(0)
 })
 
-test('migration upload: drop and paste queue one file; remove clears it and lets the student choose again', async ({ page }) => {
+test('migration upload: a dropped photo gets a thumbnail and «Cambiar» replaces it', async ({ page }) => {
   await openMigrationUpload(page, fulfilSent)
-  await queueZone(page).evaluate((zone) => {
+  await flow(page).locator('.df-hero').evaluate((zone) => {
     const data = new DataTransfer()
     data.items.add(new File(['a'], 'foto.png', { type: 'image/png' }))
-    zone.dispatchEvent(new DragEvent('dragenter', { dataTransfer: data, bubbles: true, cancelable: true }))
     zone.dispatchEvent(new DragEvent('drop', { dataTransfer: data, bubbles: true, cancelable: true }))
   })
-  const row = page.locator('.gt-upload li')
-  await expect(row).toContainText('foto.png')
-  await expect(queueZone(page)).toBeDisabled()
-
-  await row.getByRole('button', { name: es['upl.remove'].replace('{name}', 'foto.png') }).click()
-  await expect(row).toHaveCount(0)
-  await expect(queueZone(page)).toBeEnabled()
-
-  await page.evaluate(() => {
-    const data = new DataTransfer()
-    data.items.add(new File(['b'], 'captura.webp', { type: 'image/webp' }))
-    document.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }))
-  })
-  await expect(row).toContainText('captura.webp')
-  await acceptConsent(page)
-  await expect(page.getByRole('button', { name: es['msc.submit'] })).toBeEnabled()
+  await expect(flow(page).locator('.df-fname')).toHaveText('foto.png')
+  await expect(flow(page).locator('.df-shot img')).toHaveAttribute('src', /^blob:/)
+  await expect(nextButton(page, es['docflow.continue'])).toBeFocused()
+  await flow(page).getByLabel(es['docflow.change.sheet']).setInputFiles(visaPdf)
+  await expect(flow(page).locator('.df-fname')).toHaveText('visto.pdf')
+  await expect(flow(page).locator('.df-shot')).toContainText('PDF')
 })
 
-test('migration upload: Enter on the zone opens the file picker', async ({ page }, testInfo) => {
+test('migration upload: Enter on the file button opens the picker', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'desktop-chromium', 'Keyboard behavior')
-  // Playwright turns on file-chooser interception asynchronously after the first listener is added; a listener added
-  // right before the key press can lose the race and the picker opens unobserved. Listen from before the page loads.
+  // Listen from before the page loads: a listener added right before the key press can lose the race.
   const chooser = new Promise<FileChooser>((resolve) => page.once('filechooser', resolve))
   await openMigrationUpload(page, fulfilSent)
-  await queueZone(page).focus()
-  await expect(queueZone(page)).toBeFocused()
+  await fileInput(page).focus()
   await page.keyboard.press('Enter')
   const picker = await chooser
   expect(picker.isMultiple()).toBe(false)
 })
 
-test('migration upload: a failed upload shows the error, retry sends it again and remove clears it', async ({ page }) => {
-  const state = await openMigrationUpload(page, (route, posts) =>
-    posts === 1
-      ? route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ detail: 'Servidor ocupado' }) })
-      : fulfilSent(route))
-  await queueInput(page).setInputFiles(visaPdf)
-  await acceptConsent(page)
-  await page.getByRole('button', { name: es['msc.submit'] }).click()
-
-  const row = page.locator('.gt-upload li')
-  await expect(row).toContainText('Servidor ocupado')
-  await expect(row).toContainText(es['upl.error'])
+test('migration upload: a lost connection keeps the file and sends again without choosing it', async ({ page }) => {
+  const state = await openMigrationUpload(page, (route, posts) => (posts === 1 ? route.abort('failed') : fulfilSent(route)))
+  await addSides(page, visaPdf)
+  await acceptTerms(page)
+  await submitButton(page).click()
+  await expect(flow(page).locator('.df-err')).toContainText(es['msc.uploadError'])
   expect(state.posts).toBe(1)
-  await row.getByRole('button', { name: es['upl.retry'].replace('{name}', 'visto.pdf') }).click()
+  await nextButton(page, es['docflow.retry']).click()
   await expect(page.getByText(es['msc.received'])).toBeVisible()
   expect(state.posts).toBe(2)
+  expect(state.bodies[1]).toContain('filename="visto.pdf"')
 })
 
-test('migration upload: remove cancels an upload in flight', async ({ page }) => {
-  const state = await openMigrationUpload(page, async (route) => {
-    await new Promise((resolve) => setTimeout(resolve, 1500))
-    await route.abort().catch(() => undefined)
-  })
-  await queueInput(page).setInputFiles(visaPdf)
-  await acceptConsent(page)
-  await page.getByRole('button', { name: es['msc.submit'] }).click()
-  const row = page.locator('.gt-upload li')
-  await expect(row).toContainText(es['upl.uploading'])
-  await row.getByRole('button', { name: es['upl.remove'].replace('{name}', 'visto.pdf') }).click()
-  await expect(row).toHaveCount(0)
-  await expect(queueZone(page)).toBeEnabled()
-  expect(state.posts).toBe(1)
+test('migration upload: back goes one step, and closing with files asks first and keeps them', async ({ page }) => {
+  const state = await openMigrationUpload(page, fulfilSent, es['mig.alt.visto_fronterizo.title'])
+  await fileInput(page).setInputFiles(visaPdf)
+  await nextButton(page, es['docflow.next.back']).click()
+  await expect(heading(page, es['docflow.title.back'])).toBeFocused()
+
+  await page.goBack()
+  await expect(heading(page, es['docflow.title.front'])).toBeVisible()
+  await expect(flow(page).locator('.df-fname')).toHaveText('visto.pdf')
+  await page.goBack()
+  await expect(heading(page, es['alt.legend'])).toBeVisible()
+  await expect(flow(page).getByRole('radio', { name: es['mig.alt.visto_fronterizo.title'] })).toBeChecked()
+
+  await page.keyboard.press('Escape')
+  const confirm = page.getByRole('alertdialog')
+  await expect(confirm).toContainText(es['docflow.confirm.title'])
+  await confirm.getByRole('button', { name: es['docflow.confirm.stay'] }).click()
+  await expect(flow(page)).toBeVisible()
+  await nextButton(page, es['docflow.close']).click()
+  await confirm.getByRole('button', { name: es['docflow.close'] }).click()
+  await expect(flow(page)).toHaveCount(0)
+  await expect(page.getByRole('button', { name: es['docflow.resume'] })).toBeFocused()
+
+  await openFlow(page)
+  await expect(heading(page, es['docflow.title.back'])).toBeVisible()
+  await expect(flow(page).locator('.df-chip').first()).toContainText(es['docflow.ready'])
+  await nextButton(page, es['docflow.back']).click()
+  await expect(flow(page).locator('.df-fname')).toHaveText('visto.pdf')
+  expect(state.posts).toBe(0)
+})
+
+test('migration upload: Escape with nothing chosen closes at once and returns the focus', async ({ page }) => {
+  await openMigrationCard(page, fulfilSent)
+  await openFlow(page)
+  await expect(flow(page)).toContainText('Paso 1 de 6')
+  await page.keyboard.press('Escape')
+  await expect(flow(page)).toHaveCount(0)
+  await expect(page.getByRole('button', { name: es['docflow.open'] })).toBeFocused()
 })
 
 test('migration upload speaks Portuguese', async ({ page }) => {
   await page.addInitScript(() => window.localStorage.setItem('sipad.student.lang', 'pt-BR'))
-  await openMigrationUpload(page, fulfilSent)
-  await expect(page.getByText(ptBR['drop.idle'])).toBeVisible()
-  await expect(page.getByText(ptBR['upl.browse'], { exact: true })).toBeVisible()
-  await queueInput(page).setInputFiles(visaPdf)
-  await expect(page.locator('.gt-upload li')).toContainText(ptBR['upl.queued'])
+  await openMigrationCard(page, fulfilSent)
+  await page.getByRole('button', { name: ptBR['docflow.open'] }).click()
+  await flow(page).getByRole('radio', { name: ptBR['mig.alt.constancia_tramite.title'] }).check()
+  await nextButton(page, ptBR['docflow.continue']).click()
+  await expect(flow(page)).toContainText('Passo 2 de 6')
+  await expect(flow(page)).toContainText(ptBR['upl.browse'])
+  await expect(flow(page)).toContainText(ptBR['docflow.title.sheet'])
 })
 
-test('migration upload: a long file name does not overflow the card at 320px', async ({ page }) => {
-  await page.setViewportSize(phone)
-  await openMigrationUpload(page, fulfilSent)
-  await queueInput(page).setInputFiles({ ...visaPdf, name: 'visto-fronterizo-de-valeria-mamani-quispe-con-nombre-muy-largo-escaneado-2026.pdf' })
-  await expect(page.locator('.gt-upload li')).toContainText('visto-fronterizo')
+test('migration upload: at 320px nothing overflows and every control is at least 44px', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 })
+  await openMigrationUpload(page, fulfilSent, es['mig.alt.visto_fronterizo.title'])
+  await fileInput(page).setInputFiles({ ...visaPdf, name: 'visto-fronterizo-de-valeria-mamani-quispe-con-nombre-muy-largo-escaneado-2026.pdf' })
+  await expect(flow(page).locator('.df-fname')).toContainText('visto-fronterizo')
+  const small = () => flow(page).evaluate((dialog) => [...dialog.querySelectorAll('button, label.df-file')]
+    .map((element) => element.getBoundingClientRect())
+    .filter((box) => box.width > 0 && (box.height < 43.5 || box.width < 43.5)).length)
+  const overflow = () => flow(page).locator('.df-body').evaluate((body) => body.scrollWidth - body.clientWidth)
+  expect(await small()).toBe(0)
+  expect(await overflow()).toBeLessThanOrEqual(0)
+  await nextButton(page, es['docflow.next.back']).click()
+  await fileInput(page).setInputFiles(backPdf)
+  await nextButton(page, es['docflow.continue']).click()
+  expect(await overflow()).toBeLessThanOrEqual(0)
+  await acceptTerms(page)
+  expect(await small()).toBe(0)
+  expect(await overflow()).toBeLessThanOrEqual(0)
   expect(await fitsLayoutWidth(page)).toBe(true)
 })
 

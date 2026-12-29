@@ -4,9 +4,10 @@ Revision ID: a1c3e5f7b9d2
 Revises: f7a9c1e3b5d8
 
 Additive (enrollment-order S1). ``student_migration_submissions`` gains the four nullable ``back_*`` columns, accepts
-the ``cedula_identidad`` alternative and checks that a cédula has a back file and nothing else does. Existing rows are
-migratory and need no change. Compatible pre-existing columns and constraints are adopted. The downgrade refuses while
-there is any cédula, so it never loses a document; without cédulas it restores the previous schema and keeps every row.
+the ``cedula_identidad`` alternative and checks which rows may have a back file: a cédula must, the two-sided migratory
+documents may (the ones already sent with one side stay valid) and the entry sheet may not. Existing rows need no change.
+Compatible pre-existing columns and constraints are adopted. The downgrade refuses while there is any cédula or any back
+file, so it never loses a document; otherwise it restores the previous schema and keeps every row.
 """
 from typing import Sequence, Union
 
@@ -31,9 +32,10 @@ ALTERNATIVE_CHECK = "ck_student_migration_submission_alternative"
 BACK_CHECK = "ck_student_migration_submission_back_file"
 IN_REVIEW_INDEX = "uq_student_migration_submission_in_review"
 MIGRATORY = "'visto_fronterizo', 'documento_mercosur', 'constancia_tramite'"
+TWO_SIDED = f"'visto_fronterizo', 'documento_mercosur', '{CEDULA}'"
 _PRESENT = " AND ".join(f"{name} IS NOT NULL" for name in COLUMNS)
 _ABSENT = " AND ".join(f"{name} IS NULL" for name in COLUMNS)
-BACK_CONDITION = f"(alternative = '{CEDULA}' AND {_PRESENT}) OR (alternative <> '{CEDULA}' AND {_ABSENT})"
+BACK_CONDITION = f"(alternative IN ({TWO_SIDED}) AND {_PRESENT}) OR (alternative <> '{CEDULA}' AND {_ABSENT})"
 
 
 def _table(cedula: bool) -> sa.Table:
@@ -112,10 +114,11 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     bind = op.get_bind()
-    cedulas = bind.scalar(sa.text(f"SELECT count(*) FROM {TABLE} WHERE alternative = :cedula"), {"cedula": CEDULA})
-    if cedulas:
+    lost = bind.scalar(sa.text(
+        f"SELECT count(*) FROM {TABLE} WHERE alternative = :cedula OR back_file_path IS NOT NULL"), {"cedula": CEDULA})
+    if lost:
         raise RuntimeError(
-            f"Restore an explicitly approved backup instead; {cedulas} cédula submission(s) would be lost.")
+            f"Restore an explicitly approved backup instead; {lost} cédula or two-sided submission(s) would be lost.")
     # "auto" alters the table on PostgreSQL; SQLite needs the explicit definition to rebuild it.
     sqlite = bind.dialect.name == "sqlite"
     with op.batch_alter_table(TABLE, recreate="always" if sqlite else "auto",

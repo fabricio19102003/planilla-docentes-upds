@@ -30,7 +30,7 @@ def _listing(db: Session, student) -> dict:
     kind = submissions.kind_for(student)
     document = student_documents.status(db, student, reenrollment.bolivia_today())
     return {
-        "alternatives": [{"value": key, "label": submissions.ALTERNATIVE_LABELS[key]}
+        "alternatives": [{"value": key, "label": submissions.ALTERNATIVE_LABELS[key], "sides": submissions.sides_of(key)}
                          for key in submissions.ALTERNATIVES_BY_KIND[kind]],
         "max_bytes": submissions.MAX_BYTES,
         "consent_version": submissions.CONSENT_VERSIONS[kind],
@@ -49,7 +49,7 @@ def list_submissions(request: Request, db: Session = Depends(get_db),
 @router.post("/migration-submissions", status_code=201)
 def upload_submission(request: Request, alternative: str = Form(...), file: UploadFile = File(...),
                       consent_version: str = Form(""),  # the service refuses a missing consent in Spanish
-                      file_back: Optional[UploadFile] = File(None),  # the cédula's reverse side
+                      file_back: Optional[UploadFile] = File(None),  # the reverse side of a two-sided document
                       db: Session = Depends(get_db), account: StudentAccount = Depends(require_student)):
     item = submissions.create(db, account.student, alternative, file, consent_version, datetime.utcnow(), file_back)
     log_activity(db, action="student_upload_migration_document", category=CATEGORY,

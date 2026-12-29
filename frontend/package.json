@@ -106,6 +106,7 @@
     "test:group-opening": "node --experimental-strip-types --test scripts/check-group-opening.mjs",
     "test:migration-documents": "node --experimental-strip-types --test scripts/check-migration-documents.mjs",
     "test:migration-submissions": "node --experimental-strip-types --test scripts/check-migration-submissions.mjs",
+    "test:document-flow": "node --experimental-strip-types --test scripts/check-document-flow.mjs",
     "test:classroom-reservations": "node --experimental-strip-types --test scripts/check-classroom-reservations.mjs",
     "test:classroom-reservations-admin": "node --experimental-strip-types --test scripts/check-classroom-reservations-admin.mjs",
     "test:ux-wave1-fin": "node --experimental-strip-types --test scripts/check-ux-wave1-fin.mjs",

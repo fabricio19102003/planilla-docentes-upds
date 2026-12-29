@@ -31,7 +31,7 @@ Out of scope: adding subjects, changing or leaving an intensive course, changes 
 - [x] T2 [C1-C13] Frontend: student page, «Cambios» tab, sheets, window dates, financial ticket.
 - [x] T3 One independent verification with a time limit; only blockers stop it.
 - [x] T5 [C14-C17] Mediums, lows and texts of the verification.
-- [ ] T7 [C19-C21] Upload with both sides and a better legal presentation, after the user sees the mockup.
+- [x] T7 [C19-C21] Upload with both sides and a better legal presentation, after the user sees the mockup.
 - [ ] T6 [C18] Ticket for a lapsed document with a payment.
 - [x] T4 Guides, QA cases and the supervised operator with five migrations.
 
@@ -56,3 +56,4 @@ Out of scope: adding subjects, changing or leaving an intensive course, changes 
 - L7 (user, 2026-12-28): «ok necesito que si se abra un ticket para un documento vencido por favor.» The question was: a foreign student's document approval lapses after paying, with the payment already marked as valid; today they wait and nobody is told.
 - L8 (user, 2026-12-28, after trying QA): «ok quieor que detengas qa y anotes unos detalles a corregir por ejemplo el aspecto de la UI al momento de subir los archivos de migracion y que el usuario sepa visualmente que tenga que subir el anverso y reverso de los tipos de documentos que corresponda, y tambien quiero que se vea mucho mejor el contenido de consentimiento y legal». Asked which foreign documents need both sides, they chose «Tarjeta vecinal y Residencia MERCOSUR (recomendado)».
 - L9 (user, 2026-12-28): shown three mockups (design/student-document-upload in the workspace), they chose «3. Guiado a pantalla completa»: one task per screen, large drawing of each side, camera within reach of the thumb. T7 is built on branch feat/document-upload and merged back.
+- L11 (T7): guided full-screen upload built from the chosen mockup; `TWO_SIDED_ALTERNATIVES` is the only list; `sides` in the payloads; legal strings pinned by hash. Backend 4565, checks 1706, touched Playwright specs. Old one-sided tarjeta and residencia documents stay valid. Paste-to-upload is gone.

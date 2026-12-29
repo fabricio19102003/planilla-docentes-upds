@@ -7,6 +7,7 @@ import {
   annulledNotice, blockedNotice, choiceLines, documentInReview, firstPayment, intensive, listing, mocks, partlyPaid, plans, releasedNotification, request, states, toPay, view, gates, window as openWindow,
 } from './support/student-enrollment'
 import { reviewShots } from './support/shots'
+import { acceptTerms, addSides, fileInput, flow, nextButton, openFlow, submitButton } from './support/document-flow'
 
 // enrollment-order S1, S9, S12, S14-S17, S20, S22: every step and state of the student screens with the mocked API.
 
@@ -46,33 +47,34 @@ const payLink = (page: Page) => due(page).getByRole('link', { name: new RegExp(e
 const picture = (name: string) => ({ name, mimeType: 'image/jpeg', buffer: Buffer.alloc(2048, 1) })
 
 test('S1 a national uploads the cédula: two labelled sides, each with its own state, sent together', async ({ page }) => {
-  const portal = await openState(page, states.documento, {}, {
+  const portal = await openState(page, states.documento, { '/migration-submissions': listing('cedula') }, {
     '/migration-submissions': { status: 201, body: { id: 9, status: 'en_revision' } },
   })
   await expect(stepOf(page, 0)).toHaveAttribute('aria-current', 'step')
-  await expect(page.getByText(es['ced.consent'])).toBeVisible()
-  await expect(page.getByText(es['msc.consent'])).toHaveCount(0)
-  const front = page.locator('.gt-side[data-side="front"]')
-  const back = page.locator('.gt-side[data-side="back"]')
-  await expect(front.getByRole('group').or(front)).toContainText(es['doc.front'])
-  await expect(back).toContainText(es['doc.back'])
-  const submit = page.getByRole('button', { name: es['msc.submit'] })
-  await expect(submit).toHaveAccessibleDescription(es['doc.pickFront'])
+  await openFlow(page)
+  const strip = flow(page).locator('.df-chip')
+  await expect(strip).toHaveCount(2)
+  await expect(strip.first()).toContainText(es['doc.front'])
+  await expect(strip.nth(1)).toContainText(es['doc.back'])
+  await expect(flow(page)).toContainText('Paso 1 de 6')
 
-  await front.locator('.gt-upload input[type=file]').setInputFiles(picture('anverso.jpg'))
-  await expect(front).toContainText('anverso.jpg')
-  await expect(back).not.toContainText('anverso.jpg')
-  await expect(submit).toHaveAccessibleDescription(es['doc.pickBack'])
+  await fileInput(page).setInputFiles(picture('anverso.jpg'))
+  await expect(strip.first()).toContainText(es['docflow.ready'])
+  await expect(strip.nth(1)).toContainText(es['docflow.missing'])
+  await nextButton(page, es['docflow.next.back']).click()
   // A wrong file says why on its own side only.
-  await back.locator('.gt-upload input[type=file]').setInputFiles({ name: 'nota.txt', mimeType: 'text/plain', buffer: Buffer.from('x') })
-  await expect(back.getByRole('alert')).toHaveText(es['mig.file.type'])
-  await expect(front.getByRole('alert')).toHaveCount(0)
-  await back.locator('.gt-upload input[type=file]').setInputFiles(picture('reverso.jpg'))
-  await expect(back).toContainText('reverso.jpg')
+  await fileInput(page).setInputFiles({ name: 'nota.txt', mimeType: 'text/plain', buffer: Buffer.from('x') })
+  await expect(flow(page).locator('.df-err')).toContainText(es['mig.file.type'])
+  await expect(strip.nth(1)).toContainText(es['docflow.invalid'])
+  await expect(strip.first()).toContainText(es['docflow.ready'])
+  await fileInput(page).setInputFiles(picture('reverso.jpg'))
+  await expect(flow(page).locator('.df-err')).toHaveCount(0)
+  await nextButton(page, es['docflow.continue']).click()
 
-  for (const key of ['ced.consent', 'msc.declare'] as const) await page.getByRole('checkbox', { name: es[key] }).check()
-  await submit.click()
+  await acceptTerms(page, 'ced.consent')
+  await submitButton(page).click()
   await expect(page.getByText(es['ced.receivedText'])).toBeVisible()
+  await expect(flow(page)).toHaveCount(0)
   expect(portal.posts).toHaveLength(1)
   const body = portal.posts[0].body
   for (const part of ['name="file"; filename="anverso.jpg"', 'name="file_back"; filename="reverso.jpg"', 'name="alternative"\r\n\r\ncedula_identidad', 'name="consent_version"\r\n\r\ncedula-2099']) {
@@ -82,31 +84,33 @@ test('S1 a national uploads the cédula: two labelled sides, each with its own s
 })
 
 test('S1 a refusal that names a side shows on that side', async ({ page }) => {
-  await openState(page, states.documento, {}, {
+  await openState(page, states.documento, { '/migration-submissions': listing('cedula') }, {
     '/migration-submissions': { status: 422, body: { detail: 'Reverso: El archivo está vacío' } },
   })
-  const front = page.locator('.gt-side[data-side="front"]')
-  const back = page.locator('.gt-side[data-side="back"]')
-  await front.locator('.gt-upload input[type=file]').setInputFiles(picture('anverso.jpg'))
-  await back.locator('.gt-upload input[type=file]').setInputFiles(picture('reverso.jpg'))
-  for (const key of ['ced.consent', 'msc.declare'] as const) await page.getByRole('checkbox', { name: es[key] }).check()
-  await page.getByRole('button', { name: es['msc.submit'] }).click()
-  await expect(back.locator('.gt-upload li')).toContainText('Reverso: El archivo está vacío')
-  await expect(front.locator('.gt-upload li')).not.toContainText('Reverso')
+  await openFlow(page)
+  await addSides(page, picture('anverso.jpg'), picture('reverso.jpg'))
+  await acceptTerms(page, 'ced.consent')
+  await submitButton(page).click()
+  await expect(flow(page).locator('.df-err')).toContainText('Reverso: El archivo está vacío')
+  await expect(flow(page).locator('.df-chip').nth(1)).toContainText(es['docflow.invalid'])
+  await flow(page).locator('.df-chip').nth(1).click()
+  await expect(flow(page).locator('.df-err')).toContainText('Reverso: El archivo está vacío')
+  await flow(page).locator('.df-chip').first().click()
+  await expect(flow(page).locator('.df-err')).toHaveCount(0)
 })
 
 test('S1 on a touch screen each side also offers the camera; with a mouse it does not', async ({ page }, testInfo) => {
-  await openState(page, states.documento)
-  await expect(page.locator('.gt-side')).toHaveCount(2)
-  const camera = page.locator('.gt-camera')
+  await openState(page, states.documento, { '/migration-submissions': listing('cedula') })
+  await openFlow(page)
+  const camera = flow(page).locator('.df-foot input[capture="environment"]')
   if (testInfo.project.name === 'mobile-chromium') {
-    await expect(camera).toHaveCount(2)
-    await expect(camera.first().locator('input')).toHaveAttribute('capture', 'environment')
-    await camera.first().locator('input').setInputFiles(picture('foto.jpg'))
-    await expect(page.locator('.gt-side[data-side="front"]')).toContainText('foto.jpg')
     await expect(camera).toHaveCount(1)
+    await camera.setInputFiles(picture('foto.jpg'))
+    await expect(flow(page).locator('.df-fname')).toHaveText('foto.jpg')
+    await expect(camera).toHaveCount(0)
   } else {
     await expect(camera).toHaveCount(0)
+    await expect(fileInput(page)).toHaveCount(1)
   }
 })
 
@@ -246,7 +250,7 @@ test('S14 a closed window without a choice offers none, and the document can sti
   await openState(page, view({ window: { ...openWindow, is_open: false }, gates: gates('cerrada', { document_status: 'sin_documento', can_edit: false }) }))
   await expect(page.getByRole('status', { name: es['next.label'] })).toContainText(es['next.closed.title'])
   await expect(page.getByRole('main').getByRole('radio')).toHaveCount(0)
-  await expect(page.locator('#documento .gt-sides')).toBeVisible()
+  await expect(page.locator('#documento .gt-start')).toBeVisible()
 })
 
 test('statuses and steps this version does not know never break the pages', async ({ page }) => {
@@ -280,7 +284,7 @@ test('S14/S16 Home follows the same step, with the four steps on the poster', as
   await page.reload()
   await expect(poster.locator('.sp-step[data-state="current"]')).toContainText(es['enab.document'])
   await expect(hero.getByRole('link', { name: es['cta.upload'] })).toBeVisible()
-  await expect(page.locator('.gt-sides')).toBeVisible()
+  await expect(page.locator('.gt-start')).toBeVisible()
 })
 
 test('S9/S12 without a document the courses ask for it, with a link to the upload', async ({ page }) => {
@@ -292,7 +296,7 @@ test('S9/S12 without a document the courses ask for it, with a link to the uploa
   await expect(page.locator('li.ci-ticket')).toContainText(es['ci.pay.holdUpload'])
   await page.locator('li.ci-ticket').getByRole('link', { name: es['ci.pay.uploadDocument'] }).click()
   await expect(page).toHaveURL(/\/estudiante\/rematricula#documento$/)
-  await expect(page.locator('#documento .gt-sides')).toBeInViewport()
+  await expect(page.locator('#documento .gt-start')).toBeInViewport()
 })
 
 test('a notice of the new flow has its icon and opens its page', async ({ page }) => {

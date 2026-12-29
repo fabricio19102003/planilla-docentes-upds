@@ -187,6 +187,7 @@ _PAIRS: list[tuple[str, str]] = [
     (migration_submissions.NOT_NATIONAL,
      "A cédula de identidade é somente para estudantes nacionais; envie seu documento migratório"),
     (migration_submissions.BACK_REQUIRED, "Falta o verso da sua cédula de identidade; envie a frente e o verso"),
+    (migration_submissions.DOCUMENT_BACK_REQUIRED, "Falta o verso do seu documento; envie a frente e o verso"),
     (migration_submissions.BACK_NOT_ALLOWED, "Este documento é enviado em um único arquivo"),
     (migration_submissions.FRONT_ERROR, "Frente: {reason}"),
     (migration_submissions.BACK_ERROR, "Verso: {reason}"),

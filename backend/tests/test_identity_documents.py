@@ -121,7 +121,7 @@ def test_a_national_uploads_both_sides_of_the_cedula(client, db_session, nationa
      "Para enviar seu documento, você precisa aceitar o uso dos seus dados; recarregue a página e tente novamente"),
     ("foreign", {}, "La cédula de identidad es solo para estudiantes nacionales; sube tu documento migratorio",
      "A cédula de identidade é somente para estudantes nacionais; envie seu documento migratório"),
-    ("foreign", {"alternative": "visto_fronterizo", "consent": "2026-12.2"},
+    ("foreign", {"alternative": "constancia_tramite", "consent": "2026-12.2"},
      "Este documento se sube en un solo archivo", "Este documento é enviado em um único arquivo"),
     ("foreign", {"alternative": "visto_fronterizo", "back": None, "consent": CONSENT},
      "Para enviar tu documento tienes que aceptar el uso de tus datos; recarga la página e inténtalo de nuevo",
@@ -220,9 +220,9 @@ def test_the_cedula_counts_as_one_upload_of_the_daily_limit(client, db_session, 
 
 
 @pytest.mark.parametrize("alternative,back", [
-    (CEDULA, None), ("visto_fronterizo", "x/back.jpg"),
+    (CEDULA, None), ("constancia_tramite", "x/back.jpg"),
 ])
-def test_the_database_keeps_the_back_file_only_on_a_cedula(db_session, alternative, back):
+def test_the_database_keeps_the_back_file_only_on_two_sided_documents(db_session, alternative, back):
     student = _student(db_session, "DB-1", alternative != CEDULA)
     values = {} if back is None else {"back_file_path": back, "back_original_name": "b.jpg",
                                       "back_content_type": "image/jpeg", "back_size_bytes": 1}
@@ -257,9 +257,9 @@ def test_both_sides_are_served_to_their_owner_and_to_staff(client, db_session, n
         assert client.get(own, params={"side": side}, headers=_as(other)).status_code == 404
 
 
-def test_a_migratory_document_has_no_back(client, foreign):
+def test_a_one_file_document_has_no_back(client, foreign):
     _student_, token = foreign
-    item = _cedula(client, token, alternative="visto_fronterizo", consent="2026-12.2", back=None)
+    item = _cedula(client, token, alternative="constancia_tramite", consent="2026-12.2", back=None)
 
     assert (item["has_back"], item["document_kind"], item["back_content_type"]) == (False, "migratorio", None)
     for url, headers in ((f"{PORTAL}/{item['id']}/file", _as(token)), (f"{DOCS}/submissions/{item['id']}/file", {})):

@@ -148,9 +148,10 @@ Side = Literal["front", "back"]
 def inline_file(item, side: Side = "front") -> FileResponse:
     """The stored file shown in the browser; the type comes from the verified bytes, never from the upload."""
     path, content_type = submissions.stored_file(item, side)
-    name = f"documento-migratorio-{item.id}"
-    if submissions.kind_of(item) == submissions.CEDULA_KIND:
-        name = f"cedula-identidad-{item.id}-{'reverso' if side == 'back' else 'anverso'}"
+    cedula = submissions.kind_of(item) == submissions.CEDULA_KIND
+    name = f"{'cedula-identidad' if cedula else 'documento-migratorio'}-{item.id}"
+    if item.back_file_path is not None:
+        name += "-reverso" if side == "back" else "-anverso"
     return FileResponse(path, media_type=content_type, headers={
         "Content-Disposition": f'inline; filename="{name}.{submissions.EXTENSIONS[content_type]}"',
         "X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-store"})
