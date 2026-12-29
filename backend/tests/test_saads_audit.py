@@ -130,8 +130,9 @@ def test_the_audit_filters_and_pages(client, db_session, scene):
     assert [i["document_number"] for i in _audit(client, window_id, group_id=groups["M-01"].id)["items"]] == ["GOOD-API"]
     assert len(_audit(client, window_id, semester=3)["items"]) == 8
     assert _audit(client, window_id, semester=1)["items"] == []
-    assert len(_audit(client, window_id, assignee="none")["items"]) == 8
-    assert _audit(client, window_id, assignee="me")["items"] == []
+    assert len(_audit(client, window_id, assignee="none")["items"]) == 7
+    # who completed AUD-DONE took it (enrollment-changes C22)
+    assert [i["document_number"] for i in _audit(client, window_id, assignee="me")["items"]] == ["AUD-DONE"]
     assert client.get(AUDIT.format(window_id), params={"assignee": "x"}).status_code == 422
     assert client.get(AUDIT.format(window_id), params={"result": "nope"}).status_code == 422
 
