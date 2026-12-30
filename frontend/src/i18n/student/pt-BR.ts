@@ -8,6 +8,7 @@ export const ptBR = {
   "lang.pt": "Português",
   "lang.flag.es": "Bandeira da Espanha",
   "lang.flag.pt": "Bandeira do Brasil",
+  "lang.flag.bo": "Bandeira da Bolívia",
 
   // notFound
   "notFound.title": "Esta página está sem pulso.",
@@ -66,7 +67,6 @@ export const ptBR = {
   // login
   "login.eyebrow": "UPDS Cobija · Estudantes",
   "login.lead": "Entre com seu número de documento.",
-  "login.leadBirth": "A data de nascimento se escreve com dia, mês e ano em 8 números: se você nasceu em 5 de março de 2001, digite 05032001.",
   "login.leadKey": "Na primeira vez, use a senha temporária que o Registro lhe entregou.",
   "login.birthHint": "Na primeira vez, ou se o Registro redefiniu seu acesso, sua senha é sua data de nascimento.",
   "login.document": "Número do documento",
@@ -77,6 +77,17 @@ export const ptBR = {
   "login.submit": "Entrar",
   "login.forgot": "Não consegue entrar ou esqueceu sua senha? Procure o Registro.",
   "login.help": "Se você errou várias vezes, espere 15 minutos ou procure o Registro.",
+  "login.headline": "A excelência começa aqui",
+  "login.tape": "A melhor universidade da fronteira",
+  "login.photoAlt": "Duas estudantes de Medicina da UPDS sorriem com cartazes: «La excelencia comienza aquí» e «A melhor universidade da fronteira»",
+  "login.firstTime": "Primeira vez?",
+  "login.firstTimeRule": "Sua senha é sua data de nascimento.",
+  "login.day": "dia",
+  "login.month": "mês",
+  "login.year": "ano",
+  "login.typeIt": "Digite",
+  "login.sending": "Entrando...",
+  "login.staffLink": "Você é docente ou funcionário? Entre aqui",
 
   // pw
   "pw.eyebrow": "Sua conta",

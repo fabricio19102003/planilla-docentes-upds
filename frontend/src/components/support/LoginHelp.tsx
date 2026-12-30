@@ -1,9 +1,9 @@
 import { isAxiosError } from 'axios'
-import { ArrowLeft, Copy, KeyRound, LifeBuoy, RefreshCw, Send } from 'lucide-react'
+import { ArrowLeft, Copy, KeyRound, RefreshCw, Send } from 'lucide-react'
 import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 
 import { useAccessAnswers, useAskForHelp, useLookupByCode, useReplyByCode } from '@/api/hooks/usePublicSupport'
-import { AccessCard } from '@/components/student/access/AccessCard'
+import { LoginHeading } from '@/components/login/LoginForm'
 import { AnswerList } from '@/components/support/AnswerList'
 import { Conversation } from '@/components/support/Conversation'
 import { HELP_COPY, statusWord, type HelpCopy } from '@/i18n/student/help'
@@ -16,7 +16,6 @@ import { useStudentLanguage } from '@/i18n/student/useStudentLanguage'
 import { formatDateTimeInBolivia } from '@/lib/boliviaDates'
 import { SUPPORT_BODY_MAX, publicDraftProblems, publicErrorKind, type PublicDraft, type PublicTicket } from '@/lib/support'
 import { apiErrorMessage } from '@/lib/userCredentials'
-import '@/styles/student/access.css'
 
 type View = { name: 'start' } | { name: 'code'; code: string } | { name: 'lookup'; code: string }
 
@@ -42,26 +41,26 @@ function AskForm({ copy, onCode }: { copy: HelpCopy; onCode: (code: string) => v
     onChange: (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setDraft((current) => ({ ...current, [key]: event.target.value })),
   })
   return (
-    <form className="sa-form" noValidate onSubmit={(event) => {
+    <form className="login-form" noValidate onSubmit={(event) => {
       event.preventDefault()
       setTried(true)
       if (problems.length === 0 && !ask.isPending) ask.mutate(draft, { onSuccess: ({ code }) => onCode(code) })
     }}>
       <h2 className="text-lg font-black text-(--sp-ink)">{copy.formTitle}</h2>
       <div className="space-y-1.5">
-        <Label htmlFor="ask-document" className="sa-label">{copy.document}</Label>
+        <Label htmlFor="ask-document" className="login-label">{copy.document}</Label>
         <Input id="ask-document" size="lg" autoComplete="off" maxLength={30} {...field('document')} />
       </div>
       <div className="space-y-1.5">
-        <Label htmlFor="ask-name" className="sa-label">{copy.name}</Label>
+        <Label htmlFor="ask-name" className="login-label">{copy.name}</Label>
         <Input id="ask-name" size="lg" autoComplete="name" maxLength={120} {...field('name')} />
       </div>
       <div className="space-y-1.5">
-        <Label htmlFor="ask-contact" className="sa-label">{copy.contact}</Label>
+        <Label htmlFor="ask-contact" className="login-label">{copy.contact}</Label>
         <Input id="ask-contact" size="lg" autoComplete="tel" maxLength={120} {...field('contact')} />
       </div>
       <div className="space-y-1.5">
-        <Label htmlFor="ask-body" className="sa-label">{copy.whatHappens}</Label>
+        <Label htmlFor="ask-body" className="login-label">{copy.whatHappens}</Label>
         <Textarea id="ask-body" rows={4} maxLength={SUPPORT_BODY_MAX} aria-describedby="ask-body-hint" {...field('body')} />
         <p id="ask-body-hint" className="text-xs font-semibold text-(--sp-mute)">{copy.noFiles}</p>
       </div>
@@ -72,7 +71,7 @@ function AskForm({ copy, onCode }: { copy: HelpCopy; onCode: (code: string) => v
       </div>
       {tried && problems.length > 0 && <Failure>{copy.publicRequired}</Failure>}
       {ask.isError && <Failure>{errorText(ask.error, copy)}</Failure>}
-      <Button type="submit" size="lg" className="sa-submit w-full" loading={ask.isPending}><Send aria-hidden="true" />{copy.publicSend}</Button>
+      <Button type="submit" size="lg" className="login-help-button" loading={ask.isPending}><Send aria-hidden="true" />{copy.publicSend}</Button>
     </form>
   )
 }
@@ -112,7 +111,7 @@ function CodeShown({ code, copy, onDone }: { code: string; copy: HelpCopy; onDon
   const copyCode = () => (navigator.clipboard?.writeText(code) ?? Promise.reject(new Error('no clipboard')))
     .then(() => setCopied(true), () => setCopied(false))
   return (
-    <div className="sa-form">
+    <div className="login-form">
       <Alert variant="warning" role="note"><AlertDescription className="font-bold text-(--sp-ink)">{copy.codeWarning}</AlertDescription></Alert>
       <p ref={ref} tabIndex={-1} aria-label={`${copy.code}: ${code}`}
         className="select-all rounded-2xl border-2 border-dashed border-(--sp-violet-text) bg-(--sp-tint) px-3 py-5 text-center font-mono text-2xl font-black tracking-wider text-(--sp-ink) outline-none wrap-anywhere">
@@ -122,9 +121,9 @@ function CodeShown({ code, copy, onDone }: { code: string; copy: HelpCopy; onDon
         ))}
       </p>
       {warned && <Failure>{copy.codeLeave}</Failure>}
-      <Button type="button" size="lg" variant="outline" className="sa-submit w-full" onClick={() => void copyCode()}><Copy aria-hidden="true" />{copy.copy}</Button>
+      <Button type="button" size="lg" variant="outline" className="login-help-button" onClick={() => void copyCode()}><Copy aria-hidden="true" />{copy.copy}</Button>
       <p role="status" className="min-h-5 text-center text-sm font-bold text-(--sp-ink-2)">{copied === true ? copy.copied : copied === false ? copy.copyFailed : ''}</p>
-      <Button type="button" size="lg" className="sa-submit w-full" onClick={() => { leave(); onDone() }}>{copy.codeDone}</Button>
+      <Button type="button" size="lg" className="login-help-button" onClick={() => { leave(); onDone() }}>{copy.codeDone}</Button>
     </div>
   )
 }
@@ -145,19 +144,19 @@ function Lookup({ initial, copy }: { initial: string; copy: HelpCopy }) {
 
   if (!ticket) {
     return (
-      <form className="sa-form" onSubmit={(event) => { event.preventDefault(); if (code.trim()) read(code.trim()) }}>
+      <form className="login-form" onSubmit={(event) => { event.preventDefault(); if (code.trim()) read(code.trim()) }}>
         <div className="space-y-1.5">
-          <Label htmlFor="lookup-code" className="sa-label">{copy.codeLabel}</Label>
+          <Label htmlFor="lookup-code" className="login-label">{copy.codeLabel}</Label>
           <Input id="lookup-code" size="lg" autoComplete="off" autoCapitalize="characters" spellCheck={false} maxLength={80}
             value={code} onChange={(event) => setCode(event.target.value)} />
         </div>
         {lookup.isError && <Failure>{errorText(lookup.error, copy)}</Failure>}
-        <Button type="submit" size="lg" className="sa-submit w-full" loading={lookup.isPending} disabled={!code.trim()}><KeyRound aria-hidden="true" />{copy.lookup}</Button>
+        <Button type="submit" size="lg" className="login-help-button" loading={lookup.isPending} disabled={!code.trim()}><KeyRound aria-hidden="true" />{copy.lookup}</Button>
       </form>
     )
   }
   return (
-    <div className="sa-form">
+    <div className="login-form">
       <p role="status" className="flex flex-wrap items-center justify-between gap-2">
         <span className="rounded-full bg-(--sp-tint) px-3 py-1 text-sm font-black text-(--sp-ink)">{statusWord(copy, ticket.status)}</span>
         <Button type="button" variant="ghost" size="sm" className="pointer-coarse:h-11" loading={lookup.isPending} onClick={() => read(asked)}><RefreshCw aria-hidden="true" />{copy.refresh}</Button>
@@ -165,7 +164,7 @@ function Lookup({ initial, copy }: { initial: string; copy: HelpCopy }) {
       <Conversation label={copy.conversation} messages={ticket.messages} viewer="student"
         author={(message) => (message.from === 'student' ? copy.you : copy.staff)} time={formatDateTimeInBolivia} />
       {lookup.isError && <Failure>{errorText(lookup.error, copy)}</Failure>}
-      {!ticket.messages.some((message) => message.from === 'staff') && <p className="sa-hint">{copy.noAnswerYet}</p>}
+      {!ticket.messages.some((message) => message.from === 'staff') && <p className="login-note">{copy.noAnswerYet}</p>}
       {ticket.can_reply ? (
         <form className="space-y-3" onSubmit={(event) => {
           event.preventDefault()
@@ -174,13 +173,13 @@ function Lookup({ initial, copy }: { initial: string; copy: HelpCopy }) {
           }
         }}>
           <div className="space-y-1.5">
-            <Label htmlFor="lookup-reply" className="sa-label">{copy.reply}</Label>
+            <Label htmlFor="lookup-reply" className="login-label">{copy.reply}</Label>
             <Textarea id="lookup-reply" rows={3} maxLength={SUPPORT_BODY_MAX} value={body} onChange={(event) => setBody(event.target.value)} />
           </div>
           {reply.isError && <Failure>{errorText(reply.error, copy)}</Failure>}
-          <Button type="submit" size="lg" className="sa-submit w-full" loading={reply.isPending} disabled={!body.trim()}><Send aria-hidden="true" />{copy.replySend}</Button>
+          <Button type="submit" size="lg" className="login-help-button" loading={reply.isPending} disabled={!body.trim()}><Send aria-hidden="true" />{copy.replySend}</Button>
         </form>
-      ) : <p className="sa-hint">{copy.publicClosed}</p>}
+      ) : <p className="login-note">{copy.publicClosed}</p>}
       <Button type="button" variant="ghost" onClick={() => { setTicket(null); lookup.reset(); reply.reset(); setCode('') }}>{copy.otherCode}</Button>
     </div>
   )
@@ -198,10 +197,11 @@ export function LoginHelp({ birthDateAccess, onClose }: { birthDateAccess: boole
     ...(answers.data ?? []),
   ]
   return (
-    <AccessCard icon={<LifeBuoy />} eyebrow={t('login.eyebrow')} title={title} lead={view.name === 'start' ? copy.loginLead : ''}>
+    <div className="login-help login-column">
+      <LoginHeading title={title} lead={view.name === 'start' ? copy.loginLead : undefined} />
       {view.name === 'start' && (
-        <div className="sa-form">
-          <Button type="button" variant="outline" size="lg" className="sa-submit w-full" onClick={() => setView({ name: 'lookup', code: '' })}>
+        <div className="login-form">
+          <Button type="button" variant="outline" size="lg" className="login-help-button" onClick={() => setView({ name: 'lookup', code: '' })}>
             <KeyRound aria-hidden="true" />{copy.haveCode}
           </Button>
           {list.length > 0 && (
@@ -219,6 +219,6 @@ export function LoginHelp({ birthDateAccess, onClose }: { birthDateAccess: boole
         className={view.name === 'code' ? 'hidden' : undefined}>
         <ArrowLeft aria-hidden="true" />{view.name === 'lookup' ? copy.back : copy.backToLogin}
       </Button>
-    </AccessCard>
+    </div>
   )
 }

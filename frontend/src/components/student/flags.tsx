@@ -13,6 +13,17 @@ export function SpainFlag({ title, ...props }: FlagProps) {
   )
 }
 
+/** Bolivia: red, yellow and green bands (without the coat of arms). */
+export function BoliviaFlag({ title, ...props }: FlagProps) {
+  return (
+    <svg viewBox="0 0 30 20" role="img" aria-label={title} focusable="false" {...props}>
+      <rect width="30" height="6.67" y="0" fill="#d52b1e" />
+      <rect width="30" height="6.67" y="6.67" fill="#f9e300" />
+      <rect width="30" height="6.66" y="13.34" fill="#007934" />
+    </svg>
+  )
+}
+
 /** Brazil: green field, yellow rhombus and blue disc (simplified, without the motto band). */
 export function BrazilFlag({ title, ...props }: FlagProps) {
   return (

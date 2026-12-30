@@ -222,7 +222,7 @@ test('the password eye toggles on a click made after hovering it for any time', 
   test.skip(testInfo.project.name !== 'desktop-chromium', 'Hover behavior')
   for (const hoverMs of [0, 150, 300, ...HOVER_SWEEP_MS]) {
     await page.goto('/estudiante/login')
-    const eye = page.locator('button.sa-eye')
+    const eye = page.locator('button.login-eye')
     await expect(eye).toHaveAttribute('aria-pressed', 'false')
     const box = await eye.boundingBox()
     if (!box) throw new Error('eye has no box')

@@ -86,9 +86,11 @@ test('S2: the internal names stay: storage keys, SW cache prefixes, element ids 
 })
 
 test('the staff login, the sidebar brand and the dashboard title say «UPDS Cobija»', () => {
-  const login = read('src/pages/LoginPage.tsx')
-  assert.match(login, new RegExp(`<h1[^>]*>${NAME}</h1>`))
-  assert.match(login, new RegExp(SUBTITLE))
+  // login-redesign L1: the name is the wordmark both logins share, and the large sentence says what the system is.
+  assert.match(read('src/pages/LoginPage.tsx'), /<LoginLayout\b/)
+  assert.match(read('src/components/login/LoginLayout.tsx'), /<span>UPDS<\/span> <span[^>]*>Cobija<\/span>/)
+  assert.match(read('src/pages/LoginPage.tsx'), /headline: 'Sistema académico y administrativo'/)
+  assert.match(read('src/pages/LoginPage.tsx'), /text: 'Sede Cobija'/)
 
   const sidebar = read('src/components/layout/Sidebar.tsx')
   assert.match(sidebar, /<img[^>]*src="\/icons\/icon-192\.png"/, 'the UPDS isologo replaces the letter «S»')

@@ -829,8 +829,8 @@ test('the language switch changes the portal to Português, persists and sends A
 
 test('the login page offers the language switch', async ({ page }) => {
   await page.goto('/estudiante/login')
-  const group = page.getByRole('radiogroup', { name: es['lang.label'] })
-  await group.getByRole('radio', { name: ptBR['lang.pt'] }).click()
+  const group = page.getByRole('group', { name: es['lang.label'] })
+  await group.getByRole('button', { name: ptBR['lang.pt'] }).click()
   await expect(page.getByRole('heading', { name: ptBR['portal.title'] })).toBeVisible()
   await expect(page.getByRole('button', { name: ptBR['login.submit'] })).toBeVisible()
 })
