@@ -41,7 +41,7 @@ test('with no session "/" opens the staff login, which links to the student port
   await page.goto('/')
 
   await expect(page).toHaveURL('/login')
-  const link = page.getByRole('link', { name: '¿Eres estudiante? Ingresa al portal del estudiante' })
+  const link = page.getByRole('link', { name: '¿Eres estudiante? Ingresa a tu portal' })
   await expect(link).toBeVisible()
   await expect(link).toHaveAttribute('href', '/estudiante/login')
   await link.click()

@@ -1,5 +1,5 @@
 /*
- * Student Login and Cambiar contraseña (artboard 03 language: 900-weight title, glass sheet, spring micro-interactions).
+ * Student Cambiar contraseña (artboard 03 language: 900-weight title, glass sheet, spring micro-interactions).
  * The pages sit on the brand background; every color comes from the --sp-* / theme tokens.
  */
 @layer components {
@@ -116,21 +116,6 @@
   .sa-eye:focus-visible { outline: 3px solid var(--ring); outline-offset: -3px; }
 
   .sa-submit { min-height: 3rem; border-radius: 1rem; font-size: 1rem; font-weight: 800; }
-
-  .sa-hint {
-    display: flex;
-    align-items: flex-start;
-    gap: 0.625rem;
-    margin: 0;
-    padding: 0.75rem 1rem;
-    border-radius: 1rem;
-    background: var(--sp-tint);
-    font-size: 0.875rem;
-    font-weight: 600;
-    line-height: 1.45;
-    color: var(--sp-ink-2);
-  }
-  .sa-hint svg { flex: none; width: 1.125rem; height: 1.125rem; margin-top: 0.0625rem; color: var(--sp-violet-text); }
 
   /* Strength meter: four fat segments and its word. */
   .sa-strength { display: grid; gap: 0.375rem; width: 100%; margin-top: 0.25rem; }

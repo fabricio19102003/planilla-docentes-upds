@@ -8,6 +8,8 @@
  * gradients. Every colour lives here; components only reference the tokens and
  * the brand utilities below.
  */
+/* `theme-light` keeps a part of the page light under the dark theme (the logins). */
+.theme-light,
 :root {
   color-scheme: light;
   --background: var(--color-white);
@@ -99,7 +101,7 @@
   --student-clinic-accent: #2dd4bf;
 }
 
-@custom-variant dark (&:is(.dark *));
+@custom-variant dark (&:is(.dark *):not(:where(.theme-light, .theme-light *)));
 /* A desktop screen with little height (a 1280x720 laptop): pages that fit the screen compact their chrome. */
 @custom-variant short (@media (min-width: 64rem) and (max-height: 820px));
 
@@ -607,6 +609,7 @@
   --font-student: 'Geist Variable', Inter, system-ui, 'Segoe UI', Roboto, sans-serif;
 }
 
+.theme-light,
 :root {
   --sp-violet: #7c3aed;
   --sp-violet-text: #6d28d9;

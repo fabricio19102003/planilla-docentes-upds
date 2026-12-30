@@ -64,7 +64,6 @@ export const es = {
   // login
   "login.eyebrow": "UPDS Cobija · Estudiantes",
   "login.lead": "Ingresa con tu número de documento.",
-  "login.leadBirth": "La fecha de nacimiento se escribe con día, mes y año en 8 números: si naciste el 5 de marzo de 2001, escribe 05032001.",
   "login.leadKey": "La primera vez usa la clave temporal que te dio Registro.",
   "login.birthHint": "La primera vez, o si Registro restableció tu acceso, tu contraseña es tu fecha de nacimiento.",
   "login.document": "Número de documento",
@@ -75,6 +74,17 @@ export const es = {
   "login.submit": "Ingresar",
   "login.forgot": "¿No puedes entrar u olvidaste tu contraseña? Acércate a Registro.",
   "login.help": "Si fallaste varias veces, espera 15 minutos o acércate a Registro.",
+  "login.headline": "La excelencia comienza aquí",
+  "login.tape": "A melhor universidade da fronteira",
+  "login.photoAlt": "Dos estudiantes de Medicina de la UPDS sonríen con carteles: «La excelencia comienza aquí» y «A melhor universidade da fronteira»",
+  "login.firstTime": "¿Primera vez?",
+  "login.firstTimeRule": "Tu contraseña es tu fecha de nacimiento.",
+  "login.day": "día",
+  "login.month": "mes",
+  "login.year": "año",
+  "login.typeIt": "Escribe",
+  "login.sending": "Ingresando...",
+  "login.staffLink": "¿Eres docente o personal? Ingresa aquí",
 
   // pw
   "pw.eyebrow": "Tu cuenta",

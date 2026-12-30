@@ -86,7 +86,7 @@ test('after the bundle loads the app renders and the launch markup is gone', asy
   release()
 
   await expect(page).toHaveURL('/login', APP_BOOT)
-  await expect(page.getByRole('link', { name: '¿Eres estudiante? Ingresa al portal del estudiante' })).toBeVisible(APP_BOOT)
+  await expect(page.getByRole('link', { name: '¿Eres estudiante? Ingresa a tu portal' })).toBeVisible(APP_BOOT)
   await expect(page.locator('#sipad-launch')).toHaveCount(0)
   await expect(page.locator('#sipad-launch-retry')).toHaveCount(0)
 })

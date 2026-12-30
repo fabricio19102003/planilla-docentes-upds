@@ -94,14 +94,15 @@ test('no page confirms with window.confirm or a hand-built delete dialog', () =>
   assert.doesNotMatch(read('pages/TeacherDetailPage.tsx'), /function DeleteConfirmDialog/)
 })
 
-test('the login pages keep the e2e contract and use the UPDS brand logo', () => {
+test('the login pages keep the e2e contract and carry the UPDS brand', () => {
   const login = read('pages/LoginPage.tsx')
-  assert.match(login, /from '@\/components\/layout\/Logo'/)
+  assert.match(login, /<LoginLayout\b/, 'the shared design carries the «UPDS Cobija» wordmark')
   assert.match(login, /Cédula de Identidad/)
   assert.match(login, /Ingresar al Sistema/)
   assert.match(login, /Mostrar contraseña/)
   assert.match(login, /Ocultar contraseña/)
-  assert.match(login, /<Alert\b/, 'errors render through the coss Alert (role=alert)')
+  assert.match(login, /<LoginNotice\b/, 'errors render through the login notice')
+  assert.match(read('components/login/LoginForm.tsx'), /role="alert"/, 'which is announced')
   const force = read('pages/ForceChangePasswordPage.tsx')
   assert.match(force, /from '@\/components\/layout\/Logo'/)
 })

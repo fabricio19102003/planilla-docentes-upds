@@ -126,7 +126,17 @@ test('S2: the season colors are tokens in courses.css (summer warm, winter cool,
   ]) assert.deepEqual(read(path).match(/#[0-9a-fA-F]{3,8}\b|(?:linear|radial)-gradient|\brgba?\(/g) ?? [], [], path)
 })
 
-for (const [name, icon] of [['StudentLoginPage', 'IdCard'], ['StudentChangePasswordPage', 'Lock']]) {
+// login-redesign L1: the login left the glass sheet for the design both logins share.
+test('S2: StudentLoginPage wears the shared login design, with its own flags and first-time panel', () => {
+  const code = read('src/pages/student/StudentLoginPage.tsx')
+  assert.match(code, /<LoginLayout\b/)
+  assert.match(code, /<LoginLanguageSwitch\b/)
+  assert.match(code, /<FirstTimePanel\b/)
+  assert.doesNotMatch(code, /ForceChangePasswordPage/, 'staff password parts are not reused')
+  assert.match(read('src/styles/login.css'), /\.login-page \{[^}]*font-family: 'Geist Variable'/, 'the student font')
+})
+
+for (const [name, icon] of [['StudentChangePasswordPage', 'Lock']]) {
   test(`S2: ${name} wears the student font and the glass sheet, with its own access components`, () => {
     const code = read(`src/pages/student/${name}.tsx`)
     assert.match(code, /<main className="[^"]*\bfont-student\b/, 'the root applies font-student')

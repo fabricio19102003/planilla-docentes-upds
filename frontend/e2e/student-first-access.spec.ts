@@ -38,7 +38,6 @@ async function mockFirstAccess(page: Page, birthDateAccess = true) {
 }
 
 const HELP = 'Si fallaste varias veces, espera 15 minutos o acércate a Registro'
-const HINT = 'La primera vez, o si Registro restableció tu acceso, tu contraseña es tu fecha de nacimiento'
 
 async function failLogin(page: Page) {
   await page.getByLabel(es['login.document']).fill('7485000')
@@ -51,7 +50,7 @@ test('the login explains the birth date and, after a failure, where to go, once'
   await mockFirstAccess(page)
   await page.goto('/estudiante/login')
 
-  await expect(page.getByText(HINT)).toBeVisible()
+  await expect(page.getByRole('note')).toContainText('Tu contraseña es tu fecha de nacimiento.')
   await expect(page.getByText('05032001')).toBeVisible()
   await expect(page.getByText(HELP)).toHaveCount(0)
   await failLogin(page)

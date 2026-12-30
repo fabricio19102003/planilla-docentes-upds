@@ -103,7 +103,7 @@ test('the student API client sends Accept-Language from the persisted language',
   assert.match(client, /readStudentLang\(\)/)
 })
 
-test('the language switch renders both flags with labels, on the shell and on the login page', () => {
+test('the language switch renders both flags with labels, on the shell and on the change-password page', () => {
   const switcher = read('src/components/student/LanguageSwitch.tsx')
   assert.match(switcher, /role="radiogroup"/)
   assert.match(switcher, /aria-label=\{t\('lang\.label'\)\}/)
@@ -123,9 +123,22 @@ test('the language switch renders both flags with labels, on the shell and on th
   assert.equal(ptBR['lang.label'], 'Idioma do portal')
   assert.ok(es['lang.flag.es'] && es['lang.flag.pt'] && ptBR['lang.flag.es'] && ptBR['lang.flag.pt'])
   assert.match(read('src/pages/student/StudentPortalLayout.tsx'), /<LanguageSwitch/)
-  assert.match(read('src/pages/student/StudentLoginPage.tsx'), /<LanguageSwitch/)
   assert.match(read('src/pages/student/StudentChangePasswordPage.tsx'), /<LanguageSwitch/)
   assert.match(read('src/App.tsx'), /StudentLanguageRoot/)
+})
+
+// login-redesign L2: the login has its own switch, two flags that are pressed or not.
+test('the student login switches language with the flags of Spain and Brazil', () => {
+  assert.match(read('src/pages/student/StudentLoginPage.tsx'), /<LoginLanguageSwitch/)
+  const switcher = read('src/components/student/LoginLanguageSwitch.tsx')
+  assert.match(switcher, /role="group" aria-label=\{t\('lang\.label'\)\}/)
+  assert.match(switcher, /Flag: SpainFlag, flag: 'lang\.flag\.es'/)
+  assert.match(switcher, /Flag: BrazilFlag, flag: 'lang\.flag\.pt'/)
+  assert.match(switcher, /aria-label=\{name\} title=\{name\} aria-pressed=\{lang === value\}/)
+  assert.equal(es['lang.es'], 'Español')
+  assert.equal(es['lang.pt'], 'Português')
+  assert.ok(es['lang.flag.es'] && ptBR['lang.flag.es'])
+  assert.match(read('src/styles/login.css'), /\.login-lang button\[aria-pressed='true'\] \{ border-color: var\(--login-navy\)/)
 })
 
 // --- Heuristic scan: no hard-coded Spanish UI text left in the student scope -----------------------------------------
@@ -229,9 +242,23 @@ test('the selected language reads dark ink on the white pill in both themes (WCA
   assert.match(selected.slice(0, selected.indexOf('}')), /color:\s*var\(--brand-surface\)/, 'in dark mode --brand is a light tint; --brand-surface stays dark')
 })
 
+/** WCAG contrast ratio of two #rrggbb colors. */
+function contrast(a, b) {
+  const luminance = (hex) => [1, 3, 5]
+    .map((at) => Number.parseInt(hex.slice(at, at + 2), 16) / 255)
+    .map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4))
+    .reduce((sum, c, index) => sum + c * [0.2126, 0.7152, 0.0722][index], 0)
+  const [light, dark] = [luminance(a), luminance(b)].sort((x, y) => y - x)
+  return (light + 0.05) / (dark + 0.05)
+}
+
 test('the login error is strong text on the alert, not muted grey on pink (WCAG AA)', () => {
   const login = read('src/pages/student/StudentLoginPage.tsx')
-  assert.match(login, /<AlertDescription className="[^"]*\btext-\(--sp-bad\)[^"]*"/)
+  assert.match(login, /<LoginNotice id="student-login-error" kind="error">/)
+  const css = read('src/styles/login.css')
+  assert.match(css, /\.login-notice\[data-tone='error'\] \{ background: var\(--login-bad-bg\); color: var\(--login-bad\); \}/)
+  const token = (name) => css.match(new RegExp(`--login-${name}: (#[0-9a-f]{6});`))[1]
+  assert.ok(contrast(token('bad'), token('bad-bg')) >= 4.5)
 })
 
 test('pt-BR is not bundled with the entry: core loads its dictionary on demand and falls back to Spanish until then', async () => {
