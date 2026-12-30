@@ -17,7 +17,7 @@ Look only: no backend, no migration, no change in how anybody signs in.
 
 ## Tasks
 - [x] T1 [L1-L10] Both logins, tests and checks, one reviewable commit or two.
-- [ ] T2 Parent: look at the captures, suites on the final commit, show it in QA.
+- [x] T2 Parent: look at the captures, suites on the final commit, show it in QA.
 - [ ] T3 Publish after the user's approval and with the use of the photos confirmed.
 
 ## Log
@@ -26,3 +26,4 @@ Look only: no backend, no migration, no change in how anybody signs in.
 - L3 (parent): Bolivia's flag for Español because the campus is in Bolivia; both logins stay light because the design has no dark version.
 - L4 (user, 2026-12-30): «si obvio podemos usar la foto de las estudiantes. nos dieron su permiso»
 - L5 (user, 2026-12-30): «ok apruebo como quedo y lo de la bandera creo que rpefiero que sea la de espana para que haga alucion al idioma realmente.» Replaces L3 on the flag.
+- L6 (parent, 2026-12-30): on 46be367 all check scripts, tsc and lint pass; Playwright 1428 passed, 257 skipped, 1 failed (`admin-enrollment-changes.spec.ts:236`, an unmocked `/saads-steps` request that races; 8 of 8 pass alone, unrelated). Not shown in QA: the user approved it from the captures.
