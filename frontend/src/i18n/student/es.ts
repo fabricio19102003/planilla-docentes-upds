@@ -6,7 +6,6 @@ export const es = {
   "lang.pt": "Português",
   "lang.flag.es": "Bandera de España",
   "lang.flag.pt": "Bandera de Brasil",
-  "lang.flag.bo": "Bandera de Bolivia",
 
   // notFound
   "notFound.title": "Esta página no tiene pulso.",

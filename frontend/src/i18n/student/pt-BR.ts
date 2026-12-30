@@ -8,7 +8,6 @@ export const ptBR = {
   "lang.pt": "Português",
   "lang.flag.es": "Bandeira da Espanha",
   "lang.flag.pt": "Bandeira do Brasil",
-  "lang.flag.bo": "Bandeira da Bolívia",
 
   // notFound
   "notFound.title": "Esta página está sem pulso.",

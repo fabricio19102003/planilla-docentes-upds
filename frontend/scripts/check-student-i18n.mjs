@@ -128,16 +128,16 @@ test('the language switch renders both flags with labels, on the shell and on th
 })
 
 // login-redesign L2: the login has its own switch, two flags that are pressed or not.
-test('the student login switches language with the flags of Bolivia and Brazil', () => {
+test('the student login switches language with the flags of Spain and Brazil', () => {
   assert.match(read('src/pages/student/StudentLoginPage.tsx'), /<LoginLanguageSwitch/)
   const switcher = read('src/components/student/LoginLanguageSwitch.tsx')
   assert.match(switcher, /role="group" aria-label=\{t\('lang\.label'\)\}/)
-  assert.match(switcher, /Flag: BoliviaFlag, flag: 'lang\.flag\.bo'/)
+  assert.match(switcher, /Flag: SpainFlag, flag: 'lang\.flag\.es'/)
   assert.match(switcher, /Flag: BrazilFlag, flag: 'lang\.flag\.pt'/)
   assert.match(switcher, /aria-label=\{name\} title=\{name\} aria-pressed=\{lang === value\}/)
   assert.equal(es['lang.es'], 'Español')
   assert.equal(es['lang.pt'], 'Português')
-  assert.ok(es['lang.flag.bo'] && ptBR['lang.flag.bo'])
+  assert.ok(es['lang.flag.es'] && ptBR['lang.flag.es'])
   assert.match(read('src/styles/login.css'), /\.login-lang button\[aria-pressed='true'\] \{ border-color: var\(--login-navy\)/)
 })
 

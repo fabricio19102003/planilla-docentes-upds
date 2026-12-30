@@ -1,14 +1,14 @@
 import { tEs } from '@/i18n/student/core'
 import { useStudentLanguage } from '@/i18n/student/useStudentLanguage'
-import { BoliviaFlag, BrazilFlag } from './flags'
+import { BrazilFlag, SpainFlag } from './flags'
 
 // Each language names itself, whichever one is on screen: the Spanish dictionary holds both names that way.
 const OPTIONS = [
-  { value: 'es', name: tEs('lang.es'), Flag: BoliviaFlag, flag: 'lang.flag.bo' },
+  { value: 'es', name: tEs('lang.es'), Flag: SpainFlag, flag: 'lang.flag.es' },
   { value: 'pt-BR', name: tEs('lang.pt'), Flag: BrazilFlag, flag: 'lang.flag.pt' },
 ] as const
 
-/** The language switch of the student login: two flags, Bolivia for Español and Brazil for Português. */
+/** The language switch of the student login: two flags, Spain for Español and Brazil for Português. */
 export function LoginLanguageSwitch() {
   const { lang, setLang, t } = useStudentLanguage()
   return (
